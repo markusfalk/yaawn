@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="The developer workflow: create a plan, save it, execute interactively or overnight, then verify. From GitHub issue to verified change."
+    />
+    <meta name="theme-color" content="#0096FF" />
+    <title>yaawn — Plan skills</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230096FF'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body id="top">
+    <header class="site-header">
+      <div class="container">
+        <a class="brand" href="#top" aria-label="yaawn — back to top">
+          <span class="brand-name">yaawn</span>
+        </a>
+        <nav class="site-nav" aria-label="Primary">
+          <a href="#workflow">Workflow</a>
+          <a href="#skills">Skills</a>
+          <a href="https://github.com/markusfalk/yaawn" target="_blank" rel="noopener">
+            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+            </svg>
+            GitHub
+          </a>
+        </nav>
+        <div class="header-actions">
+          <a class="button button-primary" href="#workflow">Get started</a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="container">
+          <p class="eyebrow">Developer workflow</p>
+          <h1 id="hero-title">Plan <span class="accent">skills.</span></h1>
+          <p class="subtitle">From GitHub issue to verified change.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#workflow">Explore the workflow</a>
+            <a
+              class="button button-ghost"
+              href="https://github.com/markusfalk/yaawn"
+              target="_blank"
+              rel="noopener"
+            >
+              <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+              </svg>
+              View on GitHub
+            </a>
+          </div>
+          <div class="gradient-rule" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <section class="section" id="workflow" aria-labelledby="workflow-title">
+        <div class="container">
+          <div class="section-head reveal">
+            <h2 id="workflow-title">The workflow</h2>
+            <p>Four steps, one loop: from a GitHub issue to a verified change.</p>
+          </div>
+
+          <ol class="stages">
+            <li class="stage reveal">
+              <article class="stage-card">
+                <div class="stage-top">
+                  <span class="stage-number" aria-hidden="true">01</span>
+                  <h3 class="stage-title">Create a plan</h3>
+                </div>
+                <p class="stage-eyebrow">During Scrum Planning Part 3</p>
+                <button class="command" type="button" data-copy="/create-plan &lt;issue&gt;" title="Click to copy">
+                  <svg class="copy-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.5" />
+                    <path d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                  </svg>
+                  /create-plan &lt;issue&gt;
+                </button>
+                <ul class="stage-list">
+                  <li>Reads the issue and requirements.</li>
+                  <li>Suggests smaller issues if needed.</li>
+                  <li>Reviews the existing code.</li>
+                  <li>Challenges assumptions with you.</li>
+                  <li>Agrees scope, ownership, and rollout.</li>
+                  <li>Plans tests and follow-up work.</li>
+                  <li>Presents and reviews the plan.</li>
+                </ul>
+                <div class="stage-skills">
+                  <span class="skills-label">Used skills</span>
+                  <div class="skill-chips">
+                    <span class="skill-chip">/grill-with-docs</span>
+                    <span class="skill-chip">/split-story</span>
+                    <span class="skill-chip">/glossary</span>
+                    <span class="skill-chip">/domain-api-libraries</span>
+                    <span class="skill-chip">/ddd-architecture</span>
+                  </div>
+                </div>
+              </article>
+            </li>
+
+            <li class="stage reveal">
+              <article class="stage-card">
+                <div class="stage-top">
+                  <span class="stage-number" aria-hidden="true">02</span>
+                  <h3 class="stage-title">Save it</h3>
+                </div>
+                <button class="command" type="button" data-copy="/save-plan &lt;issue&gt;" title="Click to copy">
+                  <svg class="copy-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.5" />
+                    <path d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                  </svg>
+                  /save-plan &lt;issue&gt;
+                </button>
+                <ul class="stage-list">
+                  <li>Writes the plan into the GitHub issue.</li>
+                  <li>Records decisions and their reasons.</li>
+                  <li>Lists open questions and their owners.</li>
+                  <li>Adds a plain-language summary.</li>
+                  <li>Checks that the plan is complete.</li>
+                </ul>
+                <div class="stage-skills">
+                  <span class="skills-label">Used skills</span>
+                  <p class="skill-none">None — runs on its own.</p>
+                </div>
+              </article>
+            </li>
+
+            <li class="stage reveal">
+              <article class="stage-card">
+                <div class="stage-top">
+                  <span class="stage-number" aria-hidden="true">03</span>
+                  <h3 class="stage-title">Execute</h3>
+                </div>
+                <div class="routes">
+                  <article class="route">
+                    <div class="route-heading">
+                      <h3>Interactive</h3>
+                      <span class="route-tag">With you</span>
+                    </div>
+                    <button class="command" type="button" data-copy="/execute-plan &lt;issue&gt;" title="Click to copy">
+                      <svg class="copy-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.5" />
+                        <path d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                      </svg>
+                      /execute-plan &lt;issue&gt;
+                    </button>
+                    <ul class="stage-list">
+                      <li>Reads the saved plan.</li>
+                      <li>Resolves open questions with you.</li>
+                      <li>Implements each planned change.</li>
+                      <li>Summarizes the completed work.</li>
+                      <li>Hands over to verification.</li>
+                    </ul>
+                    <div class="stage-skills">
+                      <span class="skills-label">Used skills</span>
+                      <div class="skill-chips">
+                        <span class="skill-chip">/clean-code</span>
+                        <span class="skill-chip">/split-story</span>
+                      </div>
+                    </div>
+                  </article>
+                  <div class="route-or" aria-hidden="true">or</div>
+                  <article class="route overnight">
+                    <div class="route-heading">
+                      <h3>Overnight</h3>
+                      <span class="route-tag">Unattended</span>
+                    </div>
+                    <button class="command" type="button" data-copy="/execute-plan-overnight &lt;issue&gt;" title="Click to copy">
+                      <svg class="copy-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.5" />
+                        <path d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                      </svg>
+                      /execute-plan-overnight &lt;issue&gt;
+                    </button>
+                    <ul class="stage-list">
+                      <li>Reads the saved plan.</li>
+                      <li>Resolves open questions with you.</li>
+                      <li>Starts an unattended run.</li>
+                      <li>Implements each planned change.</li>
+                      <li>Summarizes the completed work.</li>
+                      <li>Hands over to verification.</li>
+                    </ul>
+                    <div class="stage-skills">
+                      <span class="skills-label">Used skills</span>
+                      <div class="skill-chips">
+                        <span class="skill-chip">/clean-code</span>
+                        <span class="skill-chip">/split-story</span>
+                      </div>
+                    </div>
+                  </article>
+                </div>
+              </article>
+            </li>
+
+            <li class="stage reveal">
+              <article class="stage-card">
+                <div class="stage-top">
+                  <span class="stage-number" aria-hidden="true">04</span>
+                  <h3 class="stage-title">Verify</h3>
+                </div>
+                <button class="command" type="button" data-copy="/verify-executed-plan &lt;issue&gt;" title="Click to copy">
+                  <svg class="copy-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.5" />
+                    <path d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                  </svg>
+                  /verify-executed-plan &lt;issue&gt;
+                </button>
+                <ul class="stage-list">
+                  <li>Reads the plan and completed work.</li>
+                  <li>Checks every completion requirement.</li>
+                  <li>Runs automated checks and tests.</li>
+                  <li>Reports failures and stops for fixes.</li>
+                  <li>Asks you to confirm the manual checks.</li>
+                </ul>
+                <div class="stage-skills">
+                  <span class="skills-label">Used skills</span>
+                  <div class="skill-chips">
+                    <span class="skill-chip">/parallelize-plan</span>
+                    <span class="skill-chip">/execute-plan</span>
+                  </div>
+                </div>
+              </article>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="completion" aria-labelledby="completion-title">
+        <div class="container reveal">
+          <svg class="completion-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M20 12a8 8 0 1 1-2.34-5.66" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            <path d="M20 3v4.5h-4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <h2 id="completion-title">Checks pass + your approval = <span class="accent">done.</span></h2>
+          <p>Needs changes? Execute &rarr; verify again.</p>
+        </div>
+      </section>
+
+      <section class="section" id="skills" aria-labelledby="skills-title">
+        <div class="container">
+          <div class="section-head reveal">
+            <h2 id="skills-title">The skill set</h2>
+            <p>Every skill the loop relies on, and the step where it runs.</p>
+          </div>
+          <div class="skill-grid reveal">
+            <div class="skill-cell">
+              <span class="name">/grill-with-docs</span>
+              <span class="where">Stage 01 · Create a plan</span>
+            </div>
+            <div class="skill-cell">
+              <span class="name">/split-story</span>
+              <span class="where">Stages 01 &amp; 03 · Plan, execute</span>
+            </div>
+            <div class="skill-cell">
+              <span class="name">/glossary</span>
+              <span class="where">Stage 01 · Create a plan</span>
+            </div>
+            <div class="skill-cell">
+              <span class="name">/domain-api-libraries</span>
+              <span class="where">Stage 01 · Create a plan</span>
+            </div>
+            <div class="skill-cell">
+              <span class="name">/ddd-architecture</span>
+              <span class="where">Stage 01 · Create a plan</span>
+            </div>
+            <div class="skill-cell">
+              <span class="name">/clean-code</span>
+              <span class="where">Stage 03 · Execute</span>
+            </div>
+            <div class="skill-cell">
+              <span class="name">/parallelize-plan</span>
+              <span class="where">Stage 04 · Verify</span>
+            </div>
+            <div class="skill-cell">
+              <span class="name">/execute-plan</span>
+              <span class="where">Stage 04 · Verify</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="cta" aria-labelledby="cta-title">
+        <div class="container reveal">
+          <h2 id="cta-title">From issue to <span class="accent">verified change.</span></h2>
+          <p>Plan skills is the developer workflow at the heart of yaawn — yet another agentic workflow.</p>
+          <a
+            class="button button-blue"
+            href="https://github.com/markusfalk/yaawn"
+            target="_blank"
+            rel="noopener"
+          >
+            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+            </svg>
+            Get started on GitHub
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-grid">
+          <div class="footer-col">
+            <div class="footer-brand">
+              <span>yaawn</span>
+            </div>
+            <p class="footer-tagline">Yet another agentic workflow. Plan skills take a GitHub issue from plan to verified change.</p>
+          </div>
+          <div class="footer-col">
+            <h3>Explore</h3>
+            <ul>
+              <li><a href="#workflow">The workflow</a></li>
+              <li><a href="#skills">The skill set</a></li>
+              <li><a href="#top">Back to top</a></li>
+            </ul>
+          </div>
+          <div class="footer-col">
+            <h3>Resources</h3>
+            <ul>
+              <li><a href="https://github.com/markusfalk/yaawn" target="_blank" rel="noopener">Repository</a></li>
+              <li><a href="https://github.com/markusfalk/yaawn/issues" target="_blank" rel="noopener">Issues</a></li>
+              <li><a href="https://github.com/markusfalk/yaawn/actions" target="_blank" rel="noopener">Actions</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <p>&copy; <span id="year">2026</span> yaawn</p>
+          <p>Published on GitHub Pages</p>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      // Reveal sections on scroll
+      (function () {
+        var els = document.querySelectorAll('.reveal');
+        var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!('IntersectionObserver' in window) || reduced) {
+          els.forEach(function (el) { el.classList.add('visible'); });
+          return;
+        }
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('visible');
+              io.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+        els.forEach(function (el) { io.observe(el); });
+      })();
+
+      // Click-to-copy command chips
+      (function () {
+        document.querySelectorAll('.command').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var text = btn.getAttribute('data-copy') || btn.textContent.trim();
+            function done() {
+              btn.classList.add('copied');
+              clearTimeout(btn._copyTimer);
+              btn._copyTimer = setTimeout(function () {
+                btn.classList.remove('copied');
+              }, 1200);
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(text).then(done, function () { fallback(); });
+            } else {
+              fallback();
+            }
+            function fallback() {
+              var ta = document.createElement('textarea');
+              ta.value = text;
+              ta.style.position = 'fixed';
+              ta.style.opacity = '0';
+              document.body.appendChild(ta);
+              ta.select();
+              try { document.execCommand('copy'); } catch (e) {}
+              ta.remove();
+              done();
+            }
+          });
+        });
+      })();
+
+      // Footer year
+      document.getElementById('year').textContent = new Date().getFullYear();
+    </script>
+  </body>
+</html>
