@@ -1,0 +1,13 @@
+{
+  "name": "@yaawn/agent-skills",
+  "version": "1.0.0",
+  "description": "Installs .agents/ skill files (skills, instructions, output-styles) into your project on npm install.",
+  "license": "MIT",
+  "scripts": {
+    "postinstall": "node ./scripts/postinstall.js"
+  },
+  "files": [
+    "scripts/",
+    "agents/"
+  ]
+}

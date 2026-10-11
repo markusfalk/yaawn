@@ -1,0 +1,133 @@
+---
+name: yaawn-user-story-writing
+description: 'Guide agents writing user stories, acceptance criteria, and INVEST validation. Use when: writing user stories, creating acceptance criteria, INVEST criteria, story templates, user persona definition, story refinement, backlog items, story quality review.'
+context: fork
+---
+
+# User Story Writing
+
+Help agents write high-quality user stories with clear acceptance criteria and smart splitting strategies.
+
+## When to Use
+
+- Writing new user stories from scratch
+- Reviewing or improving existing user stories
+- Splitting large stories or epics into smaller vertical slices
+- Writing or refining acceptance criteria
+- Checking story quality against INVEST criteria
+
+## Out of Scope
+
+- Sprint planning or velocity estimation
+- Backlog ordering or prioritization decisions
+- Release planning or roadmap creation
+
+## Procedure
+
+### 1. Identify the User Persona
+
+Before writing, establish **who** benefits. Use a real persona name or role, not a generic "user."
+
+- Default persona: a **medical device manufacturer** creating regulatory documentation (e.g., technical files, eIFUs, clinical evaluations)
+- Frame from the perspective of a specific role within that organization (e.g., "Regulatory Affairs Manager," "Clinical Evaluator," "Quality Manager")
+- Understand how that person works, thinks, and what they need
+- If multiple personas exist, create separate stories for each
+
+### 2. Write the Story
+
+Use the standard template:
+
+> **As a** [persona], **I want to** [goal], **so that** [benefit].
+
+Key rules:
+
+- **"As a [persona]"** — Not a job title; a persona the team has shared understanding of
+- **"I want to"** — Describe intent, not features. Stay implementation-free. No UI details here
+- **"So that"** — The bigger-picture benefit. Why does this matter to the persona?
+
+### 3. Add Acceptance Criteria
+
+Acceptance criteria define **what success looks like** — translating purpose into explicit, verifiable requirements. See [acceptance criteria reference](./references/acceptance-criteria.md) for detailed guidance and examples.
+
+Use the **Given / When / Then** format from the repository's [story template](../../../.github/ISSUE_TEMPLATE/story.md):
+
+```markdown
+- [ ] **Given** [precondition]
+  - [ ] **When** [action]
+    - [ ] **then** [expected outcome]
+```
+
+Each criterion must be:
+
+- **Clear** — Plain language, no jargon, no ambiguity
+- **Testable** — Maps to one or more verifiable tests
+- **Outcome-focused** — Describes what the user experiences, not how it's built
+- **Measurable** — Quantify where possible (e.g., "displays within 2 seconds," "minimum 300x300 pixels")
+- **Independent** — Each stands on its own, no dependencies between criteria
+
+### 4. Validate with INVEST
+
+Every story should pass the INVEST checklist:
+
+| Criterion       | Question                                                                      |
+| --------------- | ----------------------------------------------------------------------------- |
+| **I**ndependent | Can this story be developed and delivered without depending on another story? |
+| **N**egotiable  | Is the scope open to discussion, or is it over-specified?                     |
+| **V**aluable    | Does it deliver clear value to the user or business?                          |
+| **E**stimable   | Can the team reasonably estimate the effort?                                  |
+| **S**mall       | Can it be completed in a single sprint?                                       |
+| **T**estable    | Can you write acceptance criteria that objectively verify it's done?          |
+
+Validate the value type using the [five types of value](./references/five-types-of-value.md) taxonomy. Every story should clearly deliver Commercial, Efficiency, Market, Customer, or Future value. If a story can't be categorized into any type, question whether it belongs on the backlog.
+
+### 5. Split if Needed
+
+If a story is too large, use the `/yaawn-split-story` skill to break it into vertical, independently deployable slices using the SPIDER technique.
+
+### 6. Quality Check
+
+Before finalizing, verify each story against:
+
+- [ ] Written from a specific user persona's perspective
+- [ ] Non-technical language throughout
+- [ ] Acceptance criteria are specific and testable by a non-developer
+- [ ] Represents a vertical slice of functionality
+- [ ] Passes INVEST criteria
+- [ ] Small enough to complete in one sprint
+- [ ] Can be demo'd to a stakeholder
+
+If any check fails, revise the story and re-validate before finalizing.
+
+## Output
+
+The deliverable is a GitHub issue using the appropriate template from `.github/ISSUE_TEMPLATE/`. The finished story should match this structure:
+
+## Issue Templates
+
+When creating issues in the repository, use the matching template from `.github/ISSUE_TEMPLATE/`:
+
+| Type     | Template        | Labels               | When to use                                     |
+| -------- | --------------- | -------------------- | ----------------------------------------------- |
+| Story    | `story.md`      | Story, To Be Refined | New features delivering user value              |
+| Spike    | `spike.md`      | Spike, To Be Refined | Research or investigation before implementation |
+| Bug      | `bug_report.md` | Bug, To Be Refined   | Defects or incorrect behavior                   |
+| Refactor | `refactor.md`   | —                    | Technical improvements without behavior change  |
+
+All templates use project `dytab/4`. Read the template frontmatter for the correct `labels` and `projects` values.
+
+## References
+
+- [User Story Fundamentals](./references/user-story-fundamentals.md) — Core concepts, the 3 C's, template, examples
+- [Acceptance Criteria](./references/acceptance-criteria.md) — How to write criteria, characteristics, Given/When/Then format, examples
+- Story Splitting — Use the `/yaawn-split-story` skill for SPIDER-based vertical splitting
+- [Five Types of Value](./references/five-types-of-value.md) — Commercial, Efficiency, Market, Customer, and Future value taxonomy for Product Backlog prioritization
+
+## Anti-Patterns to Avoid
+
+- **Technical stories** — "As a developer, I want to refactor the service layer" is not a user story
+- **Implementation details** — "As a user, I want an Angular component that..." leaks technology
+- **Compound stories** — "As a user, I want to create AND edit AND delete..." should be split
+- **Missing benefit** — Omitting the "so that" clause hides the purpose
+- **Vague criteria** — "The page should look good" is not testable
+- **Horizontal slices** — "Create the database schema" is a task, not a story
+- **No value type** — If a story can't be mapped to any of the five value types, it likely doesn't belong on the backlog
