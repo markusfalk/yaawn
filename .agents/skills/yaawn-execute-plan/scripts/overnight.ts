@@ -34,10 +34,10 @@ const usage =
   "Usage: pnpm exec tsx .agents/skills/yaawn-execute-plan/scripts/overnight.ts <preflight|run> <issue> [--serial <earlier>,<later>[,...]]...";
 
 const progressPath = (issue: number): string =>
-  `${plansDir}/${issue}-progress.md`;
+  `${plansDir}/yaawn-${issue}-progress.md`;
 
 const summaryPath = (issue: number): string =>
-  `${plansDir}/${issue}-summary.md`;
+  `${plansDir}/yaawn-${issue}-summary.md`;
 
 const issueRefs = (issues: (number | string)[], prefix = "#"): string =>
   issues.map((issue) => `${prefix}${issue}`).join(", ");
@@ -335,7 +335,7 @@ function startSession(target: Issue): ChildProcess {
       "--name",
       sessionName(target),
       "--share",
-      `${plansDir}/${issue}-overnight-session.md`,
+      `${plansDir}/yaawn-${issue}-overnight-session.md`,
     ],
     { stdio: ["ignore", "pipe", "pipe"] },
   );

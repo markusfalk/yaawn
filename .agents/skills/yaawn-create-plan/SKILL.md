@@ -23,7 +23,7 @@ Use skills that serve planning — `/yaawn-grill-with-docs`, `/yaawn-split-story
 
 The transcript is re-sent on every turn, and a long grill grows it fast. Keep it small:
 
-- The **decision log** at `tmp/plans/<issue>-decisions.md` is the source of truth for every resolved question — not the conversation.
+- The **decision log** at `tmp/plans/yaawn-<issue>-decisions.md` is the source of truth for every resolved question — not the conversation.
 - Append each decision to the log the moment it is resolved, before asking the next question. The one-line log entry is what persists; the Q&A exchange does not need to stay in context.
 - Delegate exploration to subagents. Accept only short briefs back — file paths and facts, no file dumps.
 - Build the plan from the decision log, not from the conversation.
@@ -31,13 +31,13 @@ The transcript is re-sent on every turn, and a long grill grows it fast. Keep it
 
 ## 1. Load the issue
 
-If no issue is given, ask for one. Read it with `gh issue view <number>` — title, story, acceptance criteria, and any existing "Implementation Plan" section. Save the full issue text to `tmp/plans/<issue>-issue.md`. Work from that file, not from chat. The snapshot is yaawn-create-plan-local; `/yaawn-execute-plan` reads the issue fresh and never touches this file.
+If no issue is given, ask for one. Read it with `gh issue view <number>` — title, story, acceptance criteria, and any existing "Implementation Plan" section. Save the full issue text to `tmp/plans/yaawn-<issue>-issue.md`. Work from that file, not from chat. The snapshot is yaawn-create-plan-local; `/yaawn-execute-plan` reads the issue fresh and never touches this file.
 
 Gotchas:
 
 - If `gh` is not authenticated, stop and report — do not try to work around it.
 - Ensure `tmp/plans/` exists (`mkdir -p tmp/plans`) before writing.
-- If `tmp/plans/<issue>-decisions.md` exists, a previous session was interrupted. Read it, tell the user which decisions are already recorded, and resume from there instead of starting over.
+- If `tmp/plans/yaawn-<issue>-decisions.md` exists, a previous session was interrupted. Read it, tell the user which decisions are already recorded, and resume from there instead of starting over.
 
 ## 2. Check for a split
 
@@ -69,7 +69,7 @@ Do not draft the plan during the grill. The grill is done only when every branch
 
 ### Decision log
 
-The decision log at `tmp/plans/<issue>-decisions.md` is the source of truth (`tmp/` is gitignored). See "Token economy" above — do not compact; the log is the only checkpoint.
+The decision log at `tmp/plans/yaawn-<issue>-decisions.md` is the source of truth (`tmp/` is gitignored). See "Token economy" above — do not compact; the log is the only checkpoint.
 
 - Create it after reconnaissance with the key facts from both briefs under `## Facts (reconnaissance)`.
 - Append every resolved grill question immediately, before asking the next one — one line each under `## Decisions`: `- <topic>: <decision> — <reason>`.
@@ -191,7 +191,5 @@ Review the presented plan in two parts.
 It returns one line per claim: `ok` or `fail: <evidence>`. It must not explore beyond the listed claims, and must stop after the list.
 
 Report the result as a short list of corrections to the presented plan — do not re-present the whole plan. Append accepted corrections to the decision log. If a failure contradicts a grill decision, raise it with the user instead of overriding the decision. If everything passes, say so in one line.
-
-Remove `tmp/plans/<issue>-issue.md` — it was a working copy for this session. Keep `<issue>-decisions.md`; `/yaawn-save-plan` removes it after the plan is saved to the issue.
 
 **Do not run `/yaawn-save-plan` and do not edit the issue.** End by telling the user to run `/yaawn-save-plan <issue>` once they are satisfied.

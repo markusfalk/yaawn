@@ -192,6 +192,4 @@ It returns one line per claim: `ok` or `fail: <evidence>`. It must not explore b
 
 Report the result as a short list of corrections to the presented plan — do not re-present the whole plan. Append accepted corrections to the decision log. If a failure contradicts a grill decision, raise it with the user instead of overriding the decision. If everything passes, say so in one line.
 
-Remove `tmp/plans/<issue>-issue.md` — it was a working copy for this session. Keep `<issue>-decisions.md`; `/yaawn-save-plan` removes it after the plan is saved to the issue.
-
 **Do not run `/yaawn-save-plan` and do not edit the issue.** End by telling the user to run `/yaawn-save-plan <issue>` once they are satisfied.

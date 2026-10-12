@@ -47,7 +47,7 @@ Ask the human every question pre-flight lists as unanswered, all targets in one 
 ```sh
 gh issue view <target> --json body --jq .body > tmp/plans/<target>-body.md
 # fill the Answer cells in tmp/plans/<target>-body.md
-gh issue edit <target> --body-file tmp/plans/<target>-body.md && rm tmp/plans/<target>-body.md
+gh issue edit <target> --body-file tmp/plans/<target>-body.md
 ```
 
 Do not create a progress log — the session would treat it as an interrupted run.

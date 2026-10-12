@@ -17,4 +17,4 @@ If the "Implementation Plan" section already contains a plan, replace its conten
 
 Verify that the issue body contains all four sections. "LLM Plan" must have plan steps of its own above "#### Definition of Done", and that subsection must carry the standard Definition of Done steps (`docs/definition-of-done.md`) — saving replaces the template's placeholder content, so the steps have to be part of the plan itself.
 
-Remove the planning working files `tmp/plans/<issue>-issue.md` and `tmp/plans/<issue>-decisions.md` (if they exist). The plan and its rationale are now in the issue.
+Leave the planning working files under `tmp/plans/` in place — the developer cleans them up manually.

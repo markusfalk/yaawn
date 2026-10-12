@@ -15,7 +15,7 @@ An orchestrator ([scripts/overnight.ts](./scripts/overnight.ts)) running in a te
 Each session gets [assets/session-prompt.md](./assets/session-prompt.md) as its prompt, with `<target>` filled in: implement the plan, keep the progress log, record blockers, write the ELI5 summary, never commit, push, or verify. In sub-issue mode, scheduling follows the `**Depends on:** #n` lines from `yaawn-split-story`:
 
 - A target starts as soon as all its dependencies are **done** — independent targets run in parallel (max 10 sessions at once), dependent ones serially. Targets that touch the same files run serially too (`--serial`, see step 1).
-- **done** = session exited 0 and every step in `tmp/plans/<target>-progress.md` is `- [x]`. Anything else is **failed**, and every target depending on it is **skipped**. Independent branches keep running.
+- **done** = session exited 0 and every step in `tmp/plans/yaawn-<target>-progress.md` is `- [x]`. Anything else is **failed**, and every target depending on it is **skipped**. Independent branches keep running.
 - Targets already **done** at launch are not rerun, so relaunching resumes.
 
 The sessions have `--no-ask-user`. Anything they would need to ask must be settled **before** launch.
@@ -45,9 +45,9 @@ The **Answer** column of the "Open Questions" table in the issue is the only pla
 Ask the human every question pre-flight lists as unanswered, all targets in one ask, each question prefixed with `#<target>`. Write each answer into its Answer cell (escape `|` as `\|`):
 
 ```sh
-gh issue view <target> --json body --jq .body > tmp/plans/<target>-body.md
-# fill the Answer cells in tmp/plans/<target>-body.md
-gh issue edit <target> --body-file tmp/plans/<target>-body.md && rm tmp/plans/<target>-body.md
+gh issue view <target> --json body --jq .body > tmp/plans/yaawn-<target>-body.md
+# fill the Answer cells in tmp/plans/yaawn-<target>-body.md
+gh issue edit <target> --body-file tmp/plans/yaawn-<target>-body.md
 ```
 
 Do not create a progress log — the session would treat it as an interrupted run.
@@ -99,7 +99,7 @@ Overnight run for #<issue> started in the terminal.
 
 - Output: the launch terminal, lines prefixed `[#<target>]`; ends with each target's state and ELI5 summary
 - Stop everything: Ctrl+C in that terminal (sessions and caffeinate end with it)
-- Per target: `tmp/plans/<target>-progress.md`, `tmp/plans/<target>-summary.md`, transcript `tmp/plans/<target>-overnight-session.md` (written when the session ends)
+- Per target: `tmp/plans/yaawn-<target>-progress.md`, `tmp/plans/yaawn-<target>-summary.md`, transcript `tmp/plans/yaawn-<target>-overnight-session.md` (written when the session ends)
 
 Keep the Mac on power and the editor open. In the morning, read the summary at the end of the terminal, review the diff, then run `/yaawn-verify-executed-plan <target>` for each **done** target.
 ```

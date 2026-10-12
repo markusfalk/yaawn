@@ -17,7 +17,7 @@ Out of scope: implementing or fixing anything, writing or editing plans, editing
 
 - Ask for the issue number if it is not given.
 - Read the issue with `gh issue view <number>` and work from its "Implementation Plan" section.
-- Read `tmp/plans/<issue>-progress.md`.
+- Read `tmp/plans/yaawn-<issue>-progress.md`.
 - Read `docs/definition-of-done.md` — the source of truth for the standard Definition of Done steps, not the issue template.
 
 ## 2. Assign every Definition of Done step
@@ -52,12 +52,6 @@ Automated e2e stays chromium-only; do not propose Playwright runs for the other 
 
 For the Browser matrix step, read `apps/web-app/.browserslistrc`, list the current targets for the developer, and verify the changed UI in every one of them.
 
-## 5. Clean up (from /yaawn-execute-plan)
+## 5. Confirm with the developer
 
-When every suite is green, present the manual checklist from step 4 and wait for the developer to confirm it. The plan is verified once the developer confirms. Then remove the working files:
-
-```bash
-rm tmp/plans/<issue>-progress.md tmp/plans/<issue>-llm-plan.md tmp/plans/<issue>-summary.md
-```
-
-If anything failed, keep them — the progress log is needed to resume.
+When every suite is green, present the manual checklist from step 4 and wait for the developer to confirm it. The plan is verified once the developer confirms. Leave the working files under `tmp/plans/` in place — the developer cleans them up manually.
