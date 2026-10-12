@@ -27,17 +27,15 @@ interface SuiteHandle {
 }
 
 const plansDir = ".yaawn/plans";
+const suitesPath = ".yaawn/yaawn-verification-commands.md";
+const suitesSetupHint = `run \`npx @yaawn/agent-skills\` or edit ${suitesPath}`;
 const exitCodeTerminated = 143;
 const failureTailLines = 40;
-const suiteNamePattern = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const usage =
   "Usage: pnpm exec tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts <preflight|run> <issue>";
 
 const progressPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-progress.md`;
-
-const suitesPath = (issue: number): string =>
-  `${plansDir}/yaawn-${issue}-verify-suites.json`;
 
 const logPath = (issue: number, suite: string): string =>
   `${plansDir}/yaawn-${issue}-verify-${suite}.log`;
@@ -75,40 +73,29 @@ function planFullyExecuted(issue: number): boolean {
   return progress.includes("- [x]") && !progress.includes("- [ ]");
 }
 
-function isValidSuite(entry: unknown): entry is Suite {
-  if (typeof entry !== "object" || entry === null) return false;
-  const { name, command } = entry as Record<string, unknown>;
-  return (
-    typeof name === "string" &&
-    suiteNamePattern.test(name) &&
-    typeof command === "string" &&
-    command.trim().length > 0
-  );
+// Mirrors the bullet format the install script writes: "- `command`".
+function parseCommand(line: string): string | null {
+  if (!line.startsWith("- ")) return null;
+  const item = line.slice("- ".length).trim();
+  const wrapped = /^`([^`]+)`$/.exec(item);
+  return wrapped ? wrapped[1] : item || null;
 }
 
-function loadSuites(issue: number): Suite[] {
-  const path = suitesPath(issue);
-  if (!existsSync(path)) {
-    throw new Error(
-      `#${issue} has no confirmed verification commands — confirm them first (expected ${path})`,
-    );
+function loadSuites(): Suite[] {
+  if (!existsSync(suitesPath)) {
+    throw new Error(`no verification commands configured — ${suitesSetupHint}`);
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(readFileSync(path, "utf-8"));
-  } catch {
-    throw new Error(`${path} is not valid JSON`);
+  const commands = readFileSync(suitesPath, "utf-8")
+    .split("\n")
+    .map(parseCommand)
+    .filter((command): command is string => command !== null);
+  if (commands.length === 0) {
+    throw new Error(`no verification commands configured — ${suitesSetupHint}`);
   }
-  if (
-    !Array.isArray(parsed) ||
-    parsed.length === 0 ||
-    !parsed.every(isValidSuite)
-  ) {
-    throw new Error(
-      `${path} must be a non-empty JSON array of { "name": "<kebab-case>", "command": "<shell command>" }`,
-    );
-  }
-  return parsed;
+  return commands.map((command, index) => ({
+    name: `step-${index + 1}`,
+    command,
+  }));
 }
 
 function printFailures(failures: string[]): void {
@@ -135,12 +122,12 @@ function preflight(issue: number): boolean {
   }
   let suites: Suite[] = [];
   try {
-    suites = loadSuites(issue);
+    suites = loadSuites();
   } catch (error) {
     failures.push(error instanceof Error ? error.message : String(error));
   }
   if (suites.length > 0) {
-    console.log("confirmed suites:");
+    console.log(`verification commands (${suitesPath}):`);
     suites.forEach((suite, index) =>
       console.log(`  ${index + 1}. ${suite.name}: ${suite.command}`),
     );
@@ -279,7 +266,7 @@ function writeSummary(issue: number, results: SuiteResult[]): void {
 }
 
 async function run(issue: number): Promise<boolean> {
-  const suites = loadSuites(issue);
+  const suites = loadSuites();
   await keepMacAwakeWhileRunning();
   printWalkAwayBanner();
   const handle: SuiteHandle = { current: null };

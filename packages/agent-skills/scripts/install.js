@@ -14,13 +14,16 @@
  *    - `yaawn/`  -> `<project-root>/.yaawn/`
  *    - `github/` -> `<project-root>/.github/`
  *    Everything is overwritten — the package is the source of truth — except
- *    `.yaawn/yaawn-definition-of-done.md`, which is only seeded when missing
- *    so your team's answers survive updates.
- * 2. Adds `.yaawn/` to the project's `.gitignore` when missing — plans, logs,
- *    and the definition of done stay local to the machine.
- * 3. Runs a short interactive setup (skipped without a terminal): asks for
- *    your team's definition-of-done tasks and adds them as a checklist to
- *    `.yaawn/yaawn-definition-of-done.md`.
+ *    `.yaawn/yaawn-definition-of-done.md` and `.yaawn/yaawn-verification-commands.md`,
+ *    which are only seeded when missing so your team's answers survive updates.
+ *    `.yaawn/` is meant to be committed — the install script never touches
+ *    `.gitignore`.
+ * 2. Runs a short interactive setup (skipped without a terminal):
+ *    - asks for your team's definition-of-done tasks and adds them as a
+ *      checklist to `.yaawn/yaawn-definition-of-done.md`;
+ *    - asks for the commands that verify your project (lint, tests, e2e, ...)
+ *      and adds them in run order to `.yaawn/yaawn-verification-commands.md`.
+ *      `/yaawn-verify-executed-plan` runs exactly these commands.
  */
 
 const fs = require('fs');
@@ -31,11 +34,11 @@ const packageDir = path.join(__dirname, '..');
 const projectRoot = process.env.INIT_CWD || process.cwd();
 
 const DEFINITION_OF_DONE = 'yaawn-definition-of-done.md';
-const GITIGNORE_ENTRY = '.yaawn';
+const VERIFICATION_COMMANDS = 'yaawn-verification-commands.md';
 
 const syncTargets = [
   { source: 'agents', target: '.agents' },
-  { source: 'yaawn', target: '.yaawn', seedOnly: [DEFINITION_OF_DONE] },
+  { source: 'yaawn', target: '.yaawn', seedOnly: [DEFINITION_OF_DONE, VERIFICATION_COMMANDS] },
   { source: 'github', target: '.github' },
 ];
 
@@ -63,74 +66,66 @@ function syncPayload() {
   }
 }
 
-function ensureGitignoreEntry() {
-  const gitignorePath = path.join(projectRoot, '.gitignore');
+const definitionOfDoneFormat = {
+  parse: (line) => (line.startsWith('- [ ] ') ? line.slice('- [ ] '.length) : null),
+  format: (item) => `- [ ] ${item}`,
+};
 
-  try {
-    const existing = fs.existsSync(gitignorePath)
-      ? fs.readFileSync(gitignorePath, 'utf8')
-      : '';
-    const entries = existing.split('\n').map((line) => line.trim());
-    if (
-      entries.includes(GITIGNORE_ENTRY) ||
-      entries.includes(`/${GITIGNORE_ENTRY}`)
-    ) {
-      console.log(`[agent-skills] .gitignore already covers ${GITIGNORE_ENTRY}/`);
-      return;
+// Commands are wrapped in backticks unless they contain one themselves.
+const verificationCommandsFormat = {
+  parse: (line) => {
+    if (!line.startsWith('- ')) {
+      return null;
     }
+    const item = line.slice('- '.length).trim();
+    const wrapped = item.match(/^`([^`]+)`$/);
+    return wrapped ? wrapped[1] : item || null;
+  },
+  format: (command) => (command.includes('`') ? `- ${command}` : `- \`${command}\``),
+};
 
-    const entry =
-      existing.length === 0
-        ? `# yaawn\n${GITIGNORE_ENTRY}\n`
-        : `${existing.endsWith('\n') ? '' : '\n'}\n# yaawn\n${GITIGNORE_ENTRY}\n`;
-    fs.appendFileSync(gitignorePath, entry);
-    console.log(`[agent-skills] Added ${GITIGNORE_ENTRY}/ to ${gitignorePath}`);
-  } catch (err) {
-    console.error('[agent-skills] Failed to update .gitignore:', err.message);
-  }
-}
-
-function readChecklistItems(filePath) {
+function readListItems(filePath, { parse }) {
   return fs
     .readFileSync(filePath, 'utf8')
     .split('\n')
-    .filter((line) => line.startsWith('- [ ] '))
-    .map((line) => line.slice('- [ ] '.length));
+    .map(parse)
+    .filter((item) => item !== null);
 }
 
-function appendChecklistItems(filePath, items) {
+function appendListItems(filePath, items, { format }) {
   let content = fs.readFileSync(filePath, 'utf8');
   if (!content.endsWith('\n')) {
     content += '\n';
   }
-  content += items.map((item) => `- [ ] ${item}`).join('\n') + '\n';
+  content += items.map(format).join('\n') + '\n';
   fs.writeFileSync(filePath, content);
 }
 
-async function runDefinitionOfDoneSetup() {
-  const dodPath = path.join(projectRoot, '.yaawn', DEFINITION_OF_DONE);
-
-  if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    console.log('[agent-skills] Skipping the interactive setup (no terminal).');
-    console.log(`[agent-skills] Your definition of done stays as-is: .yaawn/${DEFINITION_OF_DONE}`);
-    return;
-  }
-
-  if (!fs.existsSync(dodPath)) {
-    console.warn(`[agent-skills] Definition of done not found, skipping setup: ${dodPath}`);
-    return;
-  }
-
+function createPrompt() {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  const ask = (question) => new Promise((resolve) => rl.question(question, resolve));
+  return {
+    ask: (question) => new Promise((resolve) => rl.question(question, resolve)),
+    close: () => rl.close(),
+  };
+}
+
+async function runListSetup(ask, { fileName, listFormat, intro, currentLabel, question }) {
+  const filePath = path.join(projectRoot, '.yaawn', fileName);
+
+  if (!fs.existsSync(filePath)) {
+    console.warn(`[agent-skills] .yaawn/${fileName} not found, skipping setup: ${filePath}`);
+    return;
+  }
 
   console.log('');
-  console.log("[agent-skills] Hi! Let's set up your definition of done.");
-  console.log(`[agent-skills] Your checklist lives in .yaawn/${DEFINITION_OF_DONE}.`);
+  for (const line of intro) {
+    console.log(`[agent-skills] ${line}`);
+  }
+  console.log(`[agent-skills] They live in .yaawn/${fileName}.`);
 
-  const currentItems = readChecklistItems(dodPath);
+  const currentItems = readListItems(filePath, listFormat);
   if (currentItems.length > 0) {
-    console.log('[agent-skills] Current items:');
+    console.log(`[agent-skills] ${currentLabel}:`);
     for (const item of currentItems) {
       console.log(`  - ${item}`);
     }
@@ -138,27 +133,66 @@ async function runDefinitionOfDoneSetup() {
 
   const newItems = [];
   while (true) {
-    const answer = (await ask('[agent-skills] Add a definition-of-done item (leave empty to finish): ')).trim();
+    const answer = (await ask(`[agent-skills] ${question} (leave empty to finish): `)).trim();
     if (!answer) {
       break;
     }
     newItems.push(answer);
   }
-  rl.close();
 
   if (newItems.length === 0) {
     console.log('[agent-skills] No changes.');
     return;
   }
 
-  appendChecklistItems(dodPath, newItems);
-  console.log(`[agent-skills] Added ${newItems.length} item(s) to .yaawn/${DEFINITION_OF_DONE}`);
+  appendListItems(filePath, newItems, listFormat);
+  console.log(`[agent-skills] Added ${newItems.length} item(s) to .yaawn/${fileName}`);
+}
+
+function runDefinitionOfDoneSetup(ask) {
+  return runListSetup(ask, {
+    fileName: DEFINITION_OF_DONE,
+    listFormat: definitionOfDoneFormat,
+    intro: ["Hi! Let's set up your definition of done."],
+    currentLabel: 'Current items',
+    question: 'Add a definition-of-done item',
+  });
+}
+
+function runVerificationCommandsSetup(ask) {
+  return runListSetup(ask, {
+    fileName: VERIFICATION_COMMANDS,
+    listFormat: verificationCommandsFormat,
+    intro: [
+      "Now let's set up your verification commands (lint, typecheck, tests, e2e, ...).",
+      '/yaawn-verify-executed-plan runs them in this order and stops at the first failure,',
+      'so put the cheap ones first and e2e last.',
+    ],
+    currentLabel: 'Current commands',
+    question: 'Add a verification command',
+  });
+}
+
+async function runInteractiveSetup() {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    console.log('[agent-skills] Skipping the interactive setup (no terminal).');
+    console.log(`[agent-skills] Your definition of done stays as-is: .yaawn/${DEFINITION_OF_DONE}`);
+    console.log(`[agent-skills] Your verification commands stay as-is: .yaawn/${VERIFICATION_COMMANDS}`);
+    return;
+  }
+
+  const prompt = createPrompt();
+  try {
+    await runDefinitionOfDoneSetup(prompt.ask);
+    await runVerificationCommandsSetup(prompt.ask);
+  } finally {
+    prompt.close();
+  }
 }
 
 async function main() {
   syncPayload();
-  ensureGitignoreEntry();
-  await runDefinitionOfDoneSetup();
+  await runInteractiveSetup();
 }
 
 main().catch((err) => {

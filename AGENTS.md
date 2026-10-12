@@ -32,5 +32,5 @@ diff -r .agents/output-styles packages/agent-skills/agents/output-styles
 Notes:
 
 - `.agents/instructions/output-styles` is a symlink to `../output-styles`. Edit output styles in `.agents/output-styles/` and its package mirror. In the package the symlink exists as a real directory, so an output-style file has two copies there: `packages/agent-skills/agents/output-styles/` and `packages/agent-skills/agents/instructions/output-styles/` — update both.
-- The same dual-copy pattern applies to the other payloads the package ships: `.yaawn/yaawn-definition-of-done.md` (mirrored in `packages/agent-skills/yaawn/`) and the issue templates in `.github/ISSUE_TEMPLATE/` (mirrored in `packages/agent-skills/github/ISSUE_TEMPLATE/`).
-- `.yaawn/` is yaawn's gitignored runtime directory — the skills keep plans and logs under `.yaawn/plans/`. The install script adds `.yaawn/` to a project's `.gitignore`.
+- The same dual-copy pattern applies to the other payloads the package ships: `.yaawn/yaawn-definition-of-done.md` and `.yaawn/yaawn-verification-commands.md` (mirrored in `packages/agent-skills/yaawn/`) and the issue templates in `.github/ISSUE_TEMPLATE/` (mirrored in `packages/agent-skills/github/ISSUE_TEMPLATE/`).
+- `.yaawn/` is yaawn's runtime directory and is tracked by git — the skills keep plans and logs under `.yaawn/plans/`. The install script never touches `.gitignore`.

@@ -1,6 +1,6 @@
 ---
 name: yaawn-create-plan
-description: 'Turn a GitHub issue into a grilled, DDD-compliant implementation plan with branch by abstraction, a WorkOS feature flag, and e2e test updates, ready for /yaawn-save-plan. Use when: planning an issue, create a plan for issue #N, plan this story, prepare implementation plan, grill an issue before coding.'
+description: 'Turn a GitHub issue into a grilled, DDD-compliant implementation plan with branch by abstraction, a feature flag, and e2e test updates, ready for /yaawn-save-plan. Use when: planning an issue, create a plan for issue #N, plan this story, prepare implementation plan, grill an issue before coding.'
 argument-hint: 'GitHub issue number or URL'
 disable-model-invocation: true
 ---
@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 Produce an implementation plan for a GitHub issue. Do not implement anything and do not save the plan — the user runs `/yaawn-save-plan` manually once satisfied.
 
-Out of scope: writing code, editing the issue (except applying an accepted split via `/yaawn-split-story`), creating the WorkOS flag.
+Out of scope: writing code, editing the issue (except applying an accepted split via `/yaawn-split-story`), creating the feature flag in the flag provider.
 
 This is the first of the plan skills: `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-execute-plan` → `/yaawn-verify-executed-plan`. Do only what the later skills do not:
 
@@ -17,7 +17,7 @@ This is the first of the plan skills: `/yaawn-create-plan` → `/yaawn-save-plan
 - `/yaawn-execute-plan` resolves open questions, applies code-level guidance (clean code), and hands over to verification.
 - `/yaawn-verify-executed-plan` runs the final verification; the developer runs it after `/yaawn-execute-plan` finishes.
 
-Use skills that serve planning — `/yaawn-grill-with-docs`, `/yaawn-split-story`, `/yaawn-ddd-architecture`. Do not load code-level skills; they belong to `/yaawn-execute-plan`. Subagents must not run builds, lint, or tests.
+Use skills that serve planning — `/yaawn-grill-with-docs`, `/yaawn-split-story`. Do not load code-level skills; they belong to `/yaawn-execute-plan`. Subagents must not run builds, lint, or tests.
 
 ## Token economy
 
@@ -53,7 +53,7 @@ Assess the story with `/yaawn-split-story` before any planning work. If it sugge
 Launch two `Explore` subagents **in parallel** (thoroughness: medium). Pass each the issue title, story, and acceptance criteria. Each returns a brief of at most ~40 lines — file paths and facts, no file dumps.
 
 - **Domain brief:** Read `ARCHITECTURE.md`, `CONTEXT-MAP.md`, and the relevant `CONTEXT.md` terms. Return the bounded contexts this issue likely touches, the owning library for each, which of them expose an `api/` library and what it exports, and any cross-domain access the change would need.
-- **Seam brief:** Find the code paths that implement the behaviour this issue changes. Return candidate seams (existing interfaces, injection tokens, facades, service methods) with file paths and the call sites each covers, plus existing feature-flag checks near them (`authStore.featureFlags()`, `hasFeatureFlag()`, `hasEnabledOrganizationFeatureFlag()`).
+- **Seam brief:** Find the code paths that implement the behaviour this issue changes. Return candidate seams (existing interfaces, injection tokens, facades, service methods) with file paths and the call sites each covers, plus the project's existing feature-flag mechanism — where flag keys are defined and how frontend, route, and backend code check them — and any flag checks near the seams.
 
 Copy the key facts from both briefs into the decision log under `## Facts (reconnaissance)`. In chat, report only a one-line summary per brief — the full briefs live in the log.
 
@@ -71,7 +71,7 @@ Do not draft the plan during the grill. The grill is done when every branch of t
 
 ### Decision log
 
-The decision log at `.yaawn/plans/yaawn-<issue>-decisions.md` is the source of truth (`.yaawn/` is gitignored). See "Token economy" above — do not compact; the log is the only checkpoint.
+The decision log at `.yaawn/plans/yaawn-<issue>-decisions.md` is the source of truth. See "Token economy" above — do not compact; the log is the only checkpoint.
 
 - Create it after reconnaissance with the key facts from both briefs under `## Facts (reconnaissance)`.
 - Append every resolved grill question immediately, before asking the next one — one line each under `## Decisions`: `- <topic>: <decision> — <reason>`.
@@ -105,14 +105,14 @@ The plan must then follow branch by abstraction:
 
 1. Introduce the abstraction at the seam with the current behaviour behind it — no behaviour change.
 2. Add the new implementation behind the same abstraction.
-3. Switch between the two with a WorkOS feature flag.
+3. Switch between the two with a feature flag.
 4. Remove the old implementation and the flag once rolled out. Plan this as a separate follow-up, not part of this issue.
 
 Feature flag rules:
 
-- Propose a kebab-case flag key and add it as a constant in `libs/shared/util/common/src/lib/const/workos-feature-flags.ts`.
-- Frontend checks use `authStore.featureFlags()`; route gating uses the `hasFeatureFlag()` guard. Backend checks use `WorkOsService.hasEnabledOrganizationFeatureFlag()`. Do not plan a new flag mechanism.
-- **The user creates the flag in WorkOS manually.** Do not plan any automation for it. List it as an explicit manual step with the exact flag key, and add it to the "Open Questions" table owned by the user.
+- Propose a kebab-case flag key and add it as a constant where the project already defines its flag keys (see the seam brief).
+- Use the project's existing flag checks for frontend, route gating, and backend code, as found in the seam brief. Do not plan a new flag mechanism.
+- **The user creates the flag in the flag provider manually.** Do not plan any automation for it. List it as an explicit manual step with the exact flag key, and add it to the "Open Questions" table owned by the user.
 - Flag off must equal today's behaviour.
 
 If the user argues the change needs no flag (e.g. pure refactor, docs, tooling), record that as a design decision with the reason instead of forcing one.
@@ -164,7 +164,7 @@ Follow-up (separate issue): remove old implementation and `<flag-key>`.
 
 | #   | Questions                                      | Owner  | Answer |
 | --- | ---------------------------------------------- | ------ | ------ |
-| 1   | Has feature flag `<flag-key>` been created in WorkOS? | @user  |        |
+| 1   | Has feature flag `<flag-key>` been created in the flag provider? | @user  |        |
 ```
 
 Every open question is phrased as a question ending in `?` that the owner can answer — never a task or a statement.
@@ -178,7 +178,7 @@ Review the presented plan in two parts.
 - [ ] Every decision in the log is reflected in the plan; no superseded decision is used
 - [ ] Owning bounded context named per step
 - [ ] Branch-by-abstraction steps present, with flag off equal to today's behaviour
-- [ ] Feature flag key, its constant, and the manual WorkOS creation step
+- [ ] Feature flag key, its constant, and the manual flag creation step
 - [ ] E2E test updates for both flag states, or an explicit "none affected" with search terms
 - [ ] Removal of the old path and the flag listed as a follow-up
 - [ ] Standard Definition of Done steps present under `#### Definition of Done` in the LLM Plan (`.yaawn/yaawn-definition-of-done.md`)

@@ -7,7 +7,7 @@
     "access": "public"
   },
   "bin": {
-    "agent-skills": "./scripts/install.js"
+    "agent-skills": "scripts/install.js"
   },
   "files": [
     "scripts/",
