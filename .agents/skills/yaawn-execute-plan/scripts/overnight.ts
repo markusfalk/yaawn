@@ -20,7 +20,7 @@ interface RawIssue {
 
 type RunState = "pending" | "running" | "done" | "failed" | "skipped";
 
-const plansDir = "tmp/plans";
+const plansDir = ".yaawn/plans";
 const sessionPromptPath =
   ".agents/skills/yaawn-execute-plan/assets/session-prompt.md";
 const parallelLabel = "parallel";

@@ -1,0 +1,36 @@
+# AGENTS.md
+
+## Never commit, push, or rebase
+
+Agents must never run `git commit`, `git push`, `git rebase`, or any other command that changes git history or the remote. Committing, pushing, and rebasing are always done manually by the developer. Make your changes in the working tree and stop there.
+
+## Skills, instructions, and output styles live in two places — edit both
+
+Every skill, instruction, and output style is stored in two copies, and every change must be applied to **both**:
+
+| Content | Working copy (this repo) | Published copy (npm package) |
+| --- | --- | --- |
+| Skills | `.agents/skills/` | `packages/agent-skills/agents/skills/` |
+| Instructions | `.agents/instructions/` | `packages/agent-skills/agents/instructions/` |
+| Output styles | `.agents/output-styles/` | `packages/agent-skills/agents/output-styles/` |
+
+- `.agents/` at the repository root is what agents use when working in this repo.
+- `packages/agent-skills/agents/` is the payload bundled into the published `@yaawn/agent-skills` package. Its install script (`npx @yaawn/agent-skills`) copies it into consumer projects and overwrites whatever is there.
+
+There is no automated sync between the two copies. Editing only one of them silently drifts the project: agents working here follow one version while published consumers get the other.
+
+**Rule:** whenever you create, edit, rename, or delete a skill, instruction, or output style — including everything inside a skill directory (`references/`, `scripts/`, `assets/`) — apply the identical change under `packages/agent-skills/agents/`, preserving the directory structure.
+
+After editing, verify the two trees are in sync:
+
+```bash
+diff -r .agents/skills packages/agent-skills/agents/skills
+diff -r .agents/instructions packages/agent-skills/agents/instructions
+diff -r .agents/output-styles packages/agent-skills/agents/output-styles
+```
+
+Notes:
+
+- `.agents/instructions/output-styles` is a symlink to `../output-styles`. Edit output styles in `.agents/output-styles/` and its package mirror. In the package the symlink exists as a real directory, so an output-style file has two copies there: `packages/agent-skills/agents/output-styles/` and `packages/agent-skills/agents/instructions/output-styles/` — update both.
+- The same dual-copy pattern applies to the other payloads the package ships: `.yaawn/yaawn-definition-of-done.md` (mirrored in `packages/agent-skills/yaawn/`) and the issue templates in `.github/ISSUE_TEMPLATE/` (mirrored in `packages/agent-skills/github/ISSUE_TEMPLATE/`).
+- `.yaawn/` is yaawn's gitignored runtime directory — the skills keep plans and logs under `.yaawn/plans/`. The install script adds `.yaawn/` to a project's `.gitignore`.

@@ -281,14 +281,6 @@
           <div class="prereq-grid">
             <article class="prereq-card reveal">
               <h3 class="prereq-title">1. Install the package</h3>
-              <p class="prereq-desc">
-                Installing <code>@yaawn/agent-skills</code> copies the skill
-                files, instructions, output styles, and issue templates into
-                your project (<code>.agents/</code>, <code>docs/</code>,
-                <code>.github/</code>). It also creates a default
-                <code>docs/definition-of-done.md</code> if one does not exist
-                yet.
-              </p>
               <button
                 class="command"
                 type="button"
@@ -319,20 +311,23 @@
                 </svg>
                 npm i @yaawn/agent-skills
               </button>
+              <ul class="stage-list">
+                <li>
+                  Installs <code>@yaawn/agent-skills</code> into your project.
+                </li>
+                <li>
+                  Carries the skill files, instructions, output styles, and
+                  issue templates.
+                </li>
+              </ul>
             </article>
 
             <article class="prereq-card reveal">
-              <h3 class="prereq-title">2. Run the setup</h3>
-              <p class="prereq-desc">
-                Run the interactive setup script. A friendly greeting walks you
-                through entering your team's definition-of-done tasks, then
-                writes them into <code>docs/definition-of-done.md</code> as a
-                checklist. Your answers survive future updates.
-              </p>
+              <h3 class="prereq-title">2. Run the install command</h3>
               <button
                 class="command"
                 type="button"
-                data-copy="npx yaawn-setup"
+                data-copy="npx @yaawn/agent-skills"
                 title="Click to copy"
               >
                 <svg
@@ -357,8 +352,23 @@
                     stroke-linecap="round"
                   />
                 </svg>
-                npx yaawn-setup
+                npx @yaawn/agent-skills
               </button>
+              <ul class="stage-list">
+                <li>
+                  Copies the files into <code>.agents/</code>,
+                  <code>.yaawn/</code>, and <code>.github/</code>.
+                </li>
+                <li>
+                  Asks for your team's definition-of-done tasks and writes them
+                  into <code>.yaawn/yaawn-definition-of-done.md</code>.
+                </li>
+                <li>
+                  Adds <code>.yaawn/</code> to your <code>.gitignore</code> so
+                  plans and logs stay on your machine.
+                </li>
+                <li>Keeps your answers across updates.</li>
+              </ul>
             </article>
           </div>
         </div>
@@ -377,13 +387,63 @@
 
           <div class="prereq-grid">
             <article class="prereq-card reveal">
-              <h3 class="prereq-title">Sign in to your agent</h3>
+              <h3 class="prereq-title">Required tools</h3>
+
+              <p class="prereq-desc"><strong>Node.js</strong></p>
               <p class="prereq-desc">
-                Install the
-                <a href="https://cli.github.com/" target="_blank" rel="noopener"
-                  >GitHub CLI</a
+                Install
+                <a href="https://nodejs.org/" target="_blank" rel="noopener"
+                  >Node.js</a
                 >
-                and authenticate — both agents use it to read and edit issues.
+                (includes npm). The skills are installed with
+                <code>npm</code> and the overnight orchestrator runs on Node.js
+                via <code>tsx</code>.
+              </p>
+              <button
+                class="command"
+                type="button"
+                data-copy="node --version"
+                title="Click to copy"
+              >
+                <svg
+                  class="copy-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="8"
+                    height="8"
+                    rx="1.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                node --version
+              </button>
+
+              <p class="prereq-desc"><strong>macOS caffeinate</strong></p>
+              <p class="prereq-desc">
+                Overnight execution (<code>/yaawn-execute-plan</code>) uses
+                <code>caffeinate</code> to keep your Mac awake until the run
+                finishes. Ships with macOS — no installation needed.
+              </p>
+            </article>
+
+            <article class="prereq-card reveal">
+              <h3 class="prereq-title">Sign in to your agent</h3>
+
+              <p class="prereq-desc"><strong>GitHub CLI</strong></p>
+              <p class="prereq-desc">
+                Both agents use it to read and edit issues.
               </p>
               <button
                 class="command"
@@ -416,7 +476,10 @@
                 gh auth login
               </button>
 
-              <p class="prereq-desc"><strong>GitHub Copilot</strong></p>
+              <p class="prereq-desc"><strong>GitHub Copilot CLI</strong></p>
+              <p class="prereq-desc">
+                Required on your PATH for overnight execution.
+              </p>
               <button
                 class="command"
                 type="button"
@@ -540,25 +603,70 @@
                 vibe --setup
               </button>
 
-              <p class="prereq-note">
-                Overnight execution also requires the
-                <code>copilot</code> CLI on your PATH and macOS
-                <code>caffeinate</code>.
-              </p>
-            </article>
-
-            <article class="prereq-card reveal">
-              <h3 class="prereq-title">GitHub Issues only</h3>
+              <p class="prereq-desc"><strong>Claude Code</strong></p>
               <p class="prereq-desc">
-                The skills read from and write to GitHub issues via the
-                <code>gh</code> CLI. GitLab, Jira, Linear, and other issue
-                trackers are not supported yet.
+                Anthropic's agent CLI. Run <code>claude</code> once to sign in.
               </p>
-              <p class="prereq-desc">
-                Every command takes a GitHub issue number or URL as its
-                argument, for example
-                <code>/yaawn-create-plan #42</code>.
-              </p>
+              <button
+                class="command"
+                type="button"
+                data-copy="npm install -g @anthropic-ai/claude-code"
+                title="Click to copy"
+              >
+                <svg
+                  class="copy-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="8"
+                    height="8"
+                    rx="1.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                npm install -g @anthropic-ai/claude-code
+              </button>
+              <button
+                class="command"
+                type="button"
+                data-copy="claude"
+                title="Click to copy"
+              >
+                <svg
+                  class="copy-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="8"
+                    height="8"
+                    rx="1.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                claude
+              </button>
             </article>
 
             <article class="prereq-card reveal">
@@ -598,79 +706,43 @@
               </ul>
             </article>
             <article class="prereq-card reveal">
-              <h3 class="prereq-title">Install the skills</h3>
+              <h3 class="prereq-title">Symlink your agents to .agents</h3>
               <p class="prereq-desc">
-                Installing the npm package runs a postinstall script that copies
-                the skill files into your project (<code>.agents/</code>,
-                <code>docs/</code>, <code>.github/</code>). If npm scripts are
-                blocked, re-run it manually.
+                The install command copies the skills, instructions, and output
+                styles into <code>.agents/</code> in your project root.
               </p>
-              <button
-                class="command"
-                type="button"
-                data-copy="npm i @yaawn/agent-skills"
-                title="Click to copy"
-              >
-                <svg
-                  class="copy-icon"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <rect
-                    x="5.5"
-                    y="5.5"
-                    width="8"
-                    height="8"
-                    rx="1.5"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                  />
-                  <path
-                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                    stroke-linecap="round"
-                  />
-                </svg>
-                npm i @yaawn/agent-skills
-              </button>
-              <span class="prereq-or">if blocked</span>
-              <button
-                class="command"
-                type="button"
-                data-copy="npm rebuild @yaawn/agent-skills"
-                title="Click to copy"
-              >
-                <svg
-                  class="copy-icon"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <rect
-                    x="5.5"
-                    y="5.5"
-                    width="8"
-                    height="8"
-                    rx="1.5"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                  />
-                  <path
-                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                    stroke-linecap="round"
-                  />
-                </svg>
-                npm rebuild @yaawn/agent-skills
-              </button>
+              <p class="prereq-desc">
+                Vibe, Copilot, and Claude each discover skills from their own
+                folder. Symlink each of them to <code>.agents/</code> so every
+                agent reads the same installed skills.
+              </p>
+              <pre class="agent-tree">your-project/
+├── <span class="t-root">.agents/</span>
+│   ├── instructions/
+│   ├── output-styles/
+│   └── skills/
+├── .claude/
+│   └── skills <span class="t-link">-> ../.agents/skills</span>
+├── .github/
+│   └── skills <span class="t-link">-> ../.agents/skills</span>
+└── .vibe/
+    └── skills <span class="t-link">-> ../.agents/skills</span></pre>
             </article>
           </div>
         </div>
       </section>
     </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <pre class="footer-dog" aria-hidden="true">
+      __
+ (___()'`;
+ /,    /`
+\\"--\\
+</pre>
+      </div>
+    </footer>
 
     <script>
       // Reveal sections on scroll
@@ -901,9 +973,6 @@
           window.setInterval(draw, 420);
         }
       })();
-
-      // Footer year
-      document.getElementById("year").textContent = new Date().getFullYear();
     </script>
   </body>
 </html>

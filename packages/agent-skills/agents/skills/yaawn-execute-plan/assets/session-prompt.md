@@ -4,7 +4,7 @@ Implement the "Implementation Plan" of GitHub issue #<target>. This is an unatte
 
 The transcript is re-sent on every turn. Keep it small:
 
-- The **progress log** at `tmp/plans/yaawn-<target>-progress.md` is the source of truth for what is done — not the conversation.
+- The **progress log** at `.yaawn/plans/yaawn-<target>-progress.md` is the source of truth for what is done — not the conversation.
 - Delegate each implementation step to a subagent with a self-contained prompt. Accept only a short summary back.
 - If the progress log exists, a previous session was interrupted. Read it and resume from the first unfinished step.
 - Do not compact the conversation. The progress log is the only checkpoint — compaction loses detail the log cannot recover.
@@ -23,11 +23,11 @@ Run all commands from the repo root. Read the issue with `gh issue view <target>
 
 The **Answer** column of the "Open Questions" table in the issue is the only place answers live. Never ask, and never write answers anywhere else.
 
-Save the "Implementation Plan" section — answers included — to `tmp/plans/yaawn-<target>-llm-plan.md` (`mkdir -p tmp/plans` first). Work from that file, not from chat.
+Save the "Implementation Plan" section — answers included — to `.yaawn/plans/yaawn-<target>-llm-plan.md` (`mkdir -p .yaawn/plans` first). Work from that file, not from chat.
 
 ## 2. Implement
 
-The progress log is mandatory. If `tmp/plans/yaawn-<target>-progress.md` does not exist, create it from this template. If it exists, resume from the first unfinished step (see Token economy).
+The progress log is mandatory. If `.yaawn/plans/yaawn-<target>-progress.md` does not exist, create it from this template. If it exists, resume from the first unfinished step (see Token economy).
 
 ```markdown
 # Progress: #<target> — <title>
@@ -53,8 +53,8 @@ After each subagent returns, mark the step done in the progress log with a one-l
 
 Before summarizing, resume from any unchecked step in the progress log that is not `BLOCKED`.
 
-Read the progress log and write the ELI5 summary following `.agents/output-styles/yaawn-eli5.instructions.md` to `tmp/plans/yaawn-<target>-summary.md`. Name every `BLOCKED` step and its blocker.
+Read the progress log and write the ELI5 summary following `.agents/output-styles/yaawn-eli5.instructions.md` to `.yaawn/plans/yaawn-<target>-summary.md`. Name every `BLOCKED` step and its blocker.
 
 ## 4. Stop
 
-Never run tests, builds, or lint — not even a single targeted spec. Verification is `/yaawn-verify-executed-plan`'s job: the developer runs it in the morning. Keep the working files under `tmp/plans/`.
+Never run tests, builds, or lint — not even a single targeted spec. Verification is `/yaawn-verify-executed-plan`'s job: the developer runs it in the morning. Keep the working files under `.yaawn/plans/`.
