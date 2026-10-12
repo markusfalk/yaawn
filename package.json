@@ -1,0 +1,24 @@
+{
+  "name": "yaawn",
+  "version": "0.0.1",
+  "private": true,
+  "description": "yet another agentic workflow",
+  "license": "MIT",
+  "scripts": {
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "@types/adm-zip": "^0.5.0",
+    "@types/node": "^24.0.0",
+    "adm-zip": "^0.5.0",
+    "eslint": "^9.0.0",
+    "eslint-config-prettier": "^10.0.0",
+    "jsdom": "^26.0.0",
+    "prettier": "^3.0.0",
+    "typescript": "^5.7.0",
+    "typescript-eslint": "^8.0.0"
+  }
+}
