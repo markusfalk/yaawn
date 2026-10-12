@@ -24,10 +24,14 @@
  *    without a terminal or with --yes):
  *    - asks for your team's definition-of-done tasks and adds them as a
  *      checklist to `.yaawn/yaawn-definition-of-done.md`;
- *    - detects the scripts in your package.json and asks which ones verify
- *      your project (lint, tests, e2e, ...), then adds them in run order to
- *      `.yaawn/yaawn-verification-commands.md`.
+ *    - asks for the commands that verify your project and adds them in
+ *      run order to `.yaawn/yaawn-verification-commands.md`.
  *      `/yaawn-verify-executed-plan` runs exactly these commands.
+ *
+ * The task list lives in `install-tasks.json` next to this script:
+ * which payload directories to sync (and which files are seed-only).
+ * Edit the JSON to change what the install does — the logic in this
+ * file stays untouched.
  */
 
 const fs = require('fs');
@@ -43,36 +47,48 @@ const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
 const DEFINITION_OF_DONE = 'yaawn-definition-of-done.md';
 const VERIFICATION_COMMANDS = 'yaawn-verification-commands.md';
 
-const syncTargets = [
-  { source: 'agents', target: '.agents', seedOnly: [] },
-  {
-    source: 'yaawn',
-    target: '.yaawn',
-    seedOnly: [DEFINITION_OF_DONE, VERIFICATION_COMMANDS],
-  },
-  { source: 'github', target: '.github', seedOnly: [] },
-];
+// Loads install-tasks.json, the data that describes what the install
+// does (see the header comment). Fails loudly on a missing or invalid
+// file — a broken task list means a broken install.
+function loadTasks() {
+  const tasksPath = path.join(__dirname, 'install-tasks.json');
+  let tasks;
+  try {
+    tasks = JSON.parse(fs.readFileSync(tasksPath, 'utf8'));
+  } catch (err) {
+    console.error(`[agent-skills] Could not load ${tasksPath}: ${err.message}`);
+    process.exit(1);
+  }
 
-const DEFINITION_OF_DONE_PRESETS = [
-  'Tests pass',
-  'Lint and typecheck are clean',
-  'Code reviewed by a teammate',
-  'Documentation updated',
-  'No new warnings',
-];
+  const isStringArray = (value) =>
+    Array.isArray(value) && value.every((item) => typeof item === 'string');
+  const problems = [];
+  const targets = Array.isArray(tasks.syncTargets) ? tasks.syncTargets : [];
+  if (targets.length === 0) {
+    problems.push('"syncTargets" must be a non-empty array');
+  }
+  targets.forEach((target, index) => {
+    const entry = target || {};
+    if (typeof entry.source !== 'string' || typeof entry.target !== 'string') {
+      problems.push(`syncTargets[${index}] needs "source" and "target"`);
+    }
+    if (entry.seedOnly !== undefined && !isStringArray(entry.seedOnly)) {
+      problems.push(`syncTargets[${index}] "seedOnly" must be a string array`);
+    }
+  });
+  if (problems.length > 0) {
+    console.error(`[agent-skills] Invalid ${tasksPath}:`);
+    for (const problem of problems) {
+      console.error(`[agent-skills] - ${problem}`);
+    }
+    process.exit(1);
+  }
 
-// Verification commands run in list order and stop at the first
-// failure, so offer the cheap ones first.
-const CHEAP_FIRST = [
-  'lint',
-  'typecheck',
-  'check-types',
-  'type-check',
-  'test',
-  'test:unit',
-  'unit',
-  'build',
-];
+  tasks.syncTargets = targets.map((target) => ({ seedOnly: [], ...target }));
+  return tasks;
+}
+
+const tasks = loadTasks();
 
 function parseFlags(argv) {
   const flags = { help: false, version: false, yes: false, noColor: false, noMotion: false };
@@ -115,7 +131,7 @@ Keyboard controls in the interactive setup:
 }
 
 function buildSteps() {
-  return syncTargets.map((target) => ({
+  return tasks.syncTargets.map((target) => ({
     ...target,
     label: `sync ${target.target}`,
     sourceDir: path.join(packageDir, target.source),
@@ -198,66 +214,6 @@ function normalizeItem(item) {
   return item.replace(/`/g, '').trim().toLowerCase();
 }
 
-function detectPackageManager(packageJson) {
-  const field = packageJson.packageManager || '';
-  if (field) {
-    return field.split('@')[0];
-  }
-  if (fs.existsSync(path.join(projectRoot, 'pnpm-lock.yaml'))) {
-    return 'pnpm';
-  }
-  if (fs.existsSync(path.join(projectRoot, 'yarn.lock'))) {
-    return 'yarn';
-  }
-  if (
-    fs.existsSync(path.join(projectRoot, 'bun.lockb')) ||
-    fs.existsSync(path.join(projectRoot, 'bun.lock'))
-  ) {
-    return 'bun';
-  }
-  return 'npm';
-}
-
-function scriptCommand(packageManager, name) {
-  if (packageManager === 'pnpm') {
-    return `pnpm ${name}`;
-  }
-  if (packageManager === 'yarn') {
-    return `yarn ${name}`;
-  }
-  if (packageManager === 'bun') {
-    return `bun run ${name}`;
-  }
-  return `npm run ${name}`;
-}
-
-function orderScripts(scripts) {
-  const priority = (name) => {
-    const index = CHEAP_FIRST.indexOf(name.toLowerCase());
-    return index === -1 ? CHEAP_FIRST.length : index;
-  };
-  return [...scripts].sort((a, b) => priority(a) - priority(b));
-}
-
-function detectVerificationScripts() {
-  let packageJson;
-  try {
-    packageJson = JSON.parse(
-      fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'),
-    );
-  } catch {
-    return null;
-  }
-  const scripts = Object.keys(packageJson.scripts || {});
-  if (scripts.length === 0) {
-    return null;
-  }
-  return {
-    packageManager: detectPackageManager(packageJson),
-    scripts: orderScripts(scripts),
-  };
-}
-
 // Collects free-form items with the keyboard text prompt. Enter adds
 // an item, an empty enter finishes the loop, esc aborts the whole
 // setup (returns null).
@@ -318,34 +274,17 @@ async function runDefinitionOfDoneSetup(ui) {
   }
 
   const present = new Set(currentItems.map(normalizeItem));
-  const options = DEFINITION_OF_DONE_PRESETS.map((item) => ({
-    value: item,
-    label: item,
-    checked: present.has(normalizeItem(item)),
-  }));
-  const selected = await ui.multiselect({
-    message: 'Pick the common ones',
-    options,
-    hint: ui.hintKeys(),
-  });
-  if (selected === null) {
-    return true;
-  }
 
-  const added = selected.filter((item) => !present.has(normalizeItem(item)));
   const custom = await runCustomItemLoop(ui, {
-    message: 'Add a custom item',
+    message: 'Enter a task',
     placeholder: 'e.g. Changelog entry written',
-    isDuplicate: (item) =>
-      present.has(normalizeItem(item)) ||
-      added.some((other) => normalizeItem(other) === normalizeItem(item)),
+    isDuplicate: (item) => present.has(normalizeItem(item)),
   });
   if (custom === null) {
     return true;
   }
-  added.push(...custom);
 
-  return saveItems(ui, filePath, DEFINITION_OF_DONE, added, definitionOfDoneFormat);
+  return saveItems(ui, filePath, DEFINITION_OF_DONE, custom, definitionOfDoneFormat);
 }
 
 async function runVerificationCommandsSetup(ui) {
@@ -370,48 +309,17 @@ async function runVerificationCommandsSetup(ui) {
   }
 
   const present = new Set(currentItems.map(normalizeItem));
-  const added = [];
-
-  const detected = detectVerificationScripts();
-  if (detected) {
-    ui.note(
-      `Found ${detected.scripts.length} script(s) in package.json (${detected.packageManager}).`,
-    );
-    const options = detected.scripts.map((name) => {
-      const command = scriptCommand(detected.packageManager, name);
-      return {
-        value: command,
-        label: name,
-        hint: command,
-        checked: present.has(normalizeItem(command)),
-      };
-    });
-    const selected = await ui.multiselect({
-      message: 'Which ones verify your project?',
-      options,
-      hint: ui.hintKeys(),
-    });
-    if (selected === null) {
-      return true;
-    }
-    added.push(...selected.filter((command) => !present.has(normalizeItem(command))));
-  } else {
-    ui.note('No package.json scripts found — add commands below.');
-  }
 
   const custom = await runCustomItemLoop(ui, {
-    message: 'Add a verification command',
+    message: 'Enter a verification command',
     placeholder: 'e.g. npm run lint && npm test',
-    isDuplicate: (item) =>
-      present.has(normalizeItem(item)) ||
-      added.some((other) => normalizeItem(other) === normalizeItem(item)),
+    isDuplicate: (item) => present.has(normalizeItem(item)),
   });
   if (custom === null) {
     return true;
   }
-  added.push(...custom);
 
-  return saveItems(ui, filePath, VERIFICATION_COMMANDS, added, verificationCommandsFormat);
+  return saveItems(ui, filePath, VERIFICATION_COMMANDS, custom, verificationCommandsFormat);
 }
 
 async function runInteractiveSetup(ui) {

@@ -1,0 +1,14 @@
+{
+  "syncTargets": [
+    { "source": "agents", "target": ".agents", "seedOnly": [] },
+    {
+      "source": "yaawn",
+      "target": ".yaawn",
+      "seedOnly": [
+        "yaawn-definition-of-done.md",
+        "yaawn-verification-commands.md"
+      ]
+    },
+    { "source": "github", "target": ".github", "seedOnly": [] }
+  ]
+}
