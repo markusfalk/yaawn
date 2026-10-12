@@ -66,7 +66,10 @@
     <main>
       <section class="hero" aria-labelledby="hero-title">
         <div class="container">
-          <pre class="hero-art" id="hero-art" aria-hidden="true"></pre>
+          <div class="hero-art" aria-hidden="true">
+            <span class="sprite sprite-dog" id="hero-dog"></span>
+            <span class="sprite sprite-terminal" id="hero-terminal"></span>
+          </div>
         </div>
       </section>
 
@@ -735,12 +738,7 @@
 
     <footer class="site-footer">
       <div class="container">
-        <pre class="footer-dog" aria-hidden="true">
-      __
- (___()'`;
- /,    /`
-\\"--\\
-</pre>
+        <span class="sprite sprite-dog footer-dog" aria-hidden="true"></span>
       </div>
     </footer>
 
@@ -809,165 +807,49 @@
         });
       })();
 
-      // Hero sleeping dog animation
+      // Hero dog and terminal sprite animation
       (function () {
-        var el = document.getElementById("hero-art");
-        if (!el) return;
+        var dog = document.getElementById("hero-dog");
+        var terminal = document.getElementById("hero-terminal");
+        if (!dog || !terminal) return;
 
-        var screenInner = 25;
-        var screenTop = ".-------------------------.";
-        var screenBottom = "'-------------------------'";
-        var tasks = ["create", "save", "execute", "verify"];
-        var dog = ["      __", "(___()'`;", "/,    /`", '\\\\"--\\\\'];
-        var dogOffset = 12;
-        var zSlots = [
-          { col: 3, row: 7, char: "z" },
-          { col: 6, row: 6, char: "z" },
-          { col: 9, row: 5, char: "Z" },
-        ];
-        // which Z's float above the dog at each step of the 12-step sleep cycle
-        var zPattern = [
-          [],
-          [],
-          [],
-          [0],
-          [0, 1],
-          [0, 1],
-          [0, 1, 2],
-          [0, 1, 2],
-          [0, 1, 2],
-          [0, 1, 2],
-          [1, 2],
-          [2],
-        ];
-        var cycleLength = 23;
+        // frame indexes in assets/dog/dog-sprite-sheet.png, one per tick
+        var sittingFrames = [5, 5, 6, 7, 7, 6, 5, 5, 5];
+        var sleepingFrames = [8, 9, 9, 9, 9, 8, 8, 8];
+        // ticks per terminal state: pending, created, saved, executed, done
+        var stateDurations = [3, 3, 10, 3, 8];
+        var executingState = 2;
+        var doneCursorOnFrame = 9;
+        var cycleLength = stateDurations.reduce(function (sum, ticks) {
+          return sum + ticks;
+        }, 0);
         var tick = 0;
 
-        function pad(length) {
-          var s = "";
-          while (s.length < length) s += " ";
-          return s;
-        }
-
-        function screenRow(inner) {
-          return "|" + inner + pad(screenInner - inner.length) + "|";
-        }
-
-        function titleBarRow(text) {
-          var visibleInner = " o o o  " + text;
-          return (
-            '<span class="a-title">| <span class="a-dot-r">o</span> <span class="a-dot-y">o</span> <span class="a-dot-g">o</span>  ' +
-            text +
-            pad(screenInner - visibleInner.length) +
-            "|</span>"
-          );
-        }
-
-        function taskRow(name, checked) {
-          var cls = checked ? "a-done" : "a-task";
-          var mark = checked ? '<span class="a-tick">x</span>' : " ";
-          var visibleLen = 5 + name.length; // " [x] name"
-          return (
-            '<span class="' +
-            cls +
-            '">| [' +
-            mark +
-            "] " +
-            name +
-            pad(screenInner - visibleLen) +
-            "|</span>"
-          );
-        }
-
-        function promptRow(cursorOn) {
-          var cursor = cursorOn ? '<span class="a-cursor">_</span>' : " ";
-          return (
-            '<span class="a-task">| &gt; ' +
-            cursor +
-            pad(screenInner - 4) +
-            "|</span>"
-          );
-        }
-
-        function leftPart(row, zByRow) {
-          var chars = [];
-          for (var i = 0; i < dogOffset; i++) {
-            chars.push(" ");
+        function terminalState(t) {
+          for (var state = 0; state < stateDurations.length; state++) {
+            if (t < stateDurations[state]) return state;
+            t -= stateDurations[state];
           }
-          var slot = zByRow[row];
-          if (slot) {
-            chars[slot.col] = '<span class="a-zed">' + slot.char + "</span>";
-          }
-          return chars.join("");
+          return stateDurations.length - 1;
         }
 
-        function dogLine(index, right) {
-          var line = dog[index];
-          if (!right) {
-            return '<span class="a-dog">' + line + "</span>";
-          }
-          return (
-            '<span class="a-dog">' +
-            line +
-            "</span>" +
-            pad(dogOffset - line.length) +
-            '<span class="a-frame">' +
-            right +
-            "</span>"
-          );
-        }
-
-        function render(state, zIndexes, cursorOn) {
-          var done = state === tasks.length;
-          var titleText = done ? "done!" : "yaawn";
-          var zByRow = {};
-          for (var k = 0; k < zIndexes.length; k++) {
-            var slot = zSlots[zIndexes[k]];
-            zByRow[slot.row] = slot;
-          }
-          var rows = [];
-          rows.push(
-            leftPart(0, zByRow) +
-              '<span class="a-frame">' +
-              screenTop +
-              "</span>",
-          );
-          rows.push(leftPart(1, zByRow) + titleBarRow(titleText));
-          rows.push(
-            leftPart(2, zByRow) +
-              '<span class="a-frame">' +
-              screenRow("-------------------------") +
-              "</span>",
-          );
-          for (var i = 0; i < tasks.length; i++) {
-            rows.push(leftPart(3 + i, zByRow) + taskRow(tasks[i], i < state));
-          }
-          rows.push(leftPart(3 + tasks.length, zByRow) + promptRow(cursorOn));
-          rows.push(dogLine(0, screenBottom));
-          rows.push(dogLine(1, ""));
-          rows.push(dogLine(2, ""));
-          rows.push(dogLine(3, ""));
-          return rows.join("\n");
-        }
-
-        function checkedCount(t) {
-          if (t < 3) return 0;
-          if (t < 6) return 1;
-          if (t < 9) return 2;
-          if (t < 12) return 3;
-          return 4;
+        function showFrame(sprite, frame) {
+          sprite.style.setProperty("--frame", frame);
         }
 
         function draw() {
-          var state = checkedCount(tick);
-          var zIndexes = zPattern[tick % zPattern.length];
+          var state = terminalState(tick);
           var cursorOn = Math.floor(tick / 2) % 2 === 0;
-          el.innerHTML = render(state, zIndexes, cursorOn);
+          var dogFrames =
+            state === executingState ? sleepingFrames : sittingFrames;
+          showFrame(terminal, state * 2 + (cursorOn ? 1 : 0));
+          showFrame(dog, dogFrames[tick % dogFrames.length]);
           tick = (tick + 1) % cycleLength;
         }
 
         if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-          el.innerHTML = render(tasks.length, [0, 1, 2], true);
+          showFrame(terminal, doneCursorOnFrame);
+          showFrame(dog, sittingFrames[0]);
         } else {
           draw();
           window.setInterval(draw, 420);
