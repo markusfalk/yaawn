@@ -1,14 +1,15 @@
 # @yaawn/agent-skills
 
-Installs `.agents/` skill files (skills, instructions, output-styles), the shared `docs/yaawn-definition-of-done.md`, and the `yaawn-*` issue templates into your project automatically on `npm install`.
+Installs `.agents/` skill files (skills, instructions, output-styles), the shared `docs/yaawn-definition-of-done.md`, and the `yaawn-*` issue templates into your project.
 
 ## Usage
 
 ```bash
 npm install @yaawn/agent-skills
+npx @yaawn/agent-skills
 ```
 
-On install, the package syncs its bundled payload to your project root:
+The install command syncs the bundled payload to your project root:
 
 ```
 your-project/
@@ -25,37 +26,14 @@ your-project/
     └── yaawn-definition-of-done.md
 ```
 
+The sync runs as an explicit command, not a lifecycle script, so it behaves the same in every package manager (npm, pnpm, yarn, bun). With pnpm or yarn you can also invoke the bin directly: `pnpm exec agent-skills` or `yarn agent-skills`.
+
 ## Behavior
 
-- **Always overwrites.** The package is the source of truth — `npm update @yaawn/agent-skills` syncs the latest skill versions into your project.
+- **Always overwrites.** The package is the source of truth — after `npm update @yaawn/agent-skills`, re-run `npx @yaawn/agent-skills` to sync the latest skill versions into your project.
 - **Non-destructive.** Existing `docs/` and `.github/` folders are kept as-is — only the shipped files are written into them, and missing folders are created.
-- **Idempotent.** Running `npm install` multiple times produces the same result.
-- **Non-blocking.** If the sync fails for any reason, the install itself does not fail.
-
-## Package manager notes
-
-| Manager | postinstall runs? |
-|---------|-------------------|
-| npm     | Yes (default)     |
-| yarn 1  | Yes (default)     |
-| pnpm    | No — must be allowlisted in `pnpm.onlyBuiltDependencies` |
-| yarn 2+ | No — must be allowlisted |
-
-If your package manager blocks lifecycle scripts, run the copy manually:
-
-```bash
-node node_modules/@yaawn/agent-skills/scripts/postinstall.js
-```
-
-Or disable script blocking for this install:
-
-```bash
-# npm
-npm install @yaawn/agent-skills --ignore-scripts=false
-
-# pnpm — add to package.json first, then install
-# "pnpm": { "onlyBuiltDependencies": ["@yaawn/agent-skills"] }
-```
+- **Idempotent.** Running the install command multiple times produces the same result.
+- **Non-blocking.** If the sync fails for any reason, the command reports the error but does not fail.
 
 ## What's included
 

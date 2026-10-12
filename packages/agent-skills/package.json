@@ -1,13 +1,13 @@
 {
   "name": "@yaawn/agent-skills",
   "version": "0.0.1",
-  "description": "Installs .agents/ skill files (skills, instructions, output-styles) into your project on npm install.",
+  "description": "Installs .agents/ skill files (skills, instructions, output-styles) into your project via `npx @yaawn/agent-skills`.",
   "license": "MIT",
   "publishConfig": {
     "access": "public"
   },
-  "scripts": {
-    "postinstall": "node ./scripts/postinstall.js"
+  "bin": {
+    "agent-skills": "./scripts/install.js"
   },
   "files": [
     "scripts/",

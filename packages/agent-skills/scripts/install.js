@@ -2,14 +2,16 @@
 'use strict';
 
 /**
- * postinstall script for @yaawn/agent-skills
+ * Install script for @yaawn/agent-skills
  *
  * Syncs the bundled payload directories to the project root:
  * - `agents/` -> `<project-root>/.agents/`
  * - `docs/`   -> `<project-root>/docs/`
  * - `github/` -> `<project-root>/.github/`
  * Always overwrites — the package is the source of truth for these files.
- * `npm update @yaawn/agent-skills` brings in the latest versions.
+ * Run it after installing or updating the package:
+ *
+ *   npx @yaawn/agent-skills
  */
 
 const fs = require('fs');
