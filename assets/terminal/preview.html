@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Pixel terminal sprites</title>
+    <style>
+      :root { color-scheme: light; font-family: system-ui, sans-serif; background: #f4f6fc; color: #262b50; }
+      body { max-width: 900px; margin: 60px auto; padding: 0 24px; }
+      p, li { line-height: 1.6; }
+      figure { margin: 32px 0; }
+      img { display: block; max-width: 100%; height: auto; image-rendering: pixelated; }
+      .still { width: 576px; }
+      .sheet { overflow-x: auto; background: repeating-conic-gradient(#e1e5ef 0% 25%, #fff 0% 50%) 0 0 / 16px 16px; }
+      .sheet img { max-width: none; }
+      a { color: #1554a3; }
+      @media (prefers-reduced-motion: reduce) { .animated { display: none; } }
+      @media (prefers-reduced-motion: no-preference) { .still { display: none; } }
+    </style>
+  </head>
+  <body>
+    <h1>A tiny pixel terminal.</h1>
+    <p>A macOS-style terminal matching the blue dog's pixel art.
+      It reproduces the homepage's create &rarr; save &rarr; execute &rarr; verify
+      progression, blinking cursor, and final &ldquo;done!&rdquo; title.</p>
+    <figure>
+      <img class="animated" src="terminal.gif" width="576" height="480" alt="Pixel terminal checking off create, save, execute, and verify, then displaying done.">
+      <img class="still" src="terminal-done.png" width="192" height="160" alt="Pixel terminal with all four tasks checked off and a done title.">
+      <figcaption>Example playback using the homepage's 420 ms tick and 23-tick cycle.</figcaption>
+    </figure>
+    <h2>Transparent sprite sheet</h2>
+    <p><a href="terminal-sprite-sheet.png" download>Download PNG sheet</a> &middot;
+      <a href="terminal-sprite-sheet.json" download>Download JSON atlas</a> &middot;
+      <a href="../dog/preview.html">Dog sprites</a></p>
+    <p><strong>10 unique frames</strong> in one row: <strong>1920 &times; 160 px</strong>.
+      Each frame is <strong>192 &times; 160 px</strong>, matching the dog sprites.
+      There are no repeated frames, gaps, or timing values in the atlas.</p>
+    <ol>
+      <li>Pending: no tasks checked.</li>
+      <li>Created: create checked.</li>
+      <li>Saved: create and save checked.</li>
+      <li>Executed: create, save, and execute checked.</li>
+      <li>Done: all four tasks checked; title changes to &ldquo;done!&rdquo;.</li>
+    </ol>
+    <p>Each state has two frames, <strong>cursor off, then cursor on</strong>.
+      You control playback order, timing, and looping.
+      Atlas coordinates start at the top-left; the ground anchor is <code>(96, 147)</code>.
+      Use nearest-neighbor scaling or <code>image-rendering: pixelated</code>.</p>
+    <div class="sheet">
+      <img src="terminal-sprite-sheet.png" width="1920" height="160" alt="All ten unique terminal frames over a checkerboard showing the transparent area outside the window.">
+    </div>
+    <p>The window itself is opaque; the surrounding area is transparent in the PNGs.
+      The GIF preview has a pale background and 3&times; scaling.
+      Animation is disabled here when your system requests reduced motion.</p>
+  </body>
+</html>
