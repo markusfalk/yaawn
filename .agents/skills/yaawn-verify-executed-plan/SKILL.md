@@ -1,6 +1,6 @@
 ---
 name: yaawn-verify-executed-plan
-description: 'Final verification gate of the plan pipeline, run by the developer after /yaawn-execute-plan finishes. Assigns each Definition of Done step to a check, runs the affected lint, typecheck, unit, and e2e suites, and lists the manual checks (browser matrix, StyleGuide, translations, Backend Access Rules).'
+description: 'Final verification gate of the plan pipeline, run by the developer after /yaawn-execute-plan finishes. Assigns each Definition of Done step from docs/definition-of-done.md to a check, runs the affected lint, typecheck, unit, and e2e suites, and lists the manual checks (browser matrix, StyleGuide, translations, Backend Access Rules, API Documentation).'
 argument-hint: 'GitHub issue number'
 disable-model-invocation: true
 ---
@@ -18,20 +18,13 @@ Out of scope: implementing or fixing anything, writing or editing plans, editing
 - Ask for the issue number if it is not given.
 - Read the issue with `gh issue view <number>` and work from its "Implementation Plan" section.
 - Read `tmp/plans/<issue>-progress.md`.
+- Read `docs/definition-of-done.md` — the source of truth for the standard Definition of Done steps, not the issue template.
 
-## 2. Assign every Definition of Done step (from /yaawn-execute-plan)
+## 2. Assign every Definition of Done step
 
-Every standard step saved under "#### Definition of Done" in the LLM Plan must be accounted for in exactly one of three places: marked done in the progress log, covered by a command in step 3, or a manual check in step 4. The default assignment for the standard steps:
+`docs/definition-of-done.md` is the source of truth for the standard steps — not the issue template. Confirm the "#### Definition of Done" subsection of the issue's LLM Plan carries those steps. Every step — standard or customized by the plan — must be accounted for in exactly one of three places: marked done in the progress log, covered by a command in step 3, or a manual check in step 4.
 
-| Definition of Done step                                        | Covered by                     |
-| -------------------------------------------------------------- | ------------------------------ |
-| Regression test — the incorrect behavior is gone (bug fixes)  | unit + e2e runs (step 3)       |
-| Clean Code                                                     | manual check (step 4)          |
-| Translations — UI strings created if UI changed                  | manual check (step 4)        |
-| Backend Access Rules — if backend code was changed             | manual check (step 4)          |
-| Browser matrix — every browser from `apps/web-app/.browserslistrc` if the UI changed | manual check (step 4) |
-
-If the plan customized the standard steps, assign those instead — the rule is the same.
+Assignment rule: a step about tests passing (the regression test) is covered by the automated suites in step 3. Every other step is a manual check in step 4, keeping its wording and condition from the docs file (e.g. "if the UI changed").
 
 ## 3. Run the verification suites (from /yaawn-parallelize-plan and /yaawn-execute-plan)
 
@@ -51,15 +44,13 @@ pnpm exec nx affected -t e2e e2e-user-journey
 
 Report one line per suite — pass/fail and the failing specs only. Do not paste full logs. If a suite fails, stop before the next one: keep the working files, report the failures, and tell the developer to fix them (resuming `/yaawn-execute-plan` if a step has to be redone) and re-run this skill.
 
-## 4. Manual checks for the developer (from /yaawn-execute-plan)
+## 4. Manual checks for the developer
 
-Automated e2e stays chromium-only; do not propose Playwright runs for the other browsers. The developer verifies by hand:
+Automated e2e stays chromium-only; do not propose Playwright runs for the other browsers. The developer verifies by hand. The checklist is the set of manual checks assigned in step 2 — each `docs/definition-of-done.md` step with its own wording and condition — plus the standing StyleGuide check:
 
-- [ ] Browser matrix — read `apps/web-app/.browserslistrc`, list the current targets for the developer, and verify the changed UI in every one of them
 - [ ] StyleGuide compliance — https://zeroheight.com/2d8324aca
-- [ ] Translations — every UI string created
-- [ ] Backend Access Rules — compliance verified (if backend code was changed)
-- [ ] Clean Code — the working code refactored into readable code
+
+For the Browser matrix step, read `apps/web-app/.browserslistrc`, list the current targets for the developer, and verify the changed UI in every one of them.
 
 ## 5. Clean up (from /yaawn-execute-plan)
 

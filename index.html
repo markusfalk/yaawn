@@ -266,6 +266,371 @@
           </ol>
         </div>
       </section>
+
+      <section
+        class="section"
+        id="prerequisites"
+        aria-labelledby="prereq-title"
+      >
+        <div class="container">
+          <div class="section-head">
+            <h2 id="prereq-title">Prerequisites</h2>
+            <p>What you need before running the first skill.</p>
+          </div>
+
+          <div class="prereq-grid">
+            <article class="prereq-card reveal">
+              <span class="prereq-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+              </span>
+              <h3 class="prereq-title">Sign in to your agent</h3>
+              <p class="prereq-desc">
+                Install the
+                <a href="https://cli.github.com/" target="_blank" rel="noopener"
+                  >GitHub CLI</a
+                >
+                and authenticate — both agents use it to read and edit issues.
+              </p>
+              <button
+                class="command"
+                type="button"
+                data-copy="gh auth login"
+                title="Click to copy"
+              >
+                <svg
+                  class="copy-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="8"
+                    height="8"
+                    rx="1.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                gh auth login
+              </button>
+
+              <p class="prereq-desc"><strong>GitHub Copilot</strong></p>
+              <button
+                class="command"
+                type="button"
+                data-copy="npm install -g @github/copilot"
+                title="Click to copy"
+              >
+                <svg
+                  class="copy-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="8"
+                    height="8"
+                    rx="1.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                npm install -g @github/copilot
+              </button>
+              <button
+                class="command"
+                type="button"
+                data-copy="copilot login"
+                title="Click to copy"
+              >
+                <svg
+                  class="copy-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="8"
+                    height="8"
+                    rx="1.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                copilot login
+              </button>
+
+              <p class="prereq-desc"><strong>Mistral Vibe</strong></p>
+              <button
+                class="command"
+                type="button"
+                data-copy="curl -LsSf https://mistral.ai/vibe/install.sh | bash"
+                title="Click to copy"
+              >
+                <svg
+                  class="copy-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="8"
+                    height="8"
+                    rx="1.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                curl -LsSf https://mistral.ai/vibe/install.sh | bash
+              </button>
+              <button
+                class="command"
+                type="button"
+                data-copy="vibe --setup"
+                title="Click to copy"
+              >
+                <svg
+                  class="copy-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="8"
+                    height="8"
+                    rx="1.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                vibe --setup
+              </button>
+
+              <p class="prereq-note">
+                Overnight execution also requires the
+                <code>copilot</code> CLI on your PATH and macOS
+                <code>caffeinate</code>.
+              </p>
+            </article>
+
+            <article class="prereq-card reveal">
+              <span class="prereq-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="8" x2="12" y2="12" />
+                  <line x1="12" y1="16" x2="12.01" y2="16" />
+                </svg>
+              </span>
+              <h3 class="prereq-title">GitHub Issues only</h3>
+              <p class="prereq-desc">
+                The skills read from and write to GitHub issues via the
+                <code>gh</code> CLI. GitLab, Jira, Linear, and other issue
+                trackers are not supported yet.
+              </p>
+              <p class="prereq-desc">
+                Every command takes a GitHub issue number or URL as its
+                argument, for example
+                <code>/yaawn-create-plan #42</code>.
+              </p>
+            </article>
+
+            <article class="prereq-card reveal">
+              <span class="prereq-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path
+                    d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"
+                  />
+                  <line x1="7" y1="7" x2="7.01" y2="7" />
+                </svg>
+              </span>
+              <h3 class="prereq-title">Required labels</h3>
+              <p class="prereq-desc">
+                Create these labels in your repository. The issue templates and
+                skills rely on them.
+              </p>
+              <ul class="label-list">
+                <li>
+                  <code class="label-chip">Story</code>
+                  <span>New features delivering user value</span>
+                </li>
+                <li>
+                  <code class="label-chip">Bug</code>
+                  <span>Defects or incorrect behavior</span>
+                </li>
+                <li>
+                  <code class="label-chip">Refactor</code>
+                  <span>Technical improvements without behavior change</span>
+                </li>
+                <li>
+                  <code class="label-chip">Spike</code>
+                  <span>Research or investigation before implementation</span>
+                </li>
+                <li>
+                  <code class="label-chip">To Be Refined</code>
+                  <span>Applied to new issues by the templates</span>
+                </li>
+                <li>
+                  <code class="label-chip">parallel</code>
+                  <span
+                    >Sub-issues from <code>/yaawn-split-story</code> picked up
+                    by <code>/yaawn-execute-plan</code></span
+                  >
+                </li>
+              </ul>
+            </article>
+            <article class="prereq-card reveal">
+              <span class="prereq-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path
+                    d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"
+                  />
+                  <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                  <line x1="12" y1="22.08" x2="12" y2="12" />
+                </svg>
+              </span>
+              <h3 class="prereq-title">Install the skills</h3>
+              <p class="prereq-desc">
+                Installing the npm package runs a postinstall script that copies
+                the skill files into your project (<code>.agents/</code>,
+                <code>docs/</code>, <code>.github/</code>). If npm scripts are
+                blocked, re-run it manually.
+              </p>
+              <button
+                class="command"
+                type="button"
+                data-copy="npm i @yaawn/agent-skills"
+                title="Click to copy"
+              >
+                <svg
+                  class="copy-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="8"
+                    height="8"
+                    rx="1.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                npm i @yaawn/agent-skills
+              </button>
+              <span class="prereq-or">if blocked</span>
+              <button
+                class="command"
+                type="button"
+                data-copy="npm rebuild @yaawn/agent-skills"
+                title="Click to copy"
+              >
+                <svg
+                  class="copy-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="8"
+                    height="8"
+                    rx="1.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                npm rebuild @yaawn/agent-skills
+              </button>
+            </article>
+          </div>
+        </div>
+      </section>
     </main>
 
     <script>
@@ -464,10 +829,7 @@
               "</span>",
           );
           for (var i = 0; i < tasks.length; i++) {
-            rows.push(
-              leftPart(3 + i, zByRow) +
-                taskRow(tasks[i], i < state),
-            );
+            rows.push(leftPart(3 + i, zByRow) + taskRow(tasks[i], i < state));
           }
           rows.push(leftPart(3 + tasks.length, zByRow) + promptRow(cursorOn));
           rows.push(dogLine(0, screenBottom));
