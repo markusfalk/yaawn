@@ -4,7 +4,10 @@
 /**
  * postinstall script for @yaawn/agent-skills
  *
- * Syncs the bundled `agents/` directory to `<project-root>/.agents/`.
+ * Syncs the bundled payload directories to the project root:
+ * - `agents/` -> `<project-root>/.agents/`
+ * - `docs/`   -> `<project-root>/docs/`
+ * - `github/` -> `<project-root>/.github/`
  * Always overwrites — the package is the source of truth for these files.
  * `npm update @yaawn/agent-skills` brings in the latest versions.
  */
@@ -12,19 +15,28 @@
 const fs = require('fs');
 const path = require('path');
 
-const sourceDir = path.join(__dirname, '..', 'agents');
+const packageDir = path.join(__dirname, '..');
 const projectRoot = process.env.INIT_CWD || process.cwd();
-const targetDir = path.join(projectRoot, '.agents');
 
-if (!fs.existsSync(sourceDir)) {
-  console.warn('[agent-skills] Source directory not found, skipping:', sourceDir);
-  process.exit(0);
-}
+const syncTargets = [
+  { source: 'agents', target: '.agents' },
+  { source: 'docs', target: 'docs' },
+  { source: 'github', target: '.github' },
+];
 
-try {
-  fs.cpSync(sourceDir, targetDir, { recursive: true, force: true });
-  console.log(`[agent-skills] Synced .agents/ to ${targetDir}`);
-} catch (err) {
-  console.error('[agent-skills] Failed to sync .agents/ files:', err.message);
-  process.exit(0);
+for (const { source, target } of syncTargets) {
+  const sourceDir = path.join(packageDir, source);
+  const targetDir = path.join(projectRoot, target);
+
+  if (!fs.existsSync(sourceDir)) {
+    console.warn(`[agent-skills] Source directory not found, skipping: ${sourceDir}`);
+    continue;
+  }
+
+  try {
+    fs.cpSync(sourceDir, targetDir, { recursive: true, force: true });
+    console.log(`[agent-skills] Synced ${source}/ to ${targetDir}`);
+  } catch (err) {
+    console.error(`[agent-skills] Failed to sync ${source}/ files:`, err.message);
+  }
 }

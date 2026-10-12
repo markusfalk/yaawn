@@ -1,10 +1,10 @@
 ---
 about: Changes that users do not see.
-assignees: ''
-labels: ['Refactor', 'To Be Refined']
+assignees: ""
+labels: ["Refactor", "To Be Refined"]
 name: Refactor
-projects: ['meddevo/4']
-title: ''
+projects: []
+title: ""
 ---
 
 ## Goal
@@ -38,10 +38,4 @@ title: ''
 
 #### Definition of Done
 
-<!-- Standard steps — include these in every plan. Source: docs/definition-of-done.md -->
-
-- [ ] API Documentation — update Swagger docs if backend code was changed
-- [ ] [Clean Code](https://gpcoder.gitbook.io/clean-code)
-- [ ] Translations — create all UI strings if the UI changed
-- [ ] Backend Access Rules — verify compliance if backend code was changed
-- [ ] Browser matrix — manually verify in every browser from `apps/web-app/.browserslistrc` if the UI changed
+- [ ] Check with [Definition of Done](docs/definition-of-done.md)

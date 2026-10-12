@@ -1,10 +1,10 @@
 ---
 about: Create a report to help us improve
-assignees: ''
-labels: ['Bug', 'To Be Refined']
+assignees: ""
+labels: ["Bug", "To Be Refined"]
 name: Bug report
-projects: ['meddevo/4']
-title: ''
+projects: []
+title: ""
 ---
 
 ## Summary
@@ -20,11 +20,6 @@ title: ''
 ## What is the expected behavior?
 
 ## Relevant logs and/or screenshots
-
-## Customer Info
-
-- workspace id:
-- entry/collection id:
 
 ## Environment
 
@@ -59,11 +54,5 @@ title: ''
 
 #### Definition of Done
 
-<!-- Standard steps — include these in every plan. Source: docs/definition-of-done.md -->
-
 - [ ] Regression test — the incorrect behavior is gone
-- [ ] API Documentation — update Swagger docs if backend code was changed
-- [ ] [Clean Code](https://gpcoder.gitbook.io/clean-code)
-- [ ] Translations — create all UI strings if the UI changed
-- [ ] Backend Access Rules — verify compliance if backend code was changed
-- [ ] Browser matrix — manually verify in every browser from `apps/web-app/.browserslistrc` if the UI changed
+- [ ] Check with [Definition of Done](docs/definition-of-done.md)

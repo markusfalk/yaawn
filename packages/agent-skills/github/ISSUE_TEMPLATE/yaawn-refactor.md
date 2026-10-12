@@ -1,0 +1,41 @@
+---
+about: Changes that users do not see.
+assignees: ""
+labels: ["Refactor", "To Be Refined"]
+name: Refactor
+projects: []
+title: ""
+---
+
+## Goal
+
+## Tasks
+
+- [ ]
+- [ ] Check with [Definition of Done](docs/definition-of-done.md)
+
+## Implementation Plan
+
+<!-- How? Talk about this during planning part 3 or during work. -->
+
+### Human Readable
+
+### Open Questions
+
+| #   | Questions | Owner | Answer |
+| --- | --------- | ----- | ------ |
+|     |           |       |        |
+
+### Design Decisions
+
+<!-- Document decisions here that were made during planning or a grilling session. -->
+
+| #   | Decision | Choice | Rationale |
+| --- | -------- | ------ | --------- |
+|     |          |        |           |
+
+### LLM Plan
+
+#### Definition of Done
+
+- [ ] Check with [Definition of Done](docs/definition-of-done.md)

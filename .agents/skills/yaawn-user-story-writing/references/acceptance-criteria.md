@@ -19,7 +19,7 @@ Together, they ensure the team builds the right thing and builds it right.
 
 ## Preferred Format: Given / When / Then
 
-The repository's story template (`../../../../.github/ISSUE_TEMPLATE/story.md`) uses a structured **Given / When / Then** format for acceptance criteria:
+The repository's story template (`../../../../.github/ISSUE_TEMPLATE/yaawn-story.md`) uses a structured **Given / When / Then** format for acceptance criteria:
 
 ```markdown
 - [ ] **Given** [precondition or context]

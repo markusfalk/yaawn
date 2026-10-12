@@ -49,7 +49,7 @@ Key rules:
 
 Acceptance criteria define **what success looks like** — translating purpose into explicit, verifiable requirements. See [acceptance criteria reference](./references/acceptance-criteria.md) for detailed guidance and examples.
 
-Use the **Given / When / Then** format from the repository's [story template](../../../.github/ISSUE_TEMPLATE/story.md):
+Use the **Given / When / Then** format from the repository's [story template](../../../.github/ISSUE_TEMPLATE/yaawn-story.md):
 
 ```markdown
 - [ ] **Given** [precondition]
@@ -106,12 +106,12 @@ The deliverable is a GitHub issue using the appropriate template from `.github/I
 
 When creating issues in the repository, use the matching template from `.github/ISSUE_TEMPLATE/`:
 
-| Type     | Template        | Labels               | When to use                                     |
-| -------- | --------------- | -------------------- | ----------------------------------------------- |
-| Story    | `story.md`      | Story, To Be Refined | New features delivering user value              |
-| Spike    | `spike.md`      | Spike, To Be Refined | Research or investigation before implementation |
-| Bug      | `bug_report.md` | Bug, To Be Refined   | Defects or incorrect behavior                   |
-| Refactor | `refactor.md`   | —                    | Technical improvements without behavior change  |
+| Type     | Template              | Labels               | When to use                                     |
+| -------- | --------------------- | -------------------- | ----------------------------------------------- |
+| Story    | `yaawn-story.md`     | Story, To Be Refined | New features delivering user value              |
+| Spike    | `spike.md`           | Spike, To Be Refined | Research or investigation before implementation |
+| Bug      | `yaawn-bug-report.md` | Bug, To Be Refined   | Defects or incorrect behavior                   |
+| Refactor | `yaawn-refactor.md`  | —                    | Technical improvements without behavior change  |
 
 All templates use project `dytab/4`. Read the template frontmatter for the correct `labels` and `projects` values.
 

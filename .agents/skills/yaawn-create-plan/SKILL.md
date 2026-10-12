@@ -129,7 +129,7 @@ If nothing is affected, state that in the plan with the search terms used.
 
 ## 8. Present the plan
 
-Read the decision log and build the plan from it — not from the conversation. Present the full plan in chat using this template, which matches the "Implementation Plan" section of `.github/ISSUE_TEMPLATE/story.md`:
+Read the decision log and build the plan from it — not from the conversation. Present the full plan in chat using this template, which matches the "Implementation Plan" section of `.github/ISSUE_TEMPLATE/yaawn-story.md`:
 
 Every plan carries the standard steps from `docs/definition-of-done.md` under `#### Definition of Done` — the same subsection the issue templates show under "LLM Plan". The plan's own steps go directly under `### LLM Plan`, above that subsection. `/yaawn-save-plan` replaces the section's content with the plan, so both parts must be in the presented plan to survive on the issue.
 

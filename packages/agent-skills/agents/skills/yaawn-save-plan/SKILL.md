@@ -8,7 +8,7 @@ If no issue is provided, ask for one. The plan is the one discussed in the curre
 
 Edit the issue body only — never create comments on the issue. Use `gh issue view` to read the current body, write the full new body to a temporary file, and save it with `gh issue edit <number> --body-file <file>`.
 
-If the "Implementation Plan" section already contains a plan, replace its content — do not merge old and new material. If the issue has no "Implementation Plan" section (issues created without a template), add it with the structure from `.github/ISSUE_TEMPLATE/story.md`.
+If the "Implementation Plan" section already contains a plan, replace its content — do not merge old and new material. If the issue has no "Implementation Plan" section (issues created without a template), add it with the structure from `.github/ISSUE_TEMPLATE/yaawn-story.md`.
 
 1. Save the plan steps directly under "Implementation Plan" -> "LLM Plan", and the standard Definition of Done steps under its "#### Definition of Done" subsection.
 2. Document the design decisions in the table under "Implementation Plan" -> "Design Decisions".
