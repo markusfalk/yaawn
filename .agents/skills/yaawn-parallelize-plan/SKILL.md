@@ -57,13 +57,11 @@ Ask the user to confirm or adjust before proceeding.
   - Relevant coding conventions (reference instruction files)
   - The expected deliverable
 - Wait for all parallel subagents to complete before moving to the next sequential step
-- After each parallel batch completes, validate that no conflicts were introduced (check for compile errors)
 
-## 5. Validate & Report
+## 5. Report
 
-- Run `pnpm exec nx affected --target=lint --base=HEAD~1` to check for lint issues
 - Report which steps succeeded and which need attention
-- Ask the user if affected tests should be run
+- Never run tests, builds, or lint — verification is `/yaawn-verify-executed-plan`'s job
 
 ## Rules
 

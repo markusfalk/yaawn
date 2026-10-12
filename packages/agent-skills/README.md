@@ -1,6 +1,6 @@
 # @yaawn/agent-skills
 
-Installs `.agents/` skill files (skills, instructions, output-styles), the shared `docs/definition-of-done.md`, and the `yaawn-*` issue templates into your project automatically on `npm install`.
+Installs `.agents/` skill files (skills, instructions, output-styles), the shared `docs/yaawn-definition-of-done.md`, and the `yaawn-*` issue templates into your project automatically on `npm install`.
 
 ## Usage
 
@@ -22,7 +22,7 @@ your-project/
 │       ├── yaawn-refactor.md
 │       └── yaawn-story.md
 └── docs/
-    └── definition-of-done.md
+    └── yaawn-definition-of-done.md
 ```
 
 ## Behavior
@@ -63,4 +63,4 @@ npm install @yaawn/agent-skills --ignore-scripts=false
 - **Instructions** — project-level instruction files
 - **Output styles** — predefined output formatting styles
 - **Issue templates** — `yaawn-*` templates for bugs, refactors, and stories, which reference the Definition of Done
-- **Definition of Done** — `docs/definition-of-done.md`, the standard checklist the issue templates link to
+- **Definition of Done** — `docs/yaawn-definition-of-done.md`, the standard checklist the issue templates link to

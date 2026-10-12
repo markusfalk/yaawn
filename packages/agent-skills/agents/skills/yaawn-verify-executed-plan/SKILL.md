@@ -1,6 +1,6 @@
 ---
 name: yaawn-verify-executed-plan
-description: 'Final verification gate of the plan pipeline, run by the developer after /yaawn-execute-plan finishes. Assigns each Definition of Done step from docs/definition-of-done.md to a check, runs the affected lint, typecheck, unit, and e2e suites, and lists the manual checks (browser matrix, StyleGuide, translations, Backend Access Rules, API Documentation).'
+description: 'Final verification gate of the plan pipeline, run by the developer after /yaawn-execute-plan finishes. Assigns each Definition of Done step from docs/yaawn-definition-of-done.md to a check, runs the affected lint, typecheck, unit, and e2e suites, and lists the manual checks (browser matrix, StyleGuide, translations, Backend Access Rules, API Documentation).'
 argument-hint: 'GitHub issue number'
 disable-model-invocation: true
 ---
@@ -17,12 +17,12 @@ Out of scope: implementing or fixing anything, writing or editing plans, editing
 
 - Ask for the issue number if it is not given.
 - Read the issue with `gh issue view <number>` and work from its "Implementation Plan" section.
-- Read `tmp/plans/<issue>-progress.md`.
-- Read `docs/definition-of-done.md` — the source of truth for the standard Definition of Done steps, not the issue template.
+- Read `tmp/plans/yaawn-<issue>-progress.md`.
+- Read `docs/yaawn-definition-of-done.md` — the source of truth for the standard Definition of Done steps, not the issue template.
 
 ## 2. Assign every Definition of Done step
 
-`docs/definition-of-done.md` is the source of truth for the standard steps — not the issue template. Confirm the "#### Definition of Done" subsection of the issue's LLM Plan carries those steps. Every step — standard or customized by the plan — must be accounted for in exactly one of three places: marked done in the progress log, covered by a command in step 3, or a manual check in step 4.
+`docs/yaawn-definition-of-done.md` is the source of truth for the standard steps — not the issue template. Confirm the "#### Definition of Done" subsection of the issue's LLM Plan carries those steps. Every step — standard or customized by the plan — must be accounted for in exactly one of three places: marked done in the progress log, covered by a command in step 3, or a manual check in step 4.
 
 Assignment rule: a step about tests passing (the regression test) is covered by the automated suites in step 3. Every other step is a manual check in step 4, keeping its wording and condition from the docs file (e.g. "if the UI changed").
 
@@ -46,7 +46,7 @@ Report one line per suite — pass/fail and the failing specs only. Do not paste
 
 ## 4. Manual checks for the developer
 
-Automated e2e stays chromium-only; do not propose Playwright runs for the other browsers. The developer verifies by hand. The checklist is the set of manual checks assigned in step 2 — each `docs/definition-of-done.md` step with its own wording and condition — plus the standing StyleGuide check:
+Automated e2e stays chromium-only; do not propose Playwright runs for the other browsers. The developer verifies by hand. The checklist is the set of manual checks assigned in step 2 — each `docs/yaawn-definition-of-done.md` step with its own wording and condition — plus the standing StyleGuide check:
 
 - [ ] StyleGuide compliance — https://zeroheight.com/2d8324aca
 

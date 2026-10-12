@@ -33,7 +33,7 @@ As a ROLE, I want to GOAL, so that BENEFIT.
 
 ## Tasks
 
-- [ ] Check with [Definition of Done](docs/definition-of-done.md)
+- [ ] Check with [Definition of Done](docs/yaawn-definition-of-done.md)
 
 ## Screenshots, Mockups
 
@@ -61,4 +61,4 @@ As a ROLE, I want to GOAL, so that BENEFIT.
 
 #### Definition of Done
 
-- [ ] Check with [Definition of Done](docs/definition-of-done.md)
+- [ ] Check with [Definition of Done](docs/yaawn-definition-of-done.md)

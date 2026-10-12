@@ -98,6 +98,10 @@ Before finalizing, verify each story against:
 
 If any check fails, revise the story and re-validate before finalizing.
 
+### 7. Writing to an existing issue
+
+If the target GitHub issue already exists with content (story text, acceptance criteria, or an implementation plan), do not overwrite it. Read the existing issue body, present a summary of what's there, and ask the user what should change. Reconsider the existing content — refine it, don't replace it. Only edit fields the user explicitly asks to change.
+
 ## Output
 
 The deliverable is a GitHub issue using the appropriate template from `.github/ISSUE_TEMPLATE/`. The finished story should match this structure:

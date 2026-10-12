@@ -33,6 +33,8 @@ The transcript is re-sent on every turn, and a long grill grows it fast. Keep it
 
 If no issue is given, ask for one. Read it with `gh issue view <number>` — title, story, acceptance criteria, and any existing "Implementation Plan" section. Save the full issue text to `tmp/plans/yaawn-<issue>-issue.md`. Work from that file, not from chat. The snapshot is yaawn-create-plan-local; `/yaawn-execute-plan` reads the issue fresh and never touches this file.
 
+If the issue already has an "Implementation Plan" section, tell the user a plan exists and summarize it in one or two lines. The grill in step 4 will reconsider it — challenge each existing step against the current codebase and domain model, and refine it rather than starting from scratch. Do not silently discard the existing plan. If the user wants to start fresh instead, they must say so explicitly.
+
 Gotchas:
 
 - If `gh` is not authenticated, stop and report — do not try to work around it.
@@ -65,7 +67,7 @@ Keep each exchange tight: ask one focused question, log the decision, move on. D
 
 Besides the issue's own open points, the session must resolve the topics in steps 5–7. Raise them as grill questions; do not decide them silently.
 
-Do not draft the plan during the grill. The grill is done only when every branch of the design tree is resolved and the user confirms shared understanding.
+Do not draft the plan during the grill. The grill is done when every branch of the design tree is resolved — present the plan (step 8) immediately, without asking for confirmation.
 
 ### Decision log
 
@@ -131,7 +133,7 @@ If nothing is affected, state that in the plan with the search terms used.
 
 Read the decision log and build the plan from it — not from the conversation. Present the full plan in chat using this template, which matches the "Implementation Plan" section of `.github/ISSUE_TEMPLATE/yaawn-story.md`:
 
-Every plan carries the standard steps from `docs/definition-of-done.md` under `#### Definition of Done` — the same subsection the issue templates show under "LLM Plan". The plan's own steps go directly under `### LLM Plan`, above that subsection. `/yaawn-save-plan` replaces the section's content with the plan, so both parts must be in the presented plan to survive on the issue.
+Every plan carries the standard steps from `docs/yaawn-definition-of-done.md` under `#### Definition of Done` — the same subsection the issue templates show under "LLM Plan". The plan's own steps go directly under `### LLM Plan`, above that subsection. `/yaawn-save-plan` replaces the section's content with the plan, so both parts must be in the presented plan to survive on the issue.
 
 ```markdown
 ### LLM Plan
@@ -179,7 +181,7 @@ Review the presented plan in two parts.
 - [ ] Feature flag key, its constant, and the manual WorkOS creation step
 - [ ] E2E test updates for both flag states, or an explicit "none affected" with search terms
 - [ ] Removal of the old path and the flag listed as a follow-up
-- [ ] Standard Definition of Done steps present under `#### Definition of Done` in the LLM Plan (`docs/definition-of-done.md`)
+- [ ] Standard Definition of Done steps present under `#### Definition of Done` in the LLM Plan (`docs/yaawn-definition-of-done.md`)
 - [ ] Every open question is phrased as a question
 
 **Claim verification in one `Explore` subagent** (thoroughness: quick). Do not pass it the whole plan or the issue. Pass only a numbered list of concrete claims extracted from the plan, each checkable with one or two reads or searches:

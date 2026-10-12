@@ -57,4 +57,4 @@ Read the progress log and write the ELI5 summary following `.agents/output-style
 
 ## 4. Stop
 
-Never start a verification run — `.agents/instructions/yaawn-verification-gates.instructions.md` applies. The developer runs `/yaawn-verify-executed-plan <target>` in the morning. Keep the working files under `tmp/plans/`.
+Never run tests, builds, or lint — not even a single targeted spec. Verification is `/yaawn-verify-executed-plan`'s job: the developer runs it in the morning. Keep the working files under `tmp/plans/`.

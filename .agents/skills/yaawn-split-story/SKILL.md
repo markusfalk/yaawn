@@ -240,6 +240,7 @@ After all splits, remind the user that all sub-issues must be labeled `parallel`
 - **Regulated software context.** This is a medical device product (meddevo). Each vertical slice must be traceable — acceptance criteria map to testable requirements. Don't create stories that can't be independently verified.
 - **Never pick the apply option yourself.** Marking the split in the AC and creating issues have very different consequences for planning and tracking — always ask, and always as a clickable question with fixed options.
 - **Splitting is regrouping, not rewriting.** The user wrote the story text and acceptance criteria deliberately — in a regulated product they may already be referenced elsewhere. Reword nothing while applying the split.
+- **Reconsider before replacing.** If the issue already has an implementation plan or prior split markers, treat them as input to reconsider — not as something to overwrite. Read what exists, present it, and ask the user whether to refine the existing structure or start fresh. Never silently discard prior planning work.
 
 ## Output
 

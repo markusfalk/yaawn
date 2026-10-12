@@ -76,12 +76,7 @@ This reads `./references/enterprise-angular.epub` and overwrites all 20 chapter 
    - [ ] State management is contained within the owning domain's `data-access` lib
    - [ ] Shared utilities are in `libs/shared/` with the matching `type:*` tag (`util`, `ui`, `model`, …)
 5. Report compliance status with specific references to the violated or satisfied rules.
-6. If non-compliant, suggest the minimal change to achieve compliance.
-7. **Validation loop**: After suggesting a fix, run the linter to confirm the violation is resolved before declaring compliance:
-   ```bash
-   pnpm exec nx affected:lint --base=main --head=HEAD
-   ```
-   If violations remain, revise the suggestion and re-validate.
+6. If non-compliant, suggest the minimal change to achieve compliance. Never run lint — verification is `/yaawn-verify-executed-plan`'s job.
 
 ### Output Template (Mode 2)
 
@@ -92,7 +87,7 @@ This reads `./references/enterprise-angular.epub` and overwrites all 20 chapter 
 ### Done When
 
 - **Mode 1**: The user's architecture question is answered with a concrete recommendation grounded in the book, and the user has no follow-up.
-- **Mode 2**: All checklist items are evaluated, the output table is complete, and any suggested fixes pass the linter validation loop.
+- **Mode 2**: All checklist items are evaluated and the output table is complete.
 
 ## Gotchas
 

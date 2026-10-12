@@ -53,6 +53,10 @@ Create files lazily — only when you have something to write. If no `CONTEXT.md
 
 ## During the session
 
+### Reconsider existing plans
+
+When the issue already has an "Implementation Plan" section, do not ignore it and do not treat it as disposable. Read it first. Present a summary of the existing plan to the user, then grill it: challenge each step, verify it still matches the current codebase and domain model, and refine it. The existing plan is input to the session, not an obstacle to it. Never silently discard a prior plan — if a step no longer holds, explain why and propose the revision.
+
 ### Challenge against the glossary
 
 When the user uses a term that conflicts with the existing language in `CONTEXT.md`, call it out immediately. "Your glossary defines 'cancellation' as X, but you seem to mean Y — which is it?"
