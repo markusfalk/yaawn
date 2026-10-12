@@ -155,7 +155,7 @@ For each proposed split, provide:
 
 **Depends on:** #1234
 
-(Replace `#1234` with the real issue number. The `/yaawn-execute-plan-overnight` parser requires a numeric reference — non-numeric placeholders will not be recognized.)
+(Replace `#1234` with the real issue number. The `/yaawn-execute-plan` parser requires a numeric reference — non-numeric placeholders will not be recognized.)
 
 (or "None — this can be worked on independently." if no dependencies)
 
@@ -231,7 +231,7 @@ The comment must cover:
 - **Which option was applied** — scissors markers in the AC, or new sub-issues (with their numbers)
 - **Dimensions considered and rejected**, so nobody re-litigates them
 
-After all splits, remind the user that all sub-issues must be labeled `parallel` and include a `## Dependencies` section for `/yaawn-execute-plan-overnight` to pick them up. The dependency declarations encode the delivery order — no separate ordering summary is needed.
+After all splits, remind the user that all sub-issues must be labeled `parallel` and include a `## Dependencies` section for `/yaawn-execute-plan` to pick them up. The dependency declarations encode the delivery order — no separate ordering summary is needed.
 
 ## Gotchas
 
@@ -247,9 +247,9 @@ When creating GitHub issues for split stories, read the templates in `.github/IS
 
 ### 9. Prepare Sub-Issues for Parallel Execution
 
-When creating GitHub sub-issues, apply these two conventions so the `/yaawn-execute-plan-overnight` skill can automatically determine execution order:
+When creating GitHub sub-issues, apply these two conventions so the `/yaawn-execute-plan` skill can automatically determine execution order:
 
-1. **Label every sub-issue with `parallel`** — `/yaawn-execute-plan-overnight` uses this label to find issues to process.
+1. **Label every sub-issue with `parallel`** — `/yaawn-execute-plan` uses this label to find issues to process.
 2. **Declare dependencies** in a `## Dependencies` section using this exact format:
 
 ```markdown
@@ -274,7 +274,7 @@ For sub-issues with no dependencies:
 None — this can be worked on independently.
 ```
 
-`/yaawn-execute-plan-overnight` parses these declarations, builds a dependency graph, and runs independent issues in parallel and dependent ones in order. No manual layer assignment is needed.
+`/yaawn-execute-plan` parses these declarations, builds a dependency graph, and runs independent issues in parallel and dependent ones in order. No manual layer assignment is needed.
 
 ## Anti-Patterns to Flag
 

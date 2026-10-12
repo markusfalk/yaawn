@@ -22,7 +22,7 @@ type RunState = "pending" | "running" | "done" | "failed" | "skipped";
 
 const plansDir = "tmp/plans";
 const sessionPromptPath =
-  ".agents/skills/yaawn-execute-plan-overnight/assets/session-prompt.md";
+  ".agents/skills/yaawn-execute-plan/assets/session-prompt.md";
 const parallelLabel = "parallel";
 const model = "claude-opus-5.5";
 const effort = "medium";
@@ -31,7 +31,7 @@ const maxSessionTitleLength = 50;
 const exitCodeTerminated = 143;
 const unreachableStates: RunState[] = ["failed", "skipped"];
 const usage =
-  "Usage: pnpm exec tsx .agents/skills/yaawn-execute-plan-overnight/scripts/overnight.ts <preflight|run> <issue> [--serial <earlier>,<later>[,...]]...";
+  "Usage: pnpm exec tsx .agents/skills/yaawn-execute-plan/scripts/overnight.ts <preflight|run> <issue> [--serial <earlier>,<later>[,...]]...";
 
 const progressPath = (issue: number): string =>
   `${plansDir}/${issue}-progress.md`;

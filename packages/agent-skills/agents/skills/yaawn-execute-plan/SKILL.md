@@ -1,59 +1,48 @@
 ---
 name: yaawn-execute-plan
-description: Execute the "Implementation Plan" from a GitHub issue — or of each parallel-labeled yaawn-split-story sub-issue in dependency order — resolve open questions with the human, implement, and summarize in ELI5. Does not write plans (use yaawn-save-plan), does not run verification itself (use yaawn-verify-executed-plan), and never commits or pushes.
+description: Launch an unattended overnight implementation of the "Implementation Plan" of a GitHub issue, or of each parallel-labeled yaawn-split-story sub-issue in dependency order, as Copilot CLI sessions in a terminal (all tools allowed, never asks, Opus 5.5, medium effort), kept awake with caffeinate. Resolves open questions up front because the overnight sessions cannot ask. Never commits or pushes.
+argument-hint: <issue-number>
 disable-model-invocation: true
 ---
 
-## Token economy
+## What this produces
 
-The transcript is re-sent on every turn. Keep it small:
+An orchestrator ([scripts/overnight.ts](./scripts/overnight.ts)) running in a terminal, kept awake by `caffeinate`. All session output streams to that terminal, each line prefixed `[#<target>]`. It picks the **targets** — splitting is optional, an unsplit issue runs in single mode:
 
-- The **progress log** at `tmp/plans/<target>-progress.md` is the source of truth for what is done — not the conversation.
-- Delegate implementation to subagents with self-contained prompts. Accept only a short summary back.
-- If the progress log exists, a previous session was interrupted. Read it, report what is done, and resume from the first unfinished step.
-- Do not compact the conversation. The progress log is the only checkpoint — compaction loses detail the log cannot recover.
+- **Single mode** — no open sub-issues labeled `parallel`: the issue was never split, or its split is only marked in the acceptance criteria. One session for the issue itself.
+- **Sub-issue mode** — the issue has open sub-issues labeled `parallel` (created by `yaawn-split-story`). One `copilot` session per sub-issue.
 
-## Working-tree rules
+Each session gets [assets/session-prompt.md](./assets/session-prompt.md) as its prompt, with `<target>` filled in: implement the plan, keep the progress log, record blockers, write the ELI5 summary, never commit, push, or verify. In sub-issue mode, scheduling follows the `**Depends on:** #n` lines from `yaawn-split-story`:
 
-Apply these in this session and put them in every subagent prompt. Other subagents or sessions may edit the same working tree at the same time.
+- A target starts as soon as all its dependencies are **done** — independent targets run in parallel (max 10 sessions at once), dependent ones serially. Targets that touch the same files run serially too (`--serial`, see step 1).
+- **done** = session exited 0 and every step in `tmp/plans/<target>-progress.md` is `- [x]`. Anything else is **failed**, and every target depending on it is **skipped**. Independent branches keep running.
+- Targets already **done** at launch are not rerun, so relaunching resumes.
 
-- Never commit or push.
-- Never run `git checkout`, `reset`, `stash`, `restore`, or `clean`.
-- Never revert or reformat changes you did not make.
+The sessions have `--no-ask-user`. Anything they would need to ask must be settled **before** launch.
+
+Out of scope: writing plans (`yaawn-save-plan`), verification (`yaawn-verify-executed-plan`), committing.
+
+Run all commands from the repo root. If the human gave no issue number, ask for it first.
+
+**Done** = the launch terminal shows the sleeping-creature banner and the first `#<target> running` lines, and the human has the hand-off from step 4.
 
 ## 1. Pre-flight
 
-Run all commands from the repo root. `mkdir -p tmp/plans` first.
-
-Gotcha: if `gh` is not authenticated, stop and report — do not try to work around it.
-
-Run `git status --short`. If it lists changes, show them and ask whether to continue — the implementation edits the same working tree.
-
-Find the **targets**:
-
 ```sh
-gh api --paginate "repos/{owner}/{repo}/issues/<issue>/sub_issues" --jq '.[] | select(.state == "open" and any(.labels[]; .name == "parallel")) | {number, title, dependsOn: [(.body // "") | capture("\\*\\*Depends on:\\*\\*(?<refs>[^\\n]*)").refs | scan("#(\\d+)")[0] | tonumber]}'
+pnpm exec tsx .agents/skills/yaawn-execute-plan/scripts/overnight.ts preflight <issue> [--serial <earlier>,<later>]...
 ```
 
-Splitting is optional. An unsplit issue runs in single mode.
+It prints the mode, the dependency layers, and per target whether a plan is saved, which open questions have no answer in the issue's "Open Questions" table, and whether it depends on an open issue outside the run.
 
-- **Single mode** — no output: the issue was never split, or its split is only marked in the acceptance criteria. The only target is `<issue>`.
-- **Sub-issue mode** — one line per open sub-issue labeled `parallel` (created by `yaawn-split-story`). Each line is a target. Order them into **layers** by `dependsOn`, counting only dependencies that are themselves targets: layer 0 has none, each later layer depends only on earlier ones.
+- Any `FAIL` line other than unanswered questions: stop and report it. A missing plan means run `yaawn-save-plan` on that target first.
+- Uncommitted changes listed: show them and ask whether to continue. The overnight sessions edit the same working tree.
+- Sub-issue mode only: read the file paths in the "LLM Plan" of every target. Targets that could run at the same time (no dependency path between them) and touch the same files must run one after the other: append `--serial <earlier>,<later>` for each such group to `preflight` and `run`, then rerun `preflight` — the layers now show the order. Tell the human which targets you serialized and why.
 
-Stop and report if:
-
-- a dependency that is not a target is still open (`gh issue view <n> --json state --jq .state`). A closed one counts as done. In single mode, check the issue's own `**Depends on:** #n` line.
-- the dependencies between targets form a cycle.
-
-## 2. Load the plans
-
-For each target, read the issue with `gh issue view <target>`. If its "### LLM Plan" section has no content of its own — nothing besides HTML comments above the "#### Definition of Done" subsection — stop and report: the plan was never saved (use `yaawn-save-plan` first).
-
-## 3. Resolve open questions
+## 2. Resolve open questions now
 
 The **Answer** column of the "Open Questions" table in the issue is the only place answers live. A question is resolved when its Answer cell is filled.
 
-Ask the human every unresolved question, all targets in one ask, each question prefixed with `#<target>`. Do not proceed on an unanswered question. Write each answer into its Answer cell (escape `|` as `\|`):
+Ask the human every question pre-flight lists as unanswered, all targets in one ask, each question prefixed with `#<target>`. Write each answer into its Answer cell (escape `|` as `\|`):
 
 ```sh
 gh issue view <target> --json body --jq .body > tmp/plans/<target>-body.md
@@ -61,55 +50,56 @@ gh issue view <target> --json body --jq .body > tmp/plans/<target>-body.md
 gh issue edit <target> --body-file tmp/plans/<target>-body.md && rm tmp/plans/<target>-body.md
 ```
 
-Then save each target's "Implementation Plan" section — answers included — to `tmp/plans/<target>-llm-plan.md`. Work from that file, not from chat.
+Do not create a progress log — the session would treat it as an interrupted run.
 
-## 4. Implement
+Rerun `preflight` until it exits without `FAIL`. Do not launch before.
 
-### Single mode
+## 3. Launch
 
-The progress log is mandatory. If `tmp/plans/<target>-progress.md` does not exist, create it from this template. If it exists, resume from the first unfinished step (see Token economy).
-
-```markdown
-# Progress: #<target> — <title>
-
-## Steps
-- [ ] Step 1 — <one-line note when done>
-- [ ] Step 2 — <one-line note when done>
+```sh
+pnpm exec tsx .agents/skills/yaawn-execute-plan/scripts/overnight.ts run <issue> [--serial <earlier>,<later>]...
 ```
 
-For each step, delegate to a subagent that can read and write files, with a self-contained prompt containing:
+Run it in an **async** terminal so it keeps running in the editor. Read the initial output:
 
-- The step description, owning bounded context, and file paths from the plan
-- Relevant design decisions and answered questions from the plan
-- Instruction to follow repo conventions (`AGENTS.md`, `/yaawn-clean-code`) and the working-tree rules above
-- Instruction to write code that runs in every browser targeted by `apps/web-app/.browserslistrc` — read the file for the current targets; no browser-only APIs or CSS/JS features outside them
-- Instruction to return only: files changed, what was done, any blockers
+- Sleeping-creature banner followed by `#<target> running` lines: launched. The banner appears only once `caffeinate` is active.
+- The process exited or `[#<target>]` lines show an error: failed launch. Report the lines and stop. Do not retry with other flags.
 
-If steps touch disjoint files, delegate them in parallel. Otherwise run sequentially.
+Session flag rationale (edit flags in `startSession` in [scripts/overnight.ts](./scripts/overnight.ts) only):
 
-After each subagent returns, mark the step done in the progress log with a one-line note. If it reports a blocker, leave the step unchecked as `- [ ] Step <n> — BLOCKED: <blocker>` and continue with the next step that does not depend on it.
+| Flag | Why |
+| --- | --- |
+| `--yolo` | All tools, paths, and URLs without confirmation |
+| `--no-ask-user` | Removes the ask tool — the run never blocks on input |
+| `--experimental` | All features, not the default subset |
+| `--model claude-opus-5.5`, `--effort medium` | Requested model and reasoning effort |
+| `--name <target>-<short-title>` | Recognisable session name, e.g. `1234-add-export-button` (issue title slugified, max 50 chars) |
+| *(no context flag)* | 827k context is the model default |
+| `--share` | Full transcript for review in the morning |
 
-### Sub-issue mode
+Gotchas:
 
-Read the file paths in every target's `tmp/plans/<target>-llm-plan.md`. Targets that could run at the same time (no dependency path between them) and touch the same files run one after the other: treat the later one as depending on the earlier, and tell the human which targets you serialized and why.
+- If the terminal shows the model id was rejected, run `copilot help config | grep -E '^\s+- "(claude|gpt)'` and report the valid ids. Do not pick another model yourself.
+- `caffeinate -s` only prevents system sleep on AC power. That is why the hand-off says to keep the Mac on power.
+- Closing the editor or the terminal ends the run. Leave both open overnight.
+- Do not use `--continue`/`--resume`. If a run dies, run `run` again. **done** targets are skipped and each new session resumes from its target's progress log.
+- Only `**Depends on:** #n` in the sub-issue body counts. A dependency outside the run that is still open fails pre-flight; a closed one is treated as satisfied.
 
-Start each target as soon as all its dependencies are **done**, one subagent per target. Independent targets run in parallel. Prompt each with: `Follow steps 4 "Single mode" and 5 of .agents/skills/yaawn-execute-plan/SKILL.md for #<target>. The plan is in tmp/plans/<target>-llm-plan.md. Implement the steps yourself instead of delegating. Never ask the human. Return only: done or failed, and blockers.`
+## 4. Report and hand off
 
-- **done** = every step in `tmp/plans/<target>-progress.md` is `- [x]`. Anything else is **failed**, and every target depending on it is **skipped**. Independent targets keep running.
-- Targets already **done** at the start are not rerun.
+Reply with this template, filled in:
 
-## 5. Summarize
+```markdown
+Overnight run for #<issue> started in the terminal.
 
-Before summarizing, check the progress log of every target. Resume from any unchecked step that is not `BLOCKED`.
+| Layer | Targets |
+| --- | --- |
+| 0 | #<a>, #<b> (parallel) |
+| 1 | #<c> (after #<a>) |
 
-Per target, read the progress log and write the ELI5 summary following `.agents/output-styles/yaawn-eli5.instructions.md` to `tmp/plans/<target>-summary.md`. Name every `BLOCKED` step and its blocker. Show the summaries — in sub-issue mode with each target's **done**/**failed**/**skipped** state.
+- Output: the launch terminal, lines prefixed `[#<target>]`; ends with each target's state and ELI5 summary
+- Stop everything: Ctrl+C in that terminal (sessions and caffeinate end with it)
+- Per target: `tmp/plans/<target>-progress.md`, `tmp/plans/<target>-summary.md`, transcript `tmp/plans/<target>-overnight-session.md` (written when the session ends)
 
-## 6. Hand off verification
-
-Never start a verification run yourself — `.agents/instructions/yaawn-verification-gates.instructions.md` applies. Verification is the final step of the plan pipeline and runs as its own skill: `/yaawn-verify-executed-plan <target>`.
-
-That skill assigns every Definition of Done step to a check (`docs/definition-of-done.md`), runs the affected lint, typecheck, unit, and e2e suites, and lists the manual checks — the browser matrix from `apps/web-app/.browserslistrc`, StyleGuide compliance, and translations.
-
-Keep the working files under `tmp/plans/` — `/yaawn-verify-executed-plan` removes them once verification has passed. If verification fails, they are needed to resume.
-
-End by telling the developer to review the diff and run `/yaawn-verify-executed-plan <target>` for each **done** target.
+Keep the Mac on power and the editor open. In the morning, read the summary at the end of the terminal, review the diff, then run `/yaawn-verify-executed-plan <target>` for each **done** target.
+```
