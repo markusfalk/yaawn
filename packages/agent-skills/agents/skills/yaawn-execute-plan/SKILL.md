@@ -12,7 +12,7 @@ An orchestrator ([scripts/overnight.ts](./scripts/overnight.ts)) running in a te
 - **Single mode** — no open sub-issues labeled `parallel`: the issue was never split, or its split is only marked in the acceptance criteria. One session for the issue itself.
 - **Sub-issue mode** — the issue has open sub-issues labeled `parallel` (created by `yaawn-split-story`). One `copilot` session per sub-issue.
 
-Each session gets [assets/session-prompt.md](./assets/session-prompt.md) as its prompt, with `<target>` filled in: implement the plan, keep the progress log, record blockers, write the ELI5 summary, never commit, push, or verify. In sub-issue mode, scheduling follows the `**Depends on:** #n` lines from `yaawn-split-story`:
+Each session gets [assets/session-prompt.md](./assets/session-prompt.md) as its prompt, with `<target>` filled in: implement the plan, keep the progress log, work every step to done (no blockers), collect manual checks for the human, write the ELI5 summary, never commit, push, or verify. In sub-issue mode, scheduling follows the `**Depends on:** #n` lines from `yaawn-split-story`:
 
 - A target starts as soon as all its dependencies are **done** — independent targets run in parallel (max 10 sessions at once), dependent ones serially. Targets that touch the same files run serially too (`--serial`, see step 1).
 - **done** = session exited 0 and every step in `.yaawn/plans/yaawn-<target>-progress.md` is `- [x]`. Anything else is **failed**, and every target depending on it is **skipped**. Independent branches keep running.
@@ -101,5 +101,5 @@ Overnight run for #<issue> started in the terminal.
 - Stop everything: Ctrl+C in that terminal (sessions and caffeinate end with it)
 - Per target: `.yaawn/plans/yaawn-<target>-progress.md`, `.yaawn/plans/yaawn-<target>-summary.md`, transcript `.yaawn/plans/yaawn-<target>-overnight-session.md` (written when the session ends)
 
-Keep the Mac on power and the editor open. In the morning, read the summary at the end of the terminal, review the diff, then run `/yaawn-verify-executed-plan <target>` for each **done** target.
+Keep the Mac on power and the editor open. In the morning, read the summary at the end of the terminal, review the diff, do the manual checks listed in each summary, then run `/yaawn-verify-executed-plan <target>` for each **done** target.
 ```
