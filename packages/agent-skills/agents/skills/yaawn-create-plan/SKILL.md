@@ -136,7 +136,6 @@ Follow-up (separate issue): remove old implementation and `<flag-key>`.
 - [ ] [Clean Code](https://gpcoder.gitbook.io/clean-code)
 - [ ] Translations — create all UI strings if the UI changed
 - [ ] Backend Access Rules — verify compliance if backend code was changed
-- [ ] Browser matrix — manually verify in every browser from `apps/web-app/.browserslistrc` if the UI changed
 
 ### Design Decisions
 

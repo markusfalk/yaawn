@@ -1,6 +1,6 @@
 ---
 name: yaawn-verify-executed-plan
-description: 'Final verification gate of the plan pipeline, run by the developer after /yaawn-execute-plan finishes. Assigns every configured Definition of Done step from .yaawn/yaawn-definition-of-done.md to a check, launches the project''s verification commands from .yaawn/yaawn-verification-commands.md (set up by the install script, optional) as an unattended overnight task (kept awake with caffeinate, logs in .yaawn/plans/), and lists the manual checks (browser matrix, StyleGuide, translations, Backend Access Rules, API Documentation).'
+description: 'Final verification gate of the plan pipeline, run by the developer after /yaawn-execute-plan finishes. Assigns every configured Definition of Done step from .yaawn/yaawn-definition-of-done.md to a check, launches the project''s verification commands from .yaawn/yaawn-verification-commands.md (set up by the install script, optional) as an unattended overnight task (kept awake with caffeinate, logs in .yaawn/plans/), and lists the manual checks (translations, Backend Access Rules, API Documentation).'
 argument-hint: 'GitHub issue number'
 disable-model-invocation: true
 ---
@@ -23,7 +23,7 @@ Out of scope: implementing or fixing anything, writing or editing plans, editing
 
 ## 2. Assign every Definition of Done step
 
-`.yaawn/yaawn-definition-of-done.md` is the source of truth for the standard steps — not the issue template. Confirm the "#### Definition of Done" subsection of the issue's LLM Plan carries those steps. Every step — standard or customized by the plan — must be accounted for in exactly one of three places: marked done in the progress log, covered by a verification command in step 3, or a manual check in step 5. If the file is missing or lists no steps, there is nothing to assign — the checklist in step 5 then holds only the standing checks.
+`.yaawn/yaawn-definition-of-done.md` is the source of truth for the standard steps — not the issue template. Confirm the "#### Definition of Done" subsection of the issue's LLM Plan carries those steps. Every step — standard or customized by the plan — must be accounted for in exactly one of three places: marked done in the progress log, covered by a verification command in step 3, or a manual check in step 5. If the file is missing or lists no steps, there is nothing to assign — the checklist in step 5 is empty.
 
 Assignment rule: a step about tests passing (the regression test) is covered by the verification commands in step 3. Every other step is a manual check in step 5, keeping its wording and condition from the docs file (e.g. "if the UI changed"). With no verification commands configured, a tests-passing step becomes a manual check too — the developer runs the suites by hand.
 
@@ -109,11 +109,7 @@ If a suite failed: keep the working files, report the failures, and tell the dev
 
 ## 5. Manual checks for the developer
 
-The developer verifies by hand. The checklist is the set of manual checks assigned in step 2 — each `.yaawn/yaawn-definition-of-done.md` step with its own wording and condition — plus the standing StyleGuide check. With no Definition of Done steps configured, the checklist is just the standing checks:
-
-- [ ] StyleGuide compliance — https://zeroheight.com/2d8324aca
-
-For the Browser matrix step, read `apps/web-app/.browserslistrc`, list the current targets for the developer, and verify the changed UI in every one of them.
+The developer verifies by hand. The checklist is the set of manual checks assigned in step 2 — each `.yaawn/yaawn-definition-of-done.md` step with its own wording and condition.
 
 ## 6. Confirm with the developer
 

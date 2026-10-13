@@ -44,7 +44,6 @@ For each step, delegate to a subagent that can read and write files, with a self
 - The step description, owning bounded context, and file paths from the plan
 - Relevant design decisions and answered questions from the plan
 - Instruction to follow repo conventions (`AGENTS.md`, `/yaawn-clean-code`) and the working-tree rules above
-- Instruction to write code that runs in every browser targeted by `apps/web-app/.browserslistrc` — read the file for the current targets; no browser-only APIs or CSS/JS features outside them
 - Instruction to return only: files changed, what was done, any blockers
 
 If steps touch disjoint files, delegate them in parallel. Otherwise run sequentially.
