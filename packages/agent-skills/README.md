@@ -51,7 +51,7 @@ Existing answers are kept when you run it again — already-listed items show up
 - `npm run e2e`
 ```
 
-The command runs as an explicit step, not a lifecycle script, so it behaves the same in every package manager (npm, pnpm, yarn, bun). With pnpm or yarn you can also invoke the bin directly: `pnpm exec agent-skills` or `yarn agent-skills`.
+The command runs as an explicit step, not a lifecycle script, so it behaves the same in every package manager (npm, yarn, bun). With npm or yarn you can also invoke the bin directly: `npm exec agent-skills` or `yarn agent-skills`.
 
 ## Behavior
 

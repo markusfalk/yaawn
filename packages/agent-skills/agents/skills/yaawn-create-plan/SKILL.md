@@ -50,7 +50,7 @@ Assess the story with `/yaawn-split-story` before any planning work. If it sugge
 
 ## 3. Reconnaissance
 
-Launch two `Explore` subagents **in parallel** (thoroughness: medium). Pass each the issue title, story, and acceptance criteria. Each returns a brief of at most ~40 lines — file paths and facts, no file dumps.
+Launch two read-only exploration subagents **in parallel**. Pass each the issue title, story, and acceptance criteria. Each returns a brief of at most ~40 lines — file paths and facts, no file dumps.
 
 - **Domain brief:** Read `ARCHITECTURE.md`, `CONTEXT-MAP.md`, and the relevant `CONTEXT.md` terms. Return the bounded contexts this issue likely touches, the owning library for each, which of them expose an `api/` library and what it exports, and any cross-domain access the change would need.
 - **Seam brief:** Find the code paths that implement the behaviour this issue changes. Return candidate seams (existing interfaces, injection tokens, facades, service methods) with file paths and the call sites each covers, plus the project's existing feature-flag mechanism — where flag keys are defined and how frontend, route, and backend code check them — and any flag checks near the seams.
@@ -63,7 +63,7 @@ The briefs inform the grill; they decide nothing. When a grill question needs mo
 
 Run a `/yaawn-grill-with-docs` session on the issue. Follow that skill fully — one question at a time, a recommended answer for each, code exploration over questions, `CONTEXT.md` and ADR updates inline.
 
-Keep each exchange tight: ask one focused question, log the decision, move on. Do not re-litigate resolved questions — the log has them. When a question needs code exploration beyond a quick read, delegate it to an `Explore` subagent and log the findings.
+Keep each exchange tight: ask one focused question, log the decision, move on. Do not re-litigate resolved questions — the log has them. When a question needs code exploration beyond a quick read, delegate it to an exploration subagent and log the findings.
 
 Besides the issue's own open points, the session must resolve the topics in steps 5–6. Raise them as grill questions; do not decide them silently.
 
@@ -156,7 +156,7 @@ Every open question is phrased as a question ending in `?` that the owner can an
 
 ## 8. Review the plan
 
-Review the presented plan in two parts, both in the main session — no `Explore` subagent. The plan is built from the decision log, whose entries were verified against the codebase when written; a subagent re-read would re-confirm old facts at the cost of a full round-trip and a longer transcript.
+Review the presented plan in two parts, both in the main session — no exploration subagent. The plan is built from the decision log, whose entries were verified against the codebase when written; a subagent re-read would re-confirm old facts at the cost of a full round-trip and a longer transcript.
 
 **Self-check** — a property of the text, checked against the decision log the plan was built from:
 

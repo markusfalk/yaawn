@@ -51,7 +51,7 @@ Ask the user to confirm or adjust before proceeding.
 ## 4. Execute
 
 - **Sequential steps**: Execute them yourself in order
-- **Parallel steps**: Fork each to a subagent using `runSubagent` with a detailed prompt that includes:
+- **Parallel steps**: Fork each to a subagent with a detailed prompt that includes:
   - The specific task to perform
   - Which files to read/modify
   - Relevant coding conventions (reference instruction files)
