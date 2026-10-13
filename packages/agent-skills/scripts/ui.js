@@ -213,16 +213,25 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
     );
 
   // Redraws a block of lines in place. Tracks how many lines were
-  // written so the next draw erases exactly that many.
+  // written so the next draw erases exactly that many. Callers can
+  // share one redraw across prompts: the next prompt then repaints
+  // over the previous one instead of printing below it.
   const createRedraw = () => {
     let rendered = 0;
     return (lines) => {
       if (rendered > 0) {
         write(`\x1b[${rendered}A`);
       }
-      write(lines.map((text) => `\x1b[2K${text}\n`).join(''));
-      if (rendered > lines.length) {
-        write(`\x1b[${rendered - lines.length}A`);
+      // A shorter block leaves stale lines below it — erase them
+      // before stepping back up to just under the new block.
+      const stale = rendered - lines.length;
+      const output = lines.map((text) => `\x1b[2K${text}\n`);
+      for (let i = 0; i < stale; i += 1) {
+        output.push('\x1b[2K\n');
+      }
+      write(output.join(''));
+      if (stale > 0) {
+        write(`\x1b[${stale}A`);
       }
       rendered = lines.length;
     };
@@ -456,15 +465,18 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
    *
    * @param {{ message: string, placeholder?: string, hint?: string,
    *   header?: string[], footer?: string[],
-   *   wrapLine?: (line: string) => string }} options
+   *   wrapLine?: (line: string) => string,
+   *   redraw?: (lines: string[]) => void }} options
+   *   `redraw` repaints the prompt in place; pass one shared redraw
+   *   across several prompts so each new prompt replaces the previous
+   *   one instead of printing below it.
    * @returns {Promise<TextResult>} `submit` on non-empty enter, `navigate`
    *   on tab (`next`) / shift+tab (`prev`), `finish` on esc.
    */
-  const text = ({ message, placeholder = '', hint = '', header = [], footer = [], wrapLine = (line) => line }) =>
+  const text = ({ message, placeholder = '', hint = '', header = [], footer = [], wrapLine = (line) => line, redraw = createRedraw() }) =>
     new Promise((resolve) => {
       let input = '';
       let showEmptySubmitHint = false;
-      const redraw = createRedraw();
       const render = (final) => {
         const head = `${hex(BLUE_400, s.pointer)} ${c.bold(message)}`;
         const lines = [...header];
@@ -722,8 +734,8 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
     intro,
     outro,
     createSyncAnimator,
+    createRedraw,
     restore,
-    clearScreen: () => write('\x1b[2J\x1b[H'),
     visibleLength,
     bgHex,
   };

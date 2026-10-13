@@ -370,25 +370,21 @@ function collectItem(step, item) {
   return null;
 }
 
-// Two-step wizard inside a bordered frame. Tab / shift+tab move between
-// steps (wrapping around) and clear the screen so sections never
-// accumulate. Enter adds an item to the active step. Esc finishes.
-// Items stay in memory until esc so that ctrl+c (which exits inside
-// the prompt) leaves every file untouched. The footer shows the
-// keyboard shortcuts in inverted colors.
+// Two-step wizard inside a bordered frame. All steps share one redraw,
+// so the frame is painted once and repainted in place — tab / shift+tab
+// switch steps (wrapping around) without the window ever accumulating.
+// Enter adds an item to the active step. Esc finishes. Items stay in
+// memory until esc so that ctrl+c (which exits inside the prompt)
+// leaves every file untouched. The footer shows the keyboard shortcuts
+// in inverted colors.
 async function runSetupWizard(ui, steps) {
   let activeIndex = 0;
   let warning = null;
-  let first = true;
+  const redraw = ui.createRedraw();
   while (true) {
     const step = steps[activeIndex];
     const { header, footer, wrapLine } = buildFrame(ui, steps, activeIndex, warning);
     warning = null;
-
-    if (!first) {
-      ui.clearScreen();
-    }
-    first = false;
 
     const result = await ui.text({
       message: step.message,
@@ -396,6 +392,7 @@ async function runSetupWizard(ui, steps) {
       header,
       footer,
       wrapLine,
+      redraw,
     });
 
     if (result.action === 'finish') {
