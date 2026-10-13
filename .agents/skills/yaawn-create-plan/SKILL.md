@@ -89,8 +89,6 @@ The plan must:
 - Route every cross-domain call through the target domain's `api/` library. If that library lacks what is needed, plan the API extension as an explicit step.
 - Keep domain logic in its domain — no business rules in `shared/` or in a different domain's library.
 
-Flag any step that would violate `@nx/enforce-module-boundaries` and resolve it in the grill.
-
 ## 6. Seam, branch by abstraction, and feature flag
 
 Find the seam: the single place where old and new behaviour can be swapped without touching callers. Start from the seam brief's candidates. Prefer, in order:

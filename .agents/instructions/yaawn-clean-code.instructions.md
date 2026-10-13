@@ -46,7 +46,6 @@ description: 'This document outlines the clean code principles and best practice
 - Keep related code together
 - Organize code by feature/module
 - Maintain a clear and consistent project structure
-- Follow the established Nx workspace organization
 
 ### 7. Testing
 
