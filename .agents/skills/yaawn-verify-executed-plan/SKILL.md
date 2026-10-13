@@ -102,7 +102,7 @@ If a suite failed: keep the working files, report the failures, and tell the dev
 
 ## 5. Manual checks for the developer
 
-Automated e2e stays chromium-only; do not propose Playwright runs for the other browsers. The developer verifies by hand. The checklist is the set of manual checks assigned in step 2 — each `.yaawn/yaawn-definition-of-done.md` step with its own wording and condition — plus the standing StyleGuide check:
+The developer verifies by hand. The checklist is the set of manual checks assigned in step 2 — each `.yaawn/yaawn-definition-of-done.md` step with its own wording and condition — plus the standing StyleGuide check:
 
 - [ ] StyleGuide compliance — https://zeroheight.com/2d8324aca
 

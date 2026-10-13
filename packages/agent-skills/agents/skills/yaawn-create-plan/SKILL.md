@@ -1,6 +1,6 @@
 ---
 name: yaawn-create-plan
-description: 'Turn a GitHub issue into a grilled, DDD-compliant implementation plan with branch by abstraction, a feature flag, and e2e test updates, ready for /yaawn-save-plan. Use when: planning an issue, create a plan for issue #N, plan this story, prepare implementation plan, grill an issue before coding.'
+description: 'Turn a GitHub issue into a grilled, DDD-compliant implementation plan with branch by abstraction and a feature flag, ready for /yaawn-save-plan. Use when: planning an issue, create a plan for issue #N, plan this story, prepare implementation plan, grill an issue before coding.'
 argument-hint: 'GitHub issue number or URL'
 disable-model-invocation: true
 ---
@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 Produce an implementation plan for a GitHub issue. Do not implement anything and do not save the plan — the user runs `/yaawn-save-plan` manually once satisfied.
 
-Out of scope: writing code, editing the issue (except applying an accepted split via `/yaawn-split-story` and removing the `To Be Refined` label in step 10), creating the feature flag in the flag provider.
+Out of scope: writing code, editing the issue (except applying an accepted split via `/yaawn-split-story` and removing the `To Be Refined` label in step 9), creating the feature flag in the flag provider.
 
 This is the first of the plan skills: `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-execute-plan` → `/yaawn-verify-executed-plan`. Do only what the later skills do not:
 
@@ -65,9 +65,9 @@ Run a `/yaawn-grill-with-docs` session on the issue. Follow that skill fully —
 
 Keep each exchange tight: ask one focused question, log the decision, move on. Do not re-litigate resolved questions — the log has them. When a question needs code exploration beyond a quick read, delegate it to an `Explore` subagent and log the findings.
 
-Besides the issue's own open points, the session must resolve the topics in steps 5–7. Raise them as grill questions; do not decide them silently.
+Besides the issue's own open points, the session must resolve the topics in steps 5–6. Raise them as grill questions; do not decide them silently.
 
-Do not draft the plan during the grill. The grill is done when every branch of the design tree is resolved — present the plan (step 8) immediately, without asking for confirmation.
+Do not draft the plan during the grill. The grill is done when every branch of the design tree is resolved — present the plan (step 7) immediately, without asking for confirmation.
 
 ### Decision log
 
@@ -75,7 +75,7 @@ The decision log at `.yaawn/plans/yaawn-<issue>-decisions.md` is the source of t
 
 - Create it after reconnaissance with the key facts from both briefs under `## Facts (reconnaissance)`.
 - Append every resolved grill question immediately, before asking the next one — one line each under `## Decisions`: `- <topic>: <decision> — <reason>`.
-- Also record the confirmed seam with its call sites, the flag key, domain ownership per change, and the e2e hits under `## Decisions`.
+- Also record the confirmed seam with its call sites, the flag key, and domain ownership per change under `## Decisions`.
 - Record every open question with its owner under `## Open questions`.
 - Never rewrite earlier entries. If a decision changes, append the new one and mark the old one `(superseded)`.
 
@@ -117,19 +117,7 @@ Feature flag rules:
 
 If the user argues the change needs no flag (e.g. pure refactor, docs, tooling), record that as a design decision with the reason instead of forcing one.
 
-## 7. End-to-end tests
-
-Delegate the search to an `Explore` subagent so search output stays out of the main transcript. Give it the routes, page objects, `data-testid`s, translation keys, and API endpoints touched by the change, and have it search these projects and return only matching file paths with one line on what each test covers:
-
-- `apps/playwright-e2e/`
-- `apps/additional-e2e/`
-- `apps/smoke-tests/`
-
-For each hit, decide whether it needs an update, and plan the update as a step. Account for both flag states — existing tests must keep passing with the flag off; new or changed tests must cover the flag-on path.
-
-If nothing is affected, state that in the plan with the search terms used.
-
-## 8. Present the plan
+## 7. Present the plan
 
 Read the decision log and build the plan from it — not from the conversation. Present the full plan in chat using this template, which matches the "Implementation Plan" section of `.github/ISSUE_TEMPLATE/yaawn-story.md`:
 
@@ -169,7 +157,7 @@ Follow-up (separate issue): remove old implementation and `<flag-key>`.
 
 Every open question is phrased as a question ending in `?` that the owner can answer — never a task or a statement.
 
-## 9. Review the plan
+## 8. Review the plan
 
 Review the presented plan in two parts.
 
@@ -179,7 +167,6 @@ Review the presented plan in two parts.
 - [ ] Owning bounded context named per step
 - [ ] Branch-by-abstraction steps present, with flag off equal to today's behaviour
 - [ ] Feature flag key, its constant, and the manual flag creation step
-- [ ] E2E test updates for both flag states, or an explicit "none affected" with search terms
 - [ ] Removal of the old path and the flag listed as a follow-up
 - [ ] Standard Definition of Done steps present under `#### Definition of Done` in the LLM Plan (`.yaawn/yaawn-definition-of-done.md`)
 - [ ] Every open question is phrased as a question
@@ -188,7 +175,6 @@ Review the presented plan in two parts.
 
 - "`<path>` exists and exports `<symbol>`"
 - "`<symbol>` at `<path>` is called from: `<call sites>` — no other callers"
-- "`<e2e file>` exists"
 
 It returns one line per claim: `ok` or `fail: <evidence>`. It must not explore beyond the listed claims, and must stop after the list.
 
@@ -196,7 +182,7 @@ Report the result as a short list of corrections to the presented plan — do no
 
 **Do not run `/yaawn-save-plan` and do not edit the issue body.**
 
-## 10. Remove the `To Be Refined` label
+## 9. Remove the `To Be Refined` label
 
 The plan is the refinement, so once the session is finished the issue no longer carries the label. Check the issue's labels and remove it if present:
 
