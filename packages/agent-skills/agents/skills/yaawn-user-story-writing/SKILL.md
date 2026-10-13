@@ -21,6 +21,7 @@ Help agents write high-quality user stories with clear acceptance criteria and s
 - Sprint planning or velocity estimation
 - Backlog ordering or prioritization decisions
 - Release planning or roadmap creation
+- Creating, editing, or suggesting implementation plans — that is always the job of the `/yaawn-create-plan` skill. Never propose implementation steps, files to change, or technical approaches, and never write an implementation plan into a story or issue.
 
 ## Procedure
 
@@ -102,6 +103,8 @@ If any check fails, revise the story and re-validate before finalizing.
 
 If the target GitHub issue already exists with content (story text, acceptance criteria, or an implementation plan), do not overwrite it. Read the existing issue body, present a summary of what's there, and ask the user what should change. Reconsider the existing content — refine it, don't replace it. Only edit fields the user explicitly asks to change.
 
+If the issue contains an implementation plan, never edit, extend, or comment on it. Implementation plans are owned by the `/yaawn-create-plan` skill — point the user there instead.
+
 ## Output
 
 The deliverable is a GitHub issue using the appropriate template from `.github/ISSUE_TEMPLATE/`. The finished story should match this structure:
@@ -135,3 +138,4 @@ All templates use project `dytab/4`. Read the template frontmatter for the corre
 - **Vague criteria** — "The page should look good" is not testable
 - **Horizontal slices** — "Create the database schema" is a task, not a story
 - **No value type** — If a story can't be mapped to any of the five value types, it likely doesn't belong on the backlog
+- **Implementation plans** — Never write, edit, or suggest an implementation plan (steps, files to change, technical approach). That is always the job of the `/yaawn-create-plan` skill
