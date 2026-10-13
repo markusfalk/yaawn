@@ -21,6 +21,8 @@ Apply these in this session and put them in every subagent prompt. Other session
 
 Run all commands from the repo root. Read the issue with `gh issue view <target>`. If its "### LLM Plan" section has no content of its own — nothing besides HTML comments above the "#### Definition of Done" subsection — stop and report: the plan was never saved.
 
+The plan must follow branch by abstraction: introduce the abstraction at the seam with the current behaviour behind it, add the new implementation, and switch between the two with the feature flag. Flag off must equal today's behaviour. If any of these steps is missing from the plan, stop and report — do not invent them.
+
 The **Answer** column of the "Open Questions" table in the issue is the only place answers live. Never ask, and never write answers anywhere else.
 
 Save the "Implementation Plan" section — answers included — to `.yaawn/plans/yaawn-<target>-llm-plan.md` (`mkdir -p .yaawn/plans` first). Work from that file, not from chat.

@@ -36,6 +36,30 @@ This format:
 - Uses checkboxes so progress is trackable
 - Supports multiple When/Then pairs under a single Given
 
+### Consolidate Duplicate Whens
+
+Each **When** action must appear only once per **Given**. If the same action leads to several outcomes, write one **When** with multiple **then** lines under it — never repeat the **When** line:
+
+```markdown
+- [ ] **Given** I am on the document hub
+  - [ ] **When** I enter a search term in the search field
+    - [ ] **then** documents matching the search term are displayed
+    - [ ] **then** the results are sorted by relevance
+```
+
+Avoid:
+
+```markdown
+- [ ] **Given** I am on the document hub
+  - [ ] **When** I enter a search term in the search field
+    - [ ] **then** documents matching the search term are displayed
+- [ ] **Given** I am on the document hub
+  - [ ] **When** I enter a search term in the search field
+    - [ ] **then** the results are sorted by relevance
+```
+
+The finished acceptance criteria must contain no duplicate **When** lines.
+
 ## Characteristics of Good Acceptance Criteria
 
 ### Clarity and Conciseness

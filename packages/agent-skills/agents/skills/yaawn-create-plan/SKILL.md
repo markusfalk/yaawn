@@ -45,7 +45,7 @@ Gotchas:
 
 Assess the story with `/yaawn-split-story` before any planning work. If it suggests a split, present the proposed slices and **ask the user** whether to split them into sub-issues. Never split automatically and never create issues without approval.
 
-- User accepts: apply the split with `/yaawn-split-story` step 7 "Option 2: Create new issues", then its steps 8 and 9 — the rationale comment, the `parallel` label, and the `## Dependencies` section. The acceptance is the choice of option 2; do not ask step 7's question again. Then stop and tell the user to run `/yaawn-create-plan` on each sub-issue.
+- User accepts: apply the split with `/yaawn-split-story` step 7 "Option 2: Create new issues", then its steps 8 and 9 — the rationale comment, the `parallel` label, and the `## Dependencies` section. The acceptance is the choice of option 2; do not ask step 7's question again. Then **discontinue the session** — do not continue with steps 3–9 on the original issue. Tell the user to start a **new session** for each new sub-issue and run `/yaawn-create-plan` there. One session, one issue — never plan multiple issues in a single session.
 - User declines or no split is suggested: continue.
 
 ## 3. Reconnaissance
@@ -157,26 +157,22 @@ Every open question is phrased as a question ending in `?` that the owner can an
 
 ## 8. Review the plan
 
-Review the presented plan in two parts.
+Review the presented plan in two parts, both in the main session — no `Explore` subagent. The plan is built from the decision log, whose entries were verified against the codebase when written; a subagent re-read would re-confirm old facts at the cost of a full round-trip and a longer transcript.
 
-**Self-check in the main session** — these are properties of the text, so no codebase access is needed:
+**Self-check** — a property of the text, checked against the decision log the plan was built from:
 
-- [ ] Every decision in the log is reflected in the plan; no superseded decision is used
-- [ ] Owning bounded context named per step
-- [ ] Branch-by-abstraction steps present, with flag off equal to today's behaviour
-- [ ] Feature flag key, its constant, and the manual flag creation step
-- [ ] Removal of the old path and the flag listed as a follow-up
-- [ ] Standard Definition of Done steps present under `#### Definition of Done` in the LLM Plan (`.yaawn/yaawn-definition-of-done.md`)
 - [ ] Every open question is phrased as a question
+- [ ] Every path, symbol, call site, and flag key named in the plan appears verbatim in the decision log (`## Facts (reconnaissance)` or `## Decisions`) — catches transcription drift; the claims themselves were verified against the codebase when logged
 
-**Claim verification in one `Explore` subagent** (thoroughness: quick). Do not pass it the whole plan or the issue. Pass only a numbered list of concrete claims extracted from the plan, each checkable with one or two reads or searches:
+**Seam caller check** — the one claim worth re-checking in the codebase: the seam's "no other callers". A caller the plan misses would silently keep the old behaviour — it would neither block the executor nor fail a suite. Grep the seam symbol and compare the hits with the call sites named in the plan:
 
-- "`<path>` exists and exports `<symbol>`"
-- "`<symbol>` at `<path>` is called from: `<call sites>` — no other callers"
+```bash
+grep -rn --include='*.ts' --include='*.tsx' --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=.git '<symbol>' .
+```
 
-It returns one line per claim: `ok` or `fail: <evidence>`. It must not explore beyond the listed claims, and must stop after the list.
+The defining file and `index.ts` re-exports are not callers — ignore them. Every remaining hit must be a call site named in the plan.
 
-Report the result as a short list of corrections to the presented plan — do not re-present the whole plan. Append accepted corrections to the decision log. If a failure contradicts a grill decision, raise it with the user instead of overriding the decision. If everything passes, say so in one line.
+Report the results as a short list of corrections to the presented plan — do not re-present the whole plan. Append accepted corrections to the decision log. If a failure contradicts a grill decision, raise it with the user instead of overriding the decision. If everything passes, say so in one line.
 
 **Do not run `/yaawn-save-plan` and do not edit the issue body.**
 

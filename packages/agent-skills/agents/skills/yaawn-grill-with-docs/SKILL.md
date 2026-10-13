@@ -5,11 +5,31 @@ description: Grilling session that challenges your plan against the existing dom
 
 <what-to-do>
 
-Interview me relentlessly about every aspect of this plan until we reach a shared understanding. Walk down each branch of the design tree, resolving dependencies between decisions one-by-one. For each question, provide your recommended answer.
-
-Ask the questions one at a time, waiting for feedback on each question before continuing.
+Interview me relentlessly about every aspect of this plan until we reach a shared understanding. Walk down each branch of the design tree, resolving dependencies between decisions one-by-one.
 
 If a question can be answered by exploring the codebase, explore the codebase instead.
+
+## Ask with tools, not text
+
+Never ask grilling questions in plain text. Use your agent's interactive ask tool so the user can answer by clicking instead of typing. Tool names by agent:
+
+| Agent | Ask tool |
+| --- | --- |
+| Vibe | `ask_user_question` |
+| Claude Code | `AskUserQuestion` |
+| GitHub Copilot (VS Code) | `ask_user` |
+| Other agents | use your interactive question/prompt tool |
+
+For each question:
+
+- Provide your recommended answer as one of the options, marked in the description (e.g., "Recommended: ...")
+- Offer 2-4 options with short labels (1-5 words) and optional descriptions
+- Use multi-select when multiple answers are valid
+- Keep the free-text "Other" option available as a fallback — don't hide it
+- Ask one question at a time, waiting for the answer before continuing
+- Use the header/tag field (max 20 chars) to label the topic area (e.g., "Domain model", "API design")
+
+If your agent has no interactive ask tool, fall back to plain-text questions.
 
 </what-to-do>
 

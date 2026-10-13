@@ -28,7 +28,7 @@ interface SuiteHandle {
 
 const plansDir = ".yaawn/plans";
 const suitesPath = ".yaawn/yaawn-verification-commands.md";
-const suitesSetupHint = `run \`npx @yaawn/agent-skills\` or edit ${suitesPath}`;
+const suitesSetupHint = `set them up with \`npx @yaawn/agent-skills\` or edit ${suitesPath}`;
 const exitCodeTerminated = 143;
 const failureTailLines = 40;
 const usage =
@@ -82,16 +82,11 @@ function parseCommand(line: string): string | null {
 }
 
 function loadSuites(): Suite[] {
-  if (!existsSync(suitesPath)) {
-    throw new Error(`no verification commands configured — ${suitesSetupHint}`);
-  }
+  if (!existsSync(suitesPath)) return [];
   const commands = readFileSync(suitesPath, "utf-8")
     .split("\n")
     .map(parseCommand)
     .filter((command): command is string => command !== null);
-  if (commands.length === 0) {
-    throw new Error(`no verification commands configured — ${suitesSetupHint}`);
-  }
   return commands.map((command, index) => ({
     name: `step-${index + 1}`,
     command,
@@ -120,16 +115,15 @@ function preflight(issue: number): boolean {
       `#${issue} plan is not fully executed — finish /yaawn-execute-plan first`,
     );
   }
-  let suites: Suite[] = [];
-  try {
-    suites = loadSuites();
-  } catch (error) {
-    failures.push(error instanceof Error ? error.message : String(error));
-  }
+  const suites = loadSuites();
   if (suites.length > 0) {
     console.log(`verification commands (${suitesPath}):`);
     suites.forEach((suite, index) =>
       console.log(`  ${index + 1}. ${suite.name}: ${suite.command}`),
+    );
+  } else {
+    console.log(
+      `no verification commands configured — overnight verification skipped (${suitesSetupHint})`,
     );
   }
   printFailures(failures);
@@ -267,6 +261,12 @@ function writeSummary(issue: number, results: SuiteResult[]): void {
 
 async function run(issue: number): Promise<boolean> {
   const suites = loadSuites();
+  if (suites.length === 0) {
+    console.log(
+      `no verification commands configured — nothing to run (${suitesSetupHint})`,
+    );
+    return true;
+  }
   await keepMacAwakeWhileRunning();
   printWalkAwayBanner();
   const handle: SuiteHandle = { current: null };

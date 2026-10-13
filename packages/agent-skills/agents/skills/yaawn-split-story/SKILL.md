@@ -216,7 +216,7 @@ Keep the acceptance criteria in the delivery order from step 5, so the topmost b
 
 #### Option 2: Create new issues
 
-Create one GitHub sub-issue per slice following the conventions in step 9 (labels, `## Dependencies`, issue template). Move the matching acceptance criteria over verbatim and link every new issue back to the original.
+Create one GitHub sub-issue per slice following the conventions in step 9 (labels, `## Dependencies`, issue template). Move the matching acceptance criteria over verbatim and link every new issue back to the original. When this option is used inside `/yaawn-create-plan`, the session discontinues here — tell the user to start a **new session** for each new issue and run `/yaawn-create-plan` there. When `/yaawn-split-story` runs standalone, give the same instruction: a new session per new issue, one issue per session.
 
 ### 8. Comment the Rationale of the Split
 

@@ -79,6 +79,17 @@ Each criterion must be:
 - **Measurable** — Quantify where possible (e.g., "displays within 2 seconds," "minimum 300x300 pixels")
 - **Independent** — Each stands on its own, no dependencies between criteria
 
+**Consolidate duplicate Whens.** If the same action under the same precondition leads to multiple outcomes, write a single **When** with multiple **then** lines beneath it. Never repeat an identical **When** line — merge the outcomes instead:
+
+```markdown
+- [ ] **Given** I am on the document hub
+  - [ ] **When** I enter a search term in the search field
+    - [ ] **then** documents matching the search term are displayed
+    - [ ] **then** the results are sorted by relevance
+```
+
+Not two separate criteria that both start with "**When** I enter a search term in the search field." The finished acceptance criteria must contain no duplicate **When** lines.
+
 ### 4. Validate with INVEST
 
 Every story should pass the INVEST checklist:
@@ -106,6 +117,7 @@ Before finalizing, verify each story against:
 - [ ] Non-technical language throughout
 - [ ] Contains zero code — no snippets, no code blocks, no commands, no file-change proposals
 - [ ] Acceptance criteria are specific and testable by a non-developer
+- [ ] No duplicate **When** lines — repeated actions under the same **Given** are consolidated into one **When** with multiple **then** outcomes
 - [ ] Represents a vertical slice of functionality
 - [ ] Passes INVEST criteria
 - [ ] Small enough to complete in one sprint
