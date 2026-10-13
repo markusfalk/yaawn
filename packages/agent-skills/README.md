@@ -39,12 +39,12 @@ your-project/
 
 In a terminal, the sync is shown as the sleeping-dog animation from the yaawn landing page, with colored output throughout. After syncing, the command runs a short keyboard-driven setup:
 
-1. **Definition of done** — pick common items from a checkbox list, then add your own tasks. They are added as a checklist to `.yaawn/yaawn-definition-of-done.md`.
-2. **Verification commands** — the setup reads the scripts in your `package.json` (and detects the package manager from `packageManager` or the lockfile) and offers the matching commands as a checkbox list, cheap ones first; add custom commands afterwards. They are added in run order as a list to `.yaawn/yaawn-verification-commands.md`. `/yaawn-verify-executed-plan` runs exactly these commands and stops at the first failure, so list the cheap ones first.
+1. **Definition of done** — type the tasks your team requires before work counts as done. They are added as a checklist to `.yaawn/yaawn-definition-of-done.md`.
+2. **Verification commands** — type the commands to run, in order. They are added in run order as a list to `.yaawn/yaawn-verification-commands.md`. `/yaawn-verify-executed-plan` runs exactly these commands and stops at the first failure, so list the cheap ones first.
 
-Keyboard controls: `↑/↓` (or `k`/`j`) to move, `space` to toggle, `a`/`i` to toggle all/invert, `enter` to confirm, `esc` to skip the setup, `ctrl+c` to cancel the install.
+Keyboard controls: `enter` to add the typed item to the current step, `tab`/`shift+tab` to switch to the next/previous step (wrapping around), `esc` to finish the setup and save all items, `ctrl+c` to cancel the install without writing anything.
 
-Existing answers are kept when you run it again — already-listed items show up pre-checked and duplicates are skipped — and the setup is skipped automatically when there is no terminal (for example in CI), when you pass `--yes`, or when you abort with `esc`. You can also edit both files by hand. In the commands file, every `- ` bullet is one command, run through the shell from the repo root:
+Existing answers are kept when you run it again — already-listed items show up pre-checked and duplicates are skipped — and the setup is skipped automatically when there is no terminal (for example in CI), or when you pass `--yes`. You can also edit both files by hand. In the commands file, every `- ` bullet is one command, run through the shell from the repo root:
 
 ```markdown
 - `npm run lint && npm test`

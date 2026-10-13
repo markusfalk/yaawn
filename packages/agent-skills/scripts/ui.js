@@ -23,6 +23,7 @@ const BLUE_800 = '#003e8f';
 const DOT_RED = '#ff5f57';
 const DOT_YELLOW = '#febc2e';
 const DOT_GREEN = '#28c840';
+const MUTED = '#a1a1aa';
 
 // Sleeping dog + terminal frame, ported from index.html.
 const DOG_LINES = ['      __', "(___()'`;", '/,    /`', '\\\\"--\\\\'];
@@ -162,6 +163,9 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
     boxOn: unicode ? '◼' : '[x]',
     boxOff: unicode ? '◻' : '[ ]',
     ellipsis: unicode ? '…' : '...',
+    frame: unicode
+      ? { topLeft: '╭', topRight: '╮', bottomLeft: '╰', bottomRight: '╯', horizontal: '─', vertical: '│' }
+      : { topLeft: '+', topRight: '+', bottomLeft: '+', bottomRight: '+', horizontal: '-', vertical: '|' },
   };
 
   // In non-interactive mode (CI, pipes) keep the plain, greppable
@@ -193,14 +197,9 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
   const note = (text) => line(`${c.gray(s.bar)} ${c.dim(text)}`);
 
   const hintKeys = () =>
-    [
-      unicode ? '↑/↓ move' : 'arrow keys move',
-      'space toggles',
-      'enter confirms',
-      'a toggles all',
-      'i inverts',
-      'esc skips setup',
-    ].join(separator);
+    ['enter adds', 'tab / shift+tab switch steps', 'esc finishes setup', 'ctrl+c cancels'].join(
+      separator,
+    );
 
   // Redraws a block of lines in place. Tracks how many lines were
   // written so the next draw erases exactly that many.
@@ -422,11 +421,36 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
     process.on('exit', () => write('\x1b[?25h'));
   }
 
-  // Free-form text input. Resolves with the entered string ('' when
-  // submitted empty) or null when aborted with esc.
+  /**
+   * @typedef {{ action: 'submit', value: string }
+   *   | { action: 'navigate', direction: 'next' | 'prev' }
+   *   | { action: 'finish' }} TextResult
+   */
+
+  const EMPTY_SUBMIT_HINT = 'Type an item and press enter, or press esc to finish.';
+  const MAX_SHOWN_INPUT = 60;
+  const SHIFT_TAB_SEQUENCE = '\x1b[Z';
+
+  const isShiftTab = (str, key) =>
+    (key.name === 'tab' && key.shift) || key.sequence === SHIFT_TAB_SEQUENCE || str === SHIFT_TAB_SEQUENCE;
+
+  const truncateInput = (input) =>
+    input.length > MAX_SHOWN_INPUT ? `${s.ellipsis}${input.slice(-(MAX_SHOWN_INPUT - 1))}` : input;
+
+  /**
+   * Free-form single-line text input. The placeholder is shown as a dim
+   * example hint below the prompt, never inside the input area. An empty
+   * enter keeps the prompt open and shows a reminder. Ctrl+C exits the
+   * process; arrow keys are ignored.
+   *
+   * @param {{ message: string, placeholder?: string, hint?: string }} options
+   * @returns {Promise<TextResult>} `submit` on non-empty enter, `navigate`
+   *   on tab (`next`) / shift+tab (`prev`), `finish` on esc.
+   */
   const text = ({ message, placeholder = '', hint = '' }) =>
     new Promise((resolve) => {
       let input = '';
+      let showEmptySubmitHint = false;
       const redraw = createRedraw();
       const render = (final) => {
         const head = `${hex(BLUE_400, s.pointer)} ${c.bold(message)}`;
@@ -434,36 +458,43 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
           redraw([input === '' ? head : `${head} ${input}`]);
           return;
         }
-        let shown;
-        if (input === '' && placeholder) {
-          shown = c.dim(placeholder);
-        } else if (input.length > 60) {
-          shown = `${s.ellipsis}${input.slice(-59)}`;
-        } else {
-          shown = input;
+        const lines = [`${head} ${truncateInput(input)}${c.inverse(' ')}`];
+        if (showEmptySubmitHint) {
+          lines.push(hex(BLUE_400, `  ${EMPTY_SUBMIT_HINT}`));
         }
-        const lines = [`${head} ${shown}${c.inverse(' ')}`];
+        if (input === '' && placeholder) {
+          lines.push(c.dim(`  e.g. ${placeholder}`));
+        }
         if (hint) {
           lines.push(c.dim(`  ${hint}`));
         }
         redraw(lines);
       };
-      function finish(value) {
+      function settle(result) {
         stop();
         render(true);
-        resolve(value);
+        resolve(result);
       }
-      const stop = startKeyListener((str, key) => {
+      const stop = startKeyListener((str, key = {}) => {
         if (key.ctrl && key.name === 'c') {
           return hardExit();
         }
         if (key.name === 'escape') {
-          return finish(null);
+          return settle({ action: 'finish' });
+        }
+        if (isShiftTab(str, key)) {
+          return settle({ action: 'navigate', direction: 'prev' });
+        }
+        if (key.name === 'tab') {
+          return settle({ action: 'navigate', direction: 'next' });
         }
         if (key.name === 'return' || key.name === 'enter') {
-          return finish(input);
-        }
-        if (key.name === 'backspace') {
+          const value = input.trim();
+          if (value !== '') {
+            return settle({ action: 'submit', value });
+          }
+          showEmptySubmitHint = true;
+        } else if (key.name === 'backspace') {
           input = input.slice(0, -1);
         } else if (key.ctrl && key.name === 'u') {
           input = '';
@@ -472,9 +503,10 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
           key.meta ||
           (key.name && key.name.length > 1 && key.name !== 'space')
         ) {
-          // Arrows, tab, function keys, ... — ignored in a text input.
+          // Arrows, function keys, ... — ignored in a text input.
         } else if (str) {
           input += str.replace(/[\x00-\x1f\x7f]/g, '');
+          showEmptySubmitHint = false;
         } else {
           return;
         }
@@ -572,6 +604,61 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
       render(false);
     });
 
+  // --- Wizard step indicator ---
+
+  /**
+   * @typedef {{ label: string, complete?: boolean, count?: number }} WizardStep
+   */
+
+  const pluralizeItems = (count) => `${count} ${count === 1 ? 'item' : 'items'}`;
+
+  // Each cell pairs its plain text (used for width math) with the
+  // painted text, so padding stays correct with or without color.
+  const cell = (plain, painted = plain) => ({ plain, painted });
+
+  const stepRowCells = (step, index, isActive) => {
+    const paintLabel = (text) => (isActive ? c.bold(hex(BRAND, text)) : hex(MUTED, text));
+    const pointer = isActive ? cell(s.pointer, hex(BRAND, s.pointer)) : cell(' ');
+    const number = String(index + 1);
+    const cells = [pointer, cell(' '), cell(number, paintLabel(number)), cell('  '), cell(step.label, paintLabel(step.label))];
+    if (step.complete) {
+      cells.push(cell(' '), cell(s.tick, hex(BLUE_400, s.tick)));
+    }
+    if (typeof step.count === 'number' && step.count > 0) {
+      const count = pluralizeItems(step.count);
+      cells.push(cell(' '), cell(count, c.dim(count)));
+    }
+    return cells;
+  };
+
+  /**
+   * Renders the wizard step indicator as a bordered card: numbered steps,
+   * the active one highlighted in the brand blue with a pointer, completed
+   * ones marked with a checkmark, the rest in muted gray. Returns the lines
+   * without printing so callers can `line()` them or feed a redraw.
+   *
+   * @param {{ steps: WizardStep[], activeIndex: number }} options
+   * @returns {string[]}
+   */
+  const renderSteps = ({ steps, activeIndex }) => {
+    const { frame } = s;
+    const rows = steps.map((step, i) => stepRowCells(step, i, i === activeIndex));
+    const widthOf = (cells) => cells.reduce((sum, { plain }) => sum + plain.length, 0);
+    const innerWidth = Math.max(0, ...rows.map(widthOf));
+    const border = (text) => hex(BLUE_800, text);
+    const horizontal = frame.horizontal.repeat(innerWidth + 2);
+    const body = rows.map((cells) => {
+      const content = cells.map(({ painted }) => painted).join('');
+      const padding = ' '.repeat(innerWidth - widthOf(cells));
+      return `${border(frame.vertical)} ${content}${padding} ${border(frame.vertical)}`;
+    });
+    return [
+      border(`${frame.topLeft}${horizontal}${frame.topRight}`),
+      ...body,
+      border(`${frame.bottomLeft}${horizontal}${frame.bottomRight}`),
+    ];
+  };
+
   const intro = (version) => {
     line(
       `${hex(BRAND, s.diamond)} ${gradient('yaawn', [BLUE_300, BRAND, BLUE_800])} ${c.dim(
@@ -616,6 +703,7 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
     hintKeys,
     text,
     multiselect,
+    renderSteps,
     intro,
     outro,
     createSyncAnimator,

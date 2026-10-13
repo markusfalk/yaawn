@@ -20,8 +20,9 @@
  *    `.gitignore`.
  *    In a terminal this step is shown as the sleeping-dog animation from the
  *    yaawn landing page, with colored output.
- * 2. Runs a short interactive setup with keyboard-driven prompts (skipped
- *    without a terminal or with --yes):
+ * 2. Runs a short two-step interactive setup wizard (skipped without a
+ *    terminal or with --yes). Tab / shift+tab switch steps, esc finishes
+ *    and writes all items at once, ctrl+c cancels without writing:
  *    - asks for your team's definition-of-done tasks and adds them as a
  *      checklist to `.yaawn/yaawn-definition-of-done.md`;
  *    - asks for the commands that verify your project and adds them in
@@ -122,12 +123,10 @@ Options:
   -h, --help       Show this help
 
 Keyboard controls in the interactive setup:
-  up/down or k/j   move
-  space            toggle an option
-  a / i            toggle all / invert
-  enter            confirm
-  esc              skip the setup
-  ctrl+c           cancel the install`);
+  enter            add the typed item to the current step
+  tab / shift+tab  switch to the next / previous step
+  esc              finish the setup and save all items
+  ctrl+c           cancel the install (nothing is written)`);
 }
 
 function buildSteps() {
@@ -214,119 +213,147 @@ function normalizeItem(item) {
   return item.replace(/`/g, '').trim().toLowerCase();
 }
 
-// Collects free-form items with the keyboard text prompt. Enter adds
-// an item, an empty enter finishes the loop, esc aborts the whole
-// setup (returns null).
-async function runCustomItemLoop(ui, { message, placeholder, isDuplicate }) {
-  const collected = [];
-  while (true) {
-    const answer = await ui.text({
-      message,
-      placeholder,
-      hint: 'enter to add, empty to finish, esc to skip setup',
-    });
-    if (answer === null) {
-      return null;
-    }
-    const item = answer.trim();
-    if (item === '') {
-      return collected;
-    }
-    if (isDuplicate(item)) {
-      ui.note(`Already listed: ${item}`);
+function appendItemsToFile(ui, step) {
+  if (step.collected.length === 0) {
+    ui.log.step(`No changes to .yaawn/${step.fileName}.`);
+    return;
+  }
+  appendListItems(step.filePath, step.collected, step.listFormat);
+  ui.log.success(`Added ${step.collected.length} item(s) to .yaawn/${step.fileName}`);
+}
+
+const WIZARD_STEP_DEFINITIONS = [
+  {
+    label: 'Definition of Done',
+    fileName: DEFINITION_OF_DONE,
+    listFormat: definitionOfDoneFormat,
+    intro: [
+      'Tasks your team requires before work counts as done.',
+      `They live in .yaawn/${DEFINITION_OF_DONE} and survive updates.`,
+    ],
+    currentItemsLabel: 'Current items:',
+    emptyNote: 'No items yet.',
+    message: 'Enter a task',
+    placeholder: 'Changelog entry written',
+  },
+  {
+    label: 'Verification Commands',
+    fileName: VERIFICATION_COMMANDS,
+    listFormat: verificationCommandsFormat,
+    intro: [
+      'Commands /yaawn-verify-executed-plan runs in this order, stopping at the first failure.',
+      'Put the cheap ones first (lint, typecheck, tests) and e2e last.',
+      `They live in .yaawn/${VERIFICATION_COMMANDS}.`,
+    ],
+    currentItemsLabel: 'Current commands:',
+    emptyNote: null,
+    message: 'Enter a verification command',
+    placeholder: 'npm run lint && npm test',
+  },
+];
+
+// Reads each step's existing items up front. Steps whose file is
+// missing are skipped with a warning, as before.
+function loadWizardSteps(ui) {
+  const steps = [];
+  for (const definition of WIZARD_STEP_DEFINITIONS) {
+    const filePath = path.join(projectRoot, '.yaawn', definition.fileName);
+    if (!fs.existsSync(filePath)) {
+      ui.log.warn(`.yaawn/${definition.fileName} not found, skipping setup: ${filePath}`);
       continue;
     }
-    collected.push(item);
+    steps.push({
+      ...definition,
+      filePath,
+      existingItems: readListItems(filePath, definition.listFormat),
+      collected: [],
+    });
+  }
+  return steps;
+}
+
+function isDuplicateItem(step, item) {
+  const normalized = normalizeItem(item);
+  return [...step.existingItems, ...step.collected].some(
+    (known) => normalizeItem(known) === normalized,
+  );
+}
+
+function wrapStepIndex(index, stepCount) {
+  return (index + stepCount) % stepCount;
+}
+
+function printItemList(ui, label, items) {
+  ui.note(label);
+  for (const item of items) {
+    ui.note(`- ${item}`);
+  }
+}
+
+function showActiveStep(ui, steps, activeIndex) {
+  const step = steps[activeIndex];
+  ui.line();
+  const indicator = ui.renderSteps({
+    steps: steps.map(({ label, collected }) => ({ label, count: collected.length })),
+    activeIndex,
+  });
+  indicator.forEach((indicatorLine) => ui.line(indicatorLine));
+  ui.section(step.label);
+  step.intro.forEach((text) => ui.note(text));
+  if (step.existingItems.length > 0) {
+    printItemList(ui, step.currentItemsLabel, step.existingItems);
+  } else if (step.emptyNote) {
+    ui.note(step.emptyNote);
+  }
+  for (const item of step.collected) {
     ui.log.success(item);
   }
 }
 
-function saveItems(ui, filePath, fileName, items, listFormat) {
-  if (items.length === 0) {
-    ui.log.step('No changes.');
-    return false;
+function collectItem(ui, step, item) {
+  if (isDuplicateItem(step, item)) {
+    ui.note(`Already listed: ${item}`);
+    return;
   }
-  appendListItems(filePath, items, listFormat);
-  ui.log.success(`Added ${items.length} item(s) to .yaawn/${fileName}`);
-  return false;
+  step.collected.push(item);
+  ui.log.success(item);
 }
 
-async function runDefinitionOfDoneSetup(ui) {
-  const filePath = path.join(projectRoot, '.yaawn', DEFINITION_OF_DONE);
-
-  if (!fs.existsSync(filePath)) {
-    ui.log.warn(`.yaawn/${DEFINITION_OF_DONE} not found, skipping setup: ${filePath}`);
-    return false;
-  }
-
-  ui.section('Definition of done');
-  ui.note('Tasks your team requires before work counts as done.');
-  ui.note(`They live in .yaawn/${DEFINITION_OF_DONE} and survive updates.`);
-
-  const currentItems = readListItems(filePath, definitionOfDoneFormat);
-  if (currentItems.length > 0) {
-    ui.note('Current items:');
-    for (const item of currentItems) {
-      ui.note(`- ${item}`);
+// Two-step wizard: tab / shift+tab move between steps (wrapping around),
+// enter adds an item to the active step, esc finishes. Items stay in
+// memory until esc so that ctrl+c (which exits inside the prompt)
+// leaves every file untouched.
+async function runSetupWizard(ui, steps) {
+  let activeIndex = 0;
+  showActiveStep(ui, steps, activeIndex);
+  while (true) {
+    const step = steps[activeIndex];
+    const result = await ui.text({
+      message: step.message,
+      placeholder: step.placeholder,
+      hint: ui.hintKeys(),
+    });
+    if (result.action === 'finish') {
+      return;
     }
-  } else {
-    ui.note('No items yet.');
-  }
-
-  const present = new Set(currentItems.map(normalizeItem));
-
-  const custom = await runCustomItemLoop(ui, {
-    message: 'Enter a task',
-    placeholder: 'e.g. Changelog entry written',
-    isDuplicate: (item) => present.has(normalizeItem(item)),
-  });
-  if (custom === null) {
-    return true;
-  }
-
-  return saveItems(ui, filePath, DEFINITION_OF_DONE, custom, definitionOfDoneFormat);
-}
-
-async function runVerificationCommandsSetup(ui) {
-  const filePath = path.join(projectRoot, '.yaawn', VERIFICATION_COMMANDS);
-
-  if (!fs.existsSync(filePath)) {
-    ui.log.warn(`.yaawn/${VERIFICATION_COMMANDS} not found, skipping setup: ${filePath}`);
-    return false;
-  }
-
-  ui.section('Verification commands');
-  ui.note('Commands /yaawn-verify-executed-plan runs in this order, stopping at the first failure.');
-  ui.note('Put the cheap ones first (lint, typecheck, tests) and e2e last.');
-  ui.note(`They live in .yaawn/${VERIFICATION_COMMANDS}.`);
-
-  const currentItems = readListItems(filePath, verificationCommandsFormat);
-  if (currentItems.length > 0) {
-    ui.note('Current commands:');
-    for (const item of currentItems) {
-      ui.note(`- ${item}`);
+    if (result.action === 'navigate') {
+      const offset = result.direction === 'next' ? 1 : -1;
+      activeIndex = wrapStepIndex(activeIndex + offset, steps.length);
+      showActiveStep(ui, steps, activeIndex);
+    } else {
+      collectItem(ui, step, result.value);
     }
   }
-
-  const present = new Set(currentItems.map(normalizeItem));
-
-  const custom = await runCustomItemLoop(ui, {
-    message: 'Enter a verification command',
-    placeholder: 'e.g. npm run lint && npm test',
-    isDuplicate: (item) => present.has(normalizeItem(item)),
-  });
-  if (custom === null) {
-    return true;
-  }
-
-  return saveItems(ui, filePath, VERIFICATION_COMMANDS, custom, verificationCommandsFormat);
 }
 
 async function runInteractiveSetup(ui) {
-  if (await runDefinitionOfDoneSetup(ui)) {
-    return true;
+  const steps = loadWizardSteps(ui);
+  if (steps.length === 0) {
+    return;
   }
-  return runVerificationCommandsSetup(ui);
+  await runSetupWizard(ui, steps);
+  ui.line();
+  steps.forEach((step) => appendItemsToFile(ui, step));
 }
 
 async function main() {
@@ -359,10 +386,7 @@ async function main() {
       if (flags.yes) {
         ui.log.step('Skipping the interactive setup (--yes).');
       } else {
-        const cancelled = await runInteractiveSetup(ui);
-        if (cancelled) {
-          ui.note('Setup skipped — you can add items by hand in .yaawn/ anytime.');
-        }
+        await runInteractiveSetup(ui);
       }
       ui.outro();
     } else {
