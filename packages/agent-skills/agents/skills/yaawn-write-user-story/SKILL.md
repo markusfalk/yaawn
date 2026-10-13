@@ -1,5 +1,5 @@
 ---
-name: yaawn-user-story-writing
+name: yaawn-write-user-story
 description: 'Guide agents writing user stories, acceptance criteria, and INVEST validation. Use when: writing user stories, creating acceptance criteria, INVEST criteria, story templates, user persona definition, story refinement, backlog items, story quality review.'
 context: fork
 ---
@@ -105,9 +105,20 @@ If the target GitHub issue already exists with content (story text, acceptance c
 
 If the issue contains an implementation plan, never edit, extend, or comment on it. Implementation plans are owned by the `/yaawn-create-plan` skill — point the user there instead.
 
+### 8. Get Approval, Then Save to GitHub
+
+The story is not finished until the user has approved it and it exists on GitHub.
+
+1. Present the finished story — persona, story text, acceptance criteria, value type — to the user.
+2. Wait for explicit approval. Never create or update the GitHub issue before the user approves it.
+3. Only after approval, save to GitHub:
+   - **New story:** create a GitHub issue with the matching template from `.github/ISSUE_TEMPLATE/` (see the table below), filling in the approved story text and acceptance criteria.
+   - **Existing issue:** update only the fields the user approved, following the rules in step 7.
+4. Report the issue number or URL once it is saved.
+
 ## Output
 
-The deliverable is a GitHub issue using the appropriate template from `.github/ISSUE_TEMPLATE/`. The finished story should match this structure:
+The deliverable is a GitHub issue using the appropriate template from `.github/ISSUE_TEMPLATE/`. The issue is created or updated only after the user explicitly approves the story (step 8). The finished story should match this structure:
 
 ## Issue Templates
 

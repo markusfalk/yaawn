@@ -14,7 +14,7 @@ The transcript is re-sent on every turn. Keep it small:
 Apply these in this session and put them in every subagent prompt. Other sessions edit the same working tree at the same time.
 
 - Never commit or push.
-- Never run `git checkout`, `reset`, `stash`, `restore`, or `clean`.
+- Never run `git add`, `merge`, `rebase`, `checkout`, `reset`, `stash`, `restore`, or `clean` — staging, committing, merging, and rebasing is always the human's task.
 - Never revert or reformat changes you did not make.
 
 ## 1. Load the plan

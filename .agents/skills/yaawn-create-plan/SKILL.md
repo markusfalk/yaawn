@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 Produce an implementation plan for a GitHub issue. Do not implement anything and do not save the plan — the user runs `/yaawn-save-plan` manually once satisfied.
 
-Out of scope: writing code, editing the issue (except applying an accepted split via `/yaawn-split-story`), creating the feature flag in the flag provider.
+Out of scope: writing code, editing the issue (except applying an accepted split via `/yaawn-split-story` and removing the `To Be Refined` label in step 10), creating the feature flag in the flag provider.
 
 This is the first of the plan skills: `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-execute-plan` → `/yaawn-verify-executed-plan`. Do only what the later skills do not:
 
@@ -194,4 +194,17 @@ It returns one line per claim: `ok` or `fail: <evidence>`. It must not explore b
 
 Report the result as a short list of corrections to the presented plan — do not re-present the whole plan. Append accepted corrections to the decision log. If a failure contradicts a grill decision, raise it with the user instead of overriding the decision. If everything passes, say so in one line.
 
-**Do not run `/yaawn-save-plan` and do not edit the issue.** End by telling the user to run `/yaawn-save-plan <issue>` once they are satisfied.
+**Do not run `/yaawn-save-plan` and do not edit the issue body.**
+
+## 10. Remove the `To Be Refined` label
+
+The plan is the refinement, so once the session is finished the issue no longer carries the label. Check the issue's labels and remove it if present:
+
+```bash
+gh issue view <issue> --json labels --jq '.labels[].name'
+gh issue edit <issue> --remove-label "To Be Refined"
+```
+
+Do not fail the session if the label is not there, and do not touch any other label. The split path in step 2 stops before this step — the original issue keeps the label; each sub-issue loses it when its own plan is created.
+
+End by telling the user to run `/yaawn-save-plan <issue>` once they are satisfied.

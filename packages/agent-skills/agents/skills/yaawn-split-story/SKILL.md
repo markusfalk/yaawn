@@ -18,7 +18,7 @@ Take a given user story and suggest how to split it into smaller, independently 
 
 ## Out of Scope
 
-- Writing stories from scratch (use `/yaawn-user-story-writing`)
+- Writing stories from scratch (use `/yaawn-write-user-story`)
 - Sprint planning or estimation
 - Backlog prioritization
 
