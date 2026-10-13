@@ -8,6 +8,18 @@ context: fork
 
 Help agents write high-quality user stories with clear acceptance criteria and smart splitting strategies.
 
+## Hard Rule: No Code, Ever
+
+This skill is **concept creation only**. While this skill is active, never write code — under any circumstances, for any reason:
+
+- Never write, edit, create, or delete source files — not even "as an example" or "to illustrate a point"
+- Never include code snippets, fenced code blocks, or runnable commands in stories, acceptance criteria, GitHub issues, or chat responses
+- Never propose technical implementations: no algorithms, data structures, APIs, file names to change, or code-level approaches
+- Never write pseudo-code intended to be copied into a codebase — describe the behavior in plain language instead
+- If the user asks for code while this skill is active, decline and point them to the implementation workflow (`/yaawn-create-plan` and the skills that follow it)
+
+The only artifacts this skill produces are words: personas, story text, acceptance criteria, and value classifications.
+
 ## When to Use
 
 - Writing new user stories from scratch
@@ -21,6 +33,7 @@ Help agents write high-quality user stories with clear acceptance criteria and s
 - Sprint planning or velocity estimation
 - Backlog ordering or prioritization decisions
 - Release planning or roadmap creation
+- Writing any code — no snippets, no examples, no source-file edits, no "just to illustrate" code. This skill never produces code.
 - Creating, editing, or suggesting implementation plans — that is always the job of the `/yaawn-create-plan` skill. Never propose implementation steps, files to change, or technical approaches, and never write an implementation plan into a story or issue.
 
 ## Procedure
@@ -91,6 +104,7 @@ Before finalizing, verify each story against:
 
 - [ ] Written from a specific user persona's perspective
 - [ ] Non-technical language throughout
+- [ ] Contains zero code — no snippets, no code blocks, no commands, no file-change proposals
 - [ ] Acceptance criteria are specific and testable by a non-developer
 - [ ] Represents a vertical slice of functionality
 - [ ] Passes INVEST criteria
@@ -118,7 +132,7 @@ The story is not finished until the user has approved it and it exists on GitHub
 
 ## Output
 
-The deliverable is a GitHub issue using the appropriate template from `.github/ISSUE_TEMPLATE/`. The issue is created or updated only after the user explicitly approves the story (step 8). The finished story should match this structure:
+The deliverable is a GitHub issue using the appropriate template from `.github/ISSUE_TEMPLATE/`. The issue is created or updated only after the user explicitly approves the story (step 8). The issue body is prose only — it never contains code. The finished story should match this structure:
 
 ## Issue Templates
 
@@ -149,4 +163,6 @@ All templates use project `dytab/4`. Read the template frontmatter for the corre
 - **Vague criteria** — "The page should look good" is not testable
 - **Horizontal slices** — "Create the database schema" is a task, not a story
 - **No value type** — If a story can't be mapped to any of the five value types, it likely doesn't belong on the backlog
+- **Code in stories** — A story or issue containing code snippets, commands, or configuration examples is not a story. Describe the outcome in words.
+- **Illustrative code** — Never write code "just to show what it could look like." Plain language only.
 - **Implementation plans** — Never write, edit, or suggest an implementation plan (steps, files to change, technical approach). That is always the job of the `/yaawn-create-plan` skill
