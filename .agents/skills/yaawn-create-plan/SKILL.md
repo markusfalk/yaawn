@@ -52,7 +52,7 @@ Assess the story with `/yaawn-split-story` before any planning work. If it sugge
 
 Launch two read-only exploration subagents **in parallel**. Pass each the issue title, story, and acceptance criteria. Each returns a brief of at most ~40 lines — file paths and facts, no file dumps.
 
-- **Domain brief:** Read `ARCHITECTURE.md`, `CONTEXT-MAP.md`, and the relevant `CONTEXT.md` terms. Return the bounded contexts this issue likely touches, the owning library for each, which of them expose an `api/` library and what it exports, and any cross-domain access the change would need.
+- **Domain brief:** These docs are optional — the user's project may not have them. Read `ARCHITECTURE.md`, `CONTEXT-MAP.md`, `GLOSSARY.md`, and the relevant `CONTEXT.md` terms only if they exist; skip what is missing and note it in the brief. `GLOSSARY.md` (project-wide terms) and `CONTEXT.md` (context documents) are different files — read each for what it holds. Never block on a missing file — fall back to the codebase. Return the bounded contexts this issue likely touches, the owning library for each, which of them expose an `api/` library and what it exports, and any cross-domain access the change would need.
 - **Seam brief:** Find the code paths that implement the behaviour this issue changes. Return candidate seams (existing interfaces, injection tokens, facades, service methods) with file paths and the call sites each covers, plus the project's existing feature-flag mechanism — where flag keys are defined and how frontend, route, and backend code check them — and any flag checks near the seams.
 
 Copy the key facts from both briefs into the decision log under `## Facts (reconnaissance)`. In chat, report only a one-line summary per brief — the full briefs live in the log.
@@ -61,7 +61,7 @@ The briefs inform the grill; they decide nothing. When a grill question needs mo
 
 ## 4. Grill
 
-Run a `/yaawn-grill-with-docs` session on the issue. Follow that skill fully — one question at a time, a recommended answer for each, code exploration over questions, `CONTEXT.md` and ADR updates inline.
+Run a `/yaawn-grill-with-docs` session on the issue. Follow that skill fully — one question at a time, a recommended answer for each, code exploration over questions, documentation updates (`GLOSSARY.md`, `CONTEXT.md`, ADRs) inline.
 
 Keep each exchange tight: ask one focused question, log the decision, move on. Do not re-litigate resolved questions — the log has them. When a question needs code exploration beyond a quick read, delegate it to an exploration subagent and log the findings.
 
