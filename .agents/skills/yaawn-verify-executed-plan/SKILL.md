@@ -52,7 +52,7 @@ Do not write or edit this file. If it is missing or lists no command, pre-flight
 ### Pre-flight
 
 ```sh
-pnpm exec tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts preflight <issue>
+npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts preflight <issue>
 ```
 
 It prints the verification commands and checks `caffeinate`, that no verification is already running for the issue, that `.yaawn/yaawn-verification-commands.md` exists and lists at least one command, and that the plan is fully executed — every step in `.yaawn/plans/yaawn-<issue>-progress.md` is `- [x]`. It also lists uncommitted changes, because the suites run against the working tree.
@@ -63,7 +63,7 @@ It prints the verification commands and checks `caffeinate`, that no verificatio
 ### Launch
 
 ```sh
-pnpm exec tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts run <issue>
+npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts run <issue>
 ```
 
 Run it in an **async** terminal so it keeps running in the editor. Read the initial output:

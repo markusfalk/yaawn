@@ -1,6 +1,6 @@
 ---
 name: yaawn-write-user-story
-description: 'Guide agents writing user stories, acceptance criteria, and INVEST validation. Use when: writing user stories, creating acceptance criteria, INVEST criteria, story templates, user persona definition, story refinement, backlog items, story quality review.'
+description: "Guide agents writing user stories, acceptance criteria, and INVEST validation. Use when: writing user stories, creating acceptance criteria, INVEST criteria, story templates, user persona definition, story refinement, backlog items, story quality review."
 context: fork
 ---
 
@@ -140,12 +140,12 @@ When creating issues in the repository, use the matching template from `.github/
 
 | Type     | Template              | Labels               | When to use                                     |
 | -------- | --------------------- | -------------------- | ----------------------------------------------- |
-| Story    | `yaawn-story.md`     | Story, To Be Refined | New features delivering user value              |
-| Spike    | `spike.md`           | Spike, To Be Refined | Research or investigation before implementation |
+| Story    | `yaawn-story.md`      | Story, To Be Refined | New features delivering user value              |
+| Spike    | `spike.md`            | Spike, To Be Refined | Research or investigation before implementation |
 | Bug      | `yaawn-bug-report.md` | Bug, To Be Refined   | Defects or incorrect behavior                   |
-| Refactor | `yaawn-refactor.md`  | —                    | Technical improvements without behavior change  |
+| Refactor | `yaawn-refactor.md`   | —                    | Technical improvements without behavior change  |
 
-All templates use project `dytab/4`. Read the template frontmatter for the correct `labels` and `projects` values.
+Read the template frontmatter for the correct `labels` and `projects` values.
 
 ## References
 

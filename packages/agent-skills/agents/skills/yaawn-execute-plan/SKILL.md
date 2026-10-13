@@ -29,7 +29,7 @@ Run all commands from the repo root. If the human gave no issue number, ask for 
 ## 1. Pre-flight
 
 ```sh
-pnpm exec tsx .agents/skills/yaawn-execute-plan/scripts/overnight.ts preflight <issue> [--serial <earlier>,<later>]...
+npx tsx .agents/skills/yaawn-execute-plan/scripts/overnight.ts preflight <issue> [--serial <earlier>,<later>]...
 ```
 
 It prints the mode, the dependency layers, and per target whether a plan is saved, which open questions have no answer in the issue's "Open Questions" table, and whether it depends on an open issue outside the run.
@@ -57,7 +57,7 @@ Rerun `preflight` until it exits without `FAIL`. Do not launch before.
 ## 3. Launch
 
 ```sh
-pnpm exec tsx .agents/skills/yaawn-execute-plan/scripts/overnight.ts run <issue> [--serial <earlier>,<later>]...
+npx tsx .agents/skills/yaawn-execute-plan/scripts/overnight.ts run <issue> [--serial <earlier>,<later>]...
 ```
 
 Run it in an **async** terminal so it keeps running in the editor. Read the initial output:

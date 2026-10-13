@@ -32,7 +32,7 @@ const suitesSetupHint = `run \`npx @yaawn/agent-skills\` or edit ${suitesPath}`;
 const exitCodeTerminated = 143;
 const failureTailLines = 40;
 const usage =
-  "Usage: pnpm exec tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts <preflight|run> <issue>";
+  "Usage: npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts <preflight|run> <issue>";
 
 const progressPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-progress.md`;

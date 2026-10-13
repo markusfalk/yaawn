@@ -31,7 +31,7 @@ const maxSessionTitleLength = 50;
 const exitCodeTerminated = 143;
 const unreachableStates: RunState[] = ["failed", "skipped"];
 const usage =
-  "Usage: pnpm exec tsx .agents/skills/yaawn-execute-plan/scripts/overnight.ts <preflight|run> <issue> [--serial <earlier>,<later>[,...]]...";
+  "Usage: npx tsx .agents/skills/yaawn-execute-plan/scripts/overnight.ts <preflight|run> <issue> [--serial <earlier>,<later>[,...]]...";
 
 const progressPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-progress.md`;
