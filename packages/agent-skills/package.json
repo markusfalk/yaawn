@@ -1,6 +1,6 @@
 {
   "name": "@yaawn/agent-skills",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Installs .agents/ skill files (skills, instructions, output-styles) into your project via `npx @yaawn/agent-skills`.",
   "license": "MIT",
   "publishConfig": {
