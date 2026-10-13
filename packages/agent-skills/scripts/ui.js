@@ -115,6 +115,17 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
     return `\x1b[38;2;${r};${g};${b}m${text}\x1b[39m`;
   };
 
+  const bgHex = (hexColor, text) => {
+    if (!useColor) {
+      return String(text);
+    }
+    const [r, g, b] = parseHex(hexColor);
+    return `\x1b[48;2;${r};${g};${b}m\x1b[38;2;255;255;255m${text}\x1b[39m\x1b[49m`;
+  };
+
+  const visibleLength = (text) =>
+    String(text).replace(/\x1b\[[0-9;]*m/g, '').length;
+
   // Paints each character with a color interpolated across `stops`.
   const gradient = (text, stops) => {
     text = String(text);
@@ -443,31 +454,35 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
    * enter keeps the prompt open and shows a reminder. Ctrl+C exits the
    * process; arrow keys are ignored.
    *
-   * @param {{ message: string, placeholder?: string, hint?: string }} options
+   * @param {{ message: string, placeholder?: string, hint?: string,
+   *   header?: string[], footer?: string[],
+   *   wrapLine?: (line: string) => string }} options
    * @returns {Promise<TextResult>} `submit` on non-empty enter, `navigate`
    *   on tab (`next`) / shift+tab (`prev`), `finish` on esc.
    */
-  const text = ({ message, placeholder = '', hint = '' }) =>
+  const text = ({ message, placeholder = '', hint = '', header = [], footer = [], wrapLine = (line) => line }) =>
     new Promise((resolve) => {
       let input = '';
       let showEmptySubmitHint = false;
       const redraw = createRedraw();
       const render = (final) => {
         const head = `${hex(BLUE_400, s.pointer)} ${c.bold(message)}`;
+        const lines = [...header];
         if (final) {
-          redraw([input === '' ? head : `${head} ${input}`]);
-          return;
+          lines.push(wrapLine(input === '' ? head : `${head} ${input}`));
+        } else {
+          lines.push(wrapLine(`${head} ${truncateInput(input)}${c.inverse(' ')}`));
+          if (showEmptySubmitHint) {
+            lines.push(wrapLine(hex(BLUE_400, `  ${EMPTY_SUBMIT_HINT}`)));
+          }
+          if (input === '' && placeholder) {
+            lines.push(wrapLine(c.dim(`  e.g. ${placeholder}`)));
+          }
+          if (hint) {
+            lines.push(wrapLine(c.dim(`  ${hint}`)));
+          }
         }
-        const lines = [`${head} ${truncateInput(input)}${c.inverse(' ')}`];
-        if (showEmptySubmitHint) {
-          lines.push(hex(BLUE_400, `  ${EMPTY_SUBMIT_HINT}`));
-        }
-        if (input === '' && placeholder) {
-          lines.push(c.dim(`  e.g. ${placeholder}`));
-        }
-        if (hint) {
-          lines.push(c.dim(`  ${hint}`));
-        }
+        lines.push(...footer);
         redraw(lines);
       };
       function settle(result) {
@@ -645,7 +660,7 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
     const rows = steps.map((step, i) => stepRowCells(step, i, i === activeIndex));
     const widthOf = (cells) => cells.reduce((sum, { plain }) => sum + plain.length, 0);
     const innerWidth = Math.max(0, ...rows.map(widthOf));
-    const border = (text) => hex(BLUE_800, text);
+    const border = (text) => hex(BRAND, text);
     const horizontal = frame.horizontal.repeat(innerWidth + 2);
     const body = rows.map((cells) => {
       const content = cells.map(({ painted }) => painted).join('');
@@ -708,6 +723,9 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
     outro,
     createSyncAnimator,
     restore,
+    clearScreen: () => write('\x1b[2J\x1b[H'),
+    visibleLength,
+    bgHex,
   };
 }
 

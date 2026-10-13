@@ -283,65 +283,129 @@ function wrapStepIndex(index, stepCount) {
   return (index + stepCount) % stepCount;
 }
 
-function printItemList(ui, label, items) {
-  ui.note(label);
-  for (const item of items) {
-    ui.note(`- ${item}`);
-  }
-}
+const BRAND_HEX = '#0096ff';
 
-function showActiveStep(ui, steps, activeIndex) {
+// Builds the framed wizard view: a bordered card around the step
+// indicator, section content and item lists, with an inverted footer
+// showing the keyboard shortcuts. Returns header lines (above the
+// text input), footer lines (below it), and a wrapLine function that
+// pads input lines to the frame width.
+function buildFrame(ui, steps, activeIndex, warning) {
+  const { frame } = ui.s;
+  const pad = '  ';
+  const border = (text) => ui.c.hex(BRAND_HEX, text);
+
   const step = steps[activeIndex];
-  ui.line();
   const indicator = ui.renderSteps({
     steps: steps.map(({ label, collected }) => ({ label, count: collected.length })),
     activeIndex,
   });
-  indicator.forEach((indicatorLine) => ui.line(indicatorLine));
-  ui.section(step.label);
-  step.intro.forEach((text) => ui.note(text));
+
+  // Collect content lines (without frame wrapping) to measure width.
+  const contentLines = [];
+  for (const line of indicator) {
+    contentLines.push(`  ${line}`);
+  }
+  contentLines.push('');
+  contentLines.push(`${ui.c.hex(BRAND_HEX, ui.s.diamond)} ${ui.c.bold(step.label)}`);
+  for (const text of step.intro) {
+    contentLines.push(`${ui.c.gray(ui.s.bar)} ${ui.c.dim(text)}`);
+  }
   if (step.existingItems.length > 0) {
-    printItemList(ui, step.currentItemsLabel, step.existingItems);
+    contentLines.push(`${ui.c.gray(ui.s.bar)} ${ui.c.dim(step.currentItemsLabel)}`);
+    for (const item of step.existingItems) {
+      contentLines.push(`${ui.c.gray(ui.s.bar)} ${ui.c.dim(`- ${item}`)}`);
+    }
   } else if (step.emptyNote) {
-    ui.note(step.emptyNote);
+    contentLines.push(`${ui.c.gray(ui.s.bar)} ${ui.c.dim(step.emptyNote)}`);
   }
   for (const item of step.collected) {
-    ui.log.success(item);
+    contentLines.push(`${ui.c.green(ui.s.tick)} ${item}`);
   }
+  if (warning) {
+    contentLines.push(ui.c.yellow(`${ui.s.warn} ${warning}`));
+  }
+
+  // Frame width: fit content, footer hints, and a reasonable minimum.
+  const hints = ui.hintKeys();
+  const footerText = ` ${hints} `;
+  const maxContentWidth = Math.max(
+    ...contentLines.map((line) => ui.visibleLength(line)),
+    ui.visibleLength(footerText) - pad.length * 2,
+    40,
+  );
+  const frameInnerWidth = maxContentWidth;
+
+  const wrapLine = (line) => {
+    const visible = ui.visibleLength(line);
+    const rightPad = ' '.repeat(Math.max(0, frameInnerWidth - visible));
+    return `${border(frame.vertical)}${pad}${line}${rightPad}${pad}${border(frame.vertical)}`;
+  };
+
+  const emptyLine = wrapLine('');
+  const horizontal = frame.horizontal.repeat(frameInnerWidth + pad.length * 2);
+  const topBorder = border(`${frame.topLeft}${horizontal}${frame.topRight}`);
+  const frameSeparator = border(`${frame.topLeft}${horizontal}${frame.topRight}`);
+  const bottomBorder = border(`${frame.bottomLeft}${horizontal}${frame.bottomRight}`);
+
+  const header = [topBorder, emptyLine];
+  for (const line of contentLines) {
+    header.push(wrapLine(line));
+  }
+  header.push(emptyLine);
+
+  const footerVisible = ui.visibleLength(footerText);
+  const footerPad = ' '.repeat(Math.max(0, frameInnerWidth + pad.length * 2 - footerVisible));
+  const footerLine = `${border(frame.vertical)}${ui.bgHex(BRAND_HEX, footerText)}${ui.bgHex(BRAND_HEX, footerPad)}${border(frame.vertical)}`;
+  const footer = [emptyLine, frameSeparator, footerLine, bottomBorder];
+
+  return { header, footer, wrapLine };
 }
 
-function collectItem(ui, step, item) {
+function collectItem(step, item) {
   if (isDuplicateItem(step, item)) {
-    ui.note(`Already listed: ${item}`);
-    return;
+    return `Already listed: ${item}`;
   }
   step.collected.push(item);
-  ui.log.success(item);
+  return null;
 }
 
-// Two-step wizard: tab / shift+tab move between steps (wrapping around),
-// enter adds an item to the active step, esc finishes. Items stay in
-// memory until esc so that ctrl+c (which exits inside the prompt)
-// leaves every file untouched.
+// Two-step wizard inside a bordered frame. Tab / shift+tab move between
+// steps (wrapping around) and clear the screen so sections never
+// accumulate. Enter adds an item to the active step. Esc finishes.
+// Items stay in memory until esc so that ctrl+c (which exits inside
+// the prompt) leaves every file untouched. The footer shows the
+// keyboard shortcuts in inverted colors.
 async function runSetupWizard(ui, steps) {
   let activeIndex = 0;
-  showActiveStep(ui, steps, activeIndex);
+  let warning = null;
+  let first = true;
   while (true) {
     const step = steps[activeIndex];
+    const { header, footer, wrapLine } = buildFrame(ui, steps, activeIndex, warning);
+    warning = null;
+
+    if (!first) {
+      ui.clearScreen();
+    }
+    first = false;
+
     const result = await ui.text({
       message: step.message,
       placeholder: step.placeholder,
-      hint: ui.hintKeys(),
+      header,
+      footer,
+      wrapLine,
     });
+
     if (result.action === 'finish') {
       return;
     }
     if (result.action === 'navigate') {
       const offset = result.direction === 'next' ? 1 : -1;
       activeIndex = wrapStepIndex(activeIndex + offset, steps.length);
-      showActiveStep(ui, steps, activeIndex);
     } else {
-      collectItem(ui, step, result.value);
+      warning = collectItem(step, result.value);
     }
   }
 }
