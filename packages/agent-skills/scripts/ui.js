@@ -287,33 +287,20 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
         border('|'),
     );
     rows.push(leftPart(2) + border(`|${'-'.repeat(SCREEN_INNER)}|`));
-    tasks.forEach((task, i) => {
-      let mark;
-      let name;
-      if (task.state === 'done') {
-        mark = hex(BLUE_400, 'x');
-        name = c.dim(task.label);
-      } else if (task.state === 'failed') {
-        mark = c.red('×');
-        name = c.red(task.label);
-      } else {
-        mark = ' ';
-        name = c.gray(task.label);
-      }
+    body.forEach((text, i) => {
       rows.push(
         leftPart(3 + i) +
           border('|') +
-          ' [' +
-          mark +
-          '] ' +
-          name +
-          pad(SCREEN_INNER - 5 - task.label.length) +
+          ' ' +
+          text +
+          pad(SCREEN_INNER - 2 - visibleLength(text)) +
+          ' ' +
           border('|'),
       );
     });
     const promptCursor = cursorOn ? hex(BLUE_400, '_') : ' ';
     rows.push(
-      leftPart(3 + tasks.length) +
+      leftPart(3 + body.length) +
         border('|') +
         c.gray(' > ') +
         promptCursor +
@@ -330,10 +317,12 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
     return rows.join('\n');
   };
 
-  // Plays the animation while the sync runs. `steps` is filled in
-  // progressively by the caller; rows tick on a fixed schedule so
-  // the animation never depends on how fast the copies are.
-  const createSyncAnimator = (steps) => {
+  // Plays the animation while the sync runs. `body` holds the plain
+  // text lines shown inside the terminal next to the dog; `steps`
+  // only sets the pacing and feeds the narrow-terminal fallback log.
+  // Rows tick on a fixed schedule so the animation never depends on
+  // how fast the copies are.
+  const createSyncAnimator = (steps, body) => {
     const thresholds = steps.map((_, i) => 2 + i * 3);
     const lastThreshold = thresholds[thresholds.length - 1];
     const endTick = lastThreshold + 7;
@@ -342,30 +331,22 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
     const canAnimate = motion && columns >= frameWidth + 6;
 
     const stateAt = (tick) => ({
-      tasks: steps.map((step, i) => ({
-        label: step.label,
-        state:
-          tick >= thresholds[i] ? (step.ok === false ? 'failed' : 'done') : 'pending',
-      })),
       title: tick >= lastThreshold ? 'done!' : 'yaawn',
       zIndexes: Z_PATTERN[tick % Z_PATTERN.length],
       cursorOn: Math.floor(tick / 2) % 2 === 0,
     });
     const finalState = () => ({
-      tasks: steps.map((step) => ({
-        label: step.label,
-        state: step.ok === false ? 'failed' : 'done',
-      })),
       title: 'done!',
       zIndexes: [0, 1, 2],
       cursorOn: true,
     });
+    const frame = (state) => renderDogFrame({ body, ...state });
 
     if (!canAnimate) {
       return {
         finish() {
           if (columns >= frameWidth + 6) {
-            line(renderDogFrame(finalState()));
+            line(frame(finalState()));
           } else {
             steps.forEach((step) =>
               log.step(`${step.label}: ${step.ok === false ? 'failed' : 'done'}`),
@@ -379,7 +360,7 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
     let tick = 0;
     const redraw = createRedraw();
     const draw = () => {
-      redraw(renderDogFrame(stateAt(tick)).split('\n'));
+      redraw(frame(stateAt(tick)).split('\n'));
       tick += 1;
     };
     write('\x1b[?25l');

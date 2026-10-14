@@ -9,11 +9,6 @@ title: ""
 
 ## Goal
 
-## Tasks
-
-- [ ]
-- [ ] Check with Definition of Done (`.yaawn/yaawn-definition-of-done.md`)
-
 ## Implementation Plan
 
 <!-- How? Talk about this during planning part 3 or during work. -->

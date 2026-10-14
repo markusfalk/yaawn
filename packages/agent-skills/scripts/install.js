@@ -27,7 +27,8 @@
  *    `.yaawn/` is meant to be committed — the install script never touches
  *    `.gitignore`.
  *    In a terminal this step is shown as the sleeping-dog animation from the
- *    yaawn landing page, with colored output.
+ *    yaawn landing page, with colored output — the terminal next to the dog
+ *    explains the setup wizard that follows instead of listing sync steps.
  * 2. Runs a short two-step interactive setup wizard (skipped without a
  *    terminal or with --yes). Tab / shift+tab switch steps, esc finishes
  *    and writes all items at once, ctrl+c cancels without writing:
@@ -66,6 +67,21 @@ const OWNED_PREFIX = 'yaawn-';
 // the yaawn- prefix but belong to you, so the delete step never removes
 // them, even when a removeFirst pattern matches them.
 const USER_OWNED_FILES = [DEFINITION_OF_DONE, VERIFICATION_COMMANDS];
+
+// Plain text lines shown inside the terminal next to the sleeping dog
+// while the sync runs: what the setup wizard that follows asks for,
+// and why the skills need the answers. Kept free of the wizard's own
+// placeholder examples — those show inside the wizard itself.
+const SETUP_EXPLANATION = [
+  'A short setup follows.',
+  "It asks for your team's",
+  'definition of done and',
+  'the commands to verify',
+  'a plan.',
+  '',
+  "yaawn's skills use both",
+  'to check finished work.',
+];
 
 // Loads install-tasks.json, the data that describes what the install
 // does (see the header comment). Fails loudly on a missing or invalid
@@ -518,7 +534,7 @@ async function main() {
     const steps = buildSteps();
     if (interactive) {
       ui.intro(pkg.version);
-      const animator = ui.createSyncAnimator(steps);
+      const animator = ui.createSyncAnimator(steps, SETUP_EXPLANATION);
       syncPayload(steps);
       await animator.finish();
       for (const step of steps) {

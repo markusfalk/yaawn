@@ -25,16 +25,6 @@ As a ROLE, I want to GOAL, so that BENEFIT.
   - [ ] **When** ACTION
     - [ ] **then** REACTION
 
-<!--
-  Implementation details, architecture decisions, API contracts, constraints,
-  relevant files, and context for implementors or AI agents.
-  Optional during refinement — fill during planning or work.
--->
-
-## Tasks
-
-- [ ] Check with Definition of Done (`.yaawn/yaawn-definition-of-done.md`)
-
 ## Screenshots, Mockups
 
 ## Implementation Plan
