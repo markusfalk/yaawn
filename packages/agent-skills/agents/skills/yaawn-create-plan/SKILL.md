@@ -17,14 +17,14 @@ This is the first of the plan skills: `/yaawn-create-plan` → `/yaawn-save-plan
 - `/yaawn-implement-plan` resolves open questions, applies code-level guidance (clean code), and hands over to verification.
 - `/yaawn-verify-executed-plan` runs the final verification; the developer runs it after `/yaawn-implement-plan` finishes.
 
-Use skills that serve planning — `/yaawn-grill-with-docs`, `/yaawn-split-story`. Do not load code-level skills; they belong to `/yaawn-implement-plan`. Subagents must not run builds, lint, or tests.
+Use skills that serve planning — `/yaawn-grill-story`, `/yaawn-split-story`. Do not load code-level skills; they belong to `/yaawn-implement-plan`. Subagents must not run builds, lint, or tests.
 
 ## Token economy
 
 The transcript is re-sent on every turn, and a long grill grows it fast. Keep it small:
 
 - The **decision log** at `.yaawn/plans/yaawn-<issue>-decisions.md` is the source of truth for every resolved question — not the conversation.
-- Append each decision to the log the moment it is resolved, before asking the next question. The one-line log entry is what persists; the Q&A exchange does not need to stay in context.
+- Append each decision to the log the moment it is resolved, before asking the next round. The one-line log entry is what persists; the Q&A exchange does not need to stay in context.
 - Delegate exploration to subagents. Accept only short briefs back — file paths and facts, no file dumps.
 - Build the plan from the decision log, not from the conversation.
 - Do not compact the conversation. The decision log is the only checkpoint — compaction loses detail the log cannot recover.
@@ -61,20 +61,20 @@ The briefs inform the grill; they decide nothing. When a grill question needs mo
 
 ## 4. Grill
 
-Run a `/yaawn-grill-with-docs` session on the issue. Follow that skill fully — one question at a time, a recommended answer for each, code exploration over questions, documentation updates inline.
+Run a `/yaawn-grill-story` session on the issue's implementation design (the skill's **Design** subject). Follow that skill fully — question rounds, a recommended answer for each, code exploration over questions. Skip its scope check; step 2 already assessed the split.
 
-Keep each exchange tight: ask one focused question, log the decision, move on. Do not re-litigate resolved questions — the log has them. When a question needs code exploration beyond a quick read, delegate it to an exploration subagent and log the findings.
+Keep each round tight: log every decision from a round before asking the next round. Do not re-litigate resolved questions — the log has them. When a question needs code exploration beyond a quick read, delegate it to an exploration subagent and log the findings.
 
 Besides the issue's own open points, the session must resolve the topics in steps 5–6. Raise them as grill questions; do not decide them silently.
 
-Do not draft the plan during the grill. The grill is done when every branch of the design tree is resolved — present the plan (step 7) immediately, without asking for confirmation.
+Do not draft the plan during the grill. The grill is done when every branch of the design tree is resolved — present the plan (step 7) immediately, without asking for confirmation. The presented plan replaces the grill skill's confirmation step.
 
 ### Decision log
 
 The decision log at `.yaawn/plans/yaawn-<issue>-decisions.md` is the source of truth. See "Token economy" above — do not compact; the log is the only checkpoint.
 
 - Create it after reconnaissance with the key facts from both briefs under `## Facts (reconnaissance)`.
-- Append every resolved grill question immediately, before asking the next one — one line each under `## Decisions`: `- <topic>: <decision> — <reason>`.
+- Append every resolved grill question immediately, before asking the next round — one line each under `## Decisions`: `- <topic>: <decision> — <reason>`.
 - Also record the confirmed seam with its call sites, the flag key, and domain ownership per change under `## Decisions`.
 - Record every open question with its owner under `## Open questions`.
 - Never rewrite earlier entries. If a decision changes, append the new one and mark the old one `(superseded)`.

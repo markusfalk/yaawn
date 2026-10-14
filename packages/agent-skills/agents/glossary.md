@@ -50,7 +50,9 @@ Terms, principles, and recommendations extracted from the yaawn skills. Use this
 
 | Term | Definition | Source skill |
 | --- | --- | --- |
-| **Grill** | An interview session that challenges every aspect of a story — persona, story text, acceptance criteria, INVEST compliance, value type — until it is precise, testable, and free of implementation leakage. One question at a time, using the agent's interactive ask tool. | `yaawn-grill-story` |
+| **Grill** | An interview session that challenges every aspect of a story — persona, story text, acceptance criteria, INVEST compliance, value type — or of its implementation design, until no assumption stays unstated. Asked in rounds through the agent's interactive ask tool; the agent looks up facts itself and leaves every decision to the user. | `yaawn-grill-story` |
+| **Frontier** | The set of open decisions whose prerequisites are all settled — the only questions a grilling session can ask next. | `yaawn-grill-story` |
+| **Round** | One frontier, asked in full and answered in full. Two questions never share a round if one depends on the other. | `yaawn-grill-story` |
 | **Implementation leakage** | Code, file names, UI details, or technology appearing in story text or acceptance criteria. Stories must describe outcomes in plain language, never how to build them. | `yaawn-grill-story` |
 
 ## Clean Code Principles
