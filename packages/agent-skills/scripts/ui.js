@@ -207,10 +207,25 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
 
   const note = (text) => line(`${c.gray(s.bar)} ${c.dim(text)}`);
 
-  const hintKeys = () =>
-    ['enter adds', 'tab / shift+tab switch steps', 'esc finishes setup', 'ctrl+c cancels'].join(
-      separator,
-    );
+  // Keyboard shortcut labels for the inverted footer bars. The wizard
+  // bar describes the text steps; the multiselect bar describes the
+  // checkbox step and always names the key that toggles a checkbox.
+  const WIZARD_KEYS = [
+    'enter adds',
+    'tab / shift+tab switch steps',
+    'esc finishes setup',
+    'ctrl+c cancels',
+  ];
+  const MULTISELECT_KEYS = [
+    'space toggles',
+    'arrows move',
+    'tab / shift+tab switch steps',
+    'esc finishes setup',
+    'ctrl+c cancels',
+  ];
+
+  const hintKeys = (kind) =>
+    (kind === 'multiselect' ? MULTISELECT_KEYS : WIZARD_KEYS).join(separator);
 
   // Redraws a block of lines in place. Tracks how many lines were
   // written so the next draw erases exactly that many. Callers can
@@ -527,64 +542,81 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
       render(false);
     });
 
-  // Arrow-key list with checkboxes. Resolves with the selected values
-  // or null when aborted with esc.
-  const multiselect = ({ message, options, hint = '' }) =>
+  /**
+   * @typedef {{ action: 'submit', value: string[] }
+   *   | { action: 'navigate', direction: 'next' | 'prev' }
+   *   | { action: 'finish' }} MultiselectResult
+   */
+
+  // Arrow-key list with checkboxes, rendered inside the caller's
+  // frame (header / footer / wrapLine / redraw, like the text
+  // prompt), so the checkbox step looks like every other wizard
+  // step. Space toggles the checkbox under the cursor, arrows move,
+  // tab / shift+tab switch steps, enter confirms and continues, esc
+  // finishes — the same result contract as the text prompt.
+  const multiselect = ({
+    message,
+    options,
+    header = [],
+    footer = [],
+    wrapLine = (line) => line,
+    redraw = createRedraw(),
+  }) =>
     new Promise((resolve) => {
       let cursor = Math.max(0, options.findIndex((option) => !option.disabled));
       let offset = 0;
-      const redraw = createRedraw();
+      const selectedValues = () =>
+        options.filter((option) => option.checked).map((option) => option.value);
       const render = (final, summary) => {
+        const lines = [...header];
         if (final) {
-          redraw([
-            `${hex(BLUE_400, s.pointer)} ${c.bold(message)}${summary ? ` ${summary}` : ''}`,
-          ]);
-          return;
+          lines.push(
+            wrapLine(
+              `${hex(BLUE_400, s.pointer)} ${c.bold(message)}${summary ? ` ${summary}` : ''}`,
+            ),
+          );
+        } else {
+          lines.push(wrapLine(`${hex(BLUE_400, s.pointer)} ${c.bold(message)}`));
+          if (offset > 0) {
+            lines.push(wrapLine(c.dim(`  ${s.ellipsis}`)));
+          }
+          const end = Math.min(offset + MAX_VISIBLE_OPTIONS, options.length);
+          for (let i = offset; i < end; i++) {
+            const option = options[i];
+            const pointer = i === cursor ? hex(BLUE_400, s.pointer) : ' ';
+            const box = option.checked ? hex(BLUE_400, s.boxOn) : c.gray(s.boxOff);
+            const label = i === cursor ? option.label : c.gray(option.label);
+            const optionHint = option.hint ? ` ${c.dim(option.hint)}` : '';
+            lines.push(wrapLine(`  ${pointer} ${box} ${label}${optionHint}`));
+          }
+          if (end < options.length) {
+            lines.push(wrapLine(c.dim(`  ${s.ellipsis}`)));
+          }
         }
-        const lines = [`${hex(BLUE_400, s.pointer)} ${c.bold(message)}`];
-        if (offset > 0) {
-          lines.push(c.dim(`  ${s.ellipsis}`));
-        }
-        const end = Math.min(offset + MAX_VISIBLE_OPTIONS, options.length);
-        for (let i = offset; i < end; i++) {
-          const option = options[i];
-          const pointer = i === cursor ? hex(BLUE_400, s.pointer) : ' ';
-          const box = option.checked ? hex(BLUE_400, s.boxOn) : c.gray(s.boxOff);
-          const label = i === cursor ? option.label : c.gray(option.label);
-          const optionHint = option.hint ? ` ${c.dim(option.hint)}` : '';
-          lines.push(`  ${pointer} ${box} ${label}${optionHint}`);
-        }
-        if (end < options.length) {
-          lines.push(c.dim(`  ${s.ellipsis}`));
-        }
-        if (hint) {
-          lines.push(c.dim(`  ${hint}`));
-        }
+        lines.push(...footer);
         redraw(lines);
       };
-      function finish(value) {
+      function settle(result) {
         stop();
-        if (value === null) {
-          render(true, c.dim('(skipped)'));
-        } else {
-          render(
-            true,
-            value.length ? c.dim(`${value.length} selected`) : c.dim('none selected'),
-          );
-        }
-        resolve(value);
+        const selected = selectedValues();
+        render(true, c.dim(selected.length ? `${selected.length} selected` : 'none selected'));
+        resolve(result);
       }
-      const stop = startKeyListener((str, key) => {
+      const stop = startKeyListener((str, key = {}) => {
         if (key.ctrl && key.name === 'c') {
           return hardExit();
         }
         if (key.name === 'escape') {
-          return finish(null);
+          return settle({ action: 'finish' });
+        }
+        if (isShiftTab(str, key)) {
+          return settle({ action: 'navigate', direction: 'prev' });
+        }
+        if (key.name === 'tab') {
+          return settle({ action: 'navigate', direction: 'next' });
         }
         if (key.name === 'return' || key.name === 'enter') {
-          return finish(
-            options.filter((option) => option.checked).map((option) => option.value),
-          );
+          return settle({ action: 'submit', value: selectedValues() });
         }
         const plain = str && !key.ctrl && !key.meta;
         if (key.name === 'up' || (plain && str === 'k')) {

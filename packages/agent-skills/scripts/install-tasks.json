@@ -9,7 +9,8 @@
         "instructions/yaawn-*",
         "instructions/output-styles/yaawn-*",
         "output-styles/yaawn-*"
-      ]
+      ],
+      "languageInstructions": "instructions"
     },
     {
       "source": "yaawn",

@@ -1,0 +1,190 @@
+---
+name: yaawn-create-plan
+description: 'Turn a GitHub issue into a grilled, DDD-compliant implementation plan with branch by abstraction and a feature flag, written to .yaawn/plans/yaawn-<issue>-plan.md for /yaawn-save-plan. Use when: planning an issue, create a plan for issue #N, plan this story, prepare implementation plan, grill an issue before coding.'
+argument-hint: 'GitHub issue number or URL'
+disable-model-invocation: true
+metadata:
+  github-repo: https://github.com/markusfalk/yaawn
+  author: markusfalk
+---
+
+# Create Plan
+
+Produce an implementation plan for a GitHub issue and write it to `.yaawn/plans/yaawn-<issue>-plan.md`. Do not implement anything and do not save the plan to the issue — the user runs `/yaawn-save-plan` in a new session once satisfied.
+
+Out of scope: writing code, editing the issue (except applying an accepted split via `/yaawn-split-story`), creating the feature flag in the flag provider.
+
+This is the first of the plan skills: `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-verify-executed-plan`. Every skill starts in a new session and works only from files and the issue — never from an earlier conversation. Do only what the later skills do not:
+
+- `/yaawn-save-plan` writes the plan file and a "Human Readable" summary into the issue and removes the `To Be Refined` label.
+- `/yaawn-implement-plan` resolves open questions, applies code-level guidance (clean code), and hands over to verification.
+- `/yaawn-verify-executed-plan` runs the final verification; the developer runs it after `/yaawn-implement-plan` finishes.
+
+Use skills that serve planning — `/yaawn-grill-story`, `/yaawn-split-story`. Always load the `yaawn-owasp-security` background lens and apply it silently while grilling and writing the plan. Do not load code-level skills; they belong to `/yaawn-implement-plan`. Subagents must not run builds, lint, or tests.
+
+## Token economy
+
+The transcript is re-sent on every turn, and a long grill grows it fast. Keep it small:
+
+- The **decision log** at `.yaawn/plans/yaawn-<issue>-decisions.md` is the full source of truth for every fact and every resolved question — not the conversation.
+- Append each decision to the log the moment it is resolved, before asking the next round. The one-line log entry is what persists; the Q&A exchange does not need to stay in context.
+- Delegate exploration to subagents. They write their facts to the log themselves and return one line.
+- Build the plan from the decision log, not from the conversation.
+- Compaction is allowed at any time — the log is complete. After a compaction, re-read the decision log before the next round.
+
+## 1. Load the issue
+
+If no issue is given, ask for one. Read it with `gh issue view <number>` — title, story, acceptance criteria, and any existing "Implementation Plan" section. Ensure `.yaawn/plans/` exists (`mkdir -p .yaawn/plans`).
+
+If the issue already has an "Implementation Plan" section, tell the user a plan exists and summarize it in one or two lines. The grill in step 4 will reconsider it — challenge each existing step against the current codebase and domain model, and refine it rather than starting from scratch. Do not silently discard the existing plan. If the user wants to start fresh instead, they must say so explicitly.
+
+Gotchas:
+
+- If `gh` is not authenticated, stop and report — do not try to work around it.
+- If `.yaawn/plans/yaawn-<issue>-decisions.md` exists, a previous session was interrupted. Read it, tell the user which decisions are already recorded, and resume from there instead of starting over — skip the reconnaissance if `## Facts (reconnaissance)` already has both briefs.
+
+## 2. Check for a split
+
+Assess the story before any planning work. Delegate the **assessment only** to a read-only subagent, so the SPIDER walk-through stays out of this session's transcript. Give it the issue number and this task:
+
+> Read issue #<issue> with `gh issue view`. Follow `/yaawn-split-story` steps 1–6 (understand, assess, SPIDER, validate, order, present). Do not ask the user, create issues, or post comments. If persona, goal, benefit, or acceptance criteria are missing, say which. Return either `no split: <one-line reason>` or the proposed slices in the step 6 format.
+
+Then, in this session:
+
+- **No split suggested:** continue with step 3.
+- **Split suggested:** present the proposed slices and **ask the user** whether to split them into sub-issues. Never split automatically and never create issues without approval.
+  - User accepts: apply the split with `/yaawn-split-story` steps 7 and 8 — create the sub-issues and post the rationale comment. The acceptance is the approval step 7 asks for; do not ask again. Then **discontinue the session** — do not continue with steps 3–9 on the original issue. Tell the user to start a **new session** for each new sub-issue and run `/yaawn-create-plan` there. One session, one issue — never plan multiple issues in a single session. The original issue keeps its `To Be Refined` label; each sub-issue loses it when its own plan is saved.
+  - User declines: continue with step 3.
+
+## 3. Reconnaissance
+
+Create the decision log `.yaawn/plans/yaawn-<issue>-decisions.md` with a `# Decisions: #<issue> — <title>` heading and an empty `## Facts (reconnaissance)` section.
+
+Then launch two read-only exploration subagents **in parallel**. Pass each the issue number — they read the issue with `gh issue view` themselves. Each appends its facts (at most ~40 lines — file paths and facts, no file dumps) to the decision log under its own heading, `### Domain` or `### Seam`, and returns one line. Both write to the same file at the same time, so they must append through the shell (`cat >> .yaawn/plans/yaawn-<issue>-decisions.md <<'EOF'`) and never rewrite the file with an edit tool.
+
+- **Domain brief:** The bounded contexts this issue likely touches, the owning module for each, the public API each target domain exposes to other domains and what it offers, and any cross-domain access the change would need.
+- **Seam brief:** The code paths that implement the behaviour this issue changes. Candidate seams (existing interfaces, injection tokens, facades, service methods) with file paths and the call sites each covers, plus the project's existing feature-flag mechanism — where flag keys are defined and how frontend, route, and backend code check them — and any flag checks near the seams.
+
+In chat, report only the one-line summary each subagent returned.
+
+The briefs inform the grill; they decide nothing. When a grill question needs more detail, do a targeted read in the main session.
+
+## 4. Grill
+
+Run a `/yaawn-grill-story` session on the issue's implementation design (the skill's **Design** subject). Follow that skill fully — question rounds, a recommended answer for each, code exploration over questions. Skip its scope check; step 2 already assessed the split. The topics in steps 5–6 are must-ask topics: never put them in a bulk round.
+
+Keep each round tight: log every decision from a round before asking the next round. Do not re-litigate resolved questions — the log has them. When a question needs code exploration beyond a quick read, delegate it to an exploration subagent and log the findings.
+
+Besides the issue's own open points, the session must resolve the topics in steps 5–6. Raise them as grill questions; do not decide them silently.
+
+Do not draft the plan during the grill. The grill is done when every branch of the design tree is resolved — write the plan (step 7) immediately, without asking for confirmation. The plan replaces the grill skill's confirmation step.
+
+### Decision log
+
+The decision log at `.yaawn/plans/yaawn-<issue>-decisions.md` is the full source of truth (see "Token economy" above).
+
+- `## Facts (reconnaissance)` holds both briefs (step 3).
+- Append every resolved grill question immediately, before asking the next round — one line each under `## Decisions`: `- <topic>: <decision> — <reason>`. Decisions accepted in a bulk round are logged the same way, marked `(bulk)`.
+- Also record the confirmed seam with its call sites, the flag key, and domain ownership per change under `## Decisions`.
+- Record every open question with its owner under `## Open questions`.
+- Never rewrite earlier entries. If a decision changes, append the new one and mark the old one `(superseded)`.
+
+## 5. Domain boundaries
+
+Start from the domain brief.
+
+The plan must:
+
+- Name the owning bounded context for every change.
+- Route every cross-domain call through the target domain's public API. If that API lacks what is needed, plan the API extension as an explicit step.
+- Keep domain logic in its domain — no business rules in shared code or in a different domain's module.
+
+## 6. Seam, branch by abstraction, and feature flag
+
+Find the seam: the single place where old and new behaviour can be swapped without touching callers. Start from the seam brief's candidates. Prefer, in order:
+
+1. An existing interface or injection token.
+2. A facade or service method that all callers already go through.
+3. A new abstraction introduced at the narrowest point that covers all call sites.
+
+Propose the seam with its file path and the call sites it covers, and confirm it with the user.
+
+The plan must then follow branch by abstraction:
+
+1. Introduce the abstraction at the seam with the current behaviour behind it — no behaviour change.
+2. Add the new implementation behind the same abstraction.
+3. Switch between the two with a feature flag.
+4. Remove the old implementation and the flag once rolled out. Plan this as a separate follow-up, not part of this issue.
+
+Feature flag rules:
+
+- Propose a kebab-case flag key and add it as a constant where the project already defines its flag keys (see the seam brief).
+- Use the project's existing flag checks for frontend, route gating, and backend code, as found in the seam brief. Do not plan a new flag mechanism.
+- **The user creates the flag in the flag provider manually.** Do not plan any automation for it. List it as an explicit manual step with the exact flag key, and add it to the "Open Questions" table owned by the user.
+- Flag off must equal today's behaviour.
+
+If the user argues the change needs no flag (e.g. pure refactor, docs, tooling), record that as a design decision instead of forcing one: a `Feature flag` row with the choice `none` and the reason. `/yaawn-implement-plan` accepts exactly this row as the reason a plan has no flag and branch by abstraction.
+
+## 7. Write the plan
+
+Read the decision log and build the plan from it — not from the conversation. Write it to `.yaawn/plans/yaawn-<issue>-plan.md` using this template. Its headings and order match the "Implementation Plan" section of the issue templates in `.github/ISSUE_TEMPLATE/`; `/yaawn-save-plan` copies each subsection into the issue by its heading, so keep the headings exactly. The "Human Readable" subsection is `/yaawn-save-plan`'s — leave it out.
+
+```markdown
+### Open Questions
+
+| #   | Questions                                                        | Owner   | Answer |
+| --- | ---------------------------------------------------------------- | ------- | ------ |
+| 1   | Has feature flag `<flag-key>` been created in the flag provider? | @<user> |        |
+
+### Design Decisions
+
+| #   | Decision      | Choice                             | Rationale |
+| --- | ------------- | ---------------------------------- | --------- |
+| 1   | Seam          | `<path>`                           |           |
+| 2   | Feature flag  | `<flag-key>`                       |           |
+| 3   | Domain access | `<domain>` public API for ...      |           |
+
+### LLM Plan
+
+1. **[<bounded context>]** <step> — `<file or module>`
+2. ...
+
+Follow-up (separate issue): remove old implementation and `<flag-key>`.
+
+#### Definition of Done
+
+<steps from .yaawn/yaawn-definition-of-done.md>
+```
+
+- Every open question is phrased as a question ending in `?` that the owner can answer — never a task or a statement.
+- Escape a `|` inside a table cell as `\|`.
+- `#### Definition of Done`: copy every step from `.yaawn/yaawn-definition-of-done.md` as a `- [ ]` line, keeping its wording and condition. Keep any step the issue's own `#### Definition of Done` adds on top (e.g. the bug template's regression test), and drop its "Check with Definition of Done" line — the copied steps replace it. If the file is missing or lists no steps, keep the issue's lines unchanged.
+
+In chat, link the plan file and list the plan's steps one line each, plus the seam and the flag key. The user reviews the full plan in the file.
+
+## 8. Review the plan
+
+Review the plan in two parts, both in the main session — no exploration subagent. The plan is built from the decision log, whose entries were verified against the codebase when written; a subagent re-read would re-confirm old facts at the cost of a full round-trip and a longer transcript.
+
+**Self-check** — a property of the text, checked against the decision log the plan was built from:
+
+- [ ] Every open question is phrased as a question
+- [ ] Every path, symbol, call site, and flag key named in the plan appears verbatim in the decision log (`## Facts (reconnaissance)` or `## Decisions`) — catches transcription drift; the claims themselves were verified against the codebase when logged
+
+**Seam caller check** — the one claim worth re-checking in the codebase: the seam's "no other callers". A caller the plan misses would silently keep the old behaviour — it would neither block the executor nor fail a suite. Search the seam symbol across all tracked files and compare the hits with the call sites named in the plan:
+
+```bash
+git grep -n -w '<symbol>'
+```
+
+The defining file and pure re-exports (barrel or module index files) are not callers — ignore them. Every remaining hit must be a call site named in the plan.
+
+Apply accepted corrections to the plan file and append them to the decision log. In chat, report them as a short list — do not re-present the whole plan. If a failure contradicts a grill decision, raise it with the user instead of overriding the decision. If everything passes, say so in one line.
+
+**Do not run `/yaawn-save-plan` and do not edit the issue body.**
+
+## 9. Hand off
+
+`.yaawn/plans/yaawn-<issue>-plan.md` is now the reviewed plan. If the user asks for changes, grill them, log them, and update the plan file — then review again (step 8).
+
+End by telling the user: start a new session and run `/yaawn-save-plan <issue>` once satisfied.

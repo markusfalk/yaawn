@@ -42,10 +42,11 @@ In a terminal, the sync is shown as the sleeping-dog animation from the yaawn la
 
 1. **Definition of done** — type the tasks your team requires before work counts as done. They are added as a checklist to `.yaawn/yaawn-definition-of-done.md`.
 2. **Verification commands** — type the commands to run, in order. They are added in run order as a list to `.yaawn/yaawn-verification-commands.md`. `/yaawn-verify-executed-plan` runs exactly these commands and stops at the first failure, so list the cheap ones first.
+3. **Languages** — check the languages your project uses. Only the matching language-tagged instructions — `yaawn-*.<lang>.instructions.md` files in `.agents/instructions/` — are installed; instructions without a language tag always install.
 
-Keyboard controls: `enter` to add the typed item to the current step, `tab`/`shift+tab` to switch to the next/previous step (wrapping around), `esc` to finish the setup and save all items, `ctrl+c` to cancel the install without writing anything.
+Keyboard controls in the setup wizard: `enter` to add the typed item to the current step, `tab`/`shift+tab` to switch to the next/previous step (wrapping around), `esc` to finish the setup and save all items, `ctrl+c` to cancel the install without writing anything. Keyboard controls in the language step: `space` toggles the language under the cursor, `up`/`down` move, `enter` confirms the selection and continues.
 
-Existing answers are kept when you run it again — already-listed items show up pre-checked and duplicates are skipped — and the setup is skipped automatically when there is no terminal (for example in CI), or when you pass `--yes`. You can also edit both files by hand. In the commands file, every `- ` bullet is one command, run through the shell from the repo root:
+Existing answers are kept when you run it again — already-listed items show up pre-checked, selected languages show up pre-checked, and duplicates are skipped — and the setup is skipped automatically when there is no terminal (for example in CI), or when you pass `--yes`; in both cases all language-tagged instructions install. You can also edit both files by hand. In the commands file, every `- ` bullet is one command, run through the shell from the repo root:
 
 ```markdown
 - `npm run lint && npm test`
@@ -58,6 +59,7 @@ The command runs as an explicit step, not a lifecycle script, so it behaves the 
 
 - **Always overwrites, except your answers.** The package is the source of truth — after `npm update @yaawn/agent-skills`, re-run `npx @yaawn/agent-skills` to sync the latest versions into your project. The exceptions are `.yaawn/yaawn-definition-of-done.md` and `.yaawn/yaawn-verification-commands.md`: they are only written when missing, so your team's answers survive updates.
 - **Deletes yaawn files first.** Before copying, the command deletes the `yaawn-*` entries in `.agents/skills/`, `.agents/instructions/`, `.agents/output-styles/`, and `.github/ISSUE_TEMPLATE/`, so skills and templates the package no longer ships disappear. Do not put your own changes into `yaawn-*` files — they are replaced on every sync. Everything else in those folders (your own skills, workflows, and templates) and everything in `.yaawn/` (your answers and plans) is left alone.
+- **Language-tagged instructions.** Instruction files named `yaawn-*.<lang>.instructions.md` (for example `yaawn-clean-code.typescript.instructions.md`) install only for the languages selected in the setup. Unchecking a language on a later run removes its instructions again. With `--yes` or without a terminal, all language-tagged instructions install.
 - **Tracked by git.** The command never touches your `.gitignore` — `.yaawn/` is meant to be committed, so plans, logs, your definition of done, and your verification commands are shared with the team.
 - **Non-destructive.** Existing `.yaawn/` and `.github/` folders are kept — only the shipped `yaawn-*` files are replaced in them, and missing folders are created.
 - **Idempotent.** Running the install command multiple times produces the same result.
