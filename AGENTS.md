@@ -8,10 +8,10 @@ Agents must never run `git commit`, `git push`, `git rebase`, or any other comma
 
 Every skill, instruction, and output style is stored in two copies, and every change must be applied to **both**:
 
-| Content | Working copy (this repo) | Published copy (npm package) |
-| --- | --- | --- |
-| Skills | `.agents/skills/` | `packages/agent-skills/agents/skills/` |
-| Instructions | `.agents/instructions/` | `packages/agent-skills/agents/instructions/` |
+| Content       | Working copy (this repo) | Published copy (npm package)                  |
+| ------------- | ------------------------ | --------------------------------------------- |
+| Skills        | `.agents/skills/`        | `packages/agent-skills/agents/skills/`        |
+| Instructions  | `.agents/instructions/`  | `packages/agent-skills/agents/instructions/`  |
 | Output styles | `.agents/output-styles/` | `packages/agent-skills/agents/output-styles/` |
 
 - `.agents/` at the repository root is what agents use when working in this repo.
@@ -34,3 +34,7 @@ Notes:
 - `.agents/instructions/output-styles` is a symlink to `../output-styles`. Edit output styles in `.agents/output-styles/` and its package mirror. In the package the symlink exists as a real directory, so an output-style file has two copies there: `packages/agent-skills/agents/output-styles/` and `packages/agent-skills/agents/instructions/output-styles/` — update both.
 - The same dual-copy pattern applies to the other payloads the package ships: `.yaawn/yaawn-definition-of-done.md` and `.yaawn/yaawn-verification-commands.md` (mirrored in `packages/agent-skills/yaawn/`) and the issue templates in `.github/ISSUE_TEMPLATE/` (mirrored in `packages/agent-skills/github/ISSUE_TEMPLATE/`).
 - `.yaawn/` is yaawn's runtime directory. Its config files (`yaawn-definition-of-done.md`, `yaawn-verification-commands.md`) are tracked by git; `.yaawn/plans/`, where the skills keep plans and logs, is gitignored in this repo. The install script never touches `.gitignore` — consumer projects decide themselves whether to track their plans.
+
+### Exemption
+
+Skills that are not prefixed `yaawn-` do not need to be synced.

@@ -1,6 +1,9 @@
 ---
 name: yaawn-write-user-story
 description: "Guide agents writing user stories, acceptance criteria, and INVEST validation. Use when: writing user stories, creating acceptance criteria, INVEST criteria, story templates, user persona definition, story refinement, backlog items, story quality review."
+metadata:
+  github-repo: https://github.com/markusfalk/yaawn
+  author: markusfalk
 ---
 
 # User Story Writing

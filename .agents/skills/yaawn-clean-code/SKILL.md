@@ -3,6 +3,9 @@ name: yaawn-clean-code
 description: "Clean Code rules based on Robert C. Martin's book. Use when: reviewing code quality, naming variables/functions/classes, refactoring long functions, reducing complexity, improving readability, writing clean tests, handling errors, formatting code, detecting code smells, applying SOLID/DRY/KISS/YAGNI principles, code review feedback."
 user-invocable: false
 context: fork
+metadata:
+  github-repo: https://github.com/markusfalk/yaawn
+  author: markusfalk
 ---
 
 # Clean Code Rules

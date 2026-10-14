@@ -239,8 +239,12 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
 
   // --- Sleeping-dog animation (ported from the landing page) ---
 
-  const renderDogFrame = ({ tasks, title, zIndexes, cursorOn }) => {
-    const dogStart = 4 + tasks.length;
+  // Renders one animation frame: the terminal window with its title
+  // row, the plain-text `body` lines, and the input line, next to the
+  // sleeping dog. Body lines arrive unpainted; they are padded to the
+  // frame width here so callers never deal with ANSI-aware width math.
+  const renderDogFrame = ({ body, title, zIndexes, cursorOn }) => {
+    const dogStart = 4 + body.length;
     const zSlots = [
       { col: 3, row: dogStart - 1, char: 'z' },
       { col: 6, row: dogStart - 2, char: 'z' },

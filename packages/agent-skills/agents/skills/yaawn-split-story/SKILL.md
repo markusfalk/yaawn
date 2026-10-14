@@ -2,6 +2,9 @@
 name: yaawn-split-story
 description: 'Split user stories into vertical, independently deployable slices using the SPIDER technique. Use when: splitting stories, breaking down epics, story too large, vertical slices, SPIDER splitting, story decomposition, thin slices, split a story, story is too big, reduce story scope, incremental delivery.'
 argument-hint: 'Paste or describe the story to split'
+metadata:
+  github-repo: https://github.com/markusfalk/yaawn
+  author: markusfalk
 ---
 
 # Story Splitting with SPIDER

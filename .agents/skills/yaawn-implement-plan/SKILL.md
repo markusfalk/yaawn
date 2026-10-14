@@ -3,6 +3,9 @@ name: yaawn-implement-plan
 description: Launch an unattended overnight implementation of the "Implementation Plan" of a GitHub issue, or of each of its yaawn-split-story sub-issues one after another in dependency order, as Copilot CLI sessions in a terminal (all tools allowed, never asks, Opus 5.5, medium effort), kept awake with caffeinate. Resolves open questions up front because the overnight sessions cannot ask. Never commits or pushes.
 argument-hint: <issue-number>
 disable-model-invocation: true
+metadata:
+  github-repo: https://github.com/markusfalk/yaawn
+  author: markusfalk
 ---
 
 Start this skill in a new session. It works only from the issue and the files under `.yaawn/plans/`, never from an earlier conversation.

@@ -3,6 +3,9 @@ name: yaawn-create-plan
 description: 'Turn a GitHub issue into a grilled, DDD-compliant implementation plan with branch by abstraction and a feature flag, written to .yaawn/plans/yaawn-<issue>-plan.md for /yaawn-save-plan. Use when: planning an issue, create a plan for issue #N, plan this story, prepare implementation plan, grill an issue before coding.'
 argument-hint: 'GitHub issue number or URL'
 disable-model-invocation: true
+metadata:
+  github-repo: https://github.com/markusfalk/yaawn
+  author: markusfalk
 ---
 
 # Create Plan
@@ -17,7 +20,7 @@ This is the first of the plan skills: `/yaawn-create-plan` → `/yaawn-save-plan
 - `/yaawn-implement-plan` resolves open questions, applies code-level guidance (clean code), and hands over to verification.
 - `/yaawn-verify-executed-plan` runs the final verification; the developer runs it after `/yaawn-implement-plan` finishes.
 
-Use skills that serve planning — `/yaawn-grill-story`, `/yaawn-split-story`. Do not load code-level skills; they belong to `/yaawn-implement-plan`. Subagents must not run builds, lint, or tests.
+Use skills that serve planning — `/yaawn-grill-story`, `/yaawn-split-story`. Always load the `yaawn-owasp-security` background lens and apply it silently while grilling and writing the plan. Do not load code-level skills; they belong to `/yaawn-implement-plan`. Subagents must not run builds, lint, or tests.
 
 ## Token economy
 

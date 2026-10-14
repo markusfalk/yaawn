@@ -17,6 +17,10 @@ Apply these in this session and put them in every subagent prompt. The working t
 - Never run `git add`, `merge`, `rebase`, `checkout`, `reset`, `stash`, `restore`, or `clean` — staging, committing, merging, and rebasing is always the human's task.
 - Never revert or reformat changes you did not make.
 
+## Security lens
+
+Load `.agents/skills/yaawn-owasp-security/SKILL.md` and apply it as a background lens to every step: scan the step against its routing table, check the code against the matched references' implementation checks before marking the step done, and bake mitigations into the code — never as follow-up notes. This session never asks the human: when a risk cannot be mitigated without their input, pick the secure default and record the decision in the step's progress-log note.
+
 ## 1. Load the plan
 
 Run all commands from the repo root. The overnight run wrote the issue's "Implementation Plan" section — answers included — to `.yaawn/plans/yaawn-<target>-llm-plan.md` right before this session started. Work from that file. Do not read the issue with `gh` and do not copy the plan anywhere else.
@@ -53,7 +57,7 @@ Work the steps **one after another**, never in parallel. Group consecutive steps
 
 - The step descriptions, owning bounded context, and file paths from the plan
 - Relevant design decisions and answered questions from the plan
-- Instruction to follow `AGENTS.md`, every `.agents/instructions/*.instructions.md` whose `applyTo` pattern matches the files it touches, and the working-tree rules above
+- Instruction to follow `AGENTS.md`, every `.agents/instructions/*.instructions.md` whose `applyTo` pattern matches the files it touches, the `yaawn-owasp-security` background lens (`.agents/skills/yaawn-owasp-security/SKILL.md`), and the working-tree rules above
 - Instruction to return only: files changed and what was done
 
 After each subagent returns, mark its steps done in the progress log with a one-line note each. If a subagent reports a blocker, keep working the step — retry with a different approach, split it into smaller pieces, or work around it — until it is done. Never leave a step unchecked and never stop early: every step ends `- [x]`, and the session reports only at the end.

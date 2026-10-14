@@ -1,6 +1,9 @@
 ---
 name: yaawn-grill-story
 description: Grilling session that stress-tests a user story — persona, story text, acceptance criteria, INVEST compliance, and value classification — or the implementation design behind it, in rounds of questions, until the user and agent share an understanding and no assumption stays unstated. Use when the user wants to stress-test a story before finalizing it, or when /yaawn-create-plan grills an issue's implementation design.
+metadata:
+  github-repo: https://github.com/markusfalk/yaawn
+  author: markusfalk
 ---
 
 <what-to-do>
@@ -10,7 +13,7 @@ Interview the user relentlessly until you reach a shared understanding. Map the 
 ## Pick the subject
 
 - **Story** (default): grill the story itself — persona, goal, benefit, acceptance criteria, value type. Never grill the implementation.
-- **Design**: grill how the issue will be built — when the user asks for it, or when a calling skill such as `/yaawn-create-plan` runs this session on an implementation plan. Treat the story as settled input. If the design exposes a flaw in the story, raise it as a question; never silently rewrite the story.
+- **Design**: grill how the issue will be built — when the user asks for it, or when a calling skill such as `/yaawn-create-plan` runs this session on an implementation plan. Treat the story as settled input. If the design exposes a flaw in the story, raise it as a question; never silently rewrite the story. Load the `yaawn-owasp-security` background lens and apply it silently to every recommended answer — bake mitigations in, and raise a security question only when a risk cannot be mitigated without the user's input.
 
 Then load the checklist for the subject — only that one: [references/story-checklist.md](./references/story-checklist.md) or [references/design-checklist.md](./references/design-checklist.md). It lists the branches the design tree must cover.
 
