@@ -33,7 +33,7 @@ Once every must-ask topic is resolved, the frontier may still hold low-risk bran
 
 ## Facts versus decisions
 
-- **Facts are your job.** If the codebase, the issue and its comments, linked issues, or `.agents/glossary.md` can answer a question, look it up instead of asking. Delegate larger lookups to a subagent; only the questions that depend on its result wait — the rest of the round goes out.
+- **Facts are your job.** If the codebase, the issue and its comments, linked issues, or `.agents/yaawn-glossary.md` can answer a question, look it up instead of asking. Delegate larger lookups to a subagent; only the questions that depend on its result wait — the rest of the round goes out.
 - **Decisions are the user's.** Never answer your own decision questions, however confident you are. Give a recommendation and wait for the answer.
 
 ## Ask with tools, not text
