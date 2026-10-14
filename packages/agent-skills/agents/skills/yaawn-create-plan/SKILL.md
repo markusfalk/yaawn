@@ -12,6 +12,8 @@ metadata:
 
 Produce an implementation plan for a GitHub issue and write it to `.yaawn/plans/yaawn-<issue>-plan.md`. Do not implement anything and do not save the plan to the issue — the user runs `/yaawn-save-plan` in a new session once satisfied.
 
+**The plan file is the deliverable.** It is the only handover to `/yaawn-save-plan`, which reads nothing but that file. Once the grill (step 4) is done, never end the session — no final turn, no confirmation question, no waiting for the user — until `.yaawn/plans/yaawn-<issue>-plan.md` exists on disk and has been reviewed (step 8). A session that ends with only the decision log is a failed handover.
+
 Out of scope: writing code, editing the issue (except applying an accepted split via `/yaawn-split-story`), creating the feature flag in the flag provider.
 
 This is the first of the plan skills: `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-verify-executed-plan`. Every skill starts in a new session and works only from files and the issue — never from an earlier conversation. Do only what the later skills do not:
@@ -77,7 +79,7 @@ Keep each round tight: log every decision from a round before asking the next ro
 
 Besides the issue's own open points, the session must resolve the topics in steps 5–6. Raise them as grill questions; do not decide them silently.
 
-Do not draft the plan during the grill. The grill is done when every branch of the design tree is resolved — write the plan (step 7) immediately, without asking for confirmation. The plan replaces the grill skill's confirmation step.
+Do not draft the plan during the grill. The grill is done when every branch of the design tree is resolved. Override the grill skill's ending, which waits for the user to confirm before writing anything: here the plan file **is** the confirmation. In the same turn as the last grill answer — after logging it — write the plan file (step 7). Do not end your turn, do not ask the user to confirm, do not wait for a follow-up message. If the user says "done", "looks good", or similar, that is the signal to write the plan file now, not to stop. The same applies when a resumed session finds the frontier already empty: go straight to step 7.
 
 ### Decision log
 
@@ -160,6 +162,8 @@ Follow-up (separate issue): remove old implementation and `<flag-key>`.
 - Escape a `|` inside a table cell as `\|`.
 - `#### Definition of Done`: copy every step from `.yaawn/yaawn-definition-of-done.md` as a `- [ ]` line, keeping its wording and condition. Keep any step the issue's own `#### Definition of Done` adds on top (e.g. the bug template's regression test), and drop its "Check with Definition of Done" line — the copied steps replace it. If the file is missing or lists no steps, keep the issue's lines unchanged.
 
+Verify the write before continuing: `test -f .yaawn/plans/yaawn-<issue>-plan.md` must succeed. The plan is not written until the file exists — a plan that exists only in chat is a failed session, because `/yaawn-save-plan` reads only the file. If the test fails, write the file again.
+
 In chat, link the plan file and list the plan's steps one line each, plus the seam and the flag key. The user reviews the full plan in the file.
 
 ## 8. Review the plan
@@ -186,5 +190,7 @@ Apply accepted corrections to the plan file and append them to the decision log.
 ## 9. Hand off
 
 `.yaawn/plans/yaawn-<issue>-plan.md` is now the reviewed plan. If the user asks for changes, grill them, log them, and update the plan file — then review again (step 8).
+
+Before ending, check the handover artifact: `test -f .yaawn/plans/yaawn-<issue>-plan.md` must succeed. If it is missing, go back to step 7 and write it — never tell the user to run `/yaawn-save-plan` without the file on disk; `/yaawn-save-plan` stops with an error when the file is missing.
 
 End by telling the user: start a new session and run `/yaawn-save-plan <issue>` once satisfied.
