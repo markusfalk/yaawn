@@ -7,10 +7,6 @@
  * `npx @yaawn/agent-skills`, so every dependency would tax the first
  * run for every consumer. Everything here is built on ANSI escape
  * codes and readline keypress events.
- *
- * The sleeping-dog animation is a terminal port of the hero animation
- * on the yaawn landing page (index.html) — same layout, same blue
- * palette from styles.css.
  */
 
 const readline = require('node:readline');
@@ -20,31 +16,8 @@ const BRAND = '#0096ff';
 const BLUE_300 = '#8fd6ff';
 const BLUE_400 = '#4fb8ff';
 const BLUE_800 = '#003e8f';
-const DOT_RED = '#ff5f57';
-const DOT_YELLOW = '#febc2e';
-const DOT_GREEN = '#28c840';
 const MUTED = '#a1a1aa';
 
-// Sleeping dog + terminal frame, ported from index.html.
-const DOG_LINES = ['      __', "(___()'`;", '/,    /`', '\\\\"--\\\\'];
-const DOG_OFFSET = 12;
-const SCREEN_INNER = 25;
-// Which Z's float above the dog at each step of the sleep cycle.
-const Z_PATTERN = [
-  [],
-  [],
-  [],
-  [0],
-  [0, 1],
-  [0, 1],
-  [0, 1, 2],
-  [0, 1, 2],
-  [0, 1, 2],
-  [0, 1, 2],
-  [1, 2],
-  [2],
-];
-const TICK_MS = 130;
 const MAX_VISIBLE_OPTIONS = 10;
 
 function detectColorSupport() {
@@ -96,7 +69,7 @@ function parseHex(hex) {
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }
 
-function createUi({ color = true, motion = true, interactive = false } = {}) {
+function createUi({ color = true, interactive = false } = {}) {
   const useColor = color && detectColorSupport();
   const unicode = detectUnicodeSupport();
   const separator = unicode ? ' · ' : ' | ';
@@ -249,152 +222,6 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
         write(`\x1b[${stale}A`);
       }
       rendered = lines.length;
-    };
-  };
-
-  // --- Sleeping-dog animation (ported from the landing page) ---
-
-  // Renders one animation frame: the terminal window with its title
-  // row, the plain-text `body` lines, and the input line, next to the
-  // sleeping dog. Body lines arrive unpainted; they are padded to the
-  // frame width here so callers never deal with ANSI-aware width math.
-  const renderDogFrame = ({ body, title, zIndexes, cursorOn }) => {
-    const dogStart = 4 + body.length;
-    const zSlots = [
-      { col: 3, row: dogStart - 1, char: 'z' },
-      { col: 6, row: dogStart - 2, char: 'z' },
-      { col: 9, row: dogStart - 3, char: 'Z' },
-    ];
-    const zByRow = new Map();
-    for (const index of zIndexes) {
-      const slot = zSlots[index];
-      if (slot) {
-        zByRow.set(slot.row, slot);
-      }
-    }
-    const pad = (length) => ' '.repeat(Math.max(0, length));
-    const leftPart = (row) => {
-      const chars = new Array(DOG_OFFSET).fill(' ');
-      const slot = zByRow.get(row);
-      if (slot) {
-        chars[slot.col] = hex(BLUE_300, slot.char);
-      }
-      return chars.join('');
-    };
-    const border = (text) => c.dim(text);
-
-    const rows = [];
-    rows.push(leftPart(0) + border(`.${'-'.repeat(SCREEN_INNER)}.`));
-    const dots = `${hex(DOT_RED, 'o')} ${hex(DOT_YELLOW, 'o')} ${hex(
-      DOT_GREEN,
-      'o',
-    )}`;
-    const titleText =
-      title === 'done!' ? c.bold(c.green(title)) : c.gray(title);
-    rows.push(
-      leftPart(1) +
-        border('|') +
-        ' ' +
-        dots +
-        '  ' +
-        titleText +
-        pad(SCREEN_INNER - 8 - title.length) +
-        border('|'),
-    );
-    rows.push(leftPart(2) + border(`|${'-'.repeat(SCREEN_INNER)}|`));
-    body.forEach((text, i) => {
-      rows.push(
-        leftPart(3 + i) +
-          border('|') +
-          ' ' +
-          text +
-          pad(SCREEN_INNER - 2 - visibleLength(text)) +
-          ' ' +
-          border('|'),
-      );
-    });
-    const promptCursor = cursorOn ? hex(BLUE_400, '_') : ' ';
-    rows.push(
-      leftPart(3 + body.length) +
-        border('|') +
-        c.gray(' > ') +
-        promptCursor +
-        pad(SCREEN_INNER - 4) +
-        border('|'),
-    );
-    DOG_LINES.forEach((dogLine, i) => {
-      const right =
-        i === 0
-          ? pad(DOG_OFFSET - dogLine.length) + border(`'${'-'.repeat(SCREEN_INNER)}'`)
-          : '';
-      rows.push(c.brightWhite(dogLine) + right);
-    });
-    return rows.join('\n');
-  };
-
-  // Plays the animation while the sync runs. `body` holds the plain
-  // text lines shown inside the terminal next to the dog; `steps`
-  // only sets the pacing and feeds the narrow-terminal fallback log.
-  // Rows tick on a fixed schedule so the animation never depends on
-  // how fast the copies are.
-  const createSyncAnimator = (steps, body) => {
-    const thresholds = steps.map((_, i) => 2 + i * 3);
-    const lastThreshold = thresholds[thresholds.length - 1];
-    const endTick = lastThreshold + 7;
-    const frameWidth = DOG_OFFSET + SCREEN_INNER + 2;
-    const columns = process.stdout.columns || 80;
-    const canAnimate = motion && columns >= frameWidth + 6;
-
-    const stateAt = (tick) => ({
-      title: tick >= lastThreshold ? 'done!' : 'yaawn',
-      zIndexes: Z_PATTERN[tick % Z_PATTERN.length],
-      cursorOn: Math.floor(tick / 2) % 2 === 0,
-    });
-    const finalState = () => ({
-      title: 'done!',
-      zIndexes: [0, 1, 2],
-      cursorOn: true,
-    });
-    const frame = (state) => renderDogFrame({ body, ...state });
-
-    if (!canAnimate) {
-      return {
-        finish() {
-          if (columns >= frameWidth + 6) {
-            line(frame(finalState()));
-          } else {
-            steps.forEach((step) =>
-              log.step(`${step.label}: ${step.ok === false ? 'failed' : 'done'}`),
-            );
-          }
-          return Promise.resolve();
-        },
-      };
-    }
-
-    let tick = 0;
-    const redraw = createRedraw();
-    const draw = () => {
-      redraw(frame(stateAt(tick)).split('\n'));
-      tick += 1;
-    };
-    write('\x1b[?25l');
-    draw();
-
-    return {
-      finish() {
-        return new Promise((resolve) => {
-          const timer = setInterval(() => {
-            if (tick > endTick) {
-              clearInterval(timer);
-              write('\x1b[?25h');
-              resolve();
-            } else {
-              draw();
-            }
-          }, TICK_MS);
-        });
-      },
     };
   };
 
@@ -750,7 +577,6 @@ function createUi({ color = true, motion = true, interactive = false } = {}) {
     renderSteps,
     intro,
     outro,
-    createSyncAnimator,
     createRedraw,
     restore,
     visibleLength,

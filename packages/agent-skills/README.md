@@ -15,7 +15,6 @@ npx @yaawn/agent-skills
 | --- | --- |
 | `-y`, `--yes` | Skip the interactive setup |
 | `--no-color` | Disable colored output (`NO_COLOR` is respected too) |
-| `--no-motion` | Print a static summary instead of the animation |
 | `-v`, `--version` | Print the version |
 | `-h`, `--help` | Show help |
 
@@ -38,7 +37,7 @@ your-project/
     └── yaawn-verification-commands.md
 ```
 
-In a terminal, the sync is shown as the sleeping-dog animation from the yaawn landing page, with colored output throughout. After syncing, the command runs a short keyboard-driven setup:
+In a terminal, the sync prints colored output with one line per synced directory. After syncing, the command runs a short keyboard-driven setup:
 
 1. **Definition of done** — type the tasks your team requires before work counts as done. They are added as a checklist to `.yaawn/yaawn-definition-of-done.md`.
 2. **Verification commands** — type the commands to run, in order. They are added in run order as a list to `.yaawn/yaawn-verification-commands.md`. `/yaawn-verify-executed-plan` runs exactly these commands and stops at the first failure, so list the cheap ones first.

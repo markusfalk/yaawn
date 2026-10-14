@@ -30,9 +30,6 @@
  *    inside the sync target's `languageInstructions` directory — are
  *    excluded from this sync and installed after the setup, once the
  *    selected languages are known.
- *    In a terminal this step is shown as the sleeping-dog animation from the
- *    yaawn landing page, with colored output — the terminal next to the dog
- *    explains the setup wizard that follows instead of listing sync steps.
  * 2. Runs a short three-step interactive setup wizard (skipped without a
  *    terminal or with --yes). Tab / shift+tab switch steps, esc finishes
  *    and writes all items at once, ctrl+c cancels without writing:
@@ -76,12 +73,6 @@ const OWNED_PREFIX = "yaawn-";
 // the yaawn- prefix but belong to you, so the delete step never removes
 // them, even when a removeFirst pattern matches them.
 const USER_OWNED_FILES = [DEFINITION_OF_DONE, VERIFICATION_COMMANDS];
-
-// Plain text lines shown inside the terminal next to the sleeping dog
-// while the sync runs: what the setup wizard that follows asks for,
-// and why the skills need the answers. Kept free of the wizard's own
-// placeholder examples — those show inside the wizard itself.
-const SETUP_EXPLANATION = ["Almost ready,", "just a few more steps to set up."];
 
 // An instruction file can carry a language tag:
 // `yaawn-<name>.<lang>.instructions.md`. The tag is the segment between
@@ -218,7 +209,6 @@ function parseFlags(argv) {
     version: false,
     yes: false,
     noColor: false,
-    noMotion: false,
   };
   for (const arg of argv) {
     if (arg === "-h" || arg === "--help") {
@@ -229,8 +219,6 @@ function parseFlags(argv) {
       flags.yes = true;
     } else if (arg === "--no-color") {
       flags.noColor = true;
-    } else if (arg === "--no-motion") {
-      flags.noMotion = true;
     }
   }
   return flags;
@@ -245,7 +233,6 @@ Usage:
 Options:
   -y, --yes        Skip the interactive setup
       --no-color   Disable colored output (NO_COLOR is respected too)
-      --no-motion  Print a static summary instead of the animation
   -v, --version    Print the version
   -h, --help       Show this help
 
@@ -815,7 +802,6 @@ async function main() {
   const flags = parseFlags(process.argv.slice(2));
   const ui = createUi({
     color: !flags.noColor,
-    motion: !flags.noMotion,
     interactive,
   });
 
@@ -840,13 +826,11 @@ async function main() {
       interactive && !flags.yes ? buildLanguageOptions(languageEntries) : [];
     if (interactive) {
       ui.intro(pkg.version);
-      const animator = ui.createSyncAnimator(steps, SETUP_EXPLANATION);
       // Language-tagged instruction files are excluded from the sync
       // and installed after the setup, once the languages are known.
       syncPayload(steps, []);
-      await animator.finish();
       for (const step of steps) {
-        reportStep(ui, step, false);
+        reportStep(ui, step, true);
       }
       const selection = flags.yes
         ? null
