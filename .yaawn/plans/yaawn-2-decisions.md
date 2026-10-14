@@ -3,7 +3,7 @@
 ## Facts (reconnaissance)
 
 ### Domain brief
-- Single domain: the **installer** (`packages/agent-skills/scripts/`). No CONTEXT.md, ARCHITECTURE.md, or ADRs exist.
+- Single domain: the **installer** (`packages/agent-skills/scripts/`). No CONTEXT.md or ADRs exist.
 - Two files in the domain: `install.js` (orchestration, loop control) and `ui.js` (terminal UI kit, text input rendering).
 - Root project is a private dev shell (lint/typecheck only, excludes `packages/`). The only publishable artifact is `packages/agent-skills` (npm `@yaawn/agent-skills`).
 - No test/lint CI workflow. Only a Pages deploy workflow.

@@ -3,7 +3,7 @@
 ## Facts (reconnaissance)
 
 ### Domain brief
-- No ARCHITECTURE.md, CONTEXT-MAP.md, CONTEXT.md, or docs/adr/ anywhere in the repo. The grill-with-docs ADR/CONTEXT formats are templates for consumer projects, not this repo's decisions.
+- No CONTEXT-MAP.md, CONTEXT.md, or docs/adr/ anywhere in the repo. The grill-with-docs ADR/CONTEXT formats are templates for consumer projects, not this repo's decisions.
 - Top-level structure: static marketing site (index.html, styles.css, assets/) + one npm package `packages/agent-skills/` (@yaawn/agent-skills@0.0.7). No apps/, no libs/, no Nx. Root package.json is private with only `lint` (eslint .) and `typecheck` (tsc --noEmit). tsconfig includes `.agents/**/*.ts` + eslint.config.mjs, excludes `packages/`.
 - `packages/agent-skills/`: bin → scripts/install.js; ships scripts/, agents/, yaawn/, github/. scripts/ = install.js (481 lines, syncs payload into consumer projects), ui.js (732 lines, terminal UI kit), install-tasks.json. Neither touches `.yaawn/` or streams runs.
 - Owner of overnight-run behavior: `.agents/skills/yaawn-execute-plan/` — SKILL.md (105 lines: preflight → resolve open questions → launch → hand-off), scripts/overnight.ts (508 lines, the orchestrator), assets/session-prompt.md (60 lines, per-session prompt; defines the progress-log template and working-tree rules). No api/ library pattern exists; everything is markdown skills + dependency-free Node scripts.
