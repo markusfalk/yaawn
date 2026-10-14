@@ -1,8 +1,16 @@
 /* eslint-disable no-console */
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
+import { finished } from "node:stream/promises";
+import { setTimeout as delay } from "node:timers/promises";
 
 interface Issue {
   number: number;
@@ -20,6 +28,11 @@ interface RawIssue {
 
 type RunState = "pending" | "running" | "done" | "failed" | "skipped";
 
+interface RunOutcome {
+  states: Map<number, RunState>;
+  tails: Map<number, string[]>;
+}
+
 const plansDir = ".yaawn/plans";
 const sessionPromptPath =
   ".agents/skills/yaawn-execute-plan/assets/session-prompt.md";
@@ -29,6 +42,8 @@ const effort = "medium";
 const maxParallelSessions = 10;
 const maxSessionTitleLength = 50;
 const exitCodeTerminated = 143;
+const failureTailLines = 20;
+const outputDrainTimeoutMs = 5000;
 const unreachableStates: RunState[] = ["failed", "skipped"];
 const usage =
   "Usage: npx tsx .agents/skills/yaawn-execute-plan/scripts/overnight.ts <preflight|run> <issue> [--serial <earlier>,<later>[,...]]...";
@@ -38,6 +53,9 @@ const progressPath = (issue: number): string =>
 
 const summaryPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-summary.md`;
+
+const resultPath = (issue: number): string =>
+  `${plansDir}/yaawn-${issue}-overnight-result.md`;
 
 const issueRefs = (issues: (number | string)[], prefix = "#"): string =>
   issues.map((issue) => `${prefix}${issue}`).join(", ");
@@ -289,11 +307,30 @@ function buildPrompt(issue: number): string {
   );
 }
 
-function prefixLines(stream: Readable | null, issue: number): void {
+function keepTail(stream: Readable | null, tail: string[]): void {
   if (!stream) return;
-  createInterface({ input: stream }).on("line", (line) =>
-    console.log(`[#${issue}] ${line}`),
+  createInterface({ input: stream }).on("line", (line) => {
+    tail.push(line);
+    if (tail.length > failureTailLines) tail.shift();
+  });
+}
+
+function sessionStreams(session: ChildProcess): Readable[] {
+  return [session.stdout, session.stderr].filter(
+    (stream): stream is Readable => stream !== null,
   );
+}
+
+// 'exit' can fire before the last output lines are read. Wait for the pipes
+// to close, but not forever: a background process the session left running
+// may hold them open, which would also keep this orchestrator from exiting.
+async function drainOutput(session: ChildProcess): Promise<void> {
+  const streams = sessionStreams(session);
+  const allClosed = Promise.all(
+    streams.map((stream) => finished(stream).catch(() => undefined)),
+  );
+  await Promise.race([allClosed, delay(outputDrainTimeoutMs)]);
+  streams.forEach((stream) => stream.destroy());
 }
 
 function slugify(text: string): string {
@@ -318,7 +355,7 @@ function sessionName({ number, title }: Issue): string {
   return shortTitle ? `${number}-${shortTitle}` : String(number);
 }
 
-function startSession(target: Issue): ChildProcess {
+function startSession(target: Issue, tail: string[]): ChildProcess {
   const issue = target.number;
   const session = spawn(
     "copilot",
@@ -339,8 +376,8 @@ function startSession(target: Issue): ChildProcess {
     ],
     { stdio: ["ignore", "pipe", "pipe"] },
   );
-  prefixLines(session.stdout, issue);
-  prefixLines(session.stderr, issue);
+  keepTail(session.stdout, tail);
+  keepTail(session.stderr, tail);
   return session;
 }
 
@@ -362,8 +399,9 @@ function initialStates(issues: Issue[]): Map<number, RunState> {
   );
 }
 
-function runGraph(issues: Issue[]): Promise<Map<number, RunState>> {
+function runGraph(issues: Issue[]): Promise<RunOutcome> {
   const states = initialStates(issues);
+  const tails = new Map<number, string[]>();
   const sessions = new Set<ChildProcess>();
   stopSessionsOnSignal(sessions);
 
@@ -387,13 +425,17 @@ function runGraph(issues: Issue[]): Promise<Map<number, RunState>> {
   return new Promise((resolve) => {
     const launch = (issue: Issue): void => {
       setState(issue.number, "running");
-      const session = startSession(issue);
+      const tail: string[] = [];
+      tails.set(issue.number, tail);
+      const session = startSession(issue, tail);
       sessions.add(session);
       session.on("exit", (code) => {
-        sessions.delete(session);
-        const succeeded = code === 0 && isDone(issue.number);
-        setState(issue.number, succeeded ? "done" : "failed");
-        schedule();
+        void drainOutput(session).then(() => {
+          sessions.delete(session);
+          const succeeded = code === 0 && isDone(issue.number);
+          setState(issue.number, succeeded ? "done" : "failed");
+          schedule();
+        });
       });
     };
 
@@ -408,7 +450,7 @@ function runGraph(issues: Issue[]): Promise<Map<number, RunState>> {
         .slice(0, maxParallelSessions - sessions.size)
         .forEach(launch);
 
-      if (!hasOpenWork()) resolve(states);
+      if (!hasOpenWork()) resolve({ states, tails });
     };
 
     schedule();
@@ -421,21 +463,34 @@ function assertNoCircularDependencies(issues: Issue[]): void {
 
 function keepMacAwakeWhileRunning(): Promise<void> {
   return new Promise((resolve, reject) => {
-    spawn("caffeinate", ["-ims", "-w", String(process.pid)], {
-      stdio: "ignore",
-    })
-      .once("spawn", resolve)
-      .once("error", reject);
+    const caffeinate = spawn(
+      "caffeinate",
+      ["-ims", "-w", String(process.pid)],
+      { stdio: "ignore" },
+    );
+    // caffeinate -w waits for this process to exit; a ref'd handle would make
+    // this process wait for caffeinate in turn, so the run would never exit.
+    caffeinate.unref();
+    caffeinate.once("spawn", resolve).once("error", reject);
   });
 }
 
+function shouldUseColor(): boolean {
+  const { NO_COLOR, FORCE_COLOR, TERM } = process.env;
+  if (NO_COLOR) return false;
+  if (FORCE_COLOR && FORCE_COLOR !== "0") return true;
+  return Boolean(process.stdout.isTTY) && TERM !== "dumb";
+}
+
 function printWalkAwayBanner(): void {
-  const skyBlue = "\x1b[38;5;117m";
-  const red = "\x1b[31m";
-  const yellow = "\x1b[33m";
-  const green = "\x1b[32m";
-  const dim = "\x1b[2m";
-  const reset = "\x1b[0m";
+  const useColor = shouldUseColor();
+  const ansi = (code: string): string => (useColor ? `\x1b[${code}m` : "");
+  const skyBlue = ansi("38;5;117");
+  const red = ansi("31");
+  const yellow = ansi("33");
+  const green = ansi("32");
+  const dim = ansi("2");
+  const reset = ansi("0");
   console.log(String.raw`
      z Z     .------------.
     z        | [x] ${green}step 1${reset} |
@@ -459,22 +514,79 @@ function printWalkAwayBanner(): void {
 `);
 }
 
-function printTargetSummary(state: RunState, issue: number): void {
-  console.log(`\n#${issue} ${state}`);
+function codeBlock(lines: string[]): string {
+  const longestBacktickRun = Math.max(
+    0,
+    ...lines
+      .flatMap((line) => line.match(/`+/g) ?? [])
+      .map((run) => run.length),
+  );
+  const fence = "`".repeat(Math.max(3, longestBacktickRun + 1));
+  return [fence, ...lines, fence].join("\n");
+}
+
+function failureLines(tail: string[]): string {
+  return tail.length === 0
+    ? "no output captured"
+    : `last ${tail.length} output lines:\n${codeBlock(tail)}`;
+}
+
+function targetResult(
+  issue: number,
+  state: RunState,
+  tail: string[] = [],
+): string {
+  const parts = [`#${issue} ${state}`];
   if (existsSync(summaryPath(issue))) {
-    console.log(readFileSync(summaryPath(issue), "utf-8").trim());
+    parts.push(readFileSync(summaryPath(issue), "utf-8").trim());
   }
+  if (state === "failed") parts.push(failureLines(tail));
+  return parts.join("\n");
+}
+
+function targetsIn(states: Map<number, RunState>, state: RunState): number[] {
+  return [...states]
+    .filter(([, targetState]) => targetState === state)
+    .map(([issue]) => issue);
+}
+
+function countWithRefs(issues: number[], label: string): string {
+  const refs = issues.length > 0 ? ` (${issueRefs(issues)})` : "";
+  return `${issues.length} ${label}${refs}`;
+}
+
+function runResultLine(states: Map<number, RunState>): string {
+  const done = targetsIn(states, "done");
+  if (done.length === states.size) {
+    return `run result: all ${states.size} targets done`;
+  }
+  const failed = countWithRefs(targetsIn(states, "failed"), "failed");
+  const skipped = countWithRefs(targetsIn(states, "skipped"), "skipped");
+  return `run result: ${done.length} done, ${failed}, ${skipped}`;
+}
+
+function finalResult({ states, tails }: RunOutcome): string {
+  const targets = [...states].map(([issue, state]) =>
+    targetResult(issue, state, tails.get(issue)),
+  );
+  return ["--- summary", ...targets, runResultLine(states)].join("\n\n");
+}
+
+function reportFinalResult(parent: number, outcome: RunOutcome): void {
+  const result = finalResult(outcome);
+  console.log(`\n${result}`);
+  writeFileSync(resultPath(parent), `${result}\n`);
 }
 
 async function run(parent: number, serialChains: number[][]): Promise<boolean> {
+  rmSync(resultPath(parent), { force: true });
   const issues = resolveTargets(parent, serialChains);
   assertNoCircularDependencies(issues);
   await keepMacAwakeWhileRunning();
   printWalkAwayBanner();
-  const states = await runGraph(issues);
-  console.log("--- summary");
-  states.forEach(printTargetSummary);
-  return [...states.values()].every((state) => state === "done");
+  const outcome = await runGraph(issues);
+  reportFinalResult(parent, outcome);
+  return [...outcome.states.values()].every((state) => state === "done");
 }
 
 function parseSerialChains(options: string[]): number[][] {

@@ -61,7 +61,7 @@ The briefs inform the grill; they decide nothing. When a grill question needs mo
 
 ## 4. Grill
 
-Run a `/yaawn-grill-with-docs` session on the issue. Follow that skill fully — one question at a time, a recommended answer for each, code exploration over questions, documentation updates (ADRs) inline.
+Run a `/yaawn-grill-with-docs` session on the issue. Follow that skill fully — one question at a time, a recommended answer for each, code exploration over questions, documentation updates inline.
 
 Keep each exchange tight: ask one focused question, log the decision, move on. Do not re-litigate resolved questions — the log has them. When a question needs code exploration beyond a quick read, delegate it to an exploration subagent and log the findings.
 
