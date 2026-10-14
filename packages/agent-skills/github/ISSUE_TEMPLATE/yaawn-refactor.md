@@ -12,7 +12,7 @@ title: ""
 ## Tasks
 
 - [ ]
-- [ ] Check with [Definition of Done](.yaawn/yaawn-definition-of-done.md)
+- [ ] Check with Definition of Done (`.yaawn/yaawn-definition-of-done.md`)
 
 ## Implementation Plan
 
@@ -38,4 +38,4 @@ title: ""
 
 #### Definition of Done
 
-- [ ] Check with [Definition of Done](.yaawn/yaawn-definition-of-done.md)
+- [ ] Check with Definition of Done (`.yaawn/yaawn-definition-of-done.md`)

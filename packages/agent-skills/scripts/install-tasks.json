@@ -1,14 +1,30 @@
 {
   "syncTargets": [
-    { "source": "agents", "target": ".agents", "seedOnly": [] },
+    {
+      "source": "agents",
+      "target": ".agents",
+      "seedOnly": [],
+      "removeFirst": [
+        "skills/yaawn-*",
+        "instructions/yaawn-*",
+        "instructions/output-styles/yaawn-*",
+        "output-styles/yaawn-*"
+      ]
+    },
     {
       "source": "yaawn",
       "target": ".yaawn",
       "seedOnly": [
         "yaawn-definition-of-done.md",
         "yaawn-verification-commands.md"
-      ]
+      ],
+      "removeFirst": []
     },
-    { "source": "github", "target": ".github", "seedOnly": [] }
+    {
+      "source": "github",
+      "target": ".github",
+      "seedOnly": [],
+      "removeFirst": ["ISSUE_TEMPLATE/yaawn-*"]
+    }
   ]
 }

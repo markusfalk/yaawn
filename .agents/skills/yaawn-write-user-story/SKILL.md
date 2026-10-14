@@ -1,7 +1,6 @@
 ---
 name: yaawn-write-user-story
 description: "Guide agents writing user stories, acceptance criteria, and INVEST validation. Use when: writing user stories, creating acceptance criteria, INVEST criteria, story templates, user persona definition, story refinement, backlog items, story quality review."
-context: fork
 ---
 
 # User Story Writing
@@ -42,8 +41,8 @@ The only artifacts this skill produces are words: personas, story text, acceptan
 
 Before writing, establish **who** benefits. Use a real persona name or role, not a generic "user."
 
-- Default persona: a **medical device manufacturer** creating regulatory documentation (e.g., technical files, eIFUs, clinical evaluations)
-- Frame from the perspective of a specific role within that organization (e.g., "Regulatory Affairs Manager," "Clinical Evaluator," "Quality Manager")
+- Use the product's own personas — look for them in the repository and existing issues, or ask the user who the product is for
+- Frame from the perspective of a specific role (e.g., "Account Owner," "Support Agent," "Team Lead"), not a generic "user"
 - Understand how that person works, thinks, and what they need
 - If multiple personas exist, create separate stories for each
 
@@ -150,12 +149,12 @@ The deliverable is a GitHub issue using the appropriate template from `.github/I
 
 When creating issues in the repository, use the matching template from `.github/ISSUE_TEMPLATE/`:
 
-| Type     | Template              | Labels               | When to use                                     |
-| -------- | --------------------- | -------------------- | ----------------------------------------------- |
-| Story    | `yaawn-story.md`      | Story, To Be Refined | New features delivering user value              |
-| Spike    | `spike.md`            | Spike, To Be Refined | Research or investigation before implementation |
-| Bug      | `yaawn-bug-report.md` | Bug, To Be Refined   | Defects or incorrect behavior                   |
-| Refactor | `yaawn-refactor.md`   | —                    | Technical improvements without behavior change  |
+| Type     | Template              | Labels                  | When to use                                     |
+| -------- | --------------------- | ----------------------- | ----------------------------------------------- |
+| Story    | `yaawn-story.md`      | Story, To Be Refined    | New features delivering user value              |
+| Spike    | `yaawn-spike.md`      | Spike, To Be Refined    | Research or investigation before implementation |
+| Bug      | `yaawn-bug-report.md` | Bug, To Be Refined      | Defects or incorrect behavior                   |
+| Refactor | `yaawn-refactor.md`   | Refactor, To Be Refined | Technical improvements without behavior change  |
 
 Read the template frontmatter for the correct `labels` and `projects` values.
 
@@ -169,7 +168,7 @@ Read the template frontmatter for the correct `labels` and `projects` values.
 ## Anti-Patterns to Avoid
 
 - **Technical stories** — "As a developer, I want to refactor the service layer" is not a user story
-- **Implementation details** — "As a user, I want an Angular component that..." leaks technology
+- **Implementation details** — "As a user, I want a REST endpoint that..." leaks technology
 - **Compound stories** — "As a user, I want to create AND edit AND delete..." should be split
 - **Missing benefit** — Omitting the "so that" clause hides the purpose
 - **Vague criteria** — "The page should look good" is not testable

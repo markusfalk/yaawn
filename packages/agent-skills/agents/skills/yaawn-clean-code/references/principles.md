@@ -26,7 +26,7 @@ No client should be forced to depend on methods it does not use. Prefer **many s
 
 High-level modules should not depend on low-level modules. Both should depend on **abstractions**. Abstractions should not depend on details — details should depend on abstractions.
 
-In Angular, use dependency injection to provide implementations of abstract services.
+Use dependency injection to provide implementations of abstract services.
 
 ---
 

@@ -1,43 +1,58 @@
 ---
 name: yaawn-verify-executed-plan
-description: 'Final verification gate of the plan pipeline, run by the developer after /yaawn-implement-plan finishes. Assigns every configured Definition of Done step from .yaawn/yaawn-definition-of-done.md to a check, launches the project''s verification commands from .yaawn/yaawn-verification-commands.md (set up by the install script, optional) as an unattended overnight task (kept awake with caffeinate, logs in .yaawn/plans/), and lists the manual checks (translations, Backend Access Rules, API Documentation).'
+description: 'Final verification gate of the plan pipeline, run by the developer after /yaawn-implement-plan finishes — once per issue, or once for a split issue and all its sub-issues. Assigns every Definition of Done step from .yaawn/yaawn-definition-of-done.md to a check, launches the project''s verification commands from .yaawn/yaawn-verification-commands.md (set up by the install script, optional) as an unattended overnight task (kept awake with caffeinate, logs in .yaawn/plans/), and lists the manual checks per target.'
 argument-hint: 'GitHub issue number'
 disable-model-invocation: true
 ---
 
 # Verify Executed Plan
 
-The last skill of the plan pipeline: `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-verify-executed-plan`. The developer runs it after `/yaawn-implement-plan` has finished. Like `/yaawn-implement-plan`, the long work runs as an unattended overnight task — when the project has verification commands configured: they run in a terminal kept awake by `caffeinate`, and the developer reads the results in the morning. Both `.yaawn/yaawn-verification-commands.md` and `.yaawn/yaawn-definition-of-done.md` are optional; without them, verification is the manual checklist only. It runs the verification steps that belong after execution — checking the plan itself is the earlier skills' job.
+The last skill of the plan pipeline: `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-verify-executed-plan`. Start it in a new session: it works only from the issue and the files under `.yaawn/plans/`, never from an earlier conversation. The developer runs it after `/yaawn-implement-plan` has finished. Like `/yaawn-implement-plan`, the long work runs as an unattended overnight task — when the project has verification commands configured: they run in a terminal kept awake by `caffeinate`, and the developer reads the results in the morning. Both `.yaawn/yaawn-verification-commands.md` and `.yaawn/yaawn-definition-of-done.md` are optional; without them, verification is the manual checklist only. It runs the verification steps that belong after execution — checking the plan itself is the earlier skills' job.
 
-> Exempt from `.agents/instructions/yaawn-verification-gates.instructions.md`: the developer invoking this skill **is** the go-ahead. It runs the configured commands without asking again.
+It takes the same issue number as `/yaawn-implement-plan` and resolves the same **targets**:
+
+- **Single mode** — the issue has no open sub-issues besides spikes. The issue is the only target.
+- **Sub-issue mode** — the issue has open sub-issues (spikes excluded). Every sub-issue is a target. The suites run **once** for all of them, after every target is done.
 
 Out of scope: implementing or fixing anything, writing or editing plans, editing the issue. On failure, report and stop — fixing is `/yaawn-implement-plan`'s job.
 
-## 1. Load the context
+Ask for the issue number if it is not given. Run all commands from the repo root.
 
-- Ask for the issue number if it is not given.
-- Read the issue with `gh issue view <number>` and work from its "Implementation Plan" section.
-- Read `.yaawn/plans/yaawn-<issue>-progress.md`.
-- Read `.yaawn/yaawn-definition-of-done.md` — the source of truth for the standard Definition of Done steps, not the issue template. If the file is missing or lists no steps, there are no Definition of Done steps to assign.
-- Read `.yaawn/yaawn-verification-commands.md` — the project's verification commands, in run order. If the file is missing or lists no commands, the overnight verification in step 3 is skipped.
+## 1. Pre-flight
+
+```sh
+npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts preflight <issue>
+```
+
+It prints the mode and the targets, the verification commands — or a note when none are configured — and checks `gh`, `caffeinate`, that no verification is already running for the issue, and that every target's plan is fully executed — every step in `.yaawn/plans/yaawn-<target>-progress.md` is `- [x]`. It also lists uncommitted changes (files under `.yaawn/plans/` are left out), because the suites run against the working tree.
+
+- Any `FAIL` line: stop and report it. A plan that is not fully executed means `/yaawn-implement-plan` has not finished — finish it first.
+- Uncommitted changes listed: show them and ask whether to continue.
+- No verification commands configured: skip steps 3 and 4 — the manual checks are the verification.
 
 ## 2. Assign every Definition of Done step
 
-`.yaawn/yaawn-definition-of-done.md` is the source of truth for the standard steps — not the issue template. Confirm the "#### Definition of Done" subsection of the issue's LLM Plan carries those steps. Every step — standard or customized by the plan — must be accounted for in exactly one of three places: marked done in the progress log, covered by a verification command in step 3, or a manual check in step 5. If the file is missing or lists no steps, there is nothing to assign — the checklist in step 5 is empty.
+For each target, read `.yaawn/plans/yaawn-<target>-llm-plan.md` — the "Implementation Plan" section the overnight run worked from (if it is missing, read the issue with `gh issue view <target>`) — and `.yaawn/plans/yaawn-<target>-progress.md`.
 
-Assignment rule: a step about tests passing (the regression test) is covered by the verification commands in step 3. Every other step is a manual check in step 5, keeping its wording and condition from the docs file (e.g. "if the UI changed"). With no verification commands configured, a tests-passing step becomes a manual check too — the developer runs the suites by hand.
+`.yaawn/yaawn-definition-of-done.md` is the source of truth for the standard steps — not the issue template. Confirm each target's "#### Definition of Done" subsection carries those steps. If the file is missing or lists no steps, there are no standard steps to assign.
+
+Every Definition of Done step of every target — standard or added by the plan — must be accounted for in exactly one of three places:
+
+- **Done in the progress log** — the overnight session turned a code-producing item (e.g. a regression test, API documentation, translations) into a step and checked it off.
+- **Covered by the verification commands** (step 3) — a step about tests passing.
+- **A manual check** (step 5) — every other step, keeping its wording and condition from the docs file (e.g. "if the UI changed"). The overnight session already lists verify-only items under the progress log's "Manual checks"; do not list them twice.
+
+With no verification commands configured, a tests-passing step becomes a manual check too — the developer runs the suites by hand.
 
 ## 3. Launch the overnight verification
 
-This step only applies when `.yaawn/yaawn-verification-commands.md` lists at least one command. If it is missing or empty, skip steps 3 and 4 and continue with the manual checks in step 5.
+This step only applies when pre-flight printed verification commands.
 
 An orchestrator ([scripts/overnight.ts](./scripts/overnight.ts)) runs the verification unattended in a terminal, kept awake by `caffeinate` — the same shape as `/yaawn-implement-plan`. All suite output streams to that terminal, each line prefixed `[#<issue>]`, and every suite also writes a log under `.yaawn/plans/`.
 
-The orchestrator runs the commands in `.yaawn/yaawn-verification-commands.md`, in order — the skill does not assume, propose, or change a project's verification commands. If `.yaawn/plans/yaawn-<issue>-verify-summary.md` exists, an overnight verification already finished — skip to step 4. To re-verify after fixes, delete that file first, then launch again.
+The orchestrator runs the commands in `.yaawn/yaawn-verification-commands.md`, in order — the skill does not assume, propose, or change a project's verification commands.
 
-Run all commands from the repo root.
-
-### 3.1 The verification commands
+### The verification commands
 
 The developer sets the commands up once, when running the install script (`npx @yaawn/agent-skills`). It adds them in run order to `.yaawn/yaawn-verification-commands.md`, one bullet per command — the same way it fills `.yaawn/yaawn-definition-of-done.md`:
 
@@ -49,29 +64,15 @@ The developer sets the commands up once, when running the install script (`npx @
 - Every `- ` bullet is one command, run through the shell. Backticks around the command are optional; any other line is ignored.
 - The n-th command logs to `.yaawn/plans/yaawn-<issue>-verify-step-<n>.log`.
 
-Do not write or edit this file. It is optional: if it is missing or lists no command, pre-flight reports that and the overnight verification is skipped — the manual checks in step 5 still apply. To enable the overnight verification, re-run `npx @yaawn/agent-skills` or edit the file.
-
-### Pre-flight
-
-```sh
-npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts preflight <issue>
-```
-
-It prints the verification commands — or a note when none are configured — and checks `caffeinate`, that no verification is already running for the issue, and that the plan is fully executed — every step in `.yaawn/plans/yaawn-<issue>-progress.md` is `- [x]`. It also lists uncommitted changes, because the suites run against the working tree.
-
-- Any `FAIL` line: stop and report it. A plan that is not fully executed means `/yaawn-implement-plan` has not finished — finish it first.
-- Uncommitted changes listed: show them and ask whether to continue.
-- No verification commands configured: continue with step 5 — the manual checks are the verification.
+Do not write or edit this file. To enable the overnight verification, re-run `npx @yaawn/agent-skills` or edit the file.
 
 ### Launch
 
-Only when the pre-flight printed verification commands:
-
 ```sh
-npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts run <issue>
+NO_COLOR=1 npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts run <issue>
 ```
 
-Run it in an **async** terminal so it keeps running in the editor. Read the initial output:
+Run it in an **async** terminal so it keeps running in the editor. Always set `NO_COLOR=1`: you relay its output into the chat, where color codes show as junk. Launch it exactly once. At launch, it deletes the summary of any earlier verification, so a leftover summary never looks current. Read the initial output:
 
 - Sleeping-creature banner followed by the first suite starting: launched. The banner appears only once `caffeinate` is active.
 - The process exited or an error is shown: failed launch. Report the lines and stop. Do not retry with other flags.
@@ -84,32 +85,44 @@ Gotchas:
 - Closing the editor or the terminal ends the run. Leave both open overnight.
 - If a run dies, run `run` again — the suites simply rerun.
 
-### Report and hand off
+### Start message
 
 Reply with this template, filled in:
 
 ```markdown
 Overnight verification for #<issue> started in the terminal.
 
+- Targets: #<a>, #<b>
 - Suites: the verification commands from `.yaawn/yaawn-verification-commands.md` — stops at the first failure
 - Output: the launch terminal, lines prefixed `[#<issue>]`; ends with each suite's state and the summary
 - Stop everything: Ctrl+C in that terminal (the running suite and caffeinate end with it)
 - Results: `.yaawn/plans/yaawn-<issue>-verify-summary.md`, per-suite logs `.yaawn/plans/yaawn-<issue>-verify-step-<n>.log`
 
-Keep the Mac on power and the editor open. In the morning, read the summary at the end of the terminal, then continue with step 4.
+Keep the Mac on power and the editor open. I will report the results here when the run ends.
 ```
 
-## 4. Read the results in the morning
+Then end your turn and wait. Do not poll the terminal or the summary file — the harness notifies you when the background process ends. Then continue with step 4.
 
-This step only applies when the overnight verification ran. With no verification commands configured, skip it — there is no summary to read.
+**When the developer asks about the verification later**, in this chat or a new one, check in this order and stop at the first match:
+
+1. `pgrep -f "yaawn-verify-executed-plan/scripts/overnight.ts run <issue>( |$)"` finds a process → say the verification is still running. Never report a summary while the run is active.
+2. `.yaawn/plans/yaawn-<issue>-verify-summary.md` exists → continue with step 4.
+3. Otherwise → say the verification was stopped before it ended and that launching it again reruns it.
+
+## 4. Report the results
+
+This step only applies when the overnight verification ran.
 
 Read `.yaawn/plans/yaawn-<issue>-verify-summary.md`. Report one line per suite — pass/fail and the failing specs only. Do not paste full logs; they are in the per-suite log files.
 
-If a suite failed: keep the working files, report the failures, and tell the developer to fix them (resuming `/yaawn-implement-plan` if a step has to be redone) and relaunch this skill's step 3. Do not continue to the manual checks.
+If a suite failed: keep the working files, report the failures, and tell the developer to fix them (resuming `/yaawn-implement-plan` if a step has to be redone) and then start a new session and run this skill again. Do not continue to the manual checks.
 
 ## 5. Manual checks for the developer
 
-The developer verifies by hand. The checklist is the set of manual checks assigned in step 2 — each `.yaawn/yaawn-definition-of-done.md` step with its own wording and condition.
+The developer verifies by hand. Group the checklist by target. For each target, list:
+
+- the "Manual checks" from its progress log, and
+- the Definition of Done steps assigned to a manual check in step 2 that the progress log does not list yet, each with its own wording and condition.
 
 ## 6. Confirm with the developer
 

@@ -8,12 +8,12 @@ Classes should be small and have a single responsibility.
 
 ### Class organization
 
-Follow a consistent ordering within a class (adapted for TypeScript/Angular):
+Follow a consistent ordering within a class (adapted for TypeScript):
 
 1. Static properties
 2. Instance properties (public → protected → private)
 3. Constructor
-4. Lifecycle hooks (Angular: `ngOnInit`, `ngOnDestroy`, etc.)
+4. Framework lifecycle hooks (e.g. `ngOnInit`, `componentDidMount`), if the framework has them
 5. Public methods
 6. Private methods — **grouped by functionality**, not by access level. A private helper should appear directly below the public method that calls it.
 

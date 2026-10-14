@@ -12,6 +12,8 @@ Interview the user relentlessly until you reach a shared understanding. Map the 
 - **Story** (default): grill the story itself — persona, goal, benefit, acceptance criteria, value type. Never grill the implementation.
 - **Design**: grill how the issue will be built — when the user asks for it, or when a calling skill such as `/yaawn-create-plan` runs this session on an implementation plan. Treat the story as settled input. If the design exposes a flaw in the story, raise it as a question; never silently rewrite the story.
 
+Then load the checklist for the subject — only that one: [references/story-checklist.md](./references/story-checklist.md) or [references/design-checklist.md](./references/design-checklist.md). It lists the branches the design tree must cover.
+
 ## Ask in rounds
 
 Each round asks the whole **frontier**: every open decision whose prerequisites are already settled, and nothing else.
@@ -20,6 +22,14 @@ Each round asks the whole **frontier**: every open decision whose prerequisites 
 - After each round, work out the next frontier from scratch, based on the answers.
 - If an answer turns out to change another answer from the same round, reopen that branch in the next round.
 - If the user asks for one question at a time, switch to that for the rest of the session.
+
+## Bulk round (optional)
+
+Once every must-ask topic is resolved, the frontier may still hold low-risk branches: decisions that are cheap to change later and where your recommendation is clear. Instead of asking them one by one, you may send them as one **bulk round** — a single multi-select question that lists each branch with its recommended answer, asking which ones the user wants to discuss.
+
+- **Ticked** branches go into the next round as normal questions.
+- **Unticked** branches are accepted with the recommended answer. Log each one like any other decision; a calling skill's decision log marks them `(bulk)`.
+- **Must-ask topics never go into a bulk round:** decisions that are expensive to reverse, anything that changes scope or an acceptance criterion, and every topic a calling skill names as must-ask.
 
 ## Facts versus decisions
 
@@ -51,7 +61,7 @@ If your agent has no interactive ask tool, fall back to plain text: number and t
 
 ## End the session
 
-The session ends when the frontier is empty: every branch is visited and nothing is left as an unstated assumption. Present the result — the refined story, or the resolved design decisions — and wait for the user to confirm the understanding is shared before writing, saving, or implementing anything. If a calling skill defines what happens when the grill ends, follow the calling skill instead.
+The session ends when the frontier is empty: every branch is visited and nothing is left as an unstated assumption. Present the result — the refined story, or the resolved design decisions, listing the bulk-accepted ones separately so the user can still reopen them — and wait for the user to confirm the understanding is shared before writing, saving, or implementing anything. If a calling skill defines what happens when the grill ends, follow the calling skill instead.
 
 This skill writes no files. Hand the refined story to `/yaawn-write-user-story` or the issue; a calling skill may keep its own decision log.
 
@@ -68,67 +78,6 @@ A compound or oversized subject makes the session drift and the questions get wo
 ### Reconsider existing content
 
 When the draft or issue already has story content or an implementation plan, do not ignore it. Read it first, summarize it in one or two lines, then grill it — challenge each part and refine it. Never silently discard prior content; if a part no longer holds, explain why and propose the revision.
-
-## What to grill: story
-
-Walk the story's design tree in dependency order: persona, then "I want to", then "so that", then acceptance criteria. INVEST and value type judge the whole story, so they come last.
-
-### Persona
-
-- Is the persona a real, specific role — not a generic "user" or a job title?
-- Does the perspective stay consistent across the story and its acceptance criteria?
-
-### Story text
-
-- Does "I want to" describe intent, not features, UI, or technology?
-- Does "so that" state a real benefit — not a restatement of the goal?
-- Is the story completely free of code, file names, and implementation details?
-
-### Acceptance criteria
-
-- Are all criteria in Given / When / Then format?
-- Is each criterion clear, testable, and outcome-focused — verifiable by a non-developer?
-- Are duplicate **When** lines under the same **Given** consolidated?
-
-### INVEST
-
-Run the INVEST checklist from `/yaawn-write-user-story`. If any criterion fails, propose a concrete fix — don't just flag it.
-
-### Value type
-
-Can the story be classified into one of the five value types (Commercial, Efficiency, Market, Customer, Future)? If not, question whether it belongs on the backlog.
-
-## What to grill: design
-
-A calling skill may add topics the session must resolve — raise them as questions too, never decide them silently.
-
-### Scope
-
-- Does every part of the design trace back to the story or an acceptance criterion?
-- Is anything in the design not needed by the story?
-
-### Approach
-
-- Were real alternatives considered, and why does this one win?
-- Does the design reuse the codebase's existing abstractions and patterns, or invent new ones without need?
-
-### Domain
-
-- Which bounded context owns each change?
-- Does any change reach across a domain boundary?
-
-### Failure and edge cases
-
-- What happens on errors, empty data, concurrent access, and missing permissions?
-
-### Rollout
-
-- Can the change ship incrementally and be switched off or rolled back?
-- Does it need a data migration, and is that migration reversible?
-
-### Verification
-
-- How will each acceptance criterion be proven, and at which test level?
 
 ## During the session
 
@@ -154,6 +103,6 @@ Some questions need something to react to — how an empty state should look, wh
 
 ### Watch for nodding along
 
-If the user accepts every recommendation for two rounds in a row, say so once and ask whether any of those decisions deserves a closer look. A session without pushback produces the agent's opinion, not the user's.
+If the user accepts every recommendation for two rounds in a row, say so once and ask whether any of those decisions deserves a closer look. A session without pushback produces the agent's opinion, not the user's. Bulk rounds do not count here — leaving a branch unticked is a deliberate choice, and the end result lists those decisions anyway.
 
 </supporting-info>

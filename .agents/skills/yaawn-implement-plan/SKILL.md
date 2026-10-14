@@ -1,9 +1,11 @@
 ---
 name: yaawn-implement-plan
-description: Launch an unattended overnight implementation of the "Implementation Plan" of a GitHub issue, or of each parallel-labeled yaawn-split-story sub-issue in dependency order, as Copilot CLI sessions in a terminal (all tools allowed, never asks, Opus 5.5, medium effort), kept awake with caffeinate. Resolves open questions up front because the overnight sessions cannot ask. Never commits or pushes.
+description: Launch an unattended overnight implementation of the "Implementation Plan" of a GitHub issue, or of each of its yaawn-split-story sub-issues one after another in dependency order, as Copilot CLI sessions in a terminal (all tools allowed, never asks, Opus 5.5, medium effort), kept awake with caffeinate. Resolves open questions up front because the overnight sessions cannot ask. Never commits or pushes.
 argument-hint: <issue-number>
 disable-model-invocation: true
 ---
+
+Start this skill in a new session. It works only from the issue and the files under `.yaawn/plans/`, never from an earlier conversation.
 
 ## What this produces
 
@@ -13,13 +15,15 @@ The terminal stays quiet: the walk-away banner, one timestamped line `<ISO> #<ta
 
 It picks the **targets** — splitting is optional, an unsplit issue runs in single mode:
 
-- **Single mode** — no open sub-issues labeled `parallel`: the issue was never split, or its split is only marked in the acceptance criteria. One session for the issue itself.
-- **Sub-issue mode** — the issue has open sub-issues labeled `parallel` (created by `yaawn-split-story`). One `copilot` session per sub-issue.
+- **Single mode** — the issue has no open sub-issues besides spikes: it was never split. One session for the issue itself.
+- **Sub-issue mode** — the issue has open sub-issues (created by `yaawn-split-story`). One `copilot` session per sub-issue. Sub-issues labeled `Spike` are never targets: a human answers them.
 
-Each session gets [assets/session-prompt.md](./assets/session-prompt.md) as its prompt, with `<target>` filled in: implement the plan, keep the progress log, work every step to done (no blockers), collect manual checks for the human, write the ELI5 summary, never commit, push, or verify. In sub-issue mode, scheduling follows the `**Depends on:** #n` lines from `yaawn-split-story`:
+Each session gets [assets/session-prompt.md](./assets/session-prompt.md) as its prompt, with `<target>` filled in: implement the plan, keep the progress log, work every step to done (no blockers), collect manual checks for the human, write the ELI5 summary, never commit, push, or verify. Right before a session starts, the orchestrator fetches the target's issue fresh and writes its whole "Implementation Plan" section — answers included — to `.yaawn/plans/yaawn-<target>-llm-plan.md`; the session works from that file.
 
-- A target starts as soon as all its dependencies are **done** — independent targets run in parallel (max 10 sessions at once), dependent ones serially. Targets that touch the same files run serially too (`--serial`, see step 1).
-- **done** = session exited 0 and every step in `.yaawn/plans/yaawn-<target>-progress.md` is `- [x]`. Anything else is **failed**, and every target depending on it is **skipped**. Independent branches keep running.
+In sub-issue mode, the targets run **one after another** — never two sessions at once, so they never edit the same files at the same time. The order follows the `**Depends on:** #n` lines from `yaawn-split-story`:
+
+- A target starts only after all its dependencies are **done**.
+- **done** = session exited 0 and every step in `.yaawn/plans/yaawn-<target>-progress.md` is `- [x]`. Anything else is **failed**, and every target depending on it is **skipped**. Targets that do not depend on it still run.
 - Targets already **done** at launch are not rerun, so relaunching resumes.
 
 The sessions have `--no-ask-user`. Anything they would need to ask must be settled **before** launch.
@@ -28,19 +32,18 @@ Out of scope: writing plans (`yaawn-save-plan`), verification (`yaawn-verify-exe
 
 Run all commands from the repo root. If the human gave no issue number, ask for it first.
 
-**Done** = the launch terminal shows the sleeping-creature banner and the first `#<target> running` lines, and you have posted the start message from step 4. Step 5 follows when the run ends or the human asks about it.
+**Done** = the launch terminal shows the sleeping-creature banner and the first `#<target> running` line, and you have posted the start message from step 4. Step 5 follows when the run ends or the human asks about it.
 
 ## 1. Pre-flight
 
 ```sh
-npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts preflight <issue> [--serial <earlier>,<later>]...
+npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts preflight <issue>
 ```
 
-It prints the mode, the dependency layers, and per target whether a plan is saved, which open questions have no answer in the issue's "Open Questions" table, and whether it depends on an open issue outside the run.
+It prints the mode, the run order, and per target whether a plan is saved, which open questions have no answer in the issue's "Open Questions" table, and whether it depends on an open issue outside the run — for example a spike that is not answered and closed yet.
 
-- Any `FAIL` line other than unanswered questions: stop and report it. A missing plan means run `yaawn-save-plan` on that target first.
-- Uncommitted changes listed: show them and ask whether to continue. The overnight sessions edit the same working tree.
-- Sub-issue mode only: read the file paths in the "LLM Plan" of every target. Targets that could run at the same time (no dependency path between them) and touch the same files must run one after the other: append `--serial <earlier>,<later>` for each such group to `preflight` and `run`, then rerun `preflight` — the layers now show the order. Tell the human which targets you serialized and why.
+- Any `FAIL` line other than unanswered questions: stop and report it. A missing plan means run `yaawn-save-plan` on that target first. An open dependency outside the run must be closed first.
+- Uncommitted changes listed (files under `.yaawn/plans/` are left out): show them and ask whether to continue. The overnight sessions edit the same working tree.
 
 ## 2. Resolve open questions now
 
@@ -61,12 +64,12 @@ Rerun `preflight` until it exits without `FAIL`. Do not launch before.
 ## 3. Launch
 
 ```sh
-NO_COLOR=1 npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts run <issue> [--serial <earlier>,<later>]...
+NO_COLOR=1 npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts run <issue>
 ```
 
 Run it in an **async**/background terminal so it keeps running in the editor. Always set `NO_COLOR=1`: you relay the banner into the chat, where color codes show as junk, and some harnesses run background commands in a pseudo-terminal. Launch it exactly once. Read the initial output:
 
-- Sleeping-creature banner followed by `#<target> running` lines: launched. The banner appears only once `caffeinate` is active.
+- Sleeping-creature banner followed by a `#<target> running` line: launched. The banner appears only once `caffeinate` is active.
 - The process exited, or a target went `failed` right after `running`: failed launch. Relay the final block verbatim (it carries the failed target's last output lines) and stop. Do not retry with other flags.
 
 Session flag rationale (edit flags in `startSession` in [scripts/overnight.ts](./scripts/overnight.ts) only):
@@ -91,7 +94,7 @@ Gotchas:
 
 ## 4. Start message
 
-The script owns the wording — relay its output, do not reword it. Reply with this template, filled in. Paste the banner exactly as the terminal printed it:
+The script owns the wording — relay its output, do not reword it. Reply with this template, filled in. Paste the banner exactly as the terminal printed it, and the order as pre-flight printed it:
 
 ````markdown
 Overnight run for #<issue> started.
@@ -100,12 +103,12 @@ Overnight run for #<issue> started.
 <the sleeping-creature banner, verbatim>
 ```
 
-| Layer | Targets               |
-| ----- | --------------------- |
-| 0     | #<a>, #<b> (parallel) |
-| 1     | #<c> (after #<a>)     |
+Order (one session at a time):
 
-Stop: Ctrl+C in the terminal (every session and caffeinate end with it; no result is reported).
+1. #<a>
+2. #<b> (after #<a>)
+
+Stop: Ctrl+C in the terminal (the running session and caffeinate end with it; no result is reported).
 
 Per target: `.yaawn/plans/yaawn-<target>-progress.md`, `.yaawn/plans/yaawn-<target>-summary.md`, transcript `.yaawn/plans/yaawn-<target>-overnight-session.md` (written when the session ends). I will post the final result here when the run ends.
 ````
@@ -120,13 +123,13 @@ Reporting is read-only: never start, stop, or relaunch the run, never edit the i
 
 - Review the diff.
 - Do the manual checks listed in each summary.
-- Run `/yaawn-verify-executed-plan <target>` for each **done** target.
+- When every target is **done**: start a new session and run `/yaawn-verify-executed-plan <issue>` once — for a split issue it verifies all sub-issues together.
 - For each **failed** target: its output lines and progress log show why; relaunching resumes it and runs its **skipped** dependents.
 
 If the process exited but the result file does not exist, the run was stopped before it ended (Ctrl+C) — say so and that launching it again resumes it.
 
 **When the human asks about the run later**, in this chat or a new one, check in this order and stop at the first match:
 
-1. `pgrep -f "overnight.ts run <issue>( |$)"` finds a process → say the run is still in progress. Never show a result file while the run is active — it can only be left over from an earlier run.
+1. `pgrep -f "yaawn-implement-plan/scripts/overnight.ts run <issue>( |$)"` finds a process → say the run is still in progress. Never show a result file while the run is active — it can only be left over from an earlier run.
 2. `.yaawn/plans/yaawn-<issue>-overnight-result.md` exists → post it and the next steps as above.
 3. Otherwise → say the run was stopped before it ended and that launching it again resumes it.

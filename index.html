@@ -95,12 +95,12 @@
                 </button>
                 <ul class="stage-list">
                   <li>
-                    Reads the issue into a working snapshot under
+                    Reads the issue and starts a decision log under
                     <code>.yaawn/plans/</code>.
                   </li>
                   <li>
-                    Checks with /yaawn-split-story whether to split it into
-                    smaller issues.
+                    Has a subagent check with /yaawn-split-story whether to
+                    split it into sub-issues.
                   </li>
                   <li>
                     Explores the code: domain boundaries and the seam to change.
@@ -114,8 +114,8 @@
                     Plans a seam, branch by abstraction, and a feature flag.
                   </li>
                   <li>
-                    Presents and self-reviews the plan, then removes To Be
-                    Refined.
+                    Writes the plan to <code>.yaawn/plans/</code> and
+                    self-reviews it.
                   </li>
                 </ul>
               </article>
@@ -160,13 +160,14 @@
                 </button>
                 <ul class="stage-list">
                   <li>
-                    Writes the steps into the issue's Implementation Plan
-                    section.
+                    Copies the plan file into the issue's Implementation Plan
+                    section with a script.
                   </li>
                   <li>Records design decisions and their reasons.</li>
                   <li>Lists open questions and their owners.</li>
                   <li>Adds an ELI5 Human Readable summary with a diagram.</li>
-                  <li>Asks before replacing a plan that already exists.</li>
+                  <li>Shows the diff and asks once before replacing a plan.</li>
+                  <li>Removes the To Be Refined label.</li>
                 </ul>
               </article>
             </li>
@@ -212,11 +213,11 @@
                   <li>Reads the saved plan and pre-flights the run.</li>
                   <li>Resolves every open question with you before launch.</li>
                   <li>
-                    Runs one issue — or many parallel sub-issues in dependency
-                    order.
+                    Runs one issue — or its sub-issues one after another, in
+                    dependency order.
                   </li>
                   <li>
-                    Starts up to 10 unattended Copilot sessions, kept awake by
+                    Runs unattended Copilot sessions, kept awake by
                     caffeinate.
                   </li>
                   <li>
@@ -272,6 +273,7 @@
                     done.
                   </li>
                   <li>Assigns every definition-of-done step to a check.</li>
+                  <li>Verifies a split issue once, for all its sub-issues.</li>
                   <li>
                     Runs your verification commands overnight, stopping at the
                     first failure.
@@ -294,7 +296,7 @@
         <div class="container">
           <div class="section-head">
             <h2 id="skills-title">Skills &amp; instructions</h2>
-            <p>Nine skills carry the flow; two instruction files ride along.</p>
+            <p>Eight skills carry the flow; two instruction files ride along.</p>
           </div>
 
           <span class="skills-label grid-label">Skills</span>
@@ -324,8 +326,8 @@
               <h3 class="name">/yaawn-split-story</h3>
               <p>
                 Split oversized stories into vertical, independently deployable
-                slices with the SPIDER technique — as acceptance-criteria
-                markers or as parallel sub-issues.
+                slices with the SPIDER technique — created as sub-issues once
+                you approve.
               </p>
               <span class="where">Refinement</span>
             </article>
@@ -353,9 +355,9 @@
             <article class="skill-cell">
               <h3 class="name">/yaawn-implement-plan</h3>
               <p>
-                Execute the plan unattended, overnight: one issue or many
-                parallel sub-issues in dependency order, as Copilot sessions
-                kept awake by caffeinate. Never commits or pushes.
+                Execute the plan unattended, overnight: one issue or its
+                sub-issues one after another in dependency order, as Copilot
+                sessions kept awake by caffeinate. Never commits or pushes.
               </p>
               <span class="where">Overnight</span>
             </article>
@@ -368,15 +370,6 @@
                 with you.
               </p>
               <span class="where">Verification</span>
-            </article>
-
-            <article class="skill-cell">
-              <h3 class="name">/yaawn-parallelize-plan</h3>
-              <p>
-                Take any plan or todo list, find the steps that are independent,
-                and fork them to subagents to run concurrently.
-              </p>
-              <span class="where">Ad hoc</span>
             </article>
 
             <article class="skill-cell">
@@ -466,7 +459,7 @@
                   Installs <code>@yaawn/agent-skills</code> into your project.
                 </li>
                 <li>
-                  Carries the nine skills, the instructions, output styles,
+                  Carries the eight skills, the instructions, output styles,
                   glossary, issue templates, and the <code>.yaawn/</code> config
                   files.
                 </li>
@@ -855,13 +848,6 @@
                 <li>
                   <code class="label-chip">To Be Refined</code>
                   <span>Applied to new issues by the templates</span>
-                </li>
-                <li>
-                  <code class="label-chip">parallel</code>
-                  <span
-                    >Sub-issues from <code>/yaawn-split-story</code> picked up
-                    by <code>/yaawn-implement-plan</code></span
-                  >
                 </li>
               </ul>
             </article>

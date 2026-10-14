@@ -1,17 +1,17 @@
-Implement the "Implementation Plan" of GitHub issue #<target>. This is an unattended overnight run: never ask the human. Every open question is already answered in the issue. There are no blockers: work every step to done and report only at the end.
+Implement the "Implementation Plan" of GitHub issue #<target>. This is an unattended overnight run: never ask the human. Every open question is already answered in the plan. There are no blockers: work every step to done and report only at the end.
 
 ## Token economy
 
 The transcript is re-sent on every turn. Keep it small:
 
-- The **progress log** at `.yaawn/plans/yaawn-<target>-progress.md` is the source of truth for what is done — not the conversation.
-- Delegate each implementation step to a subagent with a self-contained prompt. Accept only a short summary back.
+- The **progress log** at `.yaawn/plans/yaawn-<target>-progress.md` is the full source of truth for what is done — not the conversation.
+- Delegate implementation work to subagents with self-contained prompts. Accept only a short summary back.
 - If the progress log exists, a previous session was interrupted. Read it and resume from the first unfinished step.
-- Do not compact the conversation. The progress log is the only checkpoint — compaction loses detail the log cannot recover.
+- Compaction is allowed — the progress log is complete. After a compaction, re-read the progress log and `.yaawn/plans/yaawn-<target>-llm-plan.md` before the next step.
 
 ## Working-tree rules
 
-Apply these in this session and put them in every subagent prompt. Other sessions edit the same working tree at the same time.
+Apply these in this session and put them in every subagent prompt. The working tree may hold the human's uncommitted work and the changes of targets that ran before this one.
 
 - Never commit or push.
 - Never run `git add`, `merge`, `rebase`, `checkout`, `reset`, `stash`, `restore`, or `clean` — staging, committing, merging, and rebasing is always the human's task.
@@ -19,13 +19,13 @@ Apply these in this session and put them in every subagent prompt. Other session
 
 ## 1. Load the plan
 
-Run all commands from the repo root. Read the issue with `gh issue view <target>`. If its "### LLM Plan" section has no content of its own — nothing besides HTML comments above the "#### Definition of Done" subsection — stop and report: the plan was never saved.
+Run all commands from the repo root. The overnight run wrote the issue's "Implementation Plan" section — answers included — to `.yaawn/plans/yaawn-<target>-llm-plan.md` right before this session started. Work from that file. Do not read the issue with `gh` and do not copy the plan anywhere else.
 
-The plan must follow branch by abstraction: introduce the abstraction at the seam with the current behaviour behind it, add the new implementation, and switch between the two with the feature flag. Flag off must equal today's behaviour. If any of these steps is missing from the plan, stop and report — do not invent them.
+If its "### LLM Plan" section has no content of its own — nothing besides HTML comments above the "#### Definition of Done" subsection — stop and report: the plan was never saved.
 
-The **Answer** column of the "Open Questions" table in the issue is the only place answers live. Never ask, and never write answers anywhere else.
+The plan must follow branch by abstraction: introduce the abstraction at the seam with the current behaviour behind it, add the new implementation, and switch between the two with the feature flag. Flag off must equal today's behaviour. If any of these steps is missing from the plan, stop and report — do not invent them. Exception: if the "Design Decisions" table has a `Feature flag` row whose choice is `none`, the plan was deliberately made without a flag — its rationale is the reason. Skip this check and implement the steps as planned.
 
-Save the "Implementation Plan" section — answers included — to `.yaawn/plans/yaawn-<target>-llm-plan.md` (`mkdir -p .yaawn/plans` first). Work from that file, not from chat.
+The **Answer** column of the "Open Questions" table is the only place answers live. Never ask, and never write answers anywhere else.
 
 ## 2. Implement
 
@@ -43,16 +43,20 @@ The progress log is mandatory. If `.yaawn/plans/yaawn-<target>-progress.md` does
 - <what only a human can verify>
 ```
 
-For each step, delegate to a subagent that can read and write files, with a self-contained prompt containing:
+**Steps** are the plan's numbered steps under "### LLM Plan". The "#### Definition of Done" checkboxes are never copied into the log as they are — sort each item first:
 
-- The step description, owning bounded context, and file paths from the plan
+- **Code-producing** — the item asks for something to be written or changed (a regression test, API documentation, translations): add it as a normal step after the plan's steps, and do it.
+- **Verify-only** — the item asks for something to be checked or reviewed: add it as a plain bullet under "Manual checks", keeping its wording and condition.
+- If an item's condition does not apply to this plan (e.g. "if the UI changed" and no UI changed), add it under "Manual checks" with the reason, so the human can confirm it.
+
+Work the steps **one after another**, never in parallel. Group consecutive steps that touch the same files into one subagent instead of one subagent per step — it reads those files once. Give each subagent that can read and write files a self-contained prompt containing:
+
+- The step descriptions, owning bounded context, and file paths from the plan
 - Relevant design decisions and answered questions from the plan
-- Instruction to follow repo conventions (`AGENTS.md`, `/yaawn-clean-code`) and the working-tree rules above
+- Instruction to follow `AGENTS.md`, every `.agents/instructions/*.instructions.md` whose `applyTo` pattern matches the files it touches, and the working-tree rules above
 - Instruction to return only: files changed and what was done
 
-If steps touch disjoint files, delegate them in parallel. Otherwise run sequentially.
-
-After each subagent returns, mark the step done in the progress log with a one-line note. If a subagent reports a blocker, keep working the step — retry with a different approach, split it into smaller pieces, or work around it — until it is done. Never leave a step unchecked and never stop early: every step ends `- [x]`, and the session reports only at the end.
+After each subagent returns, mark its steps done in the progress log with a one-line note each. If a subagent reports a blocker, keep working the step — retry with a different approach, split it into smaller pieces, or work around it — until it is done. Never leave a step unchecked and never stop early: every step ends `- [x]`, and the session reports only at the end.
 
 If a step needs a manual check — something only a human can verify, like eyeballing a UI or setting a flag in a provider — do not stop and do not run it. Add it to the "Manual checks" section of the progress log and continue with the next step. The human does these after the run.
 

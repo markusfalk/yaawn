@@ -13,6 +13,14 @@
  *    - `agents/` -> `<project-root>/.agents/`
  *    - `yaawn/`  -> `<project-root>/.yaawn/`
  *    - `github/` -> `<project-root>/.github/`
+ *    First, the yaawn-owned entries an earlier install wrote are deleted
+ *    (the `removeFirst` patterns, e.g. `.agents/skills/yaawn-*`), so files
+ *    the package no longer ships disappear. The delete step only ever
+ *    removes entries scoped to the `yaawn-` prefix and never removes
+ *    `.yaawn/yaawn-definition-of-done.md` or
+ *    `.yaawn/yaawn-verification-commands.md` — the files you edit.
+ *    Everything else in those folders — your own skills, workflows, and
+ *    templates — is left alone.
  *    Everything is overwritten — the package is the source of truth — except
  *    `.yaawn/yaawn-definition-of-done.md` and `.yaawn/yaawn-verification-commands.md`,
  *    which are only seeded when missing so your team's answers survive updates.
@@ -30,7 +38,8 @@
  *      `/yaawn-verify-executed-plan` runs exactly these commands.
  *
  * The task list lives in `install-tasks.json` next to this script:
- * which payload directories to sync (and which files are seed-only).
+ * which payload directories to sync, which files are seed-only, and which
+ * entries to delete first.
  * Edit the JSON to change what the install does — the logic in this
  * file stays untouched.
  */
@@ -47,6 +56,16 @@ const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
 
 const DEFINITION_OF_DONE = 'yaawn-definition-of-done.md';
 const VERIFICATION_COMMANDS = 'yaawn-verification-commands.md';
+
+// The delete step may only ever remove entries whose name starts with
+// this prefix — the package's own namespace. Everything else in a
+// synced folder stays untouched.
+const OWNED_PREFIX = 'yaawn-';
+
+// Files the setup wizard writes to and you edit afterwards. They carry
+// the yaawn- prefix but belong to you, so the delete step never removes
+// them, even when a removeFirst pattern matches them.
+const USER_OWNED_FILES = [DEFINITION_OF_DONE, VERIFICATION_COMMANDS];
 
 // Loads install-tasks.json, the data that describes what the install
 // does (see the header comment). Fails loudly on a missing or invalid
@@ -76,6 +95,17 @@ function loadTasks() {
     if (entry.seedOnly !== undefined && !isStringArray(entry.seedOnly)) {
       problems.push(`syncTargets[${index}] "seedOnly" must be a string array`);
     }
+    if (entry.removeFirst !== undefined && !isStringArray(entry.removeFirst)) {
+      problems.push(`syncTargets[${index}] "removeFirst" must be a string array`);
+    } else {
+      (entry.removeFirst || [])
+        .filter((pattern) => !isRemovePattern(pattern))
+        .forEach((pattern) =>
+          problems.push(
+            `syncTargets[${index}] "removeFirst" pattern "${pattern}" must look like "dir/yaawn-*" (relative, no "..", scoped to the "yaawn-" prefix)`,
+          ),
+        );
+    }
   });
   if (problems.length > 0) {
     console.error(`[agent-skills] Invalid ${tasksPath}:`);
@@ -85,8 +115,24 @@ function loadTasks() {
     process.exit(1);
   }
 
-  tasks.syncTargets = targets.map((target) => ({ seedOnly: [], ...target }));
+  tasks.syncTargets = targets.map((target) => ({ seedOnly: [], removeFirst: [], ...target }));
   return tasks;
+}
+
+// A remove pattern is "<relative dir>/yaawn-*". The prefix is fixed to
+// the package's own namespace, so a pattern can never match — and the
+// delete step can never remove — entries the project owns, not even in
+// a folder the project shares with other tools (e.g. .github/ or
+// .agents/skills/).
+function isRemovePattern(pattern) {
+  const segments = pattern.split('/');
+  const last = segments[segments.length - 1];
+  const dirs = segments.slice(0, -1);
+  return (
+    !path.isAbsolute(pattern) &&
+    dirs.every((dir) => dir !== '' && dir !== '.' && dir !== '..' && !dir.includes('*')) &&
+    last === `${OWNED_PREFIX}*`
+  );
 }
 
 const tasks = loadTasks();
@@ -137,8 +183,40 @@ function buildSteps() {
     targetDir: path.join(projectRoot, target.target),
     ok: null,
     skipped: false,
+    removed: 0,
     error: null,
   }));
+}
+
+// Deletes the entries an earlier install wrote, so files the package no
+// longer ships (e.g. a removed skill) disappear. The delete is scoped:
+// only entries whose name starts with the yaawn- prefix are removed,
+// and user-owned files — seed-only files plus the ones the setup wizard
+// writes and you edit afterwards — are never deleted, even when a
+// pattern matches them. A symlink is removed itself, never followed.
+function removeOwnedEntries(step) {
+  let removed = 0;
+  for (const pattern of step.removeFirst) {
+    const dir = path.join(step.targetDir, path.dirname(pattern));
+    const prefix = path.basename(pattern).slice(0, -1);
+    if (prefix !== OWNED_PREFIX) {
+      continue;
+    }
+    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+      continue;
+    }
+    for (const name of fs.readdirSync(dir)) {
+      if (!name.startsWith(OWNED_PREFIX)) {
+        continue;
+      }
+      if (step.seedOnly.includes(name) || USER_OWNED_FILES.includes(name)) {
+        continue;
+      }
+      fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+      removed += 1;
+    }
+  }
+  return removed;
 }
 
 function syncPayload(steps) {
@@ -150,6 +228,7 @@ function syncPayload(steps) {
     }
 
     try {
+      step.removed = removeOwnedEntries(step);
       fs.cpSync(step.sourceDir, step.targetDir, {
         recursive: true,
         force: true,
@@ -170,7 +249,8 @@ function reportStep(ui, step, includeSuccess) {
   } else if (step.ok === false) {
     ui.log.error(`Failed to sync ${step.source}/ files: ${step.error}`);
   } else if (includeSuccess) {
-    ui.log.success(`Synced ${step.source}/ to ${step.targetDir}`);
+    const replaced = step.removed > 0 ? ` (replaced ${step.removed} yaawn entries)` : '';
+    ui.log.success(`Synced ${step.source}/ to ${step.targetDir}${replaced}`);
   }
 }
 

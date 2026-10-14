@@ -7,7 +7,7 @@ context: fork
 
 # Clean Code Rules
 
-Provides clean code rules and guidelines based on Robert C. Martin's _Clean Code: A Handbook of Agile Software Craftsmanship_, distilled from the [gpcoder gitbook summary](https://gpcoder.gitbook.io/clean-code) and adapted for TypeScript / Angular.
+Provides clean code rules and guidelines based on Robert C. Martin's _Clean Code: A Handbook of Agile Software Craftsmanship_, distilled from the [gpcoder gitbook summary](https://gpcoder.gitbook.io/clean-code) and adapted for TypeScript.
 
 This skill **complements** the always-on [yaawn-clean-code.instructions.md](../../../.agents/instructions/yaawn-clean-code.instructions.md) which provides a lightweight summary. Use this skill for deeper guidance on specific topics.
 

@@ -34,7 +34,7 @@ class Point {
 }
 ```
 
-In TypeScript/Angular, prefer **interfaces** and **readonly** properties for data that doesn't need encapsulation. Use classes with private state only when behavior is attached.
+In TypeScript, prefer **interfaces** and **readonly** properties for data that doesn't need encapsulation. Use classes with private state only when behavior is attached.
 
 ### Data/Object anti-symmetry
 

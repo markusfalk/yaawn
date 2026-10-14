@@ -32,10 +32,10 @@ This structure is not strictly required, but it is helpful for defining "done." 
 
 ## Examples
 
-- As a Regulatory Affairs Manager, I want to generate a technical documentation report, so I can submit it to the notified body.
-- As a Clinical Evaluator, I want to organize my literature references, so I can trace each claim back to its source.
-- As a Quality Manager, I want to see the approval status of all documents, so I can ensure nothing is released without review.
-- As a Regulatory Affairs Manager, I want to create an eIFU from a template, so I can ensure consistent formatting across product families.
+- As a Project Manager, I want to generate a status report, so I can share progress with stakeholders.
+- As a Researcher, I want to organize my literature references, so I can trace each claim back to its source.
+- As a Team Lead, I want to see the approval status of all documents, so I can ensure nothing is published without review.
+- As a Content Editor, I want to create a document from a template, so I can ensure consistent formatting across all documents.
 
 ## Why Create User Stories?
 

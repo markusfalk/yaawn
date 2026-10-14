@@ -9,13 +9,13 @@ Terms, principles, and recommendations extracted from the yaawn skills. Use this
 | Term | Definition | Source skill |
 | --- | --- | --- |
 | **User story** | The smallest unit of work in Agile — an end goal, not a feature, expressed from the user's perspective. Format: "As a [persona], I want to [goal], so that [benefit]." | `yaawn-write-user-story` |
-| **Persona** | A specific, named role the team has shared understanding of — not a generic "user" or job title. Default domain: medical device manufacturer (Regulatory Affairs Manager, Clinical Evaluator, Quality Manager). | `yaawn-write-user-story` |
+| **Persona** | A specific, named role the team has shared understanding of — not a generic "user" or job title. Taken from the product's own personas. | `yaawn-write-user-story` |
 | **Acceptance criteria** | The conditions a story must satisfy to be complete — clear, testable, outcome-focused statements that a non-developer can verify. | `yaawn-write-user-story` |
 | **Given / When / Then** | The structured format for acceptance criteria: `Given` [precondition], `When` [action], `then` [expected outcome]. Each When appears only once per Given — consolidate duplicate Whens. | `yaawn-write-user-story` |
 | **INVEST** | Quality checklist for user stories: **I**ndependent, **N**egotiable, **V**aluable, **E**stimable, **S**mall, **T**estable. Every story should pass all six. | `yaawn-write-user-story` |
 | **3 C's** | The three components of a user story: **Card** (written description), **Conversation** (discussions that clarify), **Confirmation** (acceptance criteria). | `yaawn-write-user-story` |
 | **Epic** | A large work item broken down into a set of stories. | `yaawn-write-user-story` |
-| **Spike** | A time-boxed investigation story whose output is a decision, not code. Used when uncertainty blocks implementation. | `yaawn-split-story` |
+| **Spike** | A time-boxed investigation whose output is a decision, not code. Used when uncertainty blocks implementation. Created from the `yaawn-spike.md` template and answered by a human — the overnight run never picks up a spike. | `yaawn-split-story` |
 | **Vertical slice** | A story that touches all layers needed to deliver user value — independently deployable, independently testable, demonstrable to a stakeholder. The opposite of a horizontal slice (e.g., "create the API endpoint"). | `yaawn-split-story` |
 | **Horizontal slice** | A task that only touches one layer (backend, frontend, database). Rejected as a story — re-split vertically. | `yaawn-split-story` |
 | **Compound story** | A story that bundles multiple operations or scenarios (e.g., "create AND edit AND delete"). Should be split by operation. | `yaawn-split-story` |
@@ -32,9 +32,8 @@ Terms, principles, and recommendations extracted from the yaawn skills. Use this
 | **D — Data** | Split by data variation (CSV vs. Excel, different entity types, edge cases). Start with the most common data type. | `yaawn-split-story` |
 | **E — Exception** | Split out error handling only when it represents genuinely independent work. Simple validation stays in the main story. | `yaawn-split-story` |
 | **R — Refinement** | Split polish (performance, accessibility beyond basics, animations) into follow-up stories after the functional version ships. | `yaawn-split-story` |
-| **Scissors separator** | The marker `----------------------- ✂️ -----------------------` inserted between acceptance criteria belonging to different slices when splitting in-place (Option 1). | `yaawn-split-story` |
-| **`parallel` label** | GitHub label applied to every sub-issue created by a split. `/yaawn-implement-plan` uses it to find issues to process. | `yaawn-split-story` |
-| **`## Dependencies` section** | A section in sub-issues declaring execution order: `**Depends on:** #1234` (comma-separated for multiple). Required for `/yaawn-implement-plan` to build the dependency graph. | `yaawn-split-story` |
+| **`## Dependencies` section** | A section in sub-issues declaring execution order: `**Depends on:** #1234` (comma-separated for multiple). Written by `create-sub-issue.ts`. `/yaawn-implement-plan` orders the run by it; an open dependency outside the run (e.g. an unanswered spike) fails its pre-flight. | `yaawn-split-story` |
+| **Sub-issue** | Each slice of an accepted split becomes a GitHub sub-issue of the original issue, created by `create-sub-issue.ts` from the matching template. `/yaawn-implement-plan` runs every open sub-issue except spikes. | `yaawn-split-story` |
 
 ## Value Taxonomy
 
@@ -54,6 +53,7 @@ Terms, principles, and recommendations extracted from the yaawn skills. Use this
 | **Frontier** | The set of open decisions whose prerequisites are all settled — the only questions a grilling session can ask next. | `yaawn-grill-story` |
 | **Round** | One frontier, asked in full and answered in full. Two questions never share a round if one depends on the other. | `yaawn-grill-story` |
 | **Implementation leakage** | Code, file names, UI details, or technology appearing in story text or acceptance criteria. Stories must describe outcomes in plain language, never how to build them. | `yaawn-grill-story` |
+| **Bulk round** | An optional round after the must-ask topics: low-risk branches with their recommended answers in one multi-select question. Ticked branches get discussed; the rest are accepted with the recommendation and logged. | `yaawn-grill-story` |
 
 ## Clean Code Principles
 
@@ -114,24 +114,26 @@ Terms, principles, and recommendations extracted from the yaawn skills. Use this
 | --- | --- | --- |
 | **Seam** | The single place where old and new behaviour can be swapped without touching callers. Prefer existing interfaces, injection tokens, or facades. | `yaawn-create-plan` |
 | **Branch by abstraction** | A refactoring technique: (1) introduce the abstraction at the seam with current behaviour behind it, (2) add the new implementation, (3) switch between them with a feature flag, (4) remove the old implementation and flag once rolled out. | `yaawn-create-plan` |
-| **Feature flag** | A runtime switch that toggles between old and new behaviour. Flag off must equal today's behaviour. The user creates the flag in the flag provider manually. | `yaawn-create-plan` |
-| **Bounded context** | A DDD concept — a domain boundary that owns its logic. Every change in a plan must name its owning bounded context. Cross-domain calls go through the target domain's `api/` library. | `yaawn-create-plan` |
-| **Decision log** | The file `.yaawn/plans/yaawn-<issue>-decisions.md` — the source of truth for every resolved question during planning. Append each decision the moment it is resolved. Never compact the conversation; the log is the only checkpoint. | `yaawn-create-plan` |
-| **Progress log** | The file `.yaawn/plans/yaawn-<target>-progress.md` — the source of truth for what is done during execution. A target counts as done only when every step is `- [x]`. | `yaawn-implement-plan` |
+| **Feature flag** | A runtime switch that toggles between old and new behaviour. Flag off must equal today's behaviour. The user creates the flag in the flag provider manually. A plan without a flag records a `Feature flag` design decision with the choice `none` and the reason. | `yaawn-create-plan` |
+| **Bounded context** | A DDD concept — a domain boundary that owns its logic. Every change in a plan must name its owning bounded context. Cross-domain calls go through the target domain's public API. | `yaawn-create-plan` |
+| **Decision log** | The file `.yaawn/plans/yaawn-<issue>-decisions.md` — the full source of truth for every fact and resolved question during planning. Reconnaissance subagents append their facts; each decision is appended the moment it is resolved. Because the log is complete, compaction is allowed at any time. | `yaawn-create-plan` |
+| **Plan file** | The file `.yaawn/plans/yaawn-<issue>-plan.md` — the reviewed plan `/yaawn-create-plan` writes in the issue template's structure (Open Questions → Design Decisions → LLM Plan). `/yaawn-save-plan` copies it into the issue by heading. | `yaawn-create-plan` |
+| **Progress log** | The file `.yaawn/plans/yaawn-<target>-progress.md` — the full source of truth for what is done during execution. A target counts as done only when every step is `- [x]`. | `yaawn-implement-plan` |
+| **LLM plan file** | The file `.yaawn/plans/yaawn-<target>-llm-plan.md` — the issue's whole "Implementation Plan" section, answers included, written by the overnight run right before each session starts. The session works from it. | `yaawn-implement-plan` |
 | **Open Questions table** | A table in the issue's "Implementation Plan" section. Every question is phrased as a question ending in `?` with an owner. The Answer column is the only place answers live. | `yaawn-create-plan` |
-| **Definition of Done** | The standard checklist appended to every plan (from `.yaawn/yaawn-definition-of-done.md`): regression test, API documentation, clean code, translations, backend access rules. | `yaawn-create-plan` |
+| **Definition of Done** | The team's standard checklist in `.yaawn/yaawn-definition-of-done.md` — its single source of truth. `/yaawn-create-plan` copies its steps into every plan; the overnight session turns code-producing items into steps and verify-only items into manual checks. | `yaawn-create-plan` |
 | **Human Readable summary** | A short ELI5 version of the implementation plan saved under "Implementation Plan" → "Human Readable". Explains how the change is built, not what the feature does. | `yaawn-save-plan` |
 
 ## yaawn Workflow
 
 | Term | Definition | Source skill |
 | --- | --- | --- |
-| **Plan pipeline** | The four-skill sequence: `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-verify-executed-plan`. Each skill does only what the later ones do not. | `yaawn-create-plan` |
-| **Token economy** | Keep the conversation transcript small. The decision log (planning) or progress log (execution) is the source of truth — not the chat. Delegate exploration to subagents; accept only short briefs. Never compact the conversation. | `yaawn-create-plan`, `yaawn-implement-plan` |
-| **Reconsider before replacing** | When an issue already has content (story, plan, split markers), read it, summarize it, and ask the user whether to refine or start fresh. Never silently discard prior work. | `yaawn-save-plan`, `yaawn-split-story` |
+| **Plan pipeline** | The four-skill sequence: `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-verify-executed-plan`. Each skill starts in a new session, works only from files and the issue, and hands a file to the next. Each skill does only what the later ones do not. | `yaawn-create-plan` |
+| **Token economy** | Keep the conversation transcript small. The decision log (planning) or progress log (execution) is the full source of truth — not the chat — so compaction is allowed at any time. Delegate exploration to subagents; they write their facts to files and return one line. Scripts do the mechanical copying. | `yaawn-create-plan`, `yaawn-implement-plan` |
+| **Reconsider before replacing** | When an issue already has content (story, plan, sub-issues), read it, summarize it, and ask the user whether to refine or start fresh. Never silently discard prior work. | `yaawn-create-plan`, `yaawn-split-story` |
 | **Splitting is regrouping, not rewriting** | When applying a split, copy acceptance criteria verbatim — same wording, same order, same checkbox state. Never reword, merge, drop, or "improve" criteria while splitting. | `yaawn-split-story` |
-| **One session, one issue** | Never plan or execute multiple issues in a single session. After a split, start a new session for each sub-issue. | `yaawn-create-plan`, `yaawn-split-story` |
-| **Overnight run** | An unattended background execution (via `caffeinate`) that runs Copilot CLI sessions for each target issue. Kept awake with `caffeinate -s` (AC power only). Stopped with Ctrl+C. | `yaawn-implement-plan`, `yaawn-verify-executed-plan` |
-| **Verification commands** | The project's test/lint/build commands listed in `.yaawn/yaawn-verification-commands.md`, run in order by `/yaawn-verify-executed-plan`. Stops at the first failure. | `yaawn-verify-executed-plan` |
-| **`To Be Refined` label** | GitHub label on issues that haven't been planned yet. Removed by `/yaawn-create-plan` once the plan is finished. | `yaawn-create-plan` |
-| **Manual checks** | Items only a human can verify (eyeballing a UI, setting a flag in a provider, checking translations). Listed in the progress log and handed to the developer after the run. | `yaawn-implement-plan` |
+| **One session, one issue** | Never plan multiple issues in a single session, and start every pipeline skill in a new session. After a split, start a new session for each sub-issue. | `yaawn-create-plan`, `yaawn-split-story` |
+| **Overnight run** | An unattended background execution that runs one Copilot CLI session per target issue, one after another in dependency order. Kept awake with `caffeinate -s` (AC power only). Stopped with Ctrl+C. | `yaawn-implement-plan`, `yaawn-verify-executed-plan` |
+| **Verification commands** | The project's test/lint/build commands listed in `.yaawn/yaawn-verification-commands.md`, run in order by `/yaawn-verify-executed-plan` — once per issue, and once for a split issue and all its sub-issues. Stops at the first failure. | `yaawn-verify-executed-plan` |
+| **`To Be Refined` label** | GitHub label on issues that haven't been planned yet. Removed by `/yaawn-save-plan` once the plan is saved to the issue. | `yaawn-save-plan` |
+| **Manual checks** | Items only a human can verify (eyeballing a UI, setting a flag in a provider, verify-only Definition of Done items). Listed in the progress log and handed to the developer after the run. | `yaawn-implement-plan` |

@@ -123,7 +123,7 @@ Strive for clear and concise language everyone can understand. Technical jargon 
 
 ### Example 1: Document Search
 
-**User story:** As a Regulatory Affairs Manager, I want to search for documents by title so I can quickly find the technical file I need.
+**User story:** As a Project Manager, I want to search for documents by title so I can quickly find the document I need.
 
 **Acceptance criteria:**
 
@@ -138,7 +138,7 @@ Strive for clear and concise language everyone can understand. Technical jargon 
 
 ### Example 2: Edit Template Metadata
 
-**User story:** As a Regulatory Affairs Manager, I want to edit template metadata so I can keep my document templates up to date.
+**User story:** As a Content Editor, I want to edit template metadata so I can keep my document templates up to date.
 
 **Acceptance criteria:**
 
@@ -150,9 +150,9 @@ Strive for clear and concise language everyone can understand. Technical jargon 
   - [ ] **When** the save fails due to a server error
     - [ ] **then** an error message is displayed with a retry option
 
-### Example 3: Export Compliance Report
+### Example 3: Export Status Report
 
-**User story:** As a Quality Manager, I want to export a compliance report so I can share it with the notified body.
+**User story:** As a Team Lead, I want to export a status report so I can share it with stakeholders.
 
 **Acceptance criteria:**
 

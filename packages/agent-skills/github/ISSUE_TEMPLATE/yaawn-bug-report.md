@@ -55,4 +55,4 @@ title: ""
 #### Definition of Done
 
 - [ ] Regression test — the incorrect behavior is gone
-- [ ] Check with [Definition of Done](.yaawn/yaawn-definition-of-done.md)
+- [ ] Check with Definition of Done (`.yaawn/yaawn-definition-of-done.md`)

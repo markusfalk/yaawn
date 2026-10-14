@@ -1,14 +1,29 @@
-/* eslint-disable no-console */
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import {
   appendFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
+import {
+  keepMacAwakeWhileRunning,
+  printWalkAwayBanner,
+} from "../../yaawn-implement-plan/scripts/caffeinate.js";
+import {
+  type Issue,
+  isDone,
+  isSingleIssue,
+  issueRefs,
+  plansDir,
+  progressPath,
+  resolveTargets,
+  succeeds,
+  uncommittedChanges,
+} from "../../yaawn-implement-plan/scripts/targets.js";
 
 interface Suite {
   name: string;
@@ -26,7 +41,6 @@ interface SuiteHandle {
   current: ChildProcess | null;
 }
 
-const plansDir = ".yaawn/plans";
 const suitesPath = ".yaawn/yaawn-verification-commands.md";
 const suitesSetupHint = `set them up with \`npx @yaawn/agent-skills\` or edit ${suitesPath}`;
 const exitCodeTerminated = 143;
@@ -34,23 +48,11 @@ const failureTailLines = 40;
 const usage =
   "Usage: npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts <preflight|run> <issue>";
 
-const progressPath = (issue: number): string =>
-  `${plansDir}/yaawn-${issue}-progress.md`;
-
 const logPath = (issue: number, suite: string): string =>
   `${plansDir}/yaawn-${issue}-verify-${suite}.log`;
 
 const summaryPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-verify-summary.md`;
-
-function succeeds(command: string, args: string[]): boolean {
-  try {
-    execFileSync(command, args, { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 function isRunActive(issue: number): boolean {
   return succeeds("pgrep", [
@@ -61,16 +63,22 @@ function isRunActive(issue: number): boolean {
 
 function toolFailures(issue: number): string[] {
   const checks: [string, boolean][] = [
+    ["gh not authenticated", succeeds("gh", ["auth", "status"])],
     ["caffeinate not installed", succeeds("which", ["caffeinate"])],
     [`verification run already active for #${issue}`, !isRunActive(issue)],
   ];
   return checks.filter(([, ok]) => !ok).map(([failure]) => failure);
 }
 
-function planFullyExecuted(issue: number): boolean {
-  if (!existsSync(progressPath(issue))) return false;
-  const progress = readFileSync(progressPath(issue), "utf-8");
-  return progress.includes("- [x]") && !progress.includes("- [ ]");
+function executionFailures({ number }: Issue): string[] {
+  if (!existsSync(progressPath(number))) {
+    return [`#${number} has no progress log — run /yaawn-implement-plan first`];
+  }
+  return isDone(number)
+    ? []
+    : [
+        `#${number} plan is not fully executed — finish /yaawn-implement-plan first`,
+      ];
 }
 
 // Mirrors the bullet format the install script writes: "- `command`".
@@ -93,39 +101,49 @@ function loadSuites(): Suite[] {
   }));
 }
 
+function printTargets(targets: Issue[], parent: number): void {
+  console.log(
+    `mode: ${isSingleIssue(targets, parent) ? "single issue" : "sub-issues"}`,
+  );
+  console.log("targets:");
+  targets.forEach(({ number, title }) =>
+    console.log(`  #${number} ${title} — ${progressPath(number)}`),
+  );
+}
+
+function printSuites(suites: Suite[]): void {
+  if (suites.length === 0) {
+    console.log(
+      `no verification commands configured — overnight verification skipped (${suitesSetupHint})`,
+    );
+    return;
+  }
+  console.log(`verification commands (${suitesPath}):`);
+  suites.forEach((suite, index) =>
+    console.log(`  ${index + 1}. ${suite.name}: ${suite.command}`),
+  );
+}
+
 function printFailures(failures: string[]): void {
   failures.forEach((failure) => console.log(`FAIL ${failure}`));
 }
 
 function printUncommittedChanges(): void {
-  console.log("--- uncommitted changes");
-  console.log(
-    execFileSync("git", ["status", "--short"], { encoding: "utf-8" }),
-  );
+  console.log(`--- uncommitted changes (without ${plansDir}/)`);
+  console.log(uncommittedChanges());
 }
 
-function preflight(issue: number): boolean {
-  const failures = toolFailures(issue);
-  if (!existsSync(progressPath(issue))) {
-    failures.push(
-      `#${issue} has no progress log — run /yaawn-implement-plan first`,
-    );
-  } else if (!planFullyExecuted(issue)) {
-    failures.push(
-      `#${issue} plan is not fully executed — finish /yaawn-implement-plan first`,
-    );
+function preflight(parent: number): boolean {
+  const tools = toolFailures(parent);
+  if (tools.length > 0) {
+    printFailures(tools);
+    return false;
   }
-  const suites = loadSuites();
-  if (suites.length > 0) {
-    console.log(`verification commands (${suitesPath}):`);
-    suites.forEach((suite, index) =>
-      console.log(`  ${index + 1}. ${suite.name}: ${suite.command}`),
-    );
-  } else {
-    console.log(
-      `no verification commands configured — overnight verification skipped (${suitesSetupHint})`,
-    );
-  }
+
+  const targets = resolveTargets(parent);
+  const failures = targets.flatMap(executionFailures);
+  printTargets(targets, parent);
+  printSuites(loadSuites());
   printFailures(failures);
   printUncommittedChanges();
   return failures.length === 0;
@@ -183,56 +201,20 @@ function stopSuiteOnSignal(handle: SuiteHandle): void {
   process.on("SIGINT", stop);
 }
 
-function keepMacAwakeWhileRunning(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const caffeinate = spawn(
-      "caffeinate",
-      ["-ims", "-w", String(process.pid)],
-      { stdio: "ignore" },
-    );
-    caffeinate.unref();
-    caffeinate.once("spawn", resolve).once("error", reject);
-  });
-}
-
-function printWalkAwayBanner(): void {
-  const skyBlue = "\x1b[38;5;117m";
-  const red = "\x1b[31m";
-  const yellow = "\x1b[33m";
-  const green = "\x1b[32m";
-  const dim = "\x1b[2m";
-  const reset = "\x1b[0m";
-  console.log(String.raw`
-     z Z     .------------.
-    z        | [x] ${green}step 1${reset} |
- ${skyBlue}      __${reset}    | [ ] step 2 |
- ${skyBlue}(___()'${"`"};${reset}   '-----..-----'
- ${skyBlue}/,    /${"`"}${reset}          ||
- ${skyBlue}\\"--\\${reset}___________||________
-
- ╭────────────────────────────────────────────────────────╮
- │ ${red}●${reset} ${yellow}●${reset} ${green}●${reset}           ${dim}overnight — caffeinate${reset}                 │
- ├────────────────────────────────────────────────────────┤
- │  caffeinate is active - you can walk away now.         │
- │  The Mac stays awake until the run ends.               │
- │                                                        │
- │  Plug it in so the battery lasts the night.            │
- │  Keep the lid open - closing it puts the Mac to sleep. │
- │  Leave this terminal and the editor open.              │
- │                                                        │
- │  ${green}~ $${reset} █                                                 │
- ╰────────────────────────────────────────────────────────╯
-`);
-}
-
 function tailLines(path: string, count: number): string[] {
   if (!existsSync(path)) return [];
   return readFileSync(path, "utf-8").trimEnd().split("\n").slice(-count);
 }
 
-function writeSummary(issue: number, results: SuiteResult[]): void {
+function writeSummary(
+  issue: number,
+  targets: Issue[],
+  results: SuiteResult[],
+): void {
   const lines = [
     `# Verification: #${issue}`,
+    "",
+    `Targets: ${issueRefs(targets.map(({ number }) => number))}`,
     "",
     `Finished: ${new Date().toISOString()}`,
     "",
@@ -259,19 +241,12 @@ function writeSummary(issue: number, results: SuiteResult[]): void {
   writeFileSync(summaryPath(issue), `${lines.join("\n")}\n`);
 }
 
-async function run(issue: number): Promise<boolean> {
-  const suites = loadSuites();
-  if (suites.length === 0) {
-    console.log(
-      `no verification commands configured — nothing to run (${suitesSetupHint})`,
-    );
-    return true;
-  }
-  await keepMacAwakeWhileRunning();
-  printWalkAwayBanner();
+async function runSuites(
+  issue: number,
+  suites: Suite[],
+): Promise<SuiteResult[]> {
   const handle: SuiteHandle = { current: null };
   stopSuiteOnSignal(handle);
-
   const results: SuiteResult[] = [];
   for (const suite of suites) {
     const alreadyFailed = results.some(({ state }) => state === "failed");
@@ -285,8 +260,24 @@ async function run(issue: number): Promise<boolean> {
     results.push({ suite, state });
     console.log(`[#${issue}] ${suite.name} ${state}`);
   }
+  return results;
+}
 
-  writeSummary(issue, results);
+async function run(issue: number): Promise<boolean> {
+  rmSync(summaryPath(issue), { force: true });
+  const suites = loadSuites();
+  if (suites.length === 0) {
+    console.log(
+      `no verification commands configured — nothing to run (${suitesSetupHint})`,
+    );
+    return true;
+  }
+  const targets = resolveTargets(issue);
+  await keepMacAwakeWhileRunning();
+  printWalkAwayBanner();
+  const results = await runSuites(issue, suites);
+
+  writeSummary(issue, targets, results);
   const passed = results.every(({ state }) => state === "passed");
   console.log("\n--- summary");
   console.log(`#${issue} ${passed ? "passed" : "failed"}`);
@@ -295,8 +286,8 @@ async function run(issue: number): Promise<boolean> {
 }
 
 async function main(): Promise<void> {
-  const [command, issueArg] = process.argv.slice(2);
-  if (!/^\d+$/.test(issueArg ?? "")) throw new Error(usage);
+  const [command, issueArg, ...extra] = process.argv.slice(2);
+  if (!/^\d+$/.test(issueArg ?? "") || extra.length > 0) throw new Error(usage);
   const issue = Number(issueArg);
   mkdirSync(plansDir, { recursive: true });
 

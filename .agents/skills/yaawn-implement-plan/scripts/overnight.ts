@@ -1,30 +1,26 @@
-/* eslint-disable no-console */
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { type ChildProcess, spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { setTimeout as delay } from "node:timers/promises";
-
-interface Issue {
-  number: number;
-  title: string;
-  dependsOn: number[];
-  externalDependsOn: number[];
-  body: string;
-}
-
-interface RawIssue {
-  number: number;
-  title: string;
-  body: string | null;
-}
+import {
+  keepMacAwakeWhileRunning,
+  printWalkAwayBanner,
+} from "./caffeinate.js";
+import {
+  type Issue,
+  executionOrder,
+  fetchIssue,
+  isDone,
+  isOpen,
+  isSingleIssue,
+  issueRefs,
+  plansDir,
+  resolveTargets,
+  succeeds,
+  uncommittedChanges,
+} from "./targets.js";
 
 type RunState = "pending" | "running" | "done" | "failed" | "skipped";
 
@@ -33,114 +29,30 @@ interface RunOutcome {
   tails: Map<number, string[]>;
 }
 
-const plansDir = ".yaawn/plans";
+interface SessionHandle {
+  current: ChildProcess | null;
+}
+
 const sessionPromptPath =
   ".agents/skills/yaawn-implement-plan/assets/session-prompt.md";
-const parallelLabel = "parallel";
+const implementationPlanHeading = "## Implementation Plan";
 const model = "claude-opus-5.5";
 const effort = "medium";
-const maxParallelSessions = 10;
 const maxSessionTitleLength = 50;
 const exitCodeTerminated = 143;
 const failureTailLines = 20;
 const outputDrainTimeoutMs = 5000;
-const unreachableStates: RunState[] = ["failed", "skipped"];
 const usage =
-  "Usage: npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts <preflight|run> <issue> [--serial <earlier>,<later>[,...]]...";
-
-const progressPath = (issue: number): string =>
-  `${plansDir}/yaawn-${issue}-progress.md`;
+  "Usage: npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts <preflight|run> <issue>";
 
 const summaryPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-summary.md`;
 
+const llmPlanPath = (issue: number): string =>
+  `${plansDir}/yaawn-${issue}-llm-plan.md`;
+
 const resultPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-overnight-result.md`;
-
-const issueRefs = (issues: (number | string)[], prefix = "#"): string =>
-  issues.map((issue) => `${prefix}${issue}`).join(", ");
-
-function gh(args: string[]): string {
-  return execFileSync("gh", args, { encoding: "utf-8" });
-}
-
-function parseDependsOn(body: string): number[] {
-  const line = /\*\*Depends on:\*\*\s*(.+)/.exec(body)?.[1] ?? "";
-  return [...line.matchAll(/#(\d+)/g)].map((match) => Number(match[1]));
-}
-
-function toIssue({ number, title, body }: RawIssue): Issue {
-  return {
-    number,
-    title,
-    body: body ?? "",
-    dependsOn: parseDependsOn(body ?? ""),
-    externalDependsOn: [],
-  };
-}
-
-function fetchIssue(issue: number): Issue {
-  const raw = JSON.parse(
-    gh(["issue", "view", String(issue), "--json", "number,title,body"]),
-  ) as RawIssue;
-  return toIssue(raw);
-}
-
-function fetchParallelSubIssues(parent: number): Issue[] {
-  return gh([
-    "api",
-    "--paginate",
-    `repos/{owner}/{repo}/issues/${parent}/sub_issues`,
-    "--jq",
-    `.[] | select(.state == "open" and any(.labels[]; .name == "${parallelLabel}")) | {number, title, body}`,
-  ])
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => toIssue(JSON.parse(line) as RawIssue));
-}
-
-function serialDependencies(chains: number[][], issue: number): number[] {
-  return chains.flatMap((chain) => {
-    const position = chain.indexOf(issue);
-    return position > 0 ? [chain[position - 1]] : [];
-  });
-}
-
-function assertSerialTargetsExist(chains: number[][], targets: Issue[]): void {
-  const targetNumbers = new Set(targets.map((issue) => issue.number));
-  const unknown = chains.flat().filter((issue) => !targetNumbers.has(issue));
-  if (unknown.length > 0) {
-    throw new Error(
-      `--serial names issues that are not targets: ${issueRefs(unknown)}`,
-    );
-  }
-}
-
-function resolveTargets(parent: number, serialChains: number[][]): Issue[] {
-  const subIssues = fetchParallelSubIssues(parent);
-  const targets = subIssues.length > 0 ? subIssues : [fetchIssue(parent)];
-  assertSerialTargetsExist(serialChains, targets);
-  const targetNumbers = new Set(targets.map((issue) => issue.number));
-  return targets.map((issue) => ({
-    ...issue,
-    dependsOn: [
-      ...issue.dependsOn.filter((dep) => targetNumbers.has(dep)),
-      ...serialDependencies(serialChains, issue.number),
-    ],
-    externalDependsOn: issue.dependsOn.filter((dep) => !targetNumbers.has(dep)),
-  }));
-}
-
-function isOpen(issue: number): boolean {
-  return (
-    gh([
-      "api",
-      `repos/{owner}/{repo}/issues/${issue}`,
-      "--jq",
-      ".state",
-    ]).trim() === "open"
-  );
-}
 
 function sectionContent(body: string, heading: string): string {
   const marker = `### ${heading}`;
@@ -153,6 +65,7 @@ function sectionContent(body: string, heading: string): string {
     .trim();
 }
 
+// Cells may contain escaped pipes ("\|"); only unescaped pipes separate cells.
 function tableBodyRows(markdown: string): string[][] {
   const headerAndSeparator = 2;
   return markdown
@@ -161,7 +74,7 @@ function tableBodyRows(markdown: string): string[][] {
     .slice(headerAndSeparator)
     .map((line) =>
       line
-        .split("|")
+        .split(/(?<!\\)\|/)
         .slice(1, -1)
         .map((cell) => cell.trim()),
     );
@@ -173,48 +86,38 @@ function unansweredQuestions(body: string): string[] {
     .map(([id, question]) => id || question);
 }
 
-function readProgress(issue: number): string {
-  return existsSync(progressPath(issue))
-    ? readFileSync(progressPath(issue), "utf-8")
-    : "";
+function implementationPlanSection(body: string): string {
+  const lines = body.replace(/\r\n/g, "\n").split("\n");
+  const start = lines.findIndex(
+    (line) => line.trim() === implementationPlanHeading,
+  );
+  if (start === -1) return "";
+  let inFence = false;
+  const end = lines.findIndex((line, index) => {
+    if (/^ {0,3}(```|~~~)/.test(line)) inFence = !inFence;
+    return index > start && !inFence && /^## /.test(line);
+  });
+  return lines
+    .slice(start, end === -1 ? lines.length : end)
+    .join("\n")
+    .trim();
 }
 
-function isDone(issue: number): boolean {
-  const progress = readProgress(issue);
-  return progress.includes("- [x]") && !progress.includes("- [ ]");
-}
-
-function toLayers(issues: Issue[]): Issue[][] {
-  const placed = new Set<number>();
-  const layers: Issue[][] = [];
-  let remaining = issues;
-  while (remaining.length > 0) {
-    const layer = remaining.filter((issue) =>
-      issue.dependsOn.every((dep) => placed.has(dep)),
-    );
-    if (layer.length === 0) {
-      throw new Error(
-        `Circular dependency among ${issueRefs(remaining.map((issue) => issue.number))}`,
-      );
-    }
-    layer.forEach((issue) => placed.add(issue.number));
-    remaining = remaining.filter((issue) => !placed.has(issue.number));
-    layers.push(layer);
-  }
-  return layers;
-}
-
-function succeeds(command: string, args: string[]): boolean {
-  try {
-    execFileSync(command, args, { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
+// Fetched fresh right before the session starts, so answers written after
+// the pre-flight are included.
+function writeLlmPlan(issue: number): void {
+  const { title, body } = fetchIssue(issue);
+  writeFileSync(
+    llmPlanPath(issue),
+    `# #${issue} — ${title}\n\n${implementationPlanSection(body)}\n`,
+  );
 }
 
 function isRunActive(parent: number): boolean {
-  return succeeds("pgrep", ["-f", `overnight.ts run ${parent}( |$)`]);
+  return succeeds("pgrep", [
+    "-f",
+    `yaawn-implement-plan/scripts/overnight.ts run ${parent}( |$)`,
+  ]);
 }
 
 function toolFailures(parent: number): string[] {
@@ -257,19 +160,18 @@ function issueFailures(issue: Issue): string[] {
   ];
 }
 
-function printMode(targets: Issue[], parent: number): void {
-  const isSingleIssue = targets.length === 1 && targets[0].number === parent;
-  console.log(`mode: ${isSingleIssue ? "single issue" : "sub-issues"}`);
-}
-
-function describeTarget(issue: Issue): string {
+function describeTarget(issue: Issue, position: number): string {
   const doneMarker = isDone(issue.number) ? " (done)" : "";
-  return `#${issue.number}${doneMarker} ${issue.title}`;
+  const after =
+    issue.dependsOn.length > 0 ? ` — after ${issueRefs(issue.dependsOn)}` : "";
+  return `  ${position}. #${issue.number}${doneMarker} ${issue.title}${after}`;
 }
 
-function printLayers(targets: Issue[]): void {
-  toLayers(targets).forEach((layer, index) =>
-    console.log(`layer ${index}: ${layer.map(describeTarget).join(" | ")}`),
+function printOrder(targets: Issue[], parent: number): void {
+  console.log(`mode: ${isSingleIssue(targets, parent) ? "single issue" : "sub-issues"}`);
+  console.log("order (one session at a time):");
+  executionOrder(targets).forEach((issue, index) =>
+    console.log(describeTarget(issue, index + 1)),
   );
 }
 
@@ -278,23 +180,20 @@ function printFailures(failures: string[]): void {
 }
 
 function printUncommittedChanges(): void {
-  console.log("--- uncommitted changes");
-  console.log(
-    execFileSync("git", ["status", "--short"], { encoding: "utf-8" }),
-  );
+  console.log(`--- uncommitted changes (without ${plansDir}/)`);
+  console.log(uncommittedChanges());
 }
 
-function preflight(parent: number, serialChains: number[][]): boolean {
+function preflight(parent: number): boolean {
   const tools = toolFailures(parent);
   if (tools.length > 0) {
     printFailures(tools);
     return false;
   }
 
-  const targets = resolveTargets(parent, serialChains);
+  const targets = resolveTargets(parent);
   const failures = targets.flatMap(issueFailures);
-  printMode(targets, parent);
-  printLayers(targets);
+  printOrder(targets, parent);
   printFailures(failures);
   printUncommittedChanges();
   return failures.length === 0;
@@ -381,137 +280,88 @@ function startSession(target: Issue, tail: string[]): ChildProcess {
   return session;
 }
 
-function stopSessionsOnSignal(sessions: Set<ChildProcess>): void {
-  const stopAll = (): void => {
-    sessions.forEach((session) => session.kill("SIGTERM"));
-    process.exit(exitCodeTerminated);
-  };
-  process.on("SIGTERM", stopAll);
-  process.on("SIGINT", stopAll);
+function runSession(
+  target: Issue,
+  tail: string[],
+  handle: SessionHandle,
+): Promise<number | null> {
+  return new Promise((resolve) => {
+    const session = startSession(target, tail);
+    handle.current = session;
+    let settled = false;
+    const settle = (code: number | null): void => {
+      if (settled) return;
+      settled = true;
+      handle.current = null;
+      resolve(code);
+    };
+    session.on("error", (error) => {
+      tail.push(`failed to start: ${error.message}`);
+      settle(null);
+    });
+    session.on("exit", (code) => {
+      void drainOutput(session).then(() => settle(code));
+    });
+  });
 }
 
-function initialStates(issues: Issue[]): Map<number, RunState> {
-  return new Map(
-    issues.map((issue) => [
+function stopSessionOnSignal(handle: SessionHandle): void {
+  const stop = (): void => {
+    handle.current?.kill("SIGTERM");
+    process.exit(exitCodeTerminated);
+  };
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
+}
+
+async function runTarget(
+  target: Issue,
+  tail: string[],
+  handle: SessionHandle,
+): Promise<boolean> {
+  try {
+    writeLlmPlan(target.number);
+  } catch (error) {
+    tail.push(
+      `could not write ${llmPlanPath(target.number)}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return false;
+  }
+  const code = await runSession(target, tail, handle);
+  return code === 0 && isDone(target.number);
+}
+
+// One session at a time, in dependency order. A failed target skips its
+// dependents; independent targets still run.
+async function runInOrder(ordered: Issue[]): Promise<RunOutcome> {
+  const states = new Map<number, RunState>(
+    ordered.map((issue) => [
       issue.number,
       isDone(issue.number) ? "done" : "pending",
     ]),
   );
-}
-
-function runGraph(issues: Issue[]): Promise<RunOutcome> {
-  const states = initialStates(issues);
   const tails = new Map<number, string[]>();
-  const sessions = new Set<ChildProcess>();
-  stopSessionsOnSignal(sessions);
+  const handle: SessionHandle = { current: null };
+  stopSessionOnSignal(handle);
 
   const setState = (issue: number, state: RunState): void => {
     states.set(issue, state);
     console.log(`${new Date().toISOString()} #${issue} ${state}`);
   };
-  const isPending = (issue: Issue): boolean =>
-    states.get(issue.number) === "pending";
-  const isUnreachable = (issue: Issue): boolean =>
-    issue.dependsOn.some((dep) =>
-      unreachableStates.includes(states.get(dep) ?? "pending"),
-    );
-  const isReady = (issue: Issue): boolean =>
-    issue.dependsOn.every((dep) => states.get(dep) === "done");
-  const hasOpenWork = (): boolean =>
-    [...states.values()].some(
-      (state) => state === "pending" || state === "running",
-    );
 
-  return new Promise((resolve) => {
-    const launch = (issue: Issue): void => {
-      setState(issue.number, "running");
-      const tail: string[] = [];
-      tails.set(issue.number, tail);
-      const session = startSession(issue, tail);
-      sessions.add(session);
-      session.on("exit", (code) => {
-        void drainOutput(session).then(() => {
-          sessions.delete(session);
-          const succeeded = code === 0 && isDone(issue.number);
-          setState(issue.number, succeeded ? "done" : "failed");
-          schedule();
-        });
-      });
-    };
-
-    const schedule = (): void => {
-      const unreachable = issues.filter(isPending).filter(isUnreachable);
-      unreachable.forEach((issue) => setState(issue.number, "skipped"));
-      if (unreachable.length > 0) return schedule();
-
-      issues
-        .filter(isPending)
-        .filter(isReady)
-        .slice(0, maxParallelSessions - sessions.size)
-        .forEach(launch);
-
-      if (!hasOpenWork()) resolve({ states, tails });
-    };
-
-    schedule();
-  });
-}
-
-function assertNoCircularDependencies(issues: Issue[]): void {
-  toLayers(issues);
-}
-
-function keepMacAwakeWhileRunning(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const caffeinate = spawn(
-      "caffeinate",
-      ["-ims", "-w", String(process.pid)],
-      { stdio: "ignore" },
-    );
-    // caffeinate -w waits for this process to exit; a ref'd handle would make
-    // this process wait for caffeinate in turn, so the run would never exit.
-    caffeinate.unref();
-    caffeinate.once("spawn", resolve).once("error", reject);
-  });
-}
-
-function shouldUseColor(): boolean {
-  const { NO_COLOR, FORCE_COLOR, TERM } = process.env;
-  if (NO_COLOR) return false;
-  if (FORCE_COLOR && FORCE_COLOR !== "0") return true;
-  return Boolean(process.stdout.isTTY) && TERM !== "dumb";
-}
-
-function printWalkAwayBanner(): void {
-  const useColor = shouldUseColor();
-  const ansi = (code: string): string => (useColor ? `\x1b[${code}m` : "");
-  const skyBlue = ansi("38;5;117");
-  const red = ansi("31");
-  const yellow = ansi("33");
-  const green = ansi("32");
-  const dim = ansi("2");
-  const reset = ansi("0");
-  console.log(String.raw`
-     z Z     .------------.
-    z        | [x] ${green}step 1${reset} |
- ${skyBlue}      __${reset}    | [ ] step 2 |
- ${skyBlue}(___()'${"`"};${reset}   '-----..-----'
- ${skyBlue}/,    /${"`"}${reset}          ||
- ${skyBlue}\\"--\\${reset}___________||________
-
- ╭────────────────────────────────────────────────────────╮
- │ ${red}●${reset} ${yellow}●${reset} ${green}●${reset}           ${dim}overnight — caffeinate${reset}                 │
- ├────────────────────────────────────────────────────────┤
- │  caffeinate is active - you can walk away now.         │
- │  The Mac stays awake until the run ends.               │
- │                                                        │
- │  Plug it in so the battery lasts the night.            │
- │  Keep the lid open - closing it puts the Mac to sleep. │
- │  Leave this terminal and the editor open.              │
- │                                                        │
- │  ${green}~ $${reset} █                                                 │
- ╰────────────────────────────────────────────────────────╯
-`);
+  for (const target of ordered) {
+    if (states.get(target.number) === "done") continue;
+    if (target.dependsOn.some((dep) => states.get(dep) !== "done")) {
+      setState(target.number, "skipped");
+      continue;
+    }
+    setState(target.number, "running");
+    const tail: string[] = [];
+    tails.set(target.number, tail);
+    const succeeded = await runTarget(target, tail, handle);
+    setState(target.number, succeeded ? "done" : "failed");
+  }
+  return { states, tails };
 }
 
 function codeBlock(lines: string[]): string {
@@ -578,39 +428,24 @@ function reportFinalResult(parent: number, outcome: RunOutcome): void {
   writeFileSync(resultPath(parent), `${result}\n`);
 }
 
-async function run(parent: number, serialChains: number[][]): Promise<boolean> {
+async function run(parent: number): Promise<boolean> {
   rmSync(resultPath(parent), { force: true });
-  const issues = resolveTargets(parent, serialChains);
-  assertNoCircularDependencies(issues);
+  const ordered = executionOrder(resolveTargets(parent));
   await keepMacAwakeWhileRunning();
   printWalkAwayBanner();
-  const outcome = await runGraph(issues);
+  const outcome = await runInOrder(ordered);
   reportFinalResult(parent, outcome);
   return [...outcome.states.values()].every((state) => state === "done");
 }
 
-function parseSerialChains(options: string[]): number[][] {
-  if (options.length % 2 !== 0) throw new Error(usage);
-  return Array.from({ length: options.length / 2 }, (_, index) => {
-    const [flag, chain] = options.slice(index * 2, index * 2 + 2);
-    if (flag !== "--serial" || !/^\d+(,\d+)+$/.test(chain)) {
-      throw new Error(usage);
-    }
-    return chain.split(",").map(Number);
-  });
-}
-
 async function main(): Promise<void> {
-  const [command, issueArg, ...options] = process.argv.slice(2);
-  if (!/^\d+$/.test(issueArg ?? "")) throw new Error(usage);
+  const [command, issueArg, ...extra] = process.argv.slice(2);
+  if (!/^\d+$/.test(issueArg ?? "") || extra.length > 0) throw new Error(usage);
   const parent = Number(issueArg);
-  const serialChains = parseSerialChains(options);
   mkdirSync(plansDir, { recursive: true });
 
-  if (command === "preflight")
-    process.exitCode = preflight(parent, serialChains) ? 0 : 1;
-  else if (command === "run")
-    process.exitCode = (await run(parent, serialChains)) ? 0 : 1;
+  if (command === "preflight") process.exitCode = preflight(parent) ? 0 : 1;
+  else if (command === "run") process.exitCode = (await run(parent)) ? 0 : 1;
   else throw new Error(usage);
 }
 

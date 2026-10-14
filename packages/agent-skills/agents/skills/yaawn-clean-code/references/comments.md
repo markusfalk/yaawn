@@ -44,7 +44,7 @@ Only for critical work that blocks progress. Prefer creating a tracked issue ins
 
 ### JSDoc for public APIs (requires user approval)
 
-Only for cross-domain public `api/` surface. See `AGENTS.md` for the narrow scope.
+Only for the public API a domain exposes to other domains — not for internal code.
 
 ## When a Comment is NEVER Allowed
 
