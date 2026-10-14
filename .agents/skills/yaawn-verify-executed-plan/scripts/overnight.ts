@@ -108,11 +108,11 @@ function preflight(issue: number): boolean {
   const failures = toolFailures(issue);
   if (!existsSync(progressPath(issue))) {
     failures.push(
-      `#${issue} has no progress log — run /yaawn-execute-plan first`,
+      `#${issue} has no progress log — run /yaawn-implement-plan first`,
     );
   } else if (!planFullyExecuted(issue)) {
     failures.push(
-      `#${issue} plan is not fully executed — finish /yaawn-execute-plan first`,
+      `#${issue} plan is not fully executed — finish /yaawn-implement-plan first`,
     );
   }
   const suites = loadSuites();

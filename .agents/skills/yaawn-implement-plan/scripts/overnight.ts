@@ -35,7 +35,7 @@ interface RunOutcome {
 
 const plansDir = ".yaawn/plans";
 const sessionPromptPath =
-  ".agents/skills/yaawn-execute-plan/assets/session-prompt.md";
+  ".agents/skills/yaawn-implement-plan/assets/session-prompt.md";
 const parallelLabel = "parallel";
 const model = "claude-opus-5.5";
 const effort = "medium";
@@ -46,7 +46,7 @@ const failureTailLines = 20;
 const outputDrainTimeoutMs = 5000;
 const unreachableStates: RunState[] = ["failed", "skipped"];
 const usage =
-  "Usage: npx tsx .agents/skills/yaawn-execute-plan/scripts/overnight.ts <preflight|run> <issue> [--serial <earlier>,<later>[,...]]...";
+  "Usage: npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts <preflight|run> <issue> [--serial <earlier>,<later>[,...]]...";
 
 const progressPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-progress.md`;

@@ -1,5 +1,5 @@
 ---
-name: yaawn-execute-plan
+name: yaawn-implement-plan
 description: Launch an unattended overnight implementation of the "Implementation Plan" of a GitHub issue, or of each parallel-labeled yaawn-split-story sub-issue in dependency order, as Copilot CLI sessions in a terminal (all tools allowed, never asks, Opus 5.5, medium effort), kept awake with caffeinate. Resolves open questions up front because the overnight sessions cannot ask. Never commits or pushes.
 argument-hint: <issue-number>
 disable-model-invocation: true
@@ -33,7 +33,7 @@ Run all commands from the repo root. If the human gave no issue number, ask for 
 ## 1. Pre-flight
 
 ```sh
-npx tsx .agents/skills/yaawn-execute-plan/scripts/overnight.ts preflight <issue> [--serial <earlier>,<later>]...
+npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts preflight <issue> [--serial <earlier>,<later>]...
 ```
 
 It prints the mode, the dependency layers, and per target whether a plan is saved, which open questions have no answer in the issue's "Open Questions" table, and whether it depends on an open issue outside the run.
@@ -61,7 +61,7 @@ Rerun `preflight` until it exits without `FAIL`. Do not launch before.
 ## 3. Launch
 
 ```sh
-NO_COLOR=1 npx tsx .agents/skills/yaawn-execute-plan/scripts/overnight.ts run <issue> [--serial <earlier>,<later>]...
+NO_COLOR=1 npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts run <issue> [--serial <earlier>,<later>]...
 ```
 
 Run it in an **async**/background terminal so it keeps running in the editor. Always set `NO_COLOR=1`: you relay the banner into the chat, where color codes show as junk, and some harnesses run background commands in a pseudo-terminal. Launch it exactly once. Read the initial output:

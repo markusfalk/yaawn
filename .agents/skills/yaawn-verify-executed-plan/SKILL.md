@@ -1,17 +1,17 @@
 ---
 name: yaawn-verify-executed-plan
-description: 'Final verification gate of the plan pipeline, run by the developer after /yaawn-execute-plan finishes. Assigns every configured Definition of Done step from .yaawn/yaawn-definition-of-done.md to a check, launches the project''s verification commands from .yaawn/yaawn-verification-commands.md (set up by the install script, optional) as an unattended overnight task (kept awake with caffeinate, logs in .yaawn/plans/), and lists the manual checks (translations, Backend Access Rules, API Documentation).'
+description: 'Final verification gate of the plan pipeline, run by the developer after /yaawn-implement-plan finishes. Assigns every configured Definition of Done step from .yaawn/yaawn-definition-of-done.md to a check, launches the project''s verification commands from .yaawn/yaawn-verification-commands.md (set up by the install script, optional) as an unattended overnight task (kept awake with caffeinate, logs in .yaawn/plans/), and lists the manual checks (translations, Backend Access Rules, API Documentation).'
 argument-hint: 'GitHub issue number'
 disable-model-invocation: true
 ---
 
 # Verify Executed Plan
 
-The last skill of the plan pipeline: `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-execute-plan` → `/yaawn-verify-executed-plan`. The developer runs it after `/yaawn-execute-plan` has finished. Like `/yaawn-execute-plan`, the long work runs as an unattended overnight task — when the project has verification commands configured: they run in a terminal kept awake by `caffeinate`, and the developer reads the results in the morning. Both `.yaawn/yaawn-verification-commands.md` and `.yaawn/yaawn-definition-of-done.md` are optional; without them, verification is the manual checklist only. It runs the verification steps that belong after execution — checking the plan itself is the earlier skills' job.
+The last skill of the plan pipeline: `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-verify-executed-plan`. The developer runs it after `/yaawn-implement-plan` has finished. Like `/yaawn-implement-plan`, the long work runs as an unattended overnight task — when the project has verification commands configured: they run in a terminal kept awake by `caffeinate`, and the developer reads the results in the morning. Both `.yaawn/yaawn-verification-commands.md` and `.yaawn/yaawn-definition-of-done.md` are optional; without them, verification is the manual checklist only. It runs the verification steps that belong after execution — checking the plan itself is the earlier skills' job.
 
 > Exempt from `.agents/instructions/yaawn-verification-gates.instructions.md`: the developer invoking this skill **is** the go-ahead. It runs the configured commands without asking again.
 
-Out of scope: implementing or fixing anything, writing or editing plans, editing the issue. On failure, report and stop — fixing is `/yaawn-execute-plan`'s job.
+Out of scope: implementing or fixing anything, writing or editing plans, editing the issue. On failure, report and stop — fixing is `/yaawn-implement-plan`'s job.
 
 ## 1. Load the context
 
@@ -31,7 +31,7 @@ Assignment rule: a step about tests passing (the regression test) is covered by 
 
 This step only applies when `.yaawn/yaawn-verification-commands.md` lists at least one command. If it is missing or empty, skip steps 3 and 4 and continue with the manual checks in step 5.
 
-An orchestrator ([scripts/overnight.ts](./scripts/overnight.ts)) runs the verification unattended in a terminal, kept awake by `caffeinate` — the same shape as `/yaawn-execute-plan`. All suite output streams to that terminal, each line prefixed `[#<issue>]`, and every suite also writes a log under `.yaawn/plans/`.
+An orchestrator ([scripts/overnight.ts](./scripts/overnight.ts)) runs the verification unattended in a terminal, kept awake by `caffeinate` — the same shape as `/yaawn-implement-plan`. All suite output streams to that terminal, each line prefixed `[#<issue>]`, and every suite also writes a log under `.yaawn/plans/`.
 
 The orchestrator runs the commands in `.yaawn/yaawn-verification-commands.md`, in order — the skill does not assume, propose, or change a project's verification commands. If `.yaawn/plans/yaawn-<issue>-verify-summary.md` exists, an overnight verification already finished — skip to step 4. To re-verify after fixes, delete that file first, then launch again.
 
@@ -59,7 +59,7 @@ npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts preflight
 
 It prints the verification commands — or a note when none are configured — and checks `caffeinate`, that no verification is already running for the issue, and that the plan is fully executed — every step in `.yaawn/plans/yaawn-<issue>-progress.md` is `- [x]`. It also lists uncommitted changes, because the suites run against the working tree.
 
-- Any `FAIL` line: stop and report it. A plan that is not fully executed means `/yaawn-execute-plan` has not finished — finish it first.
+- Any `FAIL` line: stop and report it. A plan that is not fully executed means `/yaawn-implement-plan` has not finished — finish it first.
 - Uncommitted changes listed: show them and ask whether to continue.
 - No verification commands configured: continue with step 5 — the manual checks are the verification.
 
@@ -105,7 +105,7 @@ This step only applies when the overnight verification ran. With no verification
 
 Read `.yaawn/plans/yaawn-<issue>-verify-summary.md`. Report one line per suite — pass/fail and the failing specs only. Do not paste full logs; they are in the per-suite log files.
 
-If a suite failed: keep the working files, report the failures, and tell the developer to fix them (resuming `/yaawn-execute-plan` if a step has to be redone) and relaunch this skill's step 3. Do not continue to the manual checks.
+If a suite failed: keep the working files, report the failures, and tell the developer to fix them (resuming `/yaawn-implement-plan` if a step has to be redone) and relaunch this skill's step 3. Do not continue to the manual checks.
 
 ## 5. Manual checks for the developer
 

@@ -1,6 +1,6 @@
 ---
 name: yaawn-save-plan
-description: Save the plan from the current conversation to a GitHub issue under the "Implementation Plan" section — implementation steps, design decisions, open questions, and an ELI5 summary. Does not execute the plan (use yaawn-execute-plan) or verify it (use yaawn-verify-executed-plan).
+description: Save the plan from the current conversation to a GitHub issue under the "Implementation Plan" section — implementation steps, design decisions, open questions, and an ELI5 summary. Does not execute the plan (use yaawn-implement-plan) or verify it (use yaawn-verify-executed-plan).
 disable-model-invocation: true
 argument-hint: '[GitHub issue number]'
 ---

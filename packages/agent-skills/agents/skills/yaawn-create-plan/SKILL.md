@@ -11,13 +11,13 @@ Produce an implementation plan for a GitHub issue. Do not implement anything and
 
 Out of scope: writing code, editing the issue (except applying an accepted split via `/yaawn-split-story` and removing the `To Be Refined` label in step 9), creating the feature flag in the flag provider.
 
-This is the first of the plan skills: `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-execute-plan` → `/yaawn-verify-executed-plan`. Do only what the later skills do not:
+This is the first of the plan skills: `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-verify-executed-plan`. Do only what the later skills do not:
 
 - `/yaawn-save-plan` writes the issue, the "Human Readable" summary, and verifies the sections exist.
-- `/yaawn-execute-plan` resolves open questions, applies code-level guidance (clean code), and hands over to verification.
-- `/yaawn-verify-executed-plan` runs the final verification; the developer runs it after `/yaawn-execute-plan` finishes.
+- `/yaawn-implement-plan` resolves open questions, applies code-level guidance (clean code), and hands over to verification.
+- `/yaawn-verify-executed-plan` runs the final verification; the developer runs it after `/yaawn-implement-plan` finishes.
 
-Use skills that serve planning — `/yaawn-grill-with-docs`, `/yaawn-split-story`. Do not load code-level skills; they belong to `/yaawn-execute-plan`. Subagents must not run builds, lint, or tests.
+Use skills that serve planning — `/yaawn-grill-with-docs`, `/yaawn-split-story`. Do not load code-level skills; they belong to `/yaawn-implement-plan`. Subagents must not run builds, lint, or tests.
 
 ## Token economy
 
@@ -31,7 +31,7 @@ The transcript is re-sent on every turn, and a long grill grows it fast. Keep it
 
 ## 1. Load the issue
 
-If no issue is given, ask for one. Read it with `gh issue view <number>` — title, story, acceptance criteria, and any existing "Implementation Plan" section. Save the full issue text to `.yaawn/plans/yaawn-<issue>-issue.md`. Work from that file, not from chat. The snapshot is yaawn-create-plan-local; `/yaawn-execute-plan` reads the issue fresh and never touches this file.
+If no issue is given, ask for one. Read it with `gh issue view <number>` — title, story, acceptance criteria, and any existing "Implementation Plan" section. Save the full issue text to `.yaawn/plans/yaawn-<issue>-issue.md`. Work from that file, not from chat. The snapshot is yaawn-create-plan-local; `/yaawn-implement-plan` reads the issue fresh and never touches this file.
 
 If the issue already has an "Implementation Plan" section, tell the user a plan exists and summarize it in one or two lines. The grill in step 4 will reconsider it — challenge each existing step against the current codebase and domain model, and refine it rather than starting from scratch. Do not silently discard the existing plan. If the user wants to start fresh instead, they must say so explicitly.
 
