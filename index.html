@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="The developer workflow: create a plan, save it, execute it overnight, then verify. From GitHub issue to verified change."
+      content="Agent skills for the developer workflow: write and grill the story, split it, plan it, save it, execute it overnight, then verify. From GitHub issue to verified change."
     />
     <meta name="theme-color" content="#0096FF" />
-    <title>yaawn — Plan skills</title>
+    <title>yaawn — Agent skills</title>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230096FF'/%3E%3Ctext x='8' y='11.5' font-family='monospace' font-size='7' font-weight='bold' text-anchor='middle' fill='black'%3E%5Bx%5D%3C/text%3E%3C/svg%3E"
@@ -28,38 +28,12 @@
           <span class="brand-name">yaawn -</span>
           <h1 id="hero-title">Yet another agentic workflow, nice!</h1>
         </div>
-        <div class="header-actions">
-          <button
-            class="command"
-            type="button"
-            data-copy="npm i @yaawn/agent-skills"
-            title="Click to copy"
-          >
-            <svg
-              class="copy-icon"
-              viewBox="0 0 16 16"
-              fill="none"
-              aria-hidden="true"
-            >
-              <rect
-                x="5.5"
-                y="5.5"
-                width="8"
-                height="8"
-                rx="1.5"
-                stroke="currentColor"
-                stroke-width="1.5"
-              />
-              <path
-                d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-              />
-            </svg>
-            npm i @yaawn/agent-skills
-          </button>
-        </div>
+        <nav class="site-nav" aria-label="Sections">
+          <a href="#workflow">Workflow</a>
+          <a href="#skills">Skills</a>
+          <a href="#installation">Installation</a>
+          <a href="#prerequisites">Prerequisites</a>
+        </nav>
       </div>
     </header>
 
@@ -75,6 +49,12 @@
 
       <section class="section" id="workflow" aria-labelledby="workflow-title">
         <div class="container">
+          <div class="section-head">
+            <h2 id="workflow-title">The workflow</h2>
+            <p>
+              Four pipeline skills carry an issue from plan to verified change.
+            </p>
+          </div>
           <ol class="stages">
             <li class="stage reveal">
               <article class="stage-card">
@@ -114,13 +94,29 @@
                   /yaawn-create-plan &lt;issue&gt;
                 </button>
                 <ul class="stage-list">
-                  <li>Reads the issue and requirements.</li>
-                  <li>Suggests smaller issues if needed.</li>
-                  <li>Reviews the existing code.</li>
-                  <li>Challenges assumptions with you.</li>
-                  <li>Agrees scope, ownership, and rollout.</li>
-                  <li>Plans tests and follow-up work.</li>
-                  <li>Presents and reviews the plan.</li>
+                  <li>
+                    Reads the issue into a working snapshot under
+                    <code>.yaawn/plans/</code>.
+                  </li>
+                  <li>
+                    Checks with /yaawn-split-story whether to split it into
+                    smaller issues.
+                  </li>
+                  <li>
+                    Explores the code: domain boundaries and the seam to change.
+                  </li>
+                  <li>
+                    Grills the design with /yaawn-grill-story, logging every
+                    decision.
+                  </li>
+                  <li>Names the owning domain for every change.</li>
+                  <li>
+                    Plans a seam, branch by abstraction, and a feature flag.
+                  </li>
+                  <li>
+                    Presents and self-reviews the plan, then removes To Be
+                    Refined.
+                  </li>
                 </ul>
               </article>
             </li>
@@ -163,11 +159,14 @@
                   /yaawn-save-plan &lt;issue&gt;
                 </button>
                 <ul class="stage-list">
-                  <li>Writes the plan into the GitHub issue.</li>
-                  <li>Records decisions and their reasons.</li>
+                  <li>
+                    Writes the steps into the issue's Implementation Plan
+                    section.
+                  </li>
+                  <li>Records design decisions and their reasons.</li>
                   <li>Lists open questions and their owners.</li>
-                  <li>Adds a plain-language summary.</li>
-                  <li>Checks that the plan is complete.</li>
+                  <li>Adds an ELI5 Human Readable summary with a diagram.</li>
+                  <li>Asks before replacing a plan that already exists.</li>
                 </ul>
               </article>
             </li>
@@ -210,12 +209,22 @@
                   /yaawn-implement-plan &lt;issue&gt;
                 </button>
                 <ul class="stage-list">
-                  <li>Reads the saved plan.</li>
-                  <li>Resolves open questions with you.</li>
-                  <li>Starts an unattended run.</li>
-                  <li>Implements each planned change.</li>
-                  <li>Summarizes the completed work.</li>
-                  <li>Hands over to verification.</li>
+                  <li>Reads the saved plan and pre-flights the run.</li>
+                  <li>Resolves every open question with you before launch.</li>
+                  <li>
+                    Runs one issue — or many parallel sub-issues in dependency
+                    order.
+                  </li>
+                  <li>
+                    Starts up to 10 unattended Copilot sessions, kept awake by
+                    caffeinate.
+                  </li>
+                  <li>
+                    Tracks progress per target and resumes after interruptions.
+                  </li>
+                  <li>
+                    Never commits or pushes; summarizes each target when done.
+                  </li>
                 </ul>
               </article>
             </li>
@@ -258,15 +267,153 @@
                   /yaawn-verify-executed-plan &lt;issue&gt;
                 </button>
                 <ul class="stage-list">
-                  <li>Reads the plan and completed work.</li>
-                  <li>Checks every completion requirement.</li>
-                  <li>Runs automated checks and tests.</li>
-                  <li>Reports failures and stops for fixes.</li>
-                  <li>Asks you to confirm the manual checks.</li>
+                  <li>
+                    Reads the plan, the progress log, and your definition of
+                    done.
+                  </li>
+                  <li>Assigns every definition-of-done step to a check.</li>
+                  <li>
+                    Runs your verification commands overnight, stopping at the
+                    first failure.
+                  </li>
+                  <li>
+                    Reports failures and hands fixes back to implementation.
+                  </li>
+                  <li>
+                    Walks you through the manual checks and waits for your
+                    confirmation.
+                  </li>
                 </ul>
               </article>
             </li>
           </ol>
+        </div>
+      </section>
+
+      <section class="section" id="skills" aria-labelledby="skills-title">
+        <div class="container">
+          <div class="section-head">
+            <h2 id="skills-title">Skills &amp; instructions</h2>
+            <p>Nine skills carry the flow; two instruction files ride along.</p>
+          </div>
+
+          <span class="skills-label grid-label">Skills</span>
+          <div class="skill-grid reveal">
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-write-user-story</h3>
+              <p>
+                Write and refine user stories: persona, Given/When/Then
+                acceptance criteria, INVEST validation, and a value type.
+                Produces words only — never code — and saves to GitHub after
+                your approval.
+              </p>
+              <span class="where">Backlog</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-grill-story</h3>
+              <p>
+                Stress-test a story or an implementation design in rounds of
+                questions, until you and the agent share an understanding and no
+                assumption stays unstated.
+              </p>
+              <span class="where">Refinement</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-split-story</h3>
+              <p>
+                Split oversized stories into vertical, independently deployable
+                slices with the SPIDER technique — as acceptance-criteria
+                markers or as parallel sub-issues.
+              </p>
+              <span class="where">Refinement</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-create-plan</h3>
+              <p>
+                Turn a GitHub issue into a grilled, DDD-compliant implementation
+                plan: domain boundaries, a seam, branch by abstraction, and a
+                feature flag — with every decision logged.
+              </p>
+              <span class="where">Planning</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-save-plan</h3>
+              <p>
+                Write the plan into the issue: implementation steps, design
+                decisions, open questions with owners, and an ELI5 Human
+                Readable summary.
+              </p>
+              <span class="where">Planning</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-implement-plan</h3>
+              <p>
+                Execute the plan unattended, overnight: one issue or many
+                parallel sub-issues in dependency order, as Copilot sessions
+                kept awake by caffeinate. Never commits or pushes.
+              </p>
+              <span class="where">Overnight</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-verify-executed-plan</h3>
+              <p>
+                The final gate: assign every definition-of-done step, run your
+                verification commands overnight, then walk the manual checks
+                with you.
+              </p>
+              <span class="where">Verification</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-parallelize-plan</h3>
+              <p>
+                Take any plan or todo list, find the steps that are independent,
+                and fork them to subagents to run concurrently.
+              </p>
+              <span class="where">Ad hoc</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-clean-code</h3>
+              <p>
+                Deep Clean Code rules from Robert C. Martin — naming, functions,
+                classes, tests, SOLID — complementing the always-on
+                instructions.
+              </p>
+              <span class="where">Code review</span>
+            </article>
+          </div>
+
+          <span class="skills-label grid-label"
+            >Instructions &amp; output styles</span
+          >
+          <div class="skill-grid skill-grid-2 reveal">
+            <article class="skill-cell">
+              <h3 class="name">yaawn-clean-code.instructions.md</h3>
+              <p>
+                Clean Code principles for the codebase, applied to every
+                TypeScript file — the lightweight summary the /yaawn-clean-code
+                skill expands into its full reference.
+              </p>
+              <span class="where">Always-on instruction</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">yaawn-eli5.instructions.md</h3>
+              <p>
+                The plain-language output style: short sentences, everyday
+                words, no jargon. /yaawn-save-plan and the overnight sessions
+                write their Human Readable and ELI5 summaries in it.
+              </p>
+              <span class="where">Output style</span>
+            </article>
+          </div>
         </div>
       </section>
 
@@ -319,8 +466,9 @@
                   Installs <code>@yaawn/agent-skills</code> into your project.
                 </li>
                 <li>
-                  Carries the skill files, instructions, output styles, and
-                  issue templates.
+                  Carries the nine skills, the instructions, output styles,
+                  glossary, issue templates, and the <code>.yaawn/</code> config
+                  files.
                 </li>
               </ul>
             </article>
@@ -365,6 +513,12 @@
                 <li>
                   Asks for your team's definition-of-done tasks and writes them
                   into <code>.yaawn/yaawn-definition-of-done.md</code>.
+                </li>
+                <li>
+                  Asks for your verification commands and writes them into
+                  <code>.yaawn/yaawn-verification-commands.md</code> —
+                  /yaawn-verify-executed-plan runs exactly these, stopping at
+                  the first failure.
                 </li>
                 <li>
                   Leaves <code>.yaawn/</code> tracked by git, so plans, logs,
@@ -435,7 +589,8 @@
 
               <p class="prereq-desc"><strong>macOS caffeinate</strong></p>
               <p class="prereq-desc">
-                Overnight execution (<code>/yaawn-implement-plan</code>) uses
+                The overnight skills (<code>/yaawn-implement-plan</code>,
+                <code>/yaawn-verify-executed-plan</code>) use
                 <code>caffeinate</code> to keep your Mac awake until the run
                 finishes. Ships with macOS — no installation needed.
               </p>
@@ -482,7 +637,8 @@
 
               <p class="prereq-desc"><strong>GitHub Copilot CLI</strong></p>
               <p class="prereq-desc">
-                Required on your PATH for overnight execution.
+                The overnight implementation sessions run on it — it must be on
+                your PATH.
               </p>
               <button
                 class="command"
@@ -712,8 +868,9 @@
             <article class="prereq-card reveal">
               <h3 class="prereq-title">Symlink your agents to .agents</h3>
               <p class="prereq-desc">
-                The install command copies the skills, instructions, and output
-                styles into <code>.agents/</code> in your project root.
+                The install command copies the skills, instructions, output
+                styles, and glossary into <code>.agents/</code> in your project
+                root.
               </p>
               <p class="prereq-desc">
                 Vibe, Copilot, and Claude each discover skills from their own
@@ -722,6 +879,7 @@
               </p>
               <pre class="agent-tree">your-project/
 ├── <span class="t-root">.agents/</span>
+│   ├── glossary.md
 │   ├── instructions/
 │   ├── output-styles/
 │   └── skills/

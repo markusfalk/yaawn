@@ -307,7 +307,7 @@ button:focus-visible {
   justify-content: center;
   align-items: flex-end;
   gap: 1.5rem;
-  margin: 0;
+  margin: 2.75rem 0 0;
   user-select: none;
 }
 
@@ -804,16 +804,21 @@ button:focus-visible {
 .skill-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 1px;
   border: 1px solid var(--border-primary);
   border-radius: var(--radius);
-  background: var(--border-primary);
   overflow: hidden;
+}
+
+.skill-grid-2 {
+  grid-template-columns: repeat(2, 1fr);
 }
 
 .skill-cell {
   padding: 1.375rem 1.25rem;
   background: var(--surface);
+  border-top: 1px solid var(--border-primary);
+  border-left: 1px solid var(--border-primary);
+  margin: -1px 0 0 -1px;
   transition: background 0.15s ease;
 }
 
@@ -839,6 +844,21 @@ button:focus-visible {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--faint);
+}
+
+.skill-cell p {
+  margin: 0.5rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.grid-label {
+  margin: 0 0 1rem;
+}
+
+.skill-grid + .grid-label {
+  margin-top: 2.75rem;
 }
 
 /* ---------- CTA + footer (dark) ---------- */
