@@ -1,0 +1,173 @@
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+const packageRoot = "../../.."
+
+type fixture struct {
+	settings map[string]any
+	wizard   map[string]any
+	tasks    map[string]any
+}
+
+func loadFixture(t *testing.T) fixture {
+	t.Helper()
+	return fixture{
+		settings: readJSON(t, SettingsFile),
+		wizard:   readJSON(t, WizardFile),
+		tasks:    readJSON(t, InstallTasksFile),
+	}
+}
+
+func readJSON(t *testing.T, file string) map[string]any {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(packageRoot, Dir, file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var value map[string]any
+	if err := json.Unmarshal(data, &value); err != nil {
+		t.Fatal(err)
+	}
+	return value
+}
+
+func (f fixture) write(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	dir := filepath.Join(root, Dir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]map[string]any{SettingsFile: f.settings, WizardFile: f.wizard, InstallTasksFile: f.tasks}
+	for name, value := range files {
+		data, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+func section(f fixture, index int) map[string]any {
+	return f.wizard["sections"].([]any)[index].(map[string]any)
+}
+
+func syncTarget(f fixture, index int) map[string]any {
+	return f.tasks["syncTargets"].([]any)[index].(map[string]any)
+}
+
+func TestLoadPackageConfig(t *testing.T) {
+	cfg, err := Load(packageRoot)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if len(cfg.Wizard.Sections) == 0 || len(cfg.Tasks.SyncTargets) == 0 {
+		t.Fatal("Load() returned empty sections or sync targets")
+	}
+	if cfg.Settings.LanguageRegexp() == nil {
+		t.Fatal("LanguageRegexp() = nil")
+	}
+}
+
+func TestLoadValidFixture(t *testing.T) {
+	root := loadFixture(t).write(t)
+	cfg, err := Load(root)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	out, ok := cfg.OutputFile("definitionOfDone")
+	if !ok || out.DisplayPath() != ".yaawn/yaawn-definition-of-done.md" {
+		t.Fatalf("OutputFile() = %+v, %v", out, ok)
+	}
+}
+
+func TestLoadRejectsInvalidConfig(t *testing.T) {
+	tests := []struct {
+		name      string
+		mutate    func(fixture)
+		wantFile  string
+		wantField string
+	}{
+		{"unknown settings key", func(f fixture) { f.settings["extra"] = true }, SettingsFile, "extra"},
+		{"unknown section key", func(f fixture) { section(f, 0)["extra"] = "x" }, WizardFile, "extra"},
+		{"missing brandColor", func(f fixture) { delete(f.settings, "brandColor") }, SettingsFile, "brandColor"},
+		{"bad brandColor", func(f fixture) { f.settings["brandColor"] = "blue" }, SettingsFile, "brandColor"},
+		{"missing outputFileNames", func(f fixture) { delete(f.settings, "outputFileNames") }, SettingsFile, "outputFileNames"},
+		{"pattern without group", func(f fixture) { f.settings["languagePattern"] = "^yaawn-" }, SettingsFile, "languagePattern"},
+		{"pattern with two groups", func(f fixture) { f.settings["languagePattern"] = "(a)(b)" }, SettingsFile, "languagePattern"},
+		{"wrong type", func(f fixture) { f.settings["filePrefix"] = 3 }, SettingsFile, "filePrefix"},
+		{"missing sections", func(f fixture) { delete(f.wizard, "sections") }, WizardFile, "sections"},
+		{"bad kind", func(f fixture) { section(f, 0)["kind"] = "dropdown" }, WizardFile, "sections[0].kind"},
+		{"missing title", func(f fixture) { delete(section(f, 0), "title") }, WizardFile, "sections[0].title"},
+		{"duplicate id", func(f fixture) { section(f, 1)["id"] = section(f, 0)["id"] }, WizardFile, "sections[1].id"},
+		{"unknown targetFile", func(f fixture) { section(f, 0)["targetFile"] = "nope" }, WizardFile, "sections[0].targetFile"},
+		{"missing message", func(f fixture) { delete(f.wizard["messages"].(map[string]any), "help") }, WizardFile, "messages.help"},
+		{"empty syncTargets", func(f fixture) { f.tasks["syncTargets"] = []any{} }, InstallTasksFile, "syncTargets"},
+		{"missing source", func(f fixture) { delete(syncTarget(f, 0), "source") }, InstallTasksFile, "syncTargets[0].source"},
+		{"escaping target", func(f fixture) { syncTarget(f, 0)["target"] = "../outside" }, InstallTasksFile, "syncTargets[0].target"},
+		{"absolute source", func(f fixture) { syncTarget(f, 0)["source"] = "/etc" }, InstallTasksFile, "syncTargets[0].source"},
+		{"removeFirst without prefix", func(f fixture) { syncTarget(f, 0)["removeFirst"] = []any{"skills/*"} }, InstallTasksFile, "syncTargets[0].removeFirst[0]"},
+		{"removeFirst escaping", func(f fixture) { syncTarget(f, 0)["removeFirst"] = []any{"../yaawn-*"} }, InstallTasksFile, "syncTargets[0].removeFirst[0]"},
+		{"removeFirst absolute", func(f fixture) { syncTarget(f, 0)["removeFirst"] = []any{"/skills/yaawn-*"} }, InstallTasksFile, "syncTargets[0].removeFirst[0]"},
+		{"seedOnly not strings", func(f fixture) { syncTarget(f, 1)["seedOnly"] = []any{1} }, InstallTasksFile, ""},
+		{"seedOnly path", func(f fixture) { syncTarget(f, 0)["seedOnly"] = []any{"a/b.md"} }, InstallTasksFile, "syncTargets[0].seedOnly[0]"},
+		{"languageInstructions escaping", func(f fixture) { syncTarget(f, 0)["languageInstructions"] = "../x" }, InstallTasksFile, "syncTargets[0].languageInstructions"},
+		{"output file not seeded", func(f fixture) { syncTarget(f, 1)["seedOnly"] = []any{} }, SettingsFile, "outputFileNames.definitionOfDone"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := loadFixture(t)
+			tt.mutate(f)
+			_, err := Load(f.write(t))
+			assertValidationError(t, err, tt.wantFile, tt.wantField)
+		})
+	}
+}
+
+func TestLoadRejectsTrailingData(t *testing.T) {
+	root := loadFixture(t).write(t)
+	file := filepath.Join(root, Dir, SettingsFile)
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, append(data, []byte(`{}`)...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Load(root)
+	assertValidationError(t, err, SettingsFile, documentField)
+}
+
+func TestLoadReportsMissingFile(t *testing.T) {
+	root := loadFixture(t).write(t)
+	if err := os.Remove(filepath.Join(root, Dir, WizardFile)); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Load(root)
+	var loadErr *LoadError
+	if !errors.As(err, &loadErr) || loadErr.File != WizardFile {
+		t.Fatalf("Load() error = %v, want LoadError for %s", err, WizardFile)
+	}
+}
+
+func assertValidationError(t *testing.T, err error, wantFile, wantField string) {
+	t.Helper()
+	var validationErr *ValidationError
+	if !errors.As(err, &validationErr) {
+		t.Fatalf("error = %v, want ValidationError", err)
+	}
+	fieldMismatch := wantField != "" && validationErr.Field != wantField
+	if validationErr.File != wantFile || fieldMismatch {
+		t.Fatalf("error = %s/%s, want %s/%s", validationErr.File, validationErr.Field, wantFile, wantField)
+	}
+}

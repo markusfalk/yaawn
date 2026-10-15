@@ -1,0 +1,62 @@
+{
+  "sections": [
+    {
+      "id": "definition-of-done",
+      "title": "Definition of Done",
+      "description": "Tasks your team requires before work counts as done.\nThey live in .yaawn/yaawn-definition-of-done.md and survive updates.",
+      "kind": "text-list",
+      "targetFile": "definitionOfDone",
+      "placeholder": "Changelog entry written"
+    },
+    {
+      "id": "verification-commands",
+      "title": "Verification Commands",
+      "description": "Commands /yaawn-verify-executed-plan runs in this order, stopping at the first failure.\nPut the cheap ones first (lint, typecheck, tests) and e2e last.\nThey live in .yaawn/yaawn-verification-commands.md.",
+      "kind": "text-list",
+      "targetFile": "verificationCommands",
+      "placeholder": "npm run lint && npm test"
+    },
+    {
+      "id": "languages",
+      "title": "Languages",
+      "description": "Check the languages your project uses —\nonly the matching instructions are installed.",
+      "kind": "multiselect",
+      "targetFile": "",
+      "placeholder": ""
+    }
+  ],
+  "messages": {
+    "help": "@yaawn/agent-skills v{version} — installs .agents/ skills, .yaawn/ config and .github/ issue templates\n\nUsage:\n  npx @yaawn/agent-skills [options]\n\nOptions:\n  -y, --yes        Skip the interactive setup\n  -v, --version    Print the version\n  -h, --help       Show this help\n\nAfter syncing, the setup wizard asks for your team's definition of\ndone, your verification commands, and — in a checkbox step — which\nlanguages your project uses. Only the matching language-tagged\ninstructions (yaawn-*.<lang>.instructions.md) are installed. With\n--yes the wizard is skipped and all language-tagged instructions\ninstall. Without a terminal the installer stops unless --yes is given.\n\nKeyboard controls:\n  enter            add the typed item / confirm the step\n  tab / shift+tab  switch to the next / previous step\n  space            toggle the option under the cursor\n  ctrl+c           cancel the install (nothing is written)",
+    "version": "@yaawn/agent-skills v{version}",
+    "introTitle": "yaawn",
+    "introSubtitle": "@yaawn/agent-skills v{version}",
+    "intro": "Installing skills, instructions, output styles and issue templates...",
+    "outroTitle": "All set — yaawn is installed.",
+    "outro": "Next steps:\n  1. Review .yaawn/{definitionOfDone} and .yaawn/{verificationCommands}\n  2. Commit .agents/, .yaawn/ and .github/ — they're meant to be tracked\n  3. Start your first plan: /yaawn-create-plan <issue>",
+    "keyHints": "enter add/confirm · tab / shift+tab switch steps · space toggle · ctrl+c cancel",
+    "noTerminal": "No terminal detected. Rerun with --yes to install without the setup wizard.",
+    "configLoadFailed": "Could not load {file}: {error}",
+    "invalidConfig": "Invalid {file}: {field} {problem}",
+    "installFailed": "Install failed: {error}",
+    "installCancelled": "Install cancelled.",
+    "pathOutsideRoot": "Path {path} escapes {root}",
+    "setupSkipped": "Skipping the interactive setup (--yes).",
+    "fileKept": "Kept as-is: .yaawn/{file}",
+    "syncSourceMissing": "Source directory not found, skipping: {path}",
+    "syncFailed": "Failed to sync {source}/ files: {error}",
+    "synced": "Synced {source}/ to {target}",
+    "syncedReplaced": "Synced {source}/ to {target} (replaced {count} yaawn entries)",
+    "languagesInstalled": "Installed language-specific instructions: {languages}",
+    "languagesNone": "No language-specific instructions installed.",
+    "languagesFailed": "Failed to install language-specific instructions: {error}",
+    "sectionFileMissing": ".yaawn/{file} not found, skipping setup: {path}",
+    "currentItems": "Current items:",
+    "noItems": "No items yet.",
+    "emptySubmit": "Type an item and press enter.",
+    "duplicateItem": "Already listed: {item}",
+    "itemsAdded": "Added {count} item(s) to .yaawn/{file}",
+    "itemsUnchanged": "No changes to .yaawn/{file}.",
+    "selectedCount": "{count} selected",
+    "noneSelected": "none selected"
+  }
+}

@@ -9,10 +9,21 @@
   "bin": {
     "agent-skills": "scripts/install.js"
   },
+  "scripts": {
+    "release:installer": "node release/release-installer.mjs"
+  },
   "files": [
     "scripts/",
+    "config/",
     "agents/",
     "yaawn/",
     "github/"
-  ]
+  ],
+  "optionalDependencies": {
+    "@yaawn/agent-skills-darwin-arm64": "0.0.10",
+    "@yaawn/agent-skills-darwin-x64": "0.0.10",
+    "@yaawn/agent-skills-linux-x64": "0.0.10",
+    "@yaawn/agent-skills-linux-arm64": "0.0.10",
+    "@yaawn/agent-skills-win32-x64": "0.0.10"
+  }
 }

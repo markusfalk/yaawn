@@ -14,7 +14,6 @@ npx @yaawn/agent-skills
 | Flag | Effect |
 | --- | --- |
 | `-y`, `--yes` | Skip the interactive setup |
-| `--no-color` | Disable colored output (`NO_COLOR` is respected too) |
 | `-v`, `--version` | Print the version |
 | `-h`, `--help` | Show help |
 
@@ -43,9 +42,9 @@ In a terminal, the sync prints colored output with one line per synced directory
 2. **Verification commands** — type the commands to run, in order. They are added in run order as a list to `.yaawn/yaawn-verification-commands.md`. `/yaawn-verify-executed-plan` runs exactly these commands and stops at the first failure, so list the cheap ones first.
 3. **Languages** — check the languages your project uses. Only the matching language-tagged instructions — `yaawn-*.<lang>.instructions.md` files in `.agents/instructions/` — are installed; instructions without a language tag always install.
 
-Keyboard controls in the setup wizard: `enter` to add the typed item to the current step, `tab`/`shift+tab` to switch to the next/previous step (wrapping around), `esc` to finish the setup and save all items, `ctrl+c` to cancel the install without writing anything. Keyboard controls in the language step: `space` toggles the language under the cursor, `up`/`down` move, `enter` confirms the selection and continues.
+Keyboard controls in the setup wizard: `enter` adds the typed item to the current step (on an empty line it continues to the next step), `tab`/`shift+tab` switch to the next/previous step, `ctrl+c` cancels the install without writing anything. In the language step, `space` toggles the language under the cursor, `up`/`down` move, and `enter` confirms the selection and finishes the setup.
 
-Existing answers are kept when you run it again — already-listed items show up pre-checked, selected languages show up pre-checked, and duplicates are skipped — and the setup is skipped automatically when there is no terminal (for example in CI), or when you pass `--yes`; in both cases all language-tagged instructions install. You can also edit both files by hand. In the commands file, every `- ` bullet is one command, run through the shell from the repo root:
+Existing answers are kept when you run it again — already-listed items show up pre-checked, selected languages show up pre-checked, and duplicates are skipped — and the setup is skipped when you pass `--yes`; then all language-tagged instructions install. Without a terminal (for example in CI) the command stops unless you pass `--yes`. You can also edit both files by hand. In the commands file, every `- ` bullet is one command, run through the shell from the repo root:
 
 ```markdown
 - `npm run lint && npm test`
@@ -63,8 +62,8 @@ The command runs as an explicit step, not a lifecycle script, so it behaves the 
 - **Non-destructive.** Existing `.yaawn/` and `.github/` folders are kept — only the shipped `yaawn-*` files are replaced in them, and missing folders are created.
 - **Idempotent.** Running the install command multiple times produces the same result.
 - **Non-blocking.** If the sync fails for any reason, the command reports the error but does not fail.
-- **Plain in CI.** Without a terminal the command prints plain `[agent-skills] ...` lines and skips the setup, so CI logs stay readable. Colors are disabled automatically when output is piped; `NO_COLOR` and `FORCE_COLOR` are respected.
-- **Zero dependencies.** The installer is plain Node.js with no runtime dependencies, so `npx @yaawn/agent-skills` stays fast and works on any Node.js version that supports `fs.cpSync` (16.7+).
+- **`--yes` in CI.** Without a terminal and without `--yes`, the command exits with code 1 and a message to rerun with `--yes`, and writes nothing. In CI, always run `npx @yaawn/agent-skills --yes`.
+- **Native binary.** The installer is a Go binary shipped per platform; `npx @yaawn/agent-skills` runs a small Node.js shim that starts it. See [Supported platforms](#supported-platforms).
 
 ## What's included
 
@@ -74,3 +73,50 @@ The command runs as an explicit step, not a lifecycle script, so it behaves the 
 - **Issue templates** — `yaawn-*` templates for bugs, refactors, spikes, and stories; all but the spike reference the Definition of Done
 - **Definition of Done** — `.yaawn/yaawn-definition-of-done.md`, the standard checklist the issue templates link to
 - **Verification commands** — `.yaawn/yaawn-verification-commands.md`, the commands `/yaawn-verify-executed-plan` runs
+
+## Supported platforms
+
+The binary ships in one optional dependency per platform, and npm installs only the one matching your machine:
+
+| Platform | Package |
+| --- | --- |
+| macOS, Apple silicon | `@yaawn/agent-skills-darwin-arm64` |
+| macOS, Intel | `@yaawn/agent-skills-darwin-x64` |
+| Linux, x64 | `@yaawn/agent-skills-linux-x64` |
+| Linux, arm64 | `@yaawn/agent-skills-linux-arm64` |
+| Windows, x64 | `@yaawn/agent-skills-win32-x64` |
+
+On any other platform — or when optional dependencies were skipped (for example `npm install --omit=optional`) — the command exits with code 1 and prints `agent-skills: no installer binary for <platform>/<arch> — supported: ...`.
+
+## Configuration
+
+The installer's content lives in three JSON files in `config/`. The binary reads them at every start, so editing them needs no rebuild:
+
+- **`wizard.json`** — the setup steps in order (`id`, `title`, `description`, `kind` of `text-list` or `multiselect`, `targetFile`, `placeholder`) and every user-facing message under `messages`: help, version, intro, outro, key hints, and status and error lines. `{placeholders}` are filled in at runtime.
+- **`settings.json`** — `brandColor`, the `filePrefix` of yaawn-owned files, the `outputFileNames` the text-list steps write to, the `languagePattern` that extracts the language tag from instruction file names, and the `languageLabels` shown in the language step.
+- **`install-tasks.json`** — the `syncTargets`: which bundled `source` directory is copied to which project `target`, which files are only seeded when missing (`seedOnly`), which `removeFirst` globs are deleted before copying, and which directory holds the language-tagged instructions (`languageInstructions`).
+
+All three are validated strictly on load. An unknown key, a missing field, or a path that escapes the package root (sources) or the project directory (targets) stops the command with exit code 1 and a message naming the file and field — nothing is written.
+
+## Development
+
+The installer source is a Go module in `cli/`. Install the Go version pinned by the `toolchain` line in `cli/go.mod`, then:
+
+```bash
+cd packages/agent-skills/cli
+go test ./...
+go run ./cmd/agent-skills --package-root .. --yes
+```
+
+`--package-root` points the binary at the package directory holding `config/` and the payload; the shim passes it automatically. The local run syncs into the current directory (or `INIT_CWD` when set), so run it from a scratch project, not from this repository.
+
+## Releasing
+
+From `packages/agent-skills/`, with Go installed:
+
+```bash
+pnpm release:installer             # build and publish
+pnpm release:installer --dry-run   # build, then `npm publish --dry-run` each package
+```
+
+The script `release/release-installer.mjs` cross-compiles the binary for the five supported platforms into `npm/<platform>/` (gitignored), writes one package per platform at the main package's version, publishes the platform packages, and then publishes `@yaawn/agent-skills`.

@@ -1,0 +1,17 @@
+{
+  "brandColor": "#0096ff",
+  "filePrefix": "yaawn-",
+  "outputFileNames": {
+    "definitionOfDone": "yaawn-definition-of-done.md",
+    "verificationCommands": "yaawn-verification-commands.md"
+  },
+  "languagePattern": "^yaawn-.+\\.([a-z0-9]+)\\.instructions\\.md$",
+  "languageLabels": {
+    "css": "CSS",
+    "html": "HTML",
+    "js": "JavaScript",
+    "javascript": "JavaScript",
+    "ts": "TypeScript",
+    "typescript": "TypeScript"
+  }
+}

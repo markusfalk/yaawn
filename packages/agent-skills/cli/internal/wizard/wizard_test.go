@@ -1,0 +1,136 @@
+package wizard
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/markusfalk/yaawn/packages/agent-skills/cli/internal/config"
+)
+
+const packageConfigRoot = "../../.."
+
+func TestStepSwitching(t *testing.T) {
+	w := New([]*Section{{ID: "a"}, {ID: "b"}, {ID: "c"}})
+	if w.Previous() || w.Index() != 0 {
+		t.Fatal("Previous() on first step moved")
+	}
+	if !w.Next() || !w.Next() || w.Current().ID != "c" || !w.IsLast() {
+		t.Fatalf("Next() did not reach the last step, at %d", w.Index())
+	}
+	if w.Next() || w.Index() != 2 {
+		t.Fatal("Next() on last step moved")
+	}
+	if !w.Previous() || w.Current().ID != "b" {
+		t.Fatalf("Previous() = %d, want 1", w.Index())
+	}
+}
+
+func TestEmptyWizard(t *testing.T) {
+	w := New(nil)
+	if w.Current() != nil || w.Next() || w.Previous() {
+		t.Fatal("empty wizard should not move or have a current section")
+	}
+	if got := w.SelectedLanguages([]string{"ts"}); !slices.Equal(got, []string{"ts"}) {
+		t.Fatalf("SelectedLanguages() = %q, want fallback", got)
+	}
+}
+
+type buildFixture struct {
+	cfg         *config.Config
+	packageRoot string
+	projectRoot string
+}
+
+func newBuildFixture(t *testing.T) buildFixture {
+	t.Helper()
+	cfg, err := config.Load(packageConfigRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return buildFixture{cfg: cfg, packageRoot: t.TempDir(), projectRoot: t.TempDir()}
+}
+
+func (f buildFixture) writeFile(t *testing.T, root, rel, content string) {
+	t.Helper()
+	path := filepath.Join(root, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBuild(t *testing.T) {
+	f := newBuildFixture(t)
+	f.writeFile(t, f.projectRoot, ".yaawn/yaawn-definition-of-done.md", "# DoD\n- [ ] Tests pass\n")
+	f.writeFile(t, f.packageRoot, "yaawn/yaawn-verification-commands.md", "# Commands\n")
+	options := []Option{{Value: "ts", Label: "TypeScript", Selected: true}}
+
+	w, skipped, err := Build(f.cfg, f.packageRoot, f.projectRoot, options)
+	if err != nil {
+		t.Fatalf("Build() error = %v", err)
+	}
+	if len(skipped) != 0 || w.Len() != 3 {
+		t.Fatalf("Build() = %d sections, skipped %v", w.Len(), skipped)
+	}
+	if !slices.Equal(w.Sections[0].Existing, []string{"Tests pass"}) {
+		t.Fatalf("Existing = %q", w.Sections[0].Existing)
+	}
+	if got := w.SelectedLanguages(nil); !slices.Equal(got, []string{"ts"}) {
+		t.Fatalf("SelectedLanguages() = %q", got)
+	}
+}
+
+func TestBuildSkipsMissingFilesAndEmptyOptions(t *testing.T) {
+	f := newBuildFixture(t)
+	f.writeFile(t, f.projectRoot, ".yaawn/yaawn-definition-of-done.md", "# DoD\n")
+
+	w, skipped, err := Build(f.cfg, f.packageRoot, f.projectRoot, nil)
+	if err != nil {
+		t.Fatalf("Build() error = %v", err)
+	}
+	if w.Len() != 1 || len(skipped) != 1 || skipped[0].FileName != "yaawn-verification-commands.md" {
+		t.Fatalf("Build() = %d sections, skipped %+v", w.Len(), skipped)
+	}
+	if _, ok := w.Multiselect(); ok {
+		t.Fatal("multiselect section built without options")
+	}
+}
+
+func TestWriteChanges(t *testing.T) {
+	f := newBuildFixture(t)
+	f.writeFile(t, f.projectRoot, ".yaawn/yaawn-definition-of-done.md", "# DoD\n")
+	f.writeFile(t, f.packageRoot, "yaawn/yaawn-verification-commands.md", "# Commands\n")
+	w, _, err := Build(f.cfg, f.packageRoot, f.projectRoot, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Sections[0].Add("Docs updated"); err != nil {
+		t.Fatal(err)
+	}
+	changes := w.Changes()
+	if err := WriteChanges(changes); err != nil {
+		t.Fatalf("WriteChanges() error = %v", err)
+	}
+	assertFile(t, filepath.Join(f.projectRoot, ".yaawn", "yaawn-definition-of-done.md"), "# DoD\n- [ ] Docs updated\n")
+	if _, err := os.Stat(filepath.Join(f.projectRoot, ".yaawn", "yaawn-verification-commands.md")); !os.IsNotExist(err) {
+		t.Fatal("unchanged file was written")
+	}
+	if changes[1].Added != 0 {
+		t.Fatalf("Added = %d, want 0", changes[1].Added)
+	}
+}
+
+func assertFile(t *testing.T, path, want string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != want {
+		t.Fatalf("%s = %q, want %q", path, data, want)
+	}
+}
