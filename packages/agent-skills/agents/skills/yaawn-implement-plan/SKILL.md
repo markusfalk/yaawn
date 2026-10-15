@@ -40,7 +40,7 @@ Out of scope: writing plans (`yaawn-save-plan`), verification (`yaawn-verify-exe
 
 Run all commands from the repo root. If the human gave no issue number, ask for it first.
 
-**Done** = the launch terminal shows the sleeping-creature banner and the first `#<target> running` line, and you have posted the start message from step 4. Step 5 follows when the run ends or the human asks about it.
+**Done** = the launch terminal shows the walk-away banner and the first `#<target> running` line, and you have posted the start message from step 4. Step 5 follows when the run ends or the human asks about it.
 
 ## 1. Pre-flight
 
@@ -77,7 +77,7 @@ NO_COLOR=1 npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts run 
 
 Run it in an **async**/background terminal so it keeps running in the editor. Always set `NO_COLOR=1`: you relay the banner into the chat, where color codes show as junk, and some harnesses run background commands in a pseudo-terminal. Launch it exactly once. Read the initial output:
 
-- Sleeping-creature banner followed by a `#<target> running` line: launched. The banner appears only once `caffeinate` is active.
+- Walk-away banner followed by a `#<target> running` line: launched. The banner appears only once `caffeinate` is active.
 - The process exited, or a target went `failed` right after `running`: failed launch. Relay the final block verbatim (it carries the failed target's last output lines) and stop. Do not retry with other flags.
 
 Session flag rationale (edit flags in `startSession` in [scripts/overnight.ts](./scripts/overnight.ts) only; implementer, review, and fix sessions share them except where noted):
@@ -110,7 +110,7 @@ The script owns the wording — relay its output, do not reword it. Reply with t
 Overnight run for #<issue> started.
 
 ```text
-<the sleeping-creature banner, verbatim>
+<the walk-away banner, verbatim>
 ```
 
 Order (one session at a time):

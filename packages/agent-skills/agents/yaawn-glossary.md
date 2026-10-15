@@ -121,14 +121,14 @@ Terms, principles, and recommendations extracted from the yaawn skills. Use this
 | **Progress log** | The file `.yaawn/plans/yaawn-<target>-progress.md` — the full source of truth for what is done during execution. A target counts as done only when every step is `- [x]`. | `yaawn-implement-plan` |
 | **LLM plan file** | The file `.yaawn/plans/yaawn-<target>-llm-plan.md` — the issue's whole "Implementation Plan" section, answers included, written by the overnight run right before each session starts. The session works from it. | `yaawn-implement-plan` |
 | **Open Questions table** | A table in the issue's "Implementation Plan" section. Every question is phrased as a question ending in `?` with an owner. The Answer column is the only place answers live. | `yaawn-create-plan` |
-| **Definition of Done** | The team's standard checklist in `.yaawn/yaawn-definition-of-done.md` — its single source of truth. `/yaawn-create-plan` copies its steps into every plan; the overnight session turns code-producing items into steps and verify-only items into manual checks. | `yaawn-create-plan` |
+| **Definition of Done (DoD)** | The team's standard checklist in `.yaawn/yaawn-definition-of-done.md` — its single source of truth. `/yaawn-create-plan` copies its steps into every plan; the overnight session turns code-producing items into steps and verify-only items into manual checks. | `yaawn-create-plan` |
 | **Human Readable summary** | A short ELI5 version of the implementation plan saved under "Implementation Plan" → "Human Readable". Explains how the change is built, not what the feature does. | `yaawn-save-plan` |
 
 ## yaawn Workflow
 
 | Term | Definition | Source skill |
 | --- | --- | --- |
-| **Plan pipeline** | The four-skill sequence: `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-verify-executed-plan`. Each skill starts in a new session, works only from files and the issue, and hands a file to the next. Each skill does only what the later ones do not. | `yaawn-create-plan` |
+| **Plan pipeline** | The four-skill sequence: `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-verify-executed-plan`. Each skill starts in a new session, works only from files and the issue, and hands a file to the next. Each skill does only what the later ones do not. Also called **plan workflow** or **workflow**. | `yaawn-create-plan` |
 | **Token economy** | Keep the conversation transcript small. The decision log (planning) or progress log (execution) is the full source of truth — not the chat — so compaction is allowed at any time. Delegate exploration to subagents; they write their facts to files and return one line. Scripts do the mechanical copying. | `yaawn-create-plan`, `yaawn-implement-plan` |
 | **Reconsider before replacing** | When an issue already has content (story, plan, sub-issues), read it, summarize it, and ask the user whether to refine or start fresh. Never silently discard prior work. | `yaawn-create-plan`, `yaawn-split-story` |
 | **Splitting is regrouping, not rewriting** | When applying a split, copy acceptance criteria verbatim — same wording, same order, same checkbox state. Never reword, merge, drop, or "improve" criteria while splitting. | `yaawn-split-story` |

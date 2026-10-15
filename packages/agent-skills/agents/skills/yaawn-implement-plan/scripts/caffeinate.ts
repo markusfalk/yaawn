@@ -27,20 +27,12 @@ function shouldUseColor(): boolean {
 export function printWalkAwayBanner(): void {
   const useColor = shouldUseColor();
   const ansi = (code: string): string => (useColor ? `\x1b[${code}m` : "");
-  const skyBlue = ansi("38;5;117");
   const red = ansi("31");
   const yellow = ansi("33");
   const green = ansi("32");
   const dim = ansi("2");
   const reset = ansi("0");
   console.log(String.raw`
-     z Z     .------------.
-    z        | [x] ${green}step 1${reset} |
- ${skyBlue}      __${reset}    | [ ] step 2 |
- ${skyBlue}(___()'${"`"};${reset}   '-----..-----'
- ${skyBlue}/,    /${"`"}${reset}          ||
- ${skyBlue}\\"--\\${reset}___________||________
-
  ╭────────────────────────────────────────────────────────╮
  │ ${red}●${reset} ${yellow}●${reset} ${green}●${reset}           ${dim}overnight — caffeinate${reset}                 │
  ├────────────────────────────────────────────────────────┤
