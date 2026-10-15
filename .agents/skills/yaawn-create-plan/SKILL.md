@@ -1,7 +1,7 @@
 ---
 name: yaawn-create-plan
-description: 'Turn a GitHub issue into a grilled, DDD-compliant implementation plan with branch by abstraction and a feature flag, written to .yaawn/plans/yaawn-<issue>-plan.md for /yaawn-save-plan. Use when: planning an issue, create a plan for issue #N, plan this story, prepare implementation plan, grill an issue before coding.'
-argument-hint: 'GitHub issue number or URL'
+description: "Turn a GitHub issue into a grilled, DDD-compliant implementation plan with branch by abstraction and a feature flag, written to .yaawn/plans/yaawn-<issue>-plan.md for /yaawn-save-plan. Use when: planning an issue, create a plan for issue #N, plan this story, prepare implementation plan, grill an issue before coding."
+argument-hint: "GitHub issue number or URL"
 disable-model-invocation: true
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
@@ -36,14 +36,28 @@ The transcript is re-sent on every turn, and a long grill grows it fast. Keep it
 
 ## 1. Load the issue
 
-If no issue is given, ask for one. Read it with `gh issue view <number>` — title, story, acceptance criteria, and any existing "Implementation Plan" section. Ensure `.yaawn/plans/` exists (`mkdir -p .yaawn/plans`).
+If no issue is given, ask for one. Read it with `gh issue view <number>` — title, story, acceptance criteria, and any existing "Implementation Plan" section. Ensure `.yaawn/plans/` exists (`mkdir -p .yaawn/plans`), then check for a previous session (see "Resume" below). If no decision log exists, create `.yaawn/plans/yaawn-<issue>-decisions.md` with a `# Decisions: #<issue> — <title>` heading and empty `## Split` and `## Facts (reconnaissance)` sections, in that order. Never recreate or overwrite an existing log.
 
 If the issue already has an "Implementation Plan" section, tell the user a plan exists and summarize it in one or two lines. The grill in step 4 will reconsider it — challenge each existing step against the current codebase and domain model, and refine it rather than starting from scratch. Do not silently discard the existing plan. If the user wants to start fresh instead, they must say so explicitly.
 
 Gotchas:
 
 - If `gh` is not authenticated, stop and report — do not try to work around it.
-- If `.yaawn/plans/yaawn-<issue>-decisions.md` exists, a previous session was interrupted. Read it, tell the user which decisions are already recorded, and resume from there instead of starting over — skip the reconnaissance if `## Facts (reconnaissance)` already has both briefs.
+
+### Resume
+
+Check which files a previous session left behind in `.yaawn/plans/`:
+
+- **Neither the log nor the plan file:** fresh start. Continue with step 2.
+- **Only the decision log:** a previous session was interrupted before writing the plan. Read the log, tell the user in a few lines which decisions are already recorded, and resume:
+  - Step 2: skip it if `## Split` has an entry. If that entry is `accepted`, tell the user the issue was already split into the listed sub-issues and stop.
+  - Step 3: launch only the subagents whose brief is missing or incomplete (no end marker).
+  - Step 4: continue the grill from the log. Do not re-ask anything the log already resolves, including `n/a` entries.
+- **Both, and the plan file is newer than the log** (`test .yaawn/plans/yaawn-<issue>-plan.md -nt .yaawn/plans/yaawn-<issue>-decisions.md`): a previous session wrote the plan. Ask **one** question: review the existing plan (go to step 8), continue grilling (resume as above, then rewrite the plan), or start fresh (delete both files and start at step 2).
+- **Both, and the log is newer:** the session was interrupted after the plan was written but while the log was still being changed, for example during the review or a later change request. Resume as for "only the decision log"; step 7 rewrites the plan.
+- **Only the plan file:** there is no log to resume from. Tell the user and start fresh; step 7 overwrites the plan file.
+
+When resuming, check whether the logged facts are stale: run `git log --oneline -- <paths>` on the files named in `## Facts (reconnaissance)` and look for commits newer than the log (`stat` the log's modification time). If any exist, re-read those files and append corrections under `## Decisions` (add the heading at the end of the log if missing), marked `(re-verified)`.
 
 ## 2. Check for a split
 
@@ -58,11 +72,13 @@ Then, in this session:
   - User accepts: apply the split with `/yaawn-split-story` steps 7 and 8 — create the sub-issues and post the rationale comment. The acceptance is the approval step 7 asks for; do not ask again. Then **discontinue the session** — do not continue with steps 3–9 on the original issue. Tell the user to start a **new session** for each new sub-issue and run `/yaawn-create-plan` there. One session, one issue — never plan multiple issues in a single session. The original issue keeps its `To Be Refined` label; each sub-issue loses it when its own plan is saved.
   - User declines: continue with step 3.
 
+Log the outcome under `## Split` as soon as it is known — `- none — <reason>`, `- declined — <reason>`, or `- accepted — sub-issues #<a>, #<b>, …`. A resumed session uses this entry to skip this step.
+
 ## 3. Reconnaissance
 
-Create the decision log `.yaawn/plans/yaawn-<issue>-decisions.md` with a `# Decisions: #<issue> — <title>` heading and an empty `## Facts (reconnaissance)` section.
+Launch two read-only exploration subagents **in parallel** — on resume, only the ones whose brief is missing or incomplete. Pass each the issue number — they read the issue with `gh issue view` themselves. Each appends its facts (at most ~40 lines — file paths and facts, no file dumps) to the decision log under its own heading, `### Domain` or `### Seam`, ending the brief with an end-marker line, `<!-- end Domain -->` or `<!-- end Seam -->`, and returns one line. Both write to the same file at the same time, so they must append through the shell (`cat >> .yaawn/plans/yaawn-<issue>-decisions.md <<'EOF'`) and never rewrite the file with an edit tool.
 
-Then launch two read-only exploration subagents **in parallel**. Pass each the issue number — they read the issue with `gh issue view` themselves. Each appends its facts (at most ~40 lines — file paths and facts, no file dumps) to the decision log under its own heading, `### Domain` or `### Seam`, and returns one line. Both write to the same file at the same time, so they must append through the shell (`cat >> .yaawn/plans/yaawn-<issue>-decisions.md <<'EOF'`) and never rewrite the file with an edit tool.
+A brief without its end marker was cut off by an interruption. It is incomplete: ignore it and use the newly appended brief instead.
 
 - **Domain brief:** The bounded contexts this issue likely touches, the owning module for each, the public API each target domain exposes to other domains and what it offers, and any cross-domain access the change would need.
 - **Seam brief:** The code paths that implement the behaviour this issue changes. Candidate seams (existing interfaces, injection tokens, facades, service methods) with file paths and the call sites each covers, plus the project's existing feature-flag mechanism — where flag keys are defined and how frontend, route, and backend code check them — and any flag checks near the seams.
@@ -86,8 +102,10 @@ Do not draft the plan during the grill. The grill is done when every branch of t
 The decision log at `.yaawn/plans/yaawn-<issue>-decisions.md` is the full source of truth (see "Token economy" above).
 
 - `## Facts (reconnaissance)` holds both briefs (step 3).
+- Before the first grill round, append a `## Decisions` heading at the end of the log if it is missing — it must come after both briefs.
 - Append every resolved grill question immediately, before asking the next round — one line each under `## Decisions`: `- <topic>: <decision> — <reason>`. Decisions accepted in a bulk round are logged the same way, marked `(bulk)`.
 - Also record the confirmed seam with its call sites, the flag key, and domain ownership per change under `## Decisions`.
+- Log every checklist branch that does not apply as `- <topic>: n/a — <reason>`, so a resumed session does not raise it again.
 - Record every open question with its owner under `## Open questions`.
 - Never rewrite earlier entries. If a decision changes, append the new one and mark the old one `(superseded)`.
 
@@ -140,11 +158,11 @@ Read the decision log and build the plan from it — not from the conversation. 
 
 ### Design Decisions
 
-| #   | Decision      | Choice                             | Rationale |
-| --- | ------------- | ---------------------------------- | --------- |
-| 1   | Seam          | `<path>`                           |           |
-| 2   | Feature flag  | `<flag-key>`                       |           |
-| 3   | Domain access | `<domain>` public API for ...      |           |
+| #   | Decision      | Choice                        | Rationale |
+| --- | ------------- | ----------------------------- | --------- |
+| 1   | Seam          | `<path>`                      |           |
+| 2   | Feature flag  | `<flag-key>`                  |           |
+| 3   | Domain access | `<domain>` public API for ... |           |
 
 ### Files to Change
 
@@ -190,7 +208,7 @@ git grep -n -w '<symbol>'
 
 The defining file and pure re-exports (barrel or module index files) are not callers — ignore them. Every remaining hit must be a call site named in the plan.
 
-Apply accepted corrections to the plan file and append them to the decision log. In chat, report them as a short list — do not re-present the whole plan. If a failure contradicts a grill decision, raise it with the user instead of overriding the decision. If everything passes, say so in one line.
+Append accepted corrections to the decision log first, then apply them to the plan file — a plan file newer than the log marks the session as complete for a later resume. In chat, report them as a short list — do not re-present the whole plan. If a failure contradicts a grill decision, raise it with the user instead of overriding the decision. If everything passes, say so in one line.
 
 **Do not run `/yaawn-save-plan` and do not edit the issue body.**
 
