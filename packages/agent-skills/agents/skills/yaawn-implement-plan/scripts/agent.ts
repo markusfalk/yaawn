@@ -10,8 +10,7 @@ const agentNames = ["copilot", "claude", "vibe"] as const;
 export type AgentName = (typeof agentNames)[number];
 
 export type AgentChoice =
-  | { ok: true; agent: AgentName }
-  | { ok: false; failure: string };
+  { ok: true; agent: AgentName } | { ok: false; failure: string };
 
 export type SessionKind = "implement" | "review" | "fix";
 
@@ -96,7 +95,10 @@ function settingsAgent(): AgentChoice {
   try {
     text = readSettingsText();
   } catch (error) {
-    return { ok: false, failure: `could not read ${settingsPath}: ${errorMessage(error)}` };
+    return {
+      ok: false,
+      failure: `could not read ${settingsPath}: ${errorMessage(error)}`,
+    };
   }
   if (text === null) return { ok: true, agent: defaultAgent };
   let settings: unknown;
@@ -106,7 +108,9 @@ function settingsAgent(): AgentChoice {
     return { ok: false, failure: `${settingsPath} is not valid JSON` };
   }
   const agent =
-    typeof settings === "object" && settings !== null && Object.hasOwn(settings, "agent")
+    typeof settings === "object" &&
+    settings !== null &&
+    Object.hasOwn(settings, "agent")
       ? (settings as { agent: unknown }).agent
       : undefined;
   return agentFrom(agent, settingsPath);
@@ -115,7 +119,9 @@ function settingsAgent(): AgentChoice {
 // --agent overrides the settings file; a missing settings file means copilot.
 // Never throws: a bad choice comes back as a failure for the pre-flight.
 export function readAgent(agentOption: string | null): AgentChoice {
-  return agentOption === null ? settingsAgent() : agentFrom(agentOption, agentFlag);
+  return agentOption === null
+    ? settingsAgent()
+    : agentFrom(agentOption, agentFlag);
 }
 
 export function agentArguments(args: string[]): AgentArguments {
@@ -126,7 +132,8 @@ export function agentArguments(args: string[]): AgentArguments {
     throw new Error(`${agentFlag} needs a value: ${agentNames.join(" or ")}`);
   }
   const rest = [...args.slice(0, index), ...args.slice(index + 2)];
-  if (rest.includes(agentFlag)) throw new Error(`${agentFlag} given more than once`);
+  if (rest.includes(agentFlag))
+    throw new Error(`${agentFlag} given more than once`);
   return { agentOption: value, rest };
 }
 
@@ -185,12 +192,27 @@ function vibeArgs(session: AgentSession): string[] {
   ];
 }
 
-export function agentCli(agent: AgentName, session: AgentSession): AgentCommand {
+export function agentCli(
+  agent: AgentName,
+  session: AgentSession,
+): AgentCommand {
   if (agent === "claude") {
-    return { binary: "claude", args: claudeArgs(session), transcriptFromStdout: true };
+    return {
+      binary: "claude",
+      args: claudeArgs(session),
+      transcriptFromStdout: true,
+    };
   }
   if (agent === "vibe") {
-    return { binary: "vibe", args: vibeArgs(session), transcriptFromStdout: true };
+    return {
+      binary: "vibe",
+      args: vibeArgs(session),
+      transcriptFromStdout: true,
+    };
   }
-  return { binary: "copilot", args: copilotArgs(session), transcriptFromStdout: false };
+  return {
+    binary: "copilot",
+    args: copilotArgs(session),
+    transcriptFromStdout: false,
+  };
 }

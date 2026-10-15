@@ -13,13 +13,15 @@ Every skill, instruction, and output style is stored in two copies, and every ch
 | Skills        | `.agents/skills/`        | `packages/agent-skills/agents/skills/`        |
 | Instructions  | `.agents/instructions/`  | `packages/agent-skills/agents/instructions/`  |
 | Output styles | `.agents/output-styles/` | `packages/agent-skills/agents/output-styles/` |
+| Personas      | `.agents/personas/`      | `packages/agent-skills/agents/personas/`      |
+| Shared docs   | `.agents/yaawn-*.md`     | `packages/agent-skills/agents/yaawn-*.md`     |
 
 - `.agents/` at the repository root is what agents use when working in this repo.
 - `packages/agent-skills/agents/` is the payload bundled into the published `@yaawn/agent-skills` package. Its install script (`npx @yaawn/agent-skills`) copies it into consumer projects and overwrites whatever is there.
 
 There is no automated sync between the two copies. Editing only one of them silently drifts the project: agents working here follow one version while published consumers get the other.
 
-**Rule:** whenever you create, edit, rename, or delete a skill, instruction, or output style — including everything inside a skill directory (`references/`, `scripts/`, `assets/`) — apply the identical change under `packages/agent-skills/agents/`, preserving the directory structure.
+**Rule:** whenever you create, edit, rename, or delete a skill, instruction, output style, persona, or shared doc (e.g. `yaawn-glossary.md`) — including everything inside a skill directory (`references/`, `scripts/`, `assets/`) — apply the identical change under `packages/agent-skills/agents/`, preserving the directory structure.
 
 After editing, verify the two trees are in sync:
 
@@ -27,7 +29,11 @@ After editing, verify the two trees are in sync:
 diff -r .agents/skills packages/agent-skills/agents/skills
 diff -r .agents/instructions packages/agent-skills/agents/instructions
 diff -r .agents/output-styles packages/agent-skills/agents/output-styles
+diff -r .agents/personas packages/agent-skills/agents/personas
+for f in .agents/yaawn-*.md; do diff "$f" "packages/agent-skills/agents/${f#.agents/}"; done
 ```
+
+The only expected output is `Only in .agents/skills: …` for skills without the `yaawn-` prefix (see Exemption).
 
 Notes:
 
