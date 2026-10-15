@@ -4,7 +4,7 @@ yet another agentic workflow
 
 ## Plan skills
 
-The developer workflow: create a plan, save it, execute it overnight, then verify — from GitHub issue to verified change.
+The developer workflow: prepare the story, create a plan, save it, execute it overnight, then verify — from idea or GitHub issue to verified change. Start with `/yaawn-prepare-plan`.
 
 Live site: <https://markusfalk.github.io/yaawn/>
 

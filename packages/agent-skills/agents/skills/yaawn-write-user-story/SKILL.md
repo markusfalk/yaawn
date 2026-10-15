@@ -113,6 +113,8 @@ Validate the value type using the [five types of value](./references/five-types-
 
 If a story is too large, use the `/yaawn-split-story` skill to break it into vertical, independently deployable slices using the SPIDER technique.
 
+When called by `/yaawn-prepare-plan`, skip this step — it owns the split.
+
 ### 6. Quality Check
 
 Before finalizing, verify each story against:

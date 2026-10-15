@@ -28,7 +28,7 @@ Work in the product owner persona (`.agents/personas/yaawn-product-owner.md`). E
 
 ## Procedure
 
-Steps 1–6 assess and propose; they only read. Steps 7–8 change GitHub and need the user's approval. `/yaawn-create-plan` runs steps 1–6 in a subagent and steps 7–8 itself.
+Steps 1–6 assess and propose; they only read. Steps 7–8 change GitHub and need the user's approval. `/yaawn-prepare-plan` runs steps 1–6 in a subagent and steps 7–8 itself.
 
 ### 1. Understand the Story
 
@@ -112,7 +112,7 @@ A spike has a question instead of a story and no acceptance criteria. A refactor
 
 ### 7. Create the New Issues
 
-After presenting the proposed splits, **stop and ask the user** whether to create them as new issues that replace the original issue. Never create issues without approval. Ask through the interactive ask tool — see the ask-tool table in `.agents/yaawn-grilling.md` ("Ask with tools, not text"); fall back to a plain-text question only if no ask tool is available. When `/yaawn-create-plan` already got the user's acceptance, do not ask again.
+After presenting the proposed splits, **stop and ask the user** whether to create them as new issues that replace the original issue. Never create issues without approval. Ask through the interactive ask tool — see the ask-tool table in `.agents/yaawn-grilling.md` ("Ask with tools, not text"); fall back to a plain-text question only if no ask tool is available. When `/yaawn-prepare-plan` already got the user's acceptance, do not ask again.
 
 **Applying a split never rewrites the story.** The existing description and acceptance criteria are only **regrouped**, never reworded:
 
@@ -146,7 +146,7 @@ Create the new issues **in delivery order** (step 5), so every dependency alread
 
 How the overnight run treats the result: each new issue is its own run, `/yaawn-implement-plan <new issue>`. A slice that depends on another slice or a spike cannot run until that issue is closed — an open dependency fails the pre-flight, a closed one counts as satisfied.
 
-Then tell the user to start a **new session** for each new issue and run `/yaawn-create-plan` there — one issue per session. Inside `/yaawn-create-plan`, that session discontinues here.
+Then tell the user to start a **new session** for each new issue and run `/yaawn-prepare-plan <n>` there — one issue per session. Inside `/yaawn-prepare-plan`, that session discontinues here.
 
 ### 8. Comment the Rationale and Close the Original
 

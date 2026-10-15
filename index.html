@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Agent skills for the developer workflow: write and grill the story, split it, plan it, save it, execute it overnight, then verify. From GitHub issue to verified change."
+      content="Agent skills for the developer workflow: prepare the story — write, split, and grill it — then plan it, save it, execute it overnight, and verify. From GitHub issue to verified change."
     />
     <meta name="theme-color" content="#0096FF" />
     <title>yaawn — Agent skills</title>
@@ -52,7 +52,7 @@
           <div class="section-head">
             <h2 id="workflow-title">The workflow</h2>
             <p>
-              The product owner writes the story; four pipeline skills carry an
+              The product owner prepares the story; four pipeline skills carry an
               issue from plan to verified change.
             </p>
           </div>
@@ -81,14 +81,14 @@
             <li class="stage reveal">
               <article class="stage-card stage-card-po">
                 <div class="stage-top">
-                  <span class="stage-number" aria-hidden="true">00</span>
-                  <h3 class="stage-title">Write</h3>
+                  <span class="stage-number" aria-hidden="true">01</span>
+                  <h3 class="stage-title">Prepare</h3>
                 </div>
                 <p class="stage-eyebrow">Before planning</p>
                 <button
                   class="command"
                   type="button"
-                  data-copy="/yaawn-write-user-story"
+                  data-copy="/yaawn-prepare-plan [&lt;issue&gt;]"
                   title="Click to copy"
                 >
                   <svg
@@ -113,29 +113,19 @@
                       stroke-linecap="round"
                     />
                   </svg>
-                  /yaawn-write-user-story
+                  /yaawn-prepare-plan [&lt;issue&gt;]
                 </button>
                 <ul class="stage-list">
                   <li>
-                    Turns a rough idea into a story: a user role from your
-                    setup, the As a / I want / so that template, and the
-                    benefit.
+                    Writes or refines the story with /yaawn-write-user-story: a
+                    user role, story text, acceptance criteria, and value type.
                   </li>
                   <li>
-                    Adds Given/When/Then acceptance criteria that a
-                    non-developer can verify.
+                    Checks for a split with /yaawn-split-story before the grill.
                   </li>
-                  <li>
-                    Validates the story against INVEST and classifies its value
-                    type.
-                  </li>
-                  <li>
-                    Produces words only — never code or implementation details.
-                  </li>
-                  <li>
-                    Saves the finished story to GitHub as an issue, after your
-                    approval.
-                  </li>
+                  <li>Grills it conceptually with /yaawn-grill-story.</li>
+                  <li>Changes an existing issue only where you agree.</li>
+                  <li>Saves to GitHub after your approval.</li>
                 </ul>
               </article>
             </li>
@@ -145,7 +135,7 @@
             <li class="stage reveal">
               <article class="stage-card">
                 <div class="stage-top">
-                  <span class="stage-number" aria-hidden="true">01</span>
+                  <span class="stage-number" aria-hidden="true">02</span>
                   <h3 class="stage-title">Create</h3>
                 </div>
                 <p class="stage-eyebrow">During Scrum Planning Part 3</p>
@@ -185,10 +175,6 @@
                     <code>.yaawn/plans/</code>.
                   </li>
                   <li>
-                    Has a subagent check with /yaawn-split-story whether to
-                    split it into sub-issues.
-                  </li>
-                  <li>
                     Explores the code: domain boundaries and the seam to change.
                   </li>
                   <li>
@@ -210,7 +196,7 @@
             <li class="stage reveal">
               <article class="stage-card">
                 <div class="stage-top">
-                  <span class="stage-number" aria-hidden="true">02</span>
+                  <span class="stage-number" aria-hidden="true">03</span>
                   <h3 class="stage-title">Save</h3>
                 </div>
                 <p class="stage-eyebrow">Right after planning</p>
@@ -261,7 +247,7 @@
             <li class="stage reveal">
               <article class="stage-card">
                 <div class="stage-top">
-                  <span class="stage-number" aria-hidden="true">03</span>
+                  <span class="stage-number" aria-hidden="true">04</span>
                   <h3 class="stage-title">Execute</h3>
                 </div>
                 <p class="stage-eyebrow">Overnight · Unattended</p>
@@ -318,7 +304,7 @@
             <li class="stage reveal">
               <article class="stage-card">
                 <div class="stage-top">
-                  <span class="stage-number" aria-hidden="true">04</span>
+                  <span class="stage-number" aria-hidden="true">05</span>
                   <h3 class="stage-title">Verify</h3>
                 </div>
                 <p class="stage-eyebrow">Before merging</p>
@@ -382,13 +368,23 @@
           <div class="section-head">
             <h2 id="skills-title">Skills &amp; instructions</h2>
             <p>
-              Ten skills carry the flow; three personas, five instructions, and
-              an output style ride along.
+              Eleven skills carry the flow; three personas, five instructions,
+              and an output style ride along.
             </p>
           </div>
 
           <span class="skills-label grid-label">Skills</span>
           <div class="skill-grid reveal">
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-prepare-plan</h3>
+              <p>
+                Get a new idea or an existing issue ready for planning: write or
+                refine the story, check for a split, grill it conceptually, and
+                save it to GitHub after your approval.
+              </p>
+              <span class="where">Refinement</span>
+            </article>
+
             <article class="skill-cell">
               <h3 class="name">/yaawn-write-user-story</h3>
               <p>
@@ -640,8 +636,8 @@
                   Installs <code>@yaawn/agent-skills</code> into your project.
                 </li>
                 <li>
-                  Carries the ten skills, the agent personas, the instructions,
-                  output styles, glossary, issue templates, and the
+                  Carries the eleven skills, the agent personas, the
+                  instructions, output styles, glossary, issue templates, and the
                   <code>.yaawn/</code> config files.
                 </li>
               </ul>

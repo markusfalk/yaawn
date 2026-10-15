@@ -55,7 +55,7 @@
     "introSubtitle": "@yaawn/agent-skills v{version}",
     "intro": "Installing skills, instructions, output styles and issue templates...",
     "outroTitle": "All set — yaawn is installed.",
-    "outro": "Next steps:\n  1. Review .yaawn/{definitionOfDone}, .yaawn/{verificationCommands} and .yaawn/{userRoles}\n  2. Commit .agents/, .yaawn/ and .github/ — they're meant to be tracked\n  3. Start your first plan: /yaawn-create-plan <issue>",
+    "outro": "Next steps:\n  1. Review .yaawn/{definitionOfDone}, .yaawn/{verificationCommands} and .yaawn/{userRoles}\n  2. Commit .agents/, .yaawn/ and .github/ — they're meant to be tracked\n  3. Start your first plan: /yaawn-prepare-plan",
     "keyHints": "enter add/confirm · tab / shift+tab switch steps · space toggle · esc finish · ctrl+c cancel",
     "summaryKeyHints": "esc close",
     "noTerminal": "No terminal detected. Rerun with --yes to install without the setup wizard.",
