@@ -34,13 +34,12 @@ export function printWalkAwayBanner(): void {
   const reset = ansi("0");
   console.log(String.raw`
  ╭────────────────────────────────────────────────────────╮
- │ ${red}●${reset} ${yellow}●${reset} ${green}●${reset}           ${dim}overnight — caffeinate${reset}                 │
+ │ ${red}●${reset} ${yellow}●${reset} ${green}●${reset}           ${dim}overnight — staying awake${reset}              │
  ├────────────────────────────────────────────────────────┤
- │  caffeinate is active - you can walk away now.         │
+ │  You can walk away now.                                │
  │  The Mac stays awake until the run ends.               │
  │                                                        │
- │  Plug it in so the battery lasts the night.            │
- │  Keep the lid open - closing it puts the Mac to sleep. │
+ │  Plug it in - you can close the lid.                   │
  │  Leave this terminal and the editor open.              │
  │                                                        │
  │  ${green}~ $${reset} █                                                 │

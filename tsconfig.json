@@ -14,12 +14,6 @@
     "allowJs": true,
     "checkJs": false
   },
-  "include": [
-    ".agents/**/*.ts",
-    "eslint.config.mjs"
-  ],
-  "exclude": [
-    "node_modules",
-    "packages"
-  ]
+  "include": ["packages/agent-skills/agents/**/*.ts", "eslint.config.mjs"],
+  "exclude": [".agents/**/*.ts", "node_modules"]
 }
