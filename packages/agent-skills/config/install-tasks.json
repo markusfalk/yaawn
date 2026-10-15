@@ -8,7 +8,8 @@
         "skills/yaawn-*",
         "instructions/yaawn-*",
         "instructions/output-styles/yaawn-*",
-        "output-styles/yaawn-*"
+        "output-styles/yaawn-*",
+        "personas/yaawn-*"
       ],
       "languageInstructions": "instructions"
     },
@@ -17,7 +18,8 @@
       "target": ".yaawn",
       "seedOnly": [
         "yaawn-definition-of-done.md",
-        "yaawn-verification-commands.md"
+        "yaawn-verification-commands.md",
+        "yaawn-user-roles.md"
       ],
       "removeFirst": []
     },

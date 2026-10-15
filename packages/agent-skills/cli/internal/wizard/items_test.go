@@ -68,4 +68,21 @@ func TestFormatFor(t *testing.T) {
 	if _, ok := FormatFor("definitionOfDone").(ChecklistFormat); !ok {
 		t.Error("FormatFor(definitionOfDone) is not ChecklistFormat")
 	}
+	if _, ok := FormatFor("userRoles").(PlainFormat); !ok {
+		t.Error("FormatFor(userRoles) is not PlainFormat")
+	}
+}
+
+func TestPlainFormat(t *testing.T) {
+	format := PlainFormat{}
+	if got := format.Format("Account Owner"); got != "- Account Owner" {
+		t.Errorf("Format() = %q, want %q", got, "- Account Owner")
+	}
+	if got := format.Format("Account\nOwner"); got != "- Account Owner" {
+		t.Errorf("Format() with a line break = %q, want %q", got, "- Account Owner")
+	}
+	content := "# User Roles\n\nIntro text.\n- Account Owner\n-  Admin \n- \n"
+	if got := ParseItems(content, format); !slices.Equal(got, []string{"Account Owner", "Admin"}) {
+		t.Errorf("ParseItems() = %q", got)
+	}
 }

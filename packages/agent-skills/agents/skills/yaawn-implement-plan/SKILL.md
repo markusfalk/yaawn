@@ -10,6 +10,8 @@ metadata:
 
 Start this skill in a new session. It works only from the issue and the files under `.yaawn/plans/`, never from an earlier conversation.
 
+Work in the developer persona (`.agents/personas/yaawn-developer.md`) — this skill and every session it launches.
+
 ## What this produces
 
 An orchestrator ([scripts/overnight.ts](./scripts/overnight.ts)) running in a background terminal, kept awake by `caffeinate`, plus two chat messages from you: the **start message** once it runs (step 4) and the **final result** once it ends (step 5).

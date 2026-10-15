@@ -25,8 +25,8 @@ func newFixture(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 	tasks := config.InstallTasks{SyncTargets: []config.SyncTarget{
-		{Source: "agents", Target: ".agents", RemoveFirst: []string{"skills/yaawn-*", "instructions/yaawn-*"}, LanguageInstructions: "instructions"},
-		{Source: "yaawn", Target: ".yaawn", SeedOnly: []string{"yaawn-definition-of-done.md", "yaawn-verification-commands.md"}, RemoveFirst: []string{"yaawn-*"}},
+		{Source: "agents", Target: ".agents", RemoveFirst: []string{"skills/yaawn-*", "instructions/yaawn-*", "personas/yaawn-*"}, LanguageInstructions: "instructions"},
+		{Source: "yaawn", Target: ".yaawn", SeedOnly: []string{"yaawn-definition-of-done.md", "yaawn-verification-commands.md", "yaawn-user-roles.md"}, RemoveFirst: []string{"yaawn-*"}},
 		{Source: "github", Target: ".github"},
 	}}
 	cfg, err := config.New(base.Settings, base.Wizard, tasks)
@@ -283,6 +283,35 @@ func TestApplyUninstall(t *testing.T) {
 			t.Errorf("%s should not exist", gone)
 		}
 	}
+}
+
+func TestUninstallKeepsUserPersonas(t *testing.T) {
+	f := newFixture(t)
+	f.write(t, f.packageRoot, map[string]string{"agents/personas/yaawn-developer.md": "developer"})
+	f.write(t, f.projectRoot, map[string]string{
+		".agents/personas/yaawn-developer.md": "developer",
+		".agents/personas/my-persona.md":      "mine",
+	})
+	plan, err := PlanUninstall(f.cfg, f.packageRoot, f.projectRoot)
+	if err != nil {
+		t.Fatalf("PlanUninstall() error = %v", err)
+	}
+	for _, entry := range plan.Entries() {
+		if entry.Display == ".agents/personas/my-persona.md" {
+			t.Fatal("PlanUninstall() lists the user's own persona file")
+		}
+	}
+	result, err := ApplyUninstall(plan)
+	if err != nil {
+		t.Fatalf("ApplyUninstall() error = %v", err)
+	}
+	if !slices.Contains(result.Removed, ".agents/personas/yaawn-developer.md") {
+		t.Errorf("Removed = %q, want the shipped persona", result.Removed)
+	}
+	if _, err := os.Lstat(f.project(".agents/personas/yaawn-developer.md")); !os.IsNotExist(err) {
+		t.Error("shipped persona should be removed")
+	}
+	assertContent(t, f.project(".agents/personas/my-persona.md"), "mine")
 }
 
 func TestApplyUninstallRemovesSymlinkNotTarget(t *testing.T) {

@@ -19,6 +19,9 @@ const (
 	// commandsFileKey is the outputFileNames key whose items are
 	// commands rather than checklist tasks.
 	commandsFileKey = "verificationCommands"
+	// userRolesFileKey is the outputFileNames key whose items are plain
+	// bullets rather than checklist tasks.
+	userRolesFileKey = "userRoles"
 )
 
 var backtickWrapped = regexp.MustCompile("^`([^`]+)`$")
@@ -57,13 +60,34 @@ func (CommandFormat) Format(command string) string {
 	return bulletMarker + "`" + command + "`"
 }
 
+// PlainFormat writes items as "- item". Line breaks inside an item are
+// collapsed so one item always stays one bullet.
+type PlainFormat struct{}
+
+func (PlainFormat) Parse(line string) (string, bool) {
+	rest, ok := strings.CutPrefix(line, bulletMarker)
+	if !ok {
+		return "", false
+	}
+	item := strings.TrimSpace(rest)
+	return item, item != ""
+}
+
+func (PlainFormat) Format(item string) string {
+	return bulletMarker + strings.Join(strings.Fields(item), " ")
+}
+
 // FormatFor returns the list format of the output file registered under
 // the given outputFileNames key.
 func FormatFor(targetFile string) ListFormat {
-	if targetFile == commandsFileKey {
+	switch targetFile {
+	case commandsFileKey:
 		return CommandFormat{}
+	case userRolesFileKey:
+		return PlainFormat{}
+	default:
+		return ChecklistFormat{}
 	}
-	return ChecklistFormat{}
 }
 
 // ParseItems returns the list items found in content.

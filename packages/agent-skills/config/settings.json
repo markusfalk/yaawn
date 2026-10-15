@@ -3,7 +3,8 @@
   "filePrefix": "yaawn-",
   "outputFileNames": {
     "definitionOfDone": "yaawn-definition-of-done.md",
-    "verificationCommands": "yaawn-verification-commands.md"
+    "verificationCommands": "yaawn-verification-commands.md",
+    "userRoles": "yaawn-user-roles.md"
   },
   "settingsFileName": "yaawn-settings.json",
   "languagePattern": "^yaawn-.+\\.([a-z0-9]+)\\.instructions\\.md$",

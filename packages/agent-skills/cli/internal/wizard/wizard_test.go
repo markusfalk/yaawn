@@ -74,13 +74,14 @@ func TestBuild(t *testing.T) {
 	f := newBuildFixture(t)
 	f.writeFile(t, f.projectRoot, ".yaawn/yaawn-definition-of-done.md", "# DoD\n- [ ] Tests pass\n")
 	f.writeFile(t, f.packageRoot, "yaawn/yaawn-verification-commands.md", "# Commands\n")
+	f.writeFile(t, f.projectRoot, ".yaawn/yaawn-user-roles.md", "# User Roles\n- Account Owner\n")
 	options := []Option{{Value: "ts", Label: "TypeScript", Selected: true}}
 
 	w, skipped, err := Build(f.cfg, f.packageRoot, f.projectRoot, options)
 	if err != nil {
 		t.Fatalf("Build() error = %v", err)
 	}
-	if len(skipped) != 0 || w.Len() != 4 {
+	if len(skipped) != 0 || w.Len() != 5 {
 		t.Fatalf("Build() = %d sections, skipped %v", w.Len(), skipped)
 	}
 	if !w.Sections[0].IsSingleSelect() || w.SelectedAgent("") != config.AgentCopilot {
@@ -88,6 +89,9 @@ func TestBuild(t *testing.T) {
 	}
 	if !slices.Equal(w.Sections[1].Existing, []string{"Tests pass"}) {
 		t.Fatalf("Existing = %q", w.Sections[1].Existing)
+	}
+	if !slices.Equal(w.Sections[3].Existing, []string{"Account Owner"}) {
+		t.Fatalf("user roles Existing = %q", w.Sections[3].Existing)
 	}
 	if got := w.SelectedLanguages(nil); !slices.Equal(got, []string{"ts"}) {
 		t.Fatalf("SelectedLanguages() = %q", got)
@@ -102,7 +106,8 @@ func TestBuildSkipsMissingFilesAndEmptyOptions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Build() error = %v", err)
 	}
-	if w.Len() != 2 || len(skipped) != 1 || skipped[0].FileName != "yaawn-verification-commands.md" {
+	if w.Len() != 2 || len(skipped) != 2 || skipped[0].FileName != "yaawn-verification-commands.md" ||
+		skipped[1].FileName != "yaawn-user-roles.md" {
 		t.Fatalf("Build() = %d sections, skipped %+v", w.Len(), skipped)
 	}
 	if _, ok := w.Multiselect(); ok {
