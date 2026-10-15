@@ -139,12 +139,7 @@ export function transcriptExtension(agent: AgentName): string {
   return transcriptExtensions[agent];
 }
 
-function mkdir -p /tmp/yaawn-persona-test && cd /tmp/yaawn-persona-test && git init -q
-
-go -C /Users/markusfalk/Projekte/yaawn-yaawn-21/packages/agent-skills/cli run ./cmd/agent-skills \
-  --package-root /Users/markusfalk/Projekte/yaawn-yaawn-21/packages/agent-skills
-
-ls .agents/personas/ && cat .yaawn/yaawn-user-roles.mdcopilotArgs(session: AgentSession): string[] {
+function copilotArgs(session: AgentSession): string[] {
   return [
     "-p",
     session.prompt,
