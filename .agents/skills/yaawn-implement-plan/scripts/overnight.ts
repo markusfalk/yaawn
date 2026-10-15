@@ -652,7 +652,7 @@ async function run(parent: number, agent: AgentName): Promise<boolean> {
   rmSync(resultPath(parent), { force: true });
   const ordered = executionOrder(resolveTargets(parent));
   await keepMacAwakeWhileRunning();
-  printWalkAwayBanner();
+  printWalkAwayBanner(agent);
   const outcome = await runInOrder(ordered, agent);
   reportFinalResult(parent, outcome);
   return [...outcome.states.values()].every((state) => state === "done");

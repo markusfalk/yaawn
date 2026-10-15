@@ -679,7 +679,7 @@ export async function runMany(request: LaunchRequest, agentOption: string | null
   const { agent } = choice;
   const runs = lanes.map((lane) => newLaneRun(lane, agent));
   await keepMacAwakeWhileRunning();
-  printWalkAwayBanner();
+  printWalkAwayBanner(agent);
   const children = new Set<ChildProcess>();
   stopChildrenOnSignal(children);
   await runPool(runs, request.maxParallel ?? runs.length, (run) => runLane(run, children));

@@ -24,7 +24,7 @@ function shouldUseColor(): boolean {
   return Boolean(process.stdout.isTTY) && TERM !== "dumb";
 }
 
-export function printWalkAwayBanner(): void {
+export function printWalkAwayBanner(agent?: string): void {
   const useColor = shouldUseColor();
   const ansi = (code: string): string => (useColor ? `\x1b[${code}m` : "");
   const red = ansi("31");
@@ -32,9 +32,17 @@ export function printWalkAwayBanner(): void {
   const green = ansi("32");
   const dim = ansi("2");
   const reset = ansi("0");
+  // Every banner line is 59 chars: " │" + 56 interior chars + "│". The
+  // header's 39-char text field names the running agent; runs without
+  // one (verification) keep the plain overnight label.
+  const header =
+    agent === undefined
+      ? "overnight — staying awake"
+      : `${agent} is working ...`;
+  const headerPadding = " ".repeat(39 - header.length);
   console.log(String.raw`
  ╭────────────────────────────────────────────────────────╮
- │ ${red}●${reset} ${yellow}●${reset} ${green}●${reset}           ${dim}overnight — staying awake${reset}              │
+ │ ${red}●${reset} ${yellow}●${reset} ${green}●${reset}           ${dim}${header}${reset}${headerPadding}│
  ├────────────────────────────────────────────────────────┤
  │  You can walk away now.                                │
  │  The Mac stays awake until the run ends.               │
