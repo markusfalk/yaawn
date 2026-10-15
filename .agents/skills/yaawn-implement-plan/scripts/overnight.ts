@@ -1,5 +1,15 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import { finished } from "node:stream/promises";
@@ -33,15 +43,37 @@ interface SessionHandle {
   current: ChildProcess | null;
 }
 
+interface SessionSpec {
+  target: Issue;
+  promptPath: string;
+  model: string;
+  nameSuffix: string;
+  sharePath: string;
+}
+
+interface TreeSnapshot {
+  head: string;
+  status: string;
+  trackedDiffHash: string;
+  untrackedHash: string;
+}
+
 const sessionPromptPath =
   ".agents/skills/yaawn-implement-plan/assets/session-prompt.md";
+const reviewPromptPath =
+  ".agents/skills/yaawn-implement-plan/assets/review-prompt.md";
+const fixPromptPath = ".agents/skills/yaawn-implement-plan/assets/fix-prompt.md";
 const implementationPlanHeading = "## Implementation Plan";
 const model = "claude-opus-5.5";
+const reviewModel = "gpt-5.5";
 const effort = "medium";
 const maxSessionTitleLength = 50;
 const exitCodeTerminated = 143;
 const failureTailLines = 20;
 const outputDrainTimeoutMs = 5000;
+const maxReviewReportBytes = 256 * 1024;
+const gitOutputMaxBuffer = 512 * 1024 * 1024;
+const outsidePlansDir = ["--", ".", `:!${plansDir}`];
 const usage =
   "Usage: npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts <preflight|run> <issue>";
 
@@ -53,6 +85,18 @@ const llmPlanPath = (issue: number): string =>
 
 const resultPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-overnight-result.md`;
+
+const implementTranscriptPath = (issue: number): string =>
+  `${plansDir}/yaawn-${issue}-overnight-session.md`;
+
+const reviewReportPath = (issue: number): string =>
+  `${plansDir}/yaawn-${issue}-review.md`;
+
+const reviewTranscriptPath = (issue: number): string =>
+  `${plansDir}/yaawn-${issue}-review-session.md`;
+
+const fixTranscriptPath = (issue: number): string =>
+  `${plansDir}/yaawn-${issue}-fix-session.md`;
 
 function sectionContent(body: string, heading: string): string {
   const marker = `### ${heading}`;
@@ -199,8 +243,8 @@ function preflight(parent: number): boolean {
   return failures.length === 0;
 }
 
-function buildPrompt(issue: number): string {
-  return readFileSync(sessionPromptPath, "utf-8").replaceAll(
+function buildPrompt(promptPath: string, issue: number): string {
+  return readFileSync(promptPath, "utf-8").replaceAll(
     "<target>",
     String(issue),
   );
@@ -254,24 +298,55 @@ function sessionName({ number, title }: Issue): string {
   return shortTitle ? `${number}-${shortTitle}` : String(number);
 }
 
-function startSession(target: Issue, tail: string[]): ChildProcess {
-  const issue = target.number;
+function implementSession(target: Issue): SessionSpec {
+  return {
+    target,
+    promptPath: sessionPromptPath,
+    model,
+    nameSuffix: "",
+    sharePath: implementTranscriptPath(target.number),
+  };
+}
+
+// Arguments are passed as an array (no shell), so prompt text and issue
+// titles can never be interpreted as shell syntax.
+function reviewSession(target: Issue): SessionSpec {
+  return {
+    target,
+    promptPath: reviewPromptPath,
+    model: reviewModel,
+    nameSuffix: "-review",
+    sharePath: reviewTranscriptPath(target.number),
+  };
+}
+
+function fixSession(target: Issue): SessionSpec {
+  return {
+    target,
+    promptPath: fixPromptPath,
+    model,
+    nameSuffix: "-fix",
+    sharePath: fixTranscriptPath(target.number),
+  };
+}
+
+function startSession(spec: SessionSpec, tail: string[]): ChildProcess {
   const session = spawn(
     "copilot",
     [
       "-p",
-      buildPrompt(issue),
+      buildPrompt(spec.promptPath, spec.target.number),
       "--model",
-      model,
+      spec.model,
       "--effort",
       effort,
       "--yolo",
       "--no-ask-user",
       "--experimental",
       "--name",
-      sessionName(target),
+      `${sessionName(spec.target)}${spec.nameSuffix}`,
       "--share",
-      `${plansDir}/yaawn-${issue}-overnight-session.md`,
+      spec.sharePath,
     ],
     { stdio: ["ignore", "pipe", "pipe"] },
   );
@@ -281,12 +356,12 @@ function startSession(target: Issue, tail: string[]): ChildProcess {
 }
 
 function runSession(
-  target: Issue,
+  spec: SessionSpec,
   tail: string[],
   handle: SessionHandle,
 ): Promise<number | null> {
   return new Promise((resolve) => {
-    const session = startSession(target, tail);
+    const session = startSession(spec, tail);
     handle.current = session;
     let settled = false;
     const settle = (code: number | null): void => {
@@ -314,6 +389,146 @@ function stopSessionOnSignal(handle: SessionHandle): void {
   process.on("SIGINT", stop);
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function recordExitCode(code: number | null, label: string, tail: string[]): void {
+  if (code === 0) return;
+  tail.push(
+    code === null
+      ? `${label} was killed by a signal`
+      : `${label} exited with code ${code}`,
+  );
+}
+
+function git(args: string[]): string {
+  return execFileSync("git", args, {
+    encoding: "utf-8",
+    maxBuffer: gitOutputMaxBuffer,
+  });
+}
+
+function sha256(content: string | Buffer): string {
+  return createHash("sha256").update(content).digest("hex");
+}
+
+// Symlinks are hashed by target path, never followed (e.g. to /dev/zero).
+function untrackedFileContent(file: string): string | Buffer {
+  return lstatSync(file).isSymbolicLink() ? readlinkSync(file) : readFileSync(file);
+}
+
+function untrackedFilesHash(): string {
+  const hash = createHash("sha256");
+  git(["ls-files", "--others", "--exclude-standard", "-z", ...outsidePlansDir])
+    .split("\0")
+    .filter(Boolean)
+    .forEach((file) =>
+      hash.update(file).update("\0").update(untrackedFileContent(file)),
+    );
+  return hash.digest("hex");
+}
+
+// Status alone misses further edits to an already-modified file, so the
+// tracked diff and the untracked files' contents are hashed as well.
+function treeSnapshot(): TreeSnapshot {
+  return {
+    head: git(["rev-parse", "HEAD"]).trim(),
+    status: git(["status", "--porcelain", "--untracked-files=all", ...outsidePlansDir]),
+    trackedDiffHash: sha256(git(["diff", "HEAD", "--binary", ...outsidePlansDir])),
+    untrackedHash: untrackedFilesHash(),
+  };
+}
+
+function snapshotsMatch(before: TreeSnapshot, after: TreeSnapshot): boolean {
+  return (
+    before.head === after.head &&
+    before.status === after.status &&
+    before.trackedDiffHash === after.trackedDiffHash &&
+    before.untrackedHash === after.untrackedHash
+  );
+}
+
+function removeStaleReviewReport(issue: number): void {
+  try {
+    rmSync(reviewReportPath(issue));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+}
+
+function readReviewReport(issue: number): string {
+  const path = reviewReportPath(issue);
+  const { size } = statSync(path);
+  if (size > maxReviewReportBytes) {
+    throw new Error(`${path} is ${size} bytes (limit ${maxReviewReportBytes})`);
+  }
+  return readFileSync(path, "utf-8");
+}
+
+function verdictSection(report: string): string {
+  const lines = report.replace(/\r\n/g, "\n").split("\n");
+  const start = lines.findIndex((line) => line.trim() === "## Verdict");
+  if (start === -1) throw new Error("review report has no ## Verdict section");
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => /^#{1,2} /.test(line));
+  return (end === -1 ? rest : rest.slice(0, end)).join("\n");
+}
+
+function blockingCount(report: string): number {
+  const matches = [...verdictSection(report).matchAll(/^blocking:[ \t]*(\d+)[ \t]*$/gm)];
+  if (matches.length !== 1) {
+    throw new Error(
+      `review verdict needs exactly one "blocking: N" line, found ${matches.length}`,
+    );
+  }
+  const count = Number(matches[0][1]);
+  if (!Number.isSafeInteger(count)) throw new Error("review blocking count is not an integer");
+  return count;
+}
+
+// The review runs --yolo over untrusted code, so the orchestrator — not the
+// prompt — enforces that it leaves HEAD and the working tree untouched.
+// Every error path fails the target (returns null). As with the implement
+// session, a non-zero exit alone is not a failure: the report decides.
+async function reviewTarget(
+  target: Issue,
+  tail: string[],
+  handle: SessionHandle,
+): Promise<number | null> {
+  try {
+    removeStaleReviewReport(target.number);
+    const before = treeSnapshot();
+    const code = await runSession(reviewSession(target), tail, handle);
+    recordExitCode(code, "review session", tail);
+    if (!snapshotsMatch(before, treeSnapshot())) {
+      tail.push(
+        "review failed: the review session changed HEAD or the working tree (it must be read-only)",
+      );
+      return null;
+    }
+    if (code === null) {
+      tail.push("review failed: the review session did not run to completion");
+      return null;
+    }
+    const blocking = blockingCount(readReviewReport(target.number));
+    tail.push(`review: ${blocking} blocking finding(s)`);
+    return blocking;
+  } catch (error) {
+    tail.push(`review failed: ${errorMessage(error)}`);
+    return null;
+  }
+}
+
+async function fixTarget(
+  target: Issue,
+  tail: string[],
+  handle: SessionHandle,
+): Promise<void> {
+  const code = await runSession(fixSession(target), tail, handle);
+  recordExitCode(code, "fix session", tail);
+}
+
 async function runTarget(
   target: Issue,
   tail: string[],
@@ -327,20 +542,18 @@ async function runTarget(
     );
     return false;
   }
-  const code = await runSession(target, tail, handle);
+  const code = await runSession(implementSession(target), tail, handle);
   // The copilot CLI can exit non-zero after a session that finished normally
   // (a shutdown race: ~/.copilot/logs shows "Cannot invoke native session
   // after disposal has started" after a graceful shutdown). The progress log,
   // not the exit code, decides whether the target is done — a session that
   // really stopped early leaves unchecked steps. Keep the exit code in the
   // failure output for diagnosis.
-  if (code !== 0) {
-    tail.push(
-      code === null
-        ? "copilot was killed by a signal"
-        : `copilot exited with code ${code}`,
-    );
-  }
+  recordExitCode(code, "copilot", tail);
+  if (!isDone(target.number)) return false;
+  const blocking = await reviewTarget(target, tail, handle);
+  if (blocking === null) return false;
+  if (blocking > 0) await fixTarget(target, tail, handle);
   return isDone(target.number);
 }
 
@@ -394,6 +607,15 @@ function failureLines(tail: string[]): string {
     : `last ${tail.length} output lines:\n${codeBlock(tail)}`;
 }
 
+function reviewResult(issue: number): string {
+  try {
+    return `### Review\n\n${readReviewReport(issue).trim()}`;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+    return `### Review\n\ncould not read ${reviewReportPath(issue)}: ${errorMessage(error)}`;
+  }
+}
+
 function targetResult(
   issue: number,
   state: RunState,
@@ -403,6 +625,8 @@ function targetResult(
   if (existsSync(summaryPath(issue))) {
     parts.push(readFileSync(summaryPath(issue), "utf-8").trim());
   }
+  const review = reviewResult(issue);
+  if (review) parts.push(review);
   if (state === "failed") parts.push(failureLines(tail));
   return parts.join("\n");
 }
