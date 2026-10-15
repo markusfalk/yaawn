@@ -48,11 +48,12 @@
       </section>
 
       <section class="section" id="workflow" aria-labelledby="workflow-title">
-        <div class="container">
+        <div class="container container-wide">
           <div class="section-head">
             <h2 id="workflow-title">The workflow</h2>
             <p>
-              Four pipeline skills carry an issue from plan to verified change.
+              The product owner writes the story; four pipeline skills carry an
+              issue from plan to verified change.
             </p>
           </div>
           <!-- <pre class="agent-tree flow-chart reveal">┌────────────────────────────────┐   ┌────────────────────────────────┐   ┌────────────────────────────────┐   ┌────────────────────────────────┐
@@ -73,7 +74,73 @@
 └────────────────────────────────┘   └────────────────────────────────┘   └────────────────────────────────┘   └────────────────────────────────┘
                      hands off: yaawn-&lt;n&gt;-plan.md       hands off: the plan in the issue   hands off: yaawn-&lt;target&gt;-progress.md
  <span class="t-cmt">&lt;n&gt; issue number · &lt;target&gt; issue or sub-issue · &lt;k&gt; verification step</span></pre> -->
-          <ol class="stages">
+          <ol class="stages stages-5">
+            <li class="stage-role stage-role-po">
+              <span class="skills-label">Product owner</span>
+            </li>
+            <li class="stage reveal">
+              <article class="stage-card stage-card-po">
+                <div class="stage-top">
+                  <span class="stage-number" aria-hidden="true">00</span>
+                  <h3 class="stage-title">Write</h3>
+                </div>
+                <p class="stage-eyebrow">Before planning</p>
+                <button
+                  class="command"
+                  type="button"
+                  data-copy="/yaawn-write-user-story"
+                  title="Click to copy"
+                >
+                  <svg
+                    class="copy-icon"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <rect
+                      x="5.5"
+                      y="5.5"
+                      width="8"
+                      height="8"
+                      rx="1.5"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                    />
+                    <path
+                      d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  /yaawn-write-user-story
+                </button>
+                <ul class="stage-list">
+                  <li>
+                    Turns a rough idea into a story: a persona, the As a / I
+                    want / so that template, and the benefit.
+                  </li>
+                  <li>
+                    Adds Given/When/Then acceptance criteria that a
+                    non-developer can verify.
+                  </li>
+                  <li>
+                    Validates the story against INVEST and classifies its value
+                    type.
+                  </li>
+                  <li>
+                    Produces words only — never code or implementation details.
+                  </li>
+                  <li>
+                    Saves the finished story to GitHub as an issue, after your
+                    approval.
+                  </li>
+                </ul>
+              </article>
+            </li>
+            <li class="stage-role stage-role-dev">
+              <span class="skills-label">Developer</span>
+            </li>
             <li class="stage reveal">
               <article class="stage-card">
                 <div class="stage-top">

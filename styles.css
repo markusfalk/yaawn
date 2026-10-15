@@ -92,6 +92,11 @@ button:focus-visible {
   }
 }
 
+/* The workflow section spans the full viewport so its horizontal steps stay wide */
+.container-wide {
+  max-width: none;
+}
+
 /* ---------- buttons ---------- */
 
 .button {
@@ -395,6 +400,33 @@ button:focus-visible {
   line-height: 1;
 }
 
+/* Five horizontal steps; each role label sits above its group of cards */
+.stages-5 {
+  --gap: 2.5rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  row-gap: 1rem;
+}
+
+.stages-5 .stage-role {
+  grid-row: 1;
+}
+
+.stages-5 .stage-role-po {
+  grid-column: 1;
+}
+
+.stages-5 .stage-role-dev {
+  grid-column: 2 / -1;
+}
+
+.stages-5 .stage {
+  grid-row: 2;
+}
+
+.stages-5 .stage-role .skills-label {
+  margin-bottom: 0;
+}
+
 .stage-card {
   display: flex;
   flex-direction: column;
@@ -408,6 +440,11 @@ button:focus-visible {
 
 .stage-card:hover {
   border-color: var(--border-secondary);
+}
+
+/* The optional product owner step gets a dashed outline */
+.stage-card-po {
+  border-style: dashed;
 }
 
 .stage-top {
@@ -1054,6 +1091,19 @@ button:focus-visible {
     right: auto;
     bottom: calc(var(--gap) / -2 - 0.75em);
     left: 1.4rem;
+  }
+
+  .stages-5 {
+    row-gap: var(--gap);
+  }
+
+  .stages-5 .stage-role {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+
+  .stages-5 .stage {
+    grid-row: auto;
   }
 
   .skill-grid {
