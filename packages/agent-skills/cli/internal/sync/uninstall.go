@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/markusfalk/yaawn/packages/agent-skills/cli/internal/config"
+	"github.com/markusfalk/yaawn/packages/agent-skills/cli/internal/link"
 )
 
 // PlansDir is the project-relative directory holding the user's plans;
@@ -30,11 +31,22 @@ type UninstallTarget struct {
 	Entries   []UninstallEntry
 }
 
+// UninstallLink is one agent link or managed import block to remove.
+type UninstallLink struct {
+	Link    link.Entry
+	Display string
+}
+
 // UninstallPlan is the full uninstall, computed without writing anything.
 type UninstallPlan struct {
 	ProjectRoot string
-	Targets     []UninstallTarget
-	KeptPlans   bool
+	// Links are the agent links into .agents, for every agent, removed
+	// before anything else so none is left dangling.
+	Links []UninstallLink
+	// Settings holds the project's agent settings file, if present.
+	Settings  []UninstallEntry
+	Targets   []UninstallTarget
+	KeptPlans bool
 }
 
 // UninstallResult reports what ApplyUninstall removed, as
@@ -54,6 +66,13 @@ func (p UninstallPlan) Empty() bool {
 // Entries returns every planned entry in removal order.
 func (p UninstallPlan) Entries() []UninstallEntry {
 	var entries []UninstallEntry
+	for _, planned := range p.Links {
+		entries = append(entries, UninstallEntry{
+			Path:    filepath.Join(p.ProjectRoot, filepath.FromSlash(planned.Link.Path)),
+			Display: planned.Display,
+		})
+	}
+	entries = append(entries, p.Settings...)
 	for _, target := range p.Targets {
 		entries = append(entries, target.Entries...)
 	}
@@ -96,12 +115,59 @@ func PlanUninstall(cfg *config.Config, packageRoot, projectRoot string) (Uninsta
 			return UninstallPlan{}, err
 		}
 	}
+	if plan.Links, err = planLinks(cfg, absProject); err != nil {
+		return UninstallPlan{}, err
+	}
+	if plan.Settings, err = planSettings(cfg, absProject); err != nil {
+		return UninstallPlan{}, err
+	}
 	plans, err := config.Contain(absProject, PlansDir)
 	if err != nil {
 		return UninstallPlan{}, err
 	}
 	plan.KeptPlans = exists(plans)
 	return plan, nil
+}
+
+// planLinks lists the links into .agents of every agent, regardless of
+// the current choice: switching agents keeps the old links until now.
+func planLinks(cfg *config.Config, projectRoot string) ([]UninstallLink, error) {
+	entries, err := link.Installed(projectRoot)
+	if err != nil {
+		return nil, err
+	}
+	links := make([]UninstallLink, 0, len(entries))
+	for _, entry := range entries {
+		display := entry.Path
+		if entry.Kind == link.KindImports {
+			display = config.Fill(cfg.Wizard.Messages.UninstallImportsEntry, map[string]string{"path": entry.Path})
+		}
+		links = append(links, UninstallLink{Link: entry, Display: display})
+	}
+	return links, nil
+}
+
+// planSettings lists the agent settings file when it exists as a file
+// or link; a directory of that name is not ours and stays.
+func planSettings(cfg *config.Config, projectRoot string) ([]UninstallEntry, error) {
+	name := cfg.Settings.SettingsFileName
+	if name == "" {
+		return nil, nil
+	}
+	parent, err := config.Contain(projectRoot, config.ProjectDir)
+	if err != nil {
+		return nil, err
+	}
+	destination := filepath.Join(parent, name)
+	info, err := os.Lstat(destination)
+	if errors.Is(err, fs.ErrNotExist) || (err == nil && info.IsDir()) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	rel := path.Join(config.ProjectDir, name)
+	return []UninstallEntry{{Path: destination, Display: rel, parentRel: config.ProjectDir}}, nil
 }
 
 func (p uninstallPlanner) planTarget(index int, target config.SyncTarget) error {
@@ -174,16 +240,23 @@ func (p uninstallPlanner) addEntry(index int, rel string) error {
 	return nil
 }
 
-// ApplyUninstall removes every planned entry and prunes the directories
-// it emptied, stopping below each target root. It stops at the first
-// failure and returns what was removed so far; there is no rollback.
+// ApplyUninstall removes the agent links first, trying every one even
+// after a failure, then the settings file and every planned target
+// entry, pruning the directories it emptied below each target root.
+// Target removal stops at the first failure; the returned error joins
+// every failure and the result lists what was removed. There is no
+// rollback.
 func ApplyUninstall(plan UninstallPlan) (UninstallResult, error) {
 	result := UninstallResult{KeptPlans: plan.KeptPlans}
+	linkErr := removeLinks(plan, &result)
+	if err := removeSettings(plan, &result); err != nil {
+		return result, errors.Join(linkErr, err)
+	}
 	for _, target := range plan.Targets {
 		for _, entry := range target.Entries {
 			removed, err := removeEntry(plan.ProjectRoot, entry)
 			if err != nil {
-				return result, fmt.Errorf("remove %s: %w", entry.Display, err)
+				return result, errors.Join(linkErr, fmt.Errorf("remove %s: %w", entry.Display, err))
 			}
 			if removed {
 				result.Removed = append(result.Removed, entry.Display)
@@ -191,11 +264,50 @@ func ApplyUninstall(plan UninstallPlan) (UninstallResult, error) {
 			pruned, err := pruneEmptyDirs(plan.ProjectRoot, target.TargetDir, filepath.Dir(entry.Path))
 			result.Pruned = append(result.Pruned, pruned...)
 			if err != nil {
-				return result, fmt.Errorf("prune after %s: %w", entry.Display, err)
+				return result, errors.Join(linkErr, fmt.Errorf("prune after %s: %w", entry.Display, err))
 			}
 		}
 	}
-	return result, nil
+	return result, linkErr
+}
+
+func removeLinks(plan UninstallPlan, result *UninstallResult) error {
+	var failures []error
+	for _, planned := range plan.Links {
+		removed, err := link.Remove(plan.ProjectRoot, planned.Link)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("remove %s: %w", planned.Display, err))
+			continue
+		}
+		if removed {
+			result.Removed = append(result.Removed, planned.Display)
+		}
+	}
+	return errors.Join(failures...)
+}
+
+// removeSettings removes the settings file, never a directory that took
+// its place after planning.
+func removeSettings(plan UninstallPlan, result *UninstallResult) error {
+	for _, entry := range plan.Settings {
+		parent, err := config.Contain(plan.ProjectRoot, entry.parentRel)
+		if err != nil {
+			return fmt.Errorf("remove %s: %w", entry.Display, err)
+		}
+		destination := filepath.Join(parent, filepath.Base(entry.Path))
+		info, err := os.Lstat(destination)
+		if errors.Is(err, fs.ErrNotExist) || (err == nil && info.IsDir()) {
+			continue
+		}
+		if err == nil {
+			err = os.Remove(destination)
+		}
+		if err != nil {
+			return fmt.Errorf("remove %s: %w", entry.Display, err)
+		}
+		result.Removed = append(result.Removed, entry.Display)
+	}
+	return nil
 }
 
 // removeEntry re-checks containment right before removing and removes

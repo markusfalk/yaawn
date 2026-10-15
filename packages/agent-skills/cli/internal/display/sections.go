@@ -36,15 +36,24 @@ func (s sectionForm) typedItem() string {
 	return item
 }
 
-// selectedValues returns the values checked in a multiselect field.
+// selectedValues returns the values checked in a multiselect field, or
+// the one value chosen in a single-select field.
 func (s sectionForm) selectedValues() []string {
-	values, _ := s.field.GetValue().([]string)
-	return values
+	switch value := s.field.GetValue().(type) {
+	case []string:
+		return value
+	case string:
+		return []string{value}
+	}
+	return nil
 }
 
 func (r *Renderer) sectionField(section *wizard.Section) huh.Field {
-	if section.IsMultiselect() {
+	switch {
+	case section.IsMultiselect():
 		return r.multiselectField(section)
+	case section.IsSingleSelect():
+		return r.singleSelectField(section)
 	}
 	return r.textListField(section)
 }
@@ -100,4 +109,18 @@ func (r *Renderer) multiselectDescription(section *wizard.Section, selected []st
 		count = config.Fill(r.messages.SelectedCount, map[string]string{"count": strconv.Itoa(len(selected))})
 	}
 	return strings.Join([]string{section.Description, "", count}, "\n")
+}
+
+// singleSelectField shows the options with the current choice selected.
+func (r *Renderer) singleSelectField(section *wizard.Section) huh.Field {
+	selected := section.SelectedValue()
+	options := make([]huh.Option[string], 0, len(section.Options))
+	for _, option := range section.Options {
+		options = append(options, huh.NewOption(option.Label, option.Value).Selected(option.Selected))
+	}
+	return huh.NewSelect[string]().
+		Title(section.Title).
+		Description(section.Description).
+		Options(options...).
+		Value(&selected)
 }

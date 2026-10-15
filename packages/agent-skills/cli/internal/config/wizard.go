@@ -10,9 +10,16 @@ const WizardFile = "wizard.json"
 
 // Section kinds.
 const (
-	KindTextList    = "text-list"
-	KindMultiselect = "multiselect"
+	KindTextList     = "text-list"
+	KindMultiselect  = "multiselect"
+	KindSingleSelect = "single-select"
 )
+
+// SectionOption is one choice of a single-select section.
+type SectionOption struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
 
 // Section is one wizard step as configured in wizard.json.
 type Section struct {
@@ -22,6 +29,10 @@ type Section struct {
 	Kind        string `json:"kind"`
 	TargetFile  string `json:"targetFile"`
 	Placeholder string `json:"placeholder"`
+	// Options and Default are only set on the single-select section,
+	// which picks the coding agent.
+	Options []SectionOption `json:"options,omitempty"`
+	Default string          `json:"default,omitempty"`
 }
 
 // Messages holds every user-facing text; {name} marks a placeholder.
@@ -82,6 +93,18 @@ type Messages struct {
 	UninstallRemovedSoFar string `json:"uninstallRemovedSoFar"`
 	UninstallNpmHint      string `json:"uninstallNpmHint"`
 	UninstallNoTerminal   string `json:"uninstallNoTerminal"`
+
+	InvalidAgent          string `json:"invalidAgent"`
+	LinkCreated           string `json:"linkCreated"`
+	LinkExisted           string `json:"linkExisted"`
+	LinkSkipped           string `json:"linkSkipped"`
+	LinkFailed            string `json:"linkFailed"`
+	ImportsCreated        string `json:"importsCreated"`
+	ImportsExisted        string `json:"importsExisted"`
+	ImportsSkipped        string `json:"importsSkipped"`
+	ImportsFailed         string `json:"importsFailed"`
+	LinksFailed           string `json:"linksFailed"`
+	UninstallImportsEntry string `json:"uninstallImportsEntry"`
 }
 
 // Wizard holds the ordered wizard sections and all messages.
@@ -106,6 +129,7 @@ func (w *Wizard) validateSections(settings *Settings) error {
 	}
 	seen := map[string]bool{}
 	multiselects := 0
+	singleSelects := 0
 	for index, section := range w.Sections {
 		field := fmt.Sprintf("sections[%d]", index)
 		if err := section.validate(field, settings); err != nil {
@@ -115,14 +139,30 @@ func (w *Wizard) validateSections(settings *Settings) error {
 			return wizardError(field+".id", "must be unique")
 		}
 		seen[section.ID] = true
-		if section.Kind == KindMultiselect {
+		switch section.Kind {
+		case KindMultiselect:
 			multiselects++
+		case KindSingleSelect:
+			singleSelects++
 		}
 	}
 	if multiselects > 1 {
 		return wizardError("sections", "must contain at most one multiselect section")
 	}
+	if singleSelects > 1 {
+		return wizardError("sections", "must contain at most one single-select section")
+	}
 	return nil
+}
+
+// SingleSelect returns the single-select section, if configured.
+func (w *Wizard) SingleSelect() (Section, bool) {
+	for _, section := range w.Sections {
+		if section.Kind == KindSingleSelect {
+			return section, true
+		}
+	}
+	return Section{}, false
 }
 
 func (s Section) validate(field string, settings *Settings) error {
@@ -141,8 +181,42 @@ func (s Section) validate(field string, settings *Settings) error {
 		if s.TargetFile != "" {
 			return wizardError(field+".targetFile", "must be empty for a multiselect section")
 		}
+	case KindSingleSelect:
+		return s.validateSingleSelect(field)
 	default:
-		return wizardError(field+".kind", fmt.Sprintf("must be %q or %q", KindTextList, KindMultiselect))
+		return wizardError(field+".kind", fmt.Sprintf("must be %q, %q or %q", KindTextList, KindMultiselect, KindSingleSelect))
+	}
+	if len(s.Options) > 0 || s.Default != "" {
+		return wizardError(field+".options", "are only allowed on a single-select section")
+	}
+	return nil
+}
+
+// validateSingleSelect requires a non-empty, unique set of allowed
+// agents and a default that is one of them.
+func (s Section) validateSingleSelect(field string) error {
+	if s.TargetFile != "" {
+		return wizardError(field+".targetFile", "must be empty for a single-select section")
+	}
+	if len(s.Options) == 0 {
+		return wizardError(field+".options", "must be a non-empty array")
+	}
+	seen := map[string]bool{}
+	for index, option := range s.Options {
+		optionField := fmt.Sprintf("%s.options[%d]", field, index)
+		if !IsAgent(option.Value) {
+			return wizardError(optionField+".value", fmt.Sprintf("must be one of %q", Agents()))
+		}
+		if seen[option.Value] {
+			return wizardError(optionField+".value", "must be unique")
+		}
+		seen[option.Value] = true
+		if option.Label == "" {
+			return wizardError(optionField+".label", "is required")
+		}
+	}
+	if !seen[s.Default] {
+		return wizardError(field+".default", "must be the value of one of the options")
 	}
 	return nil
 }

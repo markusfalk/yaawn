@@ -19,11 +19,17 @@ type SkippedSection struct {
 // Build creates the wizard from the configured sections. Text-list
 // sections read their existing items from the project file, falling
 // back to the package's seed copy before the first sync. The
-// multiselect section is left out when there are no options.
+// multiselect section is left out when there are no options. The
+// single-select agent section preselects the project's previous choice,
+// else its configured default.
 func Build(cfg *config.Config, packageRoot, projectRoot string, options []Option) (*Wizard, []SkippedSection, error) {
 	var sections []*Section
 	var skipped []SkippedSection
 	for _, spec := range cfg.Wizard.Sections {
+		if spec.Kind == config.KindSingleSelect {
+			sections = append(sections, newAgentSelect(cfg, spec, projectRoot))
+			continue
+		}
 		if spec.Kind == config.KindMultiselect {
 			if len(options) > 0 {
 				sections = append(sections, newMultiselect(spec, options))
@@ -46,6 +52,16 @@ func Build(cfg *config.Config, packageRoot, projectRoot string, options []Option
 func newMultiselect(spec config.Section, options []Option) *Section {
 	section := baseSection(spec)
 	section.Options = append([]Option(nil), options...)
+	return section
+}
+
+func newAgentSelect(cfg *config.Config, spec config.Section, projectRoot string) *Section {
+	section := baseSection(spec)
+	for _, option := range spec.Options {
+		section.Options = append(section.Options, Option{Value: option.Value, Label: option.Label})
+	}
+	previous, _ := cfg.PreviousAgent(projectRoot)
+	section.SetSelected([]string{previous, spec.Default})
 	return section
 }
 

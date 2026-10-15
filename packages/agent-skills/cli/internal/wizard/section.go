@@ -21,7 +21,7 @@ func (e *DuplicateItemError) Error() string {
 	return "duplicate item: " + e.Item
 }
 
-// Option is one choice of a multiselect section.
+// Option is one choice of a multiselect or single-select section.
 type Option struct {
 	Value    string
 	Label    string
@@ -56,6 +56,17 @@ func (s *Section) IsMultiselect() bool {
 	return s.Kind == config.KindMultiselect
 }
 
+// IsSingleSelect reports whether the section picks exactly one option.
+func (s *Section) IsSingleSelect() bool {
+	return s.Kind == config.KindSingleSelect
+}
+
+// HasOptions reports whether the section is chosen from options rather
+// than typed.
+func (s *Section) HasOptions() bool {
+	return s.IsMultiselect() || s.IsSingleSelect()
+}
+
 // Add trims item and appends it unless it is empty or a duplicate.
 func (s *Section) Add(item string) error {
 	item = strings.TrimSpace(item)
@@ -77,11 +88,42 @@ func (s *Section) IsDuplicate(item string) bool {
 	return slices.ContainsFunc(s.Existing, matches) || slices.ContainsFunc(s.Added, matches)
 }
 
-// SetSelected selects exactly the options whose value is in values.
+// SetSelected selects exactly the options whose value is in values. A
+// single-select section selects the first value that is one of its
+// options and keeps its selection when none is.
 func (s *Section) SetSelected(values []string) {
+	if s.IsSingleSelect() {
+		s.selectFirstOption(values)
+		return
+	}
 	for index := range s.Options {
 		s.Options[index].Selected = slices.Contains(values, s.Options[index].Value)
 	}
+}
+
+func (s *Section) selectFirstOption(values []string) {
+	for _, value := range values {
+		if s.hasOption(value) {
+			for index := range s.Options {
+				s.Options[index].Selected = s.Options[index].Value == value
+			}
+			return
+		}
+	}
+}
+
+func (s *Section) hasOption(value string) bool {
+	return slices.ContainsFunc(s.Options, func(option Option) bool { return option.Value == value })
+}
+
+// SelectedValue returns the first selected option's value, or "".
+func (s *Section) SelectedValue() string {
+	for _, option := range s.Options {
+		if option.Selected {
+			return option.Value
+		}
+	}
+	return ""
 }
 
 // SelectedValues returns the values of the selected options in order.

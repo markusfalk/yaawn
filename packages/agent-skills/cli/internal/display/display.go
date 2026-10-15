@@ -61,14 +61,15 @@ func (r *Renderer) Outro(values map[string]string) {
 	r.println(config.Fill(r.messages.Outro, values))
 }
 
-// Info prints one progress line.
+// Info prints one sanitized progress line.
 func (r *Renderer) Info(text string) {
-	r.println(text)
+	r.println(sanitize(text))
 }
 
-// Warn prints one highlighted line for a skipped or unexpected step.
+// Warn prints one sanitized, highlighted line for a skipped or
+// unexpected step.
 func (r *Renderer) Warn(text string) {
-	r.println(r.warning.Render(text))
+	r.println(r.warning.Render(sanitize(text)))
 }
 
 func (r *Renderer) println(text string) {

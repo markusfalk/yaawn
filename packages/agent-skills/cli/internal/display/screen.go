@@ -174,7 +174,7 @@ func (s *screen) updateForm(msg tea.Msg) tea.Cmd {
 // the input was empty.
 func (s *screen) submitSection() tea.Cmd {
 	section := s.steps.Current()
-	if section.IsMultiselect() {
+	if section.HasOptions() {
 		section.SetSelected(s.current.selectedValues())
 		return s.advance()
 	}
@@ -196,7 +196,7 @@ func (s *screen) leaveSection(offset int) tea.Cmd {
 // duplicate and empty items are dropped silently.
 func (s *screen) storeCurrentInput() {
 	section := s.steps.Current()
-	if section.IsMultiselect() {
+	if section.HasOptions() {
 		section.SetSelected(s.current.selectedValues())
 		return
 	}

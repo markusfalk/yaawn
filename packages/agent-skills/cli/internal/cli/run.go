@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/mattn/go-isatty"
 
@@ -64,7 +65,7 @@ func Run(args []string, env Env) (code int) {
 			code = ExitFailure
 		}
 	}()
-	opts := parseArgs(args)
+	opts, argErr := parseArgs(args)
 	if opts.packageRoot == "" {
 		printError(env.Stderr, fallbackMissingPackageRoot)
 		return ExitFailure
@@ -79,6 +80,10 @@ func Run(args []string, env Env) (code int) {
 	version, err := readVersion(opts.packageRoot)
 	if err != nil {
 		printError(env.Stderr, templates.describe(err))
+		return ExitFailure
+	}
+	if argErr != nil {
+		printError(env.Stderr, config.Fill(messages.InvalidAgent, map[string]string{"agents": strings.Join(config.Agents(), ", ")}))
 		return ExitFailure
 	}
 	versionValues := map[string]string{"version": version}
@@ -105,6 +110,7 @@ func Run(args []string, env Env) (code int) {
 		packageRoot: opts.packageRoot,
 		projectRoot: projectRoot,
 		skipWizard:  opts.yes,
+		agent:       opts.agent,
 		version:     version,
 		describe:    templates.describe,
 		ui:          ui,

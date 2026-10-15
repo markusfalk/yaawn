@@ -15,6 +15,12 @@ import type { Readable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import {
+  type AgentChoice,
+  type AgentName,
+  agentToolCheck,
+  readAgent,
+} from "./agent.js";
+import {
   keepMacAwakeWhileRunning,
   printWalkAwayBanner,
 } from "./caffeinate.js";
@@ -33,7 +39,7 @@ import {
 } from "./targets.js";
 
 // Several issues in one launch: one lane per issue, each in its own git
-// worktree, each running today's single-issue `overnight.ts run <issue>`.
+// worktree, each running today's single-issue `overnight.ts run <issue> --agent <name>`.
 
 export interface LaunchRequest {
   issues: number[];
@@ -50,6 +56,7 @@ type LaneState = "started" | "done" | "failed";
 
 interface LaneRun {
   lane: Lane;
+  agent: AgentName;
   worktree: string;
   state: LaneState;
   tail: string[];
@@ -200,10 +207,10 @@ function ensureWorktree(worktree: string, issue: number): void {
 
 // --- pre-flight
 
-function toolFailures(): string[] {
+function toolFailures(choice: AgentChoice): string[] {
   const checks: [string, boolean][] = [
     ["gh not authenticated", succeeds("gh", ["auth", "status"])],
-    ["copilot not installed", succeeds("which", ["copilot"])],
+    agentToolCheck(choice),
     ["caffeinate not installed", succeeds("which", ["caffeinate"])],
     ["git worktree not available", succeeds("git", ["worktree", "list"])],
   ];
@@ -257,10 +264,10 @@ function runArguments(args: string): string[] {
   return args.slice(markerIndex + runCommandMarker.length).split(/\s+/).filter(Boolean);
 }
 
-// The value after --max-parallel is not an issue.
+// The values after --max-parallel and --agent are not issues.
 function runIssueArguments(tokens: string[]): number[] {
   return tokens
-    .filter((token, index) => tokens[index - 1] !== "--max-parallel")
+    .filter((token, index) => !["--max-parallel", "--agent"].includes(tokens[index - 1]))
     .map(toIssueNumber)
     .filter((value): value is number => value !== null);
 }
@@ -429,8 +436,8 @@ function printUncommittedChanges(): void {
 }
 
 // Prints the pre-flight and returns the lanes only when every check passes.
-function checkedLanes(request: LaunchRequest): Lane[] | null {
-  const tools = toolFailures();
+function checkedLanes(request: LaunchRequest, choice: AgentChoice): Lane[] | null {
+  const tools = toolFailures(choice);
   if (tools.length > 0) {
     printFailures(tools);
     return null;
@@ -451,8 +458,10 @@ function checkedLanes(request: LaunchRequest): Lane[] | null {
   return failures.length === 0 ? lanes : null;
 }
 
-export function preflightMany(request: LaunchRequest): boolean {
-  return checkedLanes(request) !== null;
+// The agent is read in the main copy: a lane worktree branches from HEAD and
+// may lack an uncommitted settings file, so each lane gets it as --agent.
+export function preflightMany(request: LaunchRequest, agentOption: string | null): boolean {
+  return checkedLanes(request, readAgent(agentOption)) !== null;
 }
 
 // --- process output
@@ -514,7 +523,7 @@ function logState(run: LaneRun, state: LaneState): void {
 function startLaneProcess(run: LaneRun): ChildProcess {
   const child = spawn(
     "npx",
-    ["tsx", overnightScript, "run", String(run.lane.issue)],
+    ["tsx", overnightScript, "run", String(run.lane.issue), "--agent", run.agent],
     {
       cwd: run.worktree,
       env: { ...process.env, NO_COLOR: "1" },
@@ -658,15 +667,17 @@ function combinedResult(runs: LaneRun[]): string {
   return ["--- summary", ...runs.map((run) => run.result), runResultLine(runs)].join("\n\n");
 }
 
-function newLaneRun(lane: Lane): LaneRun {
-  return { lane, worktree: worktreePath(lane.issue), state: "started", tail: [], result: "" };
+function newLaneRun(lane: Lane, agent: AgentName): LaneRun {
+  return { lane, agent, worktree: worktreePath(lane.issue), state: "started", tail: [], result: "" };
 }
 
-export async function runMany(request: LaunchRequest): Promise<boolean> {
-  const lanes = checkedLanes(request);
-  if (lanes === null) return false;
+export async function runMany(request: LaunchRequest, agentOption: string | null): Promise<boolean> {
+  const choice = readAgent(agentOption);
+  const lanes = checkedLanes(request, choice);
+  if (lanes === null || !choice.ok) return false;
   lanes.forEach((lane) => rmSync(resultPath(lane.issue), { force: true }));
-  const runs = lanes.map(newLaneRun);
+  const { agent } = choice;
+  const runs = lanes.map((lane) => newLaneRun(lane, agent));
   await keepMacAwakeWhileRunning();
   printWalkAwayBanner();
   const children = new Set<ChildProcess>();

@@ -1,6 +1,19 @@
 {
   "sections": [
     {
+      "id": "agent",
+      "title": "Coding Agent",
+      "description": "Pick the coding agent you work with.\nyaawn makes its skills available where that agent looks for them.\nYour choice lives in .yaawn/yaawn-settings.json.",
+      "kind": "single-select",
+      "targetFile": "",
+      "placeholder": "",
+      "options": [
+        { "value": "copilot", "label": "GitHub Copilot" },
+        { "value": "claude", "label": "Claude Code" }
+      ],
+      "default": "copilot"
+    },
+    {
       "id": "definition-of-done",
       "title": "Definition of Done",
       "description": "Tasks your team requires before work counts as done.\nThey live in .yaawn/yaawn-definition-of-done.md and survive updates.",
@@ -26,7 +39,7 @@
     }
   ],
   "messages": {
-    "help": "@yaawn/agent-skills v{version} — installs .agents/ skills, .yaawn/ config and .github/ issue templates\n\nUsage:\n  npx @yaawn/agent-skills [options]\n\nOptions:\n  -y, --yes        Skip the interactive setup\n  --uninstall      Remove the yaawn files after listing them and asking\n  --uninstall --yes\n                   Remove the yaawn files without asking\n  -v, --version    Print the version\n  -h, --help       Show this help\n\nAfter syncing, the setup wizard asks for your team's definition of\ndone, your verification commands, and — in a checkbox step — which\nlanguages your project uses. Only the matching language-tagged\ninstructions (yaawn-*.<lang>.instructions.md) are installed. With\n--yes the wizard is skipped and all language-tagged instructions\ninstall. Without a terminal the installer stops unless --yes is given.\n\nWhen yaawn is already installed, an interactive run first asks\nwhether to install / update or uninstall. Uninstall removes only the\nfiles yaawn installed, keeps .yaawn/plans/, and is cancelled unless you\nconfirm. Without a terminal --uninstall stops unless --yes is given.\n\nKeyboard controls:\n  enter            add the typed item / confirm the step\n  tab / shift+tab  switch to the next / previous step\n  space            toggle the option under the cursor\n  esc              finish the setup / close the summary\n  ctrl+c           cancel the install (nothing is written)",
+    "help": "@yaawn/agent-skills v{version} — installs .agents/ skills, .yaawn/ config and .github/ issue templates\n\nUsage:\n  npx @yaawn/agent-skills [options]\n\nOptions:\n  -y, --yes        Skip the interactive setup\n  --agent <name>   Coding agent to set up: copilot or claude\n                   (default: the previous choice, else copilot)\n  --uninstall      Remove the yaawn files after listing them and asking\n  --uninstall --yes\n                   Remove the yaawn files without asking\n  -v, --version    Print the version\n  -h, --help       Show this help\n\nAfter syncing, the setup wizard asks for your coding agent, your\nteam's definition of done, your verification commands, and — in a\ncheckbox step — which languages your project uses. Only the matching\nlanguage-tagged instructions (yaawn-*.<lang>.instructions.md) are\ninstalled. With --yes the wizard is skipped and all language-tagged\ninstructions install. Without a terminal the installer stops unless\n--yes is given.\n\nThen .agents/ is linked where the chosen agent looks for it: Copilot\ngets .github/skills and .github/instructions, Claude gets\n.claude/skills and @-imports in .claude/CLAUDE.md. A link that cannot\nbe created is reported with the ln -s command to run by hand, and\nthe installer exits with an error.\n\nWhen yaawn is already installed, an interactive run first asks\nwhether to install / update or uninstall. Uninstall removes only the\nfiles and agent links yaawn installed, keeps .yaawn/plans/, and is\ncancelled unless you confirm. Without a terminal --uninstall stops\nunless --yes is given.\n\nKeyboard controls:\n  enter            add the typed item / confirm the step\n  tab / shift+tab  switch to the next / previous step\n  space            toggle the option under the cursor\n  esc              finish the setup / close the summary\n  ctrl+c           cancel the install (nothing is written)",
     "version": "@yaawn/agent-skills v{version}",
     "headerTitle": "yaawn setup",
     "introTitle": "yaawn",
@@ -80,6 +93,17 @@
     "uninstallFailed": "Uninstall failed: {error}",
     "uninstallRemovedSoFar": "Removed before the failure:",
     "uninstallNpmHint": "To remove the package run: npm uninstall {package}",
+    "invalidAgent": "Unknown --agent value. Use one of: {agents}.",
+    "linkCreated": "Linked {path} → {target}",
+    "linkExisted": "Already linked: {path} → {target}",
+    "linkSkipped": "Skipped {path}: something else is already there and was left untouched.",
+    "linkFailed": "Could not link {path}: {error}\n  Create it by hand from the project root: ln -s {target} {path}",
+    "importsCreated": "Added the instruction imports to {path}",
+    "importsExisted": "Instruction imports in {path} are up to date",
+    "importsSkipped": "Skipped {path}: it is a symlink or not a regular file and was left untouched.",
+    "importsFailed": "Could not update the instruction imports in {path}: {error}\n  Add one line per instruction file by hand, e.g. @{target}/<file>.instructions.md",
+    "linksFailed": "{count} agent link(s) could not be set up — finish them by hand as shown above.",
+    "uninstallImportsEntry": "{path} (only the yaawn instruction imports)",
     "uninstallNoTerminal": "Uninstall needs a terminal to confirm. Run with --uninstall --yes to remove without asking."
   }
 }

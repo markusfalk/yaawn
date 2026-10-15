@@ -1,12 +1,16 @@
 package cli
 
 import (
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/markusfalk/yaawn/packages/agent-skills/cli/internal/config"
 	"github.com/markusfalk/yaawn/packages/agent-skills/cli/internal/display"
+	"github.com/markusfalk/yaawn/packages/agent-skills/cli/internal/link"
 	agentsync "github.com/markusfalk/yaawn/packages/agent-skills/cli/internal/sync"
 	"github.com/markusfalk/yaawn/packages/agent-skills/cli/internal/wizard"
 )
@@ -23,14 +27,19 @@ type installer struct {
 	packageRoot string
 	projectRoot string
 	skipWizard  bool
-	version     string
-	describe    func(error) string
-	ui          *display.Renderer
+	// agent is the --agent value, "" when omitted.
+	agent    string
+	version  string
+	describe func(error) string
+	ui       *display.Renderer
 }
 
 // preparation is everything detected before the wizard runs.
 type preparation struct {
 	selected []string
+	// agent is the resolved coding agent: --agent, else the previous
+	// choice, else the default.
+	agent    string
 	wizard   *wizard.Wizard
 	warnings []string
 }
@@ -52,7 +61,7 @@ func (i installer) runUnattended() error {
 		return err
 	}
 	i.ui.Info(i.messages().SetupSkipped)
-	if err := i.install(prep.selected, nil, i.ui); err != nil {
+	if err := i.install(prep.selected, nil, prep.agent, i.ui); err != nil {
 		return err
 	}
 	i.ui.Outro(i.outroValues())
@@ -72,7 +81,7 @@ func (i installer) runInteractive() error {
 		DescribeError: i.describe,
 	}
 	return i.ui.RunScreen(prep.wizard, opts, func(out display.Reporter) error {
-		return i.install(prep.wizard.SelectedLanguages(prep.selected), prep.wizard.Changes(), out)
+		return i.install(prep.wizard.SelectedLanguages(prep.selected), prep.wizard.Changes(), prep.wizard.SelectedAgent(prep.agent), out)
 	})
 }
 
@@ -87,7 +96,10 @@ func (i installer) prepare() (preparation, error) {
 	if err != nil {
 		return preparation{}, err
 	}
-	prep := preparation{selected: languages.DefaultSelection(i.skipWizard)}
+	prep := preparation{
+		selected: languages.DefaultSelection(i.skipWizard),
+		agent:    i.cfg.ResolveAgent(i.projectRoot, i.agent),
+	}
 	if i.skipWizard {
 		return prep, nil
 	}
@@ -95,13 +107,19 @@ func (i installer) prepare() (preparation, error) {
 	if err != nil {
 		return preparation{}, err
 	}
+	if i.agent != "" {
+		steps.SelectAgent(i.agent)
+	}
 	prep.wizard = steps
 	prep.warnings = i.skippedWarnings(skipped)
 	return prep, nil
 }
 
-// install syncs the selected languages and writes the wizard changes.
-func (i installer) install(selected []string, changes []wizard.FileChange, out reporter) error {
+// install syncs the selected languages, writes the wizard changes,
+// saves the chosen agent to the project's settings file and links the
+// payload for that agent. A failed link does not stop the other links;
+// it fails the install only once everything else is done.
+func (i installer) install(selected []string, changes []wizard.FileChange, agent string, out reporter) error {
 	plan, err := agentsync.Plan(i.cfg, i.packageRoot, i.projectRoot, selected)
 	if err != nil {
 		return err
@@ -116,7 +134,66 @@ func (i installer) install(selected []string, changes []wizard.FileChange, out r
 		return err
 	}
 	i.reportChanges(changes, out)
+	if err := i.cfg.SaveAgent(i.projectRoot, agent); err != nil {
+		return err
+	}
+	return i.linkAgent(agent, out)
+}
+
+// linkAgent links the payload for agent and reports every link; the
+// returned error counts the failed ones.
+func (i installer) linkAgent(agent string, out reporter) error {
+	results, err := link.Install(i.projectRoot, i.cfg.Settings.FilePrefix, agent)
+	if err != nil {
+		return err
+	}
+	failed := 0
+	for _, result := range results {
+		if result.Status == link.StatusFailed {
+			failed++
+		}
+		i.reportLink(result, out)
+	}
+	if failed > 0 {
+		return errors.New(config.Fill(i.messages().LinksFailed, map[string]string{"count": strconv.Itoa(failed)}))
+	}
 	return nil
+}
+
+func (i installer) reportLink(result link.Result, out reporter) {
+	messages := i.messages()
+	values := map[string]string{"path": result.Path, "target": result.Target}
+	created, existed, skipped, failed := messages.LinkCreated, messages.LinkExisted, messages.LinkSkipped, messages.LinkFailed
+	if result.Kind == link.KindImports {
+		created, existed, skipped, failed = messages.ImportsCreated, messages.ImportsExisted, messages.ImportsSkipped, messages.ImportsFailed
+	}
+	switch result.Status {
+	case link.StatusCreated:
+		out.Info(config.Fill(created, values))
+	case link.StatusExisted:
+		out.Info(config.Fill(existed, values))
+	case link.StatusSkipped:
+		out.Warn(config.Fill(skipped, values))
+	default:
+		values["error"] = linkFailureReason(result.Err)
+		out.Warn(config.Fill(failed, values))
+	}
+}
+
+// linkFailureReason keeps only the cause of a file system error, without
+// the absolute paths it carries; the report line names the path.
+func linkFailureReason(err error) string {
+	var linkErr *os.LinkError
+	var pathErr *fs.PathError
+	switch {
+	case err == nil:
+		return ""
+	case errors.As(err, &linkErr):
+		return linkErr.Err.Error()
+	case errors.As(err, &pathErr):
+		return pathErr.Err.Error()
+	}
+	return err.Error()
 }
 
 func languageOptions(languages agentsync.Languages) []wizard.Option {

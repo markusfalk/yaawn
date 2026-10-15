@@ -18,8 +18,11 @@ type Settings struct {
 	BrandColor      string            `json:"brandColor"`
 	FilePrefix      string            `json:"filePrefix"`
 	OutputFileNames map[string]string `json:"outputFileNames"`
-	LanguagePattern string            `json:"languagePattern"`
-	LanguageLabels  map[string]string `json:"languageLabels"`
+	// SettingsFileName is the project settings file in ProjectDir that
+	// records the chosen coding agent.
+	SettingsFileName string            `json:"settingsFileName"`
+	LanguagePattern  string            `json:"languagePattern"`
+	LanguageLabels   map[string]string `json:"languageLabels"`
 
 	languageRegexp *regexp.Regexp
 }
@@ -39,6 +42,9 @@ func (s *Settings) validate() error {
 	}
 	if err := s.validateOutputFileNames(); err != nil {
 		return err
+	}
+	if !isFileName(s.SettingsFileName) {
+		return settingsError("settingsFileName", "must be a plain file name")
 	}
 	if err := s.compileLanguagePattern(); err != nil {
 		return err

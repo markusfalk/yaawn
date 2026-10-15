@@ -80,11 +80,14 @@ func TestBuild(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Build() error = %v", err)
 	}
-	if len(skipped) != 0 || w.Len() != 3 {
+	if len(skipped) != 0 || w.Len() != 4 {
 		t.Fatalf("Build() = %d sections, skipped %v", w.Len(), skipped)
 	}
-	if !slices.Equal(w.Sections[0].Existing, []string{"Tests pass"}) {
-		t.Fatalf("Existing = %q", w.Sections[0].Existing)
+	if !w.Sections[0].IsSingleSelect() || w.SelectedAgent("") != config.AgentCopilot {
+		t.Fatalf("first section = %+v, want the agent select preselecting copilot", w.Sections[0])
+	}
+	if !slices.Equal(w.Sections[1].Existing, []string{"Tests pass"}) {
+		t.Fatalf("Existing = %q", w.Sections[1].Existing)
 	}
 	if got := w.SelectedLanguages(nil); !slices.Equal(got, []string{"ts"}) {
 		t.Fatalf("SelectedLanguages() = %q", got)
@@ -99,7 +102,7 @@ func TestBuildSkipsMissingFilesAndEmptyOptions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Build() error = %v", err)
 	}
-	if w.Len() != 1 || len(skipped) != 1 || skipped[0].FileName != "yaawn-verification-commands.md" {
+	if w.Len() != 2 || len(skipped) != 1 || skipped[0].FileName != "yaawn-verification-commands.md" {
 		t.Fatalf("Build() = %d sections, skipped %+v", w.Len(), skipped)
 	}
 	if _, ok := w.Multiselect(); ok {
@@ -115,7 +118,7 @@ func TestWriteChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Sections[0].Add("Docs updated"); err != nil {
+	if err := w.Sections[1].Add("Docs updated"); err != nil {
 		t.Fatal(err)
 	}
 	changes := w.Changes()
@@ -128,6 +131,62 @@ func TestWriteChanges(t *testing.T) {
 	}
 	if changes[1].Added != 0 {
 		t.Fatalf("Added = %d, want 0", changes[1].Added)
+	}
+}
+
+func TestBuildPreselectsPreviousAgent(t *testing.T) {
+	tests := []struct {
+		name     string
+		settings string
+		want     string
+	}{
+		{"previous claude", `{"agent":"claude"}`, config.AgentClaude},
+		{"previous copilot", `{"agent":"copilot"}`, config.AgentCopilot},
+		{"unknown agent", `{"agent":"vim"}`, config.AgentCopilot},
+		{"unparsable", `{agent`, config.AgentCopilot},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newBuildFixture(t)
+			f.writeFile(t, f.projectRoot, ".yaawn/yaawn-settings.json", tt.settings)
+			w, _, err := Build(f.cfg, f.packageRoot, f.projectRoot, nil)
+			if err != nil {
+				t.Fatalf("Build() error = %v", err)
+			}
+			if got := w.SelectedAgent(""); got != tt.want {
+				t.Fatalf("SelectedAgent() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAgentSelectKeepsExactlyOneChoice(t *testing.T) {
+	f := newBuildFixture(t)
+	w, _, err := Build(f.cfg, f.packageRoot, f.projectRoot, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.SelectAgent(config.AgentClaude)
+	w.SelectAgent("vim")
+	section, ok := w.AgentSection()
+	if !ok {
+		t.Fatal("AgentSection() missing")
+	}
+	selected := 0
+	for _, option := range section.Options {
+		if option.Selected {
+			selected++
+		}
+	}
+	if selected != 1 || w.SelectedAgent("") != config.AgentClaude {
+		t.Fatalf("selected %d options, SelectedAgent() = %q; want only claude", selected, w.SelectedAgent(""))
+	}
+}
+
+func TestSelectedAgentFallsBackWithoutAgentSection(t *testing.T) {
+	w := New([]*Section{{ID: "a", Kind: config.KindTextList}})
+	if got := w.SelectedAgent(config.AgentClaude); got != config.AgentClaude {
+		t.Fatalf("SelectedAgent() = %q, want fallback", got)
 	}
 }
 

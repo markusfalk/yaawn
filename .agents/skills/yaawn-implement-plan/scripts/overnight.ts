@@ -1,9 +1,12 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  constants,
+  createWriteStream,
   existsSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
   readlinkSync,
   rmSync,
@@ -14,6 +17,17 @@ import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { setTimeout as delay } from "node:timers/promises";
+import {
+  type AgentArguments,
+  type AgentChoice,
+  type AgentName,
+  type SessionKind,
+  agentArguments,
+  agentCli,
+  agentToolCheck,
+  readAgent,
+  transcriptExtension,
+} from "./agent.js";
 import {
   keepMacAwakeWhileRunning,
   printWalkAwayBanner,
@@ -47,15 +61,17 @@ interface RunOutcome {
 }
 
 interface SessionHandle {
+  readonly agent: AgentName;
   current: ChildProcess | null;
 }
 
 interface SessionSpec {
+  agent: AgentName;
   target: Issue;
   promptPath: string;
-  model: string;
+  kind: SessionKind;
   nameSuffix: string;
-  sharePath: string;
+  transcriptPath: string;
 }
 
 interface TreeSnapshot {
@@ -71,9 +87,6 @@ const reviewPromptPath =
   ".agents/skills/yaawn-implement-plan/assets/review-prompt.md";
 const fixPromptPath = ".agents/skills/yaawn-implement-plan/assets/fix-prompt.md";
 const implementationPlanHeading = "## Implementation Plan";
-const model = "claude-opus-5.5";
-const reviewModel = "gpt-5.5";
-const effort = "medium";
 const maxSessionTitleLength = 50;
 const exitCodeTerminated = 143;
 const failureTailLines = 20;
@@ -81,10 +94,12 @@ const outputDrainTimeoutMs = 5000;
 const maxReviewReportBytes = 256 * 1024;
 const gitOutputMaxBuffer = 512 * 1024 * 1024;
 const outsidePlansDir = ["--", ".", `:!${plansDir}`];
+const transcriptFlags =
+  constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW;
 const scriptPath = ".agents/skills/yaawn-implement-plan/scripts/overnight.ts";
 const usage = [
-  `Usage: npx tsx ${scriptPath} <preflight|run> <issue> [<issue>...] [--max-parallel N]`,
-  `       npx tsx ${scriptPath} <preflight|run> --ready [--max-parallel N]`,
+  `Usage: npx tsx ${scriptPath} <preflight|run> <issue> [<issue>...] [--max-parallel N] [--agent copilot|claude]`,
+  `       npx tsx ${scriptPath} <preflight|run> --ready [--max-parallel N] [--agent copilot|claude]`,
 ].join("\n");
 
 const summaryPath = (issue: number): string =>
@@ -93,17 +108,17 @@ const summaryPath = (issue: number): string =>
 const llmPlanPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-llm-plan.md`;
 
-const implementTranscriptPath = (issue: number): string =>
-  `${plansDir}/yaawn-${issue}-overnight-session.md`;
+const implementTranscriptPath = (issue: number, agent: AgentName): string =>
+  `${plansDir}/yaawn-${issue}-overnight-session${transcriptExtension(agent)}`;
 
 const reviewReportPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-review.md`;
 
-const reviewTranscriptPath = (issue: number): string =>
-  `${plansDir}/yaawn-${issue}-review-session.md`;
+const reviewTranscriptPath = (issue: number, agent: AgentName): string =>
+  `${plansDir}/yaawn-${issue}-review-session${transcriptExtension(agent)}`;
 
-const fixTranscriptPath = (issue: number): string =>
-  `${plansDir}/yaawn-${issue}-fix-session.md`;
+const fixTranscriptPath = (issue: number, agent: AgentName): string =>
+  `${plansDir}/yaawn-${issue}-fix-session${transcriptExtension(agent)}`;
 
 function implementationPlanSection(body: string): string {
   const lines = body.replace(/\r\n/g, "\n").split("\n");
@@ -135,14 +150,14 @@ function writeLlmPlan(issue: number): void {
 function isRunActive(parent: number): boolean {
   return succeeds("pgrep", [
     "-f",
-    `yaawn-implement-plan/scripts/overnight.ts run ${parent}( |$)`,
+    `yaawn-implement-plan/scripts/overnight.ts run (--agent [a-z]+ )?${parent}( |$)`,
   ]);
 }
 
-function toolFailures(parent: number): string[] {
+function toolFailures(parent: number, choice: AgentChoice): string[] {
   const checks: [string, boolean][] = [
     ["gh not authenticated", succeeds("gh", ["auth", "status"])],
-    ["copilot not installed", succeeds("which", ["copilot"])],
+    agentToolCheck(choice),
     ["caffeinate not installed", succeeds("which", ["caffeinate"])],
     [`overnight run already active for #${parent}`, !isRunActive(parent)],
   ];
@@ -173,8 +188,8 @@ function printUncommittedChanges(): void {
   console.log(uncommittedChanges());
 }
 
-function preflight(parent: number): boolean {
-  const tools = toolFailures(parent);
+function preflight(parent: number, choice: AgentChoice): boolean {
+  const tools = toolFailures(parent, choice);
   if (tools.length > 0) {
     printFailures(tools);
     return false;
@@ -243,58 +258,81 @@ function sessionName({ number, title }: Issue): string {
   return shortTitle ? `${number}-${shortTitle}` : String(number);
 }
 
-function implementSession(target: Issue): SessionSpec {
+function implementSession(target: Issue, agent: AgentName): SessionSpec {
   return {
+    agent,
     target,
     promptPath: sessionPromptPath,
-    model,
+    kind: "implement",
     nameSuffix: "",
-    sharePath: implementTranscriptPath(target.number),
+    transcriptPath: implementTranscriptPath(target.number, agent),
   };
 }
 
 // Arguments are passed as an array (no shell), so prompt text and issue
 // titles can never be interpreted as shell syntax.
-function reviewSession(target: Issue): SessionSpec {
+function reviewSession(target: Issue, agent: AgentName): SessionSpec {
   return {
+    agent,
     target,
     promptPath: reviewPromptPath,
-    model: reviewModel,
+    kind: "review",
     nameSuffix: "-review",
-    sharePath: reviewTranscriptPath(target.number),
+    transcriptPath: reviewTranscriptPath(target.number, agent),
   };
 }
 
-function fixSession(target: Issue): SessionSpec {
+function fixSession(target: Issue, agent: AgentName): SessionSpec {
   return {
+    agent,
     target,
     promptPath: fixPromptPath,
-    model,
+    kind: "fix",
     nameSuffix: "-fix",
-    sharePath: fixTranscriptPath(target.number),
+    transcriptPath: fixTranscriptPath(target.number, agent),
   };
+}
+
+// O_NOFOLLOW: a session runs with all tools allowed and could leave a
+// symlink at the transcript path — never follow it when writing.
+function writeTranscript(
+  stream: Readable | null,
+  transcriptPath: string,
+  tail: string[],
+): void {
+  if (!stream) return;
+  let descriptor: number;
+  try {
+    descriptor = openSync(transcriptPath, transcriptFlags);
+  } catch (error) {
+    tail.push(`could not write ${transcriptPath}: ${errorMessage(error)}`);
+    return;
+  }
+  const transcript = createWriteStream(transcriptPath, { fd: descriptor });
+  transcript.on("error", (error) => {
+    tail.push(`could not write ${transcriptPath}: ${error.message}`);
+  });
+  stream.on("data", (chunk: Buffer) => {
+    if (transcript.writable) transcript.write(chunk);
+  });
+  stream.on("close", () => {
+    if (transcript.writable) transcript.end();
+  });
 }
 
 function startSession(spec: SessionSpec, tail: string[]): ChildProcess {
-  const session = spawn(
-    "copilot",
-    [
-      "-p",
-      buildPrompt(spec.promptPath, spec.target.number),
-      "--model",
-      spec.model,
-      "--effort",
-      effort,
-      "--yolo",
-      "--no-ask-user",
-      "--experimental",
-      "--name",
-      `${sessionName(spec.target)}${spec.nameSuffix}`,
-      "--share",
-      spec.sharePath,
-    ],
-    { stdio: ["ignore", "pipe", "pipe"] },
-  );
+  const command = agentCli(spec.agent, {
+    kind: spec.kind,
+    prompt: buildPrompt(spec.promptPath, spec.target.number),
+    name: `${sessionName(spec.target)}${spec.nameSuffix}`,
+    transcriptPath: spec.transcriptPath,
+  });
+  const session = spawn(command.binary, command.args, {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (command.transcriptFromStdout) {
+    writeTranscript(session.stdout, spec.transcriptPath, tail);
+  }
   keepTail(session.stdout, tail);
   keepTail(session.stderr, tail);
   return session;
@@ -444,7 +482,7 @@ async function reviewTarget(
   try {
     removeStaleReviewReport(target.number);
     const before = treeSnapshot();
-    const code = await runSession(reviewSession(target), tail, handle);
+    const code = await runSession(reviewSession(target, handle.agent), tail, handle);
     recordExitCode(code, "review session", tail);
     if (!snapshotsMatch(before, treeSnapshot())) {
       tail.push(
@@ -470,7 +508,7 @@ async function fixTarget(
   tail: string[],
   handle: SessionHandle,
 ): Promise<void> {
-  const code = await runSession(fixSession(target), tail, handle);
+  const code = await runSession(fixSession(target, handle.agent), tail, handle);
   recordExitCode(code, "fix session", tail);
 }
 
@@ -487,14 +525,14 @@ async function runTarget(
     );
     return false;
   }
-  const code = await runSession(implementSession(target), tail, handle);
-  // The copilot CLI can exit non-zero after a session that finished normally
+  const code = await runSession(implementSession(target, handle.agent), tail, handle);
+  // The agent CLI can exit non-zero after a session that finished normally
   // (a shutdown race: ~/.copilot/logs shows "Cannot invoke native session
   // after disposal has started" after a graceful shutdown). The progress log,
   // not the exit code, decides whether the target is done — a session that
   // really stopped early leaves unchecked steps. Keep the exit code in the
   // failure output for diagnosis.
-  recordExitCode(code, "copilot", tail);
+  recordExitCode(code, handle.agent, tail);
   if (!isDone(target.number)) return false;
   const blocking = await reviewTarget(target, tail, handle);
   if (blocking === null) return false;
@@ -504,7 +542,7 @@ async function runTarget(
 
 // One session at a time, in dependency order. A failed target skips its
 // dependents; independent targets still run.
-async function runInOrder(ordered: Issue[]): Promise<RunOutcome> {
+async function runInOrder(ordered: Issue[], agent: AgentName): Promise<RunOutcome> {
   const states = new Map<number, RunState>(
     ordered.map((issue) => [
       issue.number,
@@ -512,7 +550,7 @@ async function runInOrder(ordered: Issue[]): Promise<RunOutcome> {
     ]),
   );
   const tails = new Map<number, string[]>();
-  const handle: SessionHandle = { current: null };
+  const handle: SessionHandle = { agent, current: null };
   stopSessionOnSignal(handle);
 
   const setState = (issue: number, state: RunState): void => {
@@ -610,12 +648,12 @@ function reportFinalResult(parent: number, outcome: RunOutcome): void {
   writeFileSync(resultPath(parent), `${result}\n`);
 }
 
-async function run(parent: number): Promise<boolean> {
+async function run(parent: number, agent: AgentName): Promise<boolean> {
   rmSync(resultPath(parent), { force: true });
   const ordered = executionOrder(resolveTargets(parent));
   await keepMacAwakeWhileRunning();
   printWalkAwayBanner();
-  const outcome = await runInOrder(ordered);
+  const outcome = await runInOrder(ordered, agent);
   reportFinalResult(parent, outcome);
   return [...outcome.states.values()].every((state) => state === "done");
 }
@@ -626,12 +664,26 @@ function isSingleIssueLaunch(args: string[]): boolean {
   return args.length === 1 && /^\d+$/.test(args[0]);
 }
 
-async function runSingleIssue(command: string, issueArg: string): Promise<void> {
+// A bad agent choice fails closed before any session starts.
+async function runWithAgent(parent: number, choice: AgentChoice): Promise<boolean> {
+  if (!choice.ok) {
+    printFailures([choice.failure]);
+    return false;
+  }
+  return run(parent, choice.agent);
+}
+
+async function runSingleIssue(
+  command: string,
+  issueArg: string,
+  agentOption: string | null,
+): Promise<void> {
   const parent = Number(issueArg);
   mkdirSync(plansDir, { recursive: true });
+  const choice = readAgent(agentOption);
 
-  if (command === "preflight") process.exitCode = preflight(parent) ? 0 : 1;
-  else if (command === "run") process.exitCode = (await run(parent)) ? 0 : 1;
+  if (command === "preflight") process.exitCode = preflight(parent, choice) ? 0 : 1;
+  else if (command === "run") process.exitCode = (await runWithAgent(parent, choice)) ? 0 : 1;
   else throw new Error(usage);
 }
 
@@ -643,19 +695,32 @@ function launchRequest(args: string[]): LaunchRequest {
   }
 }
 
-async function runSeveralIssues(command: string, args: string[]): Promise<void> {
+async function runSeveralIssues(
+  command: string,
+  args: string[],
+  agentOption: string | null,
+): Promise<void> {
   const request = launchRequest(args);
   mkdirSync(plansDir, { recursive: true });
 
-  if (command === "preflight") process.exitCode = preflightMany(request) ? 0 : 1;
-  else if (command === "run") process.exitCode = (await runMany(request)) ? 0 : 1;
+  if (command === "preflight") process.exitCode = preflightMany(request, agentOption) ? 0 : 1;
+  else if (command === "run") process.exitCode = (await runMany(request, agentOption)) ? 0 : 1;
   else throw new Error(usage);
+}
+
+function splitAgentArguments(args: string[]): AgentArguments {
+  try {
+    return agentArguments(args);
+  } catch (error) {
+    throw new Error(`${errorMessage(error)}\n${usage}`);
+  }
 }
 
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
-  if (isSingleIssueLaunch(args)) await runSingleIssue(command, args[0]);
-  else await runSeveralIssues(command, args);
+  const { agentOption, rest } = splitAgentArguments(args);
+  if (isSingleIssueLaunch(rest)) await runSingleIssue(command, rest[0], agentOption);
+  else await runSeveralIssues(command, rest, agentOption);
 }
 
 main().catch((error: unknown) => {

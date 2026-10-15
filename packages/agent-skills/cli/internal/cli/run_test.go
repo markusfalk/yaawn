@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -307,4 +308,146 @@ func TestYesInstallsWhenYaawnIsInstalled(t *testing.T) {
 	if !strings.Contains(h.stdout.String(), h.messages(t).SetupSkipped) {
 		t.Errorf("stdout %q lacks the setupSkipped message", h.stdout.String())
 	}
+}
+
+func (h *harness) savedAgent(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(h.projectRoot, ".yaawn", "yaawn-settings.json"))
+	if err != nil {
+		t.Fatalf("settings file not written: %v", err)
+	}
+	var settings struct {
+		Agent string `json:"agent"`
+	}
+	if err := json.Unmarshal(data, &settings); err != nil {
+		t.Fatalf("settings file %q: %v", data, err)
+	}
+	return settings.Agent
+}
+
+func TestYesSavesAgent(t *testing.T) {
+	tests := []struct {
+		name     string
+		previous string
+		args     []string
+		want     string
+	}{
+		{"default copilot", "", nil, config.AgentCopilot},
+		{"flag claude", "", []string{"--agent", "claude"}, config.AgentClaude},
+		{"flag with equals", "", []string{"--agent=claude"}, config.AgentClaude},
+		{"previous choice kept", `{"agent":"claude"}`, nil, config.AgentClaude},
+		{"flag overrides previous", `{"agent":"claude"}`, []string{"--agent", "copilot"}, config.AgentCopilot},
+		{"broken previous falls back", `{"agent":"vim"}`, nil, config.AgentCopilot},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			if tt.previous != "" {
+				writeFile(t, filepath.Join(h.projectRoot, ".yaawn", "yaawn-settings.json"), tt.previous)
+			}
+			if code := h.run(append([]string{"--yes"}, tt.args...)...); code != ExitOK {
+				t.Fatalf("exit %d, stderr %q", code, h.stderr.String())
+			}
+			if got := h.savedAgent(t); got != tt.want {
+				t.Fatalf("saved agent = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestUnknownAgentExitsWithoutWriting(t *testing.T) {
+	for _, args := range [][]string{
+		{"--yes", "--agent", "vim"},
+		{"--yes", "--agent=Claude"},
+		{"--yes", "--agent"},
+		{"--yes", "--agent", "vim", "--agent", "claude"},
+	} {
+		h := newHarness(t)
+		if code := h.run(args...); code != ExitFailure {
+			t.Fatalf("%q: exit %d, want %d", args, code, ExitFailure)
+		}
+		stderr := h.stderr.String()
+		want := config.Fill(h.messages(t).InvalidAgent, map[string]string{"agents": "copilot, claude"})
+		if !strings.Contains(stderr, want) || strings.Contains(stderr, "vim") {
+			t.Fatalf("%q: stderr %q, want %q without echoing the value", args, stderr, want)
+		}
+		assertProjectEmpty(t, h.projectRoot)
+	}
+}
+
+func TestParseArgsAgent(t *testing.T) {
+	opts, err := parseArgs([]string{"-y", "--agent", "claude"})
+	if err != nil || opts.agent != config.AgentClaude || !opts.yes {
+		t.Fatalf("parseArgs() = %+v, %v", opts, err)
+	}
+	opts, err = parseArgs([]string{"-y"})
+	if err != nil || opts.agent != "" {
+		t.Fatalf("parseArgs() without --agent = %+v, %v", opts, err)
+	}
+	if _, err := parseArgs([]string{"--agent", "rm -rf /"}); !errors.Is(err, config.ErrUnknownAgent) {
+		t.Fatalf("parseArgs() error = %v, want ErrUnknownAgent", err)
+	}
+}
+
+func assertLinkTarget(t *testing.T, projectRoot, rel, want string) {
+	t.Helper()
+	got, err := os.Readlink(filepath.Join(projectRoot, filepath.FromSlash(rel)))
+	if err != nil {
+		t.Fatalf("%s is not a link: %v", rel, err)
+	}
+	if filepath.ToSlash(got) != want {
+		t.Errorf("%s -> %q, want %q", rel, got, want)
+	}
+}
+
+func TestYesLinksChosenAgent(t *testing.T) {
+	h := newHarness(t)
+	if code := h.run("--yes"); code != ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, h.stderr.String())
+	}
+	assertLinkTarget(t, h.projectRoot, ".github/skills", "../.agents/skills")
+	assertLinkTarget(t, h.projectRoot, ".github/instructions", "../.agents/instructions")
+	want := config.Fill(h.messages(t).LinkCreated, map[string]string{"path": ".github/skills", "target": "../.agents/skills"})
+	if !strings.Contains(h.stdout.String(), want) {
+		t.Errorf("stdout %q lacks %q", h.stdout.String(), want)
+	}
+	if code := h.run("--yes", "--agent", "claude"); code != ExitOK {
+		t.Fatalf("claude: exit %d, stderr %q", code, h.stderr.String())
+	}
+	assertLinkTarget(t, h.projectRoot, ".claude/skills", "../.agents/skills")
+	assertLinkTarget(t, h.projectRoot, ".github/skills", "../.agents/skills")
+	memory, err := os.ReadFile(filepath.Join(h.projectRoot, ".claude", "CLAUDE.md"))
+	if err != nil || !strings.Contains(string(memory), "@../.agents/instructions/yaawn-x.ts.instructions.md") {
+		t.Errorf("CLAUDE.md = %q, %v", memory, err)
+	}
+}
+
+func TestYesFailsAfterReportingFailedLink(t *testing.T) {
+	h := newHarness(t)
+	writeFile(t, filepath.Join(h.projectRoot, ".claude"), "not a folder")
+	if code := h.run("--yes", "--agent", "claude"); code != ExitFailure {
+		t.Fatalf("exit %d, want %d", code, ExitFailure)
+	}
+	if !strings.Contains(h.stdout.String(), "ln -s ../.agents/skills .claude/skills") {
+		t.Errorf("stdout %q lacks the manual ln -s hint", h.stdout.String())
+	}
+	if !strings.Contains(h.stderr.String(), config.Fill(h.messages(t).LinksFailed, map[string]string{"count": "2"})) {
+		t.Errorf("stderr %q lacks the linksFailed message", h.stderr.String())
+	}
+	if got := h.savedAgent(t); got != config.AgentClaude {
+		t.Errorf("saved agent = %q, want the install to finish before failing", got)
+	}
+}
+
+func TestUninstallRemovesLinksOfEveryAgentAndSettings(t *testing.T) {
+	h := newHarness(t)
+	own := h.installWithOwnFiles(t)
+	if code := h.run("--yes", "--agent", "claude"); code != ExitOK {
+		t.Fatalf("claude: exit %d, stderr %q", code, h.stderr.String())
+	}
+	if code := h.run("--uninstall", "--yes"); code != ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, h.stderr.String())
+	}
+	assertRemoved(t, h.projectRoot, ".github/skills", ".github/instructions", ".claude/skills", ".claude/CLAUDE.md", ".yaawn/yaawn-settings.json")
+	assertExists(t, h.projectRoot, own...)
 }

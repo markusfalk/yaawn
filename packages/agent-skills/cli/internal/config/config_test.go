@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -62,6 +63,10 @@ func section(f fixture, index int) map[string]any {
 	return f.wizard["sections"].([]any)[index].(map[string]any)
 }
 
+func agentOption(f fixture, index int) map[string]any {
+	return section(f, 0)["options"].([]any)[index].(map[string]any)
+}
+
 func syncTarget(f fixture, index int) map[string]any {
 	return f.tasks["syncTargets"].([]any)[index].(map[string]any)
 }
@@ -76,6 +81,79 @@ func TestLoadPackageConfig(t *testing.T) {
 	}
 	if cfg.Settings.LanguageRegexp() == nil {
 		t.Fatal("LanguageRegexp() = nil")
+	}
+	first := cfg.Wizard.Sections[0]
+	if first.Kind != KindSingleSelect || first.Default != AgentCopilot || len(first.Options) != 2 {
+		t.Fatalf("first section = %+v, want the agent single-select defaulting to copilot", first)
+	}
+	if cfg.Settings.SettingsFileName != "yaawn-settings.json" || cfg.AgentDefault() != AgentCopilot {
+		t.Fatalf("SettingsFileName = %q, AgentDefault() = %q", cfg.Settings.SettingsFileName, cfg.AgentDefault())
+	}
+}
+
+func TestAgentSettingRoundTrip(t *testing.T) {
+	cfg, err := Load(packageRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := t.TempDir()
+	if _, ok := cfg.PreviousAgent(project); ok {
+		t.Fatal("PreviousAgent() found a choice in an empty project")
+	}
+	if got := cfg.ResolveAgent(project, ""); got != AgentCopilot {
+		t.Fatalf("ResolveAgent() without file = %q, want copilot", got)
+	}
+	if err := cfg.SaveAgent(project, AgentClaude); err != nil {
+		t.Fatalf("SaveAgent() error = %v", err)
+	}
+	path := filepath.Join(project, ProjectDir, "yaawn-settings.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "{\"agent\":\"claude\"}\n" {
+		t.Fatalf("settings file = %q", data)
+	}
+	if got, ok := cfg.PreviousAgent(project); !ok || got != AgentClaude {
+		t.Fatalf("PreviousAgent() = %q, %v, want claude", got, ok)
+	}
+	if got := cfg.ResolveAgent(project, AgentCopilot); got != AgentCopilot {
+		t.Fatalf("ResolveAgent() with request = %q, want copilot", got)
+	}
+}
+
+func TestSaveAgentRejectsUnknownAgent(t *testing.T) {
+	cfg, err := Load(packageRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := t.TempDir()
+	if err := cfg.SaveAgent(project, "vim"); !errors.Is(err, ErrUnknownAgent) {
+		t.Fatalf("SaveAgent() error = %v, want ErrUnknownAgent", err)
+	}
+	if _, err := os.Stat(filepath.Join(project, ProjectDir)); !os.IsNotExist(err) {
+		t.Fatal("SaveAgent() wrote for an unknown agent")
+	}
+}
+
+func TestReadAgentSettingFailsSafe(t *testing.T) {
+	tests := map[string]string{
+		"unparsable":    "{agent: claude",
+		"unknown agent": `{"agent":"vim"}`,
+		"wrong type":    `{"agent":1}`,
+		"empty object":  `{}`,
+		"oversized":     `{"agent":"claude","pad":"` + strings.Repeat("x", maxSettingsSize) + `"}`,
+	}
+	for name, content := range tests {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "yaawn-settings.json")
+			if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if got, ok := ReadAgentSetting(path); ok {
+				t.Fatalf("ReadAgentSetting() = %q, true; want no choice", got)
+			}
+		})
 	}
 }
 
@@ -110,7 +188,24 @@ func TestLoadRejectsInvalidConfig(t *testing.T) {
 		{"bad kind", func(f fixture) { section(f, 0)["kind"] = "dropdown" }, WizardFile, "sections[0].kind"},
 		{"missing title", func(f fixture) { delete(section(f, 0), "title") }, WizardFile, "sections[0].title"},
 		{"duplicate id", func(f fixture) { section(f, 1)["id"] = section(f, 0)["id"] }, WizardFile, "sections[1].id"},
-		{"unknown targetFile", func(f fixture) { section(f, 0)["targetFile"] = "nope" }, WizardFile, "sections[0].targetFile"},
+		{"unknown targetFile", func(f fixture) { section(f, 1)["targetFile"] = "nope" }, WizardFile, "sections[1].targetFile"},
+		{"missing settingsFileName", func(f fixture) { delete(f.settings, "settingsFileName") }, SettingsFile, "settingsFileName"},
+		{"settingsFileName path", func(f fixture) { f.settings["settingsFileName"] = "../x.json" }, SettingsFile, "settingsFileName"},
+		{"unknown agent option", func(f fixture) { agentOption(f, 0)["value"] = "rm -rf" }, WizardFile, "sections[0].options[0].value"},
+		{"unknown agent option key", func(f fixture) { agentOption(f, 0)["extra"] = "x" }, WizardFile, "extra"},
+		{"duplicate agent option", func(f fixture) { agentOption(f, 1)["value"] = AgentCopilot }, WizardFile, "sections[0].options[1].value"},
+		{"empty agent label", func(f fixture) { agentOption(f, 1)["label"] = "" }, WizardFile, "sections[0].options[1].label"},
+		{"no agent options", func(f fixture) { section(f, 0)["options"] = []any{} }, WizardFile, "sections[0].options"},
+		{"default not an option", func(f fixture) { section(f, 0)["default"] = "vim" }, WizardFile, "sections[0].default"},
+		{"single-select with targetFile", func(f fixture) { section(f, 0)["targetFile"] = "definitionOfDone" }, WizardFile, "sections[0].targetFile"},
+		{"options on text list", func(f fixture) { section(f, 1)["options"] = section(f, 0)["options"] }, WizardFile, "sections[1].options"},
+		{"two single-selects", func(f fixture) {
+			section(f, 1)["kind"] = KindSingleSelect
+			section(f, 1)["targetFile"] = ""
+			section(f, 1)["options"] = section(f, 0)["options"]
+			section(f, 1)["default"] = AgentCopilot
+		}, WizardFile, "sections"},
+		{"missing invalidAgent message", func(f fixture) { delete(f.wizard["messages"].(map[string]any), "invalidAgent") }, WizardFile, "messages.invalidAgent"},
 		{"missing message", func(f fixture) { delete(f.wizard["messages"].(map[string]any), "help") }, WizardFile, "messages.help"},
 		{"empty uninstall message", func(f fixture) { f.wizard["messages"].(map[string]any)["uninstallNpmHint"] = "" }, WizardFile, "messages.uninstallNpmHint"},
 		{"empty syncTargets", func(f fixture) { f.tasks["syncTargets"] = []any{} }, InstallTasksFile, "syncTargets"},
