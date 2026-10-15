@@ -37,7 +37,7 @@ It prints the mode and the targets, the verification commands — or a note when
 
 For each target, read `.yaawn/plans/yaawn-<target>-llm-plan.md` — the "Implementation Plan" section the overnight run worked from (if it is missing, read the issue with `gh issue view <target>`) — and `.yaawn/plans/yaawn-<target>-progress.md`.
 
-`.yaawn/yaawn-definition-of-done.md` is the source of truth for the standard steps — not the issue template. Confirm each target's "#### Definition of Done" subsection carries those steps. If the file is missing or lists no steps, there are no standard steps to assign.
+`.yaawn/yaawn-definition-of-done.md` is the source of truth for the standard steps. If the file is missing or lists no steps, there are no standard steps to assign.
 
 Every Definition of Done step of every target — standard or added by the plan — must be accounted for in exactly one of three places:
 
@@ -77,7 +77,7 @@ NO_COLOR=1 npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.t
 
 Run it in an **async** terminal so it keeps running in the editor. Always set `NO_COLOR=1`: you relay its output into the chat, where color codes show as junk. Launch it exactly once. At launch, it deletes the summary of any earlier verification, so a leftover summary never looks current. Read the initial output:
 
-- Sleeping-creature banner followed by the first suite starting: launched. The banner appears only once `caffeinate` is active.
+- Walk-away banner followed by the first suite starting: launched. The banner appears only once `caffeinate` is active.
 - The process exited or an error is shown: failed launch. Report the lines and stop. Do not retry with other flags.
 
 The orchestrator runs the verification commands in order and **stops at the first failure** — the remaining suites are `skipped`.

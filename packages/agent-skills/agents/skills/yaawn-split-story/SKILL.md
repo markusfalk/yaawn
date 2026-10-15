@@ -106,7 +106,7 @@ For each proposed split, provide:
 [Brief explanation of what layers are touched and why it's independently deployable]
 ```
 
-A spike has a question instead of a story and no acceptance criteria.
+A spike has a question instead of a story and no acceptance criteria. A refactor has a goal instead of a story and no acceptance criteria. A bug has a summary, steps to reproduce, and current/expected behavior instead of a story.
 
 ### 7. Create the Sub-Issues
 
@@ -122,8 +122,16 @@ After presenting the proposed splits, **stop and ask the user** whether to creat
 
 Create the sub-issues **in delivery order** (step 5), so every dependency already has a real issue number. For each slice:
 
-1. Pick the template from `.github/ISSUE_TEMPLATE/` that matches the slice: `yaawn-story.md` for stories, `yaawn-spike.md` for spikes, `yaawn-bug-report.md` or `yaawn-refactor.md` where the slice is one of those.
-2. Write the body to a file: the template's body (without its frontmatter) with the story text — or the spike's question — and the slice's acceptance criteria filled in verbatim. Keep every other template section as it is. Do not add a `## Dependencies` section.
+1. Pick the template from `.github/ISSUE_TEMPLATE/` that matches the slice's type — never default to the story template:
+
+   | Slice type | Template              | Fill in                                                               |
+   | ---------- | --------------------- | --------------------------------------------------------------------- |
+   | Story      | `yaawn-story.md`      | Story text and acceptance criteria (verbatim from the original issue) |
+   | Spike      | `yaawn-spike.md`      | The question under `## Question`                                      |
+   | Bug        | `yaawn-bug-report.md` | Summary, steps to reproduce, current behavior, expected behavior     |
+   | Refactor   | `yaawn-refactor.md`   | The goal under `## Goal`                                              |
+
+2. Write the body to a file: the template's body (without its frontmatter) with the slice's content filled in per the table above. Keep every other template section as it is. Do not add a `## Dependencies` section.
 3. Run:
 
    ```sh
