@@ -281,3 +281,16 @@ func (s *screen) body() string {
 	}
 	return ""
 }
+
+// runFullScreen runs model on the alternate screen; a nil filter keeps
+// every message.
+func (r *Renderer) runFullScreen(model tea.Model, filter func(tea.Model, tea.Msg) tea.Msg) error {
+	options := []tea.ProgramOption{tea.WithAltScreen(), tea.WithInput(r.in), tea.WithOutput(r.out)}
+	if filter != nil {
+		options = append(options, tea.WithFilter(filter))
+	}
+	if _, err := tea.NewProgram(model, options...).Run(); err != nil && !errors.Is(err, tea.ErrInterrupted) {
+		return err
+	}
+	return nil
+}

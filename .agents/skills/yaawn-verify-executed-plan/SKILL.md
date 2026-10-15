@@ -1,7 +1,7 @@
 ---
 name: yaawn-verify-executed-plan
-description: 'Final verification gate of the plan pipeline, run by the developer after /yaawn-implement-plan finishes — once per issue, or once for a split issue and all its sub-issues. Assigns every Definition of Done step from .yaawn/yaawn-definition-of-done.md to a check, launches the project''s verification commands from .yaawn/yaawn-verification-commands.md (set up by the install script, optional) as an unattended overnight task (kept awake with caffeinate, logs in .yaawn/plans/), and lists the manual checks per target.'
-argument-hint: 'GitHub issue number'
+description: "Final verification gate of the plan pipeline, run by the developer after /yaawn-implement-plan finishes — once per issue, or once for a split issue and all its sub-issues. Assigns every Definition of Done step from .yaawn/yaawn-definition-of-done.md to a check, launches the project's verification commands from .yaawn/yaawn-verification-commands.md (set up by the install script, optional) as an unattended overnight task (kept awake with caffeinate, logs in .yaawn/plans/), lists the manual checks per target, and — once verified — offers to close the implemented issue."
+argument-hint: "GitHub issue number"
 disable-model-invocation: true
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
@@ -17,7 +17,7 @@ It takes the same issue number as `/yaawn-implement-plan` and resolves the same 
 - **Single mode** — the issue has no open sub-issues besides spikes. The issue is the only target.
 - **Sub-issue mode** — the issue has open sub-issues (spikes excluded). Every sub-issue is a target. The suites run **once** for all of them, after every target is done.
 
-Out of scope: implementing or fixing anything, writing or editing plans, editing the issue. On failure, report and stop — fixing is `/yaawn-implement-plan`'s job.
+Out of scope: implementing or fixing anything, writing or editing plans. On failure, report and stop — fixing is `/yaawn-implement-plan`'s job.
 
 Ask for the issue number if it is not given. Run all commands from the repo root.
 
@@ -130,3 +130,18 @@ The developer verifies by hand. Group the checklist by target. For each target, 
 ## 6. Confirm with the developer
 
 When every suite is green — or no suites were configured — present the manual checklist from step 5 and wait for the developer to confirm it. The plan is verified once the developer confirms. Leave the working files under `.yaawn/plans/` in place — the developer cleans them up manually.
+
+## 7. Offer to close the issue
+
+The plan is verified. Ask **one** question through the ask tool — close the implemented issue, i.e. the target(s) pre-flight printed:
+
+- Single mode: "Close #<issue>?"
+- Sub-issue mode: "Close the sub-issues #<a>, #<b>, …?"
+
+If the developer says yes, close each target and report it:
+
+```sh
+gh issue close <target>
+```
+
+Close without a comment. If the developer says no, leave the issue open and stop here.

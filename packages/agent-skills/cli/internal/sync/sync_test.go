@@ -198,3 +198,143 @@ func assertContent(t *testing.T, path, want string) {
 		t.Errorf("%s = %q, want %q", path, data, want)
 	}
 }
+
+func newUninstallFixture(t *testing.T) fixture {
+	t.Helper()
+	f := newFixture(t)
+	f.write(t, f.packageRoot, map[string]string{"github/ISSUE_TEMPLATE/yaawn-bug.md": "bug"})
+	f.write(t, f.projectRoot, map[string]string{
+		".agents/skills/yaawn-a/SKILL.md":                  "skill",
+		".agents/skills/yaawn-a/references/extra.md":       "extra",
+		".agents/instructions/yaawn-y.css.instructions.md": "css",
+		".agents/instructions/my-rules.instructions.md":    "my rules",
+		".yaawn/yaawn-verification-commands.md":            "commands",
+		".yaawn/plans/issue-1.md":                          "plan",
+		".github/ISSUE_TEMPLATE/yaawn-bug.md":              "bug",
+	})
+	if err := os.MkdirAll(f.project(".agents/hooks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestPlanUninstallIsReadOnly(t *testing.T) {
+	f := newUninstallFixture(t)
+	before := snapshot(t, f.projectRoot)
+	plan, err := PlanUninstall(f.cfg, f.packageRoot, f.projectRoot)
+	if err != nil {
+		t.Fatalf("PlanUninstall() error = %v", err)
+	}
+	var displays []string
+	for _, entry := range plan.Entries() {
+		displays = append(displays, entry.Display)
+	}
+	assertPaths(t, "uninstall entries", displays,
+		".agents/instructions/yaawn-x.ts.instructions.md",
+		".agents/instructions/yaawn-y.css.instructions.md",
+		".agents/skills/yaawn-a",
+		".yaawn/yaawn-definition-of-done.md",
+		".yaawn/yaawn-verification-commands.md",
+		".github/ISSUE_TEMPLATE/yaawn-bug.md")
+	if plan.Empty() || !plan.KeptPlans {
+		t.Errorf("Empty() = %v, KeptPlans = %v", plan.Empty(), plan.KeptPlans)
+	}
+	if after := snapshot(t, f.projectRoot); !slices.Equal(before, after) {
+		t.Errorf("PlanUninstall() changed the file system: %q -> %q", before, after)
+	}
+}
+
+func TestPlanUninstallEmptyWithoutYaawn(t *testing.T) {
+	f := newFixture(t)
+	plan, err := PlanUninstall(f.cfg, f.packageRoot, t.TempDir())
+	if err != nil {
+		t.Fatalf("PlanUninstall() error = %v", err)
+	}
+	if !plan.Empty() || plan.KeptPlans {
+		t.Errorf("Empty() = %v, KeptPlans = %v", plan.Empty(), plan.KeptPlans)
+	}
+}
+
+func TestApplyUninstall(t *testing.T) {
+	f := newUninstallFixture(t)
+	plan, err := PlanUninstall(f.cfg, f.packageRoot, f.projectRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := ApplyUninstall(plan)
+	if err != nil {
+		t.Fatalf("ApplyUninstall() error = %v", err)
+	}
+	if len(result.Removed) != 6 || !result.KeptPlans {
+		t.Errorf("result = %+v", result)
+	}
+	assertPaths(t, "pruned", result.Pruned, ".github/ISSUE_TEMPLATE")
+	assertContent(t, f.project(".agents/skills/my-skill/SKILL.md"), "mine")
+	assertContent(t, f.project(".agents/skills/yaawn-old/SKILL.md"), "old")
+	assertContent(t, f.project(".agents/instructions/my-rules.instructions.md"), "my rules")
+	assertContent(t, f.project(".yaawn/plans/issue-1.md"), "plan")
+	for _, kept := range []string{".agents", ".agents/hooks", ".yaawn", ".github"} {
+		if info, err := os.Lstat(f.project(kept)); err != nil || !info.IsDir() {
+			t.Errorf("%s should be kept", kept)
+		}
+	}
+	for _, gone := range append(result.Removed, result.Pruned...) {
+		if _, err := os.Lstat(f.project(gone)); !os.IsNotExist(err) {
+			t.Errorf("%s should not exist", gone)
+		}
+	}
+}
+
+func TestApplyUninstallRemovesSymlinkNotTarget(t *testing.T) {
+	f := newFixture(t)
+	outside := t.TempDir()
+	f.write(t, outside, map[string]string{"SKILL.md": "shared"})
+	link := f.project(".agents/skills/yaawn-a")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := PlanUninstall(f.cfg, f.packageRoot, f.projectRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyUninstall(plan); err != nil {
+		t.Fatalf("ApplyUninstall() error = %v", err)
+	}
+	if _, err := os.Lstat(link); !os.IsNotExist(err) {
+		t.Error("symlinked entry should be removed")
+	}
+	assertContent(t, filepath.Join(outside, "SKILL.md"), "shared")
+}
+
+func TestPlanUninstallRejectsSymlinkEscape(t *testing.T) {
+	f := newFixture(t)
+	outside := t.TempDir()
+	f.write(t, outside, map[string]string{"ISSUE_TEMPLATE/yaawn-bug.md": "bug"})
+	if err := os.Symlink(outside, f.project(".github")); err != nil {
+		t.Fatal(err)
+	}
+	f.write(t, f.packageRoot, map[string]string{"github/ISSUE_TEMPLATE/yaawn-bug.md": "bug"})
+	_, err := PlanUninstall(f.cfg, f.packageRoot, f.projectRoot)
+	var escape *config.PathEscapeError
+	if !errors.As(err, &escape) {
+		t.Fatalf("PlanUninstall() error = %v, want PathEscapeError", err)
+	}
+	assertContent(t, filepath.Join(outside, "ISSUE_TEMPLATE/yaawn-bug.md"), "bug")
+}
+
+func snapshot(t *testing.T, root string) []string {
+	t.Helper()
+	var entries []string
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		entries = append(entries, rel+":"+entry.Type().String())
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entries
+}

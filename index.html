@@ -47,7 +47,7 @@
         </div>
       </section>
 
-      <section class="section" id="workflow" aria-labelledby="workflow-title">
+      <!-- <section class="section" id="workflow" aria-labelledby="workflow-title">
         <div class="container">
           <div class="section-head">
             <h2 id="workflow-title">The workflow</h2>
@@ -55,6 +55,24 @@
               Four pipeline skills carry an issue from plan to verified change.
             </p>
           </div>
+          <pre class="agent-tree flow-chart reveal">┌────────────────────────────────┐   ┌────────────────────────────────┐   ┌────────────────────────────────┐   ┌────────────────────────────────┐
+│ 01 CREATE                      │   │ 02 SAVE                        │   │ 03 EXECUTE                     │   │ 04 VERIFY                      │
+│ <span class="t-link">/yaawn-create-plan</span>             │ <span class="t-arrow">→</span> │ <span class="t-link">/yaawn-save-plan</span>               │ <span class="t-arrow">→</span> │ <span class="t-link">/yaawn-implement-plan</span>          │ <span class="t-arrow">→</span> │ <span class="t-link">/yaawn-verify-executed-plan</span>    │
+│ grill design, write plan       │   │ write plan into the issue      │   │ run the plan overnight         │   │ run checks, confirm done       │
+├────────────────────────────────┤   ├────────────────────────────────┤   ├────────────────────────────────┤   ├────────────────────────────────┤
+│ <span class="t-cmt">reads GitHub issue</span>             │   │ <span class="t-cmt">reads .yaawn/plans/</span>            │   │ <span class="t-cmt">reads the GitHub issue</span>         │   │ <span class="t-cmt">reads .yaawn/plans/</span>            │
+│ <span class="t-cmt">writes .yaawn/plans/</span>           │   │ <span class="t-link">yaawn-&lt;n&gt;-plan.md</span>              │   │ <span class="t-cmt">writes .yaawn/plans/</span>           │   │ <span class="t-link">yaawn-&lt;target&gt;-llm-plan.md</span>     │
+│ <span class="t-link">yaawn-&lt;n&gt;-decisions.md</span>         │   │ <span class="t-cmt">writes .yaawn/plans/</span>           │   │ <span class="t-link">yaawn-&lt;target&gt;-llm-plan.md</span>     │   │ <span class="t-link">yaawn-&lt;target&gt;-progress.md</span>     │
+│ <span class="t-link">yaawn-&lt;n&gt;-plan.md</span>              │   │ <span class="t-link">yaawn-&lt;n&gt;-human-readable.md</span>    │   │ <span class="t-link">yaawn-&lt;target&gt;-progress.md</span>     │   │ <span class="t-cmt">reads .yaawn/</span>                  │
+│                                │   │ <span class="t-cmt">writes the GitHub issue</span>        │   │ <span class="t-link">yaawn-&lt;target&gt;-summary.md</span>      │   │ <span class="t-link">yaawn-definition-of-done.md</span>    │
+│                                │   │  <span class="t-link">## Implementation Plan</span>        │   │ <span class="t-link">yaawn-&lt;n&gt;-overnight-result.md</span>  │   │ <span class="t-link">yaawn-verification-commands.md</span> │
+│                                │   │                                │   │ <span class="t-cmt">writes code to working tree</span>    │   │ <span class="t-cmt">reads the working tree</span>         │
+│                                │   │                                │   │ <span class="t-cmt">(never commits or pushes)</span>      │   │ <span class="t-cmt">writes .yaawn/plans/</span>           │
+│                                │   │                                │   │                                │   │ <span class="t-link">yaawn-&lt;n&gt;-verify-summary.md</span>    │
+│                                │   │                                │   │                                │   │ <span class="t-link">yaawn-&lt;n&gt;-verify-step-&lt;k&gt;.log</span>  │
+└────────────────────────────────┘   └────────────────────────────────┘   └────────────────────────────────┘   └────────────────────────────────┘
+                     hands off: yaawn-&lt;n&gt;-plan.md       hands off: the plan in the issue   hands off: yaawn-&lt;target&gt;-progress.md
+ <span class="t-cmt">&lt;n&gt; issue number · &lt;target&gt; issue or sub-issue · &lt;k&gt; verification step</span></pre>
           <ol class="stages">
             <li class="stage reveal">
               <article class="stage-card">
@@ -290,13 +308,16 @@
             </li>
           </ol>
         </div>
-      </section>
+      </section> -->
 
       <section class="section" id="skills" aria-labelledby="skills-title">
         <div class="container">
           <div class="section-head">
             <h2 id="skills-title">Skills &amp; instructions</h2>
-            <p>Eight skills carry the flow; two instruction files ride along.</p>
+            <p>
+              Nine skills carry the flow; four instructions and an output style
+              ride along.
+            </p>
           </div>
 
           <span class="skills-label grid-label">Skills</span>
@@ -373,6 +394,17 @@
             </article>
 
             <article class="skill-cell">
+              <h3 class="name">/yaawn-owasp-security</h3>
+              <p>
+                A background security lens based on the OWASP Top 10:2025 — read
+                silently when proposing designs, plans, or code, baking
+                mitigations in autonomously and escalating only the risks it
+                cannot resolve on its own.
+              </p>
+              <span class="where">Security</span>
+            </article>
+
+            <article class="skill-cell">
               <h3 class="name">/yaawn-clean-code</h3>
               <p>
                 Deep Clean Code rules from Robert C. Martin — naming, functions,
@@ -393,6 +425,36 @@
                 Clean Code principles for the codebase, applied to every
                 TypeScript file — the lightweight summary the /yaawn-clean-code
                 skill expands into its full reference.
+              </p>
+              <span class="where">Always-on instruction</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">yaawn-semantic-html.html.instructions.md</h3>
+              <p>
+                Always use semantic HTML elements — header, nav, main, section,
+                button, label — instead of meaningless div and span wrappers.
+                Accessibility, SEO, and resilience by default.
+              </p>
+              <span class="where">Always-on instruction</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">yaawn-html-css-js.html.instructions.md</h3>
+              <p>
+                Build new UI features in priority order: native HTML first, then
+                HTML + CSS, and only then JavaScript/TypeScript. The simplest
+                technology that solves the problem wins.
+              </p>
+              <span class="where">Always-on instruction</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">yaawn-open-source-first.instructions.md</h3>
+              <p>
+                Research whether a well-maintained open-source package already
+                provides the feature before writing it from scratch. Reuse
+                first, write second.
               </p>
               <span class="where">Always-on instruction</span>
             </article>
@@ -459,7 +521,7 @@
                   Installs <code>@yaawn/agent-skills</code> into your project.
                 </li>
                 <li>
-                  Carries the eight skills, the instructions, output styles,
+                  Carries the nine skills, the instructions, output styles,
                   glossary, issue templates, and the <code>.yaawn/</code> config
                   files.
                 </li>
@@ -498,10 +560,45 @@
                 </svg>
                 npx @yaawn/agent-skills
               </button>
+              <button
+                class="command"
+                type="button"
+                data-copy="npx @yaawn/agent-skills --uninstall"
+                title="Click to copy"
+              >
+                <svg
+                  class="copy-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="8"
+                    height="8"
+                    rx="1.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                npx @yaawn/agent-skills --uninstall
+              </button>
               <ul class="stage-list">
                 <li>
                   Copies the files into <code>.agents/</code>,
                   <code>.yaawn/</code>, and <code>.github/</code>.
+                </li>
+                <li>
+                  Optional: <code>--uninstall</code> removes the yaawn files
+                  again — lists them, asks for confirmation, and keeps
+                  <code>.yaawn/plans/</code>.
                 </li>
                 <li>
                   Asks for your team's definition-of-done tasks and writes them
@@ -521,7 +618,9 @@
                   Leaves <code>.yaawn/</code> tracked by git, so plans, logs,
                   and your answers are shared with the team.
                 </li>
-                <li>Keeps your answers and language selection across updates.</li>
+                <li>
+                  Keeps your answers and language selection across updates.
+                </li>
               </ul>
             </article>
           </div>

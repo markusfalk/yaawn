@@ -112,6 +112,7 @@ func TestLoadRejectsInvalidConfig(t *testing.T) {
 		{"duplicate id", func(f fixture) { section(f, 1)["id"] = section(f, 0)["id"] }, WizardFile, "sections[1].id"},
 		{"unknown targetFile", func(f fixture) { section(f, 0)["targetFile"] = "nope" }, WizardFile, "sections[0].targetFile"},
 		{"missing message", func(f fixture) { delete(f.wizard["messages"].(map[string]any), "help") }, WizardFile, "messages.help"},
+		{"empty uninstall message", func(f fixture) { f.wizard["messages"].(map[string]any)["uninstallNpmHint"] = "" }, WizardFile, "messages.uninstallNpmHint"},
 		{"empty syncTargets", func(f fixture) { f.tasks["syncTargets"] = []any{} }, InstallTasksFile, "syncTargets"},
 		{"missing source", func(f fixture) { delete(syncTarget(f, 0), "source") }, InstallTasksFile, "syncTargets[0].source"},
 		{"escaping target", func(f fixture) { syncTarget(f, 0)["target"] = "../outside" }, InstallTasksFile, "syncTargets[0].target"},

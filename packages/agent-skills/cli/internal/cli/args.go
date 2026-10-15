@@ -10,6 +10,7 @@ type options struct {
 	help        bool
 	version     bool
 	yes         bool
+	uninstall   bool
 	packageRoot string
 }
 
@@ -24,6 +25,8 @@ func parseArgs(args []string) options {
 			opts.version = true
 		case "-y", "--yes":
 			opts.yes = true
+		case "--uninstall":
+			opts.uninstall = true
 		case packageRootFlag:
 			if index+1 < len(args) {
 				index++

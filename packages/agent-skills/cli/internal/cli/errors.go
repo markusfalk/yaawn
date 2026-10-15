@@ -42,6 +42,13 @@ func templatesFrom(messages config.Messages) errorTemplates {
 	}
 }
 
+// detailTemplates describe an error without the install-failed prefix,
+// for messages that add their own prefix such as uninstallFailed.
+func (t errorTemplates) detailTemplates() errorTemplates {
+	t.failed = "{error}"
+	return t
+}
+
 // describe turns err into one short line naming the file and field
 // where possible; it never includes a stack trace.
 func (t errorTemplates) describe(err error) string {

@@ -13,7 +13,8 @@ npx @yaawn/agent-skills
 
 | Flag | Effect |
 | --- | --- |
-| `-y`, `--yes` | Skip the interactive setup |
+| `-y`, `--yes` | Skip the interactive setup (with `--uninstall`: remove without asking) |
+| `--uninstall` | Remove the yaawn files from your project instead of installing |
 | `-v`, `--version` | Print the version |
 | `-h`, `--help` | Show help |
 
@@ -52,6 +53,25 @@ Existing answers are kept when you run it again — already-listed items show up
 ```
 
 The command runs as an explicit step, not a lifecycle script, so it behaves the same in every package manager (npm, yarn, bun). With npm or yarn you can also invoke the bin directly: `npm exec agent-skills` or `yarn agent-skills`.
+
+## Uninstall
+
+```bash
+npx @yaawn/agent-skills --uninstall        # list, confirm, remove
+npx @yaawn/agent-skills --uninstall --yes  # remove without asking (CI)
+npm uninstall @yaawn/agent-skills
+```
+
+When yaawn files are found, an interactive run first asks whether to **Install / update** or **Uninstall**; fresh projects skip this question. `--uninstall` skips the question and goes straight to uninstalling.
+
+- **List, then confirm.** The command lists every file it will remove and asks before deleting anything. The answer defaults to "No"; declining or `ctrl+c` prints "Uninstall cancelled. Nothing was removed." and exits with code 130.
+- **What is removed.** Every `yaawn-*` entry the current package ships that exists in your project — in `.agents/skills/`, `.agents/instructions/`, `.agents/output-styles/`, `.github/ISSUE_TEMPLATE/`, plus `.yaawn/yaawn-definition-of-done.md` and `.yaawn/yaawn-verification-commands.md`. Folders that become empty are removed too; `.agents/`, `.github/`, and `.yaawn/` themselves are kept, and so are folders that were already empty.
+- **What is kept.** `.yaawn/plans/` (your team's plans and logs), your own files, and stale `yaawn-*` entries from older versions that the current package no longer ships.
+- **Stays inside your project.** Symlinks are removed, never the files they point to. If a target folder points outside the project, the command stops before removing anything.
+- **Stops at the first error.** If a file cannot be removed, the command stops, shows what was already removed and the error, and exits with code 1. Nothing is restored.
+- **Nothing to remove.** Without yaawn files the command says so and exits with code 0.
+- **Without a terminal.** `--uninstall` without `--yes` exits with code 1 and removes nothing.
+- **Package removal.** The summary ends with the command that removes the package itself: `npm uninstall @yaawn/agent-skills`.
 
 ## Behavior
 

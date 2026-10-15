@@ -714,6 +714,14 @@ button:focus-visible {
   color: var(--faint);
 }
 
+.agent-tree .t-arrow {
+  color: var(--blue-500);
+}
+
+.flow-chart {
+  margin-bottom: 2.75rem;
+}
+
 .label-list {
   display: grid;
   gap: 0.625rem;

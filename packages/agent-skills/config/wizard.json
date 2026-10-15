@@ -26,7 +26,7 @@
     }
   ],
   "messages": {
-    "help": "@yaawn/agent-skills v{version} — installs .agents/ skills, .yaawn/ config and .github/ issue templates\n\nUsage:\n  npx @yaawn/agent-skills [options]\n\nOptions:\n  -y, --yes        Skip the interactive setup\n  -v, --version    Print the version\n  -h, --help       Show this help\n\nAfter syncing, the setup wizard asks for your team's definition of\ndone, your verification commands, and — in a checkbox step — which\nlanguages your project uses. Only the matching language-tagged\ninstructions (yaawn-*.<lang>.instructions.md) are installed. With\n--yes the wizard is skipped and all language-tagged instructions\ninstall. Without a terminal the installer stops unless --yes is given.\n\nKeyboard controls:\n  enter            add the typed item / confirm the step\n  tab / shift+tab  switch to the next / previous step\n  space            toggle the option under the cursor\n  esc              finish the setup / close the summary\n  ctrl+c           cancel the install (nothing is written)",
+    "help": "@yaawn/agent-skills v{version} — installs .agents/ skills, .yaawn/ config and .github/ issue templates\n\nUsage:\n  npx @yaawn/agent-skills [options]\n\nOptions:\n  -y, --yes        Skip the interactive setup\n  --uninstall      Remove the yaawn files after listing them and asking\n  --uninstall --yes\n                   Remove the yaawn files without asking\n  -v, --version    Print the version\n  -h, --help       Show this help\n\nAfter syncing, the setup wizard asks for your team's definition of\ndone, your verification commands, and — in a checkbox step — which\nlanguages your project uses. Only the matching language-tagged\ninstructions (yaawn-*.<lang>.instructions.md) are installed. With\n--yes the wizard is skipped and all language-tagged instructions\ninstall. Without a terminal the installer stops unless --yes is given.\n\nWhen yaawn is already installed, an interactive run first asks\nwhether to install / update or uninstall. Uninstall removes only the\nfiles yaawn installed, keeps .yaawn/plans/, and is cancelled unless you\nconfirm. Without a terminal --uninstall stops unless --yes is given.\n\nKeyboard controls:\n  enter            add the typed item / confirm the step\n  tab / shift+tab  switch to the next / previous step\n  space            toggle the option under the cursor\n  esc              finish the setup / close the summary\n  ctrl+c           cancel the install (nothing is written)",
     "version": "@yaawn/agent-skills v{version}",
     "headerTitle": "yaawn setup",
     "introTitle": "yaawn",
@@ -60,6 +60,26 @@
     "itemsAdded": "Added {count} item(s) to .yaawn/{file}",
     "itemsUnchanged": "No changes to .yaawn/{file}.",
     "selectedCount": "{count} selected",
-    "noneSelected": "none selected"
+    "noneSelected": "none selected",
+    "modeTitle": "yaawn is already installed in this project. What do you want to do?",
+    "modeInstall": "Install / update",
+    "modeUninstall": "Uninstall",
+    "modeKeyHints": "↑/↓ choose · enter confirm · ctrl+c cancel",
+    "uninstallHeaderTitle": "yaawn uninstall",
+    "uninstallList": "These yaawn files will be removed:",
+    "uninstallConfirm": "Remove these files?",
+    "uninstallYes": "Yes, remove",
+    "uninstallNo": "No",
+    "uninstallKeyHints": "←/→ choose · enter confirm · ↑/↓ scroll · ctrl+c cancel",
+    "uninstalling": "Removing…",
+    "uninstallCancelled": "Uninstall cancelled. Nothing was removed.",
+    "nothingToRemove": "No yaawn files found — nothing to remove.",
+    "uninstallRemoved": "Removed:",
+    "uninstallPruned": "Removed empty folders:",
+    "uninstallKeptPlans": "Kept .yaawn/plans/ — your plans stay.",
+    "uninstallFailed": "Uninstall failed: {error}",
+    "uninstallRemovedSoFar": "Removed before the failure:",
+    "uninstallNpmHint": "To remove the package run: npm uninstall {package}",
+    "uninstallNoTerminal": "Uninstall needs a terminal to confirm. Run with --uninstall --yes to remove without asking."
   }
 }

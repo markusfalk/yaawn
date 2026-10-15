@@ -61,6 +61,27 @@ type Messages struct {
 	ItemsUnchanged     string `json:"itemsUnchanged"`
 	SelectedCount      string `json:"selectedCount"`
 	NoneSelected       string `json:"noneSelected"`
+
+	ModeTitle             string `json:"modeTitle"`
+	ModeInstall           string `json:"modeInstall"`
+	ModeUninstall         string `json:"modeUninstall"`
+	ModeKeyHints          string `json:"modeKeyHints"`
+	UninstallHeaderTitle  string `json:"uninstallHeaderTitle"`
+	UninstallList         string `json:"uninstallList"`
+	UninstallConfirm      string `json:"uninstallConfirm"`
+	UninstallYes          string `json:"uninstallYes"`
+	UninstallNo           string `json:"uninstallNo"`
+	UninstallKeyHints     string `json:"uninstallKeyHints"`
+	Uninstalling          string `json:"uninstalling"`
+	UninstallCancelled    string `json:"uninstallCancelled"`
+	NothingToRemove       string `json:"nothingToRemove"`
+	UninstallRemoved      string `json:"uninstallRemoved"`
+	UninstallPruned       string `json:"uninstallPruned"`
+	UninstallKeptPlans    string `json:"uninstallKeptPlans"`
+	UninstallFailed       string `json:"uninstallFailed"`
+	UninstallRemovedSoFar string `json:"uninstallRemovedSoFar"`
+	UninstallNpmHint      string `json:"uninstallNpmHint"`
+	UninstallNoTerminal   string `json:"uninstallNoTerminal"`
 }
 
 // Wizard holds the ordered wizard sections and all messages.

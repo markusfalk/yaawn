@@ -184,3 +184,127 @@ func TestMissingPackageRootFails(t *testing.T) {
 		t.Fatal("no error printed")
 	}
 }
+
+var shippedEntries = []string{
+	".agents/skills/yaawn-a",
+	".agents/instructions/yaawn-x.ts.instructions.md",
+	".agents/instructions/yaawn-y.css.instructions.md",
+	".yaawn/yaawn-definition-of-done.md",
+	".yaawn/yaawn-verification-commands.md",
+	".github/ISSUE_TEMPLATE/yaawn-bug.md",
+}
+
+func assertExists(t *testing.T, projectRoot string, rels ...string) {
+	t.Helper()
+	for _, rel := range rels {
+		if _, err := os.Lstat(filepath.Join(projectRoot, filepath.FromSlash(rel))); err != nil {
+			t.Errorf("%s missing: %v", rel, err)
+		}
+	}
+}
+
+func assertRemoved(t *testing.T, projectRoot string, rels ...string) {
+	t.Helper()
+	for _, rel := range rels {
+		if _, err := os.Lstat(filepath.Join(projectRoot, filepath.FromSlash(rel))); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s not removed: %v", rel, err)
+		}
+	}
+}
+
+func (h *harness) installWithOwnFiles(t *testing.T) []string {
+	t.Helper()
+	if code := h.run("--yes"); code != ExitOK {
+		t.Fatalf("install: exit %d, stderr %q", code, h.stderr.String())
+	}
+	h.stdout.Reset()
+	h.stderr.Reset()
+	own := []string{
+		".agents/skills/my-skill/SKILL.md",
+		".agents/instructions/my.instructions.md",
+		".github/ISSUE_TEMPLATE/bug.md",
+		".yaawn/plans/42/plan.md",
+	}
+	for _, rel := range own {
+		writeFile(t, filepath.Join(h.projectRoot, filepath.FromSlash(rel)), "mine")
+	}
+	return own
+}
+
+func TestUninstallYesRemovesOnlyShippedEntries(t *testing.T) {
+	h := newHarness(t)
+	own := h.installWithOwnFiles(t)
+	if code := h.run("--uninstall", "--yes"); code != ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, h.stderr.String())
+	}
+	assertRemoved(t, h.projectRoot, shippedEntries...)
+	assertExists(t, h.projectRoot, own...)
+	messages := h.messages(t)
+	stdout := h.stdout.String()
+	for _, want := range []string{messages.UninstallRemoved, ".agents/skills/yaawn-a", messages.UninstallKeptPlans, "npm uninstall @yaawn/agent-skills"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout %q lacks %q", stdout, want)
+		}
+	}
+}
+
+func TestUninstallWithoutTerminalAndYesRemovesNothing(t *testing.T) {
+	h := newHarness(t)
+	h.installWithOwnFiles(t)
+	if code := h.run("--uninstall"); code != ExitFailure {
+		t.Fatalf("exit %d, want %d", code, ExitFailure)
+	}
+	if !strings.Contains(h.stderr.String(), h.messages(t).UninstallNoTerminal) {
+		t.Fatalf("stderr %q lacks the uninstallNoTerminal message", h.stderr.String())
+	}
+	assertExists(t, h.projectRoot, shippedEntries...)
+}
+
+func TestUninstallWithoutTerminalOnEmptyProjectStillNeedsYes(t *testing.T) {
+	h := newHarness(t)
+	if code := h.run("--uninstall"); code != ExitFailure {
+		t.Fatalf("exit %d, want %d", code, ExitFailure)
+	}
+	if !strings.Contains(h.stderr.String(), h.messages(t).UninstallNoTerminal) {
+		t.Fatalf("stderr %q lacks the uninstallNoTerminal message", h.stderr.String())
+	}
+}
+
+func TestUninstallNothingToRemove(t *testing.T) {
+	h := newHarness(t)
+	if code := h.run("--uninstall", "--yes"); code != ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, h.stderr.String())
+	}
+	stdout := h.stdout.String()
+	for _, want := range []string{h.messages(t).NothingToRemove, "npm uninstall @yaawn/agent-skills"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout %q lacks %q", stdout, want)
+		}
+	}
+	assertProjectEmpty(t, h.projectRoot)
+}
+
+func TestUninstallFailsClosedWithoutPackageName(t *testing.T) {
+	h := newHarness(t)
+	h.installWithOwnFiles(t)
+	writeFile(t, filepath.Join(h.packageRoot, "package.json"), `{"version": "`+fixtureVersion+`"}`)
+	if code := h.run("--uninstall", "--yes"); code != ExitFailure {
+		t.Fatalf("exit %d, want %d", code, ExitFailure)
+	}
+	if !strings.Contains(h.stderr.String(), "name") {
+		t.Fatalf("stderr %q does not name the missing field", h.stderr.String())
+	}
+	assertExists(t, h.projectRoot, shippedEntries...)
+}
+
+func TestYesInstallsWhenYaawnIsInstalled(t *testing.T) {
+	h := newHarness(t)
+	h.installWithOwnFiles(t)
+	if code := h.run("--yes"); code != ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, h.stderr.String())
+	}
+	assertExists(t, h.projectRoot, shippedEntries...)
+	if !strings.Contains(h.stdout.String(), h.messages(t).SetupSkipped) {
+		t.Errorf("stdout %q lacks the setupSkipped message", h.stdout.String())
+	}
+}
