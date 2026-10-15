@@ -59,8 +59,9 @@ type screen struct {
 }
 
 // RunScreen shows the wizard full-screen, runs install inside it and
-// shows the summary until esc/ctrl+c. It returns ErrCancelled when the
-// user aborts the sections, otherwise the install error.
+// shows the summary until esc/ctrl+c. Esc finishes the setup from any
+// step and installs. It returns ErrCancelled when the user aborts the
+// sections with ctrl+c, otherwise the install error.
 func (r *Renderer) RunScreen(steps *wizard.Wizard, opts ScreenOptions, install func(Reporter) error) error {
 	model := &screen{r: r, steps: steps, opts: opts, install: install}
 	program := tea.NewProgram(model,
@@ -143,7 +144,8 @@ func (s *screen) handleSectionKey(key tea.KeyMsg) tea.Cmd {
 	case cancelKey:
 		return tea.Quit
 	case closeKey:
-		return nil
+		s.storeCurrentInput()
+		return s.startInstall()
 	case nextSectionKey:
 		return s.leaveSection(1)
 	case previousSectionKey:
@@ -183,16 +185,22 @@ func (s *screen) submitSection() tea.Cmd {
 }
 
 // leaveSection keeps what was entered and switches section, wrapping
-// around at both ends; duplicate and empty items are dropped silently.
+// around at both ends.
 func (s *screen) leaveSection(offset int) tea.Cmd {
+	s.storeCurrentInput()
+	s.steps.Cycle(offset)
+	return s.showSection()
+}
+
+// storeCurrentInput keeps what was entered in the current section;
+// duplicate and empty items are dropped silently.
+func (s *screen) storeCurrentInput() {
 	section := s.steps.Current()
 	if section.IsMultiselect() {
 		section.SetSelected(s.current.selectedValues())
-	} else {
-		_ = section.Add(s.current.typedItem())
+		return
 	}
-	s.steps.Cycle(offset)
-	return s.showSection()
+	_ = section.Add(s.current.typedItem())
 }
 
 // advance moves to the next section, or installs after the last one.
