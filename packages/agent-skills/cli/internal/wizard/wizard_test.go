@@ -13,23 +13,30 @@ const packageConfigRoot = "../../.."
 
 func TestStepSwitching(t *testing.T) {
 	w := New([]*Section{{ID: "a"}, {ID: "b"}, {ID: "c"}})
-	if w.Previous() || w.Index() != 0 {
-		t.Fatal("Previous() on first step moved")
-	}
 	if !w.Next() || !w.Next() || w.Current().ID != "c" || !w.IsLast() {
 		t.Fatalf("Next() did not reach the last step, at %d", w.Index())
 	}
 	if w.Next() || w.Index() != 2 {
 		t.Fatal("Next() on last step moved")
 	}
-	if !w.Previous() || w.Current().ID != "b" {
-		t.Fatalf("Previous() = %d, want 1", w.Index())
+}
+
+func TestCycleWrapsAround(t *testing.T) {
+	w := New([]*Section{{ID: "a"}, {ID: "b"}, {ID: "c"}})
+	w.Cycle(-1)
+	if w.Current().ID != "c" {
+		t.Fatalf("Cycle(-1) on first step = %q, want c", w.Current().ID)
+	}
+	w.Cycle(1)
+	if w.Current().ID != "a" {
+		t.Fatalf("Cycle(1) on last step = %q, want a", w.Current().ID)
 	}
 }
 
 func TestEmptyWizard(t *testing.T) {
 	w := New(nil)
-	if w.Current() != nil || w.Next() || w.Previous() {
+	w.Cycle(1)
+	if w.Current() != nil || w.Next() {
 		t.Fatal("empty wizard should not move or have a current section")
 	}
 	if got := w.SelectedLanguages([]string{"ts"}); !slices.Equal(got, []string{"ts"}) {

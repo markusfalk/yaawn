@@ -38,13 +38,12 @@ func (w *Wizard) Next() bool {
 	return true
 }
 
-// Previous moves to the previous section; it reports false on the first.
-func (w *Wizard) Previous() bool {
-	if w.current == 0 {
-		return false
+// Cycle moves offset sections, wrapping around at both ends.
+func (w *Wizard) Cycle(offset int) {
+	if w.Len() == 0 {
+		return
 	}
-	w.current--
-	return true
+	w.current = ((w.current+offset)%w.Len() + w.Len()) % w.Len()
 }
 
 // IsLast reports whether the current section is the last one.

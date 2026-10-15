@@ -103,9 +103,10 @@ func Run(args []string, env Env) (code int) {
 		packageRoot: opts.packageRoot,
 		projectRoot: projectRoot,
 		skipWizard:  opts.yes,
+		version:     version,
+		describe:    templates.describe,
 		ui:          display.New(cfg.Settings, messages, env.Stdin, env.Stdout),
 	}
-	inst.ui.Intro(version)
 	err = inst.run()
 	switch {
 	case errors.Is(err, display.ErrCancelled):
@@ -115,7 +116,6 @@ func Run(args []string, env Env) (code int) {
 		printError(env.Stderr, templates.describe(err))
 		return ExitFailure
 	}
-	inst.ui.Outro(cfg.Settings.OutputFileNames)
 	return ExitOK
 }
 

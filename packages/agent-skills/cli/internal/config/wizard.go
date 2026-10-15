@@ -28,12 +28,14 @@ type Section struct {
 type Messages struct {
 	Help               string `json:"help"`
 	Version            string `json:"version"`
+	HeaderTitle        string `json:"headerTitle"`
 	IntroTitle         string `json:"introTitle"`
 	IntroSubtitle      string `json:"introSubtitle"`
 	Intro              string `json:"intro"`
 	OutroTitle         string `json:"outroTitle"`
 	Outro              string `json:"outro"`
 	KeyHints           string `json:"keyHints"`
+	SummaryKeyHints    string `json:"summaryKeyHints"`
 	NoTerminal         string `json:"noTerminal"`
 	ConfigLoadFailed   string `json:"configLoadFailed"`
 	InvalidConfig      string `json:"invalidConfig"`
@@ -41,6 +43,7 @@ type Messages struct {
 	InstallCancelled   string `json:"installCancelled"`
 	PathOutsideRoot    string `json:"pathOutsideRoot"`
 	SetupSkipped       string `json:"setupSkipped"`
+	Installing         string `json:"installing"`
 	FileKept           string `json:"fileKept"`
 	SyncSourceMissing  string `json:"syncSourceMissing"`
 	SyncFailed         string `json:"syncFailed"`
