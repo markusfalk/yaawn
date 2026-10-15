@@ -449,27 +449,49 @@ function conflictGraph(lanes: Lane[]): Map<number, Set<number>> {
   return graph;
 }
 
-// Greedy maximal independent set: lanes that can run together because they
-// share no files, no targets, and no cross-lane dependencies.
-function compatibleLaneIssues(lanes: Lane[], graph: Map<number, Set<number>>): number[] {
-  const chosen: number[] = [];
-  const excluded = new Set<number>();
-  for (const lane of lanes) {
-    if (excluded.has(lane.issue)) continue;
-    chosen.push(lane.issue);
-    (graph.get(lane.issue) ?? []).forEach((conflict) => excluded.add(conflict));
-  }
-  return chosen;
+// Every maximal independent set in the conflict graph — each is a group of
+// lanes that can run together (no shared files, targets, or cross-lane deps).
+// Recursive: pick a vertex v; every MIS either contains v (recurse on the
+// rest minus v's neighbours) or excludes v (recurse on the rest, keep only
+// sets that touch a neighbour of v so they stay maximal in the full graph).
+function allCompatibleGroups(
+  vertices: number[],
+  graph: Map<number, Set<number>>,
+): number[][] {
+  if (vertices.length === 0) return [[]];
+  const [v, ...rest] = vertices;
+  const neighbors = graph.get(v) ?? new Set<number>();
+  const withoutNeighbors = rest.filter((u) => !neighbors.has(u));
+  const withV = allCompatibleGroups(withoutNeighbors, graph).map((s) => [v, ...s]);
+  const withoutV = allCompatibleGroups(rest, graph).filter((s) =>
+    s.some((u) => neighbors.has(u)),
+  );
+  return [...withV, ...withoutV];
 }
 
 function printCompatibleSuggestion(lanes: Lane[], conflicts: string[]): void {
   if (conflicts.length === 0) return;
   const graph = conflictGraph(lanes);
-  const compatible = compatibleLaneIssues(lanes, graph);
-  if (compatible.length === 0) return;
+  const allGroups = allCompatibleGroups(
+    lanes.map((lane) => lane.issue),
+    graph,
+  );
+  // Groups of 2+ are the useful "run together" suggestions; singletons are
+  // just issues that can run alone (always possible, not informative here).
+  const groups = allGroups.filter((group) => group.length >= 2);
   console.log("");
-  console.log("These issues can be implemented together (no shared files):");
-  console.log(`  /yaawn-implement-plan ${compatible.join(", ")}`);
+  if (groups.length === 0) {
+    console.log("No two issues can be implemented together (all conflict pairwise).");
+    console.log("Run them one at a time:");
+    lanes.forEach((lane) =>
+      console.log(`  /yaawn-implement-plan ${lane.issue}`),
+    );
+  } else {
+    console.log("These groups can be implemented together (no shared files within a group):");
+    groups.forEach((group) =>
+      console.log(`  /yaawn-implement-plan ${group.join(", ")}`),
+    );
+  }
 }
 
 function describeLane(lane: Lane): string[] {
