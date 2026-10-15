@@ -2,7 +2,6 @@
 name: yaawn-owasp-security
 description: "Background security lens based on the OWASP Top 10:2025. Read silently when proposing designs, plans, or code — bake mitigations in autonomously. Only escalate to the developer when a risk cannot be mitigated without their input. Use when: creating an implementation plan (/yaawn-create-plan), grilling a design (/yaawn-grill-story), implementing a plan (/yaawn-implement-plan), reviewing code for security risks, or when the user asks to make something secure, check for vulnerabilities, harden, or audit code."
 user-invocable: false
-context: fork
 ---
 
 # OWASP Top 10:2025 Security Lens
@@ -37,18 +36,18 @@ proposal    to handle security?"
 
 Read the issue, design decisions, or code being proposed. Match what it touches against the keywords below. Load **only** the reference files that match. Each reference file is self-contained — it has the OWASP risk details, design-phase guidance, and implementation checks for that risk.
 
-| What the plan or code touches | Keywords to match | Load |
-| --- | --- | --- |
-| New API endpoints, routes, permissions, roles, data access by ID, cross-domain calls, CORS, redirects | endpoint, route, permission, role, authorize, IDOR, ownership, CORS, redirect, URL routing | [a01-broken-access-control.md](./references/a01-broken-access-control.md) |
-| New config, env vars, dependencies, services, error messages, cookies, headers, deployment, debug | config, env, cookie, header, CSP, HSTS, debug, sample, default, hardening, secret | [a02-security-misconfiguration.md](./references/a02-security-misconfiguration.md) |
-| Adding dependencies, CI/CD changes, build scripts, Docker images, package registries | dependency, npm, package, CI, pipeline, action, Docker, image, registry, lockfile, SBOM | [a03-software-supply-chain-failures.md](./references/a03-software-supply-chain-failures.md) |
-| Passwords, tokens, encryption, hashing, randomness, sensitive data storage, TLS, keys | password, token, encrypt, hash, random, salt, key, TLS, HSTS, PII, sensitive data, credential | [a04-cryptographic-failures.md](./references/a04-cryptographic-failures.md) |
-| User input, database queries, HTML rendering, file uploads, shell commands, redirects, ORM | input, query, SQL, ORM, render, XSS, upload, file, eval, shell, command, sanitize, escape, validate | [a05-injection.md](./references/a05-injection.md) |
-| New trust boundaries, auth flows, payment flows, business logic, tenant isolation, client-side enforcement | trust boundary, auth flow, payment, business logic, tenant, isolation, client-side, misuse case, abuse case | [a06-insecure-design.md](./references/a06-insecure-design.md) |
-| Login, registration, sessions, password reset, MFA, JWT, SSO, account enumeration | login, signin, register, session, password reset, MFA, 2FA, JWT, SSO, token, brute force, lockout | [a07-authentication-failures.md](./references/a07-authentication-failures.md) |
-| External data sources, webhooks, deserialization, auto-updates, plugins, CI/CD integrity | webhook, callback, external data, deserialize, serialize, auto-update, plugin, extension, signature, checksum | [a08-software-data-integrity-failures.md](./references/a08-software-data-integrity-failures.md) |
-| Any code path handling security events, errors, or transactions | log, audit, alert, monitor, security event, auth failure, access denied, validation failure | [a09-security-logging-alerting-failures.md](./references/a09-security-logging-alerting-failures.md) |
-| Error handling, multi-step transactions, resource cleanup, rate limiting, concurrency | error, exception, catch, throw, rollback, transaction, finally, cleanup, rate limit, throttle, concurrency, race | [a10-mishandling-exceptional-conditions.md](./references/a10-mishandling-exceptional-conditions.md) |
+| What the plan or code touches                                                                              | Keywords to match                                                                                                | Load                                                                                                |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| New API endpoints, routes, permissions, roles, data access by ID, cross-domain calls, CORS, redirects      | endpoint, route, permission, role, authorize, IDOR, ownership, CORS, redirect, URL routing                       | [a01-broken-access-control.md](./references/a01-broken-access-control.md)                           |
+| New config, env vars, dependencies, services, error messages, cookies, headers, deployment, debug          | config, env, cookie, header, CSP, HSTS, debug, sample, default, hardening, secret                                | [a02-security-misconfiguration.md](./references/a02-security-misconfiguration.md)                   |
+| Adding dependencies, CI/CD changes, build scripts, Docker images, package registries                       | dependency, npm, package, CI, pipeline, action, Docker, image, registry, lockfile, SBOM                          | [a03-software-supply-chain-failures.md](./references/a03-software-supply-chain-failures.md)         |
+| Passwords, tokens, encryption, hashing, randomness, sensitive data storage, TLS, keys                      | password, token, encrypt, hash, random, salt, key, TLS, HSTS, PII, sensitive data, credential                    | [a04-cryptographic-failures.md](./references/a04-cryptographic-failures.md)                         |
+| User input, database queries, HTML rendering, file uploads, shell commands, redirects, ORM                 | input, query, SQL, ORM, render, XSS, upload, file, eval, shell, command, sanitize, escape, validate              | [a05-injection.md](./references/a05-injection.md)                                                   |
+| New trust boundaries, auth flows, payment flows, business logic, tenant isolation, client-side enforcement | trust boundary, auth flow, payment, business logic, tenant, isolation, client-side, misuse case, abuse case      | [a06-insecure-design.md](./references/a06-insecure-design.md)                                       |
+| Login, registration, sessions, password reset, MFA, JWT, SSO, account enumeration                          | login, signin, register, session, password reset, MFA, 2FA, JWT, SSO, token, brute force, lockout                | [a07-authentication-failures.md](./references/a07-authentication-failures.md)                       |
+| External data sources, webhooks, deserialization, auto-updates, plugins, CI/CD integrity                   | webhook, callback, external data, deserialize, serialize, auto-update, plugin, extension, signature, checksum    | [a08-software-data-integrity-failures.md](./references/a08-software-data-integrity-failures.md)     |
+| Any code path handling security events, errors, or transactions                                            | log, audit, alert, monitor, security event, auth failure, access denied, validation failure                      | [a09-security-logging-alerting-failures.md](./references/a09-security-logging-alerting-failures.md) |
+| Error handling, multi-step transactions, resource cleanup, rate limiting, concurrency                      | error, exception, catch, throw, rollback, transaction, finally, cleanup, rate limit, throttle, concurrency, race | [a10-mishandling-exceptional-conditions.md](./references/a10-mishandling-exceptional-conditions.md) |
 
 ### Always consider
 
@@ -67,18 +66,18 @@ These risks apply broadly — load them whenever the plan or code has the corres
 
 ## The 10 Risks at a Glance
 
-| # | Risk | One-line summary |
-| --- | --- | --- |
-| A01 | Broken Access Control | Users can act outside their intended permissions — enforce deny-by-default on the server. |
-| A02 | Security Misconfiguration | Unnecessary features, default credentials, missing headers, verbose errors. |
-| A03 | Software Supply Chain Failures | Vulnerable, unmaintained, or untrusted dependencies and build tooling. |
-| A04 | Cryptographic Failures | Weak algorithms, missing encryption, hard-coded keys, poor randomness. |
-| A05 | Injection | Untrusted input executed as commands — SQL, OS, XSS, LDAP, expression language. |
-| A06 | Insecure Design | Missing or ineffective security controls in the architecture and business logic. |
-| A07 | Authentication Failures | Weak credentials, no MFA, session fixation, brute-force exposure. |
-| A08 | Software or Data Integrity Failures | Unverified updates, unsigned artifacts, insecure deserialization. |
-| A09 | Security Logging and Alerting Failures | Missing logs for security events, no alerting, sensitive data in logs. |
-| A10 | Mishandling of Exceptional Conditions | Errors leak data, fail open, crash the system, or corrupt state. |
+| #   | Risk                                   | One-line summary                                                                          |
+| --- | -------------------------------------- | ----------------------------------------------------------------------------------------- |
+| A01 | Broken Access Control                  | Users can act outside their intended permissions — enforce deny-by-default on the server. |
+| A02 | Security Misconfiguration              | Unnecessary features, default credentials, missing headers, verbose errors.               |
+| A03 | Software Supply Chain Failures         | Vulnerable, unmaintained, or untrusted dependencies and build tooling.                    |
+| A04 | Cryptographic Failures                 | Weak algorithms, missing encryption, hard-coded keys, poor randomness.                    |
+| A05 | Injection                              | Untrusted input executed as commands — SQL, OS, XSS, LDAP, expression language.           |
+| A06 | Insecure Design                        | Missing or ineffective security controls in the architecture and business logic.          |
+| A07 | Authentication Failures                | Weak credentials, no MFA, session fixation, brute-force exposure.                         |
+| A08 | Software or Data Integrity Failures    | Unverified updates, unsigned artifacts, insecure deserialization.                         |
+| A09 | Security Logging and Alerting Failures | Missing logs for security events, no alerting, sensitive data in logs.                    |
+| A10 | Mishandling of Exceptional Conditions  | Errors leak data, fail open, crash the system, or corrupt state.                          |
 
 ## Rules
 

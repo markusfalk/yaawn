@@ -26,7 +26,7 @@ Each session gets [assets/session-prompt.md](./assets/session-prompt.md) as its 
 In sub-issue mode, the targets run **one after another** — never two sessions at once, so they never edit the same files at the same time. The order follows the `**Depends on:** #n` lines from `yaawn-split-story`:
 
 - A target starts only after all its dependencies are **done**.
-- **done** = session exited 0 and every step in `.yaawn/plans/yaawn-<target>-progress.md` is `- [x]`. Anything else is **failed**, and every target depending on it is **skipped**. Targets that do not depend on it still run.
+- **done** = every step in `.yaawn/plans/yaawn-<target>-progress.md` is `- [x]`. Anything else is **failed**, and every target depending on it is **skipped**. Targets that do not depend on it still run.
 - Targets already **done** at launch are not rerun, so relaunching resumes.
 
 The sessions have `--no-ask-user`. Anything they would need to ask must be settled **before** launch.
@@ -90,6 +90,7 @@ Session flag rationale (edit flags in `startSession` in [scripts/overnight.ts](.
 Gotchas:
 
 - If the failure lines show the model id was rejected, run `copilot help config | grep -E '^\s+- "(claude|gpt)'` and report the valid ids. Do not pick another model yourself.
+- The copilot exit code is not part of the done check. The CLI can exit non-zero after a session that finished normally — a shutdown race, visible in `~/.copilot/logs` as "Cannot invoke native session after disposal has started" after a graceful shutdown. A session that really stopped early leaves unchecked steps in the progress log, which is what fails a target; a non-zero exit code is kept in the failed target's output lines.
 - `caffeinate -s` only prevents system sleep on AC power. That is why the banner says to plug it in.
 - Closing the editor or the terminal ends the run. Leave both open overnight.
 - Do not use `--continue`/`--resume`. If a run dies, run `run` again. **done** targets are skipped and each new session resumes from its target's progress log.

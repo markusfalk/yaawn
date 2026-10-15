@@ -328,7 +328,20 @@ async function runTarget(
     return false;
   }
   const code = await runSession(target, tail, handle);
-  return code === 0 && isDone(target.number);
+  // The copilot CLI can exit non-zero after a session that finished normally
+  // (a shutdown race: ~/.copilot/logs shows "Cannot invoke native session
+  // after disposal has started" after a graceful shutdown). The progress log,
+  // not the exit code, decides whether the target is done — a session that
+  // really stopped early leaves unchecked steps. Keep the exit code in the
+  // failure output for diagnosis.
+  if (code !== 0) {
+    tail.push(
+      code === null
+        ? "copilot was killed by a signal"
+        : `copilot exited with code ${code}`,
+    );
+  }
+  return isDone(target.number);
 }
 
 // One session at a time, in dependency order. A failed target skips its

@@ -43,7 +43,6 @@ The progress log is mandatory. If `.yaawn/plans/yaawn-<target>-progress.md` does
 - [ ] Step 2 — <one-line note when done>
 
 ## Manual checks (for the human, after the run)
-<!-- plain bullets, not checkboxes: a target counts as done only while no "- [ ]" line remains -->
 - <what only a human can verify>
 ```
 
