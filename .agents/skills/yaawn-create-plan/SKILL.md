@@ -50,7 +50,7 @@ Check which files a previous session left behind in `.yaawn/plans/`:
 
 - **Neither the log nor the plan file:** fresh start. Continue with step 2.
 - **Only the decision log:** a previous session was interrupted before writing the plan. Read the log, tell the user in a few lines which decisions are already recorded, and resume:
-  - Step 2: skip it if `## Split` has an entry. If that entry is `accepted`, tell the user the issue was already split into the listed sub-issues and stop.
+  - Step 2: skip it if `## Split` has an entry. If that entry is `accepted`, tell the user the issue was already split into the listed new issues and stop.
   - Step 3: launch only the subagents whose brief is missing or incomplete (no end marker).
   - Step 4: continue the grill from the log. Do not re-ask anything the log already resolves, including `n/a` entries.
 - **Both, and the plan file is newer than the log** (`test .yaawn/plans/yaawn-<issue>-plan.md -nt .yaawn/plans/yaawn-<issue>-decisions.md`): a previous session wrote the plan. Ask **one** question: review the existing plan (go to step 8), continue grilling (resume as above, then rewrite the plan), or start fresh (delete both files and start at step 2).
@@ -68,11 +68,11 @@ Assess the story before any planning work. Delegate the **assessment only** to a
 Then, in this session:
 
 - **No split suggested:** continue with step 3.
-- **Split suggested:** present the proposed slices and **ask the user** whether to split them into sub-issues. Never split automatically and never create issues without approval.
-  - User accepts: apply the split with `/yaawn-split-story` steps 7 and 8 — create the sub-issues and post the rationale comment. The acceptance is the approval step 7 asks for; do not ask again. Then **discontinue the session** — do not continue with steps 3–9 on the original issue. Tell the user to start a **new session** for each new sub-issue and run `/yaawn-create-plan` there. One session, one issue — never plan multiple issues in a single session. The original issue keeps its `To Be Refined` label; each sub-issue loses it when its own plan is saved.
+- **Split suggested:** present the proposed slices and **ask the user** whether to split them into new issues that replace this one. Never split automatically and never create issues without approval.
+  - User accepts: apply the split with `/yaawn-split-story` steps 7 and 8 — create the new issues, post the rationale comment, and close the original. The acceptance is the approval step 7 asks for; do not ask again. Then **discontinue the session** — do not continue with steps 3–9 on the original issue. Tell the user to start a **new session** for each new issue and run `/yaawn-create-plan` there. One session, one issue — never plan multiple issues in a single session. Each new issue loses its `To Be Refined` label when its own plan is saved.
   - User declines: continue with step 3.
 
-Log the outcome under `## Split` as soon as it is known — `- none — <reason>`, `- declined — <reason>`, or `- accepted — sub-issues #<a>, #<b>, …`. A resumed session uses this entry to skip this step.
+Log the outcome under `## Split` as soon as it is known — `- none — <reason>`, `- declined — <reason>`, or `- accepted — new issues #<a>, #<b>, …`. A resumed session uses this entry to skip this step.
 
 ## 3. Reconnaissance
 

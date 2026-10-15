@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 interface Options {
-  parent: number;
+  original: number;
   template: string;
   title: string;
   bodyFile: string;
@@ -14,10 +14,10 @@ const plansDir = ".yaawn/plans";
 const dependenciesHeading = "## Dependencies";
 const implementationPlanHeading = "## Implementation Plan";
 const usage =
-  "Usage: npx tsx .agents/skills/yaawn-split-story/scripts/create-sub-issue.ts <parent> --template <file> --title <title> --body-file <path> [--depends-on <n>[,<n>...]]";
+  "Usage: npx tsx .agents/skills/yaawn-split-story/scripts/create-issue.ts <original> --template <file> --title <title> --body-file <path> [--depends-on <n>[,<n>...]]";
 
-const issueBodyPath = (parent: number): string =>
-  `${plansDir}/yaawn-${parent}-sub-issue-body.md`;
+const issueBodyPath = (original: number): string =>
+  `${plansDir}/yaawn-${original}-split-issue-body.md`;
 
 function gh(args: string[]): string {
   return execFileSync("gh", args, { encoding: "utf-8" }).trim();
@@ -41,8 +41,8 @@ function parseDependsOn(value: string | undefined): number[] {
 }
 
 function parseOptions(argv: string[]): Options {
-  const [parentArg, ...rest] = argv;
-  if (!/^\d+$/.test(parentArg ?? "")) throw new Error(usage);
+  const [originalArg, ...rest] = argv;
+  if (!/^\d+$/.test(originalArg ?? "")) throw new Error(usage);
   const flags = parseFlags(rest);
   const required = ["template", "title", "body-file"].map((name) => {
     const value = flags.get(name);
@@ -50,13 +50,14 @@ function parseOptions(argv: string[]): Options {
     return value;
   });
   const [template, title, bodyFile] = required;
-  return {
-    parent: Number(parentArg),
-    template,
-    title,
-    bodyFile,
-    dependsOn: parseDependsOn(flags.get("depends-on")),
-  };
+  const original = Number(originalArg);
+  const dependsOn = parseDependsOn(flags.get("depends-on"));
+  if (dependsOn.includes(original)) {
+    throw new Error(
+      `--depends-on must not list the original #${original} — the new issues replace it`,
+    );
+  }
+  return { original, template, title, bodyFile, dependsOn };
 }
 
 function frontmatterValue(template: string, key: string): string {
@@ -126,37 +127,29 @@ function createIssue(options: Options, bodyPath: string): number {
   return Number(number);
 }
 
-// The sub-issues API takes the issue's database id, not its number.
-function linkAsSubIssue(parent: number, issue: number): void {
-  const databaseId = gh([
-    "api",
-    `repos/{owner}/{repo}/issues/${issue}`,
-    "--jq",
-    ".id",
-  ]);
+function commentOrigin(original: number, issue: number): void {
   gh([
-    "api",
-    "--method",
-    "POST",
-    `repos/{owner}/{repo}/issues/${parent}/sub_issues`,
-    "-F",
-    `sub_issue_id=${databaseId}`,
+    "issue",
+    "comment",
+    String(issue),
+    "--body",
+    `Split from #${original}, which this issue and its sibling slices replace. The split rationale is in a comment on #${original}.`,
   ]);
-  console.log(`linked #${issue} as a sub-issue of #${parent}`);
+  console.log(`commented the origin #${original} on #${issue}`);
 }
 
 function main(): void {
   const options = parseOptions(process.argv.slice(2));
   const body = readFileSync(options.bodyFile, "utf-8");
   mkdirSync(plansDir, { recursive: true });
-  const bodyPath = issueBodyPath(options.parent);
+  const bodyPath = issueBodyPath(options.original);
   writeFileSync(bodyPath, withDependencies(body, options.dependsOn));
   const issue = createIssue(options, bodyPath);
   try {
-    linkAsSubIssue(options.parent, issue);
+    commentOrigin(options.original, issue);
   } catch (error) {
     throw new Error(
-      `#${issue} was created but not linked to #${options.parent} — link it by hand, do not create it again: ${error instanceof Error ? error.message : String(error)}`,
+      `#${issue} was created but the origin comment failed — add it by hand, do not create the issue again: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }

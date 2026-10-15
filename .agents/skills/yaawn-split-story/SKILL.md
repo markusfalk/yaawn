@@ -1,7 +1,7 @@
 ---
 name: yaawn-split-story
-description: 'Split user stories into vertical, independently deployable slices using the SPIDER technique. Use when: splitting stories, breaking down epics, story too large, vertical slices, SPIDER splitting, story decomposition, thin slices, split a story, story is too big, reduce story scope, incremental delivery.'
-argument-hint: 'Paste or describe the story to split'
+description: "Split user stories into vertical, independently deployable slices using the SPIDER technique. Use when: splitting stories, breaking down epics, story too large, vertical slices, SPIDER splitting, story decomposition, thin slices, split a story, story is too big, reduce story scope, incremental delivery."
+argument-hint: "Paste or describe the story to split"
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
   author: markusfalk
@@ -9,7 +9,7 @@ metadata:
 
 # Story Splitting with SPIDER
 
-Take a given user story and suggest how to split it into smaller, independently deployable vertical slices using the SPIDER technique. An accepted split always becomes GitHub sub-issues of the original issue.
+Take a given user story and suggest how to split it into smaller, independently deployable vertical slices using the SPIDER technique. An accepted split always becomes new GitHub issues that replace the original issue, which is then closed.
 
 ## When to Use
 
@@ -108,9 +108,9 @@ For each proposed split, provide:
 
 A spike has a question instead of a story and no acceptance criteria. A refactor has a goal instead of a story and no acceptance criteria. A bug has a summary, steps to reproduce, and current/expected behavior instead of a story.
 
-### 7. Create the Sub-Issues
+### 7. Create the New Issues
 
-After presenting the proposed splits, **stop and ask the user** whether to create them as sub-issues of the original issue. Never create issues without approval. Ask through the interactive ask tool — see the ask-tool table in `/yaawn-grill-story` ("Ask with tools, not text"); fall back to a plain-text question only if no ask tool is available. When `/yaawn-create-plan` already got the user's acceptance, do not ask again.
+After presenting the proposed splits, **stop and ask the user** whether to create them as new issues that replace the original issue. Never create issues without approval. Ask through the interactive ask tool — see the ask-tool table in `/yaawn-grill-story` ("Ask with tools, not text"); fall back to a plain-text question only if no ask tool is available. When `/yaawn-create-plan` already got the user's acceptance, do not ask again.
 
 **Applying a split never rewrites the story.** The existing description and acceptance criteria are only **regrouped**, never reworded:
 
@@ -120,7 +120,7 @@ After presenting the proposed splits, **stop and ask the user** whether to creat
 - The only permitted additions are the new issue scaffolding — title, template sections, and the `## Dependencies` section the script writes
 - If a criterion genuinely has to change to make a slice coherent, stop and raise it with the user instead of editing it silently
 
-Create the sub-issues **in delivery order** (step 5), so every dependency already has a real issue number. For each slice:
+Create the new issues **in delivery order** (step 5), so every dependency already has a real issue number. For each slice:
 
 1. Pick the template from `.github/ISSUE_TEMPLATE/` that matches the slice's type — never default to the story template:
 
@@ -128,24 +128,25 @@ Create the sub-issues **in delivery order** (step 5), so every dependency alread
    | ---------- | --------------------- | --------------------------------------------------------------------- |
    | Story      | `yaawn-story.md`      | Story text and acceptance criteria (verbatim from the original issue) |
    | Spike      | `yaawn-spike.md`      | The question under `## Question`                                      |
-   | Bug        | `yaawn-bug-report.md` | Summary, steps to reproduce, current behavior, expected behavior     |
+   | Bug        | `yaawn-bug-report.md` | Summary, steps to reproduce, current behavior, expected behavior      |
    | Refactor   | `yaawn-refactor.md`   | The goal under `## Goal`                                              |
 
 2. Write the body to a file: the template's body (without its frontmatter) with the slice's content filled in per the table above. Keep every other template section as it is. Do not add a `## Dependencies` section.
 3. Run:
 
    ```sh
-   npx tsx .agents/skills/yaawn-split-story/scripts/create-sub-issue.ts <original> --template <template file> --title "<title>" --body-file <file> [--depends-on <n>,<m>]
+   npx tsx .agents/skills/yaawn-split-story/scripts/create-issue.ts <original> --template <template file> --title "<title>" --body-file <file> [--depends-on <n>,<m>]
    ```
 
-   [scripts/create-sub-issue.ts](./scripts/create-sub-issue.ts) takes the labels and projects from the template's frontmatter, adds the `## Dependencies` section in the exact format `/yaawn-implement-plan` parses (`**Depends on:** #n, #m`, or "None — this can be worked on independently."), creates the issue, and links it as a sub-issue of the original. Pass the numbers of the slices it depends on — including a spike it waits for.
-4. If the script reports an issue was created but not linked, do not run it again for that slice — report it so the user links it by hand.
+   [scripts/create-issue.ts](./scripts/create-issue.ts) takes the labels and projects from the template's frontmatter, adds the `## Dependencies` section in the exact format `/yaawn-implement-plan` parses (`**Depends on:** #n, #m`, or "None — this can be worked on independently."), creates the issue, and comments on it that it was split from the original. Pass the numbers of the slices it depends on — including a spike it waits for. Never pass the original: the new issues replace it, so they never depend on it, and the script rejects it.
 
-How the overnight run treats the result: `/yaawn-implement-plan <original>` runs every open sub-issue except spikes, one after another in dependency order. A slice that depends on a spike cannot run until a human has answered and closed the spike — an open spike fails the pre-flight, a closed one counts as satisfied.
+4. If the script reports an issue was created but the origin comment failed, do not run it again for that slice — report it so the user adds the comment by hand.
+
+How the overnight run treats the result: each new issue is its own run, `/yaawn-implement-plan <new issue>`. A slice that depends on another slice or a spike cannot run until that issue is closed — an open dependency fails the pre-flight, a closed one counts as satisfied.
 
 Then tell the user to start a **new session** for each new issue and run `/yaawn-create-plan` there — one issue per session. Inside `/yaawn-create-plan`, that session discontinues here.
 
-### 8. Comment the Rationale of the Split
+### 8. Comment the Rationale and Close the Original
 
 Post a comment on the original issue that records **why** the story was split this way, so the split decision can be reconstructed later.
 
@@ -155,8 +156,16 @@ The comment must cover:
 - **Which SPIDER dimensions were used** and why each applies
 - **Why each slice is vertical** — what makes it independently deployable and demonstrable
 - **The chosen delivery order** and the reasoning behind it
-- **The sub-issues created**, with their numbers
+- **The new issues created**, with their numbers
 - **Dimensions considered and rejected**, so nobody re-litigates them
+
+Then close the original — the new issues replace it:
+
+```sh
+gh issue close <original> --reason "not planned"
+```
+
+Close it only after every slice was created and the comment is posted. If creating a slice failed, leave the original open and report it.
 
 ## Gotchas
 
