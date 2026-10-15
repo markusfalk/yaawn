@@ -117,8 +117,9 @@
                 </button>
                 <ul class="stage-list">
                   <li>
-                    Turns a rough idea into a story: a persona, the As a / I
-                    want / so that template, and the benefit.
+                    Turns a rough idea into a story: a user role from your
+                    setup, the As a / I want / so that template, and the
+                    benefit.
                   </li>
                   <li>
                     Adds Given/When/Then acceptance criteria that a
@@ -381,8 +382,8 @@
           <div class="section-head">
             <h2 id="skills-title">Skills &amp; instructions</h2>
             <p>
-              Nine skills carry the flow; four instructions and an output style
-              ride along.
+              Nine skills carry the flow; three personas, five instructions,
+              and an output style ride along.
             </p>
           </div>
 
@@ -481,6 +482,38 @@
             </article>
           </div>
 
+          <span class="skills-label grid-label">Agent personas</span>
+          <div class="skill-grid reveal">
+            <article class="skill-cell">
+              <h3 class="name">yaawn-developer.md</h3>
+              <p>
+                The default: delivers working, tested code in small, surgical
+                changes, with security baked in and the definition of done in
+                mind.
+              </p>
+              <span class="where">Everything else</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">yaawn-reviewer.md</h3>
+              <p>
+                Reviews like a staff engineer: flags only what matters, names
+                file and line, proposes a concrete fix, and ranks findings by
+                severity.
+              </p>
+              <span class="where">Reviews &amp; audits</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">yaawn-product-owner.md</h3>
+              <p>
+                Starts from user value: writes stories for your product's user
+                roles, holds them to INVEST, and keeps code out of them.
+              </p>
+              <span class="where">Story work</span>
+            </article>
+          </div>
+
           <span class="skills-label grid-label"
             >Instructions &amp; output styles</span
           >
@@ -521,6 +554,16 @@
                 Research whether a well-maintained open-source package already
                 provides the feature before writing it from scratch. Reuse
                 first, write second.
+              </p>
+              <span class="where">Always-on instruction</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">yaawn-personas.instructions.md</h3>
+              <p>
+                Picks the agent persona for every task under the hood —
+                Reviewer for reviews, Product Owner for story work, Developer
+                for everything else. You never have to choose.
               </p>
               <span class="where">Always-on instruction</span>
             </article>
@@ -587,9 +630,9 @@
                   Installs <code>@yaawn/agent-skills</code> into your project.
                 </li>
                 <li>
-                  Carries the nine skills, the instructions, output styles,
-                  glossary, issue templates, and the <code>.yaawn/</code> config
-                  files.
+                  Carries the nine skills, the agent personas, the
+                  instructions, output styles, glossary, issue templates, and
+                  the <code>.yaawn/</code> config files.
                 </li>
               </ul>
             </article>
@@ -675,6 +718,12 @@
                   <code>.yaawn/yaawn-verification-commands.md</code> —
                   /yaawn-verify-executed-plan runs exactly these, stopping at
                   the first failure.
+                </li>
+                <li>
+                  Asks for your product's user roles — the "As a …" of a
+                  story — and writes them into
+                  <code>.yaawn/yaawn-user-roles.md</code>. The story skills
+                  write for these roles; with none listed, for the Developer.
                 </li>
                 <li>
                   Asks which languages your project uses — only the matching
@@ -1023,8 +1072,8 @@
             <article class="prereq-card reveal">
               <h3 class="prereq-title">Symlink your agents to .agents</h3>
               <p class="prereq-desc">
-                The install command copies the skills, instructions, output
-                styles, and glossary into <code>.agents/</code> in your project
+                The install command copies the skills, personas, instructions,
+                output styles, and glossary into <code>.agents/</code> in your project
                 root.
               </p>
               <p class="prereq-desc">
@@ -1044,6 +1093,7 @@
 ├── <span class="t-root">.agents/</span>
 │   ├── instructions/
 │   ├── output-styles/
+│   ├── personas/
 │   ├── skills/
 │   └── yaawn-glossary.md
 ├── .claude/
