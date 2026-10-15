@@ -83,7 +83,7 @@ func TestLoadPackageConfig(t *testing.T) {
 		t.Fatal("LanguageRegexp() = nil")
 	}
 	first := cfg.Wizard.Sections[0]
-	if first.Kind != KindSingleSelect || first.Default != AgentCopilot || len(first.Options) != 2 {
+	if first.Kind != KindSingleSelect || first.Default != AgentCopilot || len(first.Options) != len(Agents()) {
 		t.Fatalf("first section = %+v, want the agent single-select defaulting to copilot", first)
 	}
 	if cfg.Settings.SettingsFileName != "yaawn-settings.json" || cfg.AgentDefault() != AgentCopilot {
@@ -119,6 +119,30 @@ func TestAgentSettingRoundTrip(t *testing.T) {
 	}
 	if got := cfg.ResolveAgent(project, AgentCopilot); got != AgentCopilot {
 		t.Fatalf("ResolveAgent() with request = %q, want copilot", got)
+	}
+}
+
+func TestAgentSettingRoundTripVibe(t *testing.T) {
+	cfg, err := Load(packageRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := t.TempDir()
+	if err := cfg.SaveAgent(project, AgentVibe); err != nil {
+		t.Fatalf("SaveAgent() error = %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(project, ProjectDir, "yaawn-settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "{\"agent\":\"vibe\"}\n" {
+		t.Fatalf("settings file = %q", data)
+	}
+	if got, ok := cfg.PreviousAgent(project); !ok || got != AgentVibe {
+		t.Fatalf("PreviousAgent() = %q, %v, want vibe", got, ok)
+	}
+	if got := cfg.ResolveAgent(project, ""); got != AgentVibe {
+		t.Fatalf("ResolveAgent() without request = %q, want vibe", got)
 	}
 }
 

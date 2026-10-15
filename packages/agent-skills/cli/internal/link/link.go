@@ -1,6 +1,8 @@
 // Package link makes the project's .agents payload visible to the chosen
-// coding agent: relative symlinks into .agents and, for Claude Code, a
-// managed block of @-imports in .claude/CLAUDE.md. It never removes or
+// coding agent: relative symlinks into .agents and, for agents without a
+// linked instructions folder, a managed block listing the instruction
+// files in their memory file (@-imports in .claude/CLAUDE.md for Claude
+// Code, a list in the root AGENTS.md for Vibe). It never removes or
 // overwrites anything that is not a link into .agents or its own block.
 package link
 
@@ -32,7 +34,8 @@ const (
 	StatusFailed
 )
 
-// Kind tells a symlink from the managed import block in CLAUDE.md.
+// Kind tells a symlink from the managed instruction block in an agent's
+// memory file (.claude/CLAUDE.md or AGENTS.md).
 type Kind int
 
 // Link kinds.
@@ -73,6 +76,7 @@ type folderLink struct {
 	entryIsDir bool
 }
 
+// folderLinks has no entry for Vibe: it reads .agents/skills natively.
 var folderLinks = map[string][]folderLink{
 	config.AgentCopilot: {
 		{path: ".github/skills", source: "skills", entryIsDir: true},
@@ -126,8 +130,8 @@ func Install(projectRoot, prefix, agent string) ([]Result, error) {
 	for _, folder := range folderLinks[agent] {
 		l.linkFolder(folder)
 	}
-	if agent == config.AgentClaude {
-		l.writeImports()
+	if memory, ok := managedFileFor(agent); ok {
+		l.writeImports(memory)
 	}
 	return l.results, nil
 }
@@ -249,8 +253,9 @@ func (l *linker) pointsIntoAgents(linkPath string) bool {
 }
 
 // Installed lists every link into .agents in the agent folders, at the
-// top level or inside a real folder, and the managed import block. It
-// only reads the file system.
+// top level or inside a real folder, and the managed block in every
+// agent's memory file, whichever agent is chosen now. It only reads the
+// file system.
 func Installed(projectRoot string) ([]Entry, error) {
 	l, err := newLinker(projectRoot, "")
 	if err != nil {
@@ -264,12 +269,14 @@ func Installed(projectRoot string) ([]Entry, error) {
 		}
 		entries = append(entries, found...)
 	}
-	present, err := l.hasImportBlock()
-	if err != nil {
-		return nil, err
-	}
-	if present {
-		entries = append(entries, Entry{Kind: KindImports, Path: claudeMemory})
+	for _, memory := range managedFiles {
+		present, err := l.hasImportBlock(memory.path)
+		if err != nil {
+			return nil, err
+		}
+		if present {
+			entries = append(entries, Entry{Kind: KindImports, Path: memory.path})
+		}
 	}
 	return entries, nil
 }
@@ -313,15 +320,16 @@ func (l *linker) ownLinksIn(dir, rel string) ([]Entry, error) {
 
 // Remove removes one entry found by Installed. It re-checks the entry
 // right before removing: a link is only unlinked while it still points
-// into .agents, and only the managed block is cut from CLAUDE.md. It
-// reports whether anything was removed.
+// into .agents, and only the managed block is cut from a memory file in
+// managedFiles; any other KindImports path is rejected. It reports
+// whether anything was removed.
 func Remove(projectRoot string, entry Entry) (bool, error) {
 	l, err := newLinker(projectRoot, "")
 	if err != nil {
 		return false, err
 	}
 	if entry.Kind == KindImports {
-		return l.removeImports()
+		return l.removeImports(entry.Path)
 	}
 	if !isSafeRel(entry.Path) {
 		return false, &config.PathEscapeError{Path: entry.Path, Root: projectRoot}

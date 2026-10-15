@@ -128,6 +128,108 @@ func TestInstallClaudeLinksSkillsAndWritesImports(t *testing.T) {
 	}
 }
 
+const vibeTarget = ".agents/instructions"
+
+func vibeBlock(files ...string) string {
+	block := blockStart + "\n" + vibeIntro + "\n"
+	for _, file := range files {
+		block += "- .agents/instructions/" + file + "\n"
+	}
+	return block + blockEnd + "\n"
+}
+
+func TestInstallVibeWritesAgentsBlockWithoutLinks(t *testing.T) {
+	root := newProject(t)
+	results := install(t, root, config.AgentVibe)
+	assertResult(t, results, vibeMemory, StatusCreated, vibeTarget)
+	if len(results) != 1 {
+		t.Errorf("results = %+v, want only the AGENTS.md block", results)
+	}
+	want := vibeBlock("team.instructions.md", "yaawn-x.instructions.md", "yaawn-y.ts.instructions.md")
+	if got := readFile(t, filepath.Join(root, vibeMemory)); got != want {
+		t.Errorf("AGENTS.md = %q, want %q", got, want)
+	}
+	for _, rel := range []string{".github", ".claude", ".vibe"} {
+		if _, err := os.Lstat(filepath.Join(root, rel)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s should not be created: %v", rel, err)
+		}
+	}
+}
+
+func TestVibeBlockKeepsUserTextAndRefreshes(t *testing.T) {
+	root := newProject(t)
+	memory := filepath.Join(root, vibeMemory)
+	write(t, memory, "# Team\nkeep me\n")
+	assertResult(t, install(t, root, config.AgentVibe), vibeMemory, StatusCreated, vibeTarget)
+	content := readFile(t, memory)
+	if !strings.HasPrefix(content, "# Team\nkeep me\n\n"+blockStart+"\n") {
+		t.Fatalf("block not appended after user text: %q", content)
+	}
+	write(t, memory, strings.Replace(content, "team.instructions.md", "old.instructions.md", 1)+"after\n")
+	assertResult(t, install(t, root, config.AgentVibe), vibeMemory, StatusCreated, vibeTarget)
+	want := "# Team\nkeep me\n\n" + vibeBlock("team.instructions.md", "yaawn-x.instructions.md", "yaawn-y.ts.instructions.md") + "after\n"
+	if got := readFile(t, memory); got != want {
+		t.Fatalf("AGENTS.md = %q, want %q", got, want)
+	}
+	assertResult(t, install(t, root, config.AgentVibe), vibeMemory, StatusExisted, vibeTarget)
+}
+
+func TestVibeBlockSkipsSymlinkedAgentsFile(t *testing.T) {
+	root := newProject(t)
+	shared := filepath.Join(t.TempDir(), "AGENTS.md")
+	write(t, shared, "shared")
+	symlink(t, shared, filepath.Join(root, vibeMemory))
+	assertResult(t, install(t, root, config.AgentVibe), vibeMemory, StatusSkipped, vibeTarget)
+	if got := readFile(t, shared); got != "shared" {
+		t.Errorf("link target written through: %q", got)
+	}
+}
+
+func TestInstalledAndRemoveVibeBlockKeepUserText(t *testing.T) {
+	root := newProject(t)
+	write(t, filepath.Join(root, vibeMemory), "# Team\n")
+	install(t, root, config.AgentVibe)
+	entries, err := Installed(root)
+	if err != nil || len(entries) != 1 || entries[0] != (Entry{Kind: KindImports, Path: vibeMemory}) {
+		t.Fatalf("Installed() = %+v, %v, want the AGENTS.md block", entries, err)
+	}
+	removed, err := Remove(root, entries[0])
+	if err != nil || !removed {
+		t.Fatalf("Remove() = %v, %v", removed, err)
+	}
+	if got := readFile(t, filepath.Join(root, vibeMemory)); got != "# Team\n" {
+		t.Errorf("AGENTS.md = %q, want user text only", got)
+	}
+}
+
+func TestRemoveDeletesAgentsFileHoldingOnlyTheBlock(t *testing.T) {
+	root := newProject(t)
+	install(t, root, config.AgentVibe)
+	removed, err := Remove(root, Entry{Kind: KindImports, Path: vibeMemory})
+	if err != nil || !removed {
+		t.Fatalf("Remove() = %v, %v", removed, err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, vibeMemory)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("AGENTS.md should be deleted: %v", err)
+	}
+}
+
+func TestRemoveRejectsUnmanagedImportsPath(t *testing.T) {
+	root := newProject(t)
+	notes := filepath.Join(root, "NOTES.md")
+	content := "# Notes\n" + blockStart + "\nmine\n" + blockEnd + "\n"
+	write(t, notes, content)
+	for _, rel := range []string{"NOTES.md", "../AGENTS.md", "/AGENTS.md", ".claude/../AGENTS.md", ""} {
+		removed, err := Remove(root, Entry{Kind: KindImports, Path: rel})
+		if !errors.Is(err, errUnmanagedFile) || removed {
+			t.Errorf("Remove(%q) = %v, %v, want errUnmanagedFile", rel, removed, err)
+		}
+	}
+	if got := readFile(t, notes); got != content {
+		t.Errorf("unmanaged file changed: %q", got)
+	}
+}
+
 func TestInstallTwiceReportsExisting(t *testing.T) {
 	for _, agent := range config.Agents() {
 		t.Run(agent, func(t *testing.T) {

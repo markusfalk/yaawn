@@ -16,6 +16,7 @@ import (
 const (
 	AgentCopilot = "copilot"
 	AgentClaude  = "claude"
+	AgentVibe    = "vibe"
 	DefaultAgent = AgentCopilot
 )
 
@@ -34,7 +35,7 @@ const (
 // ErrUnknownAgent is returned for an agent outside the allow-list.
 var ErrUnknownAgent = errors.New("unknown coding agent")
 
-var agents = []string{AgentCopilot, AgentClaude}
+var agents = []string{AgentCopilot, AgentClaude, AgentVibe}
 
 // Agents returns the allowed coding agents in display order.
 func Agents() []string {

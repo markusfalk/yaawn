@@ -1030,14 +1030,15 @@
               <p class="prereq-desc">
                 Vibe, Copilot, and Claude each discover skills from their own
                 folder. Setup asks which coding agent you use (or take
-                <code>--agent copilot|claude</code>) and creates the links for
-                it: <code>.github/skills</code> and
+                <code>--agent copilot|claude|vibe</code>) and creates the links
+                for it: <code>.github/skills</code> and
                 <code>.github/instructions</code> for Copilot,
                 <code>.claude/skills</code> plus <code>@</code> imports of the
                 instructions in <code>.claude/CLAUDE.md</code> for Claude.
-                Existing folders and files of your own are never touched.
-                Symlink any other agent, like Vibe, to <code>.agents/</code>
-                yourself.
+                Vibe reads <code>.agents/skills</code> natively and needs no
+                link; setup lists the instructions in a yaawn block in the root
+                <code>AGENTS.md</code>. Existing folders and files of your own
+                are never touched.
               </p>
               <pre class="agent-tree">your-project/
 ├── <span class="t-root">.agents/</span>
@@ -1051,8 +1052,7 @@
 ├── .github/
 │   ├── instructions <span class="t-link">-> ../.agents/instructions</span>
 │   └── skills <span class="t-link">-> ../.agents/skills</span>
-└── .vibe/
-    └── skills <span class="t-link">-> ../.agents/skills</span></pre>
+└── AGENTS.md <span class="t-link">- .agents/instructions/…</span></pre>
             </article>
           </div>
         </div>

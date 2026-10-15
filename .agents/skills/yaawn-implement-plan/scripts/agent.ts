@@ -5,7 +5,7 @@ import { succeeds } from "./targets.js";
 // from this fixed allow-list — never from the settings file or a flag as
 // free text — and is spawned with an argument array, never through a shell.
 
-const agentNames = ["copilot", "claude"] as const;
+const agentNames = ["copilot", "claude", "vibe"] as const;
 
 export type AgentName = (typeof agentNames)[number];
 
@@ -25,7 +25,8 @@ export interface AgentSession {
 export interface AgentCommand {
   binary: AgentName;
   args: string[];
-  // Claude has no --share: the caller writes its stdout to the transcript.
+  // Claude and Vibe have no --share: the caller writes their stdout to the
+  // transcript.
   transcriptFromStdout: boolean;
 }
 
@@ -56,6 +57,7 @@ const claudeModels: Record<SessionKind, string> = {
 const transcriptExtensions: Record<AgentName, string> = {
   copilot: ".md",
   claude: ".jsonl",
+  vibe: ".jsonl",
 };
 
 function isAgentName(value: unknown): value is AgentName {
@@ -168,9 +170,27 @@ function claudeArgs(session: AgentSession): string[] {
   ];
 }
 
+// No model: Vibe uses the user's active_model (overridable via VIBE_ACTIVE_MODEL).
+// --trust only trusts the session's working directory and is not persisted.
+function vibeArgs(session: AgentSession): string[] {
+  return [
+    "-p",
+    session.prompt,
+    "--trust",
+    "--auto-approve",
+    "--disabled-tools",
+    "ask_user_question",
+    "--output",
+    "streaming",
+  ];
+}
+
 export function agentCli(agent: AgentName, session: AgentSession): AgentCommand {
   if (agent === "claude") {
     return { binary: "claude", args: claudeArgs(session), transcriptFromStdout: true };
+  }
+  if (agent === "vibe") {
+    return { binary: "vibe", args: vibeArgs(session), transcriptFromStdout: true };
   }
   return { binary: "copilot", args: copilotArgs(session), transcriptFromStdout: false };
 }

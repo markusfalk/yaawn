@@ -1,6 +1,6 @@
 ---
 name: yaawn-implement-plan
-description: Launch an unattended overnight implementation of the "Implementation Plan" of a GitHub issue, or of each of its sub-issues one after another in dependency order, as Copilot CLI (or Claude Code, if chosen during setup) sessions in a terminal (all tools allowed, never asks, Opus 5.5, medium effort), kept awake with caffeinate. Several issues — or every open issue labelled Ready To Implement (--ready) — launch at once as parallel lanes, each in its own git worktree and branch, at most --max-parallel at a time. Resolves open questions up front because the overnight sessions cannot ask. Never commits, pushes, or merges.
+description: Launch an unattended overnight implementation of the "Implementation Plan" of a GitHub issue, or of each of its sub-issues one after another in dependency order, as Copilot CLI (or Claude Code or Mistral Vibe, if chosen during setup) sessions in a terminal (all tools allowed, never asks, Opus 5.5, medium effort), kept awake with caffeinate. Several issues — or every open issue labelled Ready To Implement (--ready) — launch at once as parallel lanes, each in its own git worktree and branch, at most --max-parallel at a time. Resolves open questions up front because the overnight sessions cannot ask. Never commits, pushes, or merges.
 argument-hint: "<issue-number> [<issue-number>...] [--max-parallel N] | --ready [--max-parallel N]"
 disable-model-invocation: true
 metadata:
@@ -124,27 +124,29 @@ Run it in an **async**/background terminal so it keeps running in the editor. Al
 
 ### Coding agent
 
-The sessions run with the coding agent chosen during setup, saved in `.yaawn/yaawn-settings.json` (`{"agent":"copilot"}` or `{"agent":"claude"}`). No file means `copilot`, exactly as before. Unparsable JSON or an unknown agent makes pre-flight print a `FAIL` line naming the file; a missing agent binary fails pre-flight naming the agent. `--agent copilot|claude` on `preflight` and `run` overrides the file. In multi mode the agent is read once in the main copy and passed as `--agent <name>` to every lane, because a lane's worktree may lack an uncommitted settings file. Only `copilot` and `claude` are accepted; the command is spawned with an argument list, never through a shell.
+The sessions run with the coding agent chosen during setup, saved in `.yaawn/yaawn-settings.json` (`{"agent":"copilot"}`, `{"agent":"claude"}`, or `{"agent":"vibe"}`). No file means `copilot`, exactly as before. Unparsable JSON or an unknown agent makes pre-flight print a `FAIL` line naming the file; a missing agent binary fails pre-flight naming the agent. `--agent copilot|claude|vibe` on `preflight` and `run` overrides the file. In multi mode the agent is read once in the main copy and passed as `--agent <name>` to every lane, because a lane's worktree may lack an uncommitted settings file. Only `copilot`, `claude`, and `vibe` are accepted; the command is spawned with an argument list, never through a shell.
 
 Claude sessions run as `claude -p <prompt> --model <opus|sonnet> --dangerously-skip-permissions --output-format stream-json --verbose`: `opus` for implementer and fix sessions, `sonnet` for the review session, so the reviewer differs from the implementer. Claude has no `--share`: its stream-json output is written to the transcript instead, so Claude transcripts end in `.jsonl` (`.yaawn/plans/yaawn-<target>-overnight-session.jsonl`, `-review-session.jsonl`, `-fix-session.jsonl`). The console still shows only start and end lines.
 
+Vibe sessions run as `vibe -p <prompt> --trust --auto-approve --disabled-tools ask_user_question --output streaming`. `--trust` trusts the project folder for that one session only; yaawn never edits your `~/.vibe` settings. `--disabled-tools ask_user_question` keeps the run from blocking on input. Like Claude, Vibe's streamed stdout is written to the transcript, so Vibe transcripts also end in `.jsonl`. yaawn sets no model for Vibe: every session uses the `active_model` from `~/.vibe/config.toml`, which the environment variable `VIBE_ACTIVE_MODEL` overrides. So with Vibe there is no independent review model — the review session runs on the same model family as the implementer.
+
 Session flag rationale (edit flags in `agentCli` in [scripts/agent.ts](./scripts/agent.ts) only; Copilot flags below; implementer, review, and fix sessions share them except where noted):
 
-| Flag                                         | Why                                                                                            |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `--yolo`                                     | All tools, paths, and URLs without confirmation                                                |
-| `--no-ask-user`                              | Removes the ask tool — the run never blocks on input                                           |
-| `--experimental`                             | All features, not the default subset                                                           |
-| `--model claude-opus-5.5`, `--effort medium` | Requested model and reasoning effort — implementer and fix sessions                            |
-| `--model gpt-5.5`, `--effort medium`         | Review session — a different model family, so the review is independent                        |
+| Flag                                         | Why                                                                                                                                            |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--yolo`                                     | All tools, paths, and URLs without confirmation                                                                                                |
+| `--no-ask-user`                              | Removes the ask tool — the run never blocks on input                                                                                           |
+| `--experimental`                             | All features, not the default subset                                                                                                           |
+| `--model claude-opus-5.5`, `--effort medium` | Requested model and reasoning effort — implementer and fix sessions                                                                            |
+| `--model gpt-5.5`, `--effort medium`         | Review session — a different model family, so the review is independent                                                                        |
 | `--name <target>-<short-title>`              | Recognisable session name, e.g. `1234-add-export-button` (issue title slugified, max 50 chars); review and fix sessions add `-review` / `-fix` |
-| _(no context flag)_                          | 827k context is the model default                                                              |
-| `--share`                                    | Full transcript for review in the morning, one file per session                                |
+| _(no context flag)_                          | 827k context is the model default                                                                                                              |
+| `--share`                                    | Full transcript for review in the morning, one file per session                                                                                |
 
 Gotchas:
 
 - If the failure lines show the model id was rejected, run `copilot help config | grep -E '^\s+- "(claude|gpt)'` and report the valid ids. Do not pick another model yourself.
-- The agent's exit code (copilot or claude) is not part of the done check. The CLI can exit non-zero after a session that finished normally — a shutdown race, visible in `~/.copilot/logs` as "Cannot invoke native session after disposal has started" after a graceful shutdown. A session that really stopped early leaves unchecked steps in the progress log, which is what fails a target; a non-zero exit code is kept in the failed target's output lines.
+- The agent's exit code (copilot, claude or vibe) is not part of the done check. The CLI can exit non-zero after a session that finished normally — a shutdown race, visible in `~/.copilot/logs` as "Cannot invoke native session after disposal has started" after a graceful shutdown. A session that really stopped early leaves unchecked steps in the progress log, which is what fails a target; a non-zero exit code is kept in the failed target's output lines.
 - `caffeinate -s` only prevents system sleep on AC power. That is why the banner says to plug it in.
 - Closing the editor or the terminal ends the run. Leave both open overnight.
 - Do not use `--continue`/`--resume`. If a run dies, run `run` again. **done** targets are skipped and each new session resumes from its target's progress log.
@@ -168,7 +170,7 @@ Order (one session at a time):
 
 Stop: Ctrl+C in the terminal (the running session and caffeinate end with it; no result is reported).
 
-Per target: `.yaawn/plans/yaawn-<target>-progress.md`, `.yaawn/plans/yaawn-<target>-summary.md`, review report `.yaawn/plans/yaawn-<target>-review.md`, transcripts `.yaawn/plans/yaawn-<target>-overnight-session.md`, `.yaawn/plans/yaawn-<target>-review-session.md`, and `.yaawn/plans/yaawn-<target>-fix-session.md` (`.jsonl` with Claude; each written when its session ends; the fix session runs only if the review found blocking issues). I will post the final result here when the run ends.
+Per target: `.yaawn/plans/yaawn-<target>-progress.md`, `.yaawn/plans/yaawn-<target>-summary.md`, review report `.yaawn/plans/yaawn-<target>-review.md`, transcripts `.yaawn/plans/yaawn-<target>-overnight-session.md`, `.yaawn/plans/yaawn-<target>-review-session.md`, and `.yaawn/plans/yaawn-<target>-fix-session.md` (`.jsonl` with Claude or Vibe; each written when its session ends; the fix session runs only if the review found blocking issues). I will post the final result here when the run ends.
 ````
 
 **Multi mode** — use this template instead, with the lanes as pre-flight printed them:

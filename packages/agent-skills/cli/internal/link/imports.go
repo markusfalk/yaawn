@@ -13,43 +13,96 @@ import (
 	"github.com/markusfalk/yaawn/packages/agent-skills/cli/internal/config"
 )
 
-// Claude Code loads instructions through @-imports in its memory file,
-// not through a linked rules folder, so yaawn keeps one managed block
-// of imports there and never touches the rest of the file.
+// Agents that read no linked instructions folder get the instruction
+// files listed in one managed block of their memory file instead; yaawn
+// never touches the rest of that file. Claude Code @-imports each file
+// from .claude/CLAUDE.md; Vibe reads a list in the root AGENTS.md.
 const (
 	claudeMemory      = ".claude/CLAUDE.md"
+	vibeMemory        = "AGENTS.md"
 	instructionsDir   = "instructions"
 	instructionSuffix = ".instructions.md"
 	blockStart        = "<!-- yaawn:instructions:start -->"
 	blockEnd          = "<!-- yaawn:instructions:end -->"
+	vibeIntro         = "Before editing a file, read each yaawn instruction file below whose `applyTo` matches it and follow it."
 	memoryFileMode    = 0o644
-	// maxMemorySize caps how much of CLAUDE.md is read.
+	// maxMemorySize caps how much of a memory file is read.
 	maxMemorySize = 1 << 20
 )
 
 var (
 	errMalformedBlock = errors.New("the yaawn import markers are incomplete or repeated; fix them by hand")
 	errMemoryTooLarge = fmt.Errorf("file is larger than %d bytes", maxMemorySize)
+	errUnmanagedFile  = errors.New("not a file yaawn manages an instruction block in")
 )
 
-// writeImports creates or refreshes the managed import block. A symlink
-// or anything but a regular file at CLAUDE.md is skipped, never written
-// through.
-func (l *linker) writeImports() {
-	target := relativeTarget(claudeMemory, path.Join(AgentsDir, instructionsDir))
+// managedFile is one agent's memory file holding the managed block.
+type managedFile struct {
+	agent string
+	// path is the project-relative, slash-separated memory file.
+	path string
+	// target is the slash-separated instructions folder as the block
+	// lines name it.
+	target string
+	// intro, when set, is the line written before the listed files.
+	intro string
+	// linePrefix starts each listed instruction file's line.
+	linePrefix string
+}
+
+// managedFiles is the only source of memory files the installer writes
+// to or removes a block from.
+var managedFiles = []managedFile{
+	{
+		agent:      config.AgentClaude,
+		path:       claudeMemory,
+		target:     relativeTarget(claudeMemory, path.Join(AgentsDir, instructionsDir)),
+		linePrefix: "@",
+	},
+	{
+		agent:      config.AgentVibe,
+		path:       vibeMemory,
+		target:     path.Join(AgentsDir, instructionsDir),
+		intro:      vibeIntro,
+		linePrefix: "- ",
+	},
+}
+
+func managedFileFor(agent string) (managedFile, bool) {
+	for _, file := range managedFiles {
+		if file.agent == agent {
+			return file, true
+		}
+	}
+	return managedFile{}, false
+}
+
+func managedFileAt(rel string) (managedFile, bool) {
+	for _, file := range managedFiles {
+		if file.path == rel {
+			return file, true
+		}
+	}
+	return managedFile{}, false
+}
+
+// writeImports creates or refreshes the managed block in memory. A
+// symlink or anything but a regular file there is skipped, never
+// written through.
+func (l *linker) writeImports(memory managedFile) {
 	files, err := l.instructionFiles()
 	if err != nil || len(files) == 0 {
 		if err != nil {
-			l.record(KindImports, StatusFailed, claudeMemory, target, err)
+			l.record(KindImports, StatusFailed, memory.path, memory.target, err)
 		}
 		return
 	}
-	status, err := l.updateMemory(importBlock(target, files))
-	l.record(KindImports, status, claudeMemory, target, err)
+	status, err := l.updateMemory(memory.path, memory.block(files))
+	l.record(KindImports, status, memory.path, memory.target, err)
 }
 
-func (l *linker) updateMemory(block string) (Status, error) {
-	file, err := l.memoryPath()
+func (l *linker) updateMemory(rel, block string) (Status, error) {
+	file, err := l.memoryPath(rel)
 	if err != nil {
 		return StatusFailed, err
 	}
@@ -99,18 +152,18 @@ func (l *linker) instructionFiles() ([]string, error) {
 	return files, nil
 }
 
-func (l *linker) memoryPath() (string, error) {
-	parent, err := config.Contain(l.root, path.Dir(claudeMemory))
+func (l *linker) memoryPath(rel string) (string, error) {
+	parent, err := config.Contain(l.root, path.Dir(rel))
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(parent, path.Base(claudeMemory)), nil
+	return filepath.Join(parent, path.Base(rel)), nil
 }
 
-// hasImportBlock reports whether CLAUDE.md is a regular file holding a
-// well-formed managed block.
-func (l *linker) hasImportBlock() (bool, error) {
-	file, err := l.memoryPath()
+// hasImportBlock reports whether the memory file at rel is a regular
+// file holding a well-formed managed block.
+func (l *linker) hasImportBlock(rel string) (bool, error) {
+	file, err := l.memoryPath(rel)
 	if err != nil || !isDir(filepath.Dir(file)) {
 		return false, err
 	}
@@ -129,10 +182,14 @@ func (l *linker) hasImportBlock() (bool, error) {
 	return found && err == nil, nil
 }
 
-// removeImports cuts the managed block from CLAUDE.md and deletes the
-// file only when nothing but whitespace is left.
-func (l *linker) removeImports() (bool, error) {
-	file, err := l.memoryPath()
+// removeImports cuts the managed block from the memory file at rel and
+// deletes the file only when nothing but whitespace is left. It refuses
+// any file outside managedFiles.
+func (l *linker) removeImports(rel string) (bool, error) {
+	if _, ok := managedFileAt(rel); !ok {
+		return false, errUnmanagedFile
+	}
+	file, err := l.memoryPath(rel)
 	if err != nil {
 		return false, err
 	}
@@ -158,11 +215,14 @@ func (l *linker) removeImports() (bool, error) {
 	return true, os.WriteFile(file, []byte(rest), info.Mode().Perm())
 }
 
-func importBlock(target string, files []string) string {
+func (m managedFile) block(files []string) string {
 	var block strings.Builder
 	block.WriteString(blockStart + "\n")
+	if m.intro != "" {
+		block.WriteString(m.intro + "\n")
+	}
 	for _, file := range files {
-		block.WriteString("@" + target + "/" + file + "\n")
+		block.WriteString(m.linePrefix + m.target + "/" + file + "\n")
 	}
 	block.WriteString(blockEnd + "\n")
 	return block.String()

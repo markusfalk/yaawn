@@ -141,6 +141,7 @@ func TestBuildPreselectsPreviousAgent(t *testing.T) {
 		want     string
 	}{
 		{"previous claude", `{"agent":"claude"}`, config.AgentClaude},
+		{"previous vibe", `{"agent":"vibe"}`, config.AgentVibe},
 		{"previous copilot", `{"agent":"copilot"}`, config.AgentCopilot},
 		{"unknown agent", `{"agent":"vim"}`, config.AgentCopilot},
 		{"unparsable", `{agent`, config.AgentCopilot},
@@ -180,6 +181,18 @@ func TestAgentSelectKeepsExactlyOneChoice(t *testing.T) {
 	}
 	if selected != 1 || w.SelectedAgent("") != config.AgentClaude {
 		t.Fatalf("selected %d options, SelectedAgent() = %q; want only claude", selected, w.SelectedAgent(""))
+	}
+}
+
+func TestAgentSelectChoosesVibe(t *testing.T) {
+	f := newBuildFixture(t)
+	w, _, err := Build(f.cfg, f.packageRoot, f.projectRoot, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.SelectAgent(config.AgentVibe)
+	if got := w.SelectedAgent(""); got != config.AgentVibe {
+		t.Fatalf("SelectedAgent() = %q, want vibe", got)
 	}
 }
 

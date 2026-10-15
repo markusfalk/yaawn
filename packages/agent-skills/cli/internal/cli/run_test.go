@@ -337,6 +337,8 @@ func TestYesSavesAgent(t *testing.T) {
 		{"flag with equals", "", []string{"--agent=claude"}, config.AgentClaude},
 		{"previous choice kept", `{"agent":"claude"}`, nil, config.AgentClaude},
 		{"flag overrides previous", `{"agent":"claude"}`, []string{"--agent", "copilot"}, config.AgentCopilot},
+		{"flag vibe", "", []string{"--agent", "vibe"}, config.AgentVibe},
+		{"previous vibe kept", `{"agent":"vibe"}`, nil, config.AgentVibe},
 		{"broken previous falls back", `{"agent":"vim"}`, nil, config.AgentCopilot},
 	}
 	for _, tt := range tests {
@@ -367,7 +369,7 @@ func TestUnknownAgentExitsWithoutWriting(t *testing.T) {
 			t.Fatalf("%q: exit %d, want %d", args, code, ExitFailure)
 		}
 		stderr := h.stderr.String()
-		want := config.Fill(h.messages(t).InvalidAgent, map[string]string{"agents": "copilot, claude"})
+		want := config.Fill(h.messages(t).InvalidAgent, map[string]string{"agents": "copilot, claude, vibe"})
 		if !strings.Contains(stderr, want) || strings.Contains(stderr, "vim") {
 			t.Fatalf("%q: stderr %q, want %q without echoing the value", args, stderr, want)
 		}
@@ -450,4 +452,36 @@ func TestUninstallRemovesLinksOfEveryAgentAndSettings(t *testing.T) {
 	}
 	assertRemoved(t, h.projectRoot, ".github/skills", ".github/instructions", ".claude/skills", ".claude/CLAUDE.md", ".yaawn/yaawn-settings.json")
 	assertExists(t, h.projectRoot, own...)
+}
+
+func TestYesWritesVibeBlockWithoutSkillLinks(t *testing.T) {
+	h := newHarness(t)
+	writeFile(t, filepath.Join(h.projectRoot, "AGENTS.md"), "# Team rules\n")
+	if code := h.run("--yes", "--agent", "vibe"); code != ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, h.stderr.String())
+	}
+	memory, err := os.ReadFile(filepath.Join(h.projectRoot, "AGENTS.md"))
+	if err != nil || !strings.HasPrefix(string(memory), "# Team rules\n\n") ||
+		!strings.Contains(string(memory), "- .agents/instructions/yaawn-x.ts.instructions.md\n") {
+		t.Errorf("AGENTS.md = %q, %v", memory, err)
+	}
+	assertRemoved(t, h.projectRoot, ".github/skills", ".github/instructions", ".claude")
+}
+
+func TestUninstallRemovesVibeBlockAndKeepsUserText(t *testing.T) {
+	h := newHarness(t)
+	own := h.installWithOwnFiles(t)
+	writeFile(t, filepath.Join(h.projectRoot, "AGENTS.md"), "# Team rules\n")
+	if code := h.run("--yes", "--agent", "vibe"); code != ExitOK {
+		t.Fatalf("vibe: exit %d, stderr %q", code, h.stderr.String())
+	}
+	if code := h.run("--uninstall", "--yes"); code != ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, h.stderr.String())
+	}
+	assertRemoved(t, h.projectRoot, ".github/skills", ".github/instructions", ".yaawn/yaawn-settings.json")
+	assertExists(t, h.projectRoot, own...)
+	memory, err := os.ReadFile(filepath.Join(h.projectRoot, "AGENTS.md"))
+	if err != nil || string(memory) != "# Team rules\n" {
+		t.Errorf("AGENTS.md = %q, %v, want user text only", memory, err)
+	}
 }

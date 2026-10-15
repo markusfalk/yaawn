@@ -98,8 +98,8 @@ const transcriptFlags =
   constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW;
 const scriptPath = ".agents/skills/yaawn-implement-plan/scripts/overnight.ts";
 const usage = [
-  `Usage: npx tsx ${scriptPath} <preflight|run> <issue> [<issue>...] [--max-parallel N] [--agent copilot|claude]`,
-  `       npx tsx ${scriptPath} <preflight|run> --ready [--max-parallel N] [--agent copilot|claude]`,
+  `Usage: npx tsx ${scriptPath} <preflight|run> <issue> [<issue>...] [--max-parallel N] [--agent copilot|claude|vibe]`,
+  `       npx tsx ${scriptPath} <preflight|run> --ready [--max-parallel N] [--agent copilot|claude|vibe]`,
 ].join("\n");
 
 const summaryPath = (issue: number): string =>

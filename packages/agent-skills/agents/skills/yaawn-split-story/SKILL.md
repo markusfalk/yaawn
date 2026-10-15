@@ -1,7 +1,7 @@
 ---
 name: yaawn-split-story
-description: 'Split user stories into vertical, independently deployable slices using the SPIDER technique. Use when: splitting stories, breaking down epics, story too large, vertical slices, SPIDER splitting, story decomposition, thin slices, split a story, story is too big, reduce story scope, incremental delivery.'
-argument-hint: 'Paste or describe the story to split'
+description: "Split user stories into vertical, independently deployable slices using the SPIDER technique. Use when: splitting stories, breaking down epics, story too large, vertical slices, SPIDER splitting, story decomposition, thin slices, split a story, story is too big, reduce story scope, incremental delivery."
+argument-hint: "Paste or describe the story to split"
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
   author: markusfalk
@@ -128,7 +128,7 @@ Create the new issues **in delivery order** (step 5), so every dependency alread
    | ---------- | --------------------- | --------------------------------------------------------------------- |
    | Story      | `yaawn-story.md`      | Story text and acceptance criteria (verbatim from the original issue) |
    | Spike      | `yaawn-spike.md`      | The question under `## Question`                                      |
-   | Bug        | `yaawn-bug-report.md` | Summary, steps to reproduce, current behavior, expected behavior     |
+   | Bug        | `yaawn-bug-report.md` | Summary, steps to reproduce, current behavior, expected behavior      |
    | Refactor   | `yaawn-refactor.md`   | The goal under `## Goal`                                              |
 
 2. Write the body to a file: the template's body (without its frontmatter) with the slice's content filled in per the table above. Keep every other template section as it is. Do not add a `## Dependencies` section.
@@ -139,6 +139,7 @@ Create the new issues **in delivery order** (step 5), so every dependency alread
    ```
 
    [scripts/create-issue.ts](./scripts/create-issue.ts) takes the labels and projects from the template's frontmatter, adds the `## Dependencies` section in the exact format `/yaawn-implement-plan` parses (`**Depends on:** #n, #m`, or "None — this can be worked on independently."), creates the issue, and comments on it that it was split from the original. Pass the numbers of the slices it depends on — including a spike it waits for. Never pass the original: the new issues replace it, so they never depend on it, and the script rejects it.
+
 4. If the script reports an issue was created but the origin comment failed, do not run it again for that slice — report it so the user adds the comment by hand.
 
 How the overnight run treats the result: each new issue is its own run, `/yaawn-implement-plan <new issue>`. A slice that depends on another slice or a spike cannot run until that issue is closed — an open dependency fails the pre-flight, a closed one counts as satisfied.
