@@ -1,7 +1,7 @@
 ---
 name: yaawn-implement-plan
-description: Launch an unattended overnight implementation of the "Implementation Plan" of a GitHub issue, or of each of its yaawn-split-story sub-issues one after another in dependency order, as Copilot CLI sessions in a terminal (all tools allowed, never asks, Opus 5.5, medium effort), kept awake with caffeinate. Resolves open questions up front because the overnight sessions cannot ask. Never commits or pushes.
-argument-hint: <issue-number>
+description: Launch an unattended overnight implementation of the "Implementation Plan" of a GitHub issue, or of each of its yaawn-split-story sub-issues one after another in dependency order, as Copilot CLI sessions in a terminal (all tools allowed, never asks, Opus 5.5, medium effort), kept awake with caffeinate. Several issues — or every open issue labelled Ready To Implement (--ready) — launch at once as parallel lanes, each in its own git worktree and branch, at most --max-parallel at a time. Resolves open questions up front because the overnight sessions cannot ask. Never commits, pushes, or merges.
+argument-hint: "<issue-number> [<issue-number>...] [--max-parallel N] | --ready [--max-parallel N]"
 disable-model-invocation: true
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
@@ -36,11 +36,23 @@ In sub-issue mode, the targets run **one after another** — never two sessions 
 
 The sessions have `--no-ask-user`. Anything they would need to ask must be settled **before** launch.
 
+### Several issues in one launch (multi mode)
+
+Exactly one issue number and no flags is the launch described above, unchanged. Anything else — several issue numbers, `--ready`, or `--max-parallel N` — is **multi mode**:
+
+- **Lanes** — one lane per issue. With `--ready` the lanes are the open issues labelled `Ready To Implement`; ready sub-issues of the same parent share one lane, run as `run <parent>`. Inside a lane, everything above applies: single or sub-issue mode, targets one after another, review and fix sessions.
+- **Worktrees** — each lane runs in its own git worktree `../<repo>-yaawn-<issue>` (next to the repo) on branch `yaawn/<issue>`, created from HEAD on first launch and reused on relaunch, so relaunching resumes. The lane's progress logs, summaries, review reports, and transcripts live under `.yaawn/plans/` **in its worktree**. Uncommitted changes in the main copy are not in the worktrees.
+- **Parallel** — at most `--max-parallel N` lanes run at once (default: all); a waiting lane starts as soon as a running one ends. Lanes run independently, so pre-flight refuses lanes that change the same file (per `### Files to Change`) or depend on each other.
+- **Terminal** — the walk-away banner once, then one line `<ISO> #<issue> <state>` each time a lane is `started`, `done`, or `failed`, and at the end a `--- summary` with every lane's result and one `run result:` line. Ctrl+C stops every lane.
+- **Result per lane** — `.yaawn/plans/yaawn-<issue>-overnight-result.md` **in the main copy**: the lane's own final block from its worktree, plus `worktree:` and `branch:` lines. It is deleted for every lane at launch.
+
+The script never merges, commits, or pushes the branches — the human merges them after verification.
+
 Out of scope: writing plans (`yaawn-save-plan`), verification (`yaawn-verify-executed-plan`), committing.
 
-Run all commands from the repo root. If the human gave no issue number, ask for it first.
+Run all commands from the repo root. If the human gave no issue number and no `--ready`, ask for it first. `<args>` below stands for the arguments exactly as the human gave them — the issue number(s), `--ready`, `--max-parallel N` — never anything else.
 
-**Done** = the launch terminal shows the walk-away banner and the first `#<target> running` line, and you have posted the start message from step 4. Step 5 follows when the run ends or the human asks about it.
+**Done** = the launch terminal shows the walk-away banner and the first `#<target> running` line (multi mode: the first `#<issue> started` line), and you have posted the start message from step 4. Step 5 follows when the run ends or the human asks about it.
 
 ## 1. Pre-flight
 
@@ -52,6 +64,20 @@ It prints the mode, the run order, and per target whether a plan is saved, which
 
 - Any `FAIL` line other than unanswered questions: stop and report it. A missing plan means run `yaawn-save-plan` on that target first. An open dependency outside the run must be closed first.
 - Uncommitted changes listed (files under `.yaawn/plans/` are left out): show them and ask whether to continue. The overnight sessions edit the same working tree.
+
+**Multi mode** — pass the same arguments the launch will get:
+
+```sh
+npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts preflight <args>
+```
+
+It prints `mode: parallel lanes`, every lane with its worktree path, branch, and targets in run order, the `FAIL` lines, and the main copy's uncommitted changes. Any `FAIL` blocks the whole launch — nothing is created, no worktree, no branch:
+
+- **Not ready** — a target has no saved plan, an unanswered question, or an empty or invalid `### Files to Change` list (entries must be repo-relative paths). Unanswered questions: step 2. Anything else: run `yaawn-create-plan` / `yaawn-save-plan` on that target first.
+- **Conflicts** — two lanes change the same file, an issue is part of two lanes, or a target has a `**Depends on:**` on another lane's issue. Report it; the human drops one of the issues from this launch or runs them one after another.
+- **Nothing to implement** — `--ready` found no open issue labelled `Ready To Implement`. Report it and stop.
+- An active run for one of the issues, or a worktree path that exists but is not a worktree of this repo: report it and stop.
+- **Uncommitted changes in the main copy** are listed but do not fail: they are **not** in the worktrees, which branch from HEAD. Show them and ask whether to continue anyway (or commit them first).
 
 ## 2. Resolve open questions now
 
@@ -69,16 +95,32 @@ Do not create a progress log — the session would treat it as an interrupted ru
 
 Rerun `preflight` until it exits without `FAIL`. Do not launch before.
 
+Once pre-flight lists no unanswered question for a target, mark it ready — `--ready` launches pick it up, and `/yaawn-verify-executed-plan` removes the label when it closes the issue:
+
+```sh
+gh label create "Ready To Implement" --description "Plan saved, open questions answered" # only if the label does not exist yet
+gh issue edit "<target>" --add-label "Ready To Implement"
+```
+
+Check whether the label exists with `gh label list --search "Ready To Implement"`.
+
 ## 3. Launch
 
 ```sh
 NO_COLOR=1 npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts run <issue>
 ```
 
+Multi mode, with the same arguments as pre-flight:
+
+```sh
+NO_COLOR=1 npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts run <args>
+```
+
 Run it in an **async**/background terminal so it keeps running in the editor. Always set `NO_COLOR=1`: you relay the banner into the chat, where color codes show as junk, and some harnesses run background commands in a pseudo-terminal. Launch it exactly once. Read the initial output:
 
 - Walk-away banner followed by a `#<target> running` line: launched. The banner appears only once `caffeinate` is active.
 - The process exited, or a target went `failed` right after `running`: failed launch. Relay the final block verbatim (it carries the failed target's last output lines) and stop. Do not retry with other flags.
+- Multi mode: the banner followed by `#<issue> started` lines means launched. A lane that goes `failed` right away (for example its worktree could not be created) fails alone — the others go on; report it with the start message. The process exiting before the banner (a pre-flight `FAIL`): relay its output and stop.
 
 Session flag rationale (edit flags in `startSession` in [scripts/overnight.ts](./scripts/overnight.ts) only; implementer, review, and fix sessions share them except where noted):
 
@@ -123,6 +165,25 @@ Stop: Ctrl+C in the terminal (the running session and caffeinate end with it; no
 Per target: `.yaawn/plans/yaawn-<target>-progress.md`, `.yaawn/plans/yaawn-<target>-summary.md`, review report `.yaawn/plans/yaawn-<target>-review.md`, transcripts `.yaawn/plans/yaawn-<target>-overnight-session.md`, `.yaawn/plans/yaawn-<target>-review-session.md`, and `.yaawn/plans/yaawn-<target>-fix-session.md` (each written when its session ends; the fix session runs only if the review found blocking issues). I will post the final result here when the run ends.
 ````
 
+**Multi mode** — use this template instead, with the lanes as pre-flight printed them:
+
+````markdown
+Overnight run for #<a>, #<b> started (<all lanes at once | at most N lanes at once>).
+
+```text
+<the walk-away banner, verbatim>
+```
+
+Lanes (each in its own worktree; targets of a lane one at a time):
+
+- #<a> — worktree `<worktree path>`, branch `yaawn/<a>`
+- #<b> — worktree `<worktree path>`, branch `yaawn/<b>`
+
+Stop: Ctrl+C in the terminal (every lane stops; no result is reported).
+
+Per lane: the result `.yaawn/plans/yaawn-<issue>-overnight-result.md` in this copy; progress logs, summaries, review reports, and transcripts under `.yaawn/plans/` in the lane's worktree. I will post the final result here when the run ends.
+````
+
 Then end your turn and wait. Do not poll the terminal or the result file — the harness notifies you when the background process ends.
 
 ## 5. Final result
@@ -136,10 +197,15 @@ Reporting is read-only: never start, stop, or relaunch the run, never edit the i
 - When every target is **done**: start a new session and run `/yaawn-verify-executed-plan <issue>` once — for a split issue it verifies all sub-issues together.
 - For each **failed** target: its output lines and progress log show why; relaunching resumes it and runs its **skipped** dependents.
 
+**Multi mode**: read `.yaawn/plans/yaawn-<issue>-overnight-result.md` for every lane and post each one as above, under a `## #<issue>` heading, with its `worktree:` and `branch:` lines; end with the `run result:` line from the terminal. Next steps per lane:
+
+- **done** lanes: start a new session **inside each lane's worktree** (`cd <worktree path>`) and run `/yaawn-verify-executed-plan <issue>` there. Merge the `yaawn/<issue>` branches manually — the run never merges, commits, or pushes.
+- **failed** lanes: the lane's result and the progress logs in its worktree show why; launching again resumes it in the same worktree.
+
 If the process exited but the result file does not exist, the run was stopped before it ended (Ctrl+C) — say so and that launching it again resumes it.
 
 **When the human asks about the run later**, in this chat or a new one, check in this order and stop at the first match:
 
-1. `pgrep -f "yaawn-implement-plan/scripts/overnight.ts run <issue>( |$)"` finds a process → say the run is still in progress. Never show a result file while the run is active — it can only be left over from an earlier run.
+1. `pgrep -fl "yaawn-implement-plan/scripts/overnight.ts run"` lists every active run with its command line. One whose arguments after `run` contain `<issue>` — anywhere, not only first; the value after `--max-parallel` is not an issue — or that is a `--ready` run, means the run is still in progress → say so. Never show a result file while the run is active — it can only be left over from an earlier run.
 2. `.yaawn/plans/yaawn-<issue>-overnight-result.md` exists → post it and the next steps as above.
 3. Otherwise → say the run was stopped before it ended and that launching it again resumes it.

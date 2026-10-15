@@ -30,9 +30,9 @@ Explain the **implementation only** — how the change is built: the seam, branc
 npx tsx .agents/skills/yaawn-save-plan/scripts/save-plan.ts preview <issue>
 ```
 
-The script ([scripts/save-plan.ts](./scripts/save-plan.ts)) fetches the issue body fresh and builds the new body: it replaces the content under `### Human Readable`, `### Open Questions`, `### Design Decisions`, and `### LLM Plan` (including its `#### Definition of Done` subsection) inside `## Implementation Plan`. Nothing outside that section changes — the story and acceptance criteria are never touched. An issue without `## Implementation Plan` (created without a template) gets the section appended with all four subsections. It prints whether the issue already has a plan and the diff of the body.
+The script ([scripts/save-plan.ts](./scripts/save-plan.ts)) fetches the issue body fresh and builds the new body: it replaces the content under `### Human Readable`, `### Open Questions`, `### Design Decisions`, `### Files to Change`, and `### LLM Plan` (including its `#### Definition of Done` subsection) inside `## Implementation Plan`. Nothing outside that section changes — the story and acceptance criteria are never touched. An issue without `## Implementation Plan` (created without a template) gets the section appended with all five subsections. An older issue whose `## Implementation Plan` lacks `### Files to Change` gets that heading inserted right before `### LLM Plan`. It prints whether the issue already has a plan and the diff of the body.
 
-- An error: report it and stop. A missing subsection heading means the issue's `## Implementation Plan` is incomplete — the user adds the heading, then runs this skill again.
+- An error: report it and stop. Any other missing subsection heading means the issue's `## Implementation Plan` is incomplete — the user adds the heading, then runs this skill again.
 - `existing plan: no`: continue with step 4.
 - `existing plan: yes`: summarize the diff in a few lines — which steps, decisions, and questions change — and ask **one** question through the ask tool: overwrite the plan on the issue? Do not grill or reconsider the plan here; the plan file is the reviewed result of `/yaawn-create-plan`. If the user declines, stop.
 
@@ -42,7 +42,9 @@ The script ([scripts/save-plan.ts](./scripts/save-plan.ts)) fetches the issue bo
 npx tsx .agents/skills/yaawn-save-plan/scripts/save-plan.ts save <issue>
 ```
 
-It writes the body with `gh issue edit --body-file`, then removes the `To Be Refined` label if present — the saved plan is the refinement. Edit the issue body only — never create comments on the issue.
+It writes the body with `gh issue edit --body-file`, then removes the `To Be Refined` label if present — the saved plan is the refinement.
+
+It then adds the `Ready To Implement` label (creating the label in the repository if missing) when the plan's `### Open Questions` table has no question with an empty Answer and `### Files to Change` lists at least one file. Otherwise it prints why the issue was not marked ready — report that to the user. If adding the label fails, the saved body stays and the script prints a warning; tell the user to add the label manually. Edit the issue body only — never create comments on the issue.
 
 Leave the working files under `.yaawn/plans/` in place — the developer cleans them up manually.
 

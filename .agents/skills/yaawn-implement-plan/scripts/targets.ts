@@ -21,6 +21,9 @@ interface RawIssue {
 export const plansDir = ".yaawn/plans";
 const spikeLabel = "Spike";
 
+export const resultPath = (issue: number): string =>
+  `${plansDir}/yaawn-${issue}-overnight-result.md`;
+
 export const progressPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-progress.md`;
 
@@ -137,4 +140,67 @@ export function uncommittedChanges(): string {
     ["status", "--short", "--", ".", `:!${plansDir}`],
     { encoding: "utf-8" },
   );
+}
+
+export function sectionContent(body: string, heading: string): string {
+  const marker = `### ${heading}`;
+  const start = body.indexOf(marker);
+  if (start === -1) return "";
+  const rest = body.slice(start + marker.length);
+  const end = rest.search(/\n#{2,4} /);
+  return (end === -1 ? rest : rest.slice(0, end))
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .trim();
+}
+
+// Cells may contain escaped pipes ("\|"); only unescaped pipes separate cells.
+function tableBodyRows(markdown: string): string[][] {
+  const headerAndSeparator = 2;
+  return markdown
+    .split("\n")
+    .filter((line) => line.trim().startsWith("|"))
+    .slice(headerAndSeparator)
+    .map((line) =>
+      line
+        .split(/(?<!\\)\|/)
+        .slice(1, -1)
+        .map((cell) => cell.trim()),
+    );
+}
+
+function unansweredQuestions(body: string): string[] {
+  return tableBodyRows(sectionContent(body, "Open Questions"))
+    .filter(([, question, , answer]) => Boolean(question) && !answer)
+    .map(([id, question]) => id || question);
+}
+
+function missingPlanFailures(issue: Issue): string[] {
+  return sectionContent(issue.body, "LLM Plan")
+    ? []
+    : [`#${issue.number} has no saved plan (run yaawn-save-plan)`];
+}
+
+function unansweredQuestionFailures(issue: Issue): string[] {
+  const missing = unansweredQuestions(issue.body);
+  return missing.length === 0
+    ? []
+    : [`#${issue.number} unanswered questions: ${issueRefs(missing, "Q#")}`];
+}
+
+function openExternalDependencyFailures(issue: Issue): string[] {
+  const openExternal = issue.externalDependsOn.filter(isOpen);
+  return openExternal.length === 0
+    ? []
+    : [
+        `#${issue.number} depends on open issues outside this run: ${issueRefs(openExternal)}`,
+      ];
+}
+
+// The readiness checks of implement-plan's pre-flight, single and multi-issue.
+export function issueFailures(issue: Issue): string[] {
+  return [
+    ...missingPlanFailures(issue),
+    ...unansweredQuestionFailures(issue),
+    ...openExternalDependencyFailures(issue),
+  ];
 }

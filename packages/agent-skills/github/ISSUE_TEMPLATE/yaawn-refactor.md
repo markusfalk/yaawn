@@ -29,6 +29,10 @@ title: ""
 | --- | -------- | ------ | --------- |
 |     |          |        |           |
 
+### Files to Change
+
+<!-- Bullet list of repo-relative paths of every file the implementation will change. -->
+
 ### LLM Plan
 
 #### Definition of Done

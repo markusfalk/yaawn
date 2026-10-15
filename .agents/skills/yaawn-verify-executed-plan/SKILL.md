@@ -17,7 +17,7 @@ It takes the same issue number as `/yaawn-implement-plan` and resolves the same 
 - **Single mode** — the issue has no open sub-issues besides spikes. The issue is the only target.
 - **Sub-issue mode** — the issue has open sub-issues (spikes excluded). Every sub-issue is a target. The suites run **once** for all of them, after every target is done.
 
-Out of scope: implementing or fixing anything, writing or editing plans. On failure, report and stop — fixing is `/yaawn-implement-plan`'s job.
+Out of scope: implementing or fixing anything, writing or editing plans, editing the issue — closing it and removing its `Ready To Implement` label in step 7 are the only exceptions. On failure, report and stop — fixing is `/yaawn-implement-plan`'s job.
 
 Ask for the issue number if it is not given. Run all commands from the repo root.
 
@@ -138,10 +138,11 @@ The plan is verified. Ask **one** question through the ask tool — close the im
 - Single mode: "Close #<issue>?"
 - Sub-issue mode: "Close the sub-issues #<a>, #<b>, …?"
 
-If the developer says yes, close each target and report it:
+If the developer says yes, close each target, remove its `Ready To Implement` label (set by `/yaawn-implement-plan`), and report it:
 
 ```sh
-gh issue close <target>
+gh issue close "<target>"
+gh issue edit "<target>" --remove-label "Ready To Implement"
 ```
 
-Close without a comment. If the developer says no, leave the issue open and stop here.
+A target without the label makes the second command fail — ignore that error. Close without a comment — closing and removing the label are the only changes this skill makes to an issue. If the developer says no, leave the issue open and stop here.

@@ -21,9 +21,20 @@ interface Section {
 const plansDir = ".yaawn/plans";
 const implementationPlanTitle = "Implementation Plan";
 const humanReadableTitle = "Human Readable";
+const openQuestionsTitle = "Open Questions";
+const filesToChangeTitle = "Files to Change";
 const llmPlanTitle = "LLM Plan";
 const refinementLabel = "To Be Refined";
-const planSubsections = ["Open Questions", "Design Decisions", llmPlanTitle];
+const readyLabel = "Ready To Implement";
+const readyLabelColor = "0E8A16";
+const readyLabelDescription =
+  "Plan saved, no open questions — ready for /yaawn-implement-plan";
+const planSubsections = [
+  openQuestionsTitle,
+  "Design Decisions",
+  filesToChangeTitle,
+  llmPlanTitle,
+];
 const issueSubsections = [humanReadableTitle, ...planSubsections];
 const usage =
   "Usage: npx tsx .agents/skills/yaawn-save-plan/scripts/save-plan.ts <preview|save> <issue>";
@@ -206,12 +217,30 @@ function replaceSubsections(
   }, lines);
 }
 
+// Issues created before "### Files to Change" existed get the heading
+// inserted right before "### LLM Plan".
+function withFilesToChangeHeading(lines: string[], plan: Section): string[] {
+  const within = contentRange(plan);
+  if (findSection(lines, 3, filesToChangeTitle, within)) return lines;
+  const llmPlan = findSection(lines, 3, llmPlanTitle, within);
+  if (!llmPlan) return lines;
+  return [
+    ...lines.slice(0, llmPlan.headingLine),
+    `### ${filesToChangeTitle}`,
+    "",
+    ...lines.slice(llmPlan.headingLine),
+  ];
+}
+
 function buildBody(body: string, content: Map<string, string>): string {
-  const lines = toLines(body);
-  const plan = findSection(lines, 2, implementationPlanTitle);
-  const newBody = plan
-    ? replaceSubsections(lines, plan, content).join("\n")
-    : appendImplementationPlan(body, content);
+  const originalLines = toLines(body);
+  const originalPlan = findSection(originalLines, 2, implementationPlanTitle);
+  if (!originalPlan) {
+    return `${appendImplementationPlan(body, content).trimEnd()}\n`;
+  }
+  const lines = withFilesToChangeHeading(originalLines, originalPlan);
+  const plan = findSection(lines, 2, implementationPlanTitle) as Section;
+  const newBody = replaceSubsections(lines, plan, content).join("\n");
   return `${newBody.trimEnd()}\n`;
 }
 
@@ -276,12 +305,121 @@ function removeRefinementLabel(issue: number): void {
   console.log(`removed label "${refinementLabel}"`);
 }
 
+const withoutHtmlComments = (markdown: string): string =>
+  markdown.replace(/<!--[\s\S]*?-->/g, "");
+
+function tableCells(row: string): string[] {
+  return row
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim());
+}
+
+function columnIndex(header: string[], name: string, fallback: number): number {
+  const index = header.indexOf(name);
+  return index < 0 ? fallback : index;
+}
+
+function countUnansweredQuestions(openQuestions: string): number {
+  const rows = toLines(withoutHtmlComments(openQuestions)).filter((line) =>
+    line.trim().startsWith("|"),
+  );
+  const [header, ...body] = rows.map(tableCells);
+  if (!header) return 0;
+  // Fall back to the template's column layout so an unknown header fails closed.
+  const questionColumn = columnIndex(header, "Questions", 1);
+  const answerColumn = columnIndex(header, "Answer", 3);
+  return body.filter(
+    (cells) =>
+      !cells.every((cell) => /^:?-+:?$/.test(cell)) &&
+      (cells[questionColumn] ?? "") !== "" &&
+      (cells[answerColumn] ?? "") === "",
+  ).length;
+}
+
+function hasFilesToChange(filesToChange: string): boolean {
+  return toLines(withoutHtmlComments(filesToChange)).some((line) =>
+    /^\s*[-*+]\s+\S/.test(line),
+  );
+}
+
+function readyBlocker(content: Map<string, string>): string | null {
+  const unanswered = countUnansweredQuestions(
+    content.get(openQuestionsTitle) ?? "",
+  );
+  if (unanswered > 0) return `${unanswered} unanswered question(s)`;
+  if (!hasFilesToChange(content.get(filesToChangeTitle) ?? "")) {
+    return `### ${filesToChangeTitle} is empty`;
+  }
+  return null;
+}
+
+function labelExists(label: string): boolean {
+  return gh([
+    "label",
+    "list",
+    "--search",
+    label,
+    "--limit",
+    "100",
+    "--json",
+    "name",
+    "--jq",
+    ".[].name",
+  ])
+    .split("\n")
+    .includes(label);
+}
+
+function ensureReadyLabelExists(): void {
+  if (labelExists(readyLabel)) return;
+  try {
+    gh([
+      "label",
+      "create",
+      readyLabel,
+      "--color",
+      readyLabelColor,
+      "--description",
+      readyLabelDescription,
+    ]);
+    console.log(`created label "${readyLabel}"`);
+  } catch (error) {
+    // Another run may have created it in the meantime ("already exists").
+    if (!labelExists(readyLabel)) throw error;
+  }
+}
+
+const errorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message.trim() : String(error);
+
+// Runs after the body is saved: a label failure must not fail the save.
+function markReady(issue: number, content: Map<string, string>): void {
+  const blocker = readyBlocker(content);
+  if (blocker) {
+    console.log(`not marked ready: ${blocker}`);
+    return;
+  }
+  try {
+    ensureReadyLabelExists();
+    gh(["issue", "edit", String(issue), "--add-label", readyLabel]);
+    console.log(`added label "${readyLabel}"`);
+  } catch (error) {
+    console.warn(
+      `warning: could not add label "${readyLabel}" — add it manually: ${errorMessage(error)}`,
+    );
+  }
+}
+
 function save(issue: number): void {
   const content = readNewContent(issue);
   writeFileSync(newBodyPath(issue), buildBody(fetchBody(issue), content));
   gh(["issue", "edit", String(issue), "--body-file", newBodyPath(issue)]);
   console.log(`saved the plan to #${issue}`);
   removeRefinementLabel(issue);
+  markReady(issue, content);
 }
 
 function main(): void {

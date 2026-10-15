@@ -146,6 +146,11 @@ Read the decision log and build the plan from it — not from the conversation. 
 | 2   | Feature flag  | `<flag-key>`                       |           |
 | 3   | Domain access | `<domain>` public API for ...      |           |
 
+### Files to Change
+
+- `<repo-relative path>`
+- ...
+
 ### LLM Plan
 
 1. **[<bounded context>]** <step> — `<file or module>`
@@ -159,6 +164,7 @@ Follow-up (separate issue): remove old implementation and `<flag-key>`.
 ```
 
 - Every open question is phrased as a question ending in `?` that the owner can answer — never a task or a statement.
+- `### Files to Change`: a plain bullet list, one repo-relative path per line in backticks, listing every file the implementation will change — no prose, no `..`, no absolute paths. A later conflict check parses it to find files shared between issues.
 - Escape a `|` inside a table cell as `\|`.
 - `#### Definition of Done`: copy every step from `.yaawn/yaawn-definition-of-done.md` as a `- [ ]` line, keeping its wording and condition. Keep any step the issue's own `#### Definition of Done` adds on top (e.g. the bug template's regression test), and drop its "Check with Definition of Done" line — the copied steps replace it. If the file is missing or lists no steps, keep the issue's lines unchanged.
 
@@ -173,6 +179,7 @@ Review the plan in two parts, both in the main session — no exploration subage
 **Self-check** — a property of the text, checked against the decision log the plan was built from:
 
 - [ ] Every open question is phrased as a question
+- [ ] Every path mentioned in the `### LLM Plan` steps is listed in `### Files to Change`, and every entry there is repo-relative (no `..`, no absolute path)
 - [ ] Every path, symbol, call site, and flag key named in the plan appears verbatim in the decision log (`## Facts (reconnaissance)` or `## Decisions`) — catches transcription drift; the claims themselves were verified against the codebase when logged
 
 **Seam caller check** — the one claim worth re-checking in the codebase: the seam's "no other callers". A caller the plan misses would silently keep the old behaviour — it would neither block the executor nor fail a suite. Search the seam symbol across all tracked files and compare the hits with the call sites named in the plan:

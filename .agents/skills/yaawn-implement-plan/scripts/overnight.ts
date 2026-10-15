@@ -19,15 +19,22 @@ import {
   printWalkAwayBanner,
 } from "./caffeinate.js";
 import {
+  type LaunchRequest,
+  parseLaunchRequest,
+  preflightMany,
+  runMany,
+} from "./parallel.js";
+import {
   type Issue,
   executionOrder,
   fetchIssue,
   isDone,
-  isOpen,
   isSingleIssue,
+  issueFailures,
   issueRefs,
   plansDir,
   resolveTargets,
+  resultPath,
   succeeds,
   uncommittedChanges,
 } from "./targets.js";
@@ -74,17 +81,17 @@ const outputDrainTimeoutMs = 5000;
 const maxReviewReportBytes = 256 * 1024;
 const gitOutputMaxBuffer = 512 * 1024 * 1024;
 const outsidePlansDir = ["--", ".", `:!${plansDir}`];
-const usage =
-  "Usage: npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts <preflight|run> <issue>";
+const scriptPath = ".agents/skills/yaawn-implement-plan/scripts/overnight.ts";
+const usage = [
+  `Usage: npx tsx ${scriptPath} <preflight|run> <issue> [<issue>...] [--max-parallel N]`,
+  `       npx tsx ${scriptPath} <preflight|run> --ready [--max-parallel N]`,
+].join("\n");
 
 const summaryPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-summary.md`;
 
 const llmPlanPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-llm-plan.md`;
-
-const resultPath = (issue: number): string =>
-  `${plansDir}/yaawn-${issue}-overnight-result.md`;
 
 const implementTranscriptPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-overnight-session.md`;
@@ -97,38 +104,6 @@ const reviewTranscriptPath = (issue: number): string =>
 
 const fixTranscriptPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-fix-session.md`;
-
-function sectionContent(body: string, heading: string): string {
-  const marker = `### ${heading}`;
-  const start = body.indexOf(marker);
-  if (start === -1) return "";
-  const rest = body.slice(start + marker.length);
-  const end = rest.search(/\n#{2,4} /);
-  return (end === -1 ? rest : rest.slice(0, end))
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .trim();
-}
-
-// Cells may contain escaped pipes ("\|"); only unescaped pipes separate cells.
-function tableBodyRows(markdown: string): string[][] {
-  const headerAndSeparator = 2;
-  return markdown
-    .split("\n")
-    .filter((line) => line.trim().startsWith("|"))
-    .slice(headerAndSeparator)
-    .map((line) =>
-      line
-        .split(/(?<!\\)\|/)
-        .slice(1, -1)
-        .map((cell) => cell.trim()),
-    );
-}
-
-function unansweredQuestions(body: string): string[] {
-  return tableBodyRows(sectionContent(body, "Open Questions"))
-    .filter(([, question, , answer]) => Boolean(question) && !answer)
-    .map(([id, question]) => id || question);
-}
 
 function implementationPlanSection(body: string): string {
   const lines = body.replace(/\r\n/g, "\n").split("\n");
@@ -172,36 +147,6 @@ function toolFailures(parent: number): string[] {
     [`overnight run already active for #${parent}`, !isRunActive(parent)],
   ];
   return checks.filter(([, ok]) => !ok).map(([failure]) => failure);
-}
-
-function missingPlanFailures(issue: Issue): string[] {
-  return sectionContent(issue.body, "LLM Plan")
-    ? []
-    : [`#${issue.number} has no saved plan (run yaawn-save-plan)`];
-}
-
-function unansweredQuestionFailures(issue: Issue): string[] {
-  const missing = unansweredQuestions(issue.body);
-  return missing.length === 0
-    ? []
-    : [`#${issue.number} unanswered questions: ${issueRefs(missing, "Q#")}`];
-}
-
-function openExternalDependencyFailures(issue: Issue): string[] {
-  const openExternal = issue.externalDependsOn.filter(isOpen);
-  return openExternal.length === 0
-    ? []
-    : [
-        `#${issue.number} depends on open issues outside this run: ${issueRefs(openExternal)}`,
-      ];
-}
-
-function issueFailures(issue: Issue): string[] {
-  return [
-    ...missingPlanFailures(issue),
-    ...unansweredQuestionFailures(issue),
-    ...openExternalDependencyFailures(issue),
-  ];
 }
 
 function describeTarget(issue: Issue, position: number): string {
@@ -675,15 +620,42 @@ async function run(parent: number): Promise<boolean> {
   return [...outcome.states.values()].every((state) => state === "done");
 }
 
-async function main(): Promise<void> {
-  const [command, issueArg, ...extra] = process.argv.slice(2);
-  if (!/^\d+$/.test(issueArg ?? "") || extra.length > 0) throw new Error(usage);
+// Exactly one issue and no flags keeps today's single-issue run unchanged;
+// anything else launches one worktree lane per issue (parallel.ts).
+function isSingleIssueLaunch(args: string[]): boolean {
+  return args.length === 1 && /^\d+$/.test(args[0]);
+}
+
+async function runSingleIssue(command: string, issueArg: string): Promise<void> {
   const parent = Number(issueArg);
   mkdirSync(plansDir, { recursive: true });
 
   if (command === "preflight") process.exitCode = preflight(parent) ? 0 : 1;
   else if (command === "run") process.exitCode = (await run(parent)) ? 0 : 1;
   else throw new Error(usage);
+}
+
+function launchRequest(args: string[]): LaunchRequest {
+  try {
+    return parseLaunchRequest(args);
+  } catch (error) {
+    throw new Error(`${errorMessage(error)}\n${usage}`);
+  }
+}
+
+async function runSeveralIssues(command: string, args: string[]): Promise<void> {
+  const request = launchRequest(args);
+  mkdirSync(plansDir, { recursive: true });
+
+  if (command === "preflight") process.exitCode = preflightMany(request) ? 0 : 1;
+  else if (command === "run") process.exitCode = (await runMany(request)) ? 0 : 1;
+  else throw new Error(usage);
+}
+
+async function main(): Promise<void> {
+  const [command, ...args] = process.argv.slice(2);
+  if (isSingleIssueLaunch(args)) await runSingleIssue(command, args[0]);
+  else await runSeveralIssues(command, args);
 }
 
 main().catch((error: unknown) => {
