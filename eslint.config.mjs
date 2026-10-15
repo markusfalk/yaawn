@@ -24,7 +24,12 @@ export default tseslint.config(
   {
     ignores: [
       "node_modules/",
-      "packages/",
+      ".agents/",
+      // Lint only the published agents payload — the tree tsconfig.json type-checks.
+      "packages/*",
+      "!packages/agent-skills/",
+      "packages/agent-skills/*",
+      "!packages/agent-skills/agents/",
       "docs/",
       "tmp/",
     ],
