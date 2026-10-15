@@ -27,6 +27,7 @@ const llmPlanTitle = "LLM Plan";
 const refinementLabel = "To Be Refined";
 const readyLabel = "Ready To Implement";
 const readyLabelColor = "0E8A16";
+const implementationGroupLabel = /^implementation-group-\d+$/;
 const readyLabelDescription =
   "Plan saved, no open questions — ready for /yaawn-implement-plan";
 const planSubsections = [
@@ -282,7 +283,7 @@ function preview(issue: number): void {
   console.log(diffOf(currentBodyPath(issue), newBodyPath(issue)));
 }
 
-function hasLabel(issue: number, label: string): boolean {
+function issueLabels(issue: number): string[] {
   return gh([
     "issue",
     "view",
@@ -293,7 +294,11 @@ function hasLabel(issue: number, label: string): boolean {
     ".labels[].name",
   ])
     .split("\n")
-    .includes(label);
+    .filter((label) => label !== "");
+}
+
+function hasLabel(issue: number, label: string): boolean {
+  return issueLabels(issue).includes(label);
 }
 
 function removeRefinementLabel(issue: number): void {
@@ -413,12 +418,47 @@ function markReady(issue: number, content: Map<string, string>): void {
   }
 }
 
+function filesToChangeContent(body: string): string {
+  const lines = toLines(body);
+  const plan = findSection(lines, 2, implementationPlanTitle);
+  const filesToChange =
+    plan && findSection(lines, 3, filesToChangeTitle, contentRange(plan));
+  if (!filesToChange) return "";
+  return lines
+    .slice(filesToChange.contentStart, filesToChange.contentEnd)
+    .join("\n")
+    .trim();
+}
+
+// Runs after the body is saved: a label failure must not fail the save. A
+// stale label left behind self-heals at the next implement-plan pre-flight.
+function removeImplementationGroupLabels(issue: number): void {
+  try {
+    const groupLabels = issueLabels(issue).filter((label) =>
+      implementationGroupLabel.test(label),
+    );
+    for (const label of groupLabels) {
+      gh(["issue", "edit", String(issue), "--remove-label", label]);
+      console.log(`removed label "${label}" — the files to change changed`);
+    }
+  } catch (error) {
+    console.warn(
+      `warning: could not remove the implementation group labels — the next implement-plan pre-flight removes them: ${errorMessage(error)}`,
+    );
+  }
+}
+
 function save(issue: number): void {
   const content = readNewContent(issue);
-  writeFileSync(newBodyPath(issue), buildBody(fetchBody(issue), content));
+  const oldBody = fetchBody(issue);
+  const newBody = buildBody(oldBody, content);
+  writeFileSync(newBodyPath(issue), newBody);
   gh(["issue", "edit", String(issue), "--body-file", newBodyPath(issue)]);
   console.log(`saved the plan to #${issue}`);
   removeRefinementLabel(issue);
+  if (filesToChangeContent(oldBody) !== filesToChangeContent(newBody)) {
+    removeImplementationGroupLabels(issue);
+  }
   markReady(issue, content);
 }
 

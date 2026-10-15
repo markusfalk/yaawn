@@ -20,12 +20,17 @@ interface RawIssue {
 
 export const plansDir = ".yaawn/plans";
 const spikeLabel = "Spike";
+const groupLabelColor = "5319E7";
+const groupLabelDescription = "Issues with this label can be implemented together in parallel";
 
 export const resultPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-overnight-result.md`;
 
 export const progressPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-progress.md`;
+
+export const implementationGroupsPath = (): string =>
+  `${plansDir}/yaawn-implementation-groups.json`;
 
 export const issueRefs = (issues: (number | string)[], prefix = "#"): string =>
   issues.map((issue) => `${prefix}${issue}`).join(", ");
@@ -42,6 +47,44 @@ export function succeeds(command: string, args: string[]): boolean {
     return false;
   }
 }
+
+// --- labels
+
+const labelNames = (output: string): string[] =>
+  output.split("\n").map((name) => name.trim()).filter(Boolean);
+
+export function issueLabels(issue: number): string[] {
+  return labelNames(
+    gh(["issue", "view", String(issue), "--json", "labels", "--jq", ".labels[].name"]),
+  );
+}
+
+export function addLabel(issue: number, label: string): void {
+  gh(["issue", "edit", String(issue), "--add-label", label]);
+}
+
+export function removeLabel(issue: number, label: string): void {
+  gh(["issue", "edit", String(issue), "--remove-label", label]);
+}
+
+function labelExists(label: string): boolean {
+  return labelNames(
+    gh(["label", "list", "--search", label, "--limit", "100", "--json", "name", "--jq", ".[].name"]),
+  ).includes(label);
+}
+
+export function ensureGroupLabel(label: string): void {
+  if (labelExists(label)) return;
+  try {
+    gh(["label", "create", label, "--color", groupLabelColor, "--description", groupLabelDescription]);
+    console.log(`created label "${label}"`);
+  } catch (error) {
+    // Another run may have created it in the meantime ("already exists").
+    if (!labelExists(label)) throw error;
+  }
+}
+
+// --- issues
 
 function parseDependsOn(body: string): number[] {
   const line = /\*\*Depends on:\*\*\s*(.+)/.exec(body)?.[1] ?? "";

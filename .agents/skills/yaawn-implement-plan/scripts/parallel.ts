@@ -4,6 +4,7 @@ import {
   constants,
   existsSync,
   fstatSync,
+  mkdirSync,
   openSync,
   readFileSync,
   rmSync,
@@ -25,15 +26,44 @@ import {
   printWalkAwayBanner,
 } from "./caffeinate.js";
 import {
+  type GroupsState,
+  type ImplementationGroup,
+  type Lane,
+  type LabelAction,
+  allCompatibleGroups,
+  assignGroups,
+  assignmentFromLabels,
+  conflictGraph,
+  filesToChange,
+  filesToChangeHeading,
+  groupLabel,
+  groupsOf,
+  hasMissingGroupLabel,
+  labelActions,
+  labelsAfter,
+  laneFiles,
+  laneIssueNumbers,
+  laneOwners,
+  lanePairs,
+  nextGroupsState,
+  parseGroupsState,
+  serializeGroupsState,
+  staleLabelRemovals,
+} from "./groups.js";
+import {
   type Issue,
+  addLabel,
+  ensureGroupLabel,
   executionOrder,
   gh,
+  implementationGroupsPath,
   issueFailures,
+  issueLabels,
   issueRefs,
   plansDir,
+  removeLabel,
   resolveTargets,
   resultPath,
-  sectionContent,
   succeeds,
   uncommittedChanges,
 } from "./targets.js";
@@ -47,11 +77,6 @@ export interface LaunchRequest {
   maxParallel: number | null;
 }
 
-interface Lane {
-  issue: number;
-  targets: Issue[];
-}
-
 type LaneState = "started" | "done" | "failed";
 
 interface LaneRun {
@@ -63,17 +88,10 @@ interface LaneRun {
   result: string;
 }
 
-interface FilesToChange {
-  files: string[];
-  invalid: string[];
-}
-
 const overnightScript = ".agents/skills/yaawn-implement-plan/scripts/overnight.ts";
 const readyLabel = "Ready To Implement";
 const readyListLimit = "1000";
-const filesToChangeHeading = "Files to Change";
 const numberPattern = /^\d+$/;
-const bulletPattern = /^[-*+]\s+(.*)$/;
 const exitCodeTerminated = 143;
 const pgrepNoMatch = 1;
 const maxResultBytes = 1024 * 1024;
@@ -282,10 +300,6 @@ function otherRunFailures(pid: number, laneIssues: number[]): string[] {
     .map((issue) => `overnight run already active for #${issue}`);
 }
 
-function laneIssueNumbers(lane: Lane): number[] {
-  return [...new Set([lane.issue, ...lane.targets.map((target) => target.number)])];
-}
-
 function activeRunFailures(lanes: Lane[]): string[] {
   const ownChain = ownProcessChain();
   const laneIssues = [...new Set(lanes.flatMap(laneIssueNumbers))];
@@ -293,29 +307,6 @@ function activeRunFailures(lanes: Lane[]): string[] {
     .filter((pid) => !ownChain.has(pid))
     .flatMap((pid) => otherRunFailures(pid, laneIssues));
   return [...new Set(failures)];
-}
-
-function normalizedRepoPath(entry: string): string | null {
-  const raw = entry.replaceAll("`", "").trim();
-  if (!raw || path.posix.isAbsolute(raw) || path.win32.isAbsolute(raw)) return null;
-  if (raw.split(/[\\/]/).includes("..")) return null;
-  const normalized = path.posix.normalize(raw).replace(/\/+$/, "");
-  return normalized && normalized !== "." ? normalized : null;
-}
-
-function filesToChange(issue: Issue): FilesToChange {
-  const result: FilesToChange = { files: [], invalid: [] };
-  sectionContent(issue.body, filesToChangeHeading)
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .forEach((line) => {
-      const entry = bulletPattern.exec(line)?.[1];
-      const file = entry === undefined ? null : normalizedRepoPath(entry);
-      if (file) result.files.push(file);
-      else result.invalid.push(line);
-    });
-  return result;
 }
 
 function filesFailures(issue: Issue): string[] {
@@ -344,16 +335,6 @@ function laneFailures(lane: Lane): string[] {
   ];
 }
 
-function laneFiles(lane: Lane): Set<string> {
-  return new Set(lane.targets.flatMap((target) => filesToChange(target).files));
-}
-
-function lanePairs(lanes: Lane[]): [Lane, Lane][] {
-  return lanes.flatMap((first, index) =>
-    lanes.slice(index + 1).map((second): [Lane, Lane] => [first, second]),
-  );
-}
-
 function fileConflicts(lanes: Lane[]): string[] {
   const files = new Map(lanes.map((lane) => [lane.issue, laneFiles(lane)]));
   return lanePairs(lanes).flatMap(([first, second]) => {
@@ -364,18 +345,6 @@ function fileConflicts(lanes: Lane[]): string[] {
       ? []
       : [`lanes #${first.issue} and #${second.issue} both change: ${shared.join(", ")}`];
   });
-}
-
-// Every issue a lane covers — its own number and its targets — mapped to the
-// lanes that cover it.
-function laneOwners(lanes: Lane[]): Map<number, number[]> {
-  const owners = new Map<number, number[]>();
-  lanes.forEach((lane) =>
-    laneIssueNumbers(lane).forEach((issue) =>
-      owners.set(issue, [...(owners.get(issue) ?? []), lane.issue]),
-    ),
-  );
-  return owners;
 }
 
 function sharedTargetConflicts(owners: Map<number, number[]>): string[] {
@@ -408,67 +377,6 @@ function crossLaneConflicts(lanes: Lane[]): string[] {
   ];
 }
 
-// Adjacency map: lane issue → set of lane issues it conflicts with.
-function conflictGraph(lanes: Lane[]): Map<number, Set<number>> {
-  const graph = new Map<number, Set<number>>();
-  lanes.forEach((lane) => graph.set(lane.issue, new Set()));
-  const addEdge = (a: number, b: number): void => {
-    if (a === b) return;
-    graph.get(a)?.add(b);
-    graph.get(b)?.add(a);
-  };
-
-  const owners = laneOwners(lanes);
-  const files = new Map(lanes.map((lane) => [lane.issue, laneFiles(lane)]));
-
-  lanePairs(lanes).forEach(([first, second]) => {
-    const shared = [...(files.get(first.issue) ?? [])].filter((file) =>
-      files.get(second.issue)?.has(file),
-    );
-    if (shared.length > 0) addEdge(first.issue, second.issue);
-  });
-
-  [...owners].forEach(([, laneIssues]) => {
-    for (let i = 0; i < laneIssues.length; i++) {
-      for (let j = i + 1; j < laneIssues.length; j++) {
-        addEdge(laneIssues[i], laneIssues[j]);
-      }
-    }
-  });
-
-  lanes.forEach((lane) => {
-    lane.targets.forEach((target) => {
-      target.externalDependsOn.forEach((dependency) => {
-        (owners.get(dependency) ?? [])
-          .filter((owner) => owner !== lane.issue)
-          .forEach((owner) => addEdge(lane.issue, owner));
-      });
-    });
-  });
-
-  return graph;
-}
-
-// Every maximal independent set in the conflict graph — each is a group of
-// lanes that can run together (no shared files, targets, or cross-lane deps).
-// Recursive: pick a vertex v; every MIS either contains v (recurse on the
-// rest minus v's neighbours) or excludes v (recurse on the rest, keep only
-// sets that touch a neighbour of v so they stay maximal in the full graph).
-function allCompatibleGroups(
-  vertices: number[],
-  graph: Map<number, Set<number>>,
-): number[][] {
-  if (vertices.length === 0) return [[]];
-  const [v, ...rest] = vertices;
-  const neighbors = graph.get(v) ?? new Set<number>();
-  const withoutNeighbors = rest.filter((u) => !neighbors.has(u));
-  const withV = allCompatibleGroups(withoutNeighbors, graph).map((s) => [v, ...s]);
-  const withoutV = allCompatibleGroups(rest, graph).filter((s) =>
-    s.some((u) => neighbors.has(u)),
-  );
-  return [...withV, ...withoutV];
-}
-
 function printCompatibleSuggestion(lanes: Lane[], conflicts: string[]): void {
   if (conflicts.length === 0) return;
   const graph = conflictGraph(lanes);
@@ -492,6 +400,137 @@ function printCompatibleSuggestion(lanes: Lane[], conflicts: string[]): void {
       console.log(`  /yaawn-implement-plan ${group.join(", ")}`),
     );
   }
+}
+
+// --- implementation groups
+
+interface ReadyLane {
+  lane: Lane;
+  labels: string[];
+  files: string[];
+}
+
+function readyLanesOf(lanes: Lane[]): ReadyLane[] {
+  return lanes.flatMap((lane) => {
+    const labels = issueLabels(lane.issue);
+    return labels.includes(readyLabel)
+      ? [{ lane, labels, files: [...laneFiles(lane)].sort() }]
+      : [];
+  });
+}
+
+function readGroupsState(): GroupsState {
+  if (!existsSync(implementationGroupsPath())) return new Map();
+  try {
+    return parseGroupsState(readBoundedFile(implementationGroupsPath()));
+  } catch (error) {
+    console.log(`WARN ${implementationGroupsPath()} unreadable, groups are identified anew: ${errorMessage(error)}`);
+    return new Map();
+  }
+}
+
+function writeGroupsState(state: GroupsState): void {
+  try {
+    mkdirSync(plansDir, { recursive: true });
+    writeFileSync(implementationGroupsPath(), serializeGroupsState(state));
+  } catch (error) {
+    console.log(`WARN could not write ${implementationGroupsPath()}: ${errorMessage(error)}`);
+  }
+}
+
+// Returns the actions that succeeded; a failed one only warns.
+function applyLabelActions(actions: LabelAction[]): LabelAction[] {
+  return actions.filter(({ issue, label, kind }) => {
+    try {
+      if (kind === "add") addLabel(issue, label);
+      else removeLabel(issue, label);
+      console.log(`${kind === "add" ? "added" : "removed"} label "${label}" on #${issue}`);
+      return true;
+    } catch (error) {
+      console.log(`WARN could not ${kind} label "${label}" on #${issue}: ${errorMessage(error)}`);
+      return false;
+    }
+  });
+}
+
+function ensuredGroupLabels(groups: ImplementationGroup[]): Set<string> {
+  return new Set(
+    groups.map(({ number }) => groupLabel(number)).filter((label) => {
+      try {
+        ensureGroupLabel(label);
+        return true;
+      } catch (error) {
+        console.log(`WARN could not create label "${label}": ${errorMessage(error)}`);
+        return false;
+      }
+    }),
+  );
+}
+
+const keyOf = ({ issue, label, kind }: LabelAction): string => `${issue} ${kind} ${label}`;
+
+// Issues whose every label action succeeded; the rest keep their old record.
+function labeledIssues(planned: LabelAction[], applied: LabelAction[], issues: number[]): number[] {
+  const succeeded = new Set(applied.map(keyOf));
+  const failed = new Set(
+    planned.filter((action) => !succeeded.has(keyOf(action))).map(({ issue }) => issue),
+  );
+  return issues.filter((issue) => !failed.has(issue));
+}
+
+function identifyGroups(
+  readyLanes: ReadyLane[],
+  labels: Map<number, string[]>,
+  state: GroupsState,
+): ImplementationGroup[] {
+  const assignment = assignGroups(readyLanes.map(({ lane }) => lane));
+  const groups = groupsOf(assignment);
+  const ensured = ensuredGroupLabels(groups);
+  const planned = labelActions(assignment, labels);
+  const applied = applyLabelActions(
+    planned.filter(({ kind, label }) => kind === "remove" || ensured.has(label)),
+  );
+  const labeled = new Set(labeledIssues(planned, applied, [...assignment.keys()]));
+  const records: GroupsState = new Map(
+    readyLanes
+      .filter(({ lane }) => labeled.has(lane.issue))
+      .map(({ lane, files }) => [lane.issue, { files, group: assignment.get(lane.issue) ?? 0 }]),
+  );
+  writeGroupsState(nextGroupsState(state, records));
+  return groups;
+}
+
+// Stale labels go first; any ready lane issue then without a label re-identifies
+// every group. When all labels are fresh, the labels are the groups.
+function labelGroups(readyLanes: ReadyLane[]): ImplementationGroup[] {
+  const state = readGroupsState();
+  const labelsByIssue = new Map(readyLanes.map(({ lane, labels }) => [lane.issue, labels]));
+  const filesByIssue = new Map(readyLanes.map(({ lane, files }) => [lane.issue, files]));
+  const removed = applyLabelActions(staleLabelRemovals(labelsByIssue, filesByIssue, state));
+  const current = labelsAfter(labelsByIssue, removed);
+  return hasMissingGroupLabel(current)
+    ? identifyGroups(readyLanes, current, state)
+    : groupsOf(assignmentFromLabels(current));
+}
+
+// Labeling never blocks a launch: on any failure it warns and returns null,
+// as it does for runs without ready lane issues.
+function implementationGroups(lanes: Lane[]): ImplementationGroup[] | null {
+  try {
+    const readyLanes = readyLanesOf(lanes);
+    return readyLanes.length === 0 ? null : labelGroups(readyLanes);
+  } catch (error) {
+    console.log(`WARN implementation groups not labeled: ${errorMessage(error)}`);
+    return null;
+  }
+}
+
+function printImplementationGroups(groups: ImplementationGroup[]): void {
+  console.log("");
+  console.log("Implementation groups (the issues of a group can be implemented together):");
+  groups.forEach(({ number, issues }) =>
+    console.log(`  ${number}. /yaawn-implement-plan ${issues.join(" ")}`),
+  );
 }
 
 function describeLane(lane: Lane): string[] {
@@ -542,8 +581,10 @@ function checkedLanes(request: LaunchRequest, choice: AgentChoice): Lane[] | nul
   printLanes(lanes, request.maxParallel);
   printFailures(failures);
   printUncommittedChanges();
+  const groups = implementationGroups(lanes);
+  if (groups) printImplementationGroups(groups);
   if (failures.length > 0) {
-    printCompatibleSuggestion(lanes, conflicts);
+    if (!groups) printCompatibleSuggestion(lanes, conflicts);
     return null;
   }
   return lanes;

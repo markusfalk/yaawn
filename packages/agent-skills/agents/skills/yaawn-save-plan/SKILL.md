@@ -42,7 +42,7 @@ The script ([scripts/save-plan.ts](./scripts/save-plan.ts)) fetches the issue bo
 npx tsx .agents/skills/yaawn-save-plan/scripts/save-plan.ts save <issue>
 ```
 
-It writes the body with `gh issue edit --body-file`, then removes the `To Be Refined` label if present — the saved plan is the refinement.
+It writes the body with `gh issue edit --body-file`, then removes the `To Be Refined` label if present — the saved plan is the refinement. When the save changes `### Files to Change`, it also removes the issue's `implementation-group-<n>` labels — the implementation group no longer holds. If that removal fails, the script prints a warning and the next `/yaawn-implement-plan` pre-flight removes the stale labels.
 
 It then adds the `Ready To Implement` label (creating the label in the repository if missing) when the plan's `### Open Questions` table has no question with an empty Answer and `### Files to Change` lists at least one file. Otherwise it prints why the issue was not marked ready — report that to the user. If adding the label fails, the saved body stays and the script prints a warning; tell the user to add the label manually. Edit the issue body only — never create comments on the issue.
 
