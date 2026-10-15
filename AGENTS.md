@@ -38,3 +38,11 @@ Notes:
 ### Exemption
 
 Skills that are not prefixed `yaawn-` do not need to be synced.
+
+## Keep the website in sync
+
+The website at the repository root (`index.html`, styled by `styles.css`) documents the workflow and the skills. Whenever the workflow, the skill structure, or their tasks change, update the website in the same change so it never drifts from the actual skills.
+
+## The plan skill is the only contact point
+
+The contact point for users of this workflow is always only the `*-plan` skill. All other skills are used by them under the hood — pointing users at them directly is not intended, but not forbidden.
