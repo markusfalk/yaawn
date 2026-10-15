@@ -12,6 +12,11 @@ A calling skill may add topics the session must resolve — raise them as questi
 - Were real alternatives considered, and why does this one win?
 - Does the design reuse the codebase's existing abstractions and patterns, or invent new ones without need?
 
+## Data flow and interfaces
+
+- Where does data enter, change, and leave, and which interface carries it (API, function signature, file format, event)?
+- Does any interface change break an existing caller?
+
 ## Domain
 
 - Which bounded context owns each change?

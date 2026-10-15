@@ -112,7 +112,7 @@ A spike has a question instead of a story and no acceptance criteria. A refactor
 
 ### 7. Create the New Issues
 
-After presenting the proposed splits, **stop and ask the user** whether to create them as new issues that replace the original issue. Never create issues without approval. Ask through the interactive ask tool — see the ask-tool table in `/yaawn-grill-story` ("Ask with tools, not text"); fall back to a plain-text question only if no ask tool is available. When `/yaawn-create-plan` already got the user's acceptance, do not ask again.
+After presenting the proposed splits, **stop and ask the user** whether to create them as new issues that replace the original issue. Never create issues without approval. Ask through the interactive ask tool — see the ask-tool table in `.agents/yaawn-grilling.md` ("Ask with tools, not text"); fall back to a plain-text question only if no ask tool is available. When `/yaawn-create-plan` already got the user's acceptance, do not ask again.
 
 **Applying a split never rewrites the story.** The existing description and acceptance criteria are only **regrouped**, never reworded:
 

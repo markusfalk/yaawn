@@ -1,6 +1,6 @@
 # What to grill: story
 
-Walk the story's design tree in dependency order: persona, then "I want to", then "so that", then acceptance criteria. INVEST and value type judge the whole story, so they come last.
+Walk the story's decision tree in dependency order: persona, then "I want to", then "so that", then acceptance criteria. INVEST and value type judge the whole story, so they come last.
 
 ## Persona
 

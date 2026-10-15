@@ -1,0 +1,47 @@
+---
+name: yaawn-grill-design
+description: Grilling session that stress-tests the implementation design behind an issue — architecture, data flow, interfaces, edge cases, security, and testing — in rounds of questions, until the user and agent share an understanding and no technical assumption stays unstated. Records each decision and keeps the project glossary current. Use when /yaawn-create-plan grills an issue's implementation design, or when the user wants to stress-test how something will be built.
+metadata:
+  github-repo: https://github.com/markusfalk/yaawn
+  author: markusfalk
+---
+
+Work in the developer persona (`.agents/personas/yaawn-developer.md`). Load the `yaawn-owasp-security` background lens and apply it silently to every recommended answer — bake mitigations in, and raise a security question only when a risk cannot be mitigated without the user's input.
+
+Grill how the issue will be built. Treat the story as settled input. If the design exposes a flaw in the story, raise it as a question; never silently rewrite the story. To grill the story itself, use `/yaawn-grill-story`.
+
+Interview the user relentlessly until you reach a shared understanding. Map the design as a design tree — every decision branches into the decisions that depend on it — and walk every branch until no assumption stays unstated.
+
+Load [`.agents/yaawn-grilling.md`](../../yaawn-grilling.md) and follow it — scope check, rounds, bulk round, the ask tool, and ending the session. Load [references/design-checklist.md](./references/design-checklist.md). It lists the branches the design tree must cover.
+
+## Fact sources
+
+The codebase, the issue and its comments, linked issues, the project glossary `.yaawn/yaawn-project-glossary.md`, and yaawn's glossary `.agents/yaawn-glossary.md`.
+
+When the user states how something works, check whether the code agrees and surface contradictions: "Your code cancels entire orders, but you just said partial cancellation is possible — which is right?"
+
+## Record decisions
+
+- **Called by a skill** (e.g., `/yaawn-create-plan`): append each decision to the calling skill's decision log the moment it is made, in the format that skill defines.
+- **Standalone**: write no decision log. Present the decisions in chat when the session ends.
+
+## Keep the project glossary current
+
+The project glossary `.yaawn/yaawn-project-glossary.md` holds the project's domain vocabulary. It is separate from `.agents/yaawn-glossary.md`, which is yaawn's own glossary and is overwritten on install — never write project terms there.
+
+- Add each project term to the glossary the moment it settles — create the file if it does not exist yet.
+- Write each entry as `- **Term** — definition` and keep the list in alphabetical order.
+- Record terms and short definitions only — no implementation details, file paths, or decisions.
+- When a term the user uses conflicts with an existing entry, tell the user and ask which meaning holds. Never overwrite an entry silently.
+
+## Result
+
+The resolved design decisions. Before presenting them, if you wrote to the project glossary this session, check it: entries in alphabetical order, every line matching `- **Term** — definition`. Fix any slip first.
+
+This skill writes only the calling skill's decision log and the project glossary — no other files.
+
+## Examples
+
+- **Fuzzy language** — "the service," "the handler," "the data," "the cache": "You said 'the cache' — do you mean the HTTP response cache or the in-memory session store?"
+- **Scenarios** — "What happens when the API times out halfway through the import?" "What if two requests update the same record simultaneously?"
+- **Questions talking cannot settle** — whether a library is fast enough, whether an API behaves as documented.

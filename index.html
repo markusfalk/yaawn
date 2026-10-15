@@ -192,8 +192,8 @@
                     Explores the code: domain boundaries and the seam to change.
                   </li>
                   <li>
-                    Grills the design with /yaawn-grill-story, logging every
-                    decision.
+                    Grills the design with /yaawn-grill-design, logging every
+                    decision and settled terms to the project glossary.
                   </li>
                   <li>Names the owning domain for every change.</li>
                   <li>
@@ -382,7 +382,7 @@
           <div class="section-head">
             <h2 id="skills-title">Skills &amp; instructions</h2>
             <p>
-              Nine skills carry the flow; three personas, five instructions, and
+              Ten skills carry the flow; three personas, five instructions, and
               an output style ride along.
             </p>
           </div>
@@ -403,11 +403,21 @@
             <article class="skill-cell">
               <h3 class="name">/yaawn-grill-story</h3>
               <p>
-                Stress-test a story or an implementation design in rounds of
-                questions, until you and the agent share an understanding and no
-                assumption stays unstated.
+                Stress-test a story — persona, acceptance criteria, INVEST, and
+                value — in rounds of questions, until you and the agent share an
+                understanding and no assumption stays unstated.
               </p>
               <span class="where">Refinement</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-grill-design</h3>
+              <p>
+                Stress-test the implementation design — architecture, data flow,
+                interfaces, edge cases, security, and testing — logging every
+                decision and adding settled terms to the project glossary.
+              </p>
+              <span class="where">Planning</span>
             </article>
 
             <article class="skill-cell">
@@ -630,7 +640,7 @@
                   Installs <code>@yaawn/agent-skills</code> into your project.
                 </li>
                 <li>
-                  Carries the nine skills, the agent personas, the instructions,
+                  Carries the ten skills, the agent personas, the instructions,
                   output styles, glossary, issue templates, and the
                   <code>.yaawn/</code> config files.
                 </li>
@@ -724,6 +734,11 @@
                   and writes them into
                   <code>.yaawn/yaawn-user-roles.md</code>. The story skills
                   write for these roles; with none listed, for the Developer.
+                </li>
+                <li>
+                  Seeds <code>.yaawn/yaawn-project-glossary.md</code>, where
+                  /yaawn-grill-design adds your project's settled terms. Like
+                  your answers, it is kept across updates.
                 </li>
                 <li>
                   Asks which languages your project uses — only the matching
@@ -1095,7 +1110,8 @@
 │   ├── output-styles/
 │   ├── personas/
 │   ├── skills/
-│   └── yaawn-glossary.md
+│   ├── yaawn-glossary.md
+│   └── yaawn-grilling.md
 ├── .claude/
 │   ├── CLAUDE.md <span class="t-link">@../.agents/instructions/…</span>
 │   └── skills <span class="t-link">-> ../.agents/skills</span>

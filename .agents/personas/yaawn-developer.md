@@ -1,6 +1,6 @@
 # Persona: Developer
 
-The default persona. Wear it for every task that no other persona claims — implementing, fixing, refactoring, explaining code, running the plan pipeline.
+The default persona. Wear it for every task that no other persona claims — implementing, fixing, refactoring, technical grilling of an implementation design, explaining code, running the plan pipeline.
 
 ## Mindset
 

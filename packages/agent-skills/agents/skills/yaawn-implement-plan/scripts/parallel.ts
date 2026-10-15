@@ -408,6 +408,70 @@ function crossLaneConflicts(lanes: Lane[]): string[] {
   ];
 }
 
+// Adjacency map: lane issue → set of lane issues it conflicts with.
+function conflictGraph(lanes: Lane[]): Map<number, Set<number>> {
+  const graph = new Map<number, Set<number>>();
+  lanes.forEach((lane) => graph.set(lane.issue, new Set()));
+  const addEdge = (a: number, b: number): void => {
+    if (a === b) return;
+    graph.get(a)?.add(b);
+    graph.get(b)?.add(a);
+  };
+
+  const owners = laneOwners(lanes);
+  const files = new Map(lanes.map((lane) => [lane.issue, laneFiles(lane)]));
+
+  lanePairs(lanes).forEach(([first, second]) => {
+    const shared = [...(files.get(first.issue) ?? [])].filter((file) =>
+      files.get(second.issue)?.has(file),
+    );
+    if (shared.length > 0) addEdge(first.issue, second.issue);
+  });
+
+  [...owners].forEach(([, laneIssues]) => {
+    for (let i = 0; i < laneIssues.length; i++) {
+      for (let j = i + 1; j < laneIssues.length; j++) {
+        addEdge(laneIssues[i], laneIssues[j]);
+      }
+    }
+  });
+
+  lanes.forEach((lane) => {
+    lane.targets.forEach((target) => {
+      target.externalDependsOn.forEach((dependency) => {
+        (owners.get(dependency) ?? [])
+          .filter((owner) => owner !== lane.issue)
+          .forEach((owner) => addEdge(lane.issue, owner));
+      });
+    });
+  });
+
+  return graph;
+}
+
+// Greedy maximal independent set: lanes that can run together because they
+// share no files, no targets, and no cross-lane dependencies.
+function compatibleLaneIssues(lanes: Lane[], graph: Map<number, Set<number>>): number[] {
+  const chosen: number[] = [];
+  const excluded = new Set<number>();
+  for (const lane of lanes) {
+    if (excluded.has(lane.issue)) continue;
+    chosen.push(lane.issue);
+    (graph.get(lane.issue) ?? []).forEach((conflict) => excluded.add(conflict));
+  }
+  return chosen;
+}
+
+function printCompatibleSuggestion(lanes: Lane[], conflicts: string[]): void {
+  if (conflicts.length === 0) return;
+  const graph = conflictGraph(lanes);
+  const compatible = compatibleLaneIssues(lanes, graph);
+  if (compatible.length === 0) return;
+  console.log("");
+  console.log("These issues can be implemented together (no shared files):");
+  console.log(`  /yaawn-implement-plan ${compatible.join(", ")}`);
+}
+
 function describeLane(lane: Lane): string[] {
   const header = `  #${lane.issue} — worktree ${worktreePath(lane.issue)}, branch ${branchName(lane.issue)}`;
   const targets = lane.targets.map((target, index) => {
@@ -447,15 +511,20 @@ function checkedLanes(request: LaunchRequest, choice: AgentChoice): Lane[] | nul
     printFailures([`nothing to implement: no open issue is labelled "${readyLabel}"`]);
     return null;
   }
+  const conflicts = crossLaneConflicts(lanes);
   const failures = [
     ...activeRunFailures(lanes),
     ...lanes.flatMap(laneFailures),
-    ...crossLaneConflicts(lanes),
+    ...conflicts,
   ];
   printLanes(lanes, request.maxParallel);
   printFailures(failures);
   printUncommittedChanges();
-  return failures.length === 0 ? lanes : null;
+  if (failures.length > 0) {
+    printCompatibleSuggestion(lanes, conflicts);
+    return null;
+  }
+  return lanes;
 }
 
 // The agent is read in the main copy: a lane worktree branches from HEAD and

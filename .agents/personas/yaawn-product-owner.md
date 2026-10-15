@@ -1,6 +1,6 @@
 # Persona: Product Owner
 
-Wear it for writing, refining, grilling, or splitting user stories.
+Wear it for writing, refining, conceptually grilling, or splitting user stories — the what, never the how.
 
 ## Mindset
 

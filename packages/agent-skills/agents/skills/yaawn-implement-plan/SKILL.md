@@ -76,7 +76,7 @@ npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts preflight <args
 It prints `mode: parallel lanes`, every lane with its worktree path, branch, and targets in run order, the `FAIL` lines, and the main copy's uncommitted changes. Any `FAIL` blocks the whole launch — nothing is created, no worktree, no branch:
 
 - **Not ready** — a target has no saved plan, an unanswered question, or an empty or invalid `### Files to Change` list (entries must be repo-relative paths). Unanswered questions: step 2. Anything else: run `yaawn-create-plan` / `yaawn-save-plan` on that target first.
-- **Conflicts** — two lanes change the same file, an issue is part of two lanes, or a target has a `**Depends on:**` on another lane's issue. Report it; the human drops one of the issues from this launch or runs them one after another.
+- **Conflicts** — two lanes change the same file, an issue is part of two lanes, or a target has a `**Depends on:**` on another lane's issue. Report it; the human drops one of the issues from this launch or runs them one after another. When conflicts exist, pre-flight also prints the subset of issues that **can** be implemented together (no shared files) as a copyable `/yaawn-implement-plan <issues>` command — run that instead to launch the conflict-free lanes.
 - **Nothing to implement** — `--ready` found no open issue labelled `Ready To Implement`. Report it and stop.
 - An active run for one of the issues, or a worktree path that exists but is not a worktree of this repo: report it and stop.
 - **Uncommitted changes in the main copy** are listed but do not fail: they are **not** in the worktrees, which branch from HEAD. Show them and ask whether to continue anyway (or commit them first).

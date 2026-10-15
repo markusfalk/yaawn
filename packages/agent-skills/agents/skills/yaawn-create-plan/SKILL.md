@@ -22,7 +22,7 @@ This is the first of the plan skills: `/yaawn-create-plan` → `/yaawn-save-plan
 - `/yaawn-implement-plan` resolves open questions, applies code-level guidance (clean code), and hands over to verification.
 - `/yaawn-verify-executed-plan` runs the final verification; the developer runs it after `/yaawn-implement-plan` finishes.
 
-Use skills that serve planning — `/yaawn-grill-story`, `/yaawn-split-story`. Always load the `yaawn-owasp-security` background lens and apply it silently while grilling and writing the plan. Do not load code-level skills; they belong to `/yaawn-implement-plan`. Subagents must not run builds, lint, or tests.
+Use skills that serve planning — `/yaawn-grill-design`, `/yaawn-split-story`. Always load the `yaawn-owasp-security` background lens and apply it silently while grilling and writing the plan. Do not load code-level skills; they belong to `/yaawn-implement-plan`. Subagents must not run builds, lint, or tests.
 
 ## Token economy
 
@@ -89,7 +89,7 @@ The briefs inform the grill; they decide nothing. When a grill question needs mo
 
 ## 4. Grill
 
-Run a `/yaawn-grill-story` session on the issue's implementation design (the skill's **Design** subject). Follow that skill fully — question rounds, a recommended answer for each, code exploration over questions. Skip its scope check; step 2 already assessed the split. The topics in steps 5–6 are must-ask topics: never put them in a bulk round.
+Run a `/yaawn-grill-design` session on the issue's implementation design. It appends every decision to this skill's decision log (`.yaawn/plans/yaawn-<issue>-decisions.md`, under `## Decisions`, in the format defined in "Decision log" below). Follow that skill fully — question rounds, a recommended answer for each, code exploration over questions. Skip its scope check; step 2 already assessed the split. The topics in steps 5–6 are must-ask topics: never put them in a bulk round.
 
 Keep each round tight: log every decision from a round before asking the next round. Do not re-litigate resolved questions — the log has them. When a question needs code exploration beyond a quick read, delegate it to an exploration subagent and log the findings.
 
