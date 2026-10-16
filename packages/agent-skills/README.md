@@ -123,7 +123,7 @@ The binary ships in one optional dependency per platform, and npm installs only 
 | Linux, arm64         | `@yaawn/agent-skills-linux-arm64`  |
 | Windows, x64         | `@yaawn/agent-skills-win32-x64`    |
 
-On any other platform — or when optional dependencies were skipped (for example `npm install --omit=optional`) — the command exits with code 1 and prints `agent-skills: no installer binary for <platform>/<arch> — supported: ...`.
+On any other platform, the command exits with code 1 and prints `agent-skills: unsupported platform <platform>/<arch> — supported: ...`. When the platform package is missing (for example after `npm install --omit=optional`, or from a stale `npx` cache), it prints `agent-skills: installer binary package @yaawn/agent-skills-<platform> is not installed — ...`.
 
 ## Configuration
 
