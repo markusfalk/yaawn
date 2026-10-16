@@ -139,7 +139,7 @@ function publish(directory, dryRun) {
     console.log(`skipping ${name}@${version} — already published`);
     return;
   }
-  const args = dryRun ? ["publish", "--dry-run"] : ["publish", "--provenance"];
+  const args = dryRun ? ["publish", "--dry-run"] : ["publish"];
   run("npm", args, { cwd: directory });
 }
 
