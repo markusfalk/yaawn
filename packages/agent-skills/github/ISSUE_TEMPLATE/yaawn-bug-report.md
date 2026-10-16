@@ -2,7 +2,7 @@
 about: Create a report to help us improve
 assignees: ""
 labels: ["Bug", "To Be Refined"]
-name: Bug report
+name: Yaawn Bug report
 projects: []
 title: ""
 ---

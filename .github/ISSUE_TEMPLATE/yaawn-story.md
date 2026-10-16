@@ -2,7 +2,7 @@
 about: Stories introduce new features.
 assignees: ""
 labels: ["Story", "To Be Refined"]
-name: Story
+name: Yaawn Story
 projects: []
 title: ""
 ---

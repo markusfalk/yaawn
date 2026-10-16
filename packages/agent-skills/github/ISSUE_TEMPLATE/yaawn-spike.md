@@ -1,5 +1,5 @@
 ---
-name: Spike
+name: Yawn Spike
 about: Do some limited research.
 title: ""
 labels: Spike, To Be Refined
