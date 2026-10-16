@@ -6,6 +6,7 @@ import {
   assignGroups,
   assignmentFromLabels,
   conflictGraph,
+  filesToChange,
   groupLabel,
   groupsOf,
   hasMissingGroupLabel,
@@ -386,5 +387,51 @@ describe("nextGroupsState", () => {
         [2, { files: ["src/c.ts"], group: 1 }],
       ]),
     );
+  });
+});
+
+describe("filesToChange", () => {
+  const issueWithBody = (body: string): Issue => ({ ...planIssue(1, []), body });
+
+  it("ignores an inline mention of the heading in prose", () => {
+    const body = [
+      "List the paths under the ### Files to Change heading below.",
+      "",
+      "### Files to Change",
+      "",
+      "- `src/real.ts`",
+      "",
+      "### Next",
+    ].join("\n");
+
+    expect(filesToChange(issueWithBody(body)).files).toEqual(["src/real.ts"]);
+  });
+
+  it("ignores the heading inside a code fence", () => {
+    const body = [
+      "```markdown",
+      "### Files to Change",
+      "",
+      "- `src/fake.ts`",
+      "```",
+      "",
+      "### Files to Change",
+      "",
+      "- `src/real.ts`",
+    ].join("\n");
+
+    expect(filesToChange(issueWithBody(body))).toEqual({ files: ["src/real.ts"], invalid: [] });
+  });
+
+  it("reads the section under a standalone heading", () => {
+    const body = "### Files to Change\n\n- `src/a.ts`\n- `src/b.ts`\n\n## Notes\n\n- `src/not.ts`\n";
+
+    expect(filesToChange(issueWithBody(body))).toEqual({ files: ["src/a.ts", "src/b.ts"], invalid: [] });
+  });
+
+  it("finds no files when the heading is only mentioned inline", () => {
+    const body = "Fill in ### Files to Change later.\n\n- `src/a.ts`\n";
+
+    expect(filesToChange(issueWithBody(body)).files).toEqual([]);
   });
 });

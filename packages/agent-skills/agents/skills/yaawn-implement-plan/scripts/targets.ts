@@ -185,13 +185,45 @@ export function uncommittedChanges(): string {
   );
 }
 
+const fenceMarkers = ["```", "~~~"];
+const sectionBoundaryPattern = /^#{2,4} /;
+
+function fenceMarkerOf(trimmedLine: string): string | null {
+  return fenceMarkers.find((marker) => trimmedLine.startsWith(marker)) ?? null;
+}
+
+function linesOutsideFences(lines: string[]): boolean[] {
+  let openFence: string | null = null;
+  return lines.map((line) => {
+    const marker = fenceMarkerOf(line.trim());
+    if (openFence === null && marker !== null) {
+      openFence = marker;
+      return false;
+    }
+    if (openFence !== null) {
+      if (marker === openFence) openFence = null;
+      return false;
+    }
+    return true;
+  });
+}
+
 export function sectionContent(body: string, heading: string): string {
+  const lines = body.split("\n");
+  const outside = linesOutsideFences(lines);
   const marker = `### ${heading}`;
-  const start = body.indexOf(marker);
+  const start = lines.findIndex((line, index) => outside[index] && line.trim() === marker);
   if (start === -1) return "";
-  const rest = body.slice(start + marker.length);
-  const end = rest.search(/\n#{2,4} /);
-  return (end === -1 ? rest : rest.slice(0, end))
+  const relativeEnd = lines
+    .slice(start + 1)
+    .findIndex(
+      (line, offset) =>
+        outside[start + 1 + offset] && sectionBoundaryPattern.test(line.trim()),
+    );
+  const end = relativeEnd === -1 ? lines.length : start + 1 + relativeEnd;
+  return lines
+    .slice(start + 1, end)
+    .join("\n")
     .replace(/<!--[\s\S]*?-->/g, "")
     .trim();
 }
