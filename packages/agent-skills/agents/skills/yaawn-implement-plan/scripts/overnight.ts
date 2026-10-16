@@ -24,7 +24,6 @@ import {
   type SessionKind,
   agentArguments,
   agentCli,
-  agentToolCheck,
   readAgent,
   transcriptExtension,
 } from "./agent.js";
@@ -43,15 +42,12 @@ import {
   executionOrder,
   fetchIssue,
   isDone,
-  isSingleIssue,
-  issueFailures,
   issueRefs,
   plansDir,
   resolveTargets,
   resultPath,
-  succeeds,
-  uncommittedChanges,
 } from "./targets.js";
+import { runsInOwnWorktree, worktreePath } from "./worktrees.js";
 
 type RunState = "pending" | "running" | "done" | "failed" | "skipped";
 
@@ -147,60 +143,8 @@ function writeLlmPlan(issue: number): void {
   );
 }
 
-function isRunActive(parent: number): boolean {
-  return succeeds("pgrep", [
-    "-f",
-    `yaawn-implement-plan/scripts/overnight.ts run (--agent [a-z]+ )?${parent}( |$)`,
-  ]);
-}
-
-function toolFailures(parent: number, choice: AgentChoice): string[] {
-  const checks: [string, boolean][] = [
-    ["gh not authenticated", succeeds("gh", ["auth", "status"])],
-    agentToolCheck(choice),
-    ["caffeinate not installed", succeeds("which", ["caffeinate"])],
-    [`overnight run already active for #${parent}`, !isRunActive(parent)],
-  ];
-  return checks.filter(([, ok]) => !ok).map(([failure]) => failure);
-}
-
-function describeTarget(issue: Issue, position: number): string {
-  const doneMarker = isDone(issue.number) ? " (done)" : "";
-  const after =
-    issue.dependsOn.length > 0 ? ` — after ${issueRefs(issue.dependsOn)}` : "";
-  return `  ${position}. #${issue.number}${doneMarker} ${issue.title}${after}`;
-}
-
-function printOrder(targets: Issue[], parent: number): void {
-  console.log(`mode: ${isSingleIssue(targets, parent) ? "single issue" : "sub-issues"}`);
-  console.log("order (one session at a time):");
-  executionOrder(targets).forEach((issue, index) =>
-    console.log(describeTarget(issue, index + 1)),
-  );
-}
-
 function printFailures(failures: string[]): void {
   failures.forEach((failure) => console.log(`FAIL ${failure}`));
-}
-
-function printUncommittedChanges(): void {
-  console.log(`--- uncommitted changes (without ${plansDir}/)`);
-  console.log(uncommittedChanges());
-}
-
-function preflight(parent: number, choice: AgentChoice): boolean {
-  const tools = toolFailures(parent, choice);
-  if (tools.length > 0) {
-    printFailures(tools);
-    return false;
-  }
-
-  const targets = resolveTargets(parent);
-  const failures = targets.flatMap(issueFailures);
-  printOrder(targets, parent);
-  printFailures(failures);
-  printUncommittedChanges();
-  return failures.length === 0;
 }
 
 function buildPrompt(promptPath: string, issue: number): string {
@@ -658,12 +602,6 @@ async function run(parent: number, agent: AgentName): Promise<boolean> {
   return [...outcome.states.values()].every((state) => state === "done");
 }
 
-// Exactly one issue and no flags keeps today's single-issue run unchanged;
-// anything else launches one worktree lane per issue (parallel.ts).
-function isSingleIssueLaunch(args: string[]): boolean {
-  return args.length === 1 && /^\d+$/.test(args[0]);
-}
-
 // A bad agent choice fails closed before any session starts.
 async function runWithAgent(parent: number, choice: AgentChoice): Promise<boolean> {
   if (!choice.ok) {
@@ -673,18 +611,16 @@ async function runWithAgent(parent: number, choice: AgentChoice): Promise<boolea
   return run(parent, choice.agent);
 }
 
-async function runSingleIssue(
-  command: string,
-  issueArg: string,
-  agentOption: string | null,
-): Promise<void> {
-  const parent = Number(issueArg);
+// Internal: parallel.ts starts `lane <issue> --agent <name>` inside the
+// issue's worktree, so the work never lands in the main copy.
+async function runLaneCommand(args: string[], agentOption: string | null): Promise<void> {
+  if (args.length !== 1 || !/^\d+$/.test(args[0])) throw new Error(usage);
+  const parent = Number(args[0]);
+  if (!runsInOwnWorktree(parent)) {
+    throw new Error(`lane #${parent} must run in its worktree ${worktreePath(parent)}`);
+  }
   mkdirSync(plansDir, { recursive: true });
-  const choice = readAgent(agentOption);
-
-  if (command === "preflight") process.exitCode = preflight(parent, choice) ? 0 : 1;
-  else if (command === "run") process.exitCode = (await runWithAgent(parent, choice)) ? 0 : 1;
-  else throw new Error(usage);
+  process.exitCode = (await runWithAgent(parent, readAgent(agentOption))) ? 0 : 1;
 }
 
 function launchRequest(args: string[]): LaunchRequest {
@@ -695,7 +631,7 @@ function launchRequest(args: string[]): LaunchRequest {
   }
 }
 
-async function runSeveralIssues(
+async function launch(
   command: string,
   args: string[],
   agentOption: string | null,
@@ -719,8 +655,8 @@ function splitAgentArguments(args: string[]): AgentArguments {
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   const { agentOption, rest } = splitAgentArguments(args);
-  if (isSingleIssueLaunch(rest)) await runSingleIssue(command, rest[0], agentOption);
-  else await runSeveralIssues(command, rest, agentOption);
+  if (command === "lane") await runLaneCommand(rest, agentOption);
+  else await launch(command, rest, agentOption);
 }
 
 main().catch((error: unknown) => {

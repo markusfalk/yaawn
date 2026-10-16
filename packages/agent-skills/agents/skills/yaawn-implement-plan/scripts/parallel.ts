@@ -67,9 +67,15 @@ import {
   succeeds,
   uncommittedChanges,
 } from "./targets.js";
+import {
+  branchName,
+  git,
+  registeredWorktrees,
+  worktreePath,
+} from "./worktrees.js";
 
-// Several issues in one launch: one lane per issue, each in its own git
-// worktree, each running today's single-issue `overnight.ts run <issue> --agent <name>`.
+// Every launch: one lane per issue, each in its own git worktree, each
+// running `overnight.ts lane <issue> --agent <name>` there.
 
 export interface LaunchRequest {
   issues: number[];
@@ -97,8 +103,6 @@ const pgrepNoMatch = 1;
 const maxResultBytes = 1024 * 1024;
 const failureTailLines = 20;
 const outputDrainTimeoutMs = 5000;
-
-const branchName = (issue: number): string => `yaawn/${issue}`;
 
 // --- arguments
 
@@ -186,28 +190,6 @@ function resolveLanes(request: LaunchRequest): Lane[] {
 }
 
 // --- worktrees
-
-function git(args: string[]): string {
-  return execFileSync("git", args, {
-    encoding: "utf-8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-}
-
-function worktreePath(issue: number): string {
-  const root = git(["rev-parse", "--show-toplevel"]).trim();
-  return path.join(path.dirname(root), `${path.basename(root)}-yaawn-${issue}`);
-}
-
-function registeredWorktrees(): Set<string> {
-  const prefix = "worktree ";
-  return new Set(
-    git(["worktree", "list", "--porcelain"])
-      .split("\n")
-      .filter((line) => line.startsWith(prefix))
-      .map((line) => line.slice(prefix.length)),
-  );
-}
 
 function branchExists(branch: string): boolean {
   return succeeds("git", ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]);
@@ -655,7 +637,7 @@ function logState(run: LaneRun, state: LaneState): void {
 function startLaneProcess(run: LaneRun): ChildProcess {
   const child = spawn(
     "npx",
-    ["tsx", overnightScript, "run", String(run.lane.issue), "--agent", run.agent],
+    ["tsx", overnightScript, "lane", String(run.lane.issue), "--agent", run.agent],
     {
       cwd: run.worktree,
       env: { ...process.env, NO_COLOR: "1" },

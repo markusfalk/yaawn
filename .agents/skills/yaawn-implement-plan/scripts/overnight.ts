@@ -24,14 +24,10 @@ import {
   type SessionKind,
   agentArguments,
   agentCli,
-  agentToolCheck,
   readAgent,
   transcriptExtension,
 } from "./agent.js";
-import {
-  keepMacAwakeWhileRunning,
-  printWalkAwayBanner,
-} from "./caffeinate.js";
+import { keepMacAwakeWhileRunning, printWalkAwayBanner } from "./caffeinate.js";
 import {
   type LaunchRequest,
   parseLaunchRequest,
@@ -43,15 +39,12 @@ import {
   executionOrder,
   fetchIssue,
   isDone,
-  isSingleIssue,
-  issueFailures,
   issueRefs,
   plansDir,
   resolveTargets,
   resultPath,
-  succeeds,
-  uncommittedChanges,
 } from "./targets.js";
+import { runsInOwnWorktree, worktreePath } from "./worktrees.js";
 
 type RunState = "pending" | "running" | "done" | "failed" | "skipped";
 
@@ -85,7 +78,8 @@ const sessionPromptPath =
   ".agents/skills/yaawn-implement-plan/assets/session-prompt.md";
 const reviewPromptPath =
   ".agents/skills/yaawn-implement-plan/assets/review-prompt.md";
-const fixPromptPath = ".agents/skills/yaawn-implement-plan/assets/fix-prompt.md";
+const fixPromptPath =
+  ".agents/skills/yaawn-implement-plan/assets/fix-prompt.md";
 const implementationPlanHeading = "## Implementation Plan";
 const maxSessionTitleLength = 50;
 const exitCodeTerminated = 143;
@@ -95,7 +89,10 @@ const maxReviewReportBytes = 256 * 1024;
 const gitOutputMaxBuffer = 512 * 1024 * 1024;
 const outsidePlansDir = ["--", ".", `:!${plansDir}`];
 const transcriptFlags =
-  constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW;
+  constants.O_WRONLY |
+  constants.O_CREAT |
+  constants.O_TRUNC |
+  constants.O_NOFOLLOW;
 const scriptPath = ".agents/skills/yaawn-implement-plan/scripts/overnight.ts";
 const usage = [
   `Usage: npx tsx ${scriptPath} <preflight|run> <issue> [<issue>...] [--max-parallel N] [--agent copilot|claude|vibe]`,
@@ -147,60 +144,8 @@ function writeLlmPlan(issue: number): void {
   );
 }
 
-function isRunActive(parent: number): boolean {
-  return succeeds("pgrep", [
-    "-f",
-    `yaawn-implement-plan/scripts/overnight.ts run (--agent [a-z]+ )?${parent}( |$)`,
-  ]);
-}
-
-function toolFailures(parent: number, choice: AgentChoice): string[] {
-  const checks: [string, boolean][] = [
-    ["gh not authenticated", succeeds("gh", ["auth", "status"])],
-    agentToolCheck(choice),
-    ["caffeinate not installed", succeeds("which", ["caffeinate"])],
-    [`overnight run already active for #${parent}`, !isRunActive(parent)],
-  ];
-  return checks.filter(([, ok]) => !ok).map(([failure]) => failure);
-}
-
-function describeTarget(issue: Issue, position: number): string {
-  const doneMarker = isDone(issue.number) ? " (done)" : "";
-  const after =
-    issue.dependsOn.length > 0 ? ` — after ${issueRefs(issue.dependsOn)}` : "";
-  return `  ${position}. #${issue.number}${doneMarker} ${issue.title}${after}`;
-}
-
-function printOrder(targets: Issue[], parent: number): void {
-  console.log(`mode: ${isSingleIssue(targets, parent) ? "single issue" : "sub-issues"}`);
-  console.log("order (one session at a time):");
-  executionOrder(targets).forEach((issue, index) =>
-    console.log(describeTarget(issue, index + 1)),
-  );
-}
-
 function printFailures(failures: string[]): void {
   failures.forEach((failure) => console.log(`FAIL ${failure}`));
-}
-
-function printUncommittedChanges(): void {
-  console.log(`--- uncommitted changes (without ${plansDir}/)`);
-  console.log(uncommittedChanges());
-}
-
-function preflight(parent: number, choice: AgentChoice): boolean {
-  const tools = toolFailures(parent, choice);
-  if (tools.length > 0) {
-    printFailures(tools);
-    return false;
-  }
-
-  const targets = resolveTargets(parent);
-  const failures = targets.flatMap(issueFailures);
-  printOrder(targets, parent);
-  printFailures(failures);
-  printUncommittedChanges();
-  return failures.length === 0;
 }
 
 function buildPrompt(promptPath: string, issue: number): string {
@@ -376,7 +321,11 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function recordExitCode(code: number | null, label: string, tail: string[]): void {
+function recordExitCode(
+  code: number | null,
+  label: string,
+  tail: string[],
+): void {
   if (code === 0) return;
   tail.push(
     code === null
@@ -398,7 +347,9 @@ function sha256(content: string | Buffer): string {
 
 // Symlinks are hashed by target path, never followed (e.g. to /dev/zero).
 function untrackedFileContent(file: string): string | Buffer {
-  return lstatSync(file).isSymbolicLink() ? readlinkSync(file) : readFileSync(file);
+  return lstatSync(file).isSymbolicLink()
+    ? readlinkSync(file)
+    : readFileSync(file);
 }
 
 function untrackedFilesHash(): string {
@@ -417,8 +368,15 @@ function untrackedFilesHash(): string {
 function treeSnapshot(): TreeSnapshot {
   return {
     head: git(["rev-parse", "HEAD"]).trim(),
-    status: git(["status", "--porcelain", "--untracked-files=all", ...outsidePlansDir]),
-    trackedDiffHash: sha256(git(["diff", "HEAD", "--binary", ...outsidePlansDir])),
+    status: git([
+      "status",
+      "--porcelain",
+      "--untracked-files=all",
+      ...outsidePlansDir,
+    ]),
+    trackedDiffHash: sha256(
+      git(["diff", "HEAD", "--binary", ...outsidePlansDir]),
+    ),
     untrackedHash: untrackedFilesHash(),
   };
 }
@@ -459,14 +417,17 @@ function verdictSection(report: string): string {
 }
 
 function blockingCount(report: string): number {
-  const matches = [...verdictSection(report).matchAll(/^blocking:[ \t]*(\d+)[ \t]*$/gm)];
+  const matches = [
+    ...verdictSection(report).matchAll(/^blocking:[ \t]*(\d+)[ \t]*$/gm),
+  ];
   if (matches.length !== 1) {
     throw new Error(
       `review verdict needs exactly one "blocking: N" line, found ${matches.length}`,
     );
   }
   const count = Number(matches[0][1]);
-  if (!Number.isSafeInteger(count)) throw new Error("review blocking count is not an integer");
+  if (!Number.isSafeInteger(count))
+    throw new Error("review blocking count is not an integer");
   return count;
 }
 
@@ -482,7 +443,11 @@ async function reviewTarget(
   try {
     removeStaleReviewReport(target.number);
     const before = treeSnapshot();
-    const code = await runSession(reviewSession(target, handle.agent), tail, handle);
+    const code = await runSession(
+      reviewSession(target, handle.agent),
+      tail,
+      handle,
+    );
     recordExitCode(code, "review session", tail);
     if (!snapshotsMatch(before, treeSnapshot())) {
       tail.push(
@@ -525,7 +490,11 @@ async function runTarget(
     );
     return false;
   }
-  const code = await runSession(implementSession(target, handle.agent), tail, handle);
+  const code = await runSession(
+    implementSession(target, handle.agent),
+    tail,
+    handle,
+  );
   // The agent CLI can exit non-zero after a session that finished normally
   // (a shutdown race: ~/.copilot/logs shows "Cannot invoke native session
   // after disposal has started" after a graceful shutdown). The progress log,
@@ -542,7 +511,10 @@ async function runTarget(
 
 // One session at a time, in dependency order. A failed target skips its
 // dependents; independent targets still run.
-async function runInOrder(ordered: Issue[], agent: AgentName): Promise<RunOutcome> {
+async function runInOrder(
+  ordered: Issue[],
+  agent: AgentName,
+): Promise<RunOutcome> {
   const states = new Map<number, RunState>(
     ordered.map((issue) => [
       issue.number,
@@ -658,14 +630,11 @@ async function run(parent: number, agent: AgentName): Promise<boolean> {
   return [...outcome.states.values()].every((state) => state === "done");
 }
 
-// Exactly one issue and no flags keeps today's single-issue run unchanged;
-// anything else launches one worktree lane per issue (parallel.ts).
-function isSingleIssueLaunch(args: string[]): boolean {
-  return args.length === 1 && /^\d+$/.test(args[0]);
-}
-
 // A bad agent choice fails closed before any session starts.
-async function runWithAgent(parent: number, choice: AgentChoice): Promise<boolean> {
+async function runWithAgent(
+  parent: number,
+  choice: AgentChoice,
+): Promise<boolean> {
   if (!choice.ok) {
     printFailures([choice.failure]);
     return false;
@@ -673,18 +642,23 @@ async function runWithAgent(parent: number, choice: AgentChoice): Promise<boolea
   return run(parent, choice.agent);
 }
 
-async function runSingleIssue(
-  command: string,
-  issueArg: string,
+// Internal: parallel.ts starts `lane <issue> --agent <name>` inside the
+// issue's worktree, so the work never lands in the main copy.
+async function runLaneCommand(
+  args: string[],
   agentOption: string | null,
 ): Promise<void> {
-  const parent = Number(issueArg);
+  if (args.length !== 1 || !/^\d+$/.test(args[0])) throw new Error(usage);
+  const parent = Number(args[0]);
+  if (!runsInOwnWorktree(parent)) {
+    throw new Error(
+      `lane #${parent} must run in its worktree ${worktreePath(parent)}`,
+    );
+  }
   mkdirSync(plansDir, { recursive: true });
-  const choice = readAgent(agentOption);
-
-  if (command === "preflight") process.exitCode = preflight(parent, choice) ? 0 : 1;
-  else if (command === "run") process.exitCode = (await runWithAgent(parent, choice)) ? 0 : 1;
-  else throw new Error(usage);
+  process.exitCode = (await runWithAgent(parent, readAgent(agentOption)))
+    ? 0
+    : 1;
 }
 
 function launchRequest(args: string[]): LaunchRequest {
@@ -695,7 +669,7 @@ function launchRequest(args: string[]): LaunchRequest {
   }
 }
 
-async function runSeveralIssues(
+async function launch(
   command: string,
   args: string[],
   agentOption: string | null,
@@ -703,8 +677,10 @@ async function runSeveralIssues(
   const request = launchRequest(args);
   mkdirSync(plansDir, { recursive: true });
 
-  if (command === "preflight") process.exitCode = preflightMany(request, agentOption) ? 0 : 1;
-  else if (command === "run") process.exitCode = (await runMany(request, agentOption)) ? 0 : 1;
+  if (command === "preflight")
+    process.exitCode = preflightMany(request, agentOption) ? 0 : 1;
+  else if (command === "run")
+    process.exitCode = (await runMany(request, agentOption)) ? 0 : 1;
   else throw new Error(usage);
 }
 
@@ -719,8 +695,8 @@ function splitAgentArguments(args: string[]): AgentArguments {
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   const { agentOption, rest } = splitAgentArguments(args);
-  if (isSingleIssueLaunch(rest)) await runSingleIssue(command, rest[0], agentOption);
-  else await runSeveralIssues(command, rest, agentOption);
+  if (command === "lane") await runLaneCommand(rest, agentOption);
+  else await launch(command, rest, agentOption);
 }
 
 main().catch((error: unknown) => {

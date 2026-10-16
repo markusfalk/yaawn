@@ -52,8 +52,8 @@
           <div class="section-head">
             <h2 id="workflow-title">The workflow</h2>
             <p>
-              The product owner prepares the story; four pipeline skills carry an
-              issue from plan to verified change.
+              The product owner prepares the story; four pipeline skills carry
+              an issue from plan to verified change.
             </p>
           </div>
           <!-- <pre class="agent-tree flow-chart reveal">┌────────────────────────────────┐   ┌────────────────────────────────┐   ┌────────────────────────────────┐   ┌────────────────────────────────┐
@@ -289,6 +289,10 @@
                     dependency order.
                   </li>
                   <li>
+                    Works in the issue's own git worktree and branch, ready for
+                    its pull request.
+                  </li>
+                  <li>
                     Runs unattended Copilot sessions, kept awake by caffeinate.
                   </li>
                   <li>
@@ -339,6 +343,7 @@
                   /yaawn-verify-executed-plan &lt;issue&gt;
                 </button>
                 <ul class="stage-list">
+                  <li>Checks that it runs in the issue's own git worktree.</li>
                   <li>
                     Reads the plan, the progress log, and your definition of
                     done.
@@ -355,6 +360,10 @@
                   <li>
                     Walks you through the manual checks and waits for your
                     confirmation.
+                  </li>
+                  <li>
+                    Once verified and your branch is pushed, opens a pull
+                    request instead of closing the issue.
                   </li>
                 </ul>
               </article>
@@ -451,7 +460,8 @@
               <p>
                 Execute the plan unattended, overnight: one issue or its
                 sub-issues one after another in dependency order, as Copilot
-                sessions kept awake by caffeinate. Never commits or pushes.
+                sessions kept awake by caffeinate — in the issue's own git
+                worktree and branch. Never commits or pushes.
               </p>
               <span class="where">Overnight</span>
             </article>
@@ -460,8 +470,8 @@
               <h3 class="name">/yaawn-verify-executed-plan</h3>
               <p>
                 The final gate: assign every definition-of-done step, run your
-                verification commands overnight, then walk the manual checks
-                with you.
+                verification commands overnight, walk the manual checks with
+                you, then open the pull request for your pushed branch.
               </p>
               <span class="where">Verification</span>
             </article>
@@ -637,7 +647,8 @@
                 </li>
                 <li>
                   Carries the eleven skills, the agent personas, the
-                  instructions, output styles, glossary, issue templates, and the
+                  instructions, output styles, glossary, issue templates, and
+                  the
                   <code>.yaawn/</code> config files.
                 </li>
               </ul>

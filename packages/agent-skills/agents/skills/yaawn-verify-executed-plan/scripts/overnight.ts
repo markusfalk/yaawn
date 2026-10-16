@@ -24,6 +24,18 @@ import {
   succeeds,
   uncommittedChanges,
 } from "../../yaawn-implement-plan/scripts/targets.js";
+import { checkWorktree } from "../../yaawn-implement-plan/scripts/worktrees.js";
+import {
+  createPullRequest,
+  currentBranch,
+  defaultBranch,
+  defaultBranchFailure,
+  openPullRequestUrl,
+  pushedStateFailures,
+  readPushedState,
+  readVerifyResult,
+  removeReadyLabel,
+} from "./pull-request.js";
 
 interface Suite {
   name: string;
@@ -46,7 +58,7 @@ const suitesSetupHint = `set them up with \`npx @yaawn/agent-skills\` or edit ${
 const exitCodeTerminated = 143;
 const failureTailLines = 40;
 const usage =
-  "Usage: npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts <preflight|run> <issue>";
+  "Usage: npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts <preflight|run|finish> <issue>";
 
 const logPath = (issue: number, suite: string): string =>
   `${plansDir}/yaawn-${issue}-verify-${suite}.log`;
@@ -133,6 +145,17 @@ function printUncommittedChanges(): void {
   console.log(uncommittedChanges());
 }
 
+// Returns false when the worktree check fails; a warning is printed and passes.
+function worktreeCheckPasses(issue: number): boolean {
+  const { status, message } = checkWorktree(issue);
+  if (status === "fail") {
+    printFailures([message]);
+    return false;
+  }
+  console.log(`${status === "warn" ? "WARN" : "worktree:"} ${message}`);
+  return true;
+}
+
 function preflight(parent: number): boolean {
   const tools = toolFailures(parent);
   if (tools.length > 0) {
@@ -141,6 +164,7 @@ function preflight(parent: number): boolean {
   }
 
   const targets = resolveTargets(parent);
+  if (isSingleIssue(targets, parent) && !worktreeCheckPasses(parent)) return false;
   const failures = targets.flatMap(executionFailures);
   printTargets(targets, parent);
   printSuites(loadSuites());
@@ -218,6 +242,8 @@ function writeSummary(
     "",
     `Finished: ${new Date().toISOString()}`,
     "",
+    `Result: ${results.every(({ state }) => state === "passed") ? "passed" : "failed"}`,
+    "",
     "| Suite | Result | Log |",
     "| --- | --- | --- |",
     ...results.map(
@@ -285,14 +311,52 @@ async function run(issue: number): Promise<boolean> {
   return passed;
 }
 
+function summaryGuardFailures(issue: number): string[] {
+  if (loadSuites().length === 0) return [];
+  return readVerifyResult(summaryPath(issue)) === "passed"
+    ? []
+    : [`no passing verification for #${issue} in ${summaryPath(issue)} — run the verification first`];
+}
+
+function branchFailures(): string[] {
+  const failure = defaultBranchFailure(currentBranch(), defaultBranch());
+  if (failure) return [failure];
+  return pushedStateFailures(readPushedState(uncommittedChanges()));
+}
+
+function openOrFindPullRequest(issue: number): void {
+  const branch = currentBranch();
+  const existing = openPullRequestUrl(branch);
+  const url = existing ?? createPullRequest(issue, branch, defaultBranch());
+  removeReadyLabel(issue);
+  console.log(`${existing ? "pull request already open" : "pull request opened"}: ${url}`);
+}
+
+// Opens a pull request for the issue's branch; never commits or pushes.
+function finish(issue: number): boolean {
+  if (!isSingleIssue(resolveTargets(issue), issue)) {
+    printFailures([`#${issue} has sub-issues — finish only opens pull requests for a single issue`]);
+    return false;
+  }
+  if (!worktreeCheckPasses(issue)) return false;
+  const failures = [...summaryGuardFailures(issue), ...branchFailures()];
+  if (failures.length > 0) {
+    printFailures(failures);
+    return false;
+  }
+  openOrFindPullRequest(issue);
+  return true;
+}
+
 async function main(): Promise<void> {
   const [command, issueArg, ...extra] = process.argv.slice(2);
-  if (!/^\d+$/.test(issueArg ?? "") || extra.length > 0) throw new Error(usage);
+  if (!/^[1-9]\d*$/.test(issueArg ?? "") || extra.length > 0) throw new Error(usage);
   const issue = Number(issueArg);
   mkdirSync(plansDir, { recursive: true });
 
   if (command === "preflight") process.exitCode = preflight(issue) ? 0 : 1;
   else if (command === "run") process.exitCode = (await run(issue)) ? 0 : 1;
+  else if (command === "finish") process.exitCode = finish(issue) ? 0 : 1;
   else throw new Error(usage);
 }
 

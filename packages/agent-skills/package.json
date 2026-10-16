@@ -16,6 +16,7 @@
     "scripts/",
     "config/",
     "agents/",
+    "!agents/**/*.test.ts",
     "yaawn/",
     "github/"
   ],

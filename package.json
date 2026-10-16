@@ -8,7 +8,7 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run packages/agent-skills/agents"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
