@@ -69,6 +69,8 @@ jobs:
 
       - name: Build and publish
         env:
+          # Surfaces the trusted-publishing (OIDC) exchange error, which npm only logs at verbose level.
+          NPM_CONFIG_LOGLEVEL: verbose
           DRY_RUN: ${{ inputs.dry-run }}
         run: |
           if [ "$DRY_RUN" = "true" ]; then
