@@ -149,11 +149,23 @@ go run ./cmd/agent-skills --package-root .. --yes
 
 ## Releasing
 
-From `packages/agent-skills/`, with Go installed:
+Publishing runs only in GitHub Actions ([`publish-agent-skills.yml`](../../.github/workflows/publish-agent-skills.yml)); the release script refuses to publish locally.
+
+To release, open **Actions → Publish @yaawn/agent-skills → Run workflow** on `main`, pick the version bump (`patch`, `minor`, `major`), and uncheck **dry-run**.
+
+The workflow runs the Go tests, bumps `version` in `package.json`, and runs `release/release-installer.mjs`. The script cross-compiles the binary for the five supported platforms into `npm/<platform>/` (gitignored), writes one package per platform at the new version, sets `optionalDependencies` to that version, publishes the platform packages, and then publishes `@yaawn/agent-skills`. After a successful publish, the workflow commits `package.json` to `main` and pushes the tag `agent-skills-v<version>`. Versions that are already on npm are skipped.
+
+With **dry-run** checked, the workflow builds and runs `npm publish --dry-run` without committing or tagging. Locally, run `npm run release:dry-run` with Go installed.
+
+Publishing uses [npm trusted publishing](https://docs.npmjs.com/trusted-publishers): npm authenticates the workflow via OIDC, so no long-lived token is stored. On npmjs.com, each of the six packages (`@yaawn/agent-skills` and `@yaawn/agent-skills-<platform>`) needs a trusted publisher with repository `markusfalk/yaawn`, workflow `publish-agent-skills.yml`, and environment `npm`.
+
+Trusted publishers can only be added to packages that already exist. To bootstrap a new package, publish its first version once by hand with interactive 2FA, then add the trusted publisher. For the platform packages:
 
 ```bash
-pnpm release:installer             # build and publish
-pnpm release:installer --dry-run   # build, then `npm publish --dry-run` each package
+cd packages/agent-skills
+npm login
+npm run release:dry-run
+for p in darwin-arm64 darwin-x64 linux-x64 linux-arm64 win32-x64; do
+  (cd "npm/$p" && npm publish)
+done
 ```
-
-The script `release/release-installer.mjs` cross-compiles the binary for the five supported platforms into `npm/<platform>/` (gitignored), writes one package per platform at the main package's version, publishes the platform packages, and then publishes `@yaawn/agent-skills`.

@@ -30,28 +30,36 @@ function fail(message) {
 
 function resolveBinary() {
   const platformKey = PLATFORM_KEYS[currentPlatform];
-  if (!platformKey) return undefined;
+  if (!platformKey) {
+    fail(
+      `unsupported platform ${currentPlatform} — supported: ${Object.keys(PLATFORM_KEYS).join(", ")}`,
+    );
+  }
+  const platformPackage = `@yaawn/agent-skills-${platformKey}`;
   try {
-    const manifest = require.resolve(`@yaawn/agent-skills-${platformKey}/package.json`);
-    const fileName = process.platform === "win32" ? "agent-skills.exe" : "agent-skills";
+    const manifest = require.resolve(`${platformPackage}/package.json`);
+    const fileName =
+      process.platform === "win32" ? "agent-skills.exe" : "agent-skills";
     return path.join(path.dirname(manifest), "bin", fileName);
   } catch {
-    return undefined;
+    fail(
+      `installer binary package ${platformPackage} is not installed — it may be missing from the registry or skipped by --no-optional`,
+    );
   }
 }
 
 const binary = resolveBinary();
-if (!binary) {
-  fail(
-    `no installer binary for ${currentPlatform} — supported: ${Object.keys(PLATFORM_KEYS).join(", ")}`,
-  );
-}
 
 const packageRoot = path.join(__dirname, "..");
-const result = spawnSync(binary, ["--package-root", packageRoot, ...process.argv.slice(2)], {
-  stdio: "inherit",
-});
+const result = spawnSync(
+  binary,
+  ["--package-root", packageRoot, ...process.argv.slice(2)],
+  {
+    stdio: "inherit",
+  },
+);
 
-if (result.error) fail(`could not start the installer (${result.error.message})`);
+if (result.error)
+  fail(`could not start the installer (${result.error.message})`);
 if (result.signal) process.kill(process.pid, result.signal);
 process.exit(result.status === null ? 1 : result.status);

@@ -3,6 +3,11 @@
   "version": "0.0.11",
   "description": "Installs .agents/ skill files (skills, instructions, output-styles) into your project via `npx @yaawn/agent-skills`.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/markusfalk/yaawn.git",
+    "directory": "packages/agent-skills"
+  },
   "publishConfig": {
     "access": "public"
   },
@@ -10,7 +15,7 @@
     "agent-skills": "scripts/install.js"
   },
   "scripts": {
-    "release:installer": "node release/release-installer.mjs"
+    "release:dry-run": "node release/release-installer.mjs --dry-run"
   },
   "files": [
     "scripts/",
@@ -21,10 +26,10 @@
     "github/"
   ],
   "optionalDependencies": {
-    "@yaawn/agent-skills-darwin-arm64": "0.0.10",
-    "@yaawn/agent-skills-darwin-x64": "0.0.10",
-    "@yaawn/agent-skills-linux-x64": "0.0.10",
-    "@yaawn/agent-skills-linux-arm64": "0.0.10",
-    "@yaawn/agent-skills-win32-x64": "0.0.10"
+    "@yaawn/agent-skills-darwin-arm64": "0.0.11",
+    "@yaawn/agent-skills-darwin-x64": "0.0.11",
+    "@yaawn/agent-skills-linux-x64": "0.0.11",
+    "@yaawn/agent-skills-linux-arm64": "0.0.11",
+    "@yaawn/agent-skills-win32-x64": "0.0.11"
   }
 }
