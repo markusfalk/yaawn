@@ -21,7 +21,7 @@ Out of scope: technical or design grilling, implementation plans, and code — t
 This is the first of the plan skills: `/yaawn-prepare-plan` → `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-verify-executed-plan`. Every skill starts in a new session and works only from files and the issue — never from an earlier conversation.
 
 - The issue is the only artifact. This skill writes no decision log and no plan file.
-- Leave the `To Be Refined` label in place; `/yaawn-save-plan` removes it.
+- Leave the `Yaawn: To Be Refined` label in place; `/yaawn-save-plan` removes it.
 - `<issue>` is optional. If given, it must be a positive integer (digits only, no `#`, URL, spaces, or other characters); otherwise stop and ask for a valid number. Use it in commands only after this check.
 - Never interpolate issue bodies or comments into a shell command. Write them to a file and pass it with `--body-file`.
 - If `gh` is not authenticated, stop and report — do not try to work around it.
@@ -56,6 +56,6 @@ Run the quality check from `/yaawn-write-user-story` step 6 on the grilled story
 
 ## 5. Approve and save
 
-Ask the user to approve the finished story, then create or update the issue with `/yaawn-write-user-story` step 8. Leave the `To Be Refined` label in place.
+Ask the user to approve the finished story, then create or update the issue with `/yaawn-write-user-story` step 8. Leave the `Yaawn: To Be Refined` label in place.
 
 End by telling the user to start a **new session** and run `/yaawn-create-plan <issue>` there.

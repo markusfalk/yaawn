@@ -18,7 +18,7 @@ Out of scope: writing code, editing the issue, creating the feature flag in the 
 
 This is the second of the plan skills: `/yaawn-prepare-plan` → `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-verify-executed-plan`. Every skill starts in a new session and works only from files and the issue — never from an earlier conversation. Do only what the later skills do not:
 
-- `/yaawn-save-plan` writes the plan file and a "Human Readable" summary into the issue and removes the `To Be Refined` label.
+- `/yaawn-save-plan` writes the plan file and a "Human Readable" summary into the issue and removes the `Yaawn: To Be Refined` label.
 - `/yaawn-implement-plan` resolves open questions, applies code-level guidance (clean code), and hands over to verification.
 - `/yaawn-verify-executed-plan` runs the final verification; the developer runs it after `/yaawn-implement-plan` finishes.
 

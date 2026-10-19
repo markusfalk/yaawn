@@ -1,7 +1,7 @@
 ---
 about: Create a report to help us improve
 assignees: ""
-labels: ["Bug", "To Be Refined"]
+labels: ["Yaawn: Bug", "Yaawn: To Be Refined"]
 name: Yaawn Bug report
 projects: []
 title: ""

@@ -1,6 +1,6 @@
 ---
 name: yaawn-implement-plan
-description: Launch an unattended overnight implementation of the "Implementation Plan" of a GitHub issue, or of each of its sub-issues one after another in dependency order, as Copilot CLI (or Claude Code or Mistral Vibe, if chosen during setup) sessions in a terminal (all tools allowed, never asks, Opus 5.5, medium effort), kept awake with caffeinate. Every issue runs as a lane in its own git worktree and branch, so verification can open a pull request from it; several issues — or every open issue labelled Ready To Implement (--ready) — run as parallel lanes, at most --max-parallel at a time. Resolves open questions up front because the overnight sessions cannot ask. Never commits, pushes, or merges.
+description: Launch an unattended overnight implementation of the "Implementation Plan" of a GitHub issue, or of each of its sub-issues one after another in dependency order, as Copilot CLI (or Claude Code or Mistral Vibe, if chosen during setup) sessions in a terminal (all tools allowed, never asks, Opus 5.5, medium effort), kept awake with caffeinate. Every issue runs as a lane in its own git worktree and branch, so verification can open a pull request from it; several issues — or every open issue labelled Yaawn: Ready To Implement (--ready) — run as parallel lanes, at most --max-parallel at a time. Resolves open questions up front because the overnight sessions cannot ask. Never commits, pushes, or merges.
 argument-hint: "<issue-number> [<issue-number>...] [--max-parallel N] | --ready [--max-parallel N]"
 disable-model-invocation: true
 metadata:
@@ -23,7 +23,7 @@ The terminal stays quiet: the walk-away banner, one line `<ISO> #<issue> <state>
 Every launch runs its issues as **lanes** — one lane per issue, a single issue included:
 
 - **Worktrees** — each lane runs in its own git worktree `../<repo>-yaawn-<issue>` (next to the repo) on branch `yaawn/<issue>`. The worktree is created when its lane starts — the branch from HEAD if it does not exist yet — and reused on relaunch, so relaunching resumes. `/yaawn-verify-executed-plan` later opens the issue's pull request from that branch. The lane's progress logs, summaries, review reports, and transcripts live under `.yaawn/plans/` **in its worktree**. Uncommitted changes in the main copy are not in the worktrees.
-- **Lanes** — the issue numbers given, or with `--ready` the open issues labelled `Ready To Implement`; ready sub-issues of the same parent share one lane, run for the parent.
+- **Lanes** — the issue numbers given, or with `--ready` the open issues labelled `Yaawn: Ready To Implement`; ready sub-issues of the same parent share one lane, run for the parent.
 - **Parallel** — at most `--max-parallel N` lanes run at once (default: all); a waiting lane starts as soon as a running one ends. Lanes run independently, so pre-flight refuses lanes that change the same file (per `### Files to Change`) or depend on each other.
 - **Result per lane** — `.yaawn/plans/yaawn-<issue>-overnight-result.md` **in the main copy**: the lane's **final block** from its worktree — each target's state and ELI5 summary, its review report, the last 20 output lines of every failed target, and one `run result:` line — plus `worktree:` and `branch:` lines. Session output is not streamed; only each target's last 20 lines are kept. The result is deleted for every lane at launch so an earlier run's result never looks current.
 
@@ -34,7 +34,7 @@ The script never merges, commits, or pushes the branches — the human does that
 A lane picks its **targets** — sub-issues are optional, an issue without them runs in single mode:
 
 - **Single mode** — the issue has no open sub-issues besides spikes. One session for the issue itself.
-- **Sub-issue mode** — the issue has open sub-issues. One agent session per sub-issue. Sub-issues labeled `Spike` are never targets: a human answers them. Sub-issues labeled `Spike` are never targets: a human answers them.
+- **Sub-issue mode** — the issue has open sub-issues. One agent session per sub-issue. Sub-issues labeled `Yaawn: Spike` are never targets: a human answers them. Sub-issues labeled `Yaawn: Spike` are never targets: a human answers them.
 
 Each session gets [assets/session-prompt.md](./assets/session-prompt.md) as its prompt, with `<target>` filled in: implement the plan, keep the progress log, work every step to done (no blockers), collect manual checks for the human, write the ELI5 summary, never commit, push, or verify. Right before a session starts, the orchestrator fetches the target's issue fresh and writes its whole "Implementation Plan" section — answers included — to `.yaawn/plans/yaawn-<target>-llm-plan.md`; the session works from that file.
 
@@ -69,8 +69,8 @@ It prints `mode: parallel lanes`, every lane with its worktree path, branch, and
 
 - **Not ready** — a target has no saved plan, an unanswered question, or an empty or invalid `### Files to Change` list (entries must be repo-relative paths). Unanswered questions: step 2. Anything else: run `yaawn-create-plan` / `yaawn-save-plan` on that target first. An open dependency outside the run must be closed first.
 - **Conflicts** — two lanes change the same file, an issue is part of two lanes, or a target has a `**Depends on:**` on another lane's issue. Report it; the human drops one of the issues from this launch or runs them one after another. When conflicts exist, pre-flight also prints every group of issues that **can** be implemented together (no shared files within a group), each as a copyable `/yaawn-implement-plan <issues>` command — run one of them to launch a conflict-free set of lanes.
-- **Implementation groups** — when the run has lane issues labelled `Ready To Implement`, pre-flight (with or without `FAIL`) labels each of them with its implementation group `implementation-group-<n>` and prints every group as a numbered, copyable command (`  1. /yaawn-implement-plan 24 25`). Each ready lane issue joins the largest conflict-free group containing it; groups are numbered by size, largest first. The labels are created automatically if missing. The record of each lane's `### Files to Change` at labeling time lives in `.yaawn/plans/yaawn-implementation-groups.json`: a label whose plan changed since is stale and removed, and when any ready lane issue lacks a label, all groups are re-identified from scratch. When every label is fresh, the groups are read from the labels. A failed label write only warns — labeling never blocks a launch. Runs without ready lane issues print the conflict groups exactly as described above.
-- **Nothing to implement** — `--ready` found no open issue labelled `Ready To Implement`. Report it and stop.
+- **Implementation groups** — when the run has lane issues labelled `Yaawn: Ready To Implement`, pre-flight (with or without `FAIL`) labels each of them with its implementation group `Yaawn: implementation-group-<n>` and prints every group as a numbered, copyable command (`  1. /yaawn-implement-plan 24 25`). Each ready lane issue joins the largest conflict-free group containing it; groups are numbered by size, largest first. The labels are created automatically if missing. The record of each lane's `### Files to Change` at labeling time lives in `.yaawn/plans/yaawn-implementation-groups.json`: a label whose plan changed since is stale and removed, and when any ready lane issue lacks a label, all groups are re-identified from scratch. When every label is fresh, the groups are read from the labels. A failed label write only warns — labeling never blocks a launch. Runs without ready lane issues print the conflict groups exactly as described above.
+- **Nothing to implement** — `--ready` found no open issue labelled `Yaawn: Ready To Implement`. Report it and stop.
 - An active run for one of the issues, or a worktree path that exists but is not a worktree of this repo: report it and stop.
 - **Uncommitted changes in the main copy** are listed but do not fail: they are **not** in the worktrees, which branch from HEAD. Show them and ask whether to continue anyway (or commit them first).
 
@@ -93,11 +93,11 @@ Rerun `preflight` until it exits without `FAIL`. Do not launch before.
 Once pre-flight lists no unanswered question for a target, mark it ready — `--ready` launches pick it up, and `/yaawn-verify-executed-plan` removes the label when it opens the issue's pull request, or when it closes the sub-issues:
 
 ```sh
-gh label create "Ready To Implement" --description "Plan saved, open questions answered" # only if the label does not exist yet
-gh issue edit "<target>" --add-label "Ready To Implement"
+gh label create "Yaawn: Ready To Implement" --description "Plan saved, open questions answered" # only if the label does not exist yet
+gh issue edit "<target>" --add-label "Yaawn: Ready To Implement"
 ```
 
-Check whether the label exists with `gh label list --search "Ready To Implement"`.
+Check whether the label exists with `gh label list --search "Yaawn: Ready To Implement"`.
 
 ## 3. Launch
 

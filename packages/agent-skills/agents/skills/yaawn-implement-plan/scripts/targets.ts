@@ -19,7 +19,7 @@ interface RawIssue {
 }
 
 export const plansDir = ".yaawn/plans";
-const spikeLabel = "Spike";
+const spikeLabel = "Yaawn: Spike";
 const groupLabelColor = "5319E7";
 const groupLabelDescription = "Issues with this label can be implemented together in parallel";
 

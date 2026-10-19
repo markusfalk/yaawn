@@ -69,7 +69,7 @@ function frontmatterValue(template: string, key: string): string {
 }
 
 // Accepts both YAML list styles the templates use:
-// labels: ["Story", "To Be Refined"]  and  labels: Spike, To Be Refined
+// labels: ["Yaawn: Story", "Yaawn: To Be Refined"]  and  labels: Yaawn: Spike, Yaawn: To Be Refined
 function listValue(value: string): string[] {
   return value
     .replace(/^\[|\]$/g, "")

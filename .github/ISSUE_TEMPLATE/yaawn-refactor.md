@@ -1,7 +1,7 @@
 ---
 about: Changes that users do not see.
 assignees: ""
-labels: ["Refactor", "To Be Refined"]
+labels: ["Yaawn: Refactor", "Yaawn: To Be Refined"]
 name: Yaawn Refactor
 projects: []
 title: ""

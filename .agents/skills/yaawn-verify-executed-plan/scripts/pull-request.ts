@@ -13,7 +13,7 @@ export interface PushedState {
   aheadCount: number;
 }
 
-const readyLabel = "Ready To Implement";
+const readyLabel = "Yaawn: Ready To Implement";
 const resultPattern = /^Result:\s*(passed|failed)\s*$/m;
 
 export function pushedStateFailures(state: PushedState): string[] {

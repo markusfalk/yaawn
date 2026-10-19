@@ -93,7 +93,7 @@ interface LaneRun {
 
 const overnightScript =
   ".agents/skills/yaawn-implement-plan/scripts/overnight.ts";
-const readyLabel = "Ready To Implement";
+const readyLabel = "Yaawn: Ready To Implement";
 const readyListLimit = "1000";
 const numberPattern = /^\d+$/;
 const exitCodeTerminated = 143;

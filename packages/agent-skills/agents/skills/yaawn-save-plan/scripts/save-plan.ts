@@ -24,10 +24,10 @@ const humanReadableTitle = "Human Readable";
 const openQuestionsTitle = "Open Questions";
 const filesToChangeTitle = "Files to Change";
 const llmPlanTitle = "LLM Plan";
-const refinementLabel = "To Be Refined";
-const readyLabel = "Ready To Implement";
+const refinementLabel = "Yaawn: To Be Refined";
+const readyLabel = "Yaawn: Ready To Implement";
 const readyLabelColor = "0E8A16";
-const implementationGroupLabel = /^implementation-group-\d+$/;
+const implementationGroupLabel = /^Yaawn: implementation-group-\d+$/;
 const readyLabelDescription =
   "Plan saved, no open questions — ready for /yaawn-implement-plan";
 const planSubsections = [

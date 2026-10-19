@@ -2,7 +2,7 @@ import path from "node:path";
 import { type Issue, sectionContent } from "./targets.js";
 
 // Lane and conflict planning: which lanes conflict, which can run together,
-// and which implementation-group label each ready lane issue carries. Pure —
+// and which Yaawn: implementation-group label each ready lane issue carries. Pure —
 // no gh, file system, or process access — so it is unit tested directly.
 
 export interface Lane {
@@ -36,8 +36,8 @@ export interface LabelAction {
 
 export const filesToChangeHeading = "Files to Change";
 const bulletPattern = /^[-*+]\s+(.*)$/;
-const groupLabelPrefix = "implementation-group-";
-const groupLabelPattern = /^implementation-group-([1-9]\d*)$/;
+const groupLabelPrefix = "Yaawn: implementation-group-";
+const groupLabelPattern = /^Yaawn: implementation-group-([1-9]\d*)$/;
 const issueKeyPattern = /^[1-9]\d*$/;
 
 // --- lanes

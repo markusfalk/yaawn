@@ -159,11 +159,11 @@ describe("assignGroups", () => {
 
 describe("group labels", () => {
   it("builds the label for a group number", () => {
-    expect(groupLabel(3)).toBe("implementation-group-3");
+    expect(groupLabel(3)).toBe("Yaawn: implementation-group-3");
   });
 
   it("recognizes group labels by their prefix", () => {
-    expect(isGroupLabel("implementation-group-2")).toBe(true);
+    expect(isGroupLabel("Yaawn: implementation-group-2")).toBe(true);
   });
 
   it("ignores unrelated labels", () => {
@@ -173,32 +173,32 @@ describe("group labels", () => {
 
 describe("labelActions", () => {
   it("removes wrong group labels and adds the correct one", () => {
-    const labels = new Map([[1, ["bug", "implementation-group-1", "implementation-group-3"]]]);
+    const labels = new Map([[1, ["bug", "Yaawn: implementation-group-1", "Yaawn: implementation-group-3"]]]);
 
     expect(labelActions(new Map([[1, 2]]), labels)).toEqual([
-      { issue: 1, label: "implementation-group-1", kind: "remove" },
-      { issue: 1, label: "implementation-group-3", kind: "remove" },
-      { issue: 1, label: "implementation-group-2", kind: "add" },
+      { issue: 1, label: "Yaawn: implementation-group-1", kind: "remove" },
+      { issue: 1, label: "Yaawn: implementation-group-3", kind: "remove" },
+      { issue: 1, label: "Yaawn: implementation-group-2", kind: "add" },
     ]);
   });
 
   it("does nothing when the issue already carries only the correct label", () => {
-    const labels = new Map([[1, ["bug", "implementation-group-2"]]]);
+    const labels = new Map([[1, ["bug", "Yaawn: implementation-group-2"]]]);
 
     expect(labelActions(new Map([[1, 2]]), labels)).toEqual([]);
   });
 
   it("only removes extra labels when the correct one is present", () => {
-    const labels = new Map([[1, ["implementation-group-2", "implementation-group-5"]]]);
+    const labels = new Map([[1, ["Yaawn: implementation-group-2", "Yaawn: implementation-group-5"]]]);
 
     expect(labelActions(new Map([[1, 2]]), labels)).toEqual([
-      { issue: 1, label: "implementation-group-5", kind: "remove" },
+      { issue: 1, label: "Yaawn: implementation-group-5", kind: "remove" },
     ]);
   });
 
   it("adds the label to an issue without any known labels", () => {
     expect(labelActions(new Map([[7, 1]]), new Map())).toEqual([
-      { issue: 7, label: "implementation-group-1", kind: "add" },
+      { issue: 7, label: "Yaawn: implementation-group-1", kind: "add" },
     ]);
   });
 });
@@ -206,8 +206,8 @@ describe("labelActions", () => {
 describe("hasMissingGroupLabel", () => {
   it("is false when every issue carries exactly one group label", () => {
     const labels = new Map([
-      [1, ["implementation-group-1"]],
-      [2, ["bug", "implementation-group-2"]],
+      [1, ["Yaawn: implementation-group-1"]],
+      [2, ["bug", "Yaawn: implementation-group-2"]],
     ]);
 
     expect(hasMissingGroupLabel(labels)).toBe(false);
@@ -215,7 +215,7 @@ describe("hasMissingGroupLabel", () => {
 
   it("triggers re-identification when an issue has no group label", () => {
     const labels = new Map([
-      [1, ["implementation-group-1"]],
+      [1, ["Yaawn: implementation-group-1"]],
       [2, ["bug"]],
     ]);
 
@@ -223,13 +223,13 @@ describe("hasMissingGroupLabel", () => {
   });
 
   it("triggers re-identification when an issue carries more than one group label", () => {
-    const labels = new Map([[1, ["implementation-group-1", "implementation-group-2"]]]);
+    const labels = new Map([[1, ["Yaawn: implementation-group-1", "Yaawn: implementation-group-2"]]]);
 
     expect(hasMissingGroupLabel(labels)).toBe(true);
   });
 
   it("triggers re-identification when the group label is malformed", () => {
-    const labels = new Map([[1, ["implementation-group-0"]]]);
+    const labels = new Map([[1, ["Yaawn: implementation-group-0"]]]);
 
     expect(hasMissingGroupLabel(labels)).toBe(true);
   });
@@ -238,8 +238,8 @@ describe("hasMissingGroupLabel", () => {
 describe("assignmentFromLabels", () => {
   it("reads the group of each issue from its single group label", () => {
     const labels = new Map([
-      [1, ["bug", "implementation-group-2"]],
-      [2, ["implementation-group-1"]],
+      [1, ["bug", "Yaawn: implementation-group-2"]],
+      [2, ["Yaawn: implementation-group-1"]],
     ]);
 
     expect(assignmentFromLabels(labels)).toEqual(
@@ -280,49 +280,49 @@ describe("staleLabelRemovals", () => {
   ]);
 
   it("keeps labels whose plan files are unchanged", () => {
-    const labels = new Map([[1, ["implementation-group-1"]]]);
+    const labels = new Map([[1, ["Yaawn: implementation-group-1"]]]);
     const files = new Map([[1, ["src/a.ts"]]]);
 
     expect(staleLabelRemovals(labels, files, state)).toEqual([]);
   });
 
   it("removes group labels when the plan files changed", () => {
-    const labels = new Map([[2, ["bug", "implementation-group-2"]]]);
+    const labels = new Map([[2, ["bug", "Yaawn: implementation-group-2"]]]);
     const files = new Map([[2, ["src/b.ts", "src/c.ts"]]]);
 
     expect(staleLabelRemovals(labels, files, state)).toEqual([
-      { issue: 2, label: "implementation-group-2", kind: "remove" },
+      { issue: 2, label: "Yaawn: implementation-group-2", kind: "remove" },
     ]);
   });
 
   it("removes group labels when no record exists", () => {
-    const labels = new Map([[3, ["implementation-group-1"]]]);
+    const labels = new Map([[3, ["Yaawn: implementation-group-1"]]]);
     const files = new Map([[3, ["src/a.ts"]]]);
 
     expect(staleLabelRemovals(labels, files, state)).toEqual([
-      { issue: 3, label: "implementation-group-1", kind: "remove" },
+      { issue: 3, label: "Yaawn: implementation-group-1", kind: "remove" },
     ]);
   });
 });
 
 describe("labelsAfter", () => {
   it("applies removals and additions to the known labels", () => {
-    const labels = new Map([[1, ["bug", "implementation-group-1"]]]);
+    const labels = new Map([[1, ["bug", "Yaawn: implementation-group-1"]]]);
 
     const result = labelsAfter(labels, [
-      { issue: 1, label: "implementation-group-1", kind: "remove" },
-      { issue: 1, label: "implementation-group-2", kind: "add" },
+      { issue: 1, label: "Yaawn: implementation-group-1", kind: "remove" },
+      { issue: 1, label: "Yaawn: implementation-group-2", kind: "add" },
     ]);
 
-    expect(result.get(1)).toEqual(["bug", "implementation-group-2"]);
+    expect(result.get(1)).toEqual(["bug", "Yaawn: implementation-group-2"]);
   });
 
   it("leaves the input labels untouched", () => {
-    const labels = new Map([[1, ["implementation-group-1"]]]);
+    const labels = new Map([[1, ["Yaawn: implementation-group-1"]]]);
 
-    labelsAfter(labels, [{ issue: 1, label: "implementation-group-1", kind: "remove" }]);
+    labelsAfter(labels, [{ issue: 1, label: "Yaawn: implementation-group-1", kind: "remove" }]);
 
-    expect(labels.get(1)).toEqual(["implementation-group-1"]);
+    expect(labels.get(1)).toEqual(["Yaawn: implementation-group-1"]);
   });
 });
 

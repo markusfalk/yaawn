@@ -1,10 +1,10 @@
 ---
-name: Yawn Spike
 about: Do some limited research.
-title: ""
-labels: Spike, To Be Refined
 assignees: ""
+labels: Yaawn: Spike, Yaawn: To Be Refined
+name: Yawn Spike
 projects: []
+title: ""
 ---
 
 <!-- What question should be answered by the spike? -->
