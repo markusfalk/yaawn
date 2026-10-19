@@ -18,12 +18,14 @@ Load [`.agents/yaawn-grilling.md`](../../yaawn-grilling.md) and follow it — sc
 
 The codebase, the issue and its comments, linked issues, the project glossary `.yaawn/yaawn-project-glossary.md`, and yaawn's glossary `.agents/yaawn-glossary.md`.
 
+Read the issue with `gh issue view <number> --comments`. Standalone without an issue, the user's description of what is being built is the story.
+
 When the user states how something works, check whether the code agrees and surface contradictions: "Your code cancels entire orders, but you just said partial cancellation is possible — which is right?"
 
 ## Record decisions
 
 - **Called by a skill** (e.g., `/yaawn-create-plan`): append each decision to the calling skill's decision log the moment it is made, in the format that skill defines.
-- **Standalone**: write no decision log. Present the decisions in chat when the session ends.
+- **Standalone**: write no decision log. Present the decisions in chat when the session ends, in the format under "Result".
 
 ## Keep the project glossary current
 
@@ -36,7 +38,26 @@ The project glossary `.yaawn/yaawn-project-glossary.md` holds the project's doma
 
 ## Result
 
-The resolved design decisions. Before presenting them, if you wrote to the project glossary this session, check it: entries in alphabetical order, every line matching `- **Term** — definition`. Fix any slip first.
+The resolved design decisions. Before presenting them, check and fix any slip first:
+
+- Every heading in the design checklist has a decision or is marked `n/a` with a reason.
+- If you wrote to the project glossary this session: entries in alphabetical order, every line matching `- **Term** — definition`.
+
+Standalone, present them as:
+
+```markdown
+## Decisions
+
+- <topic>: <decision> — <reason>
+
+## Accepted in bulk
+
+- <topic>: <decision> — <reason>
+
+## Open questions
+
+- <question> — owner: <who>
+```
 
 This skill writes only the calling skill's decision log and the project glossary — no other files.
 
