@@ -73,7 +73,7 @@ The briefs inform the grill; they decide nothing. When a grill question needs mo
 
 ## 3. Grill
 
-Run a `/yaawn-grill-design` session on the issue's implementation design. It appends every decision to this skill's decision log (`.yaawn/plans/yaawn-<issue>-decisions.md`, under `## Decisions`, in the format defined in "Decision log" below). Follow that skill fully — question rounds, a recommended answer for each, code exploration over questions. Skip its scope check; the story is settled input and `/yaawn-prepare-plan` owns the split. The topics in steps 4–5 are must-ask topics: never put them in a bulk round.
+Run a `/yaawn-grill-design` session on the issue's implementation design. It appends every decision to this skill's decision log (`.yaawn/plans/yaawn-<issue>-decisions.md`, under `## Decisions`, in the format defined in "Decision log" below). Follow that skill fully — question rounds, a recommended answer for each, code exploration over questions. Skip its scope check; the story is settled input and `/yaawn-prepare-plan` owns the split. The topics in steps 4–5 are must-ask topics: never put them in a bulk round. They replace the design checklist's matching branches — step 4 covers _Domain_, step 5 covers the switch-off and rollback question in _Rollout_ (its migration question stays).
 
 Keep each round tight: log every decision from a round before asking the next round. Do not re-litigate resolved questions — the log has them. When a question needs code exploration beyond a quick read, delegate it to an exploration subagent and log the findings.
 

@@ -25,7 +25,7 @@ When the user states how something works, check whether the code agrees and surf
 ## Record decisions
 
 - **Called by a skill** (e.g., `/yaawn-create-plan`): append each decision to the calling skill's decision log the moment it is made, in the format that skill defines.
-- **Standalone**: write no decision log. Present the decisions in chat when the session ends, in the format under "Result".
+- **Standalone**: write no decision log. Present the decisions in chat when the session ends, in the format under "Result". Standalone is for a quick stress-test: if the frontier is still growing after three rounds, say so and recommend `/yaawn-create-plan`. Continue only if the user insists.
 
 ## Keep the project glossary current
 

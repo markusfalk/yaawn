@@ -44,7 +44,10 @@ export function mainRootFromPorcelain(porcelain: string): string {
 }
 
 export function worktreePathFor(mainRoot: string, issue: number): string {
-  return path.join(path.dirname(mainRoot), `${path.basename(mainRoot)}-yaawn-${issue}`);
+  return path.join(
+    path.dirname(mainRoot),
+    `${path.basename(mainRoot)}-yaawn-${issue}`,
+  );
 }
 
 const listPorcelain = (): string => git(["worktree", "list", "--porcelain"]);
@@ -63,25 +66,43 @@ const samePath = (left: string, right: string): boolean =>
   normalized(left) === normalized(right);
 
 export function runsInOwnWorktree(issue: number): boolean {
-  return samePath(worktreePath(issue), git(["rev-parse", "--show-toplevel"]).trim());
+  return samePath(
+    worktreePath(issue),
+    git(["rev-parse", "--show-toplevel"]).trim(),
+  );
 }
 
 function checkOwnWorktree(own: string, currentToplevel: string): WorktreeCheck {
   return samePath(own, currentToplevel)
     ? { status: "ok", message: `verifying in the issue's worktree ${own}` }
-    : { status: "fail", message: `run verification in the issue's worktree ${own}, not in ${currentToplevel}` };
+    : {
+        status: "fail",
+        message: `run verification in the issue's worktree ${own}, not in ${currentToplevel}`,
+      };
 }
 
-function checkMainCopy(issue: number, mainRoot: string, currentToplevel: string): WorktreeCheck {
+function checkMainCopy(
+  issue: number,
+  mainRoot: string,
+  currentToplevel: string,
+): WorktreeCheck {
   return samePath(mainRoot, currentToplevel)
-    ? { status: "warn", message: `#${issue} has no git worktree of its own — verifying the main copy` }
-    : { status: "fail", message: `#${issue} has no git worktree of its own — run verification in the main copy ${mainRoot}, not in ${currentToplevel}` };
+    ? {
+        status: "warn",
+        message: `#${issue} has no git worktree of its own — verifying the main copy`,
+      }
+    : {
+        status: "fail",
+        message: `#${issue} has no git worktree of its own — run verification in the main copy ${mainRoot}, not in ${currentToplevel}`,
+      };
 }
 
 export function classifyWorktree(layout: WorktreeLayout): WorktreeCheck {
   const { issue, mainRoot, registered, currentToplevel } = layout;
   const own = worktreePathFor(mainRoot, issue);
-  const hasOwnWorktree = [...registered].some((worktree) => samePath(worktree, own));
+  const hasOwnWorktree = [...registered].some((worktree) =>
+    samePath(worktree, own),
+  );
   return hasOwnWorktree
     ? checkOwnWorktree(own, currentToplevel)
     : checkMainCopy(issue, mainRoot, currentToplevel);

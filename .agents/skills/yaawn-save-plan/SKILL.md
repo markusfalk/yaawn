@@ -22,7 +22,7 @@ If `.yaawn/plans/yaawn-<issue>-plan.md` does not exist, stop and tell the user t
 
 Read the plan file and write a **short** "Human Readable" version of it to `.yaawn/plans/yaawn-<issue>-human-readable.md`, following `.agents/output-styles/yaawn-eli5.instructions.md`. Write only the content — no `### Human Readable` heading; the script adds the content under the existing one.
 
-Explain the **implementation only** Do not explain the feature; what the user gets is already in the issue's story and acceptance criteria. If applicable, add a mermaid diagram showing the architecture of the plan. Keep the diagram on a conceptual, high level — it is meant to give an overview.
+Explain the **implementation only**. Do not explain the feature; what the user gets is already in the issue's story and acceptance criteria. If applicable, add a mermaid diagram showing the architecture of the plan. Keep the diagram on a conceptual, high level — it is meant to give an overview.
 
 ## 3. Preview
 

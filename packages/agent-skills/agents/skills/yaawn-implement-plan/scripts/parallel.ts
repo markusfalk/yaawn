@@ -21,15 +21,12 @@ import {
   agentToolCheck,
   readAgent,
 } from "./agent.js";
-import {
-  keepMacAwakeWhileRunning,
-  printWalkAwayBanner,
-} from "./caffeinate.js";
+import { keepMacAwakeWhileRunning, printWalkAwayBanner } from "./caffeinate.js";
 import {
   type GroupsState,
   type ImplementationGroup,
-  type Lane,
   type LabelAction,
+  type Lane,
   allCompatibleGroups,
   assignGroups,
   assignmentFromLabels,
@@ -94,7 +91,8 @@ interface LaneRun {
   result: string;
 }
 
-const overnightScript = ".agents/skills/yaawn-implement-plan/scripts/overnight.ts";
+const overnightScript =
+  ".agents/skills/yaawn-implement-plan/scripts/overnight.ts";
 const readyLabel = "Ready To Implement";
 const readyListLimit = "1000";
 const numberPattern = /^\d+$/;
@@ -108,8 +106,14 @@ const outputDrainTimeoutMs = 5000;
 
 function positiveInteger(token: string | undefined, label: string): number {
   const value = Number(token);
-  if (!numberPattern.test(token ?? "") || !Number.isSafeInteger(value) || value < 1) {
-    throw new Error(`${label} must be a positive integer, got ${JSON.stringify(token ?? "")}`);
+  if (
+    !numberPattern.test(token ?? "") ||
+    !Number.isSafeInteger(value) ||
+    value < 1
+  ) {
+    throw new Error(
+      `${label} must be a positive integer, got ${JSON.stringify(token ?? "")}`,
+    );
   }
   return value;
 }
@@ -124,10 +128,12 @@ export function parseLaunchRequest(args: string[]): LaunchRequest {
     else if (arg === "--max-parallel" && maxParallel === null) {
       index += 1;
       maxParallel = positiveInteger(args[index], "--max-parallel");
-    } else if (arg.startsWith("-")) throw new Error(`unexpected flag ${JSON.stringify(arg)}`);
+    } else if (arg.startsWith("-"))
+      throw new Error(`unexpected flag ${JSON.stringify(arg)}`);
     else issues.add(positiveInteger(arg, "issue"));
   }
-  if (ready && issues.size > 0) throw new Error("--ready takes no issue numbers");
+  if (ready && issues.size > 0)
+    throw new Error("--ready takes no issue numbers");
   if (!ready && issues.size === 0) throw new Error("no issue given");
   return { issues: [...issues], ready, maxParallel };
 }
@@ -136,19 +142,27 @@ export function parseLaunchRequest(args: string[]): LaunchRequest {
 
 function toIssueNumber(text: string): number | null {
   const value = Number(text.trim());
-  return numberPattern.test(text.trim()) && Number.isSafeInteger(value) && value > 0
+  return numberPattern.test(text.trim()) &&
+    Number.isSafeInteger(value) &&
+    value > 0
     ? value
     : null;
 }
 
 function readyIssues(): number[] {
   return gh([
-    "issue", "list",
-    "--label", readyLabel,
-    "--state", "open",
-    "--json", "number",
-    "--limit", readyListLimit,
-    "--jq", ".[].number",
+    "issue",
+    "list",
+    "--label",
+    readyLabel,
+    "--state",
+    "open",
+    "--json",
+    "number",
+    "--limit",
+    readyListLimit,
+    "--jq",
+    ".[].number",
   ])
     .split("\n")
     .map(toIssueNumber)
@@ -192,7 +206,12 @@ function resolveLanes(request: LaunchRequest): Lane[] {
 // --- worktrees
 
 function branchExists(branch: string): boolean {
-  return succeeds("git", ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]);
+  return succeeds("git", [
+    "show-ref",
+    "--verify",
+    "--quiet",
+    `refs/heads/${branch}`,
+  ]);
 }
 
 // Reused on relaunch: an existing worktree keeps the work of an earlier run.
@@ -219,7 +238,11 @@ function toolFailures(choice: AgentChoice): string[] {
 
 function parentPid(pid: number): number {
   try {
-    const parent = Number(execFileSync("ps", ["-o", "ppid=", "-p", String(pid)], { encoding: "utf-8" }).trim());
+    const parent = Number(
+      execFileSync("ps", ["-o", "ppid=", "-p", String(pid)], {
+        encoding: "utf-8",
+      }).trim(),
+    );
     return Number.isSafeInteger(parent) ? parent : 0;
   } catch {
     return 0;
@@ -230,7 +253,11 @@ function parentPid(pid: number): number {
 // lines match the run pattern too; none of them is another run.
 function ownProcessChain(): Set<number> {
   const chain = new Set<number>();
-  for (let pid = process.pid; pid > 1 && !chain.has(pid); pid = parentPid(pid)) {
+  for (
+    let pid = process.pid;
+    pid > 1 && !chain.has(pid);
+    pid = parentPid(pid)
+  ) {
     chain.add(pid);
   }
   return chain;
@@ -252,7 +279,9 @@ const runCommandMarker = "yaawn-implement-plan/scripts/overnight.ts run";
 
 function commandLine(pid: number): string {
   try {
-    return execFileSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf-8" }).trim();
+    return execFileSync("ps", ["-o", "args=", "-p", String(pid)], {
+      encoding: "utf-8",
+    }).trim();
   } catch {
     return "";
   }
@@ -261,13 +290,19 @@ function commandLine(pid: number): string {
 function runArguments(args: string): string[] {
   const markerIndex = args.indexOf(runCommandMarker);
   if (markerIndex === -1) return [];
-  return args.slice(markerIndex + runCommandMarker.length).split(/\s+/).filter(Boolean);
+  return args
+    .slice(markerIndex + runCommandMarker.length)
+    .split(/\s+/)
+    .filter(Boolean);
 }
 
 // The values after --max-parallel and --agent are not issues.
 function runIssueArguments(tokens: string[]): number[] {
   return tokens
-    .filter((token, index) => !["--max-parallel", "--agent"].includes(tokens[index - 1]))
+    .filter(
+      (token, index) =>
+        !["--max-parallel", "--agent"].includes(tokens[index - 1]),
+    )
     .map(toIssueNumber)
     .filter((value): value is number => value !== null);
 }
@@ -275,7 +310,8 @@ function runIssueArguments(tokens: string[]): number[] {
 // A --ready run's lanes are not on its command line, so it conflicts with every lane.
 function otherRunFailures(pid: number, laneIssues: number[]): string[] {
   const tokens = runArguments(commandLine(pid));
-  if (tokens.includes("--ready")) return [`overnight --ready run already active (pid ${pid})`];
+  if (tokens.includes("--ready"))
+    return [`overnight --ready run already active (pid ${pid})`];
   const activeIssues = runIssueArguments(tokens);
   return laneIssues
     .filter((issue) => activeIssues.includes(issue))
@@ -295,10 +331,14 @@ function filesFailures(issue: Issue): string[] {
   const { files, invalid } = filesToChange(issue);
   const failures: string[] = [];
   if (files.length === 0) {
-    failures.push(`#${issue.number} lists no files under ### ${filesToChangeHeading} (run yaawn-create-plan)`);
+    failures.push(
+      `#${issue.number} lists no files under ### ${filesToChangeHeading} (run yaawn-create-plan)`,
+    );
   }
   if (invalid.length > 0) {
-    failures.push(`#${issue.number} ### ${filesToChangeHeading} entries that are not repo-relative paths: ${invalid.join(", ")}`);
+    failures.push(
+      `#${issue.number} ### ${filesToChangeHeading} entries that are not repo-relative paths: ${invalid.join(", ")}`,
+    );
   }
   return failures;
 }
@@ -306,13 +346,18 @@ function filesFailures(issue: Issue): string[] {
 function worktreeFailures(lane: Lane): string[] {
   const worktree = worktreePath(lane.issue);
   return existsSync(worktree) && !registeredWorktrees().has(worktree)
-    ? [`lane #${lane.issue}: ${worktree} exists but is not a git worktree of this repository`]
+    ? [
+        `lane #${lane.issue}: ${worktree} exists but is not a git worktree of this repository`,
+      ]
     : [];
 }
 
 function laneFailures(lane: Lane): string[] {
   return [
-    ...lane.targets.flatMap((target) => [...issueFailures(target), ...filesFailures(target)]),
+    ...lane.targets.flatMap((target) => [
+      ...issueFailures(target),
+      ...filesFailures(target),
+    ]),
     ...worktreeFailures(lane),
   ];
 }
@@ -325,17 +370,25 @@ function fileConflicts(lanes: Lane[]): string[] {
     );
     return shared.length === 0
       ? []
-      : [`lanes #${first.issue} and #${second.issue} both change: ${shared.join(", ")}`];
+      : [
+          `lanes #${first.issue} and #${second.issue} both change: ${shared.join(", ")}`,
+        ];
   });
 }
 
 function sharedTargetConflicts(owners: Map<number, number[]>): string[] {
   return [...owners]
     .filter(([, laneIssues]) => laneIssues.length > 1)
-    .map(([issue, laneIssues]) => `#${issue} is part of lanes ${issueRefs(laneIssues)}`);
+    .map(
+      ([issue, laneIssues]) =>
+        `#${issue} is part of lanes ${issueRefs(laneIssues)}`,
+    );
 }
 
-function dependencyConflicts(lanes: Lane[], owners: Map<number, number[]>): string[] {
+function dependencyConflicts(
+  lanes: Lane[],
+  owners: Map<number, number[]>,
+): string[] {
   return lanes.flatMap((lane) =>
     lane.targets.flatMap((target) =>
       target.externalDependsOn.flatMap((dependency) =>
@@ -371,13 +424,17 @@ function printCompatibleSuggestion(lanes: Lane[], conflicts: string[]): void {
   const groups = allGroups.filter((group) => group.length >= 2);
   console.log("");
   if (groups.length === 0) {
-    console.log("No two issues can be implemented together (all conflict pairwise).");
+    console.log(
+      "No two issues can be implemented together (all conflict pairwise).",
+    );
     console.log("Run them one at a time:");
     lanes.forEach((lane) =>
       console.log(`  /yaawn-implement-plan ${lane.issue}`),
     );
   } else {
-    console.log("These groups can be implemented together (no shared files within a group):");
+    console.log(
+      "These groups can be implemented together (no shared files within a group):",
+    );
     groups.forEach((group) =>
       console.log(`  /yaawn-implement-plan ${group.join(", ")}`),
     );
@@ -406,7 +463,9 @@ function readGroupsState(): GroupsState {
   try {
     return parseGroupsState(readBoundedFile(implementationGroupsPath()));
   } catch (error) {
-    console.log(`WARN ${implementationGroupsPath()} unreadable, groups are identified anew: ${errorMessage(error)}`);
+    console.log(
+      `WARN ${implementationGroupsPath()} unreadable, groups are identified anew: ${errorMessage(error)}`,
+    );
     return new Map();
   }
 }
@@ -416,7 +475,9 @@ function writeGroupsState(state: GroupsState): void {
     mkdirSync(plansDir, { recursive: true });
     writeFileSync(implementationGroupsPath(), serializeGroupsState(state));
   } catch (error) {
-    console.log(`WARN could not write ${implementationGroupsPath()}: ${errorMessage(error)}`);
+    console.log(
+      `WARN could not write ${implementationGroupsPath()}: ${errorMessage(error)}`,
+    );
   }
 }
 
@@ -426,10 +487,14 @@ function applyLabelActions(actions: LabelAction[]): LabelAction[] {
     try {
       if (kind === "add") addLabel(issue, label);
       else removeLabel(issue, label);
-      console.log(`${kind === "add" ? "added" : "removed"} label "${label}" on #${issue}`);
+      console.log(
+        `${kind === "add" ? "added" : "removed"} label "${label}" on #${issue}`,
+      );
       return true;
     } catch (error) {
-      console.log(`WARN could not ${kind} label "${label}" on #${issue}: ${errorMessage(error)}`);
+      console.log(
+        `WARN could not ${kind} label "${label}" on #${issue}: ${errorMessage(error)}`,
+      );
       return false;
     }
   });
@@ -437,25 +502,36 @@ function applyLabelActions(actions: LabelAction[]): LabelAction[] {
 
 function ensuredGroupLabels(groups: ImplementationGroup[]): Set<string> {
   return new Set(
-    groups.map(({ number }) => groupLabel(number)).filter((label) => {
-      try {
-        ensureGroupLabel(label);
-        return true;
-      } catch (error) {
-        console.log(`WARN could not create label "${label}": ${errorMessage(error)}`);
-        return false;
-      }
-    }),
+    groups
+      .map(({ number }) => groupLabel(number))
+      .filter((label) => {
+        try {
+          ensureGroupLabel(label);
+          return true;
+        } catch (error) {
+          console.log(
+            `WARN could not create label "${label}": ${errorMessage(error)}`,
+          );
+          return false;
+        }
+      }),
   );
 }
 
-const keyOf = ({ issue, label, kind }: LabelAction): string => `${issue} ${kind} ${label}`;
+const keyOf = ({ issue, label, kind }: LabelAction): string =>
+  `${issue} ${kind} ${label}`;
 
 // Issues whose every label action succeeded; the rest keep their old record.
-function labeledIssues(planned: LabelAction[], applied: LabelAction[], issues: number[]): number[] {
+function labeledIssues(
+  planned: LabelAction[],
+  applied: LabelAction[],
+  issues: number[],
+): number[] {
   const succeeded = new Set(applied.map(keyOf));
   const failed = new Set(
-    planned.filter((action) => !succeeded.has(keyOf(action))).map(({ issue }) => issue),
+    planned
+      .filter((action) => !succeeded.has(keyOf(action)))
+      .map(({ issue }) => issue),
   );
   return issues.filter((issue) => !failed.has(issue));
 }
@@ -470,13 +546,20 @@ function identifyGroups(
   const ensured = ensuredGroupLabels(groups);
   const planned = labelActions(assignment, labels);
   const applied = applyLabelActions(
-    planned.filter(({ kind, label }) => kind === "remove" || ensured.has(label)),
+    planned.filter(
+      ({ kind, label }) => kind === "remove" || ensured.has(label),
+    ),
   );
-  const labeled = new Set(labeledIssues(planned, applied, [...assignment.keys()]));
+  const labeled = new Set(
+    labeledIssues(planned, applied, [...assignment.keys()]),
+  );
   const records: GroupsState = new Map(
     readyLanes
       .filter(({ lane }) => labeled.has(lane.issue))
-      .map(({ lane, files }) => [lane.issue, { files, group: assignment.get(lane.issue) ?? 0 }]),
+      .map(({ lane, files }) => [
+        lane.issue,
+        { files, group: assignment.get(lane.issue) ?? 0 },
+      ]),
   );
   writeGroupsState(nextGroupsState(state, records));
   return groups;
@@ -486,9 +569,15 @@ function identifyGroups(
 // every group. When all labels are fresh, the labels are the groups.
 function labelGroups(readyLanes: ReadyLane[]): ImplementationGroup[] {
   const state = readGroupsState();
-  const labelsByIssue = new Map(readyLanes.map(({ lane, labels }) => [lane.issue, labels]));
-  const filesByIssue = new Map(readyLanes.map(({ lane, files }) => [lane.issue, files]));
-  const removed = applyLabelActions(staleLabelRemovals(labelsByIssue, filesByIssue, state));
+  const labelsByIssue = new Map(
+    readyLanes.map(({ lane, labels }) => [lane.issue, labels]),
+  );
+  const filesByIssue = new Map(
+    readyLanes.map(({ lane, files }) => [lane.issue, files]),
+  );
+  const removed = applyLabelActions(
+    staleLabelRemovals(labelsByIssue, filesByIssue, state),
+  );
   const current = labelsAfter(labelsByIssue, removed);
   return hasMissingGroupLabel(current)
     ? identifyGroups(readyLanes, current, state)
@@ -502,14 +591,18 @@ function implementationGroups(lanes: Lane[]): ImplementationGroup[] | null {
     const readyLanes = readyLanesOf(lanes);
     return readyLanes.length === 0 ? null : labelGroups(readyLanes);
   } catch (error) {
-    console.log(`WARN implementation groups not labeled: ${errorMessage(error)}`);
+    console.log(
+      `WARN implementation groups not labeled: ${errorMessage(error)}`,
+    );
     return null;
   }
 }
 
 function printImplementationGroups(groups: ImplementationGroup[]): void {
   console.log("");
-  console.log("Implementation groups (the issues of a group can be implemented together):");
+  console.log(
+    "Implementation groups (the issues of a group can be implemented together):",
+  );
   groups.forEach(({ number, issues }) =>
     console.log(`  ${number}. /yaawn-implement-plan ${issues.join(" ")}`),
   );
@@ -518,14 +611,18 @@ function printImplementationGroups(groups: ImplementationGroup[]): void {
 function describeLane(lane: Lane): string[] {
   const header = `  #${lane.issue} — worktree ${worktreePath(lane.issue)}, branch ${branchName(lane.issue)}`;
   const targets = lane.targets.map((target, index) => {
-    const after = target.dependsOn.length > 0 ? ` — after ${issueRefs(target.dependsOn)}` : "";
+    const after =
+      target.dependsOn.length > 0
+        ? ` — after ${issueRefs(target.dependsOn)}`
+        : "";
     return `    ${index + 1}. #${target.number} ${target.title}${after}`;
   });
   return [header, ...targets];
 }
 
 function printLanes(lanes: Lane[], maxParallel: number | null): void {
-  const limit = maxParallel === null ? "all at once" : `at most ${maxParallel} at once`;
+  const limit =
+    maxParallel === null ? "all at once" : `at most ${maxParallel} at once`;
   console.log(`mode: parallel lanes (${limit}, one worktree each)`);
   console.log("lanes (targets of a lane run one at a time):");
   lanes.flatMap(describeLane).forEach((line) => console.log(line));
@@ -543,7 +640,10 @@ function printUncommittedChanges(): void {
 }
 
 // Prints the pre-flight and returns the lanes only when every check passes.
-function checkedLanes(request: LaunchRequest, choice: AgentChoice): Lane[] | null {
+function checkedLanes(
+  request: LaunchRequest,
+  choice: AgentChoice,
+): Lane[] | null {
   const tools = toolFailures(choice);
   if (tools.length > 0) {
     printFailures(tools);
@@ -551,7 +651,9 @@ function checkedLanes(request: LaunchRequest, choice: AgentChoice): Lane[] | nul
   }
   const lanes = resolveLanes(request);
   if (lanes.length === 0) {
-    printFailures([`nothing to implement: no open issue is labelled "${readyLabel}"`]);
+    printFailures([
+      `nothing to implement: no open issue is labelled "${readyLabel}"`,
+    ]);
     return null;
   }
   const conflicts = crossLaneConflicts(lanes);
@@ -574,7 +676,10 @@ function checkedLanes(request: LaunchRequest, choice: AgentChoice): Lane[] | nul
 
 // The agent is read in the main copy: a lane worktree branches from HEAD and
 // may lack an uncommitted settings file, so each lane gets it as --agent.
-export function preflightMany(request: LaunchRequest, agentOption: string | null): boolean {
+export function preflightMany(
+  request: LaunchRequest,
+  agentOption: string | null,
+): boolean {
   return checkedLanes(request, readAgent(agentOption)) !== null;
 }
 
@@ -637,7 +742,14 @@ function logState(run: LaneRun, state: LaneState): void {
 function startLaneProcess(run: LaneRun): ChildProcess {
   const child = spawn(
     "npx",
-    ["tsx", overnightScript, "lane", String(run.lane.issue), "--agent", run.agent],
+    [
+      "tsx",
+      overnightScript,
+      "lane",
+      String(run.lane.issue),
+      "--agent",
+      run.agent,
+    ],
     {
       cwd: run.worktree,
       env: { ...process.env, NO_COLOR: "1" },
@@ -649,7 +761,10 @@ function startLaneProcess(run: LaneRun): ChildProcess {
   return child;
 }
 
-function runLaneProcess(run: LaneRun, children: Set<ChildProcess>): Promise<number | null> {
+function runLaneProcess(
+  run: LaneRun,
+  children: Set<ChildProcess>,
+): Promise<number | null> {
   return new Promise((resolve) => {
     const child = startLaneProcess(run);
     children.add(child);
@@ -685,7 +800,8 @@ function readBoundedFile(file: string): string {
   const descriptor = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const { size } = fstatSync(descriptor);
-    if (size > maxResultBytes) throw new Error(`${file} is ${size} bytes (limit ${maxResultBytes})`);
+    if (size > maxResultBytes)
+      throw new Error(`${file} is ${size} bytes (limit ${maxResultBytes})`);
     return readFileSync(descriptor, "utf-8");
   } finally {
     closeSync(descriptor);
@@ -707,17 +823,31 @@ function readWorktreeResult(run: LaneRun): string | null {
 // Mirrors the single-issue run: exit code 0 only when every target is done,
 // and its result ends with "run result: all N targets done".
 function isLaneDone(code: number | null, result: string | null): boolean {
-  return code === 0 && result !== null && /^run result: all \d+ targets done$/m.test(result);
+  return (
+    code === 0 &&
+    result !== null &&
+    /^run result: all \d+ targets done$/m.test(result)
+  );
 }
 
 function recordExitCode(code: number | null, tail: string[]): void {
   if (code === 0) return;
-  tail.push(code === null ? "lane run did not exit normally" : `lane run exited with code ${code}`);
+  tail.push(
+    code === null
+      ? "lane run did not exit normally"
+      : `lane run exited with code ${code}`,
+  );
 }
 
 function laneResult(run: LaneRun, worktreeResult: string | null): string {
-  const body = worktreeResult ?? `#${run.lane.issue} ${run.state}\n${failureLines(run.tail)}`;
-  return [body, `worktree: ${run.worktree}`, `branch: ${branchName(run.lane.issue)}`].join("\n\n");
+  const body =
+    worktreeResult ??
+    `#${run.lane.issue} ${run.state}\n${failureLines(run.tail)}`;
+  return [
+    body,
+    `worktree: ${run.worktree}`,
+    `branch: ${branchName(run.lane.issue)}`,
+  ].join("\n\n");
 }
 
 // Fails the lane when its main result file cannot be written.
@@ -743,12 +873,17 @@ function finishLane(run: LaneRun, code: number | null): void {
 }
 
 // A lane that cannot get its worktree fails alone; the other lanes go on.
-async function runLane(run: LaneRun, children: Set<ChildProcess>): Promise<void> {
+async function runLane(
+  run: LaneRun,
+  children: Set<ChildProcess>,
+): Promise<void> {
   logState(run, "started");
   try {
     ensureWorktree(run.worktree, run.lane.issue);
   } catch (error) {
-    run.tail.push(`could not create worktree ${run.worktree}: ${errorMessage(error)}`);
+    run.tail.push(
+      `could not create worktree ${run.worktree}: ${errorMessage(error)}`,
+    );
     finishLane(run, null);
     return;
   }
@@ -767,25 +902,44 @@ async function runPool(
       await runOne(run);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(maxParallel, runs.length) }, worker));
+  await Promise.all(
+    Array.from({ length: Math.min(maxParallel, runs.length) }, worker),
+  );
 }
 
 function runResultLine(runs: LaneRun[]): string {
   const done = runs.filter((run) => run.state === "done");
-  if (done.length === runs.length) return `run result: all ${runs.length} lanes done`;
-  const failed = runs.filter((run) => run.state !== "done").map((run) => run.lane.issue);
+  if (done.length === runs.length)
+    return `run result: all ${runs.length} lanes done`;
+  const failed = runs
+    .filter((run) => run.state !== "done")
+    .map((run) => run.lane.issue);
   return `run result: ${done.length} done, ${failed.length} failed (${issueRefs(failed)})`;
 }
 
 function combinedResult(runs: LaneRun[]): string {
-  return ["--- summary", ...runs.map((run) => run.result), runResultLine(runs)].join("\n\n");
+  return [
+    "--- summary",
+    ...runs.map((run) => run.result),
+    runResultLine(runs),
+  ].join("\n\n");
 }
 
 function newLaneRun(lane: Lane, agent: AgentName): LaneRun {
-  return { lane, agent, worktree: worktreePath(lane.issue), state: "started", tail: [], result: "" };
+  return {
+    lane,
+    agent,
+    worktree: worktreePath(lane.issue),
+    state: "started",
+    tail: [],
+    result: "",
+  };
 }
 
-export async function runMany(request: LaunchRequest, agentOption: string | null): Promise<boolean> {
+export async function runMany(
+  request: LaunchRequest,
+  agentOption: string | null,
+): Promise<boolean> {
   const choice = readAgent(agentOption);
   const lanes = checkedLanes(request, choice);
   if (lanes === null || !choice.ok) return false;
@@ -796,7 +950,9 @@ export async function runMany(request: LaunchRequest, agentOption: string | null
   printWalkAwayBanner(agent);
   const children = new Set<ChildProcess>();
   stopChildrenOnSignal(children);
-  await runPool(runs, request.maxParallel ?? runs.length, (run) => runLane(run, children));
+  await runPool(runs, request.maxParallel ?? runs.length, (run) =>
+    runLane(run, children),
+  );
   console.log(`\n${combinedResult(runs)}`);
   return runs.every((run) => run.state === "done");
 }

@@ -1,6 +1,6 @@
 # What to grill: design
 
-A calling skill may add topics the session must resolve — raise them as questions too, never decide them silently.
+A calling skill may add topics the session must resolve — raise them as questions too, never decide them silently. When a calling skill's topic covers a branch here, ask only the calling skill's version.
 
 ## Scope
 
