@@ -1,6 +1,6 @@
 ---
 name: yaawn-save-plan
-description: Save the plan /yaawn-create-plan wrote to .yaawn/plans/yaawn-<issue>-plan.md into the GitHub issue's "Implementation Plan" section — open questions, design decisions, implementation steps, and an ELI5 Human Readable summary — and remove the Yaawn: To Be Refined label. Does not execute the plan (use yaawn-implement-plan) or verify it (use yaawn-verify-executed-plan).
+description: "Save the plan /yaawn-create-plan wrote to .yaawn/plans/yaawn-<issue>-plan.md into the GitHub issue's \"Implementation Plan\" section — open questions, design decisions, implementation steps, and an ELI5 Human Readable summary — and remove the Yaawn: To Be Refined label. Does not execute the plan (use yaawn-implement-plan) or verify it (use yaawn-verify-executed-plan)."
 disable-model-invocation: true
 argument-hint: "[GitHub issue number]"
 metadata:
