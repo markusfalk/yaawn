@@ -182,10 +182,16 @@
                     Turns an idea or issue into a clear, approved piece of
                     work.
                   </li>
-                  <li>Works for any backlog item — story, bug, refactor, or spike.</li>
-                  <li>Checks whether the work is too big and should be split.</li>
+                  <li>
+                    Asks which work item you have — story, refactor, spike, or
+                    bug report — and routes it to the matching writer.
+                  </li>
+                  <li>Checks whether a story is too big and should be split.</li>
                   <li>Asks questions until nothing is left unstated.</li>
-                  <li>Saves the approved result to GitHub.</li>
+                  <li>
+                    Saves the approved result to GitHub; a saved spike goes to
+                    a human to answer.
+                  </li>
                 </ul>
               </article>
             </li>
@@ -408,7 +414,7 @@
           <div class="section-head">
             <h2 id="skills-title">Skills &amp; instructions</h2>
             <p>
-              Eleven skills carry the flow; three personas, five instructions,
+              Fourteen skills carry the flow; three personas, five instructions,
               and an output style ride along.
             </p>
           </div>
@@ -418,10 +424,11 @@
             <article class="skill-cell">
               <h3 class="name">/yaawn-prepare-plan</h3>
               <p>
-                Get a new idea or an existing issue ready for planning —
-                works for stories, bugs, refactors, and spikes. Writes or
-                refines the work, checks for a split, grills it conceptually,
-                and saves it to GitHub after your approval.
+                Get a new idea or an existing issue ready for planning. Asks
+                which work item you have — story, refactor, spike, or bug
+                report — or infers it from the issue's labels, routes it to the
+                matching writer, grills it, and saves it to GitHub after your
+                approval. Stories also get a split check.
               </p>
               <span class="where">Refinement</span>
             </article>
@@ -433,6 +440,36 @@
                 acceptance criteria, INVEST validation, and a value type.
                 Produces words only — never code — and saves to GitHub after
                 your approval.
+              </p>
+              <span class="where">Backlog</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-write-refactor</h3>
+              <p>
+                Write a refactor issue — goal, why now, what done means, and a
+                value type — for a change users do not see. No persona, no
+                Given/When/Then, and never code.
+              </p>
+              <span class="where">Backlog</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-write-spike</h3>
+              <p>
+                Write a spike — one sharp question, why it blocks, a timebox,
+                and exit criteria. After the save, a human answers it; the
+                overnight run never picks it up.
+              </p>
+              <span class="where">Backlog</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-write-bug-report</h3>
+              <p>
+                Write a bug report — summary, steps to reproduce in words,
+                current and expected behavior, and environment. Describes the
+                problem, never the solution.
               </p>
               <span class="where">Backlog</span>
             </article>
