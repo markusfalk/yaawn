@@ -25,7 +25,7 @@ Load `.agents/skills/yaawn-owasp-security/SKILL.md` and apply it as a background
 
 Run all commands from the repo root. The overnight run wrote the issue's "Implementation Plan" section — answers included — to `.yaawn/plans/yaawn-<target>-llm-plan.md` right before this session started. Work from that file. Do not read the issue with `gh` and do not copy the plan anywhere else.
 
-If its "### LLM Plan" section has no content of its own — nothing besides HTML comments above the "#### Definition of Done" subsection — stop and report: the plan was never saved.
+If its "### LLM Plan" section has no content of its own — no content besides HTML comments — stop and report: the plan was never saved.
 
 The plan must follow branch by abstraction: introduce the abstraction at the seam with the current behaviour behind it, add the new implementation, and switch between the two with the feature flag. Flag off must equal today's behaviour. If any of these steps is missing from the plan, stop and report — do not invent them. Exception: if the "Design Decisions" table has a `Feature flag` row whose choice is `none`, the plan was deliberately made without a flag — its rationale is the reason. Skip this check and implement the steps as planned.
 
@@ -46,7 +46,7 @@ The progress log is mandatory. If `.yaawn/plans/yaawn-<target>-progress.md` does
 - <what only a human can verify>
 ```
 
-**Steps** are the plan's numbered steps under "### LLM Plan". The "#### Definition of Done" checkboxes are never copied into the log as they are — sort each item first:
+**Steps** are the plan's numbered steps under "### LLM Plan". The standard Definition of Done steps come only from `.yaawn/yaawn-definition-of-done.md` — never from the plan file; if that file is missing or lists no steps, there are none. Never copy them into the log as they are — sort each item first:
 
 - **Code-producing** — the item asks for something to be written or changed (a regression test, API documentation, translations): add it as a normal step after the plan's steps, and do it.
 - **Verify-only** — the item asks for something to be checked or reviewed: add it as a plain bullet under "Manual checks", keeping its wording and condition.

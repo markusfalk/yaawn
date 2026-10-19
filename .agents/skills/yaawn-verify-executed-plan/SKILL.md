@@ -43,11 +43,11 @@ It prints the mode and the targets, the verification commands — or a note when
 
 ## 2. Assign every Definition of Done step
 
-For each target, read `.yaawn/plans/yaawn-<target>-llm-plan.md` — the "Implementation Plan" section the overnight run worked from (if it is missing, read the issue with `gh issue view <target>`) — and `.yaawn/plans/yaawn-<target>-progress.md`.
+`.yaawn/yaawn-definition-of-done.md` is the single source of truth for the standard steps — never read Definition of Done steps from the llm-plan file or the issue. If the file is missing or lists no steps, there are no standard steps to assign.
 
-`.yaawn/yaawn-definition-of-done.md` is the source of truth for the standard steps. If the file is missing or lists no steps, there are no standard steps to assign.
+For each target, read `.yaawn/plans/yaawn-<target>-progress.md` to see which steps the overnight session already checked off or listed as manual checks.
 
-Every Definition of Done step of every target — standard or added by the plan — must be accounted for in exactly one of three places:
+Every standard Definition of Done step must, for every target, be accounted for in exactly one of three places:
 
 - **Done in the progress log** — the overnight session turned a code-producing item (e.g. a regression test, API documentation, translations) into a step and checked it off.
 - **Covered by the verification commands** (step 3) — a step about tests passing.

@@ -35,6 +35,4 @@ title: ""
 
 ### LLM Plan
 
-#### Definition of Done
-
-- [ ] Check with Definition of Done (`.yaawn/yaawn-definition-of-done.md`)
+<!-- The plan is written here by /yaawn-save-plan. The Definition of Done lives in `.yaawn/yaawn-definition-of-done.md`. -->
