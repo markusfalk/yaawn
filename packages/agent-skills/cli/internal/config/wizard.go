@@ -13,6 +13,7 @@ const (
 	KindTextList     = "text-list"
 	KindMultiselect  = "multiselect"
 	KindSingleSelect = "single-select"
+	KindProjectsList = "projects-list"
 )
 
 // SectionOption is one choice of a single-select section.
@@ -30,7 +31,8 @@ type Section struct {
 	TargetFile  string `json:"targetFile"`
 	Placeholder string `json:"placeholder"`
 	// Options and Default are only set on the single-select section,
-	// which picks the coding agent.
+	// which picks the coding agent. TargetFile is empty for the
+	// multiselect, single-select and projects-list sections.
 	Options []SectionOption `json:"options,omitempty"`
 	Default string          `json:"default,omitempty"`
 }
@@ -105,6 +107,9 @@ type Messages struct {
 	ImportsFailed         string `json:"importsFailed"`
 	LinksFailed           string `json:"linksFailed"`
 	UninstallImportsEntry string `json:"uninstallImportsEntry"`
+
+	ProjectsUpdated string `json:"projectsUpdated"`
+	ProjectsSkipped string `json:"projectsSkipped"`
 }
 
 // Wizard holds the ordered wizard sections and all messages.
@@ -128,8 +133,7 @@ func (w *Wizard) validateSections(settings *Settings) error {
 		return wizardError("sections", "must be a non-empty array")
 	}
 	seen := map[string]bool{}
-	multiselects := 0
-	singleSelects := 0
+	counts := map[string]int{}
 	for index, section := range w.Sections {
 		field := fmt.Sprintf("sections[%d]", index)
 		if err := section.validate(field, settings); err != nil {
@@ -139,18 +143,12 @@ func (w *Wizard) validateSections(settings *Settings) error {
 			return wizardError(field+".id", "must be unique")
 		}
 		seen[section.ID] = true
-		switch section.Kind {
-		case KindMultiselect:
-			multiselects++
-		case KindSingleSelect:
-			singleSelects++
+		counts[section.Kind]++
+	}
+	for _, kind := range []string{KindMultiselect, KindSingleSelect, KindProjectsList} {
+		if counts[kind] > 1 {
+			return wizardError("sections", "must contain at most one "+kind+" section")
 		}
-	}
-	if multiselects > 1 {
-		return wizardError("sections", "must contain at most one multiselect section")
-	}
-	if singleSelects > 1 {
-		return wizardError("sections", "must contain at most one single-select section")
 	}
 	return nil
 }
@@ -181,10 +179,14 @@ func (s Section) validate(field string, settings *Settings) error {
 		if s.TargetFile != "" {
 			return wizardError(field+".targetFile", "must be empty for a multiselect section")
 		}
+	case KindProjectsList:
+		if s.TargetFile != "" {
+			return wizardError(field+".targetFile", "must be empty for a projects-list section")
+		}
 	case KindSingleSelect:
 		return s.validateSingleSelect(field)
 	default:
-		return wizardError(field+".kind", fmt.Sprintf("must be %q, %q or %q", KindTextList, KindMultiselect, KindSingleSelect))
+		return wizardError(field+".kind", fmt.Sprintf("must be %q, %q, %q or %q", KindTextList, KindMultiselect, KindSingleSelect, KindProjectsList))
 	}
 	if len(s.Options) > 0 || s.Default != "" {
 		return wizardError(field+".options", "are only allowed on a single-select section")
