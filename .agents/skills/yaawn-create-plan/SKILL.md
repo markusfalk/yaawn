@@ -157,16 +157,12 @@ Read the decision log and build the plan from it — not from the conversation. 
 2. ...
 
 Follow-up (separate issue): remove old implementation and `<flag-key>`.
-
-#### Definition of Done
-
-<steps from .yaawn/yaawn-definition-of-done.md>
 ```
 
 - Every open question is phrased as a question ending in `?` that the owner can answer — never a task or a statement.
 - `### Files to Change`: a plain bullet list, one repo-relative path per line in backticks, listing every file the implementation will change — no prose, no `..`, no absolute paths. A later conflict check parses it to find files shared between issues.
 - Escape a `|` inside a table cell as `\|`.
-- `#### Definition of Done`: copy every step from `.yaawn/yaawn-definition-of-done.md` as a `- [ ]` line, keeping its wording and condition. Keep any step the issue's own `#### Definition of Done` adds on top (e.g. the bug template's regression test), and drop its "Check with Definition of Done" line — the copied steps replace it. If the file is missing or lists no steps, keep the issue's lines unchanged.
+- The plan never carries Definition of Done steps — the standard steps live only in `.yaawn/yaawn-definition-of-done.md`, which `/yaawn-verify-executed-plan` reads directly. A need specific to this issue's done-ness (e.g. a bug's regression test) is grilled into a numbered `### LLM Plan` step instead.
 
 Verify the write before continuing: `test -f .yaawn/plans/yaawn-<issue>-plan.md` must succeed. The plan is not written until the file exists — a plan that exists only in chat is a failed session, because `/yaawn-save-plan` reads only the file. If the test fails, write the file again.
 

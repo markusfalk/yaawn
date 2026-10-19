@@ -105,8 +105,8 @@ When yaawn files are found, an interactive run first asks whether to **Install /
 - **Instructions** — project-level instruction files
 - **Output styles** — predefined output formatting styles
 - **Agent personas** — `.agents/personas/yaawn-*.md`: Developer (default), Reviewer, and Product Owner. The always-on `yaawn-personas` instruction picks the persona per task; you never choose one
-- **Issue templates** — `yaawn-*` templates for bugs, refactors, spikes, and stories; all but the spike reference the Definition of Done
-- **Definition of Done** — `.yaawn/yaawn-definition-of-done.md`, the standard checklist the issue templates link to
+- **Issue templates** — `yaawn-*` templates for bugs, refactors, spikes, and stories; they no longer reference the Definition of Done
+- **Definition of Done** — `.yaawn/yaawn-definition-of-done.md`, the standard checklist and its single source of truth; `/yaawn-implement-plan` and `/yaawn-verify-executed-plan` read it directly
 - **Verification commands** — `.yaawn/yaawn-verification-commands.md`, the commands `/yaawn-verify-executed-plan` runs
 - **User roles** — `.yaawn/yaawn-user-roles.md`, the roles the story skills write for; Developer when none are listed
 - **Project glossary** — `.yaawn/yaawn-project-glossary.md`, the project's settled terms, written by `/yaawn-grill-design`; created once and kept across updates
