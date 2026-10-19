@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Agent skills for the developer workflow: prepare the story — write, split, and grill it — then plan it, save it, execute it overnight, and verify. From GitHub issue to verified change."
+      content="Agent skills for the developer workflow: prepare the work — write, split, and grill it — then plan it, save it, execute it overnight, and verify. From GitHub issue to verified change."
     />
     <meta name="theme-color" content="#0096FF" />
     <title>yaawn — Yet another agentic workflow, nice!</title>
@@ -86,15 +86,15 @@
               </h2>
               <p>
                 One workflow carries every change from idea to shipped software:
-                write and grill the story, plan it, save it, execute it
-                overnight, and verify it. Every issue follows the same steps, no
-                matter who picks it up.
+                prepare the work, plan it, save it, execute it overnight, and
+                verify it. Every issue follows the same steps, no matter who
+                picks it up.
               </p>
             </article>
             <article class="hero-feature" id="feature-2" hidden>
               <h2>Made for Scrum teams</h2>
               <p>
-                The product owner prepares the story during refinement;
+                The product owner prepares the work during refinement;
                 developers plan it during Scrum Planning Part 3. Each skill fits
                 an event your team already holds.
               </p>
@@ -102,7 +102,7 @@
             <article class="hero-feature" id="feature-3" hidden>
               <h2>Focus on design, coding overnight</h2>
               <p>
-                Spend your day on what needs a human: grilling the story and the
+                Spend your day on what needs a human: grilling the work and the
                 design. The agent implements the saved plan overnight,
                 unattended, and you verify the result in the morning.
               </p>
@@ -132,7 +132,7 @@
           <div class="section-head">
             <h2 id="workflow-title">The workflow</h2>
             <p>
-              The product owner prepares the story; four pipeline skills carry
+              The product owner prepares the work; four pipeline skills carry
               an issue from plan to verified change.
             </p>
           </div>
@@ -179,15 +179,13 @@
                 </button>
                 <ul class="stage-list">
                   <li>
-                    Writes or refines the story with /yaawn-write-user-story: a
-                    user role, story text, acceptance criteria, and value type.
+                    Turns an idea or issue into a clear, approved piece of
+                    work.
                   </li>
-                  <li>
-                    Checks for a split with /yaawn-split-story before the grill.
-                  </li>
-                  <li>Grills it conceptually with /yaawn-grill-story.</li>
-                  <li>Changes an existing issue only where you agree.</li>
-                  <li>Saves to GitHub after your approval.</li>
+                  <li>Works for any backlog item — story, bug, refactor, or spike.</li>
+                  <li>Checks whether the work is too big and should be split.</li>
+                  <li>Asks questions until nothing is left unstated.</li>
+                  <li>Saves the approved result to GitHub.</li>
                 </ul>
               </article>
             </li>
@@ -233,24 +231,19 @@
                 </button>
                 <ul class="stage-list">
                   <li>
-                    Reads the issue and starts a decision log under
-                    <code>.yaawn/plans/</code>.
+                    Explores the codebase to understand where the change
+                    belongs.
                   </li>
                   <li>
-                    Explores the code: domain boundaries and the seam to change.
+                    Works with you to decide how the change will be built and
+                    rolled out.
                   </li>
                   <li>
-                    Grills the design with /yaawn-grill-design, logging every
-                    decision and settled terms to the project glossary.
+                    Lets you choose the rollout strategy — feature flag or
+                    direct.
                   </li>
-                  <li>Names the owning domain for every change.</li>
-                  <li>
-                    Plans a seam, branch by abstraction, and a feature flag.
-                  </li>
-                  <li>
-                    Writes the plan to <code>.yaawn/plans/</code> and
-                    self-reviews it.
-                  </li>
+                  <li>Records every design decision and its reason.</li>
+                  <li>Produces a reviewed implementation plan.</li>
                 </ul>
               </article>
             </li>
@@ -293,15 +286,14 @@
                   /yaawn-save-plan &lt;issue&gt;
                 </button>
                 <ul class="stage-list">
+                  <li>Writes the plan into the GitHub issue for the team to see.</li>
+                  <li>Adds a plain-language summary with a diagram.</li>
                   <li>
-                    Copies the plan file into the issue's Implementation Plan
-                    section with a script.
+                    Records design decisions and lists open questions with
+                    owners.
                   </li>
-                  <li>Records design decisions and their reasons.</li>
-                  <li>Lists open questions and their owners.</li>
-                  <li>Adds an ELI5 Human Readable summary with a diagram.</li>
-                  <li>Shows the diff and asks once before replacing a plan.</li>
-                  <li>Removes the To Be Refined label.</li>
+                  <li>Shows the diff and asks before replacing an existing plan.</li>
+                  <li>Marks the issue as ready for implementation.</li>
                 </ul>
               </article>
             </li>
@@ -344,25 +336,14 @@
                   /yaawn-implement-plan &lt;issue&gt;
                 </button>
                 <ul class="stage-list">
-                  <li>Reads the saved plan and pre-flights the run.</li>
                   <li>Resolves every open question with you before launch.</li>
                   <li>
-                    Runs one issue — or its sub-issues one after another, in
-                    dependency order.
+                    Implements the plan unattended — issues run one after
+                    another.
                   </li>
-                  <li>
-                    Works in the issue's own git worktree and branch, ready for
-                    its pull request.
-                  </li>
-                  <li>
-                    Runs unattended Copilot sessions, kept awake by caffeinate.
-                  </li>
-                  <li>
-                    Tracks progress per target and resumes after interruptions.
-                  </li>
-                  <li>
-                    Never commits or pushes; summarizes each target when done.
-                  </li>
+                  <li>Runs each issue in its own isolated workspace.</li>
+                  <li>Keeps your Mac awake and resumes after interruptions.</li>
+                  <li>Never commits or pushes — summarizes when done.</li>
                 </ul>
               </article>
             </li>
@@ -405,28 +386,16 @@
                   /yaawn-verify-executed-plan &lt;issue&gt;
                 </button>
                 <ul class="stage-list">
-                  <li>Checks that it runs in the issue's own git worktree.</li>
-                  <li>
-                    Reads the plan, the progress log, and your definition of
-                    done.
-                  </li>
-                  <li>Assigns every definition-of-done step to a check.</li>
-                  <li>Verifies a split issue once, for all its sub-issues.</li>
                   <li>
                     Runs your verification commands overnight, stopping at the
                     first failure.
                   </li>
+                  <li>Checks every Definition of Done step.</li>
+                  <li>Verifies a split issue once, for all its sub-issues.</li>
                   <li>
-                    Reports failures and hands fixes back to implementation.
+                    Walks you through the manual checks for your confirmation.
                   </li>
-                  <li>
-                    Walks you through the manual checks and waits for your
-                    confirmation.
-                  </li>
-                  <li>
-                    Once verified and your branch is pushed, opens a pull
-                    request instead of closing the issue.
-                  </li>
+                  <li>Opens a pull request once verified.</li>
                 </ul>
               </article>
             </li>
@@ -449,9 +418,10 @@
             <article class="skill-cell">
               <h3 class="name">/yaawn-prepare-plan</h3>
               <p>
-                Get a new idea or an existing issue ready for planning: write or
-                refine the story, check for a split, grill it conceptually, and
-                save it to GitHub after your approval.
+                Get a new idea or an existing issue ready for planning —
+                works for stories, bugs, refactors, and spikes. Writes or
+                refines the work, checks for a split, grills it conceptually,
+                and saves it to GitHub after your approval.
               </p>
               <span class="where">Refinement</span>
             </article>
@@ -500,9 +470,10 @@
             <article class="skill-cell">
               <h3 class="name">/yaawn-create-plan</h3>
               <p>
-                Turn a GitHub issue into a grilled, DDD-compliant implementation
-                plan: domain boundaries, a seam, branch by abstraction, and a
-                feature flag — with every decision logged.
+                Turn a GitHub issue into a grilled implementation plan: explore
+                the codebase, decide the rollout strategy together — feature
+                flag, branch by abstraction, or shipping directly — and record
+                every decision.
               </p>
               <span class="where">Planning</span>
             </article>
@@ -511,8 +482,8 @@
               <h3 class="name">/yaawn-save-plan</h3>
               <p>
                 Write the plan into the issue: implementation steps, design
-                decisions, open questions with owners, and an ELI5 Human
-                Readable summary.
+                decisions, open questions with owners, and a plain-language
+                summary. Marks the issue ready for implementation.
               </p>
               <span class="where">Planning</span>
             </article>
@@ -520,10 +491,9 @@
             <article class="skill-cell">
               <h3 class="name">/yaawn-implement-plan</h3>
               <p>
-                Execute the plan unattended, overnight: one issue or its
-                sub-issues one after another in dependency order, as Copilot
-                sessions kept awake by caffeinate — in the issue's own git
-                worktree and branch. Never commits or pushes.
+                Execute the plan unattended, overnight — one issue or several
+                in parallel, each in its own isolated workspace. Runs on the
+                coding agent you chose during setup. Never commits or pushes.
               </p>
               <span class="where">Overnight</span>
             </article>
@@ -531,9 +501,10 @@
             <article class="skill-cell">
               <h3 class="name">/yaawn-verify-executed-plan</h3>
               <p>
-                The final gate: assign every definition-of-done step, run your
-                verification commands overnight, walk the manual checks with
-                you, then open the pull request for your pushed branch.
+                The final gate: check every Definition of Done step from your
+                project's shared checklist, run your verification commands
+                overnight, walk the manual checks with you, then open the pull
+                request.
               </p>
               <span class="where">Verification</span>
             </article>
@@ -585,8 +556,9 @@
             <article class="skill-cell">
               <h3 class="name">yaawn-product-owner.md</h3>
               <p>
-                Starts from user value: writes stories for your product's user
-                roles, holds them to INVEST, and keeps code out of them.
+                Starts from user value: prepares stories, bugs, refactors, and
+                spikes for your product's user roles, holds them to INVEST, and
+                keeps code out of them.
               </p>
               <span class="where">Story work</span>
             </article>
@@ -650,8 +622,8 @@
               <h3 class="name">yaawn-eli5.instructions.md</h3>
               <p>
                 The plain-language output style: short sentences, everyday
-                words, no jargon. /yaawn-save-plan and the overnight sessions
-                write their Human Readable and ELI5 summaries in it.
+                words, no jargon. Plans and overnight summaries are written in
+                it so anyone on the team can understand them.
               </p>
               <span class="where">Output style</span>
             </article>
@@ -667,7 +639,11 @@
         <div class="container">
           <div class="section-head">
             <h2 id="install-title">Installation</h2>
-            <p>Two commands to get your project ready.</p>
+            <p>
+              Two commands install the skills and run a setup wizard that asks
+              about your team's Definition of Done, verification commands, user
+              roles, GitHub projects, and the coding agent you work with.
+            </p>
           </div>
 
           <div class="prereq-grid">
@@ -813,7 +789,7 @@
               <p class="prereq-desc"><strong>GitHub CLI</strong></p>
               <p class="prereq-desc">
                 Your agent uses it to read and edit issues; the overnight
-                Copilot sessions use it to read them.
+                sessions use it to read them.
               </p>
               <button
                 class="command"
@@ -848,8 +824,8 @@
 
               <p class="prereq-desc"><strong>GitHub Copilot CLI</strong></p>
               <p class="prereq-desc">
-                The overnight implementation sessions run on it — it must be on
-                your PATH.
+                One of three coding agents the overnight sessions can run on —
+                you pick during setup. Must be on your PATH.
               </p>
               <button
                 class="command"
@@ -913,6 +889,10 @@
               </button>
 
               <p class="prereq-desc"><strong>Mistral Vibe</strong></p>
+              <p class="prereq-desc">
+                One of three coding agents the overnight sessions can run on —
+                you pick during setup.
+              </p>
               <button
                 class="command"
                 type="button"
@@ -976,7 +956,8 @@
 
               <p class="prereq-desc"><strong>Claude Code</strong></p>
               <p class="prereq-desc">
-                Anthropic's agent CLI. Run <code>claude</code> once to sign in.
+                One of three coding agents the overnight sessions can run on —
+                you pick during setup. Run <code>claude</code> once to sign in.
               </p>
               <button
                 class="command"
@@ -1079,10 +1060,7 @@
                 </li>
                 <li>
                   <code class="label-chip">implementation-group-&lt;n&gt;</code>
-                  <span
-                    >Ready issues that can be implemented together, set by the
-                    pre-flight</span
-                  >
+                  <span>Ready issues that can be implemented together</span>
                 </li>
               </ul>
             </article>
@@ -1090,8 +1068,10 @@
               <h3 class="prereq-title">Symlink your agents to .agents</h3>
               <p class="prereq-desc">
                 The install command copies the skills, personas, instructions,
-                output styles, and glossary into <code>.agents/</code> in your
-                project root.
+                output styles, and shared docs into <code>.agents/</code>,
+                creates <code>.yaawn/</code> with your Definition of Done,
+                verification commands, and user roles, and adds yaawn issue
+                templates to <code>.github/ISSUE_TEMPLATE/</code>.
               </p>
               <p class="prereq-desc">
                 Vibe, Copilot, and Claude each discover skills from their own
@@ -1114,10 +1094,17 @@
 │   ├── skills/
 │   ├── yaawn-glossary.md
 │   └── yaawn-grilling.md
+├── <span class="t-root">.yaawn/</span>
+│   ├── yaawn-definition-of-done.md
+│   ├── yaawn-verification-commands.md
+│   ├── yaawn-user-roles.md
+│   ├── yaawn-project-glossary.md
+│   └── yaawn-settings.json
 ├── .claude/
 │   ├── CLAUDE.md <span class="t-link">@../.agents/instructions/…</span>
 │   └── skills <span class="t-link">-> ../.agents/skills</span>
 ├── .github/
+│   ├── ISSUE_TEMPLATE/yaawn-*
 │   ├── instructions <span class="t-link">-> ../.agents/instructions</span>
 │   └── skills <span class="t-link">-> ../.agents/skills</span>
 └── AGENTS.md <span class="t-link">- .agents/instructions/…</span></pre>
