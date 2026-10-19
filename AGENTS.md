@@ -47,7 +47,7 @@ Skills that are not prefixed `yaawn-` do not need to be synced.
 
 ## Keep the website in sync
 
-The website at the repository root (`index.html`, styled by `styles.css`) documents the workflow and the skills. Whenever the workflow, the skill structure, or their tasks change, update the website in the same change so it never drifts from the actual skills.
+The website at the repository root (`index.html`, styled by `styles.css`) documents the workflow and the skills. Whenever the workflow, the skill structure, or their tasks change, add `index.html` and `styles.css` to the plan's `### Files to Change` while `/yaawn-create-plan` writes the plan — the list is fixed once the plan is saved, so discovering the drift during `/yaawn-implement-plan` is too late.
 
 ## The plan skill is the only contact point
 
