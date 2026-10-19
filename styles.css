@@ -328,7 +328,7 @@ button:focus-visible {
   background: rgba(22, 22, 27, 0.5);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
   backdrop-filter: blur(18px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.26);
+  border: 1px solid rgba(255, 255, 255, 0.8);
   border-radius: var(--radius);
 }
 
@@ -489,7 +489,7 @@ button:focus-visible {
   background: rgba(22, 22, 27, 0.5);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
   backdrop-filter: blur(18px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.26);
+  border: 1px solid rgba(255, 255, 255, 0.8);
   border-radius: var(--radius);
   transition:
     border-color 0.2s ease,
@@ -497,7 +497,7 @@ button:focus-visible {
 }
 
 .stage-card:hover {
-  border-color: rgba(255, 255, 255, 0.42);
+  border-color: rgb(255, 255, 255);
   transform: translateY(-2px);
 }
 
@@ -651,7 +651,7 @@ button:focus-visible {
   background: rgba(22, 22, 27, 0.5);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
   backdrop-filter: blur(18px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.26);
+  border: 1px solid rgba(255, 255, 255, 0.8);
   border-radius: var(--radius);
   transition:
     border-color 0.2s ease,
@@ -659,7 +659,7 @@ button:focus-visible {
 }
 
 .prereq-card:hover {
-  border-color: rgba(255, 255, 255, 0.42);
+  border-color: rgb(255, 255, 255);
   transform: translateY(-2px);
 }
 
@@ -782,7 +782,7 @@ button:focus-visible {
 .skill-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  border: 1px solid rgba(255, 255, 255, 0.26);
+  border: 1px solid rgba(255, 255, 255, 0.8);
   border-radius: var(--radius);
   overflow: hidden;
 }
@@ -839,25 +839,6 @@ button:focus-visible {
 
 .skill-grid + .grid-label {
   margin-top: 2.75rem;
-}
-
-/* ---------- liquid glass (Apple-style) ---------- */
-
-/* Specular sheen across the top-left of each large glass card */
-.hero-feature-list::after,
-.stage-card::after,
-.prereq-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(
-    150deg,
-    rgba(255, 255, 255, 0.12) 0%,
-    rgba(255, 255, 255, 0.03) 30%,
-    transparent 55%
-  );
-  pointer-events: none;
 }
 
 /* ---------- reveal ---------- */
