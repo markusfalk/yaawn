@@ -8,7 +8,7 @@
       content="Agent skills for the developer workflow: prepare the story — write, split, and grill it — then plan it, save it, execute it overnight, and verify. From GitHub issue to verified change."
     />
     <meta name="theme-color" content="#0096FF" />
-    <title>yaawn — Agent skills</title>
+    <title>yaawn — Yet another agentic workflow, nice!</title>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230096FF'/%3E%3Ctext x='8' y='11.5' font-family='monospace' font-size='7' font-weight='bold' text-anchor='middle' fill='black'%3E%5Bx%5D%3C/text%3E%3C/svg%3E"
@@ -22,11 +22,16 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body id="top">
+    <div class="mesh-bg" aria-hidden="true">
+      <span class="blob blob-1"></span>
+      <span class="blob blob-2"></span>
+      <span class="blob blob-3"></span>
+      <span class="blob blob-4"></span>
+    </div>
     <header class="site-header">
       <div class="container">
         <div class="brand">
-          <span class="brand-name">yaawn -</span>
-          <h1 id="hero-title">Yet another agentic workflow, nice!</h1>
+          <span class="brand-name">yaawn</span>
         </div>
         <nav class="site-nav" aria-label="Sections">
           <a href="#workflow">Workflow</a>
@@ -40,6 +45,7 @@
     <main>
       <section class="hero" aria-labelledby="hero-title">
         <div class="container">
+          <h1 id="hero-title">Yet another agentic workflow, nice!</h1>
           <div class="hero-feature-list">
             <ul class="hero-features" aria-label="Reasons to use yaawn">
               <li>
@@ -79,42 +85,42 @@
                 software
               </h2>
               <p>
-                One workflow carries every change from idea to shipped
-                software: write and grill the story, plan it, save it, execute
-                it overnight, and verify it. Every issue follows the same
-                steps, no matter who picks it up.
+                One workflow carries every change from idea to shipped software:
+                write and grill the story, plan it, save it, execute it
+                overnight, and verify it. Every issue follows the same steps, no
+                matter who picks it up.
               </p>
             </article>
             <article class="hero-feature" id="feature-2" hidden>
               <h2>Made for Scrum teams</h2>
               <p>
                 The product owner prepares the story during refinement;
-                developers plan it during Scrum Planning Part 3. Each skill
-                fits an event your team already holds.
+                developers plan it during Scrum Planning Part 3. Each skill fits
+                an event your team already holds.
               </p>
             </article>
             <article class="hero-feature" id="feature-3" hidden>
               <h2>Focus on design, coding overnight</h2>
               <p>
-                Spend your day on what needs a human: grilling the story and
-                the design. The agent implements the saved plan overnight,
+                Spend your day on what needs a human: grilling the story and the
+                design. The agent implements the saved plan overnight,
                 unattended, and you verify the result in the morning.
               </p>
             </article>
             <article class="hero-feature" id="feature-4" hidden>
               <h2>Increases alignment with AI</h2>
               <p>
-                Grilling sessions question you until you and the agent share
-                an understanding and no assumption stays unstated. Every
-                decision is written down, so the agent builds what you meant.
+                Grilling sessions question you until you and the agent share an
+                understanding and no assumption stays unstated. Every decision
+                is written down, so the agent builds what you meant.
               </p>
             </article>
             <article class="hero-feature" id="feature-5" hidden>
               <h2>Aims to improve AI coding quality</h2>
               <p>
-                Clean code rules, an OWASP security lens, and your Definition
-                of Done are built into every plan. Each change is verified
-                against its acceptance criteria before it counts as done.
+                Clean code rules, an OWASP security lens, and your Definition of
+                Done are built into every plan. Each change is verified against
+                its acceptance criteria before it counts as done.
               </p>
             </article>
           </div>
@@ -130,24 +136,6 @@
               an issue from plan to verified change.
             </p>
           </div>
-          <!-- <pre class="agent-tree flow-chart reveal">┌────────────────────────────────┐   ┌────────────────────────────────┐   ┌────────────────────────────────┐   ┌────────────────────────────────┐
-│ 01 CREATE                      │   │ 02 SAVE                        │   │ 03 EXECUTE                     │   │ 04 VERIFY                      │
-│ <span class="t-link">/yaawn-create-plan</span>             │ <span class="t-arrow">→</span> │ <span class="t-link">/yaawn-save-plan</span>               │ <span class="t-arrow">→</span> │ <span class="t-link">/yaawn-implement-plan</span>          │ <span class="t-arrow">→</span> │ <span class="t-link">/yaawn-verify-executed-plan</span>    │
-│ grill design, write plan       │   │ write plan into the issue      │   │ run the plan overnight         │   │ run checks, confirm done       │
-├────────────────────────────────┤   ├────────────────────────────────┤   ├────────────────────────────────┤   ├────────────────────────────────┤
-│ <span class="t-cmt">reads GitHub issue</span>             │   │ <span class="t-cmt">reads .yaawn/plans/</span>            │   │ <span class="t-cmt">reads the GitHub issue</span>         │   │ <span class="t-cmt">reads .yaawn/plans/</span>            │
-│ <span class="t-cmt">writes .yaawn/plans/</span>           │   │ <span class="t-link">yaawn-&lt;n&gt;-plan.md</span>              │   │ <span class="t-cmt">writes .yaawn/plans/</span>           │   │ <span class="t-link">yaawn-&lt;target&gt;-llm-plan.md</span>     │
-│ <span class="t-link">yaawn-&lt;n&gt;-decisions.md</span>         │   │ <span class="t-cmt">writes .yaawn/plans/</span>           │   │ <span class="t-link">yaawn-&lt;target&gt;-llm-plan.md</span>     │   │ <span class="t-link">yaawn-&lt;target&gt;-progress.md</span>     │
-│ <span class="t-link">yaawn-&lt;n&gt;-plan.md</span>              │   │ <span class="t-link">yaawn-&lt;n&gt;-human-readable.md</span>    │   │ <span class="t-link">yaawn-&lt;target&gt;-progress.md</span>     │   │ <span class="t-cmt">reads .yaawn/</span>                  │
-│                                │   │ <span class="t-cmt">writes the GitHub issue</span>        │   │ <span class="t-link">yaawn-&lt;target&gt;-summary.md</span>      │   │ <span class="t-link">yaawn-definition-of-done.md</span>    │
-│                                │   │  <span class="t-link">## Implementation Plan</span>        │   │ <span class="t-link">yaawn-&lt;n&gt;-overnight-result.md</span>  │   │ <span class="t-link">yaawn-verification-commands.md</span> │
-│                                │   │                                │   │ <span class="t-cmt">writes code to working tree</span>    │   │ <span class="t-cmt">reads the working tree</span>         │
-│                                │   │                                │   │ <span class="t-cmt">(never commits or pushes)</span>      │   │ <span class="t-cmt">writes .yaawn/plans/</span>           │
-│                                │   │                                │   │                                │   │ <span class="t-link">yaawn-&lt;n&gt;-verify-summary.md</span>    │
-│                                │   │                                │   │                                │   │ <span class="t-link">yaawn-&lt;n&gt;-verify-step-&lt;k&gt;.log</span>  │
-└────────────────────────────────┘   └────────────────────────────────┘   └────────────────────────────────┘   └────────────────────────────────┘
-                     hands off: yaawn-&lt;n&gt;-plan.md       hands off: the plan in the issue   hands off: yaawn-&lt;target&gt;-progress.md
- <span class="t-cmt">&lt;n&gt; issue number · &lt;target&gt; issue or sub-issue · &lt;k&gt; verification step</span></pre> -->
           <ol class="stages stages-5">
             <li class="stage-role stage-role-po">
               <span class="skills-label">Product owner</span>
@@ -715,17 +703,6 @@
                 </svg>
                 npm i @yaawn/agent-skills
               </button>
-              <ul class="stage-list">
-                <li>
-                  Installs <code>@yaawn/agent-skills</code> into your project.
-                </li>
-                <li>
-                  Carries the eleven skills, the agent personas, the
-                  instructions, output styles, glossary, issue templates, and
-                  the
-                  <code>.yaawn/</code> config files.
-                </li>
-              </ul>
             </article>
 
             <article class="prereq-card reveal">
@@ -760,85 +737,6 @@
                 </svg>
                 npx @yaawn/agent-skills
               </button>
-              <button
-                class="command"
-                type="button"
-                data-copy="npx @yaawn/agent-skills --uninstall"
-                title="Click to copy"
-              >
-                <svg
-                  class="copy-icon"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <rect
-                    x="5.5"
-                    y="5.5"
-                    width="8"
-                    height="8"
-                    rx="1.5"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                  />
-                  <path
-                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                    stroke-linecap="round"
-                  />
-                </svg>
-                npx @yaawn/agent-skills --uninstall
-              </button>
-              <ul class="stage-list">
-                <li>
-                  Copies the files into <code>.agents/</code>,
-                  <code>.yaawn/</code>, and <code>.github/</code>.
-                </li>
-                <li>
-                  Optional: <code>--uninstall</code> removes the yaawn files
-                  again — lists them, asks for confirmation, and keeps
-                  <code>.yaawn/plans/</code>.
-                </li>
-                <li>
-                  Asks for your team's definition-of-done tasks and writes them
-                  into <code>.yaawn/yaawn-definition-of-done.md</code>.
-                </li>
-                <li>
-                  Asks for your verification commands and writes them into
-                  <code>.yaawn/yaawn-verification-commands.md</code> —
-                  /yaawn-verify-executed-plan runs exactly these, stopping at
-                  the first failure.
-                </li>
-                <li>
-                  Asks for your product's user roles — the "As a …" of a story —
-                  and writes them into
-                  <code>.yaawn/yaawn-user-roles.md</code>. The story skills
-                  write for these roles; with none listed, for the Developer.
-                </li>
-                <li>
-                  Asks which GitHub projects your team uses and writes them
-                  into the <code>projects:</code> line of every yaawn issue
-                  template, so new issues land on those boards. Names already
-                  there are kept.
-                </li>
-                <li>
-                  Seeds <code>.yaawn/yaawn-project-glossary.md</code>, where
-                  /yaawn-grill-design adds your project's settled terms. Like
-                  your answers, it is kept across updates.
-                </li>
-                <li>
-                  Asks which languages your project uses — only the matching
-                  language-specific instructions are installed.
-                </li>
-                <li>
-                  Leaves <code>.yaawn/</code> tracked by git, so plans, logs,
-                  and your answers are shared with the team.
-                </li>
-                <li>
-                  Keeps your answers and language selection across updates.
-                </li>
-              </ul>
             </article>
           </div>
         </div>
@@ -1228,12 +1126,6 @@
         </div>
       </section>
     </main>
-
-    <footer class="site-footer">
-      <div class="container">
-        <span class="sprite sprite-dog footer-dog" aria-hidden="true"></span>
-      </div>
-    </footer>
 
     <script>
       // Reveal sections on scroll
