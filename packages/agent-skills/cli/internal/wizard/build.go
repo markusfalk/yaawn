@@ -21,13 +21,18 @@ type SkippedSection struct {
 // back to the package's seed copy before the first sync. The
 // multiselect section is left out when there are no options. The
 // single-select agent section preselects the project's previous choice,
-// else its configured default.
+// else its configured default. The projects-list section is bound to no
+// file; its names stay in memory.
 func Build(cfg *config.Config, packageRoot, projectRoot string, options []Option) (*Wizard, []SkippedSection, error) {
 	var sections []*Section
 	var skipped []SkippedSection
 	for _, spec := range cfg.Wizard.Sections {
 		if spec.Kind == config.KindSingleSelect {
 			sections = append(sections, newAgentSelect(cfg, spec, projectRoot))
+			continue
+		}
+		if spec.Kind == config.KindProjectsList {
+			sections = append(sections, baseSection(spec))
 			continue
 		}
 		if spec.Kind == config.KindMultiselect {

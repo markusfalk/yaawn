@@ -61,7 +61,7 @@ func (i installer) runUnattended() error {
 		return err
 	}
 	i.ui.Info(i.messages().SetupSkipped)
-	if err := i.install(prep.selected, nil, prep.agent, i.ui); err != nil {
+	if err := i.install(prep.selected, nil, nil, prep.agent, i.ui); err != nil {
 		return err
 	}
 	i.ui.Outro(i.outroValues())
@@ -81,7 +81,7 @@ func (i installer) runInteractive() error {
 		DescribeError: i.describe,
 	}
 	return i.ui.RunScreen(prep.wizard, opts, func(out display.Reporter) error {
-		return i.install(prep.wizard.SelectedLanguages(prep.selected), prep.wizard.Changes(), prep.wizard.SelectedAgent(prep.agent), out)
+		return i.install(prep.wizard.SelectedLanguages(prep.selected), prep.wizard.Changes(), prep.wizard.ProjectNames(), prep.wizard.SelectedAgent(prep.agent), out)
 	})
 }
 
@@ -115,11 +115,16 @@ func (i installer) prepare() (preparation, error) {
 	return prep, nil
 }
 
-// install syncs the selected languages, writes the wizard changes,
+// install syncs the selected languages, restores the issue templates'
+// project names merged with the entered ones, writes the wizard changes,
 // saves the chosen agent to the project's settings file and links the
 // payload for that agent. A failed link does not stop the other links;
 // it fails the install only once everything else is done.
-func (i installer) install(selected []string, changes []wizard.FileChange, agent string, out reporter) error {
+func (i installer) install(selected []string, changes []wizard.FileChange, projects []string, agent string, out reporter) error {
+	captured, err := agentsync.CaptureProjects(i.cfg, i.projectRoot)
+	if err != nil {
+		return err
+	}
 	plan, err := agentsync.Plan(i.cfg, i.packageRoot, i.projectRoot, selected)
 	if err != nil {
 		return err
@@ -130,6 +135,11 @@ func (i installer) install(selected []string, changes []wizard.FileChange, agent
 		return err
 	}
 	i.reportLanguages(result, out)
+	merged, err := agentsync.MergeProjects(i.cfg, i.projectRoot, captured, projects)
+	if err != nil {
+		return err
+	}
+	i.reportProjects(merged, out)
 	if err := wizard.WriteChanges(changes); err != nil {
 		return err
 	}
@@ -255,6 +265,15 @@ func (i installer) reportLanguages(result agentsync.Result, out reporter) {
 		labels = append(labels, language.Label)
 	}
 	out.Info(config.Fill(i.messages().LanguagesInstalled, map[string]string{"languages": strings.Join(labels, ", ")}))
+}
+
+func (i installer) reportProjects(result agentsync.ProjectsResult, out reporter) {
+	for _, path := range result.Updated {
+		out.Info(config.Fill(i.messages().ProjectsUpdated, map[string]string{"path": i.displayPath(path)}))
+	}
+	for _, path := range result.Skipped {
+		out.Warn(config.Fill(i.messages().ProjectsSkipped, map[string]string{"path": i.displayPath(path)}))
+	}
 }
 
 func (i installer) reportChanges(changes []wizard.FileChange, out reporter) {

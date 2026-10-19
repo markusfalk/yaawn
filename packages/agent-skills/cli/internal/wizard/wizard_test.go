@@ -81,7 +81,7 @@ func TestBuild(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Build() error = %v", err)
 	}
-	if len(skipped) != 0 || w.Len() != 5 {
+	if len(skipped) != 0 || w.Len() != 6 {
 		t.Fatalf("Build() = %d sections, skipped %v", w.Len(), skipped)
 	}
 	if !w.Sections[0].IsSingleSelect() || w.SelectedAgent("") != config.AgentCopilot {
@@ -106,7 +106,7 @@ func TestBuildSkipsMissingFilesAndEmptyOptions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Build() error = %v", err)
 	}
-	if w.Len() != 2 || len(skipped) != 2 || skipped[0].FileName != "yaawn-verification-commands.md" ||
+	if w.Len() != 3 || len(skipped) != 2 || skipped[0].FileName != "yaawn-verification-commands.md" ||
 		skipped[1].FileName != "yaawn-user-roles.md" {
 		t.Fatalf("Build() = %d sections, skipped %+v", w.Len(), skipped)
 	}

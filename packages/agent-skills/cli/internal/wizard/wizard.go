@@ -1,5 +1,10 @@
 package wizard
 
+import (
+	"slices"
+	"strings"
+)
+
 // Wizard is the ordered list of sections and the current step.
 type Wizard struct {
 	Sections []*Section
@@ -69,4 +74,27 @@ func (w *Wizard) SelectedLanguages(fallback []string) []string {
 		return fallback
 	}
 	return section.SelectedValues()
+}
+
+// ProjectNames returns the GitHub project names entered in the
+// projects-list section in entry order: trimmed, blanks dropped and
+// case-insensitive duplicates removed. It is empty without the section.
+func (w *Wizard) ProjectNames() []string {
+	names := []string{}
+	seen := map[string]bool{}
+	for _, section := range w.Sections {
+		if !section.IsProjectsList() {
+			continue
+		}
+		for _, name := range slices.Concat(section.Existing, section.Added) {
+			name = strings.TrimSpace(name)
+			key := Normalize(name)
+			if name == "" || seen[key] {
+				continue
+			}
+			seen[key] = true
+			names = append(names, name)
+		}
+	}
+	return names
 }

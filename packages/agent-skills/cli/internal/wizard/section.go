@@ -61,6 +61,12 @@ func (s *Section) IsSingleSelect() bool {
 	return s.Kind == config.KindSingleSelect
 }
 
+// IsProjectsList reports whether the section collects GitHub project
+// names, which are kept in memory instead of written to a file.
+func (s *Section) IsProjectsList() bool {
+	return s.Kind == config.KindProjectsList
+}
+
 // HasOptions reports whether the section is chosen from options rather
 // than typed.
 func (s *Section) HasOptions() bool {
