@@ -253,7 +253,7 @@ button:focus-visible {
 .hero {
   position: relative;
   padding: 9.5rem 0 0;
-  text-align: center;
+  text-align: left;
   overflow: hidden;
 }
 
@@ -304,17 +304,76 @@ button:focus-visible {
   );
 }
 
-/* ---------- hero sprites ---------- */
+/* ---------- hero feature list ---------- */
 
-.hero-art {
-  --sprite-scale: 1;
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  gap: 1.5rem;
+.hero-feature-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 2.5rem;
+  align-items: start;
   margin: 2.75rem 0 0;
-  user-select: none;
 }
+
+.hero-features {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hero-features button {
+  display: block;
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hero-features button:hover {
+  color: var(--ink);
+  border-left-color: var(--border-secondary);
+}
+
+.hero-features button[aria-current="true"] {
+  color: var(--ink);
+  border-left-color: var(--blue-500);
+}
+
+.hero-feature h2 {
+  margin: 0 0 1rem;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
+
+.hero-feature p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.is-selected-once .hero-feature:not([hidden]) {
+  animation: hero-feature-in 250ms ease-out;
+}
+
+@keyframes hero-feature-in {
+  from {
+    opacity: 0;
+    transform: translateY(-1rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ---------- sprites ---------- */
 
 .sprite {
   --sprite-width: calc(192px * var(--sprite-scale));
@@ -331,11 +390,6 @@ button:focus-visible {
 .sprite-dog {
   --frame: 5;
   background-image: url("assets/dog/dog-sprite-sheet.png");
-}
-
-.sprite-terminal {
-  --frame: 0;
-  background-image: url("assets/terminal/terminal-sprite-sheet.png");
 }
 
 /* ---------- sections ---------- */
@@ -1148,6 +1202,10 @@ button:focus-visible {
     padding: 7.5rem 0 4rem;
   }
 
+  .hero-feature-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .section {
     padding: 3.5rem 0;
   }
@@ -1187,6 +1245,10 @@ button:focus-visible {
   }
 
   .footer-dog {
+    animation: none;
+  }
+
+  .is-selected-once .hero-feature:not([hidden]) {
     animation: none;
   }
 
