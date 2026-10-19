@@ -40,9 +40,83 @@
     <main>
       <section class="hero" aria-labelledby="hero-title">
         <div class="container">
-          <div class="hero-art" aria-hidden="true">
-            <span class="sprite sprite-dog" id="hero-dog"></span>
-            <span class="sprite sprite-terminal" id="hero-terminal"></span>
+          <div class="hero-feature-list">
+            <ul class="hero-features" aria-label="Reasons to use yaawn">
+              <li>
+                <button
+                  type="button"
+                  aria-controls="feature-1"
+                  aria-current="true"
+                >
+                  A standardized, comprehensive workflow from idea to shipped
+                  software
+                </button>
+              </li>
+              <li>
+                <button type="button" aria-controls="feature-2">
+                  Made for Scrum teams
+                </button>
+              </li>
+              <li>
+                <button type="button" aria-controls="feature-3">
+                  Focus on design, coding overnight
+                </button>
+              </li>
+              <li>
+                <button type="button" aria-controls="feature-4">
+                  Increases alignment with AI
+                </button>
+              </li>
+              <li>
+                <button type="button" aria-controls="feature-5">
+                  Aims to improve AI coding quality
+                </button>
+              </li>
+            </ul>
+            <article class="hero-feature" id="feature-1">
+              <h2>
+                A standardized, comprehensive workflow from idea to shipped
+                software
+              </h2>
+              <p>
+                One workflow carries every change from idea to shipped
+                software: write and grill the story, plan it, save it, execute
+                it overnight, and verify it. Every issue follows the same
+                steps, no matter who picks it up.
+              </p>
+            </article>
+            <article class="hero-feature" id="feature-2" hidden>
+              <h2>Made for Scrum teams</h2>
+              <p>
+                The product owner prepares the story during refinement;
+                developers plan it during Scrum Planning Part 3. Each skill
+                fits an event your team already holds.
+              </p>
+            </article>
+            <article class="hero-feature" id="feature-3" hidden>
+              <h2>Focus on design, coding overnight</h2>
+              <p>
+                Spend your day on what needs a human: grilling the story and
+                the design. The agent implements the saved plan overnight,
+                unattended, and you verify the result in the morning.
+              </p>
+            </article>
+            <article class="hero-feature" id="feature-4" hidden>
+              <h2>Increases alignment with AI</h2>
+              <p>
+                Grilling sessions question you until you and the agent share
+                an understanding and no assumption stays unstated. Every
+                decision is written down, so the agent builds what you meant.
+              </p>
+            </article>
+            <article class="hero-feature" id="feature-5" hidden>
+              <h2>Aims to improve AI coding quality</h2>
+              <p>
+                Clean code rules, an OWASP security lens, and your Definition
+                of Done are built into every plan. Each change is verified
+                against its acceptance criteria before it counts as done.
+              </p>
+            </article>
           </div>
         </div>
       </section>
@@ -1220,53 +1294,33 @@
         });
       })();
 
-      // Hero dog and terminal sprite animation
       (function () {
-        var dog = document.getElementById("hero-dog");
-        var terminal = document.getElementById("hero-terminal");
-        if (!dog || !terminal) return;
+        var list = document.querySelector(".hero-features");
+        if (!list) return;
+        var container = list.closest(".hero-feature-list");
+        var buttons = list.querySelectorAll("button[aria-controls]");
 
-        // frame indexes in assets/dog/dog-sprite-sheet.png, one per tick
-        var sittingFrames = [5, 5, 6, 7, 7, 6, 5, 5, 5];
-        var sleepingFrames = [8, 9, 9, 9, 9, 8, 8, 8];
-        // ticks per terminal state: pending, created, saved, executed, done
-        var stateDurations = [3, 3, 10, 3, 8];
-        var executingState = 2;
-        var doneCursorOnFrame = 9;
-        var cycleLength = stateDurations.reduce(function (sum, ticks) {
-          return sum + ticks;
-        }, 0);
-        var tick = 0;
-
-        function terminalState(t) {
-          for (var state = 0; state < stateDurations.length; state++) {
-            if (t < stateDurations[state]) return state;
-            t -= stateDurations[state];
-          }
-          return stateDurations.length - 1;
+        function select(selected) {
+          buttons.forEach(function (btn) {
+            var panel = document.getElementById(
+              btn.getAttribute("aria-controls"),
+            );
+            var isSelected = btn === selected;
+            if (isSelected) {
+              btn.setAttribute("aria-current", "true");
+            } else {
+              btn.removeAttribute("aria-current");
+            }
+            if (panel) panel.hidden = !isSelected;
+          });
+          if (container) container.classList.add("is-selected-once");
         }
 
-        function showFrame(sprite, frame) {
-          sprite.style.setProperty("--frame", frame);
-        }
-
-        function draw() {
-          var state = terminalState(tick);
-          var cursorOn = Math.floor(tick / 2) % 2 === 0;
-          var dogFrames =
-            state === executingState ? sleepingFrames : sittingFrames;
-          showFrame(terminal, state * 2 + (cursorOn ? 1 : 0));
-          showFrame(dog, dogFrames[tick % dogFrames.length]);
-          tick = (tick + 1) % cycleLength;
-        }
-
-        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-          showFrame(terminal, doneCursorOnFrame);
-          showFrame(dog, sittingFrames[0]);
-        } else {
-          draw();
-          window.setInterval(draw, 420);
-        }
+        buttons.forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            select(btn);
+          });
+        });
       })();
     </script>
   </body>
