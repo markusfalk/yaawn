@@ -1,6 +1,6 @@
 ---
 name: yaawn-create-plan
-description: "Turn a GitHub issue into a grilled, DDD-compliant implementation plan with branch by abstraction and a feature flag, written to .yaawn/plans/yaawn-<issue>-plan.md for /yaawn-save-plan. Use when: planning an issue, create a plan for issue #N, plan this story, prepare implementation plan, grill an issue before coding."
+description: "Turn a GitHub issue into a grilled, DDD-compliant implementation plan with a rollout strategy the user chooses, written to .yaawn/plans/yaawn-<issue>-plan.md for /yaawn-save-plan. Use when: planning an issue, create a plan for issue #N, plan this story, prepare implementation plan, grill an issue before coding."
 argument-hint: "GitHub issue number or URL"
 disable-model-invocation: true
 metadata:
@@ -65,7 +65,7 @@ Launch two read-only exploration subagents **in parallel** — on resume, only t
 A brief without its end marker was cut off by an interruption. It is incomplete: ignore it and use the newly appended brief instead.
 
 - **Domain brief:** The bounded contexts this issue likely touches, the owning module for each, the public API each target domain exposes to other domains and what it offers, and any cross-domain access the change would need.
-- **Seam brief:** The code paths that implement the behaviour this issue changes. Candidate seams (existing interfaces, injection tokens, facades, service methods) with file paths and the call sites each covers, plus the project's existing feature-flag mechanism — where flag keys are defined and how frontend, route, and backend code check them — and any flag checks near the seams.
+- **Seam brief:** The code paths that implement the behaviour this issue changes. Candidate seams (existing interfaces, injection tokens, facades, service methods) with file paths and the call sites each covers, plus the project's existing feature-flag mechanism — where flag keys are defined and how frontend, route, and backend code check them — and any flag checks near the seams. Step 5 uses these only if the chosen rollout strategy needs a seam or a flag.
 
 In chat, report only the one-line summary each subagent returned.
 
@@ -73,7 +73,7 @@ The briefs inform the grill; they decide nothing. When a grill question needs mo
 
 ## 3. Grill
 
-Run a `/yaawn-grill-design` session on the issue's implementation design. It appends every decision to this skill's decision log (`.yaawn/plans/yaawn-<issue>-decisions.md`, under `## Decisions`, in the format defined in "Decision log" below). Follow that skill fully — question rounds, a recommended answer for each, code exploration over questions. Skip its scope check; the story is settled input and `/yaawn-prepare-plan` owns the split. The topics in steps 4–5 are must-ask topics: never put them in a bulk round. They replace the design checklist's matching branches — step 4 covers _Domain_, step 5 covers the switch-off and rollback question in _Rollout_ (its migration question stays).
+Run a `/yaawn-grill-design` session on the issue's implementation design. It appends every decision to this skill's decision log (`.yaawn/plans/yaawn-<issue>-decisions.md`, under `## Decisions`, in the format defined in "Decision log" below). Follow that skill fully — question rounds, a recommended answer for each, code exploration over questions. Skip its scope check; the story is settled input and `/yaawn-prepare-plan` owns the split. The topics in steps 4–5 are must-ask topics: never put them in a bulk round. They replace the design checklist's matching branches — step 4 covers _Domain_, step 5 asks the user to choose the rollout strategy, which answers the switch-off and rollback question in _Rollout_ (its migration question stays).
 
 Keep each round tight: log every decision from a round before asking the next round. Do not re-litigate resolved questions — the log has them. When a question needs code exploration beyond a quick read, delegate it to an exploration subagent and log the findings.
 
@@ -86,7 +86,7 @@ The decision log at `.yaawn/plans/yaawn-<issue>-decisions.md` is the full source
 - `## Facts (reconnaissance)` holds both briefs (step 2).
 - Before the first grill round, append a `## Decisions` heading at the end of the log if it is missing — it must come after both briefs.
 - Append every resolved grill question immediately, before asking the next round — one line each under `## Decisions`: `- <topic>: <decision> — <reason>`. Decisions accepted in a bulk round are logged the same way, marked `(bulk)`.
-- Also record the confirmed seam with its call sites, the flag key, and domain ownership per change under `## Decisions`.
+- Also record the rollout strategy, domain ownership per change, and — where the strategy uses them — the confirmed seam with its call sites and the flag key under `## Decisions`.
 - Log every checklist branch that does not apply as `- <topic>: n/a — <reason>`, so a resumed session does not raise it again.
 - Record every open question with its owner under `## Open questions`.
 - Never rewrite earlier entries. If a decision changes, append the new one and mark the old one `(superseded)`.
@@ -101,7 +101,19 @@ The plan must:
 - Route every cross-domain call through the target domain's public API. If that API lacks what is needed, plan the API extension as an explicit step.
 - Keep domain logic in its domain — no business rules in shared code or in a different domain's module.
 
-## 5. Seam, branch by abstraction, and feature flag
+## 5. Rollout strategy
+
+Ask the user how this change ships. Present these options, each with when to use it and what it costs, and recommend one based on the issue and the briefs:
+
+| Option                               | Use when                                                     | Cost                                                                       |
+| ------------------------------------ | ------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| Branch by abstraction + feature flag | Safest for most app changes                                  | More steps, and a follow-up task to remove the flag and the old path       |
+| Feature flag only                    | Old and new code can live side by side without a shared seam | Still needs a follow-up task to remove the flag                            |
+| Ship directly (no flag)              | Refactors, tooling, and docs                                 | No runtime switch-off — rollback means a revert; a reason must be recorded |
+
+The user chooses one or describes another way to ship. Log the choice as `- Rollout strategy: <choice> — <reason>`. Then follow the chosen strategy's path below.
+
+### Branch by abstraction + feature flag
 
 Find the seam: the single place where old and new behaviour can be swapped without touching callers. Start from the seam brief's candidates. Prefer, in order:
 
@@ -118,14 +130,26 @@ The plan must then follow branch by abstraction:
 3. Switch between the two with a feature flag.
 4. Remove the old implementation and the flag once rolled out. Plan this as a separate follow-up, not part of this issue.
 
-Feature flag rules:
+Apply the feature flag rules below.
+
+### Feature flag only
+
+Skip the seam. Add the new behaviour next to the old one and switch between them with a feature flag. Apply the feature flag rules below. Removing the flag and the old path is a separate follow-up, not part of this issue.
+
+### Ship directly (no flag)
+
+Skip the seam and the flag. The rollout strategy entry must record why the change needs no runtime switch-off. `/yaawn-implement-plan` accepts this `Rollout strategy` row as the reason a plan has no flag and branch by abstraction.
+
+### Another way to ship
+
+Follow what the user described. Log each part of it under `## Decisions` and reflect it in the plan's steps.
+
+### Feature flag rules
 
 - Propose a kebab-case flag key and add it as a constant where the project already defines its flag keys (see the seam brief).
 - Use the project's existing flag checks for frontend, route gating, and backend code, as found in the seam brief. Do not plan a new flag mechanism.
 - **The user creates the flag in the flag provider manually.** Do not plan any automation for it. List it as an explicit manual step with the exact flag key, and add it to the "Open Questions" table owned by the user.
 - Flag off must equal today's behaviour.
-
-If the user argues the change needs no flag (e.g. pure refactor, docs, tooling), record that as a design decision instead of forcing one: a `Feature flag` row with the choice `none` and the reason. `/yaawn-implement-plan` accepts exactly this row as the reason a plan has no flag and branch by abstraction.
 
 ## 6. Write the plan
 
@@ -140,11 +164,12 @@ Read the decision log and build the plan from it — not from the conversation. 
 
 ### Design Decisions
 
-| #   | Decision      | Choice                        | Rationale |
-| --- | ------------- | ----------------------------- | --------- |
-| 1   | Seam          | `<path>`                      |           |
-| 2   | Feature flag  | `<flag-key>`                  |           |
-| 3   | Domain access | `<domain>` public API for ... |           |
+| #   | Decision         | Choice                        | Rationale |
+| --- | ---------------- | ----------------------------- | --------- |
+| 1   | Rollout strategy | `<choice>`                    |           |
+| 2   | Seam             | `<path>`                      |           |
+| 3   | Feature flag     | `<flag-key>`                  |           |
+| 4   | Domain access    | `<domain>` public API for ... |           |
 
 ### Files to Change
 
@@ -159,6 +184,7 @@ Read the decision log and build the plan from it — not from the conversation. 
 Follow-up (separate issue): remove old implementation and `<flag-key>`.
 ```
 
+- The `Rollout strategy` row is always present and comes first. Include the `Seam` row only for branch by abstraction, and the `Feature flag` row, the flag open question, and the follow-up line only for strategies with a flag (branch by abstraction and flag-only). For flag-only, the follow-up removes the flag and the old path. For another way to ship, add the rows its decisions need.
 - Every open question is phrased as a question ending in `?` that the owner can answer — never a task or a statement.
 - `### Files to Change`: a plain bullet list, one repo-relative path per line in backticks, listing every file the implementation will change — no prose, no `..`, no absolute paths. A later conflict check parses it to find files shared between issues.
 - Escape a `|` inside a table cell as `\|`.
@@ -166,7 +192,7 @@ Follow-up (separate issue): remove old implementation and `<flag-key>`.
 
 Verify the write before continuing: `test -f .yaawn/plans/yaawn-<issue>-plan.md` must succeed. The plan is not written until the file exists — a plan that exists only in chat is a failed session, because `/yaawn-save-plan` reads only the file. If the test fails, write the file again.
 
-In chat, link the plan file and list the plan's steps one line each, plus the seam and the flag key. The user reviews the full plan in the file.
+In chat, link the plan file and list the plan's steps one line each, plus the rollout strategy and — where used — the seam and the flag key. The user reviews the full plan in the file.
 
 ## 7. Review the plan
 
@@ -176,9 +202,11 @@ Review the plan in two parts, both in the main session — no exploration subage
 
 - [ ] Every open question is phrased as a question
 - [ ] Every path mentioned in the `### LLM Plan` steps is listed in `### Files to Change`, and every entry there is repo-relative (no `..`, no absolute path)
+- [ ] The `Rollout strategy` row comes first and matches the decision log; for ship directly, it records a reason
+- [ ] Only for strategies with a flag: the same flag key appears in the `Feature flag` row, the flag open question, and the follow-up line; for every other strategy, none of the three is present
 - [ ] Every path, symbol, call site, and flag key named in the plan appears verbatim in the decision log (`## Facts (reconnaissance)` or `## Decisions`) — catches transcription drift; the claims themselves were verified against the codebase when logged
 
-**Seam caller check** — the one claim worth re-checking in the codebase: the seam's "no other callers". A caller the plan misses would silently keep the old behaviour — it would neither block the executor nor fail a suite. Search the seam symbol across all tracked files and compare the hits with the call sites named in the plan:
+**Seam caller check** — only for branch by abstraction; skip it for every other strategy. The one claim worth re-checking in the codebase: the seam's "no other callers". A caller the plan misses would silently keep the old behaviour — it would neither block the executor nor fail a suite. Search the seam symbol across all tracked files and compare the hits with the call sites named in the plan:
 
 ```bash
 git grep -n -w '<symbol>'
