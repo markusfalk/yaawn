@@ -337,29 +337,16 @@ async function dependencyState(issue: Issue, dependency: number): Promise<Depend
   }
 }
 
-const openExternalFailures = (issue: Issue, openExternal: number[]): string[] =>
-  openExternal.length === 0
+// Sync: the readiness checks of implement-plan's pre-flight, single and multi-issue.
+function openExternalDependencyFailures(issue: Issue): string[] {
+  const openExternal = issue.externalDependsOn.filter(isOpen);
+  return openExternal.length === 0
     ? []
     : [
         `#${issue.number} depends on open issues outside this run: ${issueRefs(openExternal)}`,
       ];
-
-function openExternalDependencyFailures(issue: Issue): string[] {
-  return openExternalFailures(issue, issue.externalDependsOn.filter(isOpen));
 }
 
-async function openExternalDependencyFailuresAsync(issue: Issue): Promise<string[]> {
-  const states = await Promise.all(
-    issue.externalDependsOn.map((dependency) => dependencyState(issue, dependency)),
-  );
-  const openExternal = issue.externalDependsOn.filter((_, index) => states[index] === "open");
-  const lookupFailures = states.flatMap((state) =>
-    typeof state === "object" ? [state.failure] : [],
-  );
-  return [...openExternalFailures(issue, openExternal), ...lookupFailures];
-}
-
-// The readiness checks of implement-plan's pre-flight, single and multi-issue.
 export function issueFailures(issue: Issue): string[] {
   return [
     ...missingPlanFailures(issue),
@@ -368,7 +355,23 @@ export function issueFailures(issue: Issue): string[] {
   ];
 }
 
-// Every dependency lookup runs to completion, so all failures show at once.
+// Async: every dependency lookup runs to completion, so all failures show at once.
+async function openExternalDependencyFailuresAsync(issue: Issue): Promise<string[]> {
+  const states = await Promise.all(
+    issue.externalDependsOn.map((dependency) => dependencyState(issue, dependency)),
+  );
+  const openExternal = issue.externalDependsOn.filter((_, index) => states[index] === "open");
+  const lookupFailures = states.flatMap((state) =>
+    typeof state === "object" ? [state.failure] : [],
+  );
+  return openExternal.length === 0
+    ? lookupFailures
+    : [
+        `#${issue.number} depends on open issues outside this run: ${issueRefs(openExternal)}`,
+        ...lookupFailures,
+      ];
+}
+
 export async function issueFailuresAsync(issue: Issue): Promise<string[]> {
   return [
     ...missingPlanFailures(issue),

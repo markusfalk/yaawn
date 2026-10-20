@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { succeedsAsync } from "./targets.js";
+import { succeeds } from "./targets.js";
 
 // The coding agent CLI that runs the sessions. The binary only ever comes
 // from this fixed allow-list — never from the settings file or a flag as
@@ -137,12 +137,9 @@ export function agentArguments(args: string[]): AgentArguments {
   return { agentOption: value, rest };
 }
 
-export async function agentToolFailure(
-  choice: AgentChoice,
-): Promise<string | null> {
-  if (!choice.ok) return choice.failure;
-  const installed = await succeedsAsync("which", [choice.agent]);
-  return installed ? null : `${choice.agent} not installed`;
+export function agentToolCheck(choice: AgentChoice): [string, boolean] {
+  if (!choice.ok) return [choice.failure, false];
+  return [`${choice.agent} not installed`, succeeds("which", [choice.agent])];
 }
 
 export function transcriptExtension(agent: AgentName): string {

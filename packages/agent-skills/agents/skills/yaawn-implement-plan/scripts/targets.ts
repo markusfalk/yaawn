@@ -178,14 +178,19 @@ export async function resolveTargetsAsync(parent: number): Promise<Issue[]> {
   return splitDependencies([await fetchIssueAsync(parent)]);
 }
 
+const issueStateArgs = (issue: number): string[] => [
+  "api",
+  `repos/{owner}/{repo}/issues/${issue}`,
+  "--jq",
+  ".state",
+];
+
+export function isOpen(issue: number): boolean {
+  return gh(issueStateArgs(issue)).trim() === "open";
+}
+
 export async function isOpenAsync(issue: number): Promise<boolean> {
-  const state = await ghAsync([
-    "api",
-    `repos/{owner}/{repo}/issues/${issue}`,
-    "--jq",
-    ".state",
-  ]);
-  return state.trim() === "open";
+  return (await ghAsync(issueStateArgs(issue))).trim() === "open";
 }
 
 export function isDone(issue: number): boolean {
@@ -332,7 +337,26 @@ async function dependencyState(issue: Issue, dependency: number): Promise<Depend
   }
 }
 
-async function openExternalDependencyFailures(issue: Issue): Promise<string[]> {
+// Sync: the readiness checks of implement-plan's pre-flight, single and multi-issue.
+function openExternalDependencyFailures(issue: Issue): string[] {
+  const openExternal = issue.externalDependsOn.filter(isOpen);
+  return openExternal.length === 0
+    ? []
+    : [
+        `#${issue.number} depends on open issues outside this run: ${issueRefs(openExternal)}`,
+      ];
+}
+
+export function issueFailures(issue: Issue): string[] {
+  return [
+    ...missingPlanFailures(issue),
+    ...unansweredQuestionFailures(issue),
+    ...openExternalDependencyFailures(issue),
+  ];
+}
+
+// Async: every dependency lookup runs to completion, so all failures show at once.
+async function openExternalDependencyFailuresAsync(issue: Issue): Promise<string[]> {
   const states = await Promise.all(
     issue.externalDependsOn.map((dependency) => dependencyState(issue, dependency)),
   );
@@ -348,12 +372,10 @@ async function openExternalDependencyFailures(issue: Issue): Promise<string[]> {
       ];
 }
 
-// The readiness checks of implement-plan's pre-flight, single and multi-issue.
-// Every dependency lookup runs to completion, so all failures show at once.
 export async function issueFailuresAsync(issue: Issue): Promise<string[]> {
   return [
     ...missingPlanFailures(issue),
     ...unansweredQuestionFailures(issue),
-    ...(await openExternalDependencyFailures(issue)),
+    ...(await openExternalDependencyFailuresAsync(issue)),
   ];
 }

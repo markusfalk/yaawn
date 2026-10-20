@@ -18,7 +18,6 @@ import { promisify } from "node:util";
 import {
   type AgentChoice,
   type AgentName,
-  agentToolFailure,
   readAgent,
 } from "./agent.js";
 import { keepMacAwakeWhileRunning, printWalkAwayBanner } from "./caffeinate.js";
@@ -284,6 +283,12 @@ async function toolFailure(
   args: string[],
 ): Promise<string | null> {
   return (await succeedsAsync(command, args)) ? null : failure;
+}
+
+// Async counterpart of agent.ts's agentToolCheck; choice.agent comes from its allow-list.
+async function agentToolFailure(choice: AgentChoice): Promise<string | null> {
+  if (!choice.ok) return choice.failure;
+  return toolFailure(`${choice.agent} not installed`, "which", [choice.agent]);
 }
 
 async function toolFailures(choice: AgentChoice): Promise<string[]> {
