@@ -16,7 +16,7 @@ Work in the developer persona (`.agents/personas/yaawn-developer.md`) — this s
 
 An orchestrator ([scripts/overnight.ts](./scripts/overnight.ts)) running in a background terminal, kept awake by `caffeinate`, plus two chat messages from you: the **start message** once it runs (step 5) and the **final result** once it ends (step 6).
 
-The terminal stays quiet: the walk-away banner, one line `<ISO> #<issue> <state>` each time a lane is `started`, `done`, or `failed`, and at the end a `--- summary` with every lane's result and one `run result:` line. Ctrl+C stops every lane and writes no result.
+The terminal stays quiet: the walk-away banner, one line `<ISO> #<issue> <state>` each time a lane moves on — `started` → `implement` → `review` → `fix` (only if the review found blocking issues) → `done`, `failed`, or `stopped` — and at the end a `--- summary` with every lane's result and one `run result:` line, e.g. `run result: 1 done, 0 failed, 1 stopped (#51 in review)`. Ctrl+C, closing the terminal, or killing the run stops every lane and writes a result `#<issue> stopped in <stage>` naming the stage each unfinished lane was in.
 
 ### Lanes and worktrees
 
@@ -25,7 +25,7 @@ Every launch runs its issues as **lanes** — one lane per issue, a single issue
 - **Worktrees** — each lane runs in its own git worktree `<project>/yaawn-<issue>-<slug>` (inside the project, next to the main copy `<project>/main`; `<slug>` is the issue title, lowercased, only `a-z`, `0-9`, and `-`, at most 40 characters) on branch `yaawn/<issue>`. This needs the bare-repo layout — the project root holds a bare `.git` and the main copy is checked out at `<project>/main`; set it up once as described in [`.agents/yaawn-worktrees.md`](../../yaawn-worktrees.md). The worktree is created when its lane starts — the branch from HEAD if it does not exist yet — and reused on relaunch, so relaunching resumes. `/yaawn-verify-executed-plan` later opens the issue's pull request from that branch. The lane's progress logs, summaries, review reports, and transcripts live under `.yaawn/plans/` **in its worktree**. Uncommitted changes in the main copy are not in the worktrees.
 - **Lanes** — the issue numbers given, or with `--ready` the open issues labelled `Yaawn: Ready To Implement`. Every issue is its own lane — its only target is the issue itself.
 - **Parallel** — at most `--max-parallel N` lanes run at once (default: all); a waiting lane starts as soon as a running one ends. Lanes run independently, so pre-flight refuses lanes that change the same file (per `### Files to Change`) or depend on each other.
-- **Result per lane** — `.yaawn/plans/yaawn-<issue>-overnight-result.md` **in the main copy**: the lane's **final block** from its worktree — each target's state and ELI5 summary, its review report, the last 20 output lines of every failed target, and one `run result:` line — plus `worktree:` and `branch:` lines. Session output is not streamed; only each target's last 20 lines are kept. The result is deleted for every lane at launch so an earlier run's result never looks current.
+- **Result per lane** — `.yaawn/plans/yaawn-<issue>-overnight-result.md` **in the main copy**: the lane's **final block** from its worktree — each target's state and ELI5 summary, its review report, the last 20 output lines of every failed target, and one `run result:` line — plus `worktree:` and `branch:` lines. While the lane runs, the result is live: `#<issue> running — stage <stage>`, rewritten at lane start and at every stage. A stopped run replaces it with `#<issue> stopped in <stage>`. Session output is not streamed; only each target's last 20 lines are kept. The result is deleted for every lane at launch so an earlier run's result never looks current.
 
 The script never merges, commits, or pushes the branches — the human does that after verification.
 
@@ -148,7 +148,7 @@ Gotchas:
 - If the failure lines show the model id was rejected, run `copilot help config | grep -E '^\s+- "(claude|gpt)'` and report the valid ids. Do not pick another model yourself.
 - The agent's exit code (copilot, claude or vibe) is not part of the done check. The CLI can exit non-zero after a session that finished normally — a shutdown race, visible in `~/.copilot/logs` as "Cannot invoke native session after disposal has started" after a graceful shutdown. A session that really stopped early leaves unchecked steps in the progress log, which is what fails a target; a non-zero exit code is kept in the failed target's output lines.
 - `caffeinate -s` only prevents system sleep on AC power. That is why the banner says to plug it in.
-- Closing the editor or the terminal ends the run. Leave both open overnight.
+- Closing the editor or the terminal ends the run: every lane stops, no agent session is left running, and each unfinished lane's result records the stage it stopped in. Leave both open overnight.
 - Do not use `--continue`/`--resume`. If a run dies, run `run` again. **done** targets are skipped and each new session resumes from its target's progress log.
 - Only `**Depends on:** #n` in the issue body counts. A dependency outside the run that is still open fails pre-flight; a closed one is treated as satisfied.
 
@@ -168,7 +168,7 @@ Lanes (each in its own worktree):
 - #<a> — worktree `<worktree path>`, branch `yaawn/<a>`
 - #<b> — worktree `<worktree path>`, branch `yaawn/<b>`
 
-Stop: Ctrl+C in the terminal (every lane stops; no result is reported).
+Stop: Ctrl+C in the terminal (every lane stops; its result says in which stage).
 
 Per lane: the result `.yaawn/plans/yaawn-<issue>-overnight-result.md` in this copy. Per target, under `.yaawn/plans/` in the lane's worktree: `yaawn-<target>-progress.md`, `yaawn-<target>-summary.md`, review report `yaawn-<target>-review.md`, transcripts `yaawn-<target>-overnight-session.md`, `yaawn-<target>-review-session.md`, and `yaawn-<target>-fix-session.md` (`.jsonl` with Claude or Vibe; each written when its session ends; the fix session runs only if the review found blocking issues). I will post the final result here when the run ends.
 ````
@@ -179,17 +179,18 @@ Then end your turn and wait. Do not poll the terminal or the result file — the
 
 Reporting is read-only: never start, stop, or relaunch the run, never edit the issue or the plan, never commit or push, and never post anything to GitHub.
 
-**When the run ends** (the harness notifies you that the background process exited): read `.yaawn/plans/yaawn-<issue>-overnight-result.md` for every lane and post it verbatim — with several lanes, each under a `## #<issue>` heading. Render the summaries and each target's `### Review` section (the review report with its findings and the fix session's `Action:` lines) as markdown, keep each failed target's output lines in their code block, and keep the `worktree:` and `branch:` lines. End with the `run result:` line from the terminal. Then add the next steps per lane:
+**When the run ends** (the harness notifies you that the background process exited): read `.yaawn/plans/yaawn-<issue>-overnight-result.md` for every lane — done, failed, and stopped — and post it verbatim — with several lanes, each under a `## #<issue>` heading. Render the summaries and each target's `### Review` section (the review report with its findings and the fix session's `Action:` lines) as markdown, keep each failed target's output lines in their code block, and keep the `worktree:` and `branch:` lines. End with the `run result:` line from the terminal. Then add the next steps per lane:
 
 - Review the diff in the lane's worktree, and the non-blocking review findings left for you.
 - Do the manual checks listed in each summary.
 - **done** lanes: start a new session **inside the lane's worktree** (`cd <worktree path>`), commit and push the `yaawn/<issue>` branch, then run `/yaawn-verify-executed-plan <issue>` there once — it opens the pull request. The run itself never commits or pushes.
 - **failed** lanes: the lane's result and the progress logs in its worktree show why; launching again resumes it in the same worktree.
+- **stopped** lanes (`#<issue> stopped in <stage>`): the run was stopped in that stage; launching again resumes it in the same worktree.
 
-If the process exited but the result file does not exist, the run was stopped before it ended (Ctrl+C) — say so and that launching it again resumes it.
+If the process exited but a result still says `#<issue> running — stage <stage>`, the run was killed hard in that stage — say so, name the stage, and say that launching it again resumes it. If the process exited but the result file does not exist, the run was stopped before it ended — say so and that launching it again resumes it.
 
 **When the human asks about the run later**, in this chat or a new one, check in this order and stop at the first match:
 
-1. `pgrep -fl "yaawn-implement-plan/scripts/overnight.ts run"` lists every active run with its command line. One whose arguments after `run` contain `<issue>` — anywhere, not only first; the value after `--max-parallel` is not an issue — or that is a `--ready` run, means the run is still in progress → say so. Never show a result file while the run is active — it can only be left over from an earlier run.
-2. `.yaawn/plans/yaawn-<issue>-overnight-result.md` exists → post it and the next steps as above.
+1. `pgrep -fl "yaawn-implement-plan/scripts/overnight.ts run"` lists every active run with its command line. One whose arguments after `run` contain `<issue>` — anywhere, not only first; the value after `--max-parallel` is not an issue — or that is a `--ready` run, means the run is still in progress → say so, and report each lane's live stage from its `.yaawn/plans/yaawn-<issue>-overnight-result.md` (`running — stage <stage>`). Report only that stage line while the run is active — never present the file as a final result.
+2. `.yaawn/plans/yaawn-<issue>-overnight-result.md` exists → post it and the next steps as above (a leftover `running — stage <stage>` means the run was killed hard in that stage).
 3. Otherwise → say the run was stopped before it ended and that launching it again resumes it.

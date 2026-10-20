@@ -12,8 +12,6 @@ import {
 import path from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
-import { finished } from "node:stream/promises";
-import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import {
   type AgentChoice,
@@ -39,6 +37,16 @@ import {
   laneOwners,
   lanePairs,
 } from "./groups.js";
+import { drainOutput } from "./processes.js";
+import {
+  type LaneOutcomeState,
+  type StageLabel,
+  laneStartedLabel,
+  parseStageMarker,
+  runResultLine as outcomeResultLine,
+  runningResult,
+  stoppedResult,
+} from "./stages.js";
 import {
   type Issue,
   addLabel,
@@ -75,7 +83,7 @@ export interface LaunchRequest {
   maxParallel: number | null;
 }
 
-type LaneState = "started" | "done" | "failed";
+type LaneState = LaneOutcomeState;
 
 // The lane issue's title names a new worktree directory; an existing checkout
 // of the lane branch is reused instead.
@@ -99,6 +107,7 @@ interface LaneRun {
   agent: AgentName;
   worktree: string;
   state: LaneState;
+  stage: StageLabel;
   tail: string[];
   result: string;
 }
@@ -112,7 +121,6 @@ const exitCodeTerminated = 143;
 const pgrepNoMatch = 1;
 const maxResultBytes = 1024 * 1024;
 const failureTailLines = 20;
-const outputDrainTimeoutMs = 5000;
 const execFileAsync = promisify(execFile);
 
 // --- arguments
@@ -766,24 +774,6 @@ function keepTail(stream: Readable | null, tail: string[]): void {
   });
 }
 
-function processStreams(child: ChildProcess): Readable[] {
-  return [child.stdout, child.stderr].filter(
-    (stream): stream is Readable => stream !== null,
-  );
-}
-
-// 'exit' can fire before the last output lines are read. Wait for the pipes
-// to close, but not forever: a background process a lane left running may
-// hold them open, which would also keep this orchestrator from exiting.
-async function drainOutput(child: ChildProcess): Promise<void> {
-  const streams = processStreams(child);
-  const allClosed = Promise.all(
-    streams.map((stream) => finished(stream).catch(() => undefined)),
-  );
-  await Promise.race([allClosed, delay(outputDrainTimeoutMs)]);
-  streams.forEach((stream) => stream.destroy());
-}
-
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -809,9 +799,34 @@ function failureLines(tail: string[]): string {
 
 // --- run
 
-function logState(run: LaneRun, state: LaneState): void {
+function logState(run: LaneRun, label: LaneState | StageLabel): void {
+  console.log(`${new Date().toISOString()} #${run.lane.issue} ${label}`);
+}
+
+function setState(run: LaneRun, state: LaneState): void {
   run.state = state;
-  console.log(`${new Date().toISOString()} #${run.lane.issue} ${state}`);
+  logState(run, state);
+}
+
+// Only the exact marker of the lane's own issue moves its stage; every other
+// line of lane output is never interpreted.
+function watchStages(run: LaneRun, stream: Readable | null): void {
+  if (!stream) return;
+  createInterface({ input: stream }).on("line", (line) => {
+    const stage = parseStageMarker(line, run.lane.issue);
+    if (stage === undefined || run.state !== "started") return;
+    run.stage = stage;
+    logState(run, stage);
+    saveRunningResult(run);
+  });
+}
+
+// The pipe stays open for the lane's life: the lane stops itself when its
+// stdin ends, so it never outlives this process.
+function keepStdinOpen(child: ChildProcess, run: LaneRun): void {
+  child.stdin?.on("error", (error) => {
+    run.tail.push(`lane stdin closed: ${error.message}`);
+  });
 }
 
 function startLaneProcess(run: LaneRun): ChildProcess {
@@ -828,9 +843,11 @@ function startLaneProcess(run: LaneRun): ChildProcess {
     {
       cwd: run.worktree,
       env: { ...process.env, NO_COLOR: "1" },
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "pipe"],
     },
   );
+  keepStdinOpen(child, run);
+  watchStages(run, child.stdout);
   keepTail(child.stdout, run.tail);
   keepTail(child.stderr, run.tail);
   return child;
@@ -860,13 +877,52 @@ function runLaneProcess(
   });
 }
 
-function stopChildrenOnSignal(children: Set<ChildProcess>): void {
+function terminateChild(child: ChildProcess): void {
+  try {
+    child.kill("SIGTERM");
+  } catch (error) {
+    console.error(`could not stop lane process: ${errorMessage(error)}`);
+  }
+}
+
+const isUnfinished = (run: LaneRun): boolean =>
+  run.state !== "done" && run.state !== "failed";
+
+function stopLane(run: LaneRun): void {
+  run.state = "stopped";
+  run.result = laneReport(
+    run,
+    `${stoppedResult(run.lane.issue, run.stage)}\n${failureLines(run.tail)}`,
+  );
+  writeLiveResult(run);
+}
+
+function printSummary(runs: LaneRun[]): void {
+  try {
+    console.log(`\n${combinedResult(runs)}`);
+  } catch (error) {
+    console.error(`could not print the summary: ${errorMessage(error)}`);
+  }
+}
+
+// Writes synchronously and exits without waiting for the lanes: one lane's
+// failed write never keeps the others, the summary, or the exit from happening.
+function stopLanesOnSignal(
+  runs: LaneRun[],
+  children: Set<ChildProcess>,
+): void {
+  let stopping = false;
   const stop = (): void => {
-    children.forEach((child) => child.kill("SIGTERM"));
+    if (stopping) return;
+    stopping = true;
+    children.forEach(terminateChild);
+    runs.filter(isUnfinished).forEach(stopLane);
+    printSummary(runs);
     process.exit(exitCodeTerminated);
   };
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
+  process.on("SIGHUP", stop);
 }
 
 // O_NOFOLLOW: the lane's sessions run with all tools allowed, so the result
@@ -914,10 +970,7 @@ function recordExitCode(code: number | null, tail: string[]): void {
   );
 }
 
-function laneResult(run: LaneRun, worktreeResult: string | null): string {
-  const body =
-    worktreeResult ??
-    `#${run.lane.issue} ${run.state}\n${failureLines(run.tail)}`;
+function laneReport(run: LaneRun, body: string): string {
   return [
     body,
     `worktree: ${run.worktree}`,
@@ -925,10 +978,38 @@ function laneResult(run: LaneRun, worktreeResult: string | null): string {
   ].join("\n\n");
 }
 
+function laneResult(run: LaneRun, worktreeResult: string | null): string {
+  return laneReport(
+    run,
+    worktreeResult ??
+      `#${run.lane.issue} ${run.state}\n${failureLines(run.tail)}`,
+  );
+}
+
+function writeResultFile(run: LaneRun): void {
+  writeFileSync(resultPath(run.lane.issue), `${run.result}\n`);
+}
+
+// A live result that cannot be written leaves the lane's state untouched.
+function writeLiveResult(run: LaneRun): void {
+  try {
+    writeResultFile(run);
+  } catch (error) {
+    console.error(
+      `could not write ${resultPath(run.lane.issue)}: ${errorMessage(error)}`,
+    );
+  }
+}
+
+function saveRunningResult(run: LaneRun): void {
+  run.result = laneReport(run, runningResult(run.lane.issue, run.stage));
+  writeLiveResult(run);
+}
+
 // Fails the lane when its main result file cannot be written.
 function saveLaneResult(run: LaneRun): void {
   try {
-    writeFileSync(resultPath(run.lane.issue), `${run.result}\n`);
+    writeResultFile(run);
   } catch (error) {
     const failure = `could not write ${resultPath(run.lane.issue)}: ${errorMessage(error)}`;
     console.error(failure);
@@ -944,7 +1025,7 @@ function finishLane(run: LaneRun, code: number | null): void {
   run.state = isLaneDone(code, worktreeResult) ? "done" : "failed";
   run.result = laneResult(run, worktreeResult);
   saveLaneResult(run);
-  logState(run, run.state);
+  setState(run, run.state);
 }
 
 // A lane that cannot get its worktree fails alone; the other lanes go on.
@@ -952,7 +1033,8 @@ async function runLane(
   run: LaneRun,
   children: Set<ChildProcess>,
 ): Promise<void> {
-  logState(run, "started");
+  setState(run, "started");
+  saveRunningResult(run);
   try {
     ensureWorktree(run.worktree, run.lane.issue);
   } catch (error) {
@@ -983,13 +1065,13 @@ async function runPool(
 }
 
 function runResultLine(runs: LaneRun[]): string {
-  const done = runs.filter((run) => run.state === "done");
-  if (done.length === runs.length)
-    return `run result: all ${runs.length} lanes done`;
-  const failed = runs
-    .filter((run) => run.state !== "done")
-    .map((run) => run.lane.issue);
-  return `run result: ${done.length} done, ${failed.length} failed (${issueRefs(failed)})`;
+  return outcomeResultLine(
+    runs.map((run) => ({
+      issue: run.lane.issue,
+      state: run.state,
+      stage: run.stage,
+    })),
+  );
 }
 
 function combinedResult(runs: LaneRun[]): string {
@@ -1006,6 +1088,7 @@ function newLaneRun(lane: TitledLane, agent: AgentName): LaneRun {
     agent,
     worktree: laneWorktreePath(lane.issue, lane.title),
     state: "started",
+    stage: laneStartedLabel,
     tail: [],
     result: "",
   };
@@ -1024,7 +1107,7 @@ export async function runMany(
   await keepMacAwakeWhileRunning();
   printWalkAwayBanner(agent);
   const children = new Set<ChildProcess>();
-  stopChildrenOnSignal(children);
+  stopLanesOnSignal(runs, children);
   await runPool(runs, request.maxParallel ?? runs.length, (run) =>
     runLane(run, children),
   );
