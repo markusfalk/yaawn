@@ -55,10 +55,12 @@ type planner struct {
 }
 
 // Plan computes the sync of every target for the selected language
-// tags. It only reads the file system; untagged files always install.
+// tags. It only reads the file system; untagged files always install,
+// and so do the files of every tag a selected tag implies.
 func Plan(cfg *config.Config, packageRoot, projectRoot string, selectedLanguages []string) (SyncPlan, error) {
 	p := planner{cfg: cfg, packageRoot: packageRoot, projectRoot: projectRoot,
-		selected: selectedLanguages, userOwned: cfg.UserOwnedFiles()}
+		selected:  ExpandLanguages(selectedLanguages, cfg.Settings.LanguageImplications),
+		userOwned: cfg.UserOwnedFiles()}
 	languages, err := DetectLanguages(cfg, packageRoot, projectRoot)
 	if err != nil {
 		return SyncPlan{}, err

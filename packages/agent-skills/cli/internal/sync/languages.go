@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -150,4 +151,19 @@ func (l Languages) DefaultSelection(skipWizard bool) []string {
 		return l.AllTags()
 	}
 	return l.InstalledTags()
+}
+
+// ExpandLanguages returns selected plus the tags each selected tag
+// implies. Implications apply one way only: an implied tag never adds
+// the tag that implied it.
+func ExpandLanguages(selected []string, implications map[string][]string) []string {
+	expanded := slices.Clone(selected)
+	for _, tag := range selected {
+		for _, implied := range implications[tag] {
+			if !slices.Contains(expanded, implied) {
+				expanded = append(expanded, implied)
+			}
+		}
+	}
+	return expanded
 }

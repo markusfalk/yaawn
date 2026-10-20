@@ -131,6 +131,73 @@ func TestPlan(t *testing.T) {
 	}
 }
 
+func TestPlanLanguageImplications(t *testing.T) {
+	tests := []struct {
+		name     string
+		selected []string
+		want     []string
+	}{
+		{"ts implies js and javascript", []string{"ts"}, []string{"yaawn-j.js", "yaawn-k.javascript", "yaawn-x.ts"}},
+		{"typescript implies js and javascript", []string{"typescript"}, []string{"yaawn-j.js", "yaawn-k.javascript", "yaawn-t.typescript"}},
+		{"js does not imply typescript", []string{"js"}, []string{"yaawn-j.js"}},
+		{"javascript does not imply typescript", []string{"javascript"}, []string{"yaawn-k.javascript"}},
+		{"--yes installs all", []string{"css", "javascript", "js", "ts", "typescript"},
+			[]string{"yaawn-j.js", "yaawn-k.javascript", "yaawn-t.typescript", "yaawn-x.ts", "yaawn-y.css"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.write(t, f.packageRoot, map[string]string{
+				"agents/instructions/yaawn-j.js.instructions.md":         "js",
+				"agents/instructions/yaawn-k.javascript.instructions.md": "javascript",
+				"agents/instructions/yaawn-t.typescript.instructions.md": "typescript",
+			})
+			plan, err := Plan(f.cfg, f.packageRoot, f.projectRoot, tt.selected)
+			if err != nil {
+				t.Fatalf("Plan() error = %v", err)
+			}
+			want := []string{f.project(".agents/instructions/yaawn-z.instructions.md"), f.project(".agents/skills/yaawn-a/SKILL.md")}
+			for _, name := range tt.want {
+				want = append(want, f.project(".agents/instructions/"+name+".instructions.md"))
+			}
+			assertPaths(t, "agents copies", copyDestinations(plan.Targets[0]), want...)
+		})
+	}
+}
+
+func TestPlanYesSelectsAllLanguages(t *testing.T) {
+	f := newFixture(t)
+	f.write(t, f.packageRoot, map[string]string{"agents/instructions/yaawn-j.js.instructions.md": "js"})
+	languages, err := DetectLanguages(f.cfg, f.packageRoot, f.projectRoot)
+	if err != nil {
+		t.Fatalf("DetectLanguages() error = %v", err)
+	}
+	if got, want := languages.DefaultSelection(true), []string{"css", "js", "ts"}; !slices.Equal(got, want) {
+		t.Fatalf("DefaultSelection(true) = %q, want %q", got, want)
+	}
+}
+
+func TestExpandLanguages(t *testing.T) {
+	implications := map[string][]string{"ts": {"js", "javascript"}}
+	tests := []struct {
+		name     string
+		selected []string
+		want     []string
+	}{
+		{"adds implied tags", []string{"ts"}, []string{"ts", "js", "javascript"}},
+		{"no reverse implication", []string{"js"}, []string{"js"}},
+		{"no duplicates", []string{"js", "ts"}, []string{"js", "ts", "javascript"}},
+		{"empty selection", nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ExpandLanguages(tt.selected, implications); !slices.Equal(got, tt.want) {
+				t.Fatalf("ExpandLanguages(%q) = %q, want %q", tt.selected, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestPlanRejectsSymlinkEscape(t *testing.T) {
 	f := newFixture(t)
 	outside := t.TempDir()
