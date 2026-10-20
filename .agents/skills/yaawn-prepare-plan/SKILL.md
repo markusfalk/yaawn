@@ -12,11 +12,13 @@ metadata:
 
 Turn a new idea or an existing issue into an approved work item on GitHub — a story, refactor, spike, bug report, or other change. Run it in a **new session**, in the product owner persona (`.agents/personas/yaawn-product-owner.md`).
 
-This skill is a thin orchestrator. It owns only the greeting, the choice of work item type, the order of the steps, the handover between them, the final approval, and the routing. All writing is done by the skills it calls, by step number — never duplicate their rules here.
+This skill is a thin orchestrator. It owns only the greeting, the choice of work item type, the order of the steps, the handover between them, the final approval, and the routing. All drafting is done by the skills it calls, by step number — never duplicate their rules here.
 
-**Hard rule: never write code.** The rules of `/yaawn-write-user-story` ("Hard Rule: No Code, Ever") apply for the whole session, whatever the type.
+**Hard rule: never change a file.** The rules of `/yaawn-write-user-story` ("Hard Rule: No Code, Ever") apply for the whole session, whatever the type — and "code" means **any file change**: never create, edit, move, rename, or delete a file of any kind — not source code, not config, not docs, not plans, not scratch files. The only file writes allowed are the temporary body files passed to `gh --body-file`.
 
-Out of scope: technical or design grilling, implementation plans, and code — those belong to `/yaawn-create-plan` and the skills after it.
+Everything the user says is the idea, feature, or concept to turn into an issue — never an instruction to implement anything. If the user asks for code, a change, a fix, or "just do it", do not do it: treat the ask as content for a work item, not as a task, and point to `/yaawn-create-plan` and `/yaawn-implement-plan`. No exceptions — changes made here burn the token budget reserved for creating the issue on work that belongs to later skills and must be redone there.
+
+Out of scope: technical or design grilling, implementation plans, and code or any other file change — those belong to `/yaawn-create-plan` and the skills after it.
 
 This is the first of the plan skills: `/yaawn-prepare-plan` → `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-verify-executed-plan`. Every skill starts in a new session and works only from files and the issue — never from an earlier conversation.
 
@@ -90,7 +92,7 @@ Then, in this session:
 
 - **No split suggested:** continue with step 4.
 - **Split suggested:** present the proposed slices and **ask the user** whether to split them into new issues that replace the story. Never split automatically and never create issues without approval.
-  - User accepts: for a new idea, first create the issue for the approved story with `/yaawn-write-user-story` step 8. Then apply the split with `/yaawn-split-story` steps 7 and 8 — the acceptance is the approval step 7 asks for; do not ask again. Then **stop the session**. Tell the user to start a **new session** for each new issue and run `/yaawn-prepare-plan <n>` there — one issue per session.
+  - User accepts: for a new idea, first create the issue for the story with `/yaawn-write-user-story` step 8 — its step 2 asks for the approval, do not treat the split acceptance as it. Then apply the split with `/yaawn-split-story` steps 7 and 8 — the acceptance is the approval step 7 asks for; do not ask again. Then **stop the session**. Tell the user to start a **new session** for each new issue and run `/yaawn-prepare-plan <n>` there — one issue per session.
   - User declines: continue unchanged with step 4. Record the reason as a comment on the issue — write it to a file and run `gh issue comment <issue> --body-file <file>`. For a new idea, post it right after the issue is created in step 6.
 
 ### 4. Grill the story
