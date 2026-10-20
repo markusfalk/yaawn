@@ -15,5 +15,9 @@
     "javascript": "JavaScript",
     "ts": "TypeScript",
     "typescript": "TypeScript"
+  },
+  "languageImplications": {
+    "ts": ["js", "javascript"],
+    "typescript": ["js", "javascript"]
   }
 }

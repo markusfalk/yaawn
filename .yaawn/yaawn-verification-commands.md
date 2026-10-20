@@ -6,3 +6,4 @@ Commands `/yaawn-verify-executed-plan` runs from the repo root, in this order. T
 - `npm run typecheck`
 - `npm run lint`
 - `npm test`
+- `cd packages/agent-skills/cli && go test ./...`
