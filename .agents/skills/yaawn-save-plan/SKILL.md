@@ -8,19 +8,29 @@ metadata:
   author: markusfalk
 ---
 
-Start this skill in a new session. It works only from files and the issue, never from an earlier conversation: the plan is the file `/yaawn-create-plan` left at `.yaawn/plans/yaawn-<issue>-plan.md`.
+Start this skill in a new session. It works only from files and the issue, never from an earlier conversation: the plan is the file `/yaawn-create-plan` left at `.yaawn/plans/yaawn-<issue>-plan.md` in one of the project's git worktrees.
 
 Out of scope: changing the plan, grilling it again, and touching the story or acceptance criteria. To change the plan, run `/yaawn-create-plan` again.
 
 ## 1. Find the plan file
 
-If no issue is given, infer it from `.yaawn/plans/yaawn-<issue>-plan.md`. Exactly one match: use it. Several matches: ask which one. No match: ask for the issue number.
+```sh
+npx tsx .agents/skills/yaawn-save-plan/scripts/save-plan.ts find [issue]
+```
 
-If `.yaawn/plans/yaawn-<issue>-plan.md` does not exist, stop and tell the user to start a new session and run `/yaawn-create-plan <issue>` first. Never rebuild a plan from a conversation.
+The plan file may live in another git worktree than the one this session runs in, so the script searches the worktrees in order: the current worktree, the issue's own worktree (the one on branch `yaawn/<issue>`), then the main copy. It prints the issue, the plan file, and the summary path.
+
+- The current worktree holds the plan: it wins.
+- Exactly one other worktree holds it: that plan is used.
+- Several worktrees hold it and the session runs in none of them: the script stops and names their paths — tell the user to run this skill in the one whose plan they want to save. It never picks one silently.
+- No worktree holds it: stop and tell the user to start a new session and run `/yaawn-create-plan <issue>` first. Never rebuild a plan from a conversation.
+- `git worktree list` fails (no git, no repository): only the current directory is searched.
+
+If no issue is given, the script infers it from the `yaawn-<issue>-plan.md` files in `.yaawn/plans/` of the current worktree, every `yaawn/<n>` worktree and the main copy together. Exactly one match: it is used. Several matches: the script lists them — ask which one. No match: ask for the issue number.
 
 ## 2. Write the Human Readable summary
 
-Read the plan file and write a **short** "Human Readable" version of it to `.yaawn/plans/yaawn-<issue>-human-readable.md`, following `.agents/output-styles/yaawn-eli5.instructions.md`. Write only the content — no `### Human Readable` heading; the script adds the content under the existing one. Inside the summary, use only `####` or deeper headings — never `#`, `##`, or `###`. The content lands inside the issue's `## Implementation Plan` section, and a shallower heading would restructure the template and truncate the plan `/yaawn-implement-plan` later extracts. The script demotes any heading that is too shallow, so the issue's heading structure never changes.
+Read the plan file and write a **short** "Human Readable" version of it to the summary path step 1 printed — `.yaawn/plans/yaawn-<issue>-human-readable.md` next to the plan file, in the same worktree — following `.agents/output-styles/yaawn-eli5.instructions.md`. Write only the content — no `### Human Readable` heading; the script adds the content under the existing one. Inside the summary, use only `####` or deeper headings — never `#`, `##`, or `###`. The content lands inside the issue's `## Implementation Plan` section, and a shallower heading would restructure the template and truncate the plan `/yaawn-implement-plan` later extracts. The script demotes any heading that is too shallow, so the issue's heading structure never changes.
 
 Explain the **implementation only**. Do not explain the feature; what the user gets is already in the issue's story and acceptance criteria. If applicable, add a mermaid diagram showing the architecture of the plan. Keep the diagram on a conceptual, high level — it is meant to give an overview.
 
@@ -45,6 +55,8 @@ npx tsx .agents/skills/yaawn-save-plan/scripts/save-plan.ts save <issue>
 It writes the body with `gh issue edit --body-file`, then removes the `Yaawn: To Be Refined` label if present — the saved plan is the refinement. When the save changes `### Files to Change` or the `**Depends on:**` line — both feed the implementation grouping — it also removes the issue's `Yaawn: implementation-group-<n>` labels through `/yaawn-implement-plan`'s shared group-label reset; the implementation group no longer holds. If that removal fails, the script prints a warning and the save still succeeds — the next `/yaawn-implement-plan` run resets the labels when it starts.
 
 It then adds the `Yaawn: Ready To Implement` label (creating the label in the repository if missing) when the plan's `### Open Questions` table has no question with an empty Answer and `### Files to Change` lists at least one file. Otherwise it prints why the issue was not marked ready — report that to the user. If adding the label fails, the saved body stays and the script prints a warning; tell the user to add the label manually. Edit the issue body only — never create comments on the issue.
+
+The issue body snapshots (`yaawn-<issue>-body-current.md`, `yaawn-<issue>-body.md`) always go to the current worktree's `.yaawn/plans/`, wherever the plan file lives.
 
 Leave the working files under `.yaawn/plans/` in place — the developer cleans them up manually.
 

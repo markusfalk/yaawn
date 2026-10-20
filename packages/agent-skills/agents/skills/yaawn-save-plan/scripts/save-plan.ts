@@ -1,9 +1,27 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   dependsOnLine,
   removeGroupLabels,
 } from "../../yaawn-implement-plan/scripts/targets.js";
+import {
+  branchName,
+  branchWorktreeFromPorcelain,
+  currentToplevel,
+  defaultBranches,
+  entriesFromPorcelain,
+  listPorcelain,
+  mainCopyFromPorcelain,
+} from "../../yaawn-implement-plan/scripts/worktrees.js";
 import {
   type Section,
   buildBody,
@@ -24,35 +42,199 @@ const readyLabelColor = "0E8A16";
 const readyLabelDescription =
   "Plan saved, no open questions — ready for /yaawn-implement-plan";
 const usage =
-  "Usage: npx tsx .agents/skills/yaawn-save-plan/scripts/save-plan.ts <preview|save> <issue>";
+  "Usage: npx tsx .agents/skills/yaawn-save-plan/scripts/save-plan.ts <find [issue]|preview <issue>|save <issue>>";
 
-const planPath = (issue: number): string =>
-  `${plansDir}/yaawn-${issue}-plan.md`;
+const issuePattern = /^[1-9]\d*$/;
+const planFilePattern = /^yaawn-([1-9]\d*)-plan\.md$/;
+const issueBranchPattern = /^yaawn\/[1-9]\d*$/;
 
-const humanReadablePath = (issue: number): string =>
-  `${plansDir}/yaawn-${issue}-human-readable.md`;
+export type Resolution<T> = { ok: true; value: T } | { ok: false; reason: string };
 
+export interface WorktreeSearch {
+  porcelain: string;
+  currentToplevel: string;
+  defaultBranches: string[];
+}
+
+export interface PlanFiles {
+  plan: string;
+  humanReadable: string;
+}
+
+export interface PlanCandidate {
+  issue: number;
+  worktree: string;
+}
+
+export const planPath = (worktree: string, issue: number): string =>
+  path.join(worktree, plansDir, `yaawn-${issue}-plan.md`);
+
+const humanReadablePath = (worktree: string, issue: number): string =>
+  path.join(worktree, plansDir, `yaawn-${issue}-human-readable.md`);
+
+// The issue body snapshots always stay in the current worktree.
 const currentBodyPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-body-current.md`;
 
 const newBodyPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-body.md`;
 
+// The issue number ends up in file paths and branch names, so only a
+// positive integer is accepted.
+export function parseIssue(argument: string | undefined): number | null {
+  if (!issuePattern.test(argument ?? "")) return null;
+  const issue = Number(argument);
+  return Number.isSafeInteger(issue) ? issue : null;
+}
+
+const uniquePaths = (worktrees: (string | null)[]): string[] => [
+  ...new Set(
+    worktrees
+      .filter((worktree): worktree is string => worktree !== null)
+      .map((worktree) => path.resolve(worktree)),
+  ),
+];
+
+// --- plan file resolution
+
+// Order matters: the current worktree first, then the issue's own, then the
+// main copy.
+export function planCandidates(issue: number, search: WorktreeSearch): string[] {
+  return uniquePaths([
+    search.currentToplevel,
+    branchWorktreeFromPorcelain(search.porcelain, branchName(issue)),
+    mainCopyFromPorcelain(search.porcelain, search.defaultBranches),
+  ]);
+}
+
+const listedWorktrees = (worktrees: string[]): string =>
+  worktrees.map((worktree) => `  - ${worktree}`).join("\n");
+
+// The current worktree wins; elsewhere exactly one holder is required — a
+// guess between several could save the wrong plan.
+export function resolvePlanDir(
+  issue: number,
+  candidates: string[],
+  hasFile: (file: string) => boolean,
+): Resolution<string> {
+  const [current, ...others] = candidates;
+  if (current !== undefined && hasFile(planPath(current, issue))) {
+    return { ok: true, value: current };
+  }
+  const holders = others.filter((worktree) => hasFile(planPath(worktree, issue)));
+  if (holders.length === 1) return { ok: true, value: holders[0] as string };
+  if (holders.length > 1) {
+    return {
+      ok: false,
+      reason: `several worktrees hold yaawn-${issue}-plan.md — run this skill in the one whose plan you want to save:\n${listedWorktrees(holders)}`,
+    };
+  }
+  return {
+    ok: false,
+    reason: `no worktree holds yaawn-${issue}-plan.md — start a new session and run /yaawn-create-plan ${issue} first; searched:\n${listedWorktrees(candidates)}`,
+  };
+}
+
+// --- issue inference
+
+export function inferenceCandidates(search: WorktreeSearch): string[] {
+  const issueWorktrees = entriesFromPorcelain(search.porcelain)
+    .filter((entry) => !entry.bare && issueBranchPattern.test(entry.branch ?? ""))
+    .map((entry) => entry.path);
+  return uniquePaths([
+    search.currentToplevel,
+    ...issueWorktrees,
+    mainCopyFromPorcelain(search.porcelain, search.defaultBranches),
+  ]);
+}
+
+const plansIn = (
+  worktree: string,
+  planFiles: (worktree: string) => string[],
+): PlanCandidate[] =>
+  planFiles(worktree)
+    .map((file) => planFilePattern.exec(file)?.[1])
+    .filter((issue): issue is string => issue !== undefined)
+    .map((issue) => ({ issue: Number(issue), worktree }));
+
+const listedPlans = (plans: PlanCandidate[]): string =>
+  plans.map(({ issue, worktree }) => `  - #${issue} in ${worktree}`).join("\n");
+
+export function inferIssue(
+  candidates: string[],
+  planFiles: (worktree: string) => string[],
+): Resolution<number> {
+  const plans = candidates.flatMap((worktree) => plansIn(worktree, planFiles));
+  const issues = new Set(plans.map(({ issue }) => issue));
+  if (issues.size === 1) return { ok: true, value: [...issues][0] as number };
+  if (issues.size > 1) {
+    return {
+      ok: false,
+      reason: `several plan files found — which issue should be saved?\n${listedPlans(plans)}`,
+    };
+  }
+  return {
+    ok: false,
+    reason: "no plan file found — which issue number should be saved?",
+  };
+}
+
+// --- git and file system
+
+// Without git worktrees (no git, no repository) only the current directory
+// is searched — the behavior before worktree support.
+function worktreeSearch(): WorktreeSearch | null {
+  try {
+    return {
+      porcelain: listPorcelain(),
+      currentToplevel: currentToplevel(),
+      defaultBranches: defaultBranches(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function planFilesOf(worktree: string): string[] {
+  try {
+    return readdirSync(path.join(worktree, plansDir));
+  } catch {
+    return [];
+  }
+}
+
+const unwrap = <T>(resolution: Resolution<T>): T => {
+  if (!resolution.ok) throw new Error(resolution.reason);
+  return resolution.value;
+};
+
+function findPlanFiles(issue: number, search: WorktreeSearch | null): PlanFiles {
+  const candidates = search ? planCandidates(issue, search) : [process.cwd()];
+  const worktree = unwrap(resolvePlanDir(issue, candidates, existsSync));
+  return {
+    plan: planPath(worktree, issue),
+    humanReadable: humanReadablePath(worktree, issue),
+  };
+}
+
+function findIssue(search: WorktreeSearch | null): number {
+  const candidates = search ? inferenceCandidates(search) : [process.cwd()];
+  return unwrap(inferIssue(candidates, planFilesOf));
+}
+
 function gh(args: string[]): string {
   return execFileSync("gh", args, { encoding: "utf-8" });
 }
 
-function readRequiredFile(path: string, hint: string): string {
-  if (!existsSync(path)) throw new Error(`${path} not found — ${hint}`);
-  const content = readFileSync(path, "utf-8").trim();
-  if (!content) throw new Error(`${path} is empty — ${hint}`);
+function readRequiredFile(file: string, hint: string): string {
+  if (!existsSync(file)) throw new Error(`${file} not found — ${hint}`);
+  const content = readFileSync(file, "utf-8").trim();
+  if (!content) throw new Error(`${file} is empty — ${hint}`);
   return content;
 }
 
-function readPlanSubsections(issue: number): Map<string, string> {
-  const lines = toLines(
-    readRequiredFile(planPath(issue), "run /yaawn-create-plan first"),
-  );
+function readPlanSubsections(planFile: string): Map<string, string> {
+  const lines = toLines(readRequiredFile(planFile, "run /yaawn-create-plan first"));
   const sections = planSubsections.map((title) => ({
     title,
     section: findSection(lines, 3, title),
@@ -60,7 +242,7 @@ function readPlanSubsections(issue: number): Map<string, string> {
   const missing = sections.filter(({ section }) => section === null);
   if (missing.length > 0) {
     throw new Error(
-      `${planPath(issue)} lacks: ${headingList(missing.map(({ title }) => title))}`,
+      `${planFile} lacks: ${headingList(missing.map(({ title }) => title))}`,
     );
   }
   return new Map(
@@ -74,12 +256,12 @@ function readPlanSubsections(issue: number): Map<string, string> {
   );
 }
 
-function readNewContent(issue: number): Map<string, string> {
-  const content = readPlanSubsections(issue);
+function readNewContent(files: PlanFiles): Map<string, string> {
+  const content = readPlanSubsections(files.plan);
   content.set(
     humanReadableTitle,
     readRequiredFile(
-      humanReadablePath(issue),
+      files.humanReadable,
       "write the Human Readable summary first",
     ),
   );
@@ -104,8 +286,8 @@ function diffOf(currentPath: string, newPath: string): string {
   }
 }
 
-function preview(issue: number): void {
-  const content = readNewContent(issue);
+function preview(issue: number, files: PlanFiles): void {
+  const content = readNewContent(files);
   const body = fetchBody(issue);
   writeFileSync(currentBodyPath(issue), `${body}\n`);
   writeFileSync(newBodyPath(issue), buildBody(body, content));
@@ -207,8 +389,8 @@ function ensureReadyLabelExists(): void {
   }
 }
 
-function save(issue: number): void {
-  const content = readNewContent(issue);
+function save(issue: number, files: PlanFiles): void {
+  const content = readNewContent(files);
   const oldBody = fetchBody(issue);
   const newBody = buildBody(oldBody, content);
   writeFileSync(newBodyPath(issue), newBody);
@@ -219,20 +401,44 @@ function save(issue: number): void {
   markReady(issue, content);
 }
 
-function main(): void {
-  const [command, issueArg] = process.argv.slice(2);
-  if (!/^\d+$/.test(issueArg ?? "")) throw new Error(usage);
-  const issue = Number(issueArg);
-  mkdirSync(plansDir, { recursive: true });
+function find(issueArgument: string | undefined): void {
+  const search = worktreeSearch();
+  const issue =
+    issueArgument === undefined ? findIssue(search) : parseIssue(issueArgument);
+  if (issue === null) throw new Error(usage);
+  const files = findPlanFiles(issue, search);
+  console.log(`issue: ${issue}`);
+  console.log(`plan: ${files.plan}`);
+  console.log(`summary: ${files.humanReadable}`);
+}
 
-  if (command === "preview") preview(issue);
-  else if (command === "save") save(issue);
+function saveCommand(command: string, issueArgument: string | undefined): void {
+  const issue = parseIssue(issueArgument);
+  if (issue === null) throw new Error(usage);
+  const files = findPlanFiles(issue, worktreeSearch());
+  mkdirSync(plansDir, { recursive: true });
+  if (command === "preview") preview(issue, files);
+  else save(issue, files);
+}
+
+function main(): void {
+  const [command, issueArgument] = process.argv.slice(2);
+  if (command === "find") find(issueArgument);
+  else if (command === "preview" || command === "save")
+    saveCommand(command, issueArgument);
   else throw new Error(usage);
 }
 
-try {
-  main();
-} catch (error: unknown) {
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
+const runsAsScript =
+  process.argv[1] !== undefined &&
+  existsSync(process.argv[1]) &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+
+if (runsAsScript) {
+  try {
+    main();
+  } catch (error: unknown) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  }
 }
