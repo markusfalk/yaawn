@@ -27,10 +27,10 @@ Ask for the issue number if it is not given. Run all commands from the repo root
 npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts preflight <issue>
 ```
 
-In single mode it first checks where it runs. `/yaawn-implement-plan` runs every issue in its own git worktree (`<main-root-dir>/<main-root-name>-yaawn-<issue>`, branch `yaawn/<issue>`):
+In single mode it first checks where it runs. `/yaawn-implement-plan` runs every issue in its own git worktree inside the project (`<project>/yaawn-<issue>-<slug>`, branch `yaawn/<issue>`), next to the main copy `<project>/main` — the bare-repo layout described in [`.agents/yaawn-worktrees.md`](../../yaawn-worktrees.md):
 
 - The issue has its own worktree and the session runs elsewhere: `FAIL` naming the worktree's path.
-- The issue has no worktree of its own and the session runs in another issue's worktree: `FAIL` pointing to the main copy.
+- The issue has no worktree of its own and the session runs in another issue's worktree: `FAIL` pointing to the main copy `<project>/main`.
 - The issue has no worktree of its own (implemented before every run got one, or by hand) and the session runs in the main copy: `WARN #<issue> has no git worktree of its own — verifying the main copy`. Mention the warning to the developer and continue.
 
 Sub-issue mode skips this check.

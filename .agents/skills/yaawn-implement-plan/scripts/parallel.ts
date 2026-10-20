@@ -44,9 +44,11 @@ import {
   addLabel,
   ensureGroupLabel,
   executionOrder,
+  fetchIssue,
   gh,
   issueFailures,
   issueRefs,
+  isSingleIssue,
   plansDir,
   removeGroupLabels,
   removeLabel,
@@ -58,8 +60,9 @@ import {
 import {
   branchName,
   git,
+  laneWorktreePath,
   registeredWorktrees,
-  worktreePath,
+  usesBareLayout,
 } from "./worktrees.js";
 
 // Every launch: one lane per issue, each in its own git worktree, each
@@ -73,8 +76,14 @@ export interface LaunchRequest {
 
 type LaneState = "started" | "done" | "failed";
 
+// The lane issue's title names a new worktree directory; an existing checkout
+// of the lane branch is reused instead.
+interface TitledLane extends Lane {
+  title: string;
+}
+
 interface LaneRun {
-  lane: Lane;
+  lane: TitledLane;
   agent: AgentName;
   worktree: string;
   state: LaneState;
@@ -190,9 +199,17 @@ function resolvedLane(issue: number): Lane {
   return { issue, targets: executionOrder(resolveTargets(issue)) };
 }
 
-function resolveLanes(request: LaunchRequest): Lane[] {
+// A parent lane's targets are its sub-issues, so its own title is fetched.
+function titledLane(lane: Lane): TitledLane {
+  const title = isSingleIssue(lane.targets, lane.issue)
+    ? lane.targets[0].title
+    : fetchIssue(lane.issue).title;
+  return { ...lane, title };
+}
+
+function resolveLanes(request: LaunchRequest): TitledLane[] {
   const laneIssues = request.ready ? readyLaneIssues() : request.issues;
-  return laneIssues.map(resolvedLane);
+  return laneIssues.map(resolvedLane).map(titledLane);
 }
 
 // --- worktrees
@@ -335,8 +352,18 @@ function filesFailures(issue: Issue): string[] {
   return failures;
 }
 
-function worktreeFailures(lane: Lane): string[] {
-  const worktree = worktreePath(lane.issue);
+// Worktrees live inside the project only in the bare-repo layout, so a repo
+// that has not adopted it fails before any worktree is created.
+function bareLayoutFailures(): string[] {
+  return usesBareLayout()
+    ? []
+    : [
+        "this repository does not use the bare-repo layout (project root = bare .git, main copy in <project>/main) — set it up as described in .agents/yaawn-worktrees.md, or stay on the previous @yaawn/agent-skills version",
+      ];
+}
+
+function worktreeFailures(lane: TitledLane): string[] {
+  const worktree = laneWorktreePath(lane.issue, lane.title);
   return existsSync(worktree) && !registeredWorktrees().has(worktree)
     ? [
         `lane #${lane.issue}: ${worktree} exists but is not a git worktree of this repository`,
@@ -344,7 +371,7 @@ function worktreeFailures(lane: Lane): string[] {
     : [];
 }
 
-function laneFailures(lane: Lane): string[] {
+function laneFailures(lane: TitledLane): string[] {
   return [
     ...lane.targets.flatMap((target) => [
       ...issueFailures(target),
@@ -563,8 +590,8 @@ function printImplementationGroups(groups: ImplementationGroup[]): void {
   );
 }
 
-function describeLane(lane: Lane): string[] {
-  const header = `  #${lane.issue} — worktree ${worktreePath(lane.issue)}, branch ${branchName(lane.issue)}`;
+function describeLane(lane: TitledLane): string[] {
+  const header = `  #${lane.issue} — worktree ${laneWorktreePath(lane.issue, lane.title)}, branch ${branchName(lane.issue)}`;
   const targets = lane.targets.map((target, index) => {
     const after =
       target.dependsOn.length > 0
@@ -575,7 +602,7 @@ function describeLane(lane: Lane): string[] {
   return [header, ...targets];
 }
 
-function printLanes(lanes: Lane[], maxParallel: number | null): void {
+function printLanes(lanes: TitledLane[], maxParallel: number | null): void {
   const limit =
     maxParallel === null ? "all at once" : `at most ${maxParallel} at once`;
   console.log(`mode: parallel lanes (${limit}, one worktree each)`);
@@ -598,10 +625,15 @@ function printUncommittedChanges(): void {
 function checkedLanes(
   request: LaunchRequest,
   choice: AgentChoice,
-): Lane[] | null {
+): TitledLane[] | null {
   const tools = toolFailures(choice);
   if (tools.length > 0) {
     printFailures(tools);
+    return null;
+  }
+  const layout = bareLayoutFailures();
+  if (layout.length > 0) {
+    printFailures(layout);
     return null;
   }
   const lanes = resolveLanes(request);
@@ -880,11 +912,11 @@ function combinedResult(runs: LaneRun[]): string {
   ].join("\n\n");
 }
 
-function newLaneRun(lane: Lane, agent: AgentName): LaneRun {
+function newLaneRun(lane: TitledLane, agent: AgentName): LaneRun {
   return {
     lane,
     agent,
-    worktree: worktreePath(lane.issue),
+    worktree: laneWorktreePath(lane.issue, lane.title),
     state: "started",
     tail: [],
     result: "",

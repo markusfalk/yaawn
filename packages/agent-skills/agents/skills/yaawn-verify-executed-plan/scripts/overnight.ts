@@ -147,8 +147,8 @@ function printUncommittedChanges(): void {
 }
 
 // Returns false when the worktree check fails; a warning is printed and passes.
-function worktreeCheckPasses(issue: number): boolean {
-  const { status, message } = checkWorktree(issue);
+function worktreeCheckPasses({ number, title }: Issue): boolean {
+  const { status, message } = checkWorktree(number, title);
   if (status === "fail") {
     printFailures([message]);
     return false;
@@ -165,7 +165,7 @@ function preflight(parent: number): boolean {
   }
 
   const targets = resolveTargets(parent);
-  if (isSingleIssue(targets, parent) && !worktreeCheckPasses(parent)) return false;
+  if (isSingleIssue(targets, parent) && !worktreeCheckPasses(targets[0])) return false;
   const failures = targets.flatMap(executionFailures);
   printTargets(targets, parent);
   printSuites(loadSuites());
@@ -336,11 +336,12 @@ function openOrFindPullRequest(issue: number): void {
 
 // Opens a pull request for the issue's branch; never commits or pushes.
 function finish(issue: number): boolean {
-  if (!isSingleIssue(resolveTargets(issue), issue)) {
+  const targets = resolveTargets(issue);
+  if (!isSingleIssue(targets, issue)) {
     printFailures([`#${issue} has sub-issues — finish only opens pull requests for a single issue`]);
     return false;
   }
-  if (!worktreeCheckPasses(issue)) return false;
+  if (!worktreeCheckPasses(targets[0])) return false;
   const failures = [...summaryGuardFailures(issue), ...branchFailures()];
   if (failures.length > 0) {
     printFailures(failures);
