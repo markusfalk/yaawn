@@ -79,7 +79,7 @@ body {
   width: 60vmax;
   height: 60vmax;
   background: radial-gradient(circle, rgba(0, 150, 255, 0.35), transparent 70%);
-  animation: mesh-drift-1 55s ease-in-out infinite;
+  animation: mesh-drift-1 35s ease-in-out infinite;
 }
 
 .mesh-bg .blob-2 {
@@ -88,7 +88,7 @@ body {
   width: 55vmax;
   height: 55vmax;
   background: radial-gradient(circle, rgba(0, 150, 255, 0.28), transparent 70%);
-  animation: mesh-drift-2 65s ease-in-out infinite;
+  animation: mesh-drift-2 45s ease-in-out infinite;
 }
 
 .mesh-bg .blob-3 {
@@ -97,7 +97,7 @@ body {
   width: 65vmax;
   height: 65vmax;
   background: radial-gradient(circle, rgba(0, 150, 255, 0.24), transparent 70%);
-  animation: mesh-drift-3 75s ease-in-out infinite;
+  animation: mesh-drift-3 55s ease-in-out infinite;
 }
 
 .mesh-bg .blob-4 {
@@ -720,31 +720,41 @@ button:focus-visible {
   color: var(--blue-300);
 }
 
-.label-list {
-  display: grid;
-  gap: 0.625rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.label-list li {
-  display: flex;
-  align-items: baseline;
-  gap: 0.625rem;
+.label-table {
+  width: 100%;
+  margin: 0 0 0.75rem;
+  border-collapse: collapse;
   font-size: 0.8125rem;
   line-height: 1.5;
-  color: var(--muted);
 }
 
-.label-list li span {
+.prereq-card .label-table:last-child {
+  margin-bottom: 0;
+}
+
+.label-table th {
+  padding: 0 0 0.5rem;
+  text-align: left;
+  font-family: var(--font-display);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--faint);
 }
 
-.label-list li code {
-  flex: 0 0 auto;
-  min-width: 5.5rem;
-  text-align: center;
+.label-table td {
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  vertical-align: top;
+  color: var(--muted);
+}
+
+.label-table td:last-child {
+  padding-right: 0;
+}
+
+.label-table tbody tr + tr td {
+  border-top: 1px solid var(--border-primary);
 }
 
 .label-chip {
@@ -916,6 +926,10 @@ button:focus-visible {
 @media (max-width: 560px) {
   .skill-grid {
     grid-template-columns: 1fr;
+  }
+
+  .label-table .label-chip {
+    white-space: normal;
   }
 }
 
