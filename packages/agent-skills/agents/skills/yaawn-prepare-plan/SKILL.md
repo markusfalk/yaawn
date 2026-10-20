@@ -71,9 +71,16 @@ If a writer skill later finds the item is a different type (for example a refact
 - **New idea (no `<issue>`):** draft the story with `/yaawn-write-user-story` steps 1–4.
 - **Existing issue:** read it with `gh issue view <issue> --comments`. Summarize it and reconsider it per `/yaawn-write-user-story` step 7 — change only what the user agrees to.
 
-Tell `/yaawn-write-user-story` to skip its step 5; step 2 here owns the split.
+Tell `/yaawn-write-user-story` to skip its step 5; steps 2 and 3 here own the split.
 
-### 2. Check for a split
+### 2. Sprint-fit check
+
+Ask the user through the ask tool whether the story fits in one sprint, with three options:
+
+- **Fits in one sprint:** skip the split assessment and continue with step 4.
+- **Too big** or **Not sure:** continue with step 3.
+
+### 3. Check for a split
 
 Delegate the **assessment only** to a read-only subagent, so the SPIDER walk-through stays out of this session's transcript. Give it this task:
 
@@ -81,20 +88,20 @@ Delegate the **assessment only** to a read-only subagent, so the SPIDER walk-thr
 
 Then, in this session:
 
-- **No split suggested:** continue with step 3.
+- **No split suggested:** continue with step 4.
 - **Split suggested:** present the proposed slices and **ask the user** whether to split them into new issues that replace the story. Never split automatically and never create issues without approval.
   - User accepts: for a new idea, first create the issue for the approved story with `/yaawn-write-user-story` step 8. Then apply the split with `/yaawn-split-story` steps 7 and 8 — the acceptance is the approval step 7 asks for; do not ask again. Then **stop the session**. Tell the user to start a **new session** for each new issue and run `/yaawn-prepare-plan <n>` there — one issue per session.
-  - User declines: continue unchanged with step 3. Record the reason as a comment on the issue — write it to a file and run `gh issue comment <issue> --body-file <file>`. For a new idea, post it right after the issue is created in step 5.
+  - User declines: continue unchanged with step 4. Record the reason as a comment on the issue — write it to a file and run `gh issue comment <issue> --body-file <file>`. For a new idea, post it right after the issue is created in step 6.
 
-### 3. Grill the story
+### 4. Grill the story
 
-Run `/yaawn-grill-story` on the story. Tell it to skip its scope check — step 2 already assessed the split — and that this skill defines what happens when the grill ends: continue with step 4.
+Run `/yaawn-grill-story` on the story. Tell it to skip its scope check — the sprint-fit check or the split assessment already covered scope — and that this skill defines what happens when the grill ends: continue with step 5.
 
-### 4. Quality check
+### 5. Quality check
 
 Run the quality check from `/yaawn-write-user-story` step 6 on the grilled story. Revise until every check passes.
 
-### 5. Approve and save
+### 6. Approve and save
 
 Ask the user to approve the finished story, then create or update the issue with `/yaawn-write-user-story` step 8. Leave the `Yaawn: To Be Refined` label in place.
 

@@ -1,5 +1,6 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { promisify } from "node:util";
 import { groupLabelRemovals } from "./groups.js";
 
 // Shared by the overnight scripts of yaawn-implement-plan and
@@ -20,9 +21,9 @@ interface RawIssue {
 }
 
 export const plansDir = ".yaawn/plans";
-const spikeLabel = "Yaawn: Spike";
 const groupLabelColor = "5319E7";
 const groupLabelDescription = "Issues with this label can be implemented together in parallel";
+const execFileAsync = promisify(execFile);
 
 export const resultPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-overnight-result.md`;
@@ -40,6 +41,20 @@ export function gh(args: string[]): string {
 export function succeeds(command: string, args: string[]): boolean {
   try {
     execFileSync(command, args, { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function ghAsync(args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync("gh", args, { encoding: "utf-8" });
+  return stdout;
+}
+
+export async function succeedsAsync(command: string, args: string[]): Promise<boolean> {
+  try {
+    await execFileAsync(command, args);
     return true;
   } catch {
     return false;
@@ -128,30 +143,25 @@ function toIssue({ number, title, body }: RawIssue): Issue {
   };
 }
 
+const fetchIssueArgs = (issue: number): string[] => [
+  "issue",
+  "view",
+  String(issue),
+  "--json",
+  "number,title,body",
+];
+
+const parseIssue = (output: string): Issue => toIssue(JSON.parse(output) as RawIssue);
+
 export function fetchIssue(issue: number): Issue {
-  const raw = JSON.parse(
-    gh(["issue", "view", String(issue), "--json", "number,title,body"]),
-  ) as RawIssue;
-  return toIssue(raw);
+  return parseIssue(gh(fetchIssueArgs(issue)));
 }
 
-// Spike sub-issues are answered by a human, never by an overnight session.
-function fetchImplementableSubIssues(parent: number): Issue[] {
-  return gh([
-    "api",
-    "--paginate",
-    `repos/{owner}/{repo}/issues/${parent}/sub_issues`,
-    "--jq",
-    `.[] | select(.state == "open" and all(.labels[]; .name != "${spikeLabel}")) | {number, title, body}`,
-  ])
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => toIssue(JSON.parse(line) as RawIssue));
+export async function fetchIssueAsync(issue: number): Promise<Issue> {
+  return parseIssue(await ghAsync(fetchIssueArgs(issue)));
 }
 
-export function resolveTargets(parent: number): Issue[] {
-  const subIssues = fetchImplementableSubIssues(parent);
-  const targets = subIssues.length > 0 ? subIssues : [fetchIssue(parent)];
+function splitDependencies(targets: Issue[]): Issue[] {
   const targetNumbers = new Set(targets.map((issue) => issue.number));
   return targets.map((issue) => ({
     ...issue,
@@ -160,19 +170,22 @@ export function resolveTargets(parent: number): Issue[] {
   }));
 }
 
-export function isSingleIssue(targets: Issue[], parent: number): boolean {
-  return targets.length === 1 && targets[0].number === parent;
+export function resolveTargets(parent: number): Issue[] {
+  return splitDependencies([fetchIssue(parent)]);
 }
 
-export function isOpen(issue: number): boolean {
-  return (
-    gh([
-      "api",
-      `repos/{owner}/{repo}/issues/${issue}`,
-      "--jq",
-      ".state",
-    ]).trim() === "open"
-  );
+export async function resolveTargetsAsync(parent: number): Promise<Issue[]> {
+  return splitDependencies([await fetchIssueAsync(parent)]);
+}
+
+export async function isOpenAsync(issue: number): Promise<boolean> {
+  const state = await ghAsync([
+    "api",
+    `repos/{owner}/{repo}/issues/${issue}`,
+    "--jq",
+    ".state",
+  ]);
+  return state.trim() === "open";
 }
 
 export function isDone(issue: number): boolean {
@@ -204,12 +217,17 @@ export function executionOrder(issues: Issue[]): Issue[] {
 }
 
 // The planning and run files under .yaawn/plans/ are not the human's changes.
+const uncommittedChangesArgs = ["status", "--short", "--", ".", `:!${plansDir}`];
+
 export function uncommittedChanges(): string {
-  return execFileSync(
-    "git",
-    ["status", "--short", "--", ".", `:!${plansDir}`],
-    { encoding: "utf-8" },
-  );
+  return execFileSync("git", uncommittedChangesArgs, { encoding: "utf-8" });
+}
+
+export async function uncommittedChangesAsync(): Promise<string> {
+  const { stdout } = await execFileAsync("git", uncommittedChangesArgs, {
+    encoding: "utf-8",
+  });
+  return stdout;
 }
 
 const fenceMarkers = ["```", "~~~"];
@@ -270,10 +288,22 @@ function tableBodyRows(markdown: string): string[][] {
     );
 }
 
-function unansweredQuestions(body: string): string[] {
-  return tableBodyRows(sectionContent(body, "Open Questions"))
-    .filter(([, question, , answer]) => Boolean(question) && !answer)
-    .map(([id, question]) => id || question);
+function unansweredQuestionRows(body: string): string[][] {
+  return tableBodyRows(sectionContent(body, "Open Questions")).filter(
+    ([, question, , answer]) => Boolean(question) && !answer,
+  );
+}
+
+export function unansweredQuestions(body: string): string[] {
+  return unansweredQuestionRows(body).map(([id, question]) => id || question);
+}
+
+// ID and text of each unanswered question, so it can be asked without
+// re-reading the issue.
+export function unansweredQuestionTexts(body: string): string[] {
+  return unansweredQuestionRows(body).map(([id, question]) =>
+    id ? `${id} ${question}` : question,
+  );
 }
 
 function missingPlanFailures(issue: Issue): string[] {
@@ -289,20 +319,41 @@ function unansweredQuestionFailures(issue: Issue): string[] {
     : [`#${issue.number} unanswered questions: ${issueRefs(missing, "Q#")}`];
 }
 
-function openExternalDependencyFailures(issue: Issue): string[] {
-  const openExternal = issue.externalDependsOn.filter(isOpen);
+type DependencyState = "open" | "closed" | { failure: string };
+
+// Fails closed: a dependency whose state cannot be read blocks the issue.
+async function dependencyState(issue: Issue, dependency: number): Promise<DependencyState> {
+  try {
+    return (await isOpenAsync(dependency)) ? "open" : "closed";
+  } catch (error) {
+    return {
+      failure: `#${issue.number} could not check dependency #${dependency}: ${firstLine(errorMessage(error))}`,
+    };
+  }
+}
+
+async function openExternalDependencyFailures(issue: Issue): Promise<string[]> {
+  const states = await Promise.all(
+    issue.externalDependsOn.map((dependency) => dependencyState(issue, dependency)),
+  );
+  const openExternal = issue.externalDependsOn.filter((_, index) => states[index] === "open");
+  const lookupFailures = states.flatMap((state) =>
+    typeof state === "object" ? [state.failure] : [],
+  );
   return openExternal.length === 0
-    ? []
+    ? lookupFailures
     : [
         `#${issue.number} depends on open issues outside this run: ${issueRefs(openExternal)}`,
+        ...lookupFailures,
       ];
 }
 
 // The readiness checks of implement-plan's pre-flight, single and multi-issue.
-export function issueFailures(issue: Issue): string[] {
+// Every dependency lookup runs to completion, so all failures show at once.
+export async function issueFailuresAsync(issue: Issue): Promise<string[]> {
   return [
     ...missingPlanFailures(issue),
     ...unansweredQuestionFailures(issue),
-    ...openExternalDependencyFailures(issue),
+    ...(await openExternalDependencyFailures(issue)),
   ];
 }

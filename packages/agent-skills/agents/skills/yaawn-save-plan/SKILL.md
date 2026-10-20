@@ -50,4 +50,4 @@ Leave the working files under `.yaawn/plans/` in place — the developer cleans 
 
 ## 5. Hand off
 
-Tell the user: once every issue that belongs in the run has a saved plan, start a new session and run `/yaawn-implement-plan <issue>`. For a sub-issue, pass its parent issue — the overnight run picks up all of the parent's sub-issues.
+Tell the user: once every issue that belongs in the run has a saved plan, start a new session and run `/yaawn-implement-plan <issue>`.

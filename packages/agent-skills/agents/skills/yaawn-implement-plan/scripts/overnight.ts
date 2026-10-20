@@ -32,6 +32,7 @@ import {
   type LaunchRequest,
   parseLaunchRequest,
   preflightMany,
+  readyLaneIssues,
   runMany,
 } from "./parallel.js";
 import {
@@ -43,6 +44,7 @@ import {
   plansDir,
   resolveTargets,
   resultPath,
+  unansweredQuestionTexts,
 } from "./targets.js";
 import { runsInOwnWorktree, worktreePath } from "./worktrees.js";
 
@@ -95,8 +97,8 @@ const transcriptFlags =
   constants.O_NOFOLLOW;
 const scriptPath = ".agents/skills/yaawn-implement-plan/scripts/overnight.ts";
 const usage = [
-  `Usage: npx tsx ${scriptPath} <preflight|run> <issue> [<issue>...] [--max-parallel N] [--agent copilot|claude|vibe]`,
-  `       npx tsx ${scriptPath} <preflight|run> --ready [--max-parallel N] [--agent copilot|claude|vibe]`,
+  `Usage: npx tsx ${scriptPath} <questions|preflight|run> <issue> [<issue>...] [--max-parallel N] [--agent copilot|claude|vibe]`,
+  `       npx tsx ${scriptPath} <questions|preflight|run> --ready [--max-parallel N] [--agent copilot|claude|vibe]`,
 ].join("\n");
 
 const summaryPath = (issue: number): string =>
@@ -679,10 +681,38 @@ async function launch(
   mkdirSync(plansDir, { recursive: true });
 
   if (command === "preflight")
-    process.exitCode = preflightMany(request, agentOption) ? 0 : 1;
+    process.exitCode = (await preflightMany(request, agentOption)) ? 0 : 1;
   else if (command === "run")
     process.exitCode = (await runMany(request, agentOption)) ? 0 : 1;
   else throw new Error(usage);
+}
+
+// Fails closed: an issue that cannot be fetched stops the listing, so no
+// question is silently skipped.
+function laneTargets(issue: number): Issue[] {
+  try {
+    return resolveTargets(issue);
+  } catch (error) {
+    throw new Error(
+      `could not fetch #${issue}: ${errorMessage(error).split("\n")[0]}`,
+    );
+  }
+}
+
+function targetQuestions(target: Issue): string[] {
+  return unansweredQuestionTexts(target.body).map(
+    (question) => `#${target.number} ${question}`,
+  );
+}
+
+// Read-only: lists every lane target's unanswered open questions, so they can
+// be asked before the slower pre-flight checks run.
+function listQuestions(args: string[]): void {
+  const request = launchRequest(args);
+  const laneIssues = request.ready ? readyLaneIssues() : request.issues;
+  const questions = laneIssues.flatMap(laneTargets).flatMap(targetQuestions);
+  if (questions.length === 0) console.log("no unanswered questions");
+  else questions.forEach((question) => console.log(question));
 }
 
 function splitAgentArguments(args: string[]): AgentArguments {
@@ -697,6 +727,7 @@ async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   const { agentOption, rest } = splitAgentArguments(args);
   if (command === "lane") await runLaneCommand(rest, agentOption);
+  else if (command === "questions") listQuestions(rest);
   else await launch(command, rest, agentOption);
 }
 
