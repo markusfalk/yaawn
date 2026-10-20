@@ -27,7 +27,13 @@ Run all commands from the repo root. The overnight run wrote the issue's "Implem
 
 If its "### LLM Plan" section has no content of its own — no content besides HTML comments — stop and report: the plan was never saved.
 
-The plan must follow branch by abstraction: introduce the abstraction at the seam with the current behaviour behind it, add the new implementation, and switch between the two with the feature flag. Flag off must equal today's behaviour. If any of these steps is missing from the plan, stop and report — do not invent them. Exception: if the "Design Decisions" table has a `Feature flag` row whose choice is `none`, the plan was deliberately made without a flag — its rationale is the reason. Skip this check and implement the steps as planned.
+Read the `Rollout strategy` row of the "Design Decisions" table. If the table has no such row, stop and report: the plan predates rollout strategies and must be re-planned with `/yaawn-create-plan`. Otherwise check the plan against the chosen strategy:
+
+- **Branch by abstraction + feature flag** — the plan must introduce the abstraction at the seam with the current behaviour behind it, add the new implementation, switch between the two with the feature flag, and name a follow-up to remove the flag and the old path. Flag off must equal today's behaviour.
+- **Feature flag only** — the new behaviour must be gated by the feature flag, and the plan must name a follow-up to remove the flag. Flag off must equal today's behaviour.
+- **Ship directly** or **a custom strategy** — there is no strategy-specific check; the row's rationale is the reason. Implement the steps as planned.
+
+If a step the chosen strategy requires is missing from the plan, stop and report — do not invent it.
 
 The **Answer** column of the "Open Questions" table is the only place answers live. Never ask, and never write answers anywhere else.
 
