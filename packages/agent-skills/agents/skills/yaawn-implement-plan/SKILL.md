@@ -14,7 +14,7 @@ Work in the developer persona (`.agents/personas/yaawn-developer.md`) — this s
 
 ## What this produces
 
-An orchestrator ([scripts/overnight.ts](./scripts/overnight.ts)) running in a background terminal, kept awake by `caffeinate`, plus two chat messages from you: the **start message** once it runs (step 4) and the **final result** once it ends (step 5).
+An orchestrator ([scripts/overnight.ts](./scripts/overnight.ts)) running in a background terminal, kept awake by `caffeinate`, plus two chat messages from you: the **start message** once it runs (step 5) and the **final result** once it ends (step 6).
 
 The terminal stays quiet: the walk-away banner, one line `<ISO> #<issue> <state>` each time a lane is `started`, `done`, or `failed`, and at the end a `--- summary` with every lane's result and one `run result:` line. Ctrl+C stops every lane and writes no result.
 
@@ -51,9 +51,35 @@ Out of scope: writing plans (`yaawn-save-plan`), verification (`yaawn-verify-exe
 
 Run all commands from the repo root. If the human gave no issue number and no `--ready`, ask for it first. `<args>` below stands for the arguments exactly as the human gave them — the issue number(s), `--ready`, `--max-parallel N` — never anything else.
 
-**Done** = the launch terminal shows the walk-away banner and the first `#<issue> started` line, and you have posted the start message from step 4. Step 5 follows when the run ends or the human asks about it.
+**Done** = the launch terminal shows the walk-away banner and the first `#<issue> started` line, and you have posted the start message from step 5. Step 6 follows when the run ends or the human asks about it.
 
-## 1. Pre-flight
+## 1. Ask open questions first
+
+The overnight sessions cannot ask, so every open question is settled before launch. List them right away — this only fetches the issues, without the slower pre-flight checks:
+
+```sh
+npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts questions <args>
+```
+
+It prints one line `#<target> <id> <question>` per unanswered question of every lane target — the question's ID (when set) and its text — or `no unanswered questions`. It writes nothing. If an issue cannot be fetched, it names the issue and exits non-zero: report it and stop.
+
+Ask the human every listed question, all targets in one ask, each question prefixed with `#<target>`. No questions listed: go on with step 3.
+
+## 2. Write the answers
+
+The **Answer** column of the "Open Questions" table in the issue is the only place answers live. A question is resolved when its Answer cell is filled.
+
+Write each answer into its Answer cell (escape `|` as `\|`):
+
+```sh
+gh issue view <target> --json body --jq .body > .yaawn/plans/yaawn-<target>-body.md
+# fill the Answer cells in .yaawn/plans/yaawn-<target>-body.md
+gh issue edit <target> --body-file .yaawn/plans/yaawn-<target>-body.md
+```
+
+Do not create a progress log — the session would treat it as an interrupted run.
+
+## 3. Pre-flight
 
 Pass the same arguments the launch will get:
 
@@ -63,27 +89,13 @@ npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts preflight <args
 
 It prints `mode: parallel lanes`, every lane with its worktree path, branch, and targets in run order, the `FAIL` lines, and the main copy's uncommitted changes. Per target it checks whether a plan is saved, which open questions have no answer in the issue's "Open Questions" table, and whether it depends on an open issue outside the run — for example a spike that is not answered and closed yet. Any `FAIL` blocks the whole launch — nothing is created, no worktree, no branch:
 
-- **Not ready** — a target has no saved plan, an unanswered question, or an empty or invalid `### Files to Change` list (entries must be repo-relative paths). Unanswered questions: step 2. Anything else: run `yaawn-create-plan` / `yaawn-save-plan` on that target first. An open dependency outside the run must be closed first.
+- **Not ready** — a target has no saved plan, an unanswered question, or an empty or invalid `### Files to Change` list (entries must be repo-relative paths). Unanswered questions: steps 1–2. Anything else: run `yaawn-create-plan` / `yaawn-save-plan` on that target first. An open dependency outside the run must be closed first.
 - **Conflicts** — two lanes change the same file, an issue is part of two lanes, or a target has a `**Depends on:**` on another lane's issue. Report it; the human drops one of the issues from this launch or runs them one after another. When conflicts exist, pre-flight also prints every group of issues that **can** be implemented together (no shared files within a group), each as a copyable `/yaawn-implement-plan <issues>` command — run one of them to launch a conflict-free set of lanes.
 - **Implementation groups** — at the start of every `--ready` or multi-issue run, pre-flight (with or without `FAIL`) resets the implementation-group labels: it removes every `Yaawn: implementation-group-<n>` label from every open issue (closed issues keep theirs), then recalculates the groups from scratch over all open issues labelled `Yaawn: Ready To Implement` — not only this run's lanes — labels each of them with its group, and prints every group as a numbered, copyable command (`  1. /yaawn-implement-plan 24 25`). Each ready lane issue joins the largest conflict-free group containing it; groups are numbered by size, largest first. The labels are created automatically if missing. No state file is kept: the fresh recalculation at every run start replaces it. Single-issue runs leave the labels untouched and print no implementation groups. A failed label write or reset only warns — labeling never blocks a launch. Runs without ready lane issues print the conflict groups exactly as described above.
 - **Nothing to implement** — `--ready` found no open issue labelled `Yaawn: Ready To Implement`. Report it and stop.
 - **Not the bare-repo layout** — the project root is not a bare `.git` with the main copy at `<project>/main`. Report it and stop; the developer converts the project as described in [`.agents/yaawn-worktrees.md`](../../yaawn-worktrees.md) or stays on the previous `@yaawn/agent-skills` version.
 - An active run for one of the issues, or a worktree path that exists but is not a worktree of this repo: report it and stop.
 - **Uncommitted changes in the main copy** are listed but do not fail: they are **not** in the worktrees, which branch from HEAD. Show them and ask whether to continue anyway (or commit them first).
-
-## 2. Resolve open questions now
-
-The **Answer** column of the "Open Questions" table in the issue is the only place answers live. A question is resolved when its Answer cell is filled.
-
-Ask the human every question pre-flight lists as unanswered, all targets in one ask, each question prefixed with `#<target>`. Write each answer into its Answer cell (escape `|` as `\|`):
-
-```sh
-gh issue view <target> --json body --jq .body > .yaawn/plans/yaawn-<target>-body.md
-# fill the Answer cells in .yaawn/plans/yaawn-<target>-body.md
-gh issue edit <target> --body-file .yaawn/plans/yaawn-<target>-body.md
-```
-
-Do not create a progress log — the session would treat it as an interrupted run.
 
 Rerun `preflight` until it exits without `FAIL`. Do not launch before.
 
@@ -96,7 +108,7 @@ gh issue edit "<target>" --add-label "Yaawn: Ready To Implement"
 
 Check whether the label exists with `gh label list --search "Yaawn: Ready To Implement"`.
 
-## 3. Launch
+## 4. Launch
 
 With the same arguments as pre-flight:
 
@@ -140,7 +152,7 @@ Gotchas:
 - Do not use `--continue`/`--resume`. If a run dies, run `run` again. **done** targets are skipped and each new session resumes from its target's progress log.
 - Only `**Depends on:** #n` in the issue body counts. A dependency outside the run that is still open fails pre-flight; a closed one is treated as satisfied.
 
-## 4. Start message
+## 5. Start message
 
 The script owns the wording — relay its output, do not reword it. Reply with this template, filled in. Paste the banner exactly as the terminal printed it, and the lanes as pre-flight printed them:
 
@@ -163,7 +175,7 @@ Per lane: the result `.yaawn/plans/yaawn-<issue>-overnight-result.md` in this co
 
 Then end your turn and wait. Do not poll the terminal or the result file — the harness notifies you when the background process ends.
 
-## 5. Final result
+## 6. Final result
 
 Reporting is read-only: never start, stop, or relaunch the run, never edit the issue or the plan, never commit or push, and never post anything to GitHub.
 
