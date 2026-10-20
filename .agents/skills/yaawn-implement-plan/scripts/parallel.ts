@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { createInterface as createPrompt } from "node:readline/promises";
 import type { Readable } from "node:stream";
 import { promisify } from "node:util";
 import {
@@ -67,11 +68,16 @@ import {
   uncommittedChangesAsync,
 } from "./targets.js";
 import {
+  type MainCopyCheck,
+  blockedUpdateReason,
   branchName,
+  describeMainCopyState,
+  fetchMainCopy,
   git,
   isBareLayout,
   laneWorktreePath,
   registeredWorktrees,
+  syncMainCopy,
 } from "./worktrees.js";
 
 // Every launch: one lane per issue, each in its own git worktree, each
@@ -95,6 +101,13 @@ interface TitledLane extends Lane {
 interface Lookup<T> {
   value: T;
   failures: string[];
+}
+
+// The lanes that passed every pre-flight check, and the main copy's
+// uncommitted changes (without the plans directory).
+interface CheckedLaunch {
+  lanes: TitledLane[];
+  changes: string;
 }
 
 interface ActiveRun {
@@ -445,6 +458,22 @@ async function bareLayoutFailures(): Promise<string[]> {
       ];
 }
 
+// Reporting only: pre-flight fetches to count commits but never merges.
+function mainCopyFailures(check: MainCopyCheck, changes: string): string[] {
+  if (!check.ok) return [check.reason];
+  const { state } = check;
+  if (state.kind === "diverged") return [describeMainCopyState(state)];
+  return state.kind === "behind" && changes.trim()
+    ? [blockedUpdateReason(state.behind)]
+    : [];
+}
+
+function printMainCopyState(check: MainCopyCheck): void {
+  if (check.ok && check.state.kind !== "diverged") {
+    console.log(describeMainCopyState(check.state));
+  }
+}
+
 function worktreeFailures(lane: TitledLane): string[] {
   const worktree = laneWorktreePath(lane.issue, lane.title);
   return existsSync(worktree) && !registeredWorktrees().has(worktree)
@@ -698,7 +727,7 @@ function printFailures(failures: string[]): void {
 
 function printUncommittedChanges(changes: string): void {
   console.log(
-    `--- uncommitted changes in the main copy (without ${plansDir}/) — not in the worktrees, which branch from HEAD`,
+    `--- uncommitted changes in the main copy (without ${plansDir}/) — they stay in the main copy and never enter the worktrees; they block the update when the main copy is behind`,
   );
   console.log(changes);
 }
@@ -708,10 +737,11 @@ function printUncommittedChanges(changes: string): void {
 async function checkedLanes(
   request: LaunchRequest,
   choice: AgentChoice,
-): Promise<TitledLane[] | null> {
-  const [tools, layout, activeRuns, changes] = await Promise.all([
+): Promise<CheckedLaunch | null> {
+  const [tools, layout, mainCopy, activeRuns, changes] = await Promise.all([
     toolFailures(choice),
     bareLayoutFailures(),
+    fetchMainCopy(),
     lookup(otherActiveRuns(), [], "could not check for active overnight runs"),
     lookup(uncommittedChangesAsync(), "", "could not list uncommitted changes"),
   ]);
@@ -741,10 +771,12 @@ async function checkedLanes(
     ...activeRunFailures(lanes, activeRuns.value),
     ...(await Promise.all(lanes.map(laneFailures))).flat(),
     ...changes.failures,
+    ...mainCopyFailures(mainCopy, changes.value),
     ...conflicts,
   ];
   printLanes(lanes, request.maxParallel);
   printFailures(failures);
+  printMainCopyState(mainCopy);
   printUncommittedChanges(changes.value);
   const groups = implementationGroups(request, lanes);
   if (groups) printImplementationGroups(groups);
@@ -752,7 +784,25 @@ async function checkedLanes(
     if (!groups) printCompatibleSuggestion(lanes, conflicts);
     return null;
   }
-  return lanes;
+  return { lanes, changes: changes.value };
+}
+
+// Without a terminal nobody can answer: fail closed so preflight never
+// passes without a confirmation, and the caller asks the human instead.
+async function confirmedUncommittedChanges(): Promise<boolean> {
+  if (!process.stdin.isTTY) {
+    console.log(
+      "uncommitted changes in the main copy — no terminal to confirm; not continuing. Confirm with the human (or commit the changes) before launching",
+    );
+    return false;
+  }
+  const prompt = createPrompt({ input: process.stdin, output: process.stdout });
+  try {
+    const answer = await prompt.question("continue anyway? [y/N] ");
+    return /^y(es)?$/i.test(answer.trim());
+  } finally {
+    prompt.close();
+  }
 }
 
 // The agent is read in the main copy: a lane worktree branches from HEAD and
@@ -761,7 +811,9 @@ export async function preflightMany(
   request: LaunchRequest,
   agentOption: string | null,
 ): Promise<boolean> {
-  return (await checkedLanes(request, readAgent(agentOption))) !== null;
+  const checked = await checkedLanes(request, readAgent(agentOption));
+  if (checked === null) return false;
+  return checked.changes.trim() ? confirmedUncommittedChanges() : true;
 }
 
 // --- process output
@@ -1099,8 +1151,16 @@ export async function runMany(
   agentOption: string | null,
 ): Promise<boolean> {
   const choice = readAgent(agentOption);
-  const lanes = await checkedLanes(request, choice);
-  if (lanes === null || !choice.ok) return false;
+  const checked = await checkedLanes(request, choice);
+  if (checked === null || !choice.ok) return false;
+  // Once, before any lane's worktree exists, so every lane starts from it.
+  const sync = await syncMainCopy();
+  if (!sync.ok) {
+    printFailures([sync.reason]);
+    return false;
+  }
+  if (sync.updated) console.log("main copy brought up to date");
+  const { lanes } = checked;
   lanes.forEach((lane) => rmSync(resultPath(lane.issue), { force: true }));
   const { agent } = choice;
   const runs = lanes.map((lane) => newLaneRun(lane, agent));
