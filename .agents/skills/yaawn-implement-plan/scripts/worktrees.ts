@@ -173,9 +173,9 @@ export function worktreePathFor(
 
 // --- git
 
-const listPorcelain = (): string => git(["worktree", "list", "--porcelain"]);
+export const listPorcelain = (): string => git(["worktree", "list", "--porcelain"]);
 
-const currentToplevel = (): string =>
+export const currentToplevel = (): string =>
   git(["rev-parse", "--show-toplevel"]).trim();
 
 // The bare repository's HEAD names the default branch it was cloned with.
@@ -200,7 +200,7 @@ function bareHeadBranch(): string | null {
   }
 }
 
-function defaultBranches(): string[] {
+export function defaultBranches(): string[] {
   const head = bareHeadBranch();
   return [...new Set([...(head ? [head] : []), ...fallbackDefaultBranches])];
 }
