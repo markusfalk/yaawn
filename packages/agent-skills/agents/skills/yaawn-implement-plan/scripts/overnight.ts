@@ -15,8 +15,6 @@ import {
 } from "node:fs";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
-import { finished } from "node:stream/promises";
-import { setTimeout as delay } from "node:timers/promises";
 import {
   type AgentArguments,
   type AgentChoice,
@@ -35,6 +33,8 @@ import {
   readyLaneIssues,
   runMany,
 } from "./parallel.js";
+import { drainOutput, killProcessGroup } from "./processes.js";
+import { type Stage, stageMarker } from "./stages.js";
 import {
   type Issue,
   executionOrder,
@@ -57,6 +57,7 @@ interface RunOutcome {
 
 interface SessionHandle {
   readonly agent: AgentName;
+  readonly laneIssue: number;
   current: ChildProcess | null;
 }
 
@@ -86,7 +87,6 @@ const implementationPlanHeading = "## Implementation Plan";
 const maxSessionTitleLength = 50;
 const exitCodeTerminated = 143;
 const failureTailLines = 20;
-const outputDrainTimeoutMs = 5000;
 const maxReviewReportBytes = 256 * 1024;
 const gitOutputMaxBuffer = 512 * 1024 * 1024;
 const outsidePlansDir = ["--", ".", `:!${plansDir}`];
@@ -163,24 +163,6 @@ function keepTail(stream: Readable | null, tail: string[]): void {
     tail.push(line);
     if (tail.length > failureTailLines) tail.shift();
   });
-}
-
-function sessionStreams(session: ChildProcess): Readable[] {
-  return [session.stdout, session.stderr].filter(
-    (stream): stream is Readable => stream !== null,
-  );
-}
-
-// 'exit' can fire before the last output lines are read. Wait for the pipes
-// to close, but not forever: a background process the session left running
-// may hold them open, which would also keep this orchestrator from exiting.
-async function drainOutput(session: ChildProcess): Promise<void> {
-  const streams = sessionStreams(session);
-  const allClosed = Promise.all(
-    streams.map((stream) => finished(stream).catch(() => undefined)),
-  );
-  await Promise.race([allClosed, delay(outputDrainTimeoutMs)]);
-  streams.forEach((stream) => stream.destroy());
 }
 
 function slugify(text: string): string {
@@ -276,6 +258,7 @@ function startSession(spec: SessionSpec, tail: string[]): ChildProcess {
   });
   const session = spawn(command.binary, command.args, {
     stdio: ["ignore", "pipe", "pipe"],
+    detached: true,
   });
   if (command.transcriptFromStdout) {
     writeTranscript(session.stdout, spec.transcriptPath, tail);
@@ -305,18 +288,59 @@ function runSession(
       settle(null);
     });
     session.on("exit", (code) => {
+      killLeftovers(session, tail);
       void drainOutput(session).then(() => settle(code));
     });
   });
 }
 
-function stopSessionOnSignal(handle: SessionHandle): void {
+// The session runs in its own process group; whatever it left running
+// (dev servers, watchers) would otherwise keep the lane open.
+function killLeftovers(session: ChildProcess, tail: string[]): void {
+  try {
+    killProcessGroup(session, "SIGTERM");
+  } catch (error) {
+    tail.push(`could not stop leftover processes: ${errorMessage(error)}`);
+  }
+}
+
+function stopCurrentSession(handle: SessionHandle): void {
+  if (!handle.current) return;
+  try {
+    killProcessGroup(handle.current, "SIGTERM");
+  } catch (error) {
+    console.error(`could not stop the session: ${errorMessage(error)}`);
+  }
+}
+
+const shutdownSignals: NodeJS.Signals[] = ["SIGTERM", "SIGINT", "SIGHUP"];
+
+// The parent holds the write end of stdin: when it closes, the parent is
+// gone and the lane must not keep sessions running unattended. The stop
+// path writes no result — the parent owns the run result.
+// Returns a cleanup that releases stdin so a finished lane exits promptly.
+function stopSessionOnShutdown(handle: SessionHandle): () => void {
+  let stopping = false;
   const stop = (): void => {
-    handle.current?.kill("SIGTERM");
+    if (stopping) return;
+    stopping = true;
+    stopCurrentSession(handle);
     process.exit(exitCodeTerminated);
   };
-  process.on("SIGTERM", stop);
-  process.on("SIGINT", stop);
+  shutdownSignals.forEach((signal) => process.on(signal, stop));
+  process.stdin.on("end", stop);
+  process.stdin.on("close", stop);
+  process.stdin.resume();
+  return () => {
+    shutdownSignals.forEach((signal) => process.off(signal, stop));
+    process.stdin.off("end", stop);
+    process.stdin.off("close", stop);
+    process.stdin.destroy();
+  };
+}
+
+function announceStage(handle: SessionHandle, stage: Stage): void {
+  console.log(stageMarker(handle.laneIssue, stage));
 }
 
 function errorMessage(error: unknown): string {
@@ -492,6 +516,7 @@ async function runTarget(
     );
     return false;
   }
+  announceStage(handle, "implement");
   const code = await runSession(
     implementSession(target, handle.agent),
     tail,
@@ -505,17 +530,22 @@ async function runTarget(
   // failure output for diagnosis.
   recordExitCode(code, handle.agent, tail);
   if (!isDone(target.number)) return false;
+  announceStage(handle, "review");
   const blocking = await reviewTarget(target, tail, handle);
   if (blocking === null) return false;
-  if (blocking > 0) await fixTarget(target, tail, handle);
+  if (blocking > 0) {
+    announceStage(handle, "fix");
+    await fixTarget(target, tail, handle);
+  }
   return isDone(target.number);
 }
 
 // One session at a time, in dependency order. A failed target skips its
-// dependents; independent targets still run.
+// dependents; independent targets still run. Stage markers carry the lane
+// issue, which the parent matches exactly.
 async function runInOrder(
   ordered: Issue[],
-  agent: AgentName,
+  handle: SessionHandle,
 ): Promise<RunOutcome> {
   const states = new Map<number, RunState>(
     ordered.map((issue) => [
@@ -524,8 +554,6 @@ async function runInOrder(
     ]),
   );
   const tails = new Map<number, string[]>();
-  const handle: SessionHandle = { agent, current: null };
-  stopSessionOnSignal(handle);
 
   const setState = (issue: number, state: RunState): void => {
     states.set(issue, state);
@@ -627,7 +655,14 @@ async function run(parent: number, agent: AgentName): Promise<boolean> {
   const ordered = executionOrder(resolveTargets(parent));
   await keepMacAwakeWhileRunning();
   printWalkAwayBanner(agent);
-  const outcome = await runInOrder(ordered, agent);
+  const handle: SessionHandle = { agent, laneIssue: parent, current: null };
+  const releaseShutdownWatch = stopSessionOnShutdown(handle);
+  let outcome: RunOutcome;
+  try {
+    outcome = await runInOrder(ordered, handle);
+  } finally {
+    releaseShutdownWatch();
+  }
   reportFinalResult(parent, outcome);
   return [...outcome.states.values()].every((state) => state === "done");
 }
