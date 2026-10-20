@@ -183,8 +183,9 @@
                     work.
                   </li>
                   <li>
-                    Asks which work item you have — story, refactor, spike, or
-                    bug report — and routes it to the matching writer.
+                    Asks which work item you have — story, refactor, spike, bug
+                    report, or other change — and routes it to the matching
+                    writer and its dedicated grill.
                   </li>
                   <li>Checks whether a story is too big and should be split.</li>
                   <li>Asks questions until nothing is left unstated.</li>
@@ -415,7 +416,7 @@
           <div class="section-head">
             <h2 id="skills-title">Skills &amp; instructions</h2>
             <p>
-              Fourteen skills carry the flow; three personas, five instructions,
+              Nineteen skills carry the flow; three personas, five instructions,
               and an output style ride along.
             </p>
           </div>
@@ -426,10 +427,11 @@
               <h3 class="name">/yaawn-prepare-plan</h3>
               <p>
                 Get a new idea or an existing issue ready for planning. Asks
-                which work item you have — story, refactor, spike, or bug
-                report — or infers it from the issue's labels, routes it to the
-                matching writer, grills it, and saves it to GitHub after your
-                approval. Stories also get a split check.
+                which work item you have — story, refactor, spike, bug report,
+                or other change — or infers it from the issue's labels, routes
+                it to the matching writer, grills it with the type's dedicated
+                grill, and saves it to GitHub after your approval. Stories also
+                get a split check.
               </p>
               <span class="where">Refinement</span>
             </article>
@@ -476,11 +478,61 @@
             </article>
 
             <article class="skill-cell">
+              <h3 class="name">/yaawn-write-other</h3>
+              <p>
+                Write an other change — work that matches none of story,
+                refactor, spike, or bug report — with goal, why now, and what
+                done means. Never code.
+              </p>
+              <span class="where">Backlog</span>
+            </article>
+
+            <article class="skill-cell">
               <h3 class="name">/yaawn-grill-story</h3>
               <p>
                 Stress-test a story — persona, acceptance criteria, INVEST, and
                 value — in rounds of questions, until you and the agent share an
                 understanding and no assumption stays unstated.
+              </p>
+              <span class="where">Refinement</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-grill-refactor</h3>
+              <p>
+                Stress-test a refactor — goal, why now, what done means, and
+                value — in rounds of questions, until you and the agent share
+                an understanding of what improves and why now.
+              </p>
+              <span class="where">Refinement</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-grill-spike</h3>
+              <p>
+                Stress-test a spike — the question, why it blocks, the timebox,
+                and exit criteria — until it is clear what must be found out
+                and when the spike is done. Never answers the question itself.
+              </p>
+              <span class="where">Refinement</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-grill-bug-report</h3>
+              <p>
+                Stress-test a bug report — summary, steps to reproduce, current
+                and expected behavior, and environment — until it is clear what
+                goes wrong and how to reproduce it.
+              </p>
+              <span class="where">Refinement</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-grill-other</h3>
+              <p>
+                Stress-test an other change — goal, why now, and what done
+                means — in rounds of questions, until no assumption stays
+                unstated.
               </p>
               <span class="where">Refinement</span>
             </article>
@@ -1083,6 +1135,10 @@
                   <span>Research or investigation before implementation</span>
                 </li>
                 <li>
+                  <code class="label-chip">Yaawn: Other</code>
+                  <span>Work that matches none of the four types</span>
+                </li>
+                <li>
                   <code class="label-chip">Yaawn: To Be Refined</code>
                   <span>Applied to new issues by the templates</span>
                 </li>
@@ -1130,6 +1186,12 @@
 │   ├── output-styles/
 │   ├── personas/
 │   ├── skills/
+│   │   ├── …
+│   │   ├── yaawn-grill-bug-report/
+│   │   ├── yaawn-grill-other/
+│   │   ├── yaawn-grill-refactor/
+│   │   ├── yaawn-grill-spike/
+│   │   └── yaawn-write-other/
 │   ├── yaawn-glossary.md
 │   └── yaawn-grilling.md
 ├── <span class="t-root">.yaawn/</span>

@@ -156,12 +156,13 @@ The deliverable is a GitHub issue using the appropriate template from `.github/I
 
 When creating issues in the repository, use the matching template from `.github/ISSUE_TEMPLATE/`:
 
-| Type     | Template              | Labels                                | When to use                                     |
-| -------- | --------------------- | ------------------------------------- | ----------------------------------------------- |
-| Story    | `yaawn-story.md`      | Yaawn: Story, Yaawn: To Be Refined    | New features delivering user value              |
-| Spike    | `yaawn-spike.md`      | Yaawn: Spike, Yaawn: To Be Refined    | Research or investigation before implementation |
-| Bug      | `yaawn-bug-report.md` | Yaawn: Bug, Yaawn: To Be Refined      | Defects or incorrect behavior                   |
-| Refactor | `yaawn-refactor.md`   | Yaawn: Refactor, Yaawn: To Be Refined | Technical improvements without behavior change  |
+| Type         | Template              | Labels                                | When to use                                     |
+| ------------ | --------------------- | ------------------------------------- | ----------------------------------------------- |
+| Story        | `yaawn-story.md`      | Yaawn: Story, Yaawn: To Be Refined    | New features delivering user value              |
+| Spike        | `yaawn-spike.md`      | Yaawn: Spike, Yaawn: To Be Refined    | Research or investigation before implementation |
+| Bug          | `yaawn-bug-report.md` | Yaawn: Bug, Yaawn: To Be Refined      | Defects or incorrect behavior                   |
+| Refactor     | `yaawn-refactor.md`   | Yaawn: Refactor, Yaawn: To Be Refined | Technical improvements without behavior change  |
+| Other change | `yaawn-other.md`      | Yaawn: Other, Yaawn: To Be Refined    | Work that matches none of the four types        |
 
 Read the template frontmatter for the correct `labels` and `projects` values.
 

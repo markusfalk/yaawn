@@ -1,6 +1,6 @@
 # Grilling
 
-How `/yaawn-grill-story` and `/yaawn-grill-design` run a session. The grill skill names the subject, the persona, the fact sources, the checklist, and the result.
+How `/yaawn-grill-story`, `/yaawn-grill-design`, `/yaawn-grill-refactor`, `/yaawn-grill-spike`, `/yaawn-grill-bug-report`, and `/yaawn-grill-other` run a session. The grill skill names the subject, the persona, the fact sources, the checklist, and the result.
 
 ## Before the first round
 
