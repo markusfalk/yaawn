@@ -1,4 +1,4 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
 import {
   closeSync,
   constants,
@@ -14,10 +14,10 @@ import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
 import {
   type AgentChoice,
   type AgentName,
-  agentToolCheck,
   readAgent,
 } from "./agent.js";
 import { keepMacAwakeWhileRunning, printWalkAwayBanner } from "./caffeinate.js";
@@ -45,22 +45,25 @@ import {
   ensureGroupLabel,
   executionOrder,
   gh,
-  issueFailures,
+  ghAsync,
+  issueFailuresAsync,
   issueRefs,
   plansDir,
   removeGroupLabels,
   removeLabel,
   resolveTargets,
+  resolveTargetsAsync,
   resultPath,
   succeeds,
-  uncommittedChanges,
+  succeedsAsync,
+  uncommittedChangesAsync,
 } from "./targets.js";
 import {
   branchName,
   git,
+  isBareLayout,
   laneWorktreePath,
   registeredWorktrees,
-  usesBareLayout,
 } from "./worktrees.js";
 
 // Every launch: one lane per issue, each in its own git worktree, each
@@ -78,6 +81,17 @@ type LaneState = "started" | "done" | "failed";
 // of the lane branch is reused instead.
 interface TitledLane extends Lane {
   title: string;
+}
+
+// What a pre-flight lookup found, or why it could not look.
+interface Lookup<T> {
+  value: T;
+  failures: string[];
+}
+
+interface ActiveRun {
+  pid: number;
+  tokens: string[];
 }
 
 interface LaneRun {
@@ -99,6 +113,7 @@ const pgrepNoMatch = 1;
 const maxResultBytes = 1024 * 1024;
 const failureTailLines = 20;
 const outputDrainTimeoutMs = 5000;
+const execFileAsync = promisify(execFile);
 
 // --- arguments
 
@@ -147,28 +162,35 @@ function toIssueNumber(text: string): number | null {
     : null;
 }
 
-function readyIssues(): number[] {
-  return gh([
-    "issue",
-    "list",
-    "--label",
-    readyLabel,
-    "--state",
-    "open",
-    "--json",
-    "number",
-    "--limit",
-    issueListLimit,
-    "--jq",
-    ".[].number",
-  ])
+const readyIssuesArgs = [
+  "issue",
+  "list",
+  "--label",
+  readyLabel,
+  "--state",
+  "open",
+  "--json",
+  "number",
+  "--limit",
+  issueListLimit,
+  "--jq",
+  ".[].number",
+];
+
+function laneIssueNumbersFrom(output: string): number[] {
+  const issues = output
     .split("\n")
     .map(toIssueNumber)
     .filter((issue): issue is number => issue !== null);
+  return [...new Set(issues)].sort((a, b) => a - b);
 }
 
-function readyLaneIssues(): number[] {
-  return [...new Set(readyIssues())].sort((a, b) => a - b);
+export function readyLaneIssues(): number[] {
+  return laneIssueNumbersFrom(gh(readyIssuesArgs));
+}
+
+async function readyLaneIssuesAsync(): Promise<number[]> {
+  return laneIssueNumbersFrom(await ghAsync(readyIssuesArgs));
 }
 
 function resolvedLane(issue: number): Lane {
@@ -179,9 +201,36 @@ function titledLane(lane: Lane): TitledLane {
   return { ...lane, title: lane.targets[0].title };
 }
 
-function resolveLanes(request: LaunchRequest): TitledLane[] {
-  const laneIssues = request.ready ? readyLaneIssues() : request.issues;
-  return laneIssues.map(resolvedLane).map(titledLane);
+async function lookedUpLane(issue: number): Promise<Lookup<TitledLane[]>> {
+  return lookup(
+    resolveTargetsAsync(issue).then((targets) => [
+      titledLane({ issue, targets: executionOrder(targets) }),
+    ]),
+    [],
+    `lane #${issue}: could not resolve`,
+  );
+}
+
+// Every lane is fetched in parallel and every lookup runs to completion, so
+// all failures show at once; the lanes keep the order of their issues.
+async function resolveLanes(
+  request: LaunchRequest,
+): Promise<Lookup<TitledLane[]>> {
+  const laneIssues = request.ready
+    ? await lookup(
+        readyLaneIssuesAsync(),
+        [],
+        `could not list "${readyLabel}" issues`,
+      )
+    : { value: request.issues, failures: [] };
+  const lanes = await Promise.all(laneIssues.value.map(lookedUpLane));
+  return {
+    value: lanes.flatMap(({ value }) => value),
+    failures: [
+      ...laneIssues.failures,
+      ...lanes.flatMap(({ failures }) => failures),
+    ],
+  };
 }
 
 // --- worktrees
@@ -207,22 +256,55 @@ function ensureWorktree(worktree: string, issue: number): void {
 
 // --- pre-flight
 
-function toolFailures(choice: AgentChoice): string[] {
-  const checks: [string, boolean][] = [
-    ["gh not authenticated", succeeds("gh", ["auth", "status"])],
-    agentToolCheck(choice),
-    ["caffeinate not installed", succeeds("which", ["caffeinate"])],
-    ["git worktree not available", succeeds("git", ["worktree", "list"])],
-  ];
-  return checks.filter(([, ok]) => !ok).map(([failure]) => failure);
+// Turns a failed lookup into a FAIL line, so parallel lookups never reject.
+async function lookup<T>(
+  work: Promise<T>,
+  fallback: T,
+  failure: string,
+): Promise<Lookup<T>> {
+  try {
+    return { value: await work, failures: [] };
+  } catch (error) {
+    return {
+      value: fallback,
+      failures: [`${failure}: ${firstLine(errorMessage(error))}`],
+    };
+  }
 }
 
-function parentPid(pid: number): number {
+async function output(command: string, args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync(command, args, { encoding: "utf-8" });
+  return stdout;
+}
+
+async function toolFailure(
+  failure: string,
+  command: string,
+  args: string[],
+): Promise<string | null> {
+  return (await succeedsAsync(command, args)) ? null : failure;
+}
+
+// Async counterpart of agent.ts's agentToolCheck; choice.agent comes from its allow-list.
+async function agentToolFailure(choice: AgentChoice): Promise<string | null> {
+  if (!choice.ok) return choice.failure;
+  return toolFailure(`${choice.agent} not installed`, "which", [choice.agent]);
+}
+
+async function toolFailures(choice: AgentChoice): Promise<string[]> {
+  const failures = await Promise.all([
+    toolFailure("gh not authenticated", "gh", ["auth", "status"]),
+    agentToolFailure(choice),
+    toolFailure("caffeinate not installed", "which", ["caffeinate"]),
+    toolFailure("git worktree not available", "git", ["worktree", "list"]),
+  ]);
+  return failures.filter((failure): failure is string => failure !== null);
+}
+
+async function parentPid(pid: number): Promise<number> {
   try {
     const parent = Number(
-      execFileSync("ps", ["-o", "ppid=", "-p", String(pid)], {
-        encoding: "utf-8",
-      }).trim(),
+      (await output("ps", ["-o", "ppid=", "-p", String(pid)])).trim(),
     );
     return Number.isSafeInteger(parent) ? parent : 0;
   } catch {
@@ -232,37 +314,35 @@ function parentPid(pid: number): number {
 
 // npx and tsx start this orchestrator through parent processes whose command
 // lines match the run pattern too; none of them is another run.
-function ownProcessChain(): Set<number> {
+async function ownProcessChain(): Promise<Set<number>> {
   const chain = new Set<number>();
   for (
     let pid = process.pid;
     pid > 1 && !chain.has(pid);
-    pid = parentPid(pid)
+    pid = await parentPid(pid)
   ) {
     chain.add(pid);
   }
   return chain;
 }
 
-function matchingPids(pattern: string): number[] {
+async function matchingPids(pattern: string): Promise<number[]> {
   try {
-    return execFileSync("pgrep", ["-f", pattern], { encoding: "utf-8" })
+    return (await output("pgrep", ["-f", pattern]))
       .split("\n")
       .filter(Boolean)
       .map(Number);
   } catch (error) {
-    if ((error as { status?: unknown }).status === pgrepNoMatch) return [];
+    if ((error as { code?: unknown }).code === pgrepNoMatch) return [];
     throw error;
   }
 }
 
 const runCommandMarker = "yaawn-implement-plan/scripts/overnight.ts run";
 
-function commandLine(pid: number): string {
+async function commandLine(pid: number): Promise<string> {
   try {
-    return execFileSync("ps", ["-o", "args=", "-p", String(pid)], {
-      encoding: "utf-8",
-    }).trim();
+    return (await output("ps", ["-o", "args=", "-p", String(pid)])).trim();
   } catch {
     return "";
   }
@@ -288,9 +368,27 @@ function runIssueArguments(tokens: string[]): number[] {
     .filter((value): value is number => value !== null);
 }
 
+// Read before the lanes are known, so it can run alongside the other checks.
+async function otherActiveRuns(): Promise<ActiveRun[]> {
+  const [ownChain, pids] = await Promise.all([
+    ownProcessChain(),
+    matchingPids(runCommandMarker),
+  ]);
+  return Promise.all(
+    pids
+      .filter((pid) => !ownChain.has(pid))
+      .map(async (pid) => ({
+        pid,
+        tokens: runArguments(await commandLine(pid)),
+      })),
+  );
+}
+
 // A --ready run's lanes are not on its command line, so it conflicts with every lane.
-function otherRunFailures(pid: number, laneIssues: number[]): string[] {
-  const tokens = runArguments(commandLine(pid));
+function otherRunFailures(
+  { pid, tokens }: ActiveRun,
+  laneIssues: number[],
+): string[] {
   if (tokens.includes("--ready"))
     return [`overnight --ready run already active (pid ${pid})`];
   const activeIssues = runIssueArguments(tokens);
@@ -299,12 +397,11 @@ function otherRunFailures(pid: number, laneIssues: number[]): string[] {
     .map((issue) => `overnight run already active for #${issue}`);
 }
 
-function activeRunFailures(lanes: Lane[]): string[] {
-  const ownChain = ownProcessChain();
+function activeRunFailures(lanes: Lane[], activeRuns: ActiveRun[]): string[] {
   const laneIssues = [...new Set(lanes.flatMap(laneIssueNumbers))];
-  const failures = matchingPids(runCommandMarker)
-    .filter((pid) => !ownChain.has(pid))
-    .flatMap((pid) => otherRunFailures(pid, laneIssues));
+  const failures = activeRuns.flatMap((run) =>
+    otherRunFailures(run, laneIssues),
+  );
   return [...new Set(failures)];
 }
 
@@ -326,8 +423,14 @@ function filesFailures(issue: Issue): string[] {
 
 // Worktrees live inside the project only in the bare-repo layout, so a repo
 // that has not adopted it fails before any worktree is created.
-function bareLayoutFailures(): string[] {
-  return usesBareLayout()
+async function bareLayoutFailures(): Promise<string[]> {
+  const layout = await lookup(
+    output("git", ["worktree", "list", "--porcelain"]).then(isBareLayout),
+    false,
+    "could not read the git worktree layout",
+  );
+  if (layout.failures.length > 0) return layout.failures;
+  return layout.value
     ? []
     : [
         "this repository does not use the bare-repo layout (project root = bare .git, main copy in <project>/main) — set it up as described in .agents/yaawn-worktrees.md, or stay on the previous @yaawn/agent-skills version",
@@ -343,14 +446,13 @@ function worktreeFailures(lane: TitledLane): string[] {
     : [];
 }
 
-function laneFailures(lane: TitledLane): string[] {
-  return [
-    ...lane.targets.flatMap((target) => [
-      ...issueFailures(target),
-      ...filesFailures(target),
-    ]),
-    ...worktreeFailures(lane),
-  ];
+async function targetFailures(target: Issue): Promise<string[]> {
+  return [...(await issueFailuresAsync(target)), ...filesFailures(target)];
+}
+
+async function laneFailures(lane: TitledLane): Promise<string[]> {
+  const targets = await Promise.all(lane.targets.map(targetFailures));
+  return [...targets.flat(), ...worktreeFailures(lane)];
 }
 
 function fileConflicts(lanes: Lane[]): string[] {
@@ -586,29 +688,39 @@ function printFailures(failures: string[]): void {
   failures.forEach((failure) => console.log(`FAIL ${failure}`));
 }
 
-function printUncommittedChanges(): void {
+function printUncommittedChanges(changes: string): void {
   console.log(
     `--- uncommitted changes in the main copy (without ${plansDir}/) — not in the worktrees, which branch from HEAD`,
   );
-  console.log(uncommittedChanges());
+  console.log(changes);
 }
 
 // Prints the pre-flight and returns the lanes only when every check passes.
-function checkedLanes(
+// Independent checks run in parallel; results print in a fixed order.
+async function checkedLanes(
   request: LaunchRequest,
   choice: AgentChoice,
-): TitledLane[] | null {
-  const tools = toolFailures(choice);
+): Promise<TitledLane[] | null> {
+  const [tools, layout, activeRuns, changes] = await Promise.all([
+    toolFailures(choice),
+    bareLayoutFailures(),
+    lookup(otherActiveRuns(), [], "could not check for active overnight runs"),
+    lookup(uncommittedChangesAsync(), "", "could not list uncommitted changes"),
+  ]);
   if (tools.length > 0) {
     printFailures(tools);
     return null;
   }
-  const layout = bareLayoutFailures();
   if (layout.length > 0) {
     printFailures(layout);
     return null;
   }
-  const lanes = resolveLanes(request);
+  const resolved = await resolveLanes(request);
+  if (resolved.failures.length > 0) {
+    printFailures(resolved.failures);
+    return null;
+  }
+  const lanes = resolved.value;
   if (lanes.length === 0) {
     printFailures([
       `nothing to implement: no open issue is labelled "${readyLabel}"`,
@@ -617,13 +729,15 @@ function checkedLanes(
   }
   const conflicts = crossLaneConflicts(lanes);
   const failures = [
-    ...activeRunFailures(lanes),
-    ...lanes.flatMap(laneFailures),
+    ...activeRuns.failures,
+    ...activeRunFailures(lanes, activeRuns.value),
+    ...(await Promise.all(lanes.map(laneFailures))).flat(),
+    ...changes.failures,
     ...conflicts,
   ];
   printLanes(lanes, request.maxParallel);
   printFailures(failures);
-  printUncommittedChanges();
+  printUncommittedChanges(changes.value);
   const groups = implementationGroups(request, lanes);
   if (groups) printImplementationGroups(groups);
   if (failures.length > 0) {
@@ -635,11 +749,11 @@ function checkedLanes(
 
 // The agent is read in the main copy: a lane worktree branches from HEAD and
 // may lack an uncommitted settings file, so each lane gets it as --agent.
-export function preflightMany(
+export async function preflightMany(
   request: LaunchRequest,
   agentOption: string | null,
-): boolean {
-  return checkedLanes(request, readAgent(agentOption)) !== null;
+): Promise<boolean> {
+  return (await checkedLanes(request, readAgent(agentOption))) !== null;
 }
 
 // --- process output
@@ -673,6 +787,8 @@ async function drainOutput(child: ChildProcess): Promise<void> {
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+const firstLine = (text: string): string => text.split("\n")[0];
 
 function codeBlock(lines: string[]): string {
   const longestBacktickRun = Math.max(
@@ -900,7 +1016,7 @@ export async function runMany(
   agentOption: string | null,
 ): Promise<boolean> {
   const choice = readAgent(agentOption);
-  const lanes = checkedLanes(request, choice);
+  const lanes = await checkedLanes(request, choice);
   if (lanes === null || !choice.ok) return false;
   lanes.forEach((lane) => rmSync(resultPath(lane.issue), { force: true }));
   const { agent } = choice;
