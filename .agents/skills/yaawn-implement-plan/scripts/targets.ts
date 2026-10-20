@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { groupLabelRemovals } from "./groups.js";
 
 // Shared by the overnight scripts of yaawn-implement-plan and
 // yaawn-verify-executed-plan: both work on the same targets.
@@ -28,9 +29,6 @@ export const resultPath = (issue: number): string =>
 
 export const progressPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-progress.md`;
-
-export const implementationGroupsPath = (): string =>
-  `${plansDir}/yaawn-implementation-groups.json`;
 
 export const issueRefs = (issues: (number | string)[], prefix = "#"): string =>
   issues.map((issue) => `${prefix}${issue}`).join(", ");
@@ -84,10 +82,39 @@ export function ensureGroupLabel(label: string): void {
   }
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+const firstLine = (text: string): string => text.split("\n")[0];
+
+// The one reset of the implementation-group labels, shared by every skill that
+// changes a plan. It only warns: a failed reset never blocks the caller.
+export function removeGroupLabels(issue: number): void {
+  if (!Number.isSafeInteger(issue) || issue < 1) {
+    console.log(`WARN group labels not reset: invalid issue ${JSON.stringify(issue)}`);
+    return;
+  }
+  try {
+    groupLabelRemovals(issue, issueLabels(issue)).forEach(({ label }) => {
+      removeLabel(issue, label);
+      console.log(`removed label "${label}" on #${issue}`);
+    });
+  } catch (error) {
+    console.log(`WARN could not reset group labels on #${issue}: ${firstLine(errorMessage(error))}`);
+  }
+}
+
 // --- issues
 
+const dependsOnPattern = /\*\*Depends on:\*\*\s*(.+)/;
+
+export function dependsOnLine(body: string): string {
+  return dependsOnPattern.exec(body)?.[0] ?? "";
+}
+
 function parseDependsOn(body: string): number[] {
-  const line = /\*\*Depends on:\*\*\s*(.+)/.exec(body)?.[1] ?? "";
+  const line = dependsOnPattern.exec(body)?.[1] ?? "";
   return [...line.matchAll(/#(\d+)/g)].map((match) => Number(match[1]));
 }
 

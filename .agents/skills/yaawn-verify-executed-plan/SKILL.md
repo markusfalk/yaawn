@@ -17,7 +17,7 @@ It takes the same issue number as `/yaawn-implement-plan` and resolves the same 
 - **Single mode** — the issue has no open sub-issues besides spikes. The issue is the only target.
 - **Sub-issue mode** — the issue has open sub-issues (spikes excluded). Every sub-issue is a target. The suites run **once** for all of them, after every target is done.
 
-Out of scope: implementing or fixing anything, committing or pushing, writing or editing plans, editing the issue — step 7 is the only exception: in single mode it opens a pull request for the issue's branch and removes the issue's `Yaawn: Ready To Implement` label; in sub-issue mode it offers to close the sub-issues and remove their label. On failure, report and stop — fixing is `/yaawn-implement-plan`'s job.
+Out of scope: implementing or fixing anything, committing or pushing, writing or editing plans, editing the issue — step 7 is the only exception: in single mode it opens a pull request for the issue's branch and removes the issue's `Yaawn: Ready To Implement` and `Yaawn: implementation-group-<n>` labels; in sub-issue mode it offers to close the sub-issues and remove their label, then resets the parent issue's group labels. On failure, report and stop — fixing is `/yaawn-implement-plan`'s job.
 
 Ask for the issue number if it is not given. Run all commands from the repo root.
 
@@ -151,7 +151,7 @@ Tell the developer to commit and push the issue's branch, then — once they con
 npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts finish <issue>
 ```
 
-It repeats the worktree check, requires the summary's `Result: passed` when verification commands are configured, and requires a branch other than the default branch, no uncommitted changes outside `.yaawn/plans/`, an upstream, and nothing unpushed. Then it finds the branch's open pull request or opens one (`Closes #<issue>`, assigned to the developer), removes the issue's `Yaawn: Ready To Implement` label, and prints the link. It never commits or pushes.
+It repeats the worktree check, requires the summary's `Result: passed` when verification commands are configured, and requires a branch other than the default branch, no uncommitted changes outside `.yaawn/plans/`, an upstream, and nothing unpushed. Then it finds the branch's open pull request or opens one (`Closes #<issue>`, assigned to the developer), removes the issue's `Yaawn: Ready To Implement` label together with its `Yaawn: implementation-group-<n>` labels (through `/yaawn-implement-plan`'s shared group-label reset — a failed reset only warns), and prints the link. It never commits or pushes.
 
 Relay its output:
 
@@ -171,4 +171,10 @@ gh issue close "<target>"
 gh issue edit "<target>" --remove-label "Yaawn: Ready To Implement"
 ```
 
-A target without the label makes the second command fail — ignore that error. Close without a comment — closing and removing the label are the only changes this mode makes to an issue. If the developer says no, leave the sub-issues open and stop here.
+A target without the label makes the second command fail — ignore that error. After closing the targets, reset the parent issue's `Yaawn: implementation-group-<n>` labels through `/yaawn-implement-plan`'s shared group-label reset:
+
+```sh
+npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts reset-group-labels <issue>
+```
+
+It prints each removed label; a failed reset prints a `WARN` line and never fails — relay it. Close without a comment — closing, removing the Ready label, and resetting the group labels are the only changes this mode makes to an issue. If the developer says no, leave the sub-issues open and stop here.

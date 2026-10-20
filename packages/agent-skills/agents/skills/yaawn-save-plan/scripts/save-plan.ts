@@ -1,5 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  dependsOnLine,
+  removeGroupLabels,
+} from "../../yaawn-implement-plan/scripts/targets.js";
 
 interface Heading {
   level: number;
@@ -27,7 +31,6 @@ const llmPlanTitle = "LLM Plan";
 const refinementLabel = "Yaawn: To Be Refined";
 const readyLabel = "Yaawn: Ready To Implement";
 const readyLabelColor = "0E8A16";
-const implementationGroupLabel = /^Yaawn: implementation-group-\d+$/;
 const readyLabelDescription =
   "Plan saved, no open questions — ready for /yaawn-implement-plan";
 const planSubsections = [
@@ -430,22 +433,13 @@ function filesToChangeContent(body: string): string {
     .trim();
 }
 
-// Runs after the body is saved: a label failure must not fail the save. A
-// stale label left behind self-heals at the next implement-plan pre-flight.
-function removeImplementationGroupLabels(issue: number): void {
-  try {
-    const groupLabels = issueLabels(issue).filter((label) =>
-      implementationGroupLabel.test(label),
-    );
-    for (const label of groupLabels) {
-      gh(["issue", "edit", String(issue), "--remove-label", label]);
-      console.log(`removed label "${label}" — the files to change changed`);
-    }
-  } catch (error) {
-    console.warn(
-      `warning: could not remove the implementation group labels — the next implement-plan pre-flight removes them: ${errorMessage(error)}`,
-    );
-  }
+// Both sections feed the implementation grouping, so a change to either
+// invalidates the issue's group labels.
+function groupingInputsChanged(oldBody: string, newBody: string): boolean {
+  return (
+    filesToChangeContent(oldBody) !== filesToChangeContent(newBody) ||
+    dependsOnLine(oldBody) !== dependsOnLine(newBody)
+  );
 }
 
 function save(issue: number): void {
@@ -456,9 +450,7 @@ function save(issue: number): void {
   gh(["issue", "edit", String(issue), "--body-file", newBodyPath(issue)]);
   console.log(`saved the plan to #${issue}`);
   removeRefinementLabel(issue);
-  if (filesToChangeContent(oldBody) !== filesToChangeContent(newBody)) {
-    removeImplementationGroupLabels(issue);
-  }
+  if (groupingInputsChanged(oldBody, newBody)) removeGroupLabels(issue);
   markReady(issue, content);
 }
 

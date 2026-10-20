@@ -1,23 +1,15 @@
 import { describe, it, expect } from "vitest";
 import {
-  type GroupsState,
   type Lane,
   allCompatibleGroups,
   assignGroups,
-  assignmentFromLabels,
   conflictGraph,
   filesToChange,
   groupLabel,
+  groupLabelRemovals,
   groupsOf,
-  hasMissingGroupLabel,
   isGroupLabel,
-  isStale,
   labelActions,
-  labelsAfter,
-  nextGroupsState,
-  parseGroupsState,
-  serializeGroupsState,
-  staleLabelRemovals,
 } from "./groups.js";
 import type { Issue } from "./targets.js";
 
@@ -203,190 +195,22 @@ describe("labelActions", () => {
   });
 });
 
-describe("hasMissingGroupLabel", () => {
-  it("is false when every issue carries exactly one group label", () => {
-    const labels = new Map([
-      [1, ["Yaawn: implementation-group-1"]],
-      [2, ["bug", "Yaawn: implementation-group-2"]],
-    ]);
+describe("groupLabelRemovals", () => {
+  it("removes every group label of the issue", () => {
+    const labels = ["bug", "Yaawn: implementation-group-1", "Yaawn: implementation-group-12"];
 
-    expect(hasMissingGroupLabel(labels)).toBe(false);
-  });
-
-  it("triggers re-identification when an issue has no group label", () => {
-    const labels = new Map([
-      [1, ["Yaawn: implementation-group-1"]],
-      [2, ["bug"]],
-    ]);
-
-    expect(hasMissingGroupLabel(labels)).toBe(true);
-  });
-
-  it("triggers re-identification when an issue carries more than one group label", () => {
-    const labels = new Map([[1, ["Yaawn: implementation-group-1", "Yaawn: implementation-group-2"]]]);
-
-    expect(hasMissingGroupLabel(labels)).toBe(true);
-  });
-
-  it("triggers re-identification when the group label is malformed", () => {
-    const labels = new Map([[1, ["Yaawn: implementation-group-0"]]]);
-
-    expect(hasMissingGroupLabel(labels)).toBe(true);
-  });
-});
-
-describe("assignmentFromLabels", () => {
-  it("reads the group of each issue from its single group label", () => {
-    const labels = new Map([
-      [1, ["bug", "Yaawn: implementation-group-2"]],
-      [2, ["Yaawn: implementation-group-1"]],
-    ]);
-
-    expect(assignmentFromLabels(labels)).toEqual(
-      new Map([
-        [1, 2],
-        [2, 1],
-      ]),
-    );
-  });
-
-  it("skips issues without a usable group label", () => {
-    const labels = new Map([[1, ["bug"]]]);
-
-    expect(assignmentFromLabels(labels).size).toBe(0);
-  });
-});
-
-describe("isStale", () => {
-  it("treats a missing record as stale", () => {
-    expect(isStale(undefined, ["src/a.ts"])).toBe(true);
-  });
-
-  it("treats the same files in another order as fresh", () => {
-    expect(isStale({ files: ["src/b.ts", "src/a.ts"], group: 1 }, ["src/a.ts", "src/b.ts"])).toBe(
-      false,
-    );
-  });
-
-  it("treats changed plan files as stale", () => {
-    expect(isStale({ files: ["src/a.ts"], group: 1 }, ["src/a.ts", "src/c.ts"])).toBe(true);
-  });
-});
-
-describe("staleLabelRemovals", () => {
-  const state: GroupsState = new Map([
-    [1, { files: ["src/a.ts"], group: 1 }],
-    [2, { files: ["src/b.ts"], group: 2 }],
-  ]);
-
-  it("keeps labels whose plan files are unchanged", () => {
-    const labels = new Map([[1, ["Yaawn: implementation-group-1"]]]);
-    const files = new Map([[1, ["src/a.ts"]]]);
-
-    expect(staleLabelRemovals(labels, files, state)).toEqual([]);
-  });
-
-  it("removes group labels when the plan files changed", () => {
-    const labels = new Map([[2, ["bug", "Yaawn: implementation-group-2"]]]);
-    const files = new Map([[2, ["src/b.ts", "src/c.ts"]]]);
-
-    expect(staleLabelRemovals(labels, files, state)).toEqual([
-      { issue: 2, label: "Yaawn: implementation-group-2", kind: "remove" },
+    expect(groupLabelRemovals(4, labels)).toEqual([
+      { issue: 4, label: "Yaawn: implementation-group-1", kind: "remove" },
+      { issue: 4, label: "Yaawn: implementation-group-12", kind: "remove" },
     ]);
   });
 
-  it("removes group labels when no record exists", () => {
-    const labels = new Map([[3, ["Yaawn: implementation-group-1"]]]);
-    const files = new Map([[3, ["src/a.ts"]]]);
-
-    expect(staleLabelRemovals(labels, files, state)).toEqual([
-      { issue: 3, label: "Yaawn: implementation-group-1", kind: "remove" },
-    ]);
-  });
-});
-
-describe("labelsAfter", () => {
-  it("applies removals and additions to the known labels", () => {
-    const labels = new Map([[1, ["bug", "Yaawn: implementation-group-1"]]]);
-
-    const result = labelsAfter(labels, [
-      { issue: 1, label: "Yaawn: implementation-group-1", kind: "remove" },
-      { issue: 1, label: "Yaawn: implementation-group-2", kind: "add" },
-    ]);
-
-    expect(result.get(1)).toEqual(["bug", "Yaawn: implementation-group-2"]);
+  it("does nothing when the issue carries no group label", () => {
+    expect(groupLabelRemovals(4, ["bug", "Yaawn: Ready To Implement"])).toEqual([]);
   });
 
-  it("leaves the input labels untouched", () => {
-    const labels = new Map([[1, ["Yaawn: implementation-group-1"]]]);
-
-    labelsAfter(labels, [{ issue: 1, label: "Yaawn: implementation-group-1", kind: "remove" }]);
-
-    expect(labels.get(1)).toEqual(["Yaawn: implementation-group-1"]);
-  });
-});
-
-describe("parseGroupsState", () => {
-  it("treats malformed JSON as an empty state", () => {
-    expect(parseGroupsState("{ not json").size).toBe(0);
-  });
-
-  it("treats a non-object JSON value as an empty state", () => {
-    expect(parseGroupsState("[1, 2]").size).toBe(0);
-  });
-
-  it("drops records with invalid keys, files, or groups", () => {
-    const text = JSON.stringify({
-      abc: { files: [], group: 1 },
-      "1": { files: "src/a.ts", group: 1 },
-      "2": { files: ["src/a.ts"], group: 0 },
-      "3": { files: ["src/b.ts"], group: 2 },
-    });
-
-    expect(parseGroupsState(text)).toEqual(new Map([[3, { files: ["src/b.ts"], group: 2 }]]));
-  });
-});
-
-describe("serializeGroupsState", () => {
-  it("round-trips through parseGroupsState", () => {
-    const state: GroupsState = new Map([
-      [12, { files: ["src/a.ts", "src/b.ts"], group: 2 }],
-      [4, { files: ["src/c.ts"], group: 1 }],
-    ]);
-
-    expect(parseGroupsState(serializeGroupsState(state))).toEqual(state);
-  });
-
-  it("sorts issues and files for a stable file", () => {
-    const state: GroupsState = new Map([
-      [2, { files: ["src/z.ts", "src/a.ts"], group: 1 }],
-      [1, { files: [], group: 2 }],
-    ]);
-
-    expect(serializeGroupsState(state)).toBe(
-      `${JSON.stringify(
-        { "1": { files: [], group: 2 }, "2": { files: ["src/a.ts", "src/z.ts"], group: 1 } },
-        null,
-        2,
-      )}\n`,
-    );
-  });
-});
-
-describe("nextGroupsState", () => {
-  it("replaces records of labeled issues and keeps the others", () => {
-    const previous: GroupsState = new Map([
-      [1, { files: ["src/a.ts"], group: 1 }],
-      [2, { files: ["src/b.ts"], group: 2 }],
-    ]);
-    const labeled: GroupsState = new Map([[2, { files: ["src/c.ts"], group: 1 }]]);
-
-    expect(nextGroupsState(previous, labeled)).toEqual(
-      new Map([
-        [1, { files: ["src/a.ts"], group: 1 }],
-        [2, { files: ["src/c.ts"], group: 1 }],
-      ]),
-    );
+  it("leaves labels with a leading zero alone", () => {
+    expect(groupLabelRemovals(4, ["Yaawn: implementation-group-01"])).toEqual([]);
   });
 });
 

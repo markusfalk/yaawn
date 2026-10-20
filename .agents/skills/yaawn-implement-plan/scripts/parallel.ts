@@ -4,7 +4,6 @@ import {
   constants,
   existsSync,
   fstatSync,
-  mkdirSync,
   openSync,
   readFileSync,
   rmSync,
@@ -23,29 +22,22 @@ import {
 } from "./agent.js";
 import { keepMacAwakeWhileRunning, printWalkAwayBanner } from "./caffeinate.js";
 import {
-  type GroupsState,
   type ImplementationGroup,
   type LabelAction,
   type Lane,
   allCompatibleGroups,
   assignGroups,
-  assignmentFromLabels,
   conflictGraph,
   filesToChange,
   filesToChangeHeading,
   groupLabel,
+  groupLabelRemovals,
   groupsOf,
-  hasMissingGroupLabel,
   labelActions,
-  labelsAfter,
   laneFiles,
   laneIssueNumbers,
   laneOwners,
   lanePairs,
-  nextGroupsState,
-  parseGroupsState,
-  serializeGroupsState,
-  staleLabelRemovals,
 } from "./groups.js";
 import {
   type Issue,
@@ -53,11 +45,10 @@ import {
   ensureGroupLabel,
   executionOrder,
   gh,
-  implementationGroupsPath,
   issueFailures,
-  issueLabels,
   issueRefs,
   plansDir,
+  removeGroupLabels,
   removeLabel,
   resolveTargets,
   resultPath,
@@ -94,7 +85,7 @@ interface LaneRun {
 const overnightScript =
   ".agents/skills/yaawn-implement-plan/scripts/overnight.ts";
 const readyLabel = "Yaawn: Ready To Implement";
-const readyListLimit = "1000";
+const issueListLimit = "1000";
 const numberPattern = /^\d+$/;
 const exitCodeTerminated = 143;
 const pgrepNoMatch = 1;
@@ -160,7 +151,7 @@ function readyIssues(): number[] {
     "--json",
     "number",
     "--limit",
-    readyListLimit,
+    issueListLimit,
     "--jq",
     ".[].number",
   ])
@@ -195,12 +186,13 @@ function readyLaneIssues(): number[] {
   return [...new Set(laneIssues)].sort((a, b) => a - b);
 }
 
+function resolvedLane(issue: number): Lane {
+  return { issue, targets: executionOrder(resolveTargets(issue)) };
+}
+
 function resolveLanes(request: LaunchRequest): Lane[] {
   const laneIssues = request.ready ? readyLaneIssues() : request.issues;
-  return laneIssues.map((issue) => ({
-    issue,
-    targets: executionOrder(resolveTargets(issue)),
-  }));
+  return laneIssues.map(resolvedLane);
 }
 
 // --- worktrees
@@ -443,59 +435,68 @@ function printCompatibleSuggestion(lanes: Lane[], conflicts: string[]): void {
 
 // --- implementation groups
 
-interface ReadyLane {
-  lane: Lane;
-  labels: string[];
-  files: string[];
+interface OpenIssue {
+  number: number;
+  labels: { name: string }[];
 }
 
-function readyLanesOf(lanes: Lane[]): ReadyLane[] {
-  return lanes.flatMap((lane) => {
-    const labels = issueLabels(lane.issue);
-    return labels.includes(readyLabel)
-      ? [{ lane, labels, files: [...laneFiles(lane)].sort() }]
-      : [];
-  });
+const isSingleIssueRun = (request: LaunchRequest): boolean =>
+  !request.ready && request.issues.length === 1;
+
+const isIssueNumber = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && (value as number) > 0;
+
+function openIssues(): OpenIssue[] {
+  const raw = JSON.parse(
+    gh([
+      "issue",
+      "list",
+      "--state",
+      "open",
+      "--json",
+      "number,labels",
+      "--limit",
+      issueListLimit,
+    ]),
+  ) as unknown;
+  return Array.isArray(raw) ? (raw as OpenIssue[]) : [];
 }
 
-function readGroupsState(): GroupsState {
-  if (!existsSync(implementationGroupsPath())) return new Map();
-  try {
-    return parseGroupsState(readBoundedFile(implementationGroupsPath()));
-  } catch (error) {
-    console.log(
-      `WARN ${implementationGroupsPath()} unreadable, groups are identified anew: ${errorMessage(error)}`,
-    );
-    return new Map();
-  }
+function hasGroupLabel({ number, labels }: OpenIssue): boolean {
+  const names = Array.isArray(labels) ? labels.map(({ name }) => name) : [];
+  return groupLabelRemovals(number, names).length > 0;
 }
 
-function writeGroupsState(state: GroupsState): void {
-  try {
-    mkdirSync(plansDir, { recursive: true });
-    writeFileSync(implementationGroupsPath(), serializeGroupsState(state));
-  } catch (error) {
-    console.log(
-      `WARN could not write ${implementationGroupsPath()}: ${errorMessage(error)}`,
-    );
-  }
+// Closed issues keep their labels: they record the group they ran in.
+function wipeGroupLabels(): void {
+  openIssues()
+    .filter(({ number }) => isIssueNumber(number))
+    .filter(hasGroupLabel)
+    .forEach(({ number }) => removeGroupLabels(number));
 }
 
-// Returns the actions that succeeded; a failed one only warns.
-function applyLabelActions(actions: LabelAction[]): LabelAction[] {
-  return actions.filter(({ issue, label, kind }) => {
+// Groups span every ready lane issue, not only the lanes of this run.
+function readyLanes(request: LaunchRequest, runLanes: Lane[]): Lane[] {
+  if (request.ready) return runLanes;
+  const known = new Map(runLanes.map((lane) => [lane.issue, lane]));
+  return readyLaneIssues().map(
+    (issue) => known.get(issue) ?? resolvedLane(issue),
+  );
+}
+
+// A failed action only warns.
+function applyLabelActions(actions: LabelAction[]): void {
+  actions.forEach(({ issue, label, kind }) => {
     try {
       if (kind === "add") addLabel(issue, label);
       else removeLabel(issue, label);
       console.log(
         `${kind === "add" ? "added" : "removed"} label "${label}" on #${issue}`,
       );
-      return true;
     } catch (error) {
       console.log(
         `WARN could not ${kind} label "${label}" on #${issue}: ${errorMessage(error)}`,
       );
-      return false;
     }
   });
 }
@@ -518,78 +519,32 @@ function ensuredGroupLabels(groups: ImplementationGroup[]): Set<string> {
   );
 }
 
-const keyOf = ({ issue, label, kind }: LabelAction): string =>
-  `${issue} ${kind} ${label}`;
-
-// Issues whose every label action succeeded; the rest keep their old record.
-function labeledIssues(
-  planned: LabelAction[],
-  applied: LabelAction[],
-  issues: number[],
-): number[] {
-  const succeeded = new Set(applied.map(keyOf));
-  const failed = new Set(
-    planned
-      .filter((action) => !succeeded.has(keyOf(action)))
-      .map(({ issue }) => issue),
-  );
-  return issues.filter((issue) => !failed.has(issue));
-}
-
-function identifyGroups(
-  readyLanes: ReadyLane[],
-  labels: Map<number, string[]>,
-  state: GroupsState,
-): ImplementationGroup[] {
-  const assignment = assignGroups(readyLanes.map(({ lane }) => lane));
+// Every group label was just wiped, so the lanes start without any.
+function labelGroups(lanes: Lane[]): ImplementationGroup[] {
+  const assignment = assignGroups(lanes);
   const groups = groupsOf(assignment);
   const ensured = ensuredGroupLabels(groups);
-  const planned = labelActions(assignment, labels);
-  const applied = applyLabelActions(
-    planned.filter(
-      ({ kind, label }) => kind === "remove" || ensured.has(label),
+  applyLabelActions(
+    labelActions(assignment, new Map()).filter(({ label }) =>
+      ensured.has(label),
     ),
   );
-  const labeled = new Set(
-    labeledIssues(planned, applied, [...assignment.keys()]),
-  );
-  const records: GroupsState = new Map(
-    readyLanes
-      .filter(({ lane }) => labeled.has(lane.issue))
-      .map(({ lane, files }) => [
-        lane.issue,
-        { files, group: assignment.get(lane.issue) ?? 0 },
-      ]),
-  );
-  writeGroupsState(nextGroupsState(state, records));
   return groups;
 }
 
-// Stale labels go first; any ready lane issue then without a label re-identifies
-// every group. When all labels are fresh, the labels are the groups.
-function labelGroups(readyLanes: ReadyLane[]): ImplementationGroup[] {
-  const state = readGroupsState();
-  const labelsByIssue = new Map(
-    readyLanes.map(({ lane, labels }) => [lane.issue, labels]),
-  );
-  const filesByIssue = new Map(
-    readyLanes.map(({ lane, files }) => [lane.issue, files]),
-  );
-  const removed = applyLabelActions(
-    staleLabelRemovals(labelsByIssue, filesByIssue, state),
-  );
-  const current = labelsAfter(labelsByIssue, removed);
-  return hasMissingGroupLabel(current)
-    ? identifyGroups(readyLanes, current, state)
-    : groupsOf(assignmentFromLabels(current));
-}
-
-// Labeling never blocks a launch: on any failure it warns and returns null,
-// as it does for runs without ready lane issues.
-function implementationGroups(lanes: Lane[]): ImplementationGroup[] | null {
+// At every --ready or multi-issue run start, all group labels are wiped and
+// recalculated from scratch; single-issue runs leave them untouched. Labeling
+// never blocks a launch: on any failure it warns and returns null, as it does
+// for runs without ready lane issues.
+function implementationGroups(
+  request: LaunchRequest,
+  lanes: Lane[],
+): ImplementationGroup[] | null {
+  if (isSingleIssueRun(request)) return null;
   try {
-    const readyLanes = readyLanesOf(lanes);
-    return readyLanes.length === 0 ? null : labelGroups(readyLanes);
+    wipeGroupLabels();
+    const ready = readyLanes(request, lanes);
+    return ready.length === 0 ? null : labelGroups(ready);
   } catch (error) {
     console.log(
       `WARN implementation groups not labeled: ${errorMessage(error)}`,
@@ -665,7 +620,7 @@ function checkedLanes(
   printLanes(lanes, request.maxParallel);
   printFailures(failures);
   printUncommittedChanges();
-  const groups = implementationGroups(lanes);
+  const groups = implementationGroups(request, lanes);
   if (groups) printImplementationGroups(groups);
   if (failures.length > 0) {
     if (!groups) printCompatibleSuggestion(lanes, conflicts);

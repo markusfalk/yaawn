@@ -15,14 +15,6 @@ export interface FilesToChange {
   invalid: string[];
 }
 
-// What the state file remembers per lane issue from the last labeling.
-export interface LaneRecord {
-  files: string[];
-  group: number;
-}
-
-export type GroupsState = Map<number, LaneRecord>;
-
 export interface ImplementationGroup {
   number: number;
   issues: number[];
@@ -38,7 +30,6 @@ export const filesToChangeHeading = "Files to Change";
 const bulletPattern = /^[-*+]\s+(.*)$/;
 const groupLabelPrefix = "Yaawn: implementation-group-";
 const groupLabelPattern = /^Yaawn: implementation-group-([1-9]\d*)$/;
-const issueKeyPattern = /^[1-9]\d*$/;
 
 // --- lanes
 
@@ -210,34 +201,8 @@ export const groupLabel = (group: number): string => `${groupLabelPrefix}${group
 
 export const isGroupLabel = (label: string): boolean => label.startsWith(groupLabelPrefix);
 
-function groupNumberOf(label: string): number | null {
-  const match = groupLabelPattern.exec(label);
-  return match ? Number(match[1]) : null;
-}
-
 function groupLabelsOf(labels: string[]): string[] {
   return labels.filter(isGroupLabel);
-}
-
-// An issue is labeled only with exactly one well-formed group label.
-function labeledGroup(labels: string[]): number | null {
-  const groupLabels = groupLabelsOf(labels);
-  return groupLabels.length === 1 ? groupNumberOf(groupLabels[0]) : null;
-}
-
-// Any ready lane issue without a group label triggers a full re-identification.
-export function hasMissingGroupLabel(issueLabels: Map<number, string[]>): boolean {
-  return [...issueLabels.values()].some((labels) => labeledGroup(labels) === null);
-}
-
-// The groups as the labels define them; only meaningful when no label is missing.
-export function assignmentFromLabels(issueLabels: Map<number, string[]>): Map<number, number> {
-  return new Map(
-    [...issueLabels].flatMap(([issue, labels]): [number, number][] => {
-      const group = labeledGroup(labels);
-      return group === null ? [] : [[issue, group]];
-    }),
-  );
 }
 
 // Every wrong group label is removed, the correct one added when absent.
@@ -258,89 +223,11 @@ export function labelActions(
   });
 }
 
-// --- stale labels
+// --- label reset
 
-const sameFiles = (first: string[], second: string[]): boolean => {
-  const sortedFirst = [...new Set(first)].sort();
-  const sortedSecond = [...new Set(second)].sort();
-  return (
-    sortedFirst.length === sortedSecond.length &&
-    sortedFirst.every((file, index) => file === sortedSecond[index])
-  );
-};
-
-// A label is stale when its plan changed since labeling, or nothing was recorded.
-export function isStale(record: LaneRecord | undefined, currentFiles: string[]): boolean {
-  return record === undefined || !sameFiles(record.files, currentFiles);
-}
-
-export function staleLabelRemovals(
-  issueLabels: Map<number, string[]>,
-  currentFiles: Map<number, string[]>,
-  state: GroupsState,
-): LabelAction[] {
-  return [...issueLabels]
-    .filter(([issue]) => isStale(state.get(issue), currentFiles.get(issue) ?? []))
-    .flatMap(([issue, labels]) =>
-      groupLabelsOf(labels).map((label): LabelAction => ({ issue, label, kind: "remove" })),
-    );
-}
-
-// Labels as they are after the given actions succeeded.
-export function labelsAfter(
-  issueLabels: Map<number, string[]>,
-  actions: LabelAction[],
-): Map<number, string[]> {
-  const result = new Map([...issueLabels].map(([issue, labels]) => [issue, [...labels]]));
-  actions.forEach(({ issue, label, kind }) => {
-    const labels = (result.get(issue) ?? []).filter((current) => current !== label);
-    result.set(issue, kind === "add" ? [...labels, label] : labels);
-  });
-  return result;
-}
-
-// --- state file
-
-const isFileList = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((file) => typeof file === "string");
-
-function toLaneRecord(value: unknown): LaneRecord | null {
-  if (typeof value !== "object" || value === null) return null;
-  const { files, group } = value as { files?: unknown; group?: unknown };
-  if (!isFileList(files)) return null;
-  if (typeof group !== "number" || !Number.isSafeInteger(group) || group < 1) return null;
-  return { files: [...files], group };
-}
-
-function parsedJson(text: string): unknown {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
-}
-
-// Malformed content counts as no records: a full re-identification heals it.
-export function parseGroupsState(text: string): GroupsState {
-  const raw = parsedJson(text);
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return new Map();
-  return new Map(
-    Object.entries(raw).flatMap(([key, value]): [number, LaneRecord][] => {
-      const record = toLaneRecord(value);
-      return issueKeyPattern.test(key) && record ? [[Number(key), record]] : [];
-    }),
-  );
-}
-
-export function serializeGroupsState(state: GroupsState): string {
-  const entries = [...state]
-    .sort(([a], [b]) => a - b)
-    .map(([issue, { files, group }]) => [String(issue), { files: [...files].sort(), group }]);
-  return `${JSON.stringify(Object.fromEntries(entries), null, 2)}\n`;
-}
-
-// Labeled issues get a fresh record; failed ones and issues outside this run
-// keep their old record, so the next run retries them.
-export function nextGroupsState(previous: GroupsState, labeled: GroupsState): GroupsState {
-  return new Map([...previous, ...labeled]);
+// Only well-formed group labels count: "Yaawn: implementation-group-01" is not one.
+export function groupLabelRemovals(issue: number, labels: string[]): LabelAction[] {
+  return labels
+    .filter((label) => groupLabelPattern.test(label))
+    .map((label): LabelAction => ({ issue, label, kind: "remove" }));
 }
