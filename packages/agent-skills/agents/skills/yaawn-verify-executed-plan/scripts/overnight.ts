@@ -20,6 +20,7 @@ import {
   issueRefs,
   plansDir,
   progressPath,
+  removeGroupLabels,
   resolveTargets,
   succeeds,
   uncommittedChanges,
@@ -58,7 +59,7 @@ const suitesSetupHint = `set them up with \`npx @yaawn/agent-skills\` or edit ${
 const exitCodeTerminated = 143;
 const failureTailLines = 40;
 const usage =
-  "Usage: npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts <preflight|run|finish> <issue>";
+  "Usage: npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts <preflight|run|finish|reset-group-labels> <issue>";
 
 const logPath = (issue: number, suite: string): string =>
   `${plansDir}/yaawn-${issue}-verify-${suite}.log`;
@@ -329,6 +330,7 @@ function openOrFindPullRequest(issue: number): void {
   const existing = openPullRequestUrl(branch);
   const url = existing ?? createPullRequest(issue, branch, defaultBranch());
   removeReadyLabel(issue);
+  removeGroupLabels(issue);
   console.log(`${existing ? "pull request already open" : "pull request opened"}: ${url}`);
 }
 
@@ -357,6 +359,7 @@ async function main(): Promise<void> {
   if (command === "preflight") process.exitCode = preflight(issue) ? 0 : 1;
   else if (command === "run") process.exitCode = (await run(issue)) ? 0 : 1;
   else if (command === "finish") process.exitCode = finish(issue) ? 0 : 1;
+  else if (command === "reset-group-labels") removeGroupLabels(issue);
   else throw new Error(usage);
 }
 
