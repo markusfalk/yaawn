@@ -176,7 +176,7 @@ Close it only after every slice was created and the comment is posted. If creati
 - **Every slice must be verifiable on its own.** Acceptance criteria map to testable requirements. Don't create stories that can't be independently verified.
 - **Never create issues without approval.** Creating issues changes the backlog for the whole team — always ask first, as a clickable question.
 - **Splitting is regrouping, not rewriting.** The user wrote the story text and acceptance criteria deliberately — they may already be referenced elsewhere. Reword nothing while applying the split.
-- **Reconsider before replacing.** If the issue already has an implementation plan or sub-issues, treat them as input to reconsider — not as something to overwrite. Read what exists, present it, and ask the user whether to refine the existing structure or start fresh. Never silently discard prior planning work.
+- **Reconsider before replacing.** If the issue already has an implementation plan or was already split into slice issues, treat them as input to reconsider — not as something to overwrite. Read what exists, present it, and ask the user whether to refine the existing structure or start fresh. Never silently discard prior planning work.
 
 ## Anti-Patterns to Flag
 

@@ -44,11 +44,9 @@ import {
   addLabel,
   ensureGroupLabel,
   executionOrder,
-  fetchIssue,
   gh,
   issueFailures,
   issueRefs,
-  isSingleIssue,
   plansDir,
   removeGroupLabels,
   removeLabel,
@@ -169,42 +167,16 @@ function readyIssues(): number[] {
     .filter((issue): issue is number => issue !== null);
 }
 
-function isNotFound(error: unknown): boolean {
-  const stderr = (error as { stderr?: unknown }).stderr;
-  return typeof stderr === "string" && stderr.includes("HTTP 404");
-}
-
-function parentIssue(issue: number): number | null {
-  try {
-    const parent = execFileSync(
-      "gh",
-      ["api", `repos/{owner}/{repo}/issues/${issue}/parent`, "--jq", ".number"],
-      { encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] },
-    );
-    return toIssueNumber(parent);
-  } catch (error) {
-    if (isNotFound(error)) return null;
-    throw error;
-  }
-}
-
-// Ready sub-issues of the same parent share one lane: `run <parent>` runs
-// them one after another, as a single-issue launch of the parent would.
 function readyLaneIssues(): number[] {
-  const laneIssues = readyIssues().map((issue) => parentIssue(issue) ?? issue);
-  return [...new Set(laneIssues)].sort((a, b) => a - b);
+  return [...new Set(readyIssues())].sort((a, b) => a - b);
 }
 
 function resolvedLane(issue: number): Lane {
   return { issue, targets: executionOrder(resolveTargets(issue)) };
 }
 
-// A parent lane's targets are its sub-issues, so its own title is fetched.
 function titledLane(lane: Lane): TitledLane {
-  const title = isSingleIssue(lane.targets, lane.issue)
-    ? lane.targets[0].title
-    : fetchIssue(lane.issue).title;
-  return { ...lane, title };
+  return { ...lane, title: lane.targets[0].title };
 }
 
 function resolveLanes(request: LaunchRequest): TitledLane[] {

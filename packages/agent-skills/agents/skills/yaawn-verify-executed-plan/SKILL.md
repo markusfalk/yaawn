@@ -1,6 +1,6 @@
 ---
 name: yaawn-verify-executed-plan
-description: "Final verification gate of the plan pipeline, run by the developer after /yaawn-implement-plan finishes — once per issue, or once for an issue and all its sub-issues. Assigns every Definition of Done step from .yaawn/yaawn-definition-of-done.md to a check, launches the project's verification commands from .yaawn/yaawn-verification-commands.md (set up by the install script, optional) as an unattended overnight task (kept awake with caffeinate, logs in .yaawn/plans/), lists the manual checks per target, and — once verified — opens a pull request for a single issue, or offers to close the sub-issues."
+description: "Final verification gate of the plan pipeline, run by the developer after /yaawn-implement-plan finishes — once per issue. Assigns every Definition of Done step from .yaawn/yaawn-definition-of-done.md to a check, launches the project's verification commands from .yaawn/yaawn-verification-commands.md (set up by the install script, optional) as an unattended overnight task (kept awake with caffeinate, logs in .yaawn/plans/), lists the manual checks, and — once verified — opens a pull request for the issue."
 argument-hint: "GitHub issue number"
 disable-model-invocation: true
 metadata:
@@ -12,12 +12,9 @@ metadata:
 
 The last skill of the plan pipeline: `/yaawn-prepare-plan` → `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-verify-executed-plan`. Start it in a new session: it works only from the issue and the files under `.yaawn/plans/`, never from an earlier conversation. The developer runs it after `/yaawn-implement-plan` has finished. Like `/yaawn-implement-plan`, the long work runs as an unattended overnight task — when the project has verification commands configured: they run in a terminal kept awake by `caffeinate`, and the developer reads the results in the morning. Both `.yaawn/yaawn-verification-commands.md` and `.yaawn/yaawn-definition-of-done.md` are optional; without them, verification is the manual checklist only. It runs the verification steps that belong after execution — checking the plan itself is the earlier skills' job.
 
-It takes the same issue number as `/yaawn-implement-plan` and resolves the same **targets**:
+It takes the same issue number as `/yaawn-implement-plan` and resolves the same **target**: the issue itself. Every issue is verified on its own.
 
-- **Single mode** — the issue has no open sub-issues besides spikes. The issue is the only target.
-- **Sub-issue mode** — the issue has open sub-issues (spikes excluded). Every sub-issue is a target. The suites run **once** for all of them, after every target is done.
-
-Out of scope: implementing or fixing anything, committing or pushing, writing or editing plans, editing the issue — step 7 is the only exception: in single mode it opens a pull request for the issue's branch and removes the issue's `Yaawn: Ready To Implement` and `Yaawn: implementation-group-<n>` labels; in sub-issue mode it offers to close the sub-issues and remove their label, then resets the parent issue's group labels. On failure, report and stop — fixing is `/yaawn-implement-plan`'s job.
+Out of scope: implementing or fixing anything, committing or pushing, writing or editing plans, editing the issue — step 7 is the only exception: it opens a pull request for the issue's branch and removes the issue's `Yaawn: Ready To Implement` and `Yaawn: implementation-group-<n>` labels. On failure, report and stop — fixing is `/yaawn-implement-plan`'s job.
 
 Ask for the issue number if it is not given. Run all commands from the repo root.
 
@@ -27,15 +24,13 @@ Ask for the issue number if it is not given. Run all commands from the repo root
 npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts preflight <issue>
 ```
 
-In single mode it first checks where it runs. `/yaawn-implement-plan` runs every issue in its own git worktree inside the project (`<project>/yaawn-<issue>-<slug>`, branch `yaawn/<issue>`), next to the main copy `<project>/main` — the bare-repo layout described in [`.agents/yaawn-worktrees.md`](../../yaawn-worktrees.md):
+It first checks where it runs. `/yaawn-implement-plan` runs every issue in its own git worktree inside the project (`<project>/yaawn-<issue>-<slug>`, branch `yaawn/<issue>`), next to the main copy `<project>/main` — the bare-repo layout described in [`.agents/yaawn-worktrees.md`](../../yaawn-worktrees.md):
 
 - The issue has its own worktree and the session runs elsewhere: `FAIL` naming the worktree's path.
 - The issue has no worktree of its own and the session runs in another issue's worktree: `FAIL` pointing to the main copy `<project>/main`.
 - The issue has no worktree of its own (implemented before every run got one, or by hand) and the session runs in the main copy: `WARN #<issue> has no git worktree of its own — verifying the main copy`. Mention the warning to the developer and continue.
 
-Sub-issue mode skips this check.
-
-It prints the mode and the targets, the verification commands — or a note when none are configured — and checks `gh`, `caffeinate`, that no verification is already running for the issue, and that every target's plan is fully executed — every step in `.yaawn/plans/yaawn-<target>-progress.md` is `- [x]`. It also lists uncommitted changes (files under `.yaawn/plans/` are left out), because the suites run against the working tree.
+It prints the target, the verification commands — or a note when none are configured — and checks `gh`, `caffeinate`, that no verification is already running for the issue, and that the target's plan is fully executed — every step in `.yaawn/plans/yaawn-<target>-progress.md` is `- [x]`. It also lists uncommitted changes (files under `.yaawn/plans/` are left out), because the suites run against the working tree.
 
 - Any `FAIL` line: stop and report it. A worktree `FAIL` means: start a new session in the named directory and run this skill there. A plan that is not fully executed means `/yaawn-implement-plan` has not finished — finish it first.
 - Uncommitted changes listed: show them and ask whether to continue.
@@ -103,7 +98,7 @@ Reply with this template, filled in:
 ```markdown
 Overnight verification for #<issue> started in the terminal.
 
-- Targets: #<a>, #<b>
+- Target: #<issue>
 - Suites: the verification commands from `.yaawn/yaawn-verification-commands.md` — stops at the first failure
 - Output: the launch terminal, lines prefixed `[#<issue>]`; ends with each suite's state and the summary
 - Stop everything: Ctrl+C in that terminal (the running suite and caffeinate end with it)
@@ -141,9 +136,7 @@ When every suite is green — or no suites were configured — present the manua
 
 ## 7. Finish the issue
 
-The plan is verified. What happens next depends on the mode pre-flight printed.
-
-### Single mode: open the pull request
+The plan is verified. Open the pull request.
 
 Tell the developer to commit and push the issue's branch, then — once they confirm — run:
 
@@ -158,23 +151,4 @@ Relay its output:
 - `pull request opened: <url>` or `pull request already open: <url>`: report the link. The issue closes when the pull request is merged.
 - Any `FAIL` line: report it and tell the developer what to do — commit and push, or switch to the issue's branch or worktree — and then run this step again.
 
-Never commit or push yourself, and never offer to close the issue in single mode.
-
-### Sub-issue mode: offer to close the sub-issues
-
-Ask **one** question through the ask tool: "Close the sub-issues #<a>, #<b>, …?"
-
-If the developer says yes, close each target, remove its `Yaawn: Ready To Implement` label (set by `/yaawn-implement-plan`), and report it:
-
-```sh
-gh issue close "<target>"
-gh issue edit "<target>" --remove-label "Yaawn: Ready To Implement"
-```
-
-A target without the label makes the second command fail — ignore that error. After closing the targets, reset the parent issue's `Yaawn: implementation-group-<n>` labels through `/yaawn-implement-plan`'s shared group-label reset:
-
-```sh
-npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts reset-group-labels <issue>
-```
-
-It prints each removed label; a failed reset prints a `WARN` line and never fails — relay it. Close without a comment — closing, removing the Ready label, and resetting the group labels are the only changes this mode makes to an issue. If the developer says no, leave the sub-issues open and stop here.
+Never commit or push yourself, and never offer to close the issue.

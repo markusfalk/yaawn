@@ -16,7 +16,6 @@ import {
 import {
   type Issue,
   isDone,
-  isSingleIssue,
   issueRefs,
   plansDir,
   progressPath,
@@ -114,10 +113,7 @@ function loadSuites(): Suite[] {
   }));
 }
 
-function printTargets(targets: Issue[], parent: number): void {
-  console.log(
-    `mode: ${isSingleIssue(targets, parent) ? "single issue" : "sub-issues"}`,
-  );
+function printTargets(targets: Issue[]): void {
   console.log("targets:");
   targets.forEach(({ number, title }) =>
     console.log(`  #${number} ${title} — ${progressPath(number)}`),
@@ -165,9 +161,9 @@ function preflight(parent: number): boolean {
   }
 
   const targets = resolveTargets(parent);
-  if (isSingleIssue(targets, parent) && !worktreeCheckPasses(targets[0])) return false;
+  if (!worktreeCheckPasses(targets[0])) return false;
   const failures = targets.flatMap(executionFailures);
-  printTargets(targets, parent);
+  printTargets(targets);
   printSuites(loadSuites());
   printFailures(failures);
   printUncommittedChanges();
@@ -337,10 +333,6 @@ function openOrFindPullRequest(issue: number): void {
 // Opens a pull request for the issue's branch; never commits or pushes.
 function finish(issue: number): boolean {
   const targets = resolveTargets(issue);
-  if (!isSingleIssue(targets, issue)) {
-    printFailures([`#${issue} has sub-issues — finish only opens pull requests for a single issue`]);
-    return false;
-  }
   if (!worktreeCheckPasses(targets[0])) return false;
   const failures = [...summaryGuardFailures(issue), ...branchFailures()];
   if (failures.length > 0) {

@@ -20,7 +20,6 @@ interface RawIssue {
 }
 
 export const plansDir = ".yaawn/plans";
-const spikeLabel = "Yaawn: Spike";
 const groupLabelColor = "5319E7";
 const groupLabelDescription = "Issues with this label can be implemented together in parallel";
 
@@ -135,33 +134,14 @@ export function fetchIssue(issue: number): Issue {
   return toIssue(raw);
 }
 
-// Spike sub-issues are answered by a human, never by an overnight session.
-function fetchImplementableSubIssues(parent: number): Issue[] {
-  return gh([
-    "api",
-    "--paginate",
-    `repos/{owner}/{repo}/issues/${parent}/sub_issues`,
-    "--jq",
-    `.[] | select(.state == "open" and all(.labels[]; .name != "${spikeLabel}")) | {number, title, body}`,
-  ])
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => toIssue(JSON.parse(line) as RawIssue));
-}
-
 export function resolveTargets(parent: number): Issue[] {
-  const subIssues = fetchImplementableSubIssues(parent);
-  const targets = subIssues.length > 0 ? subIssues : [fetchIssue(parent)];
+  const targets = [fetchIssue(parent)];
   const targetNumbers = new Set(targets.map((issue) => issue.number));
   return targets.map((issue) => ({
     ...issue,
     dependsOn: issue.dependsOn.filter((dep) => targetNumbers.has(dep)),
     externalDependsOn: issue.dependsOn.filter((dep) => !targetNumbers.has(dep)),
   }));
-}
-
-export function isSingleIssue(targets: Issue[], parent: number): boolean {
-  return targets.length === 1 && targets[0].number === parent;
 }
 
 export function isOpen(issue: number): boolean {
