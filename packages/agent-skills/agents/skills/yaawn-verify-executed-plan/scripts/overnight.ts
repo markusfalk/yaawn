@@ -147,8 +147,8 @@ function printUncommittedChanges(): void {
 }
 
 // Returns false when the worktree check fails; a warning is printed and passes.
-function worktreeCheckPasses({ number, title }: Issue): boolean {
-  const { status, message } = checkWorktree(number, title);
+function worktreeCheckPasses({ number }: Issue): boolean {
+  const { status, message } = checkWorktree(number);
   if (status === "fail") {
     printFailures([message]);
     return false;

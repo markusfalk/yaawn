@@ -17,11 +17,12 @@ export interface WorktreeCheck {
 
 export interface WorktreeLayout {
   issue: number;
-  title: string;
-  projectRoot: string;
   mainCopy: string;
   registered: Iterable<string>;
   currentToplevel: string;
+  // Resolved by branch (yaawn/<issue>), not by the title slug — the slug in
+  // the directory name is for humans only.
+  ownWorktree?: string | null;
 }
 
 export interface WorktreeEntry {
@@ -242,24 +243,24 @@ function checkMainCopy(
 }
 
 export function classifyWorktree(layout: WorktreeLayout): WorktreeCheck {
-  const { issue, title, projectRoot, mainCopy, registered } = layout;
-  const own = worktreePathFor(projectRoot, issue, title);
-  const hasOwnWorktree = [...registered].some((worktree) =>
-    samePath(worktree, own),
-  );
-  return hasOwnWorktree
-    ? checkOwnWorktree(own, layout.currentToplevel)
-    : checkMainCopy(issue, mainCopy, layout.currentToplevel);
+  const { issue, mainCopy, registered, ownWorktree, currentToplevel } = layout;
+  const own =
+    ownWorktree != null &&
+    [...registered].some((worktree) => samePath(worktree, ownWorktree))
+      ? ownWorktree
+      : null;
+  return own !== null
+    ? checkOwnWorktree(own, currentToplevel)
+    : checkMainCopy(issue, mainCopy, currentToplevel);
 }
 
-export function checkWorktree(issue: number, title: string): WorktreeCheck {
+export function checkWorktree(issue: number): WorktreeCheck {
   const porcelain = listPorcelain();
   return classifyWorktree({
     issue,
-    title,
-    projectRoot: projectRootFromPorcelain(porcelain),
     mainCopy: mainCopyFromPorcelain(porcelain, defaultBranches()),
     registered: worktreesFromPorcelain(porcelain),
     currentToplevel: currentToplevel(),
+    ownWorktree: branchWorktreeFromPorcelain(porcelain, branchName(issue)),
   });
 }

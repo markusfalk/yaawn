@@ -16,8 +16,8 @@ import {
 
 const projectRoot = "/home/dev/repo";
 const mainCopy = "/home/dev/repo/main";
-const title = "Move worktree creation inside the project";
-const ownWorktree = "/home/dev/repo/yaawn-25-move-worktree-creation-inside-the-project";
+const title = "Move worktree creation inside project";
+const ownWorktree = "/home/dev/repo/yaawn-25-move-worktree-creation-inside-project";
 const otherWorktree = "/home/dev/repo/yaawn-7-other-issue";
 
 const porcelain = [
@@ -43,11 +43,10 @@ const legacyPorcelain = [
 
 const layout = (overrides: Partial<WorktreeLayout>): WorktreeLayout => ({
   issue: 25,
-  title,
-  projectRoot,
   mainCopy,
   registered: [projectRoot, mainCopy, ownWorktree, otherWorktree],
   currentToplevel: ownWorktree,
+  ownWorktree,
   ...overrides,
 });
 
@@ -233,7 +232,7 @@ describe("classifyWorktree with an own worktree", () => {
 
 describe("classifyWorktree without an own worktree", () => {
   const withoutOwn = (currentToplevel: string): WorktreeLayout =>
-    layout({ registered: [projectRoot, mainCopy, otherWorktree], currentToplevel });
+    layout({ registered: [projectRoot, mainCopy, otherWorktree], currentToplevel, ownWorktree: null });
 
   it("warns in the main copy", () => {
     expect(classifyWorktree(withoutOwn(mainCopy)).status).toBe("warn");
