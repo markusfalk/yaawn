@@ -8,7 +8,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import {
   dependsOnLine,
   removeGroupLabels,
@@ -432,7 +431,7 @@ function main(): void {
 const runsAsScript =
   process.argv[1] !== undefined &&
   existsSync(process.argv[1]) &&
-  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+  path.basename(realpathSync(process.argv[1])) === "save-plan.ts";
 
 if (runsAsScript) {
   try {
