@@ -43,7 +43,7 @@ const copilotEffort = "medium";
 // The reviewer runs on a different model than the implementer.
 const copilotModels: Record<SessionKind, string> = {
   implement: "claude-opus-5.5",
-  review: "gpt-5.5",
+  review: "gpt-5.3-codex",
   fix: "claude-opus-5.5",
 };
 
