@@ -349,7 +349,10 @@
                     Implements the plan unattended — issues run one after
                     another.
                   </li>
-                  <li>Runs each issue in its own isolated workspace.</li>
+                  <li>
+                    Runs each issue in its own git worktree inside the project
+                    folder, on branch <code>yaawn/&lt;issue&gt;</code>.
+                  </li>
                   <li>Keeps your Mac awake and resumes after interruptions.</li>
                   <li>Never commits or pushes — summarizes when done.</li>
                 </ul>
@@ -582,8 +585,10 @@
               <h3 class="name">/yaawn-implement-plan</h3>
               <p>
                 Execute the plan unattended, overnight — one issue or several
-                in parallel, each in its own isolated workspace. Runs on the
-                coding agent you chose during setup. Never commits or pushes.
+                in parallel, each in its own git worktree inside the project
+                folder (<code>yaawn-&lt;issue&gt;-&lt;slug&gt;</code>, next to
+                <code>main/</code>). Runs on the coding agent you chose during
+                setup. Never commits or pushes.
               </p>
               <span class="where">Overnight</span>
             </article>
@@ -1253,6 +1258,29 @@
 │   ├── instructions <span class="t-link">-> ../.agents/instructions</span>
 │   └── skills <span class="t-link">-> ../.agents/skills</span>
 └── AGENTS.md <span class="t-link">- .agents/instructions/…</span></pre>
+            </article>
+            <article class="prereq-card reveal">
+              <h3 class="prereq-title">Switch to a bare-repo layout</h3>
+              <p class="prereq-desc">
+                <code>/yaawn-implement-plan</code> creates each issue's worktree
+                inside the project folder, so nothing lands next to it. The
+                project root holds a bare <code>.git</code> repository, your
+                main working copy lives in <code>main/</code>, and every issue
+                gets a sibling worktree on branch
+                <code>yaawn/&lt;issue&gt;</code>. Start your sessions in
+                <code>main/</code>.
+              </p>
+              <p class="prereq-desc">
+                Pre-flight refuses to launch until the project uses this
+                layout. Convert once by hand with the steps in
+                <code>.agents/yaawn-worktrees.md</code>; projects that do not
+                convert stay on the previous <code>@yaawn/agent-skills</code>
+                version.
+              </p>
+              <pre class="agent-tree">your-project/
+├── <span class="t-root">.git/</span>                 <span class="t-link">bare repository</span>
+├── <span class="t-root">main/</span>                 <span class="t-link">main working copy</span>
+└── yaawn-&lt;issue&gt;-&lt;slug&gt;/ <span class="t-link">one worktree per issue</span></pre>
             </article>
           </div>
         </div>
