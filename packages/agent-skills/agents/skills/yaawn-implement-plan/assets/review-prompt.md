@@ -25,8 +25,6 @@ Run all commands from the repo root. Review the **whole working-tree diff**:
 - `git diff` — the changes to tracked files.
 - Read each untracked file in full (they do not show up in `git diff`).
 
-In sub-issue mode the working tree may also hold the changes of targets that ran before this one. Review them too — the whole tree is in scope.
-
 If there are no changes outside `.yaawn/plans/`, skip to section 3 and write the report with `blocking: 0` and a note that there were no changes to review.
 
 ## 2. Review against three axes
