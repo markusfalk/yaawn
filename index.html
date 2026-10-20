@@ -1297,20 +1297,83 @@
             <article class="prereq-card reveal">
               <h3 class="prereq-title">Switch to a bare-repo layout</h3>
               <p class="prereq-desc">
-                <code>/yaawn-implement-plan</code> creates each issue's worktree
-                inside the project folder, so nothing lands next to it. The
-                project root holds a bare <code>.git</code> repository, your
-                main working copy lives in <code>main/</code>, and every issue
-                gets a sibling worktree on branch
-                <code>yaawn/&lt;issue&gt;</code>. Start your sessions in
-                <code>main/</code>.
+                Pre-flight refuses to launch until the project uses this
+                layout. Set it up once from a clean clone of the remote — run
+                both commands from the folder where <code>your-project/</code>
+                should live. Projects that do not convert stay on the previous
+                <code>@yaawn/agent-skills</code> version.
               </p>
               <p class="prereq-desc">
-                Pre-flight refuses to launch until the project uses this
-                layout. Convert once by hand with the steps in
-                <code>.agents/yaawn-worktrees.md</code>; projects that do not
-                convert stay on the previous <code>@yaawn/agent-skills</code>
-                version.
+                <strong>1. Clone the repository bare into the project</strong>
+              </p>
+              <button
+                class="command"
+                type="button"
+                data-copy="git clone --bare &lt;repo-url&gt; your-project/.git"
+                title="Click to copy"
+              >
+                <svg
+                  class="copy-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="8"
+                    height="8"
+                    rx="1.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                git clone --bare &lt;repo-url&gt; your-project/.git
+              </button>
+              <p class="prereq-desc">
+                <strong>2. Check out the main copy</strong>
+              </p>
+              <button
+                class="command"
+                type="button"
+                data-copy="git -C your-project worktree add main main"
+                title="Click to copy"
+              >
+                <svg
+                  class="copy-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="8"
+                    height="8"
+                    rx="1.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                git -C your-project worktree add main main
+              </button>
+              <p class="prereq-desc">
+                Use your default branch name in step 2 if it is not
+                <code>main</code>, and start your sessions in
+                <code>main/</code>. <code>/yaawn-implement-plan</code> creates
+                each issue's worktree itself — nothing else to set up.
               </p>
               <pre class="agent-tree">your-project/
 ├── <span class="t-root">.git/</span>                 <span class="t-link">bare repository</span>
