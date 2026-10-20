@@ -188,6 +188,7 @@ Follow-up (separate issue): remove old implementation and `<flag-key>`.
 - Every open question is phrased as a question ending in `?` that the owner can answer — never a task or a statement.
 - `### Files to Change`: a plain bullet list, one repo-relative path per line in backticks, listing every file the implementation will change — no prose, no `..`, no absolute paths. A later conflict check parses it to find files shared between issues.
 - Escape a `|` inside a table cell as `\|`.
+- Inside the subsections, use only `####` or deeper headings — never `#`, `##`, or `###`: `/yaawn-save-plan` copies each subsection by its `###` heading, and a heading at level 3 or shallower inside the content would end the subsection early and silently drop its tail.
 - The plan never carries Definition of Done steps — the standard steps live only in `.yaawn/yaawn-definition-of-done.md`, which `/yaawn-verify-executed-plan` reads directly. A need specific to this issue's done-ness (e.g. a bug's regression test) is grilled into a numbered `### LLM Plan` step instead.
 
 Verify the write before continuing: `test -f .yaawn/plans/yaawn-<issue>-plan.md` must succeed. The plan is not written until the file exists — a plan that exists only in chat is a failed session, because `/yaawn-save-plan` reads only the file. If the test fails, write the file again.
