@@ -11,13 +11,13 @@ npx @yaawn/agent-skills
 
 ### Options
 
-| Flag                            | Effect                                                                                                                                     |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `-y`, `--yes`                   | Skip the interactive setup (with `--uninstall`: remove without asking)                                                                     |
-| `--agent copilot\|claude\|vibe` | Coding agent to set up; saved to `.yaawn/yaawn-settings.json`. Omitted: the previous choice, else `copilot`. Other values exit with code 1 |
-| `--uninstall`                   | Remove the yaawn files from your project instead of installing                                                                             |
-| `-v`, `--version`               | Print the version                                                                                                                          |
-| `-h`, `--help`                  | Show help                                                                                                                                  |
+| Flag                            | Effect                                                                                                                                                                                    |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-y`, `--yes`                   | Skip the interactive setup (with `--uninstall`: remove without asking)                                                                                                                    |
+| `--agent copilot\|claude\|vibe` | Coding agent to set up; saved to `.yaawn/yaawn-settings.json`, which is local to each developer (gitignored). Omitted: the previous choice, else `copilot`. Other values exit with code 1 |
+| `--uninstall`                   | Remove the yaawn files from your project instead of installing                                                                                                                            |
+| `-v`, `--version`               | Print the version                                                                                                                                                                         |
+| `-h`, `--help`                  | Show help                                                                                                                                                                                 |
 
 The install command syncs the bundled payload to your project root:
 
@@ -35,6 +35,7 @@ your-project/
 │       ├── yaawn-spike.md
 │       └── yaawn-story.md
 └── .yaawn/
+    ├── .gitignore
     ├── yaawn-definition-of-done.md
     ├── yaawn-project-glossary.md
     ├── yaawn-user-roles.md
@@ -43,7 +44,7 @@ your-project/
 
 In a terminal, the sync prints colored output with one line per synced directory. After syncing, the command runs a short keyboard-driven setup:
 
-1. **Coding agent** — pick exactly one: GitHub Copilot, Claude Code, or Mistral Vibe. The choice is saved to `.yaawn/yaawn-settings.json` and preselected on the next run.
+1. **Coding agent** — pick exactly one: GitHub Copilot, Claude Code, or Mistral Vibe. The choice is saved to `.yaawn/yaawn-settings.json` and preselected on the next run. The file is local to each developer — `.yaawn/.gitignore` keeps it out of git, so every teammate picks their own agent.
 1. **Definition of done** — type the tasks your team requires before work counts as done. They are added as a checklist to `.yaawn/yaawn-definition-of-done.md`.
 1. **Verification commands** — type the commands to run, in order. They are added in run order as a list to `.yaawn/yaawn-verification-commands.md`. `/yaawn-verify-executed-plan` runs exactly these commands and stops at the first failure, so list the cheap ones first.
 1. **User roles** — type the roles your product's users have, the "As a …" of a user story (for example `Account Owner`). They are added as a plain list to `.yaawn/yaawn-user-roles.md`, and the story skills write stories from these roles. With no roles listed, stories are written for the Developer.
@@ -80,7 +81,7 @@ npm uninstall @yaawn/agent-skills
 When yaawn files are found, an interactive run first asks whether to **Install / update** or **Uninstall**; fresh projects skip this question. `--uninstall` skips the question and goes straight to uninstalling.
 
 - **List, then confirm.** The command lists every file it will remove and asks before deleting anything. The answer defaults to "No"; declining or `ctrl+c` prints "Uninstall cancelled. Nothing was removed." and exits with code 130.
-- **What is removed.** Every `yaawn-*` entry the current package ships that exists in your project — in `.agents/skills/`, `.agents/instructions/`, `.agents/output-styles/`, `.agents/personas/`, `.github/ISSUE_TEMPLATE/`, plus `.agents/yaawn-glossary.md`, `.agents/yaawn-grilling.md`, `.yaawn/yaawn-definition-of-done.md`, `.yaawn/yaawn-verification-commands.md`, `.yaawn/yaawn-user-roles.md`, `.yaawn/yaawn-project-glossary.md`, and `.yaawn/yaawn-settings.json`. Every agent link into `.agents/` is removed too, for every agent — `.github/skills`, `.github/instructions`, `.claude/skills`, the links inside those folders when they are real folders, and the yaawn import block in `.claude/CLAUDE.md`, and the yaawn instructions block in `AGENTS.md` (each file is deleted only when nothing else is left in it). Folders that become empty are removed too; `.agents/`, `.github/`, and `.yaawn/` themselves are kept, and so are folders that were already empty.
+- **What is removed.** Every `yaawn-*` entry the current package ships that exists in your project — in `.agents/skills/`, `.agents/instructions/`, `.agents/output-styles/`, `.agents/personas/`, `.github/ISSUE_TEMPLATE/`, plus `.agents/yaawn-glossary.md`, `.agents/yaawn-grilling.md`, `.yaawn/yaawn-definition-of-done.md`, `.yaawn/yaawn-verification-commands.md`, `.yaawn/yaawn-user-roles.md`, `.yaawn/yaawn-project-glossary.md`, `.yaawn/yaawn-settings.json`, and `.yaawn/.gitignore`. Every agent link into `.agents/` is removed too, for every agent — `.github/skills`, `.github/instructions`, `.claude/skills`, the links inside those folders when they are real folders, and the yaawn import block in `.claude/CLAUDE.md`, and the yaawn instructions block in `AGENTS.md` (each file is deleted only when nothing else is left in it). Folders that become empty are removed too; `.agents/`, `.github/`, and `.yaawn/` themselves are kept, and so are folders that were already empty.
 - **What is kept.** `.yaawn/plans/` (your team's plans and logs), your own files, and stale `yaawn-*` entries from older versions that the current package no longer ships.
 - **Stays inside your project.** Symlinks are removed, never the files they point to. If a target folder points outside the project, the command stops before removing anything.
 - **Stops at the first error.** Agent links are removed first, and every link is tried even if one fails. If a file cannot be removed, the command stops, shows what was already removed and the error, and exits with code 1. Nothing is restored.
@@ -93,7 +94,7 @@ When yaawn files are found, an interactive run first asks whether to **Install /
 - **Always overwrites, except your answers.** The package is the source of truth — after `npm update @yaawn/agent-skills`, re-run `npx @yaawn/agent-skills` to sync the latest versions into your project. The exceptions are `.yaawn/yaawn-definition-of-done.md`, `.yaawn/yaawn-verification-commands.md`, `.yaawn/yaawn-user-roles.md`, and `.yaawn/yaawn-project-glossary.md`: they are only written when missing, so your team's answers survive updates.
 - **Deletes yaawn files first.** Before copying, the command deletes the `yaawn-*` entries in `.agents/skills/`, `.agents/instructions/`, `.agents/output-styles/`, `.agents/personas/`, and `.github/ISSUE_TEMPLATE/`, so skills and templates the package no longer ships disappear. Do not put your own changes into `yaawn-*` files — they are replaced on every sync. Everything else in those folders (your own skills, workflows, and templates) and everything in `.yaawn/` (your answers and plans) is left alone.
 - **Language-tagged instructions.** Instruction files named `yaawn-*.<lang>.instructions.md` (for example `yaawn-clean-code.typescript.instructions.md`) install only for the languages selected in the setup. Unchecking a language on a later run removes its instructions again. With `--yes` or without a terminal, all language-tagged instructions install.
-- **Tracked by git.** The command never touches your `.gitignore` — `.yaawn/` is meant to be committed, so plans, logs, your definition of done, and your verification commands are shared with the team.
+- **Tracked by git.** The command never touches your root `.gitignore` — `.yaawn/` is meant to be committed, so plans, logs, your definition of done, and your verification commands are shared with the team. The exception is `yaawn-settings.json`: the command writes `.yaawn/.gitignore` (replaced on every sync) to keep each developer's coding-agent choice out of git.
 - **Non-destructive.** Existing `.yaawn/` and `.github/` folders are kept — only the shipped `yaawn-*` files are replaced in them, and missing folders are created.
 - **Idempotent.** Running the install command multiple times produces the same result.
 - **Non-blocking.** If the sync fails for any reason, the command reports the error but does not fail.
@@ -132,7 +133,7 @@ The installer's content lives in three JSON files in `config/`. The binary reads
 
 - **`wizard.json`** — the setup steps in order (`id`, `title`, `description`, `kind` of `text-list` or `multiselect`, `targetFile`, `placeholder`) and every user-facing message under `messages`: help, version, intro, outro, key hints, and status and error lines. `{placeholders}` are filled in at runtime.
 - **`settings.json`** — `brandColor`, the `filePrefix` of yaawn-owned files, the `outputFileNames` the text-list steps write to, the `languagePattern` that extracts the language tag from instruction file names, the `languageLabels` shown in the language step, and the `languageImplications` — tags whose files also install when a tag is selected (e.g. TypeScript also installs JavaScript, not the other way round).
-- **`install-tasks.json`** — the `syncTargets`: which bundled `source` directory is copied to which project `target`, which files are only seeded when missing (`seedOnly`), which `removeFirst` globs are deleted before copying, and which directory holds the language-tagged instructions (`languageInstructions`).
+- **`install-tasks.json`** — the `syncTargets`: which bundled `source` directory is copied to which project `target`, which files are only seeded when missing (`seedOnly`), which `removeFirst` globs are deleted before copying, which files are installed under a different name (`renames`, plain file names mapped source → target, e.g. `gitignore` → `.gitignore`, because npm drops `.gitignore` files from published packages), and which directory holds the language-tagged instructions (`languageInstructions`).
 
 All three are validated strictly on load. An unknown key, a missing field, or a path that escapes the package root (sources) or the project directory (targets) stops the command with exit code 1 and a message naming the file and field — nothing is written.
 

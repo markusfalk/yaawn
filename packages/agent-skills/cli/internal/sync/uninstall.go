@@ -22,6 +22,8 @@ type UninstallEntry struct {
 	Path      string
 	Display   string
 	parentRel string
+	// fileOnly marks a renamed file: a directory of that name is not ours.
+	fileOnly bool
 }
 
 // UninstallTarget lists the entries to remove from one sync target.
@@ -183,6 +185,13 @@ func (p uninstallPlanner) planTarget(index int, target config.SyncTarget) error 
 	if info, statErr := os.Stat(sourceDir); statErr != nil || !info.IsDir() {
 		return nil
 	}
+	if err := p.walkPrefixed(index, target, sourceDir); err != nil {
+		return err
+	}
+	return p.planRenamed(index, target)
+}
+
+func (p uninstallPlanner) walkPrefixed(index int, target config.SyncTarget, sourceDir string) error {
 	return filepath.WalkDir(sourceDir, func(source string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -194,7 +203,7 @@ func (p uninstallPlanner) planTarget(index int, target config.SyncTarget) error 
 		if !entry.IsDir() && !entry.Type().IsRegular() {
 			return nil
 		}
-		if err := p.addEntry(index, path.Join(target.Target, filepath.ToSlash(rel))); err != nil {
+		if err := p.addEntry(index, path.Join(target.Target, filepath.ToSlash(rel)), false); err != nil {
 			return err
 		}
 		if entry.IsDir() {
@@ -204,20 +213,33 @@ func (p uninstallPlanner) planTarget(index int, target config.SyncTarget) error 
 	})
 }
 
+// planRenamed lists the files installed under a renamed name, which the
+// prefix walk cannot find.
+func (p uninstallPlanner) planRenamed(index int, target config.SyncTarget) error {
+	for _, name := range target.InstalledRenames() {
+		if err := p.addEntry(index, path.Join(target.Target, name), true); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // addEntry contains the entry's parent rather than the entry itself, so
 // a symlinked entry is planned as the link, never as its target. The
 // same file reached through a symlinked parent is listed once, preferring
 // the path without symlinks.
-func (p uninstallPlanner) addEntry(index int, rel string) error {
+func (p uninstallPlanner) addEntry(index int, rel string, fileOnly bool) error {
 	parentRel := path.Dir(rel)
 	parent, err := config.Contain(p.projectRoot, parentRel)
 	if err != nil {
 		return err
 	}
 	destination := filepath.Join(parent, path.Base(rel))
-	if _, err := os.Lstat(destination); errors.Is(err, fs.ErrNotExist) {
+	info, err := os.Lstat(destination)
+	if errors.Is(err, fs.ErrNotExist) || (fileOnly && err == nil && info.IsDir()) {
 		return nil
-	} else if err != nil {
+	}
+	if err != nil {
 		return err
 	}
 	realParent, err := filepath.EvalSymlinks(parent)
@@ -226,7 +248,7 @@ func (p uninstallPlanner) addEntry(index int, rel string) error {
 	}
 	key := filepath.Join(realParent, path.Base(rel))
 	viaSymlink := realParent != filepath.Join(p.realProject, filepath.FromSlash(parentRel))
-	entry := UninstallEntry{Path: destination, Display: rel, parentRel: parentRel}
+	entry := UninstallEntry{Path: destination, Display: rel, parentRel: parentRel, fileOnly: fileOnly}
 	if previous, ok := p.seen[key]; ok {
 		if previous.viaSymlink && !viaSymlink {
 			p.plan.Targets[previous.target].Entries[previous.index] = entry
@@ -311,7 +333,8 @@ func removeSettings(plan UninstallPlan, result *UninstallResult) error {
 }
 
 // removeEntry re-checks containment right before removing and removes
-// the entry itself: a symlink is unlinked, never followed.
+// the entry itself: a symlink is unlinked, never followed. A directory
+// that took the place of a renamed file stays.
 func removeEntry(projectRoot string, entry UninstallEntry) (bool, error) {
 	parent, err := config.Contain(projectRoot, entry.parentRel)
 	if err != nil {
@@ -326,6 +349,9 @@ func removeEntry(projectRoot string, entry UninstallEntry) (bool, error) {
 		return false, err
 	}
 	if info.IsDir() {
+		if entry.fileOnly {
+			return false, nil
+		}
 		return true, os.RemoveAll(destination)
 	}
 	return true, os.Remove(destination)

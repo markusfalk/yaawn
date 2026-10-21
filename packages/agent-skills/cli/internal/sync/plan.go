@@ -172,6 +172,9 @@ func (p planner) planDir(plan *TargetPlan, rel string) error {
 }
 
 func (p planner) planFile(plan *TargetPlan, source, rel string, entry fs.DirEntry) error {
+	if path.Dir(rel) == "." {
+		rel = plan.Target.InstalledName(rel)
+	}
 	destination, err := config.Contain(p.projectRoot, plan.Target.Target, rel)
 	if err != nil {
 		return err
