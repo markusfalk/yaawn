@@ -1,6 +1,6 @@
 {
   "name": "@yaawn/agent-skills",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Installs .agents/ skill files (skills, instructions, output-styles) into your project via `npx @yaawn/agent-skills`.",
   "license": "MIT",
   "repository": {
@@ -26,10 +26,10 @@
     "github/"
   ],
   "optionalDependencies": {
-    "@yaawn/agent-skills-darwin-arm64": "0.2.1",
-    "@yaawn/agent-skills-darwin-x64": "0.2.1",
-    "@yaawn/agent-skills-linux-x64": "0.2.1",
-    "@yaawn/agent-skills-linux-arm64": "0.2.1",
-    "@yaawn/agent-skills-win32-x64": "0.2.1"
+    "@yaawn/agent-skills-darwin-arm64": "0.3.0",
+    "@yaawn/agent-skills-darwin-x64": "0.3.0",
+    "@yaawn/agent-skills-linux-x64": "0.3.0",
+    "@yaawn/agent-skills-linux-arm64": "0.3.0",
+    "@yaawn/agent-skills-win32-x64": "0.3.0"
   }
 }
