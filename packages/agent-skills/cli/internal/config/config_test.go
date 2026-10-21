@@ -247,6 +247,9 @@ func TestLoadRejectsInvalidConfig(t *testing.T) {
 		{"removeFirst absolute", func(f fixture) { syncTarget(f, 0)["removeFirst"] = []any{"/skills/yaawn-*"} }, InstallTasksFile, "syncTargets[0].removeFirst[0]"},
 		{"seedOnly not strings", func(f fixture) { syncTarget(f, 1)["seedOnly"] = []any{1} }, InstallTasksFile, ""},
 		{"seedOnly path", func(f fixture) { syncTarget(f, 0)["seedOnly"] = []any{"a/b.md"} }, InstallTasksFile, "syncTargets[0].seedOnly[0]"},
+		{"rename escaping", func(f fixture) { syncTarget(f, 1)["renames"] = map[string]any{"gitignore": "../.gitignore"} }, InstallTasksFile, "syncTargets[1].renames.gitignore"},
+		{"rename empty", func(f fixture) { syncTarget(f, 1)["renames"] = map[string]any{"gitignore": ""} }, InstallTasksFile, "syncTargets[1].renames.gitignore"},
+		{"rename source path", func(f fixture) { syncTarget(f, 1)["renames"] = map[string]any{"a/gitignore": ".gitignore"} }, InstallTasksFile, "syncTargets[1].renames.a/gitignore"},
 		{"languageInstructions escaping", func(f fixture) { syncTarget(f, 0)["languageInstructions"] = "../x" }, InstallTasksFile, "syncTargets[0].languageInstructions"},
 		{"output file not seeded", func(f fixture) { syncTarget(f, 1)["seedOnly"] = []any{} }, SettingsFile, "outputFileNames.definitionOfDone"},
 	}

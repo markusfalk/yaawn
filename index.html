@@ -1265,6 +1265,12 @@
                 <code>AGENTS.md</code>. Existing folders and files of your own
                 are never touched.
               </p>
+              <p class="prereq-desc">
+                The agent choice is saved to
+                <code>.yaawn/yaawn-settings.json</code>, which is private to
+                each developer: <code>.yaawn/.gitignore</code> keeps it out of
+                git, so every teammate picks their own agent.
+              </p>
               <pre class="agent-tree">your-project/
 ├── <span class="t-root">.agents/</span>
 │   ├── instructions/
@@ -1280,11 +1286,12 @@
 │   ├── yaawn-glossary.md
 │   └── yaawn-grilling.md
 ├── <span class="t-root">.yaawn/</span>
+│   ├── .gitignore <span class="t-link">yaawn-settings.json</span>
 │   ├── yaawn-definition-of-done.md
 │   ├── yaawn-verification-commands.md
 │   ├── yaawn-user-roles.md
 │   ├── yaawn-project-glossary.md
-│   └── yaawn-settings.json
+│   └── yaawn-settings.json <span class="t-link">local only</span>
 ├── .claude/
 │   ├── CLAUDE.md <span class="t-link">@../.agents/instructions/…</span>
 │   └── skills <span class="t-link">-> ../.agents/skills</span>

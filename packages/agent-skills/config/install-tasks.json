@@ -22,7 +22,8 @@
         "yaawn-user-roles.md",
         "yaawn-project-glossary.md"
       ],
-      "removeFirst": []
+      "removeFirst": [],
+      "renames": { "gitignore": ".gitignore" }
     },
     {
       "source": "github",

@@ -239,6 +239,29 @@ func TestApply(t *testing.T) {
 	}
 }
 
+func withGitignoreRename(t *testing.T, f fixture) fixture {
+	t.Helper()
+	f.cfg.Tasks.SyncTargets[1].Renames = map[string]string{"gitignore": ".gitignore"}
+	f.write(t, f.packageRoot, map[string]string{"yaawn/gitignore": "yaawn-settings.json\n"})
+	return f
+}
+
+func TestApplyInstallsRenamedFile(t *testing.T) {
+	f := withGitignoreRename(t, newFixture(t))
+	f.write(t, f.projectRoot, map[string]string{".yaawn/.gitignore": "stale"})
+	plan, err := Plan(f.cfg, f.packageRoot, f.projectRoot, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Apply(plan); err != nil {
+		t.Fatalf("Apply() error = %v", err)
+	}
+	assertContent(t, f.project(".yaawn/.gitignore"), "yaawn-settings.json\n")
+	if _, err := os.Lstat(f.project(".yaawn/gitignore")); !os.IsNotExist(err) {
+		t.Error(".yaawn/gitignore should not exist")
+	}
+}
+
 func copyDestinations(plan TargetPlan) []string {
 	var destinations []string
 	for _, file := range plan.Copies {
@@ -350,6 +373,42 @@ func TestApplyUninstall(t *testing.T) {
 			t.Errorf("%s should not exist", gone)
 		}
 	}
+}
+
+func TestApplyUninstallRemovesRenamedFile(t *testing.T) {
+	f := withGitignoreRename(t, newUninstallFixture(t))
+	f.write(t, f.projectRoot, map[string]string{".yaawn/.gitignore": "yaawn-settings.json\n"})
+	plan, err := PlanUninstall(f.cfg, f.packageRoot, f.projectRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(plan.Entries(), func(entry UninstallEntry) bool { return entry.Display == ".yaawn/.gitignore" }) {
+		t.Error("PlanUninstall() should list .yaawn/.gitignore")
+	}
+	result, err := ApplyUninstall(plan)
+	if err != nil {
+		t.Fatalf("ApplyUninstall() error = %v", err)
+	}
+	if !slices.Contains(result.Removed, ".yaawn/.gitignore") {
+		t.Errorf("Removed = %q, want .yaawn/.gitignore", result.Removed)
+	}
+	if _, err := os.Lstat(f.project(".yaawn/.gitignore")); !os.IsNotExist(err) {
+		t.Error(".yaawn/.gitignore should be removed")
+	}
+	assertContent(t, f.project(".yaawn/plans/issue-1.md"), "plan")
+}
+
+func TestUninstallKeepsDirectoryInPlaceOfRenamedFile(t *testing.T) {
+	f := withGitignoreRename(t, newUninstallFixture(t))
+	f.write(t, f.projectRoot, map[string]string{".yaawn/.gitignore/mine.txt": "mine"})
+	plan, err := PlanUninstall(f.cfg, f.packageRoot, f.projectRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyUninstall(plan); err != nil {
+		t.Fatalf("ApplyUninstall() error = %v", err)
+	}
+	assertContent(t, f.project(".yaawn/.gitignore/mine.txt"), "mine")
 }
 
 func TestUninstallKeepsUserPersonas(t *testing.T) {

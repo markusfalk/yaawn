@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 )
 
@@ -15,12 +16,33 @@ type SyncTarget struct {
 	SeedOnly             []string `json:"seedOnly"`
 	RemoveFirst          []string `json:"removeFirst"`
 	LanguageInstructions string   `json:"languageInstructions,omitempty"`
+	// Renames maps a file name directly inside the source to the name
+	// it is installed under, for files npm pack would drop (.gitignore).
+	Renames map[string]string `json:"renames,omitempty"`
 }
 
 // IsSeedOnly reports whether a file with this name is only copied when
 // it is missing in the project.
 func (t SyncTarget) IsSeedOnly(name string) bool {
 	return slices.Contains(t.SeedOnly, name)
+}
+
+// InstalledName returns the name a file directly inside the source is
+// installed under.
+func (t SyncTarget) InstalledName(name string) string {
+	if renamed, ok := t.Renames[name]; ok {
+		return renamed
+	}
+	return name
+}
+
+// InstalledRenames lists the renamed destination names in stable order.
+func (t SyncTarget) InstalledRenames() []string {
+	var names []string
+	for _, source := range slices.Sorted(maps.Keys(t.Renames)) {
+		names = append(names, t.Renames[source])
+	}
+	return names
 }
 
 // InstallTasks lists the sync targets in install order.
@@ -60,6 +82,18 @@ func (t SyncTarget) validate(field, ownedPrefix string) error {
 	}
 	if t.LanguageInstructions != "" && !isRelativeDir(t.LanguageInstructions) {
 		return tasksError(field+".languageInstructions", "must be a relative directory name")
+	}
+	return t.validateRenames(field)
+}
+
+// validateRenames keeps both sides plain file names, so a rename can
+// never point outside the target directory.
+func (t SyncTarget) validateRenames(field string) error {
+	for _, source := range slices.Sorted(maps.Keys(t.Renames)) {
+		renameField := fmt.Sprintf("%s.renames.%s", field, source)
+		if !isFileName(source) || !isFileName(t.Renames[source]) {
+			return tasksError(renameField, "must map a plain file name to a plain file name")
+		}
 	}
 	return nil
 }
