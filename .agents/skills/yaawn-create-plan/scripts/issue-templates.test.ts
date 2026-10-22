@@ -5,7 +5,7 @@ import { describe, it, expect } from "vitest";
 // Paths resolve from the repository root, so the working and published copies of this test stay identical.
 const TEMPLATE_DIRECTORIES = [
   ".github/ISSUE_TEMPLATE",
-  "packages/agent-skills/github/ISSUE_TEMPLATE",
+  "packages/workflow/github/ISSUE_TEMPLATE",
 ];
 
 const DEFINITION_OF_DONE_HEADING = /^#{1,6}\s*Definition of Done\b/im;

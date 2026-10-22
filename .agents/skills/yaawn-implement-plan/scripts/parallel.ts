@@ -454,7 +454,7 @@ async function bareLayoutFailures(): Promise<string[]> {
   return layout.value
     ? []
     : [
-        "this repository does not use the bare-repo layout (project root = bare .git, main copy in <project>/main) — set it up as described in .agents/yaawn-worktrees.md, or stay on the previous @yaawn/agent-skills version",
+        "this repository does not use the bare-repo layout (project root = bare .git, main copy in <project>/main) — set it up as described in .agents/yaawn-worktrees.md, or stay on the previous @yaawn/workflow version",
       ];
 }
 

@@ -22,7 +22,7 @@ The project root holds a bare `.git` repository. The main working copy is a norm
 1. `/yaawn-implement-plan <issue>` creates `<project>/yaawn-<issue>-<slug>` on branch `yaawn/<issue>` (from HEAD if the branch does not exist yet) and runs the lane there. Relaunching reuses the worktree and resumes.
 2. Start a new session in that worktree, commit and push `yaawn/<issue>`, and run `/yaawn-verify-executed-plan <issue>` there — it verifies in the worktree and opens the pull request.
 
-Pre-flight fails closed until the project uses this layout: it prints a `FAIL` pointing here and launches nothing. Projects that do not convert stay on the previous `@yaawn/agent-skills` version.
+Pre-flight fails closed until the project uses this layout: it prints a `FAIL` pointing here and launches nothing. Projects that do not convert stay on the previous `@yaawn/workflow` version.
 
 ## Convert an existing project
 

@@ -54,7 +54,7 @@ interface SuiteHandle {
 }
 
 const suitesPath = ".yaawn/yaawn-verification-commands.md";
-const suitesSetupHint = `set them up with \`npx @yaawn/agent-skills\` or edit ${suitesPath}`;
+const suitesSetupHint = `set them up with \`npx @yaawn/workflow\` or edit ${suitesPath}`;
 const exitCodeTerminated = 143;
 const failureTailLines = 40;
 const usage =
