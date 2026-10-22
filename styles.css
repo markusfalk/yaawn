@@ -251,6 +251,12 @@ button:focus-visible {
   letter-spacing: -0.02em;
 }
 
+.brand-badge {
+  display: block;
+  height: 1.25rem;
+  width: auto;
+}
+
 .site-nav {
   display: flex;
   align-items: stretch;
