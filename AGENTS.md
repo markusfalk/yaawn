@@ -8,37 +8,37 @@ Agents must never run `git commit`, `git push`, `git rebase`, or any other comma
 
 Every skill, instruction, and output style is stored in two copies, and every change must be applied to **both**:
 
-| Content       | Working copy (this repo) | Published copy (npm package)                  |
-| ------------- | ------------------------ | --------------------------------------------- |
-| Skills        | `.agents/skills/`        | `packages/agent-skills/agents/skills/`        |
-| Instructions  | `.agents/instructions/`  | `packages/agent-skills/agents/instructions/`  |
-| Output styles | `.agents/output-styles/` | `packages/agent-skills/agents/output-styles/` |
-| Personas      | `.agents/personas/`      | `packages/agent-skills/agents/personas/`      |
-| Shared docs   | `.agents/yaawn-*.md`     | `packages/agent-skills/agents/yaawn-*.md`     |
+| Content       | Working copy (this repo) | Published copy (npm package)              |
+| ------------- | ------------------------ | ----------------------------------------- |
+| Skills        | `.agents/skills/`        | `packages/workflow/agents/skills/`        |
+| Instructions  | `.agents/instructions/`  | `packages/workflow/agents/instructions/`  |
+| Output styles | `.agents/output-styles/` | `packages/workflow/agents/output-styles/` |
+| Personas      | `.agents/personas/`      | `packages/workflow/agents/personas/`      |
+| Shared docs   | `.agents/yaawn-*.md`     | `packages/workflow/agents/yaawn-*.md`     |
 
 - `.agents/` at the repository root is what agents use when working in this repo.
-- `packages/agent-skills/agents/` is the payload bundled into the published `@yaawn/agent-skills` package. Its install script (`npx @yaawn/agent-skills`) copies it into consumer projects and overwrites whatever is there.
+- `packages/workflow/agents/` is the payload bundled into the published `@yaawn/workflow` package. Its install script (`npx @yaawn/workflow`) copies it into consumer projects and overwrites whatever is there.
 
 There is no automated sync between the two copies. Editing only one of them silently drifts the project: agents working here follow one version while published consumers get the other.
 
-**Rule:** whenever you create, edit, rename, or delete a skill, instruction, output style, persona, or shared doc (e.g. `yaawn-glossary.md`) — including everything inside a skill directory (`references/`, `scripts/`, `assets/`) — apply the identical change under `packages/agent-skills/agents/`, preserving the directory structure.
+**Rule:** whenever you create, edit, rename, or delete a skill, instruction, output style, persona, or shared doc (e.g. `yaawn-glossary.md`) — including everything inside a skill directory (`references/`, `scripts/`, `assets/`) — apply the identical change under `packages/workflow/agents/`, preserving the directory structure.
 
 After editing, verify the two trees are in sync:
 
 ```bash
-diff -r .agents/skills packages/agent-skills/agents/skills
-diff -r .agents/instructions packages/agent-skills/agents/instructions
-diff -r .agents/output-styles packages/agent-skills/agents/output-styles
-diff -r .agents/personas packages/agent-skills/agents/personas
-for f in .agents/yaawn-*.md; do diff "$f" "packages/agent-skills/agents/${f#.agents/}"; done
+diff -r .agents/skills packages/workflow/agents/skills
+diff -r .agents/instructions packages/workflow/agents/instructions
+diff -r .agents/output-styles packages/workflow/agents/output-styles
+diff -r .agents/personas packages/workflow/agents/personas
+for f in .agents/yaawn-*.md; do diff "$f" "packages/workflow/agents/${f#.agents/}"; done
 ```
 
 The only expected output is `Only in .agents/skills: …` for skills without the `yaawn-` prefix (see Exemption).
 
 Notes:
 
-- `.agents/instructions/output-styles` is a symlink to `../output-styles`. Edit output styles in `.agents/output-styles/` and its package mirror. In the package the symlink exists as a real directory, so an output-style file has two copies there: `packages/agent-skills/agents/output-styles/` and `packages/agent-skills/agents/instructions/output-styles/` — update both.
-- The same dual-copy pattern applies to the other payloads the package ships: `.yaawn/yaawn-definition-of-done.md` and `.yaawn/yaawn-verification-commands.md` (mirrored in `packages/agent-skills/yaawn/`) and the issue templates in `.github/ISSUE_TEMPLATE/` (mirrored in `packages/agent-skills/github/ISSUE_TEMPLATE/`). `.yaawn/.gitignore` is mirrored as `packages/agent-skills/yaawn/gitignore` — named without the dot because npm drops `.gitignore` files from published packages — and the installer writes it as `.yaawn/.gitignore`.
+- `.agents/instructions/output-styles` is a symlink to `../output-styles`. Edit output styles in `.agents/output-styles/` and its package mirror. In the package the symlink exists as a real directory, so an output-style file has two copies there: `packages/workflow/agents/output-styles/` and `packages/workflow/agents/instructions/output-styles/` — update both.
+- The same dual-copy pattern applies to the other payloads the package ships: `.yaawn/yaawn-definition-of-done.md` and `.yaawn/yaawn-verification-commands.md` (mirrored in `packages/workflow/yaawn/`) and the issue templates in `.github/ISSUE_TEMPLATE/` (mirrored in `packages/workflow/github/ISSUE_TEMPLATE/`). `.yaawn/.gitignore` is mirrored as `packages/workflow/yaawn/gitignore` — named without the dot because npm drops `.gitignore` files from published packages — and the installer writes it as `.yaawn/.gitignore`.
 - `.yaawn/` is yaawn's runtime directory. Its config files (`yaawn-definition-of-done.md`, `yaawn-verification-commands.md`) are tracked by git; `.yaawn/plans/`, where the skills keep plans and logs, is gitignored in this repo. The installer writes `.yaawn/.gitignore` so `yaawn-settings.json` (the recorded coding-agent choice) stays local to each developer. It never touches the root `.gitignore` — consumer projects decide themselves whether to track their plans.
 
 ### Exemption

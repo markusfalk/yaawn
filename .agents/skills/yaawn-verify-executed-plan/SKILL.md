@@ -60,7 +60,7 @@ The orchestrator runs the commands in `.yaawn/yaawn-verification-commands.md`, i
 
 ### The verification commands
 
-The developer sets the commands up once, when running the install script (`npx @yaawn/agent-skills`). It adds them in run order to `.yaawn/yaawn-verification-commands.md`, one bullet per command — the same way it fills `.yaawn/yaawn-definition-of-done.md`:
+The developer sets the commands up once, when running the install script (`npx @yaawn/workflow`). It adds them in run order to `.yaawn/yaawn-verification-commands.md`, one bullet per command — the same way it fills `.yaawn/yaawn-definition-of-done.md`:
 
 ```markdown
 - `<shell command>`
@@ -70,7 +70,7 @@ The developer sets the commands up once, when running the install script (`npx @
 - Every `- ` bullet is one command, run through the shell. Backticks around the command are optional; any other line is ignored.
 - The n-th command logs to `.yaawn/plans/yaawn-<issue>-verify-step-<n>.log`.
 
-Do not write or edit this file. To enable the overnight verification, re-run `npx @yaawn/agent-skills` or edit the file.
+Do not write or edit this file. To enable the overnight verification, re-run `npx @yaawn/workflow` or edit the file.
 
 ### Launch
 

@@ -27,9 +27,9 @@ export default tseslint.config(
       ".agents/",
       // Lint only the published agents payload — the tree tsconfig.json type-checks.
       "packages/*",
-      "!packages/agent-skills/",
-      "packages/agent-skills/*",
-      "!packages/agent-skills/agents/",
+      "!packages/workflow/",
+      "packages/workflow/*",
+      "!packages/workflow/agents/",
       "docs/",
       "tmp/",
     ],

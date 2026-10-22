@@ -151,4 +151,4 @@ vite.config.ts.timestamp-*
 .yaawn/plans
 
 # Generated per-platform installer packages
-packages/agent-skills/npm/
+packages/workflow/npm/
