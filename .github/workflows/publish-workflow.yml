@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: npm
     permissions:
+      actions: write
       contents: write
       id-token: write
     defaults:
@@ -78,6 +79,74 @@ jobs:
           else
             node release/release-installer.mjs
           fi
+
+      - name: Deploy website
+        if: ${{ !inputs.dry-run }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          max_attempts=3
+          retry_delay=30
+          poll_interval=15
+          max_polls=60
+
+          deploy_once() {
+            local last_id head_sha dispatch_output runs_json run_id="" status conclusion
+            last_id=$(gh run list --workflow deploy-pages.yml --limit 1 --json databaseId --jq '.[0].databaseId // 0') || return 1
+            [[ "$last_id" =~ ^[0-9]+$ ]] || return 1
+            head_sha=$(gh api "repos/$GH_REPO/commits/main" --jq .sha) || return 1
+            [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]] || return 1
+
+            dispatch_output=$(gh workflow run deploy-pages.yml --ref main) || return 1
+            echo "$dispatch_output"
+            # Newer gh versions print the created run's URL, which identifies the run exactly.
+            if [[ "$dispatch_output" =~ /actions/runs/([0-9]+) ]]; then
+              run_id="${BASH_REMATCH[1]}"
+            fi
+
+            # Fallback: the first dispatch run on main's resolved head that is newer than the snapshot.
+            if [ -z "$run_id" ]; then
+              for _ in $(seq 1 "$max_polls"); do
+                sleep "$poll_interval"
+                runs_json=$(gh run list --workflow deploy-pages.yml --event workflow_dispatch --branch main --limit 20 \
+                  --json databaseId,headSha) || continue
+                run_id=$(jq -r --argjson after "$last_id" --arg sha "$head_sha" \
+                  '[.[] | select(.databaseId > $after and .headSha == $sha) | .databaseId] | min // empty' <<< "$runs_json") || continue
+                [ -n "$run_id" ] && break
+              done
+            fi
+            if [ -z "$run_id" ]; then
+              echo "::warning::Dispatched deploy run did not appear"
+              return 1
+            fi
+            echo "Watching deploy run $run_id"
+
+            for _ in $(seq 1 "$max_polls"); do
+              read -r status conclusion < <(gh run view "$run_id" --json status,conclusion --jq '"\(.status) \(.conclusion)"') || { sleep "$poll_interval"; continue; }
+              if [ "$status" = "completed" ]; then
+                [ "$conclusion" = "success" ] && return 0
+                echo "::warning::Deploy run $run_id finished with conclusion: $conclusion"
+                return 1
+              fi
+              sleep "$poll_interval"
+            done
+            echo "::warning::Deploy run $run_id did not finish in time"
+            return 1
+          }
+
+          for attempt in $(seq 1 "$max_attempts"); do
+            echo "Website deploy attempt $attempt of $max_attempts"
+            if deploy_once; then
+              echo "Website deployed"
+              exit 0
+            fi
+            if [ "$attempt" -lt "$max_attempts" ]; then
+              sleep "$retry_delay"
+            fi
+          done
+          echo "::error::Website deploy failed after $max_attempts attempts"
+          exit 1
 
       - name: Commit and push tag
         if: ${{ !inputs.dry-run }}
