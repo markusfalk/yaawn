@@ -46,6 +46,7 @@ import {
   resultPath,
   unansweredQuestionTexts,
 } from "./targets.js";
+import { waitForRun } from "./wait.js";
 import { runsInOwnWorktree, worktreePath } from "./worktrees.js";
 
 type RunState = "pending" | "running" | "done" | "failed" | "skipped";
@@ -97,8 +98,8 @@ const transcriptFlags =
   constants.O_NOFOLLOW;
 const scriptPath = ".agents/skills/yaawn-implement-plan/scripts/overnight.ts";
 const usage = [
-  `Usage: npx tsx ${scriptPath} <questions|preflight|run> <issue> [<issue>...] [--max-parallel N] [--agent copilot|claude|vibe]`,
-  `       npx tsx ${scriptPath} <questions|preflight|run> --ready [--max-parallel N] [--agent copilot|claude|vibe]`,
+  `Usage: npx tsx ${scriptPath} <questions|preflight|run|wait> <issue> [<issue>...] [--max-parallel N] [--agent copilot|claude|vibe]`,
+  `       npx tsx ${scriptPath} <questions|preflight|run|wait> --ready [--max-parallel N] [--agent copilot|claude|vibe]`,
 ].join("\n");
 
 const summaryPath = (issue: number): string =>
@@ -679,6 +680,18 @@ async function runWithAgent(
   return run(parent, choice.agent);
 }
 
+function flushed(stream: NodeJS.WriteStream): Promise<void> {
+  return new Promise((resolve) => stream.write("", () => resolve()));
+}
+
+// Exits on purpose once the output is flushed: a leftover stream or handle
+// must not keep this process, and `caffeinate -w` with it, alive after the
+// final result is printed and written.
+async function exitWhenFlushed(code: number): Promise<never> {
+  await Promise.all([flushed(process.stdout), flushed(process.stderr)]);
+  process.exit(code);
+}
+
 // Internal: parallel.ts starts `lane <issue> --agent <name>` inside the
 // issue's worktree, so the work never lands in the main copy.
 async function runLaneCommand(
@@ -694,9 +707,9 @@ async function runLaneCommand(
     );
   }
   mkdirSync(plansDir, { recursive: true });
-  process.exitCode = (await runWithAgent(parent, readAgent(agentOption)))
-    ? 0
-    : 1;
+  await exitWhenFlushed(
+    (await runWithAgent(parent, readAgent(agentOption))) ? 0 : 1,
+  );
 }
 
 function launchRequest(args: string[]): LaunchRequest {
@@ -718,7 +731,7 @@ async function launch(
   if (command === "preflight")
     process.exitCode = (await preflightMany(request, agentOption)) ? 0 : 1;
   else if (command === "run")
-    process.exitCode = (await runMany(request, agentOption)) ? 0 : 1;
+    await exitWhenFlushed((await runMany(request, agentOption)) ? 0 : 1);
   else throw new Error(usage);
 }
 
@@ -763,6 +776,8 @@ async function main(): Promise<void> {
   const { agentOption, rest } = splitAgentArguments(args);
   if (command === "lane") await runLaneCommand(rest, agentOption);
   else if (command === "questions") listQuestions(rest);
+  else if (command === "wait")
+    await exitWhenFlushed(await waitForRun(launchRequest(rest)));
   else await launch(command, rest, agentOption);
 }
 

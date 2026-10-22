@@ -173,13 +173,21 @@ Stop: Ctrl+C in the terminal (every lane stops; its result says in which stage).
 Per lane: the result `.yaawn/plans/yaawn-<issue>-overnight-result.md` in this copy. Per target, under `.yaawn/plans/` in the lane's worktree: `yaawn-<target>-progress.md`, `yaawn-<target>-summary.md`, review report `yaawn-<target>-review.md`, transcripts `yaawn-<target>-overnight-session.md`, `yaawn-<target>-review-session.md`, and `yaawn-<target>-fix-session.md` (`.jsonl` with Claude or Vibe; each written when its session ends; the fix session runs only if the review found blocking issues). I will post the final result here when the run ends.
 ````
 
-Then end your turn and wait. Do not poll the terminal or the result file — the harness notifies you when the background process ends.
+Then do not end your turn — wait actively. Harnesses do not reliably wake you when a background process ends, so you check yourself:
+
+1. Call `NO_COLOR=1 npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts wait <args>` with the same arguments as `run`, synchronously, with a tool timeout of at least 10 minutes. One call returns after at most 9 minutes.
+2. After each call, post its progress lines verbatim (one per lane, e.g. `#57 — stage implement, 3/7 steps done`).
+3. Exit 2, or a call the harness cut short: the run is still going — call `wait` again.
+4. Exit 1: an error — call `wait` again. After 3 errors in a row, stop waiting and use the "asked later" path in §6.
+5. Exit 0: the run ended — go to §6.
+
+If the human writes while you wait, answer them, then resume `wait` unless they tell you to stop. Do not poll the terminal or the result file yourself — `wait` does that.
 
 ## 6. Final result
 
 Reporting is read-only: never start, stop, or relaunch the run, never edit the issue or the plan, never commit or push, and never post anything to GitHub.
 
-**When the run ends** (the harness notifies you that the background process exited): read `.yaawn/plans/yaawn-<issue>-overnight-result.md` for every lane — done, failed, and stopped — and post it verbatim — with several lanes, each under a `## #<issue>` heading. Render the summaries and each target's `### Review` section (the review report with its findings and the fix session's `Action:` lines) as markdown, keep each failed target's output lines in their code block, and keep the `worktree:` and `branch:` lines. End with the `run result:` line from the terminal. Then add the next steps per lane:
+**When the run ends** (`wait` reports the run ended with exit 0): read `.yaawn/plans/yaawn-<issue>-overnight-result.md` for every lane — done, failed, and stopped — and post it verbatim — with several lanes, each under a `## #<issue>` heading. Render the summaries and each target's `### Review` section (the review report with its findings and the fix session's `Action:` lines) as markdown, keep each failed target's output lines in their code block, and keep the `worktree:` and `branch:` lines. End with the `run result:` line from the terminal. Then add the next steps per lane:
 
 - Review the diff in the lane's worktree, and the non-blocking review findings left for you.
 - Do the manual checks listed in each summary.
