@@ -1,6 +1,6 @@
 {
   "name": "@yaawn/workflow",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Installs .agents/ skill files (skills, instructions, output-styles) into your project via `npx @yaawn/workflow`.",
   "license": "MIT",
   "repository": {
@@ -26,10 +26,10 @@
     "github/"
   ],
   "optionalDependencies": {
-    "@yaawn/workflow-darwin-arm64": "0.3.1",
-    "@yaawn/workflow-darwin-x64": "0.3.1",
-    "@yaawn/workflow-linux-x64": "0.3.1",
-    "@yaawn/workflow-linux-arm64": "0.3.1",
-    "@yaawn/workflow-win32-x64": "0.3.1"
+    "@yaawn/workflow-darwin-arm64": "0.4.0",
+    "@yaawn/workflow-darwin-x64": "0.4.0",
+    "@yaawn/workflow-linux-x64": "0.4.0",
+    "@yaawn/workflow-linux-arm64": "0.4.0",
+    "@yaawn/workflow-win32-x64": "0.4.0"
   }
 }
