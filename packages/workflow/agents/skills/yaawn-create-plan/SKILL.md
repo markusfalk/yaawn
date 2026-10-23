@@ -1,6 +1,6 @@
 ---
 name: yaawn-create-plan
-description: "Turn a GitHub issue into a grilled, DDD-compliant implementation plan with a rollout strategy the user chooses, written to .yaawn/plans/yaawn-<issue>-plan.md for /yaawn-save-plan. Use when: planning an issue, create a plan for issue #N, plan this story, prepare implementation plan, grill an issue before coding."
+description: "Turn a GitHub issue into a grilled, DDD-compliant implementation plan — starting with the design discussion and exploring the codebase only when the discussion needs it — with a rollout strategy the user chooses, written to .yaawn/plans/yaawn-<issue>-plan.md for /yaawn-save-plan. Use when: planning an issue, create a plan for issue #N, plan this story, prepare implementation plan, grill an issue before coding."
 argument-hint: "GitHub issue number or URL"
 disable-model-invocation: true
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 Produce an implementation plan for a GitHub issue and write it to `.yaawn/plans/yaawn-<issue>-plan.md`. Do not implement anything and do not save the plan to the issue — the user runs `/yaawn-save-plan` in a new session once satisfied.
 
-**The plan file is the deliverable.** It is the only handover to `/yaawn-save-plan`, which reads nothing but that file. Once the grill (step 3) is done, never end the session — no final turn, no confirmation question, no waiting for the user — until `.yaawn/plans/yaawn-<issue>-plan.md` exists on disk and has been reviewed (step 7). A session that ends with only the decision log is a failed handover.
+**The plan file is the deliverable.** It is the only handover to `/yaawn-save-plan`, which reads nothing but that file. Once the grill (step 2) is done, never end the session — no final turn, no confirmation question, no waiting for the user — until `.yaawn/plans/yaawn-<issue>-plan.md` exists on disk and has been reviewed (step 4). A session that ends with only the decision log is a failed handover.
 
 Out of scope: writing code, editing the issue, creating the feature flag in the flag provider.
 
@@ -30,15 +30,16 @@ The transcript is re-sent on every turn, and a long grill grows it fast. Keep it
 
 - The **decision log** at `.yaawn/plans/yaawn-<issue>-decisions.md` is the full source of truth for every fact and every resolved question — not the conversation.
 - Append each decision to the log the moment it is resolved, before asking the next round. The one-line log entry is what persists; the Q&A exchange does not need to stay in context.
+- Explore just in time, not upfront: the grill starts from the issue, and an exploration subagent goes out only when the discussion first needs its facts (see "Just-in-time exploration" below). An exploration the discussion never needs never runs.
 - Delegate exploration to subagents. They write their facts to the log themselves and return one line.
 - Build the plan from the decision log, not from the conversation.
 - Compaction is allowed at any time — the log is complete. After a compaction, re-read the decision log before the next round.
 
 ## 1. Load the issue
 
-If no issue is given, ask for one. Read it with `gh issue view <number>` — title, story, acceptance criteria, and any existing "Implementation Plan" section. Ensure `.yaawn/plans/` exists (`mkdir -p .yaawn/plans`), then check for a previous session (see "Resume" below). If no decision log exists, create `.yaawn/plans/yaawn-<issue>-decisions.md` with a `# Decisions: #<issue> — <title>` heading and an empty `## Facts (reconnaissance)` section. Never recreate or overwrite an existing log.
+If no issue is given, ask for one. Read it with `gh issue view <number>` — title, story, acceptance criteria, and any existing "Implementation Plan" section. Ensure `.yaawn/plans/` exists (`mkdir -p .yaawn/plans`), then check for a previous session (see "Resume" below). If no decision log exists, create `.yaawn/plans/yaawn-<issue>-decisions.md` with a `# Decisions: #<issue> — <title>` heading and an empty `## Decisions` section. Never recreate or overwrite an existing log.
 
-If the issue already has an "Implementation Plan" section, tell the user a plan exists and summarize it in one or two lines. The grill in step 3 will reconsider it — challenge each existing step against the current codebase and domain model, and refine it rather than starting from scratch. Do not silently discard the existing plan. If the user wants to start fresh instead, they must say so explicitly.
+If the issue already has an "Implementation Plan" section, tell the user a plan exists and summarize it in one or two lines. The grill in step 2 will reconsider it — challenge each existing step against the current codebase and domain model, and refine it rather than starting from scratch. Do not silently discard the existing plan. If the user wants to start fresh instead, they must say so explicitly.
 
 Gotchas:
 
@@ -50,50 +51,54 @@ Check which files a previous session left behind in `.yaawn/plans/`:
 
 - **Neither the log nor the plan file:** fresh start. Continue with step 2.
 - **Only the decision log:** a previous session was interrupted before writing the plan. Read the log, tell the user in a few lines which decisions are already recorded, and resume:
-  - Step 2: launch only the subagents whose brief is missing or incomplete (no end marker).
-  - Step 3: continue the grill from the log. Do not re-ask anything the log already resolves, including `n/a` entries.
-- **Both, and the plan file is newer than the log** (`test .yaawn/plans/yaawn-<issue>-plan.md -nt .yaawn/plans/yaawn-<issue>-decisions.md`): a previous session wrote the plan. Ask **one** question: review the existing plan (go to step 7), continue grilling (resume as above, then rewrite the plan), or start fresh (delete both files and start at step 2).
-- **Both, and the log is newer:** the session was interrupted after the plan was written but while the log was still being changed, for example during the review or a later change request. Resume as for "only the decision log"; step 6 rewrites the plan.
-- **Only the plan file:** there is no log to resume from. Tell the user and start fresh; step 6 overwrites the plan file.
+  - Continue the grill (step 2) from the log. Do not re-ask anything the log already resolves, including `n/a` entries.
+  - Run only missing explorations, and only once the discussion needs them (see "Just-in-time exploration" below). A brief is present if its end marker (`<!-- end Domain -->` or `<!-- end Seam -->`) is in the log; an exploration with an `n/a` entry was skipped on purpose and never runs again.
+- **Both, and the plan file is newer than the log** (`test .yaawn/plans/yaawn-<issue>-plan.md -nt .yaawn/plans/yaawn-<issue>-decisions.md`): a previous session wrote the plan. Ask **one** question: review the existing plan (go to step 4), continue grilling (resume as above, then rewrite the plan), or start fresh (delete both files, create a new log as in step 1, and continue with step 2).
+- **Both, and the log is newer:** the session was interrupted after the plan was written but while the log was still being changed, for example during the review or a later change request. Resume as for "only the decision log"; step 3 rewrites the plan.
+- **Only the plan file:** there is no log to resume from. Tell the user and start fresh; step 3 overwrites the plan file.
 
-When resuming, check whether the logged facts are stale: run `git log --oneline -- <paths>` on the files named in `## Facts (reconnaissance)` and look for commits newer than the log (`stat` the log's modification time). If any exist, re-read those files and append corrections under `## Decisions` (add the heading at the end of the log if missing), marked `(re-verified)`.
+When resuming, check whether the logged facts are stale — only for briefs that exist in the log: run `git log --oneline -- <paths>` on the files named in the `## Facts: Domain` and `## Facts: Seam` briefs and look for commits newer than the log (`stat` the log's modification time). If any exist, re-read those files and append corrections as decisions (see "Decision log" below), marked `(re-verified)`.
 
-## 2. Reconnaissance
+## 2. Grill
 
-Launch two read-only exploration subagents **in parallel** — on resume, only the ones whose brief is missing or incomplete. Pass each the issue number — they read the issue with `gh issue view` themselves. Each appends its facts (at most ~40 lines — file paths and facts, no file dumps) to the decision log under its own heading, `### Domain` or `### Seam`, ending the brief with an end-marker line, `<!-- end Domain -->` or `<!-- end Seam -->`, and returns one line. Both write to the same file at the same time, so they must append through the shell (`cat >> .yaawn/plans/yaawn-<issue>-decisions.md <<'EOF'`) and never rewrite the file with an edit tool.
+Run a `/yaawn-grill-design` session on the issue's implementation design. Start from the issue itself — no exploration runs before the first round. It appends every decision to this skill's decision log (`.yaawn/plans/yaawn-<issue>-decisions.md`, in the format defined in "Decision log" below). Follow that skill fully — question rounds, a recommended answer for each, code exploration over questions. Skip its scope check; the story is settled input and `/yaawn-prepare-plan` owns the split. The topics in "Domain boundaries" and "Rollout strategy" below are must-ask topics: never put them in a bulk round. They replace the design checklist's matching branches — "Domain boundaries" covers _Domain_, "Rollout strategy" asks the user to choose the rollout strategy, which answers the switch-off and rollback question in _Rollout_ (its migration question stays).
+
+Keep each round tight: log every decision from a round before asking the next round. Do not re-litigate resolved questions — the log has them. When a question needs code exploration beyond a quick read, delegate it to an exploration subagent and log the findings.
+
+Do not draft the plan during the grill. The grill is done when every branch of the design tree is resolved. Override the grill skill's ending, which waits for the user to confirm before writing anything: here the plan file **is** the confirmation. In the same turn as the last grill answer — after logging it — write the plan file (step 3). Do not end your turn, do not ask the user to confirm, do not wait for a follow-up message. If the user says "done", "looks good", or similar, that is the signal to write the plan file now, not to stop. The same applies when a resumed session finds the frontier already empty: go straight to step 3.
+
+### Just-in-time exploration
+
+Two read-only exploration subagents serve the grill. Each goes out only when its trigger fires — never upfront, and never twice:
+
+- **Domain exploration** goes out the first time the discussion needs domain facts — for example "which part of the codebase owns this?". If the grill ends without needing them, log `- Domain exploration: n/a — <reason>`.
+- **Seam exploration** goes out only after the user picks a rollout strategy that uses a feature flag (branch by abstraction + feature flag, or feature flag only). With ship directly, or another way to ship without a flag, it never runs: log `- Seam exploration: n/a — <rollout strategy> uses no flag`.
+
+Pass each subagent the issue number — it reads the issue with `gh issue view` itself. It appends its facts (at most ~40 lines — file paths and facts, no file dumps) to the end of the decision log under its own heading, `## Facts: Domain` or `## Facts: Seam`, ending the brief with an end-marker line, `<!-- end Domain -->` or `<!-- end Seam -->`, and returns one line. It must append through the shell (`cat >> .yaawn/plans/yaawn-<issue>-decisions.md <<'EOF'`) and never rewrite the file with an edit tool.
 
 A brief without its end marker was cut off by an interruption. It is incomplete: ignore it and use the newly appended brief instead.
 
 - **Domain brief:** The bounded contexts this issue likely touches, the owning module for each, the public API each target domain exposes to other domains and what it offers, and any cross-domain access the change would need.
-- **Seam brief:** The code paths that implement the behaviour this issue changes. Candidate seams (existing interfaces, injection tokens, facades, service methods) with file paths and the call sites each covers, plus the project's existing feature-flag mechanism — where flag keys are defined and how frontend, route, and backend code check them — and any flag checks near the seams. Step 5 uses these only if the chosen rollout strategy needs a seam or a flag.
+- **Seam brief:** The code paths that implement the behaviour this issue changes. Candidate seams (existing interfaces, injection tokens, facades, service methods) with file paths and the call sites each covers, plus the project's existing feature-flag mechanism — where flag keys are defined and how frontend, route, and backend code check them — and any flag checks near the seams. The chosen rollout strategy uses the seam candidates only for branch by abstraction, and the flag mechanism for every strategy with a flag.
 
 In chat, report only the one-line summary each subagent returned.
 
 The briefs inform the grill; they decide nothing. When a grill question needs more detail, do a targeted read in the main session.
 
-## 3. Grill
-
-Run a `/yaawn-grill-design` session on the issue's implementation design. It appends every decision to this skill's decision log (`.yaawn/plans/yaawn-<issue>-decisions.md`, under `## Decisions`, in the format defined in "Decision log" below). Follow that skill fully — question rounds, a recommended answer for each, code exploration over questions. Skip its scope check; the story is settled input and `/yaawn-prepare-plan` owns the split. The topics in steps 4–5 are must-ask topics: never put them in a bulk round. They replace the design checklist's matching branches — step 4 covers _Domain_, step 5 asks the user to choose the rollout strategy, which answers the switch-off and rollback question in _Rollout_ (its migration question stays).
-
-Keep each round tight: log every decision from a round before asking the next round. Do not re-litigate resolved questions — the log has them. When a question needs code exploration beyond a quick read, delegate it to an exploration subagent and log the findings.
-
-Do not draft the plan during the grill. The grill is done when every branch of the design tree is resolved. Override the grill skill's ending, which waits for the user to confirm before writing anything: here the plan file **is** the confirmation. In the same turn as the last grill answer — after logging it — write the plan file (step 6). Do not end your turn, do not ask the user to confirm, do not wait for a follow-up message. If the user says "done", "looks good", or similar, that is the signal to write the plan file now, not to stop. The same applies when a resumed session finds the frontier already empty: go straight to step 6.
-
 ### Decision log
 
 The decision log at `.yaawn/plans/yaawn-<issue>-decisions.md` is the full source of truth (see "Token economy" above).
 
-- `## Facts (reconnaissance)` holds both briefs (step 2).
-- Before the first grill round, append a `## Decisions` heading at the end of the log if it is missing — it must come after both briefs.
+- The log is append-only: every entry goes at its end. Briefs land wherever the discussion triggered them, as `## Facts: Domain` or `## Facts: Seam` blocks closed by their end marker. Before appending a decision after a brief's end marker, append a new `## Decisions` heading first, so every decision sits under a `## Decisions` heading.
 - Append every resolved grill question immediately, before asking the next round — one line each under `## Decisions`: `- <topic>: <decision> — <reason>`. Decisions accepted in a bulk round are logged the same way, marked `(bulk)`.
 - Also record the rollout strategy, domain ownership per change, and — where the strategy uses them — the confirmed seam with its call sites and the flag key under `## Decisions`.
-- Log every checklist branch that does not apply as `- <topic>: n/a — <reason>`, so a resumed session does not raise it again.
+- Log every checklist branch that does not apply as `- <topic>: n/a — <reason>`, so a resumed session does not raise it again. The same holds for every skipped exploration (see "Just-in-time exploration" above).
 - Record every open question with its owner under `## Open questions`.
 - Never rewrite earlier entries. If a decision changes, append the new one and mark the old one `(superseded)`.
 
-## 4. Domain boundaries
+### Domain boundaries
 
-Start from the domain brief.
+Start from the domain brief — launch the domain exploration now if it has not run yet.
 
 The plan must:
 
@@ -101,9 +106,9 @@ The plan must:
 - Route every cross-domain call through the target domain's public API. If that API lacks what is needed, plan the API extension as an explicit step.
 - Keep domain logic in its domain — no business rules in shared code or in a different domain's module.
 
-## 5. Rollout strategy
+### Rollout strategy
 
-Ask the user how this change ships. Present these options, each with when to use it and what it costs, and recommend one based on the issue and the briefs:
+Ask the user how this change ships. Present these options, each with when to use it and what it costs, and recommend one based on the issue and the decisions so far:
 
 | Option                               | Use when                                                     | Cost                                                                       |
 | ------------------------------------ | ------------------------------------------------------------ | -------------------------------------------------------------------------- |
@@ -111,9 +116,9 @@ Ask the user how this change ships. Present these options, each with when to use
 | Feature flag only                    | Old and new code can live side by side without a shared seam | Still needs a follow-up task to remove the flag                            |
 | Ship directly (no flag)              | Refactors, tooling, and docs                                 | No runtime switch-off — rollback means a revert; a reason must be recorded |
 
-The user chooses one or describes another way to ship. Log the choice as `- Rollout strategy: <choice> — <reason>`. Then follow the chosen strategy's path below.
+The user chooses one or describes another way to ship. Log the choice as `- Rollout strategy: <choice> — <reason>`. If the choice uses a feature flag, launch the seam exploration now (see "Just-in-time exploration" above); otherwise log it as `n/a`. Then follow the chosen strategy's path below.
 
-### Branch by abstraction + feature flag
+#### Branch by abstraction + feature flag
 
 Find the seam: the single place where old and new behaviour can be swapped without touching callers. Start from the seam brief's candidates. Prefer, in order:
 
@@ -132,26 +137,26 @@ The plan must then follow branch by abstraction:
 
 Apply the feature flag rules below.
 
-### Feature flag only
+#### Feature flag only
 
 Skip the seam. Add the new behaviour next to the old one and switch between them with a feature flag. Apply the feature flag rules below. Removing the flag and the old path is a separate follow-up, not part of this issue.
 
-### Ship directly (no flag)
+#### Ship directly (no flag)
 
-Skip the seam and the flag. The rollout strategy entry must record why the change needs no runtime switch-off. `/yaawn-implement-plan` accepts this `Rollout strategy` row as the reason a plan has no flag and branch by abstraction.
+Skip the seam and the flag — the seam exploration never runs. The rollout strategy entry must record why the change needs no runtime switch-off. `/yaawn-implement-plan` accepts this `Rollout strategy` row as the reason a plan has no flag and branch by abstraction.
 
-### Another way to ship
+#### Another way to ship
 
-Follow what the user described. Log each part of it under `## Decisions` and reflect it in the plan's steps.
+Follow what the user described. Log each part of it under `## Decisions` and reflect it in the plan's steps. If it uses a feature flag, the seam exploration runs and the feature flag rules below apply.
 
-### Feature flag rules
+#### Feature flag rules
 
 - Propose a kebab-case flag key and add it as a constant where the project already defines its flag keys (see the seam brief).
 - Use the project's existing flag checks for frontend, route gating, and backend code, as found in the seam brief. Do not plan a new flag mechanism.
 - **The user creates the flag in the flag provider manually.** Do not plan any automation for it. List it as an explicit manual step with the exact flag key, and add it to the "Open Questions" table owned by the user.
 - Flag off must equal today's behaviour.
 
-## 6. Write the plan
+## 3. Write the plan
 
 Read the decision log and build the plan from it — not from the conversation. Write it to `.yaawn/plans/yaawn-<issue>-plan.md` using this template. Its headings and order match the "Implementation Plan" section of the issue templates in `.github/ISSUE_TEMPLATE/`; `/yaawn-save-plan` copies each subsection into the issue by its heading, so keep the headings exactly. The "Human Readable" subsection is `/yaawn-save-plan`'s — leave it out.
 
@@ -195,7 +200,7 @@ Verify the write before continuing: `test -f .yaawn/plans/yaawn-<issue>-plan.md`
 
 In chat, link the plan file and list the plan's steps one line each, plus the rollout strategy and — where used — the seam and the flag key. The user reviews the full plan in the file.
 
-## 7. Review the plan
+## 4. Review the plan
 
 Review the plan in two parts, both in the main session — no exploration subagent. The plan is built from the decision log, whose entries were verified against the codebase when written; a subagent re-read would re-confirm old facts at the cost of a full round-trip and a longer transcript.
 
@@ -205,7 +210,8 @@ Review the plan in two parts, both in the main session — no exploration subage
 - [ ] Every path mentioned in the `### LLM Plan` steps is listed in `### Files to Change`, and every entry there is repo-relative (no `..`, no absolute path)
 - [ ] The `Rollout strategy` row comes first and matches the decision log; for ship directly, it records a reason
 - [ ] Only for strategies with a flag: the same flag key appears in the `Feature flag` row, the flag open question, and the follow-up line; for every other strategy, none of the three is present
-- [ ] Every path, symbol, call site, and flag key named in the plan appears verbatim in the decision log (`## Facts (reconnaissance)` or `## Decisions`) — catches transcription drift; the claims themselves were verified against the codebase when logged
+- [ ] Every path, symbol, call site, and flag key named in the plan appears verbatim in the decision log (a `## Facts` brief or `## Decisions`) — catches transcription drift; the claims themselves were verified against the codebase when logged
+- [ ] Briefs are optional: every exploration that did not run has an `n/a` entry in the decision log (`Domain exploration` or `Seam exploration`); the seam exploration ran if and only if the rollout strategy uses a flag
 
 **Seam caller check** — only for branch by abstraction; skip it for every other strategy. The one claim worth re-checking in the codebase: the seam's "no other callers". A caller the plan misses would silently keep the old behaviour — it would neither block the executor nor fail a suite. Search the seam symbol across all tracked files and compare the hits with the call sites named in the plan:
 
@@ -219,10 +225,10 @@ Append accepted corrections to the decision log first, then apply them to the pl
 
 **Do not run `/yaawn-save-plan` and do not edit the issue body.**
 
-## 8. Hand off
+## 5. Hand off
 
-`.yaawn/plans/yaawn-<issue>-plan.md` is now the reviewed plan. If the user asks for changes, grill them, log them, and update the plan file — then review again (step 7).
+`.yaawn/plans/yaawn-<issue>-plan.md` is now the reviewed plan. If the user asks for changes, grill them, log them, and update the plan file — then review again (step 4).
 
-Before ending, check the handover artifact: `test -f .yaawn/plans/yaawn-<issue>-plan.md` must succeed. If it is missing, go back to step 6 and write it — never tell the user to run `/yaawn-save-plan` without the file on disk; `/yaawn-save-plan` stops with an error when the file is missing.
+Before ending, check the handover artifact: `test -f .yaawn/plans/yaawn-<issue>-plan.md` must succeed. If it is missing, go back to step 3 and write it — never tell the user to run `/yaawn-save-plan` without the file on disk; `/yaawn-save-plan` stops with an error when the file is missing.
 
 End by telling the user: start a new session and run `/yaawn-save-plan <issue>` once satisfied.
