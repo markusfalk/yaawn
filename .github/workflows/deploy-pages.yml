@@ -24,10 +24,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Stage website files
+        run: |
+          mkdir -p "$RUNNER_TEMP/site"
+          cp index.html styles.css "$RUNNER_TEMP/site/"
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: ${{ runner.temp }}/site
 
       - name: Deploy to GitHub Pages
         id: deployment
