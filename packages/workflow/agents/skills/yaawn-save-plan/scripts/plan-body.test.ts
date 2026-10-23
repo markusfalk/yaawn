@@ -1,11 +1,13 @@
 import { describe, it, expect } from "vitest";
 import {
+  answerOpenQuestions,
   buildBody,
   demoteHeadings,
   findSection,
   headingsOf,
   implementationPlanTitle,
   issueSubsections,
+  openQuestions,
   toLines,
 } from "./plan-body.js";
 
@@ -273,5 +275,94 @@ describe("buildBody", () => {
     issueSubsections.forEach((title) => {
       expect(findSection(lines, 3, title, within)).not.toBeNull();
     });
+  });
+});
+
+describe("openQuestions", () => {
+  const section = [
+    "| #   | Questions                                               | Owner   | Answer |",
+    "| --- | ------------------------------------------------------- | ------- | ------ |",
+    "| 1   | Has feature flag `x` been created in the flag provider? | @markus |        |",
+    "| 2   | Which cache?                                            | Dev     | Redis  |",
+    "|     |                                                         |         |        |",
+  ].join("\n");
+
+  it("lists the rows whose Answer cell is empty", () => {
+    expect(openQuestions(section)).toEqual([
+      {
+        number: "1",
+        question: "Has feature flag `x` been created in the flag provider?",
+        owner: "@markus",
+      },
+    ]);
+  });
+
+  it("returns nothing when every question is answered", () => {
+    const answered = [
+      "| #   | Questions    | Owner | Answer |",
+      "| --- | ------------ | ----- | ------ |",
+      "| 1   | Which cache? | Dev   | Redis  |",
+    ].join("\n");
+    expect(openQuestions(answered)).toEqual([]);
+  });
+
+  it("returns nothing for a section without a table", () => {
+    expect(openQuestions("No questions left.")).toEqual([]);
+  });
+});
+
+describe("answerOpenQuestions", () => {
+  const section = [
+    "| #   | Questions                                               | Owner   | Answer |",
+    "| --- | ------------------------------------------------------- | ------- | ------ |",
+    "| 1   | Has feature flag `x` been created in the flag provider? | @markus |        |",
+    "| 2   | Which cache?                                            | Dev     | Redis  |",
+    "|     |                                                         |         |        |",
+  ].join("\n");
+
+  it("fills the Answer cell of the matching row and keeps the other cells", () => {
+    const result = answerOpenQuestions(
+      section,
+      new Map([["1", "Yes — created"]]),
+    );
+    expect(result.answered).toEqual(["1"]);
+    expect(result.unknown).toEqual([]);
+    expect(result.section).toContain(
+      "| 1   | Has feature flag `x` been created in the flag provider? | @markus | Yes — created |",
+    );
+    expect(result.section).toContain("| Dev     | Redis  |");
+    expect(openQuestions(result.section)).toEqual([]);
+  });
+
+  it("escapes pipes and collapses newlines in the answer", () => {
+    const result = answerOpenQuestions(section, new Map([["1", "a | b\nc"]]));
+    expect(result.section).toContain("a \\| b c");
+  });
+
+  it("never overwrites an existing answer", () => {
+    const result = answerOpenQuestions(section, new Map([["2", "Memcached"]]));
+    expect(result.answered).toEqual([]);
+    expect(result.unknown).toEqual(["2"]);
+    expect(result.section).toContain("Redis");
+  });
+
+  it("reports numbers that match no open question", () => {
+    const result = answerOpenQuestions(section, new Map([["9", "nope"]]));
+    expect(result.answered).toEqual([]);
+    expect(result.unknown).toEqual(["9"]);
+  });
+
+  it("leaves the empty placeholder row alone", () => {
+    const result = answerOpenQuestions(section, new Map([["", "nope"]]));
+    expect(result.answered).toEqual([]);
+    expect(result.unknown).toEqual([""]);
+    expect(result.section).toContain(
+      "|     |                                                         |         |        |",
+    );
+  });
+
+  it("leaves the section unchanged when there is nothing to answer", () => {
+    const result = answerOpenQuestions(section, new Map());
+    expect(result.section).toBe(section);
   });
 });

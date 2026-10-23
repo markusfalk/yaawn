@@ -296,21 +296,87 @@ function columnIndex(header: string[], name: string, fallback: number): number {
   return index < 0 ? fallback : index;
 }
 
-function countUnansweredQuestions(openQuestions: string): number {
-  const rows = toLines(withoutHtmlComments(openQuestions)).filter((line) =>
+export interface OpenQuestion {
+  number: string;
+  question: string;
+  owner: string;
+}
+
+// The Open Questions rows whose Answer cell is empty — the questions
+// /yaawn-create-plan left for the user to answer.
+export function openQuestions(section: string): OpenQuestion[] {
+  const rows = toLines(withoutHtmlComments(section)).filter((line) =>
     line.trim().startsWith("|"),
   );
   const [header, ...body] = rows.map(tableCells);
-  if (!header) return 0;
+  if (!header) return [];
   // Fall back to the template's column layout so an unknown header fails closed.
+  const numberColumn = columnIndex(header, "#", 0);
+  const questionColumn = columnIndex(header, "Questions", 1);
+  const ownerColumn = columnIndex(header, "Owner", 2);
+  const answerColumn = columnIndex(header, "Answer", 3);
+  return body
+    .filter(
+      (cells) =>
+        !cells.every((cell) => /^:?-+:?$/.test(cell)) &&
+        (cells[questionColumn] ?? "") !== "" &&
+        (cells[answerColumn] ?? "") === "",
+    )
+    .map((cells) => ({
+      number: cells[numberColumn] ?? "",
+      question: cells[questionColumn] ?? "",
+      owner: cells[ownerColumn] ?? "",
+    }));
+}
+
+function countUnansweredQuestions(section: string): number {
+  return openQuestions(section).length;
+}
+
+// A table cell cannot span lines, and a raw pipe would split it.
+const escapeCell = (text: string): string =>
+  text.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ").trim();
+
+// Fills the Answer cell of every row whose "#" cell is a key of `answers`.
+// Never overwrites an existing answer; keys that match no open question come
+// back as `unknown` so the caller can fail instead of saving a stale answer.
+export function answerOpenQuestions(
+  section: string,
+  answers: Map<string, string>,
+): { section: string; answered: string[]; unknown: string[] } {
+  const lines = toLines(section);
+  const rowLines = lines
+    .map((line, index) => ({ line, index }))
+    .filter(({ line }) => line.trim().startsWith("|"))
+    .map(({ index }) => index);
+  const header =
+    rowLines.length > 0 ? tableCells(lines[rowLines[0] ?? 0] ?? "") : [];
+  const numberColumn = columnIndex(header, "#", 0);
   const questionColumn = columnIndex(header, "Questions", 1);
   const answerColumn = columnIndex(header, "Answer", 3);
-  return body.filter(
-    (cells) =>
-      !cells.every((cell) => /^:?-+:?$/.test(cell)) &&
-      (cells[questionColumn] ?? "") !== "" &&
-      (cells[answerColumn] ?? "") === "",
-  ).length;
+  const answered: string[] = [];
+  const unknown = new Set(answers.keys());
+  rowLines.slice(1).forEach((rowLine) => {
+    const raw = lines[rowLine] ?? "";
+    const cells = tableCells(raw);
+    if (cells.every((cell) => /^:?-+:?$/.test(cell))) return;
+    const number = cells[numberColumn] ?? "";
+    const answer = answers.get(number);
+    if (number === "" || answer === undefined) return;
+    if ((cells[questionColumn] ?? "") === "") return;
+    if ((cells[answerColumn] ?? "") !== "") return;
+    const rawCells = raw
+      .trim()
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
+      .split(/(?<!\\)\|/);
+    if (rawCells.length <= answerColumn) return;
+    rawCells[answerColumn] = ` ${escapeCell(answer)} `;
+    lines[rowLine] = `|${rawCells.join("|")}|`;
+    answered.push(number);
+    unknown.delete(number);
+  });
+  return { section: lines.join("\n"), answered, unknown: [...unknown] };
 }
 
 function hasFilesToChange(filesToChange: string): boolean {

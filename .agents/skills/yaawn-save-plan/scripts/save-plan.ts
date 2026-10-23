@@ -5,6 +5,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -23,11 +24,14 @@ import {
 } from "../../yaawn-implement-plan/scripts/worktrees.js";
 import {
   type Section,
+  answerOpenQuestions,
   buildBody,
   filesToChangeContent,
   findSection,
   headingList,
   humanReadableTitle,
+  openQuestions,
+  openQuestionsTitle,
   ownLlmPlanContent,
   planSubsections,
   readyBlocker,
@@ -41,7 +45,7 @@ const readyLabelColor = "0E8A16";
 const readyLabelDescription =
   "Plan saved, no open questions — ready for /yaawn-implement-plan";
 const usage =
-  "Usage: npx tsx .agents/skills/yaawn-save-plan/scripts/save-plan.ts <find [issue]|preview <issue>|save <issue>>";
+  "Usage: npx tsx .agents/skills/yaawn-save-plan/scripts/save-plan.ts <find [issue]|open-questions <issue>|answer <issue>|preview <issue>|save <issue>>";
 
 const issuePattern = /^[1-9]\d*$/;
 const planFilePattern = /^yaawn-([1-9]\d*)-plan\.md$/;
@@ -77,6 +81,12 @@ const currentBodyPath = (issue: number): string =>
 
 const newBodyPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-body.md`;
+
+// The user's answers to the plan's open questions — written by the agent,
+// consumed and deleted by the answer command. Like the body snapshots, it
+// lives in the current worktree.
+const answersPath = (issue: number): string =>
+  `${plansDir}/yaawn-${issue}-answers.json`;
 
 // The issue number ends up in file paths and branch names, so only a
 // positive integer is accepted.
@@ -230,6 +240,34 @@ function readRequiredFile(file: string, hint: string): string {
   const content = readFileSync(file, "utf-8").trim();
   if (!content) throw new Error(`${file} is empty — ${hint}`);
   return content;
+}
+
+function readAnswers(file: string): Map<string, string> {
+  if (!existsSync(file)) {
+    throw new Error(`${file} not found — write the user's answers there first`);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(file, "utf-8"));
+  } catch (error) {
+    throw new Error(`${file} is not valid JSON — ${errorMessage(error)}`);
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error(
+      `${file} must hold a JSON object mapping question numbers to answers`,
+    );
+  }
+  const answers = new Map<string, string>();
+  Object.entries(parsed).forEach(([number, answer]) => {
+    if (typeof answer !== "string" || answer.trim() === "") {
+      throw new Error(
+        `${file}: the answer for #${number} must be a non-empty string`,
+      );
+    }
+    answers.set(number, answer);
+  });
+  if (answers.size === 0) throw new Error(`${file} holds no answers`);
+  return answers;
 }
 
 function readPlanSubsections(planFile: string): Map<string, string> {
@@ -411,6 +449,62 @@ function find(issueArgument: string | undefined): void {
   console.log(`summary: ${files.humanReadable}`);
 }
 
+function openQuestionsCommand(issueArgument: string | undefined): void {
+  const issue = parseIssue(issueArgument);
+  if (issue === null) throw new Error(usage);
+  const files = findPlanFiles(issue, worktreeSearch());
+  const content = readPlanSubsections(files.plan);
+  const questions = openQuestions(content.get(openQuestionsTitle) ?? "");
+  // The answers file lands in the current worktree — make sure it exists.
+  mkdirSync(plansDir, { recursive: true });
+  console.log(`plan: ${files.plan}`);
+  console.log(`open questions: ${questions.length}`);
+  questions.forEach(({ number, question, owner }) => {
+    console.log(
+      `#${number} ${question}${owner === "" ? "" : ` (owner: ${owner})`}`,
+    );
+  });
+}
+
+function answerCommand(issueArgument: string | undefined): void {
+  const issue = parseIssue(issueArgument);
+  if (issue === null) throw new Error(usage);
+  const files = findPlanFiles(issue, worktreeSearch());
+  const answers = readAnswers(answersPath(issue));
+  const plan = readRequiredFile(files.plan, "run /yaawn-create-plan first");
+  const lines = toLines(plan);
+  const section = findSection(lines, 3, openQuestionsTitle);
+  if (!section) {
+    throw new Error(`${files.plan} lacks: ### ${openQuestionsTitle}`);
+  }
+  const result = answerOpenQuestions(
+    lines.slice(section.contentStart, section.contentEnd).join("\n"),
+    answers,
+  );
+  if (result.unknown.length > 0) {
+    throw new Error(
+      `no open question(s) ${result.unknown.map((number) => `#${number}`).join(", ")} in ${files.plan} — the plan changed since the questions were listed; run open-questions again`,
+    );
+  }
+  if (result.answered.length === 0) {
+    throw new Error(
+      `no answers applied — ${answersPath(issue)} holds ${answers.size} answer(s), none matched an open question`,
+    );
+  }
+  writeFileSync(
+    files.plan,
+    `${[
+      ...lines.slice(0, section.contentStart),
+      ...toLines(result.section),
+      ...lines.slice(section.contentEnd),
+    ].join("\n").trimEnd()}\n`,
+  );
+  unlinkSync(answersPath(issue));
+  console.log(
+    `answered ${result.answered.length} open question(s) in ${files.plan}: ${result.answered.map((number) => `#${number}`).join(", ")}`,
+  );
+}
+
 function saveCommand(command: string, issueArgument: string | undefined): void {
   const issue = parseIssue(issueArgument);
   if (issue === null) throw new Error(usage);
@@ -423,6 +517,8 @@ function saveCommand(command: string, issueArgument: string | undefined): void {
 function main(): void {
   const [command, issueArgument] = process.argv.slice(2);
   if (command === "find") find(issueArgument);
+  else if (command === "open-questions") openQuestionsCommand(issueArgument);
+  else if (command === "answer") answerCommand(issueArgument);
   else if (command === "preview" || command === "save")
     saveCommand(command, issueArgument);
   else throw new Error(usage);
