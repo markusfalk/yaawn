@@ -16,9 +16,22 @@ It takes the same issue number as `/yaawn-implement-plan` and resolves the same 
 
 Out of scope: implementing or fixing anything, committing or pushing, writing or editing plans, editing the issue — step 7 is the only exception: it opens a pull request for the issue's branch and removes the issue's `Yaawn: Ready To Implement` and `Yaawn: implementation-group-<n>` labels. On failure, report and stop — fixing is `/yaawn-implement-plan`'s job.
 
+Prototypes (label `Yaawn: Prototype`) are never verified or merged — after `/yaawn-implement-plan`, they go to `/yaawn-extract-learnings` instead; pre-flight stops on them.
+
 Ask for the issue number if it is not given. Run all commands from the repo root.
 
 ## 1. Pre-flight
+
+First — before any worktree or branch lookup or other work — read the issue's labels:
+
+```sh
+gh issue view <issue> --json labels --jq '.labels[].name'
+```
+
+- The labels include exactly `Yaawn: Prototype`: stop — `#<issue> is a prototype — prototypes are never verified or merged. Extract its learnings with /yaawn-extract-learnings <issue> instead.` Do not offer to continue anyway, and never open a pull request.
+- The labels cannot be read (`gh` fails, the issue is not found): stop and report the error — never continue without knowing the issue is not a prototype.
+
+Then run the pre-flight script:
 
 ```sh
 npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts preflight <issue>

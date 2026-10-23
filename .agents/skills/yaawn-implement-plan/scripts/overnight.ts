@@ -46,7 +46,7 @@ import {
   resultPath,
   unansweredQuestionTexts,
 } from "./targets.js";
-import { runsInOwnWorktree, worktreePath } from "./worktrees.js";
+import { isPrototype, runsInOwnWorktree, worktreePath } from "./worktrees.js";
 
 type RunState = "pending" | "running" | "done" | "failed" | "skipped";
 
@@ -530,6 +530,9 @@ async function runTarget(
   // failure output for diagnosis.
   recordExitCode(code, handle.agent, tail);
   if (!isDone(target.number)) return false;
+  // Prototypes skip the review: throwaway code carries no code-quality
+  // requirements, so a review would be wasted effort.
+  if (isPrototype(target.labels)) return true;
   announceStage(handle, "review");
   const blocking = await reviewTarget(target, tail, handle);
   if (blocking === null) return false;
@@ -687,10 +690,10 @@ async function runLaneCommand(
 ): Promise<void> {
   if (args.length !== 1 || !/^\d+$/.test(args[0])) throw new Error(usage);
   const parent = Number(args[0]);
-  const { title } = fetchIssue(parent);
-  if (!runsInOwnWorktree(parent, title)) {
+  const { title, labels } = fetchIssue(parent);
+  if (!runsInOwnWorktree(parent, title, labels)) {
     throw new Error(
-      `lane #${parent} must run in its worktree ${worktreePath(parent, title)}`,
+      `lane #${parent} must run in its worktree ${worktreePath(parent, title, labels)}`,
     );
   }
   mkdirSync(plansDir, { recursive: true });

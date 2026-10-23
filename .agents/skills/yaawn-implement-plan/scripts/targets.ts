@@ -10,6 +10,7 @@ export interface Issue {
   number: number;
   title: string;
   body: string;
+  labels: string[];
   dependsOn: number[];
   externalDependsOn: number[];
 }
@@ -18,6 +19,7 @@ interface RawIssue {
   number: number;
   title: string;
   body: string | null;
+  labels?: { name?: unknown }[] | null;
 }
 
 export const plansDir = ".yaawn/plans";
@@ -133,11 +135,20 @@ function parseDependsOn(body: string): number[] {
   return [...line.matchAll(/#(\d+)/g)].map((match) => Number(match[1]));
 }
 
-function toIssue({ number, title, body }: RawIssue): Issue {
+// Only string label names count; anything else gh might return is dropped.
+function rawLabelNames(labels: RawIssue["labels"]): string[] {
+  if (!Array.isArray(labels)) return [];
+  return labels
+    .map((label) => label?.name)
+    .filter((name): name is string => typeof name === "string");
+}
+
+function toIssue({ number, title, body, labels }: RawIssue): Issue {
   return {
     number,
     title,
     body: body ?? "",
+    labels: rawLabelNames(labels),
     dependsOn: parseDependsOn(body ?? ""),
     externalDependsOn: [],
   };
@@ -148,7 +159,7 @@ const fetchIssueArgs = (issue: number): string[] => [
   "view",
   String(issue),
   "--json",
-  "number,title,body",
+  "number,title,body,labels",
 ];
 
 const parseIssue = (output: string): Issue => toIssue(JSON.parse(output) as RawIssue);

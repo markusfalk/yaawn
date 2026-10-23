@@ -19,6 +19,7 @@ function planIssue(number: number, files: string[], externalDependsOn: number[] 
     number,
     title: `Plan ${number}`,
     body: `### Files to Change\n\n${bullets}\n`,
+    labels: [],
     dependsOn: [],
     externalDependsOn,
   };

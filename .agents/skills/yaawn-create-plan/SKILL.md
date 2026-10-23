@@ -20,7 +20,7 @@ This is the second of the plan skills: `/yaawn-prepare-plan` → `/yaawn-create-
 
 - `/yaawn-save-plan` writes the plan file and a "Human Readable" summary into the issue and removes the `Yaawn: To Be Refined` label.
 - `/yaawn-implement-plan` resolves open questions, applies code-level guidance (clean code), and hands over to verification.
-- `/yaawn-verify-executed-plan` runs the final verification; the developer runs it after `/yaawn-implement-plan` finishes.
+- `/yaawn-verify-executed-plan` runs the final verification; the developer runs it after `/yaawn-implement-plan` finishes. For a prototype, `/yaawn-extract-learnings` replaces it (see "Prototypes" below).
 
 Use skills that serve planning — `/yaawn-grill-design`. Always load the `yaawn-owasp-security` background lens and apply it silently while grilling and writing the plan. Do not load code-level skills; they belong to `/yaawn-implement-plan`. Subagents must not run builds, lint, or tests.
 
@@ -37,7 +37,7 @@ The transcript is re-sent on every turn, and a long grill grows it fast. Keep it
 
 ## 1. Load the issue
 
-If no issue is given, ask for one. Read it with `gh issue view <number>` — title, story, acceptance criteria, and any existing "Implementation Plan" section. Ensure `.yaawn/plans/` exists (`mkdir -p .yaawn/plans`), then check for a previous session (see "Resume" below). If no decision log exists, create `.yaawn/plans/yaawn-<issue>-decisions.md` with a `# Decisions: #<issue> — <title>` heading and an empty `## Decisions` section. Never recreate or overwrite an existing log.
+If no issue is given, ask for one. Read it with `gh issue view <number> --json title,body,labels` — title, story, acceptance criteria, labels, and any existing "Implementation Plan" section. If the labels include `Yaawn: Prototype`, the issue is a prototype: follow "Prototypes" below for the whole session. Ensure `.yaawn/plans/` exists (`mkdir -p .yaawn/plans`), then check for a previous session (see "Resume" below). If no decision log exists, create `.yaawn/plans/yaawn-<issue>-decisions.md` with a `# Decisions: #<issue> — <title>` heading and an empty `## Decisions` section. Never recreate or overwrite an existing log.
 
 If the issue already has an "Implementation Plan" section, tell the user a plan exists and summarize it in one or two lines. The grill in step 2 will reconsider it — challenge each existing step against the current codebase and domain model, and refine it rather than starting from scratch. Do not silently discard the existing plan. If the user wants to start fresh instead, they must say so explicitly.
 
@@ -66,6 +66,13 @@ Run a `/yaawn-grill-design` session on the issue's implementation design. Start 
 Keep each round tight: log every decision from a round before asking the next round. Do not re-litigate resolved questions — the log has them. When a question needs code exploration beyond a quick read, delegate it to an exploration subagent and log the findings.
 
 Do not draft the plan during the grill. The grill is done when every branch of the design tree is resolved. Override the grill skill's ending, which waits for the user to confirm before writing anything: here the plan file **is** the confirmation. In the same turn as the last grill answer — after logging it — write the plan file (step 3). Do not end your turn, do not ask the user to confirm, do not wait for a follow-up message. If the user says "done", "looks good", or similar, that is the signal to write the plan file now, not to stop. The same applies when a resumed session finds the frontier already empty: go straight to step 3.
+
+### Prototypes
+
+A prototype (label `Yaawn: Prototype`) is a throwaway build of a feature idea, tested with customers on a `prototype/` branch that is never merged. Its goal and success criteria are in the issue's `## Goal`; what customers try is in `## What Will Be Built`. The plan aims at the fastest build that runs the experiment — not at production quality:
+
+- **Grill:** skip the design checklist's _Verification_ branch and every clean-code or code-quality question. Log them as `- Verification: n/a — prototype` and `- Clean code: n/a — prototype`, so a resumed session does not raise them.
+- **Plan:** use the same template (step 3), but the `### LLM Plan` steps never include test steps or code-quality requirements, and the `### Design Decisions` table gets a `Learnings` row (see step 3).
 
 ### Just-in-time exploration
 
@@ -169,12 +176,13 @@ Read the decision log and build the plan from it — not from the conversation. 
 
 ### Design Decisions
 
-| #   | Decision         | Choice                        | Rationale |
-| --- | ---------------- | ----------------------------- | --------- |
-| 1   | Rollout strategy | `<choice>`                    |           |
-| 2   | Seam             | `<path>`                      |           |
-| 3   | Feature flag     | `<flag-key>`                  |           |
-| 4   | Domain access    | `<domain>` public API for ... |           |
+| #   | Decision         | Choice                             | Rationale                                                                                                  |
+| --- | ---------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| 1   | Rollout strategy | `<choice>`                         |                                                                                                            |
+| 2   | Seam             | `<path>`                           |                                                                                                            |
+| 3   | Feature flag     | `<flag-key>`                       |                                                                                                            |
+| 4   | Domain access    | `<domain>` public API for ...      |                                                                                                            |
+| 5   | Learnings        | `/yaawn-extract-learnings <issue>` | Prototype: learnings are extracted after `/yaawn-implement-plan`; `/yaawn-verify-executed-plan` is skipped |
 
 ### Files to Change
 
@@ -190,6 +198,7 @@ Follow-up (separate issue): remove old implementation and `<flag-key>`.
 ```
 
 - The `Rollout strategy` row is always present and comes first. Include the `Seam` row only for branch by abstraction, and the `Feature flag` row, the flag open question, and the follow-up line only for strategies with a flag (branch by abstraction and flag-only). For flag-only, the follow-up removes the flag and the old path. For another way to ship, add the rows its decisions need.
+- Include the `Learnings` row only for a prototype: learnings are extracted after implementation with `/yaawn-extract-learnings <issue>`, which replaces `/yaawn-verify-executed-plan` for prototypes. For a prototype, the `### LLM Plan` has no test steps and no code-quality requirements.
 - Every open question is phrased as a question ending in `?` that the owner can answer — never a task or a statement.
 - `### Files to Change`: a plain bullet list, one repo-relative path per line in backticks, listing every file the implementation will change — no prose, no `..`, no absolute paths. A later conflict check parses it to find files shared between issues.
 - Escape a `|` inside a table cell as `\|`.
@@ -211,6 +220,7 @@ Review the plan in two parts, both in the main session — no exploration subage
 - [ ] The `Rollout strategy` row comes first and matches the decision log; for ship directly, it records a reason
 - [ ] Only for strategies with a flag: the same flag key appears in the `Feature flag` row, the flag open question, and the follow-up line; for every other strategy, none of the three is present
 - [ ] Every path, symbol, call site, and flag key named in the plan appears verbatim in the decision log (a `## Facts` brief or `## Decisions`) — catches transcription drift; the claims themselves were verified against the codebase when logged
+- [ ] Only for a prototype: the `Learnings` row is present, and no `### LLM Plan` step adds tests or code-quality requirements; for every other type, the `Learnings` row is absent
 - [ ] Briefs are optional: every exploration that did not run has an `n/a` entry in the decision log (`Domain exploration` or `Seam exploration`); the seam exploration ran if and only if the rollout strategy uses a flag
 
 **Seam caller check** — only for branch by abstraction; skip it for every other strategy. The one claim worth re-checking in the codebase: the seam's "no other callers". A caller the plan misses would silently keep the old behaviour — it would neither block the executor nor fail a suite. Search the seam symbol across all tracked files and compare the hits with the call sites named in the plan:
@@ -231,4 +241,4 @@ Append accepted corrections to the decision log first, then apply them to the pl
 
 Before ending, check the handover artifact: `test -f .yaawn/plans/yaawn-<issue>-plan.md` must succeed. If it is missing, go back to step 3 and write it — never tell the user to run `/yaawn-save-plan` without the file on disk; `/yaawn-save-plan` stops with an error when the file is missing.
 
-End by telling the user: start a new session and run `/yaawn-save-plan <issue>` once satisfied.
+End by telling the user: start a new session and run `/yaawn-save-plan <issue>` once satisfied. For a prototype, add that after `/yaawn-implement-plan` the next step is `/yaawn-extract-learnings <issue>`, not `/yaawn-verify-executed-plan`.

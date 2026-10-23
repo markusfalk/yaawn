@@ -9,9 +9,13 @@ import {
   describeMainCopyState,
   entriesFromPorcelain,
   isBareLayout,
+  isPrototype,
+  issueWorktreeAndBranchFromPorcelain,
+  issueWorktreeFromPorcelain,
   mainCopyFromPorcelain,
   parseAheadBehind,
   projectRootFromPorcelain,
+  prototypeLabel,
   titleSlug,
   worktreeName,
   worktreePathFor,
@@ -209,6 +213,142 @@ describe("worktreePathFor", () => {
 describe("branchName", () => {
   it("names the issue branch yaawn/<n>", () => {
     expect(branchName(25)).toBe("yaawn/25");
+  });
+
+  it("keeps yaawn/<n> for an issue without the prototype label", () => {
+    expect(branchName(25, ["Yaawn: Ready To Implement"], title)).toBe("yaawn/25");
+  });
+
+  it("names a prototype branch prototype/yaawn-<n>-<slug>", () => {
+    expect(branchName(25, [prototypeLabel], title)).toBe(
+      "prototype/yaawn-25-move-worktree-creation-inside-project",
+    );
+  });
+
+  it("falls back to a fixed slug when the prototype title has none", () => {
+    expect(branchName(25, [prototypeLabel], "../ /")).toBe("prototype/yaawn-25-prototype");
+  });
+
+  it("keeps a traversal title out of the prototype branch", () => {
+    expect(branchName(25, [prototypeLabel], "../../-escape..")).toBe("prototype/yaawn-25-escape");
+  });
+
+  it("rejects an invalid issue number for a prototype", () => {
+    expect(() => branchName(0, [prototypeLabel], title)).toThrow();
+  });
+});
+
+describe("isPrototype", () => {
+  it("matches the exact prototype label", () => {
+    expect(isPrototype(["bug", prototypeLabel])).toBe(true);
+  });
+
+  it("ignores look-alike labels", () => {
+    expect(isPrototype(["yaawn: prototype", "Yaawn: Prototype ", "Prototype"])).toBe(false);
+  });
+});
+
+describe("worktreePathFor a prototype", () => {
+  it("places the prototype worktree under <project>/prototype", () => {
+    expect(worktreePathFor(projectRoot, 25, title, [prototypeLabel])).toBe(
+      `${projectRoot}/prototype/yaawn-25-move-worktree-creation-inside-project`,
+    );
+  });
+
+  it("keeps a traversal title inside the prototype directory", () => {
+    expect(worktreePathFor(projectRoot, 25, "../../escape", [prototypeLabel])).toBe(
+      `${projectRoot}/prototype/yaawn-25-escape`,
+    );
+  });
+
+  it("names the prototype worktree like its branch when the title has no slug", () => {
+    expect(worktreeName(25, "", [prototypeLabel])).toBe("yaawn-25-prototype");
+  });
+});
+
+describe("issueWorktreeFromPorcelain", () => {
+  const prototypeWorktree = `${projectRoot}/prototype/yaawn-31-old-title`;
+  const prototypePorcelain = [
+    porcelain,
+    "",
+    `worktree ${prototypeWorktree}`,
+    "HEAD 3333333333333333333333333333333333333333",
+    "branch refs/heads/prototype/yaawn-31-old-title",
+    "",
+  ].join("\n");
+
+  it("finds a non-prototype issue's worktree by yaawn/<n>", () => {
+    expect(issueWorktreeFromPorcelain(prototypePorcelain, 25)).toBe(ownWorktree);
+  });
+
+  it("finds a prototype's worktree on a branch from an earlier title", () => {
+    expect(
+      issueWorktreeFromPorcelain(prototypePorcelain, 31, [prototypeLabel], "New title"),
+    ).toBe(prototypeWorktree);
+  });
+
+  it("does not match a prototype branch of an issue with a longer number", () => {
+    expect(
+      issueWorktreeFromPorcelain(prototypePorcelain, 3, [prototypeLabel], "Old title"),
+    ).toBeNull();
+  });
+
+  it("ignores a prototype branch when the issue is not a prototype", () => {
+    expect(issueWorktreeFromPorcelain(prototypePorcelain, 31)).toBeNull();
+  });
+});
+
+describe("issueWorktreeAndBranchFromPorcelain", () => {
+  const prototypeWorktree = `${projectRoot}/prototype/yaawn-31-old-title`;
+  const prototypePorcelain = [
+    porcelain,
+    "",
+    `worktree ${prototypeWorktree}`,
+    "HEAD 3333333333333333333333333333333333333333",
+    "branch refs/heads/prototype/yaawn-31-old-title",
+    "",
+  ].join("\n");
+
+  it("returns both path and branch for a non-prototype issue", () => {
+    expect(issueWorktreeAndBranchFromPorcelain(prototypePorcelain, 25)).toEqual({
+      path: ownWorktree,
+      branch: "yaawn/25",
+    });
+  });
+
+  it("returns the actual branch for a renamed prototype", () => {
+    expect(
+      issueWorktreeAndBranchFromPorcelain(
+        prototypePorcelain,
+        31,
+        [prototypeLabel],
+        "New title",
+      ),
+    ).toEqual({
+      path: prototypeWorktree,
+      branch: "prototype/yaawn-31-old-title",
+    });
+  });
+
+  it("returns null when no worktree matches", () => {
+    expect(issueWorktreeAndBranchFromPorcelain(prototypePorcelain, 99)).toBeNull();
+  });
+
+  it("does not match a prototype branch of an issue with a longer number", () => {
+    expect(
+      issueWorktreeAndBranchFromPorcelain(
+        prototypePorcelain,
+        3,
+        [prototypeLabel],
+        "Old title",
+      ),
+    ).toBeNull();
+  });
+
+  it("ignores a prototype branch when the issue is not a prototype", () => {
+    expect(
+      issueWorktreeAndBranchFromPorcelain(prototypePorcelain, 31),
+    ).toBeNull();
   });
 });
 
