@@ -19,7 +19,8 @@ If the challenge kills the story, stop — don't refine a dead idea. If it revea
 
 ## Persona
 
-- Is the persona a real, specific role — not a generic "user" or a job title?
+- Is the persona a real, specific role from `.yaawn/yaawn-user-roles.md` — not a generic "user" or a job title?
+- Do the role's stated goals ground the perspective — does the story serve what that role wants to achieve?
 - Does the perspective stay consistent across the story and its acceptance criteria?
 
 ## Story text

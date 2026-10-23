@@ -33,10 +33,10 @@
     {
       "id": "personas",
       "title": "User Roles",
-      "description": "Roles your product's users have — the \"As a …\" of a user story.\nThe story skills write from these roles; with none listed they use Developer.\nThey live in .yaawn/yaawn-user-roles.md and survive updates.",
+      "description": "Roles your product's users have — the \"As a …\" of a user story.\nThe story skills write from these roles; with none listed they use Developer.\nOptionally add \" - \" and what the role wants to achieve.\nThey live in .yaawn/yaawn-user-roles.md and survive updates.",
       "kind": "text-list",
       "targetFile": "userRoles",
-      "placeholder": "Account Owner"
+      "placeholder": "Account Owner - wants to keep the account secure"
     },
     {
       "id": "github-projects",

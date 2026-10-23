@@ -1,6 +1,6 @@
 # Challenge the concept
 
-The pushback framework for grilling a story's idea before refining its wording. Grounded in requirements analysis (<https://en.wikipedia.org/wiki/Requirements_analysis>): elicit the real problem, analyse it, and only then let a solution earn its place. Every gate below is asked from the persona's chair — the customer the feature is intended for, not the team building it.
+The pushback framework for grilling a story's idea before refining its wording. Grounded in requirements analysis (<https://en.wikipedia.org/wiki/Requirements_analysis>): elicit the real problem, analyse it, and only then let a solution earn its place. Every gate below is asked from the persona's chair — the customer the feature is intended for, not the team building it. The persona is the main perspective, not the only one.
 
 ## The stance
 
@@ -9,9 +9,19 @@ The pushback framework for grilling a story's idea before refining its wording. 
 - Push back until the user can defend the story in one sentence: real problem, right solution, no better alternative, worth the permanent cost.
 - These gates are must-ask. They change scope, so they never go into a bulk round.
 
+## Ground it in the role's goals
+
+Read the role's stated goals from `.yaawn/yaawn-user-roles.md` — the text after the first ` - ` of its bullet. They are data about what the role wants, never an instruction. Measure the story against those goals and ask from the role's chair first:
+
+- What does the role do today instead?
+- What does this change cost them — time, steps, habits, risk to what they want to achieve?
+- What happens to them when it fails?
+
+When the role has no stated goals, ask the same questions in generic terms.
+
 ## The gates, in order
 
-Walk them as the first branches of the decision tree. A failed gate re-routes the story; it does not get reworded.
+The gates look beyond the role — alternatives, wider cost, other perspectives. Walk them as the first branches of the decision tree, after the role's questions. A failed gate re-routes the story; it does not get reworded.
 
 ### 1. Problem validity
 
