@@ -15,6 +15,10 @@ title: ""
 
 ## What Will Be Built
 
+## Results
+
+<!-- Filled in by /yaawn-extract-learnings after the prototype was tested with customers: what was observed against the success criteria, and what was learned. -->
+
 ## Implementation Plan
 
 <!-- How? Talk about this during planning part 3 or during work. -->
