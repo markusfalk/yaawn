@@ -46,7 +46,7 @@ import {
   resultPath,
   unansweredQuestionTexts,
 } from "./targets.js";
-import { runsInOwnWorktree, worktreePath } from "./worktrees.js";
+import { isPrototype, runsInOwnWorktree, worktreePath } from "./worktrees.js";
 
 type RunState = "pending" | "running" | "done" | "failed" | "skipped";
 
@@ -530,6 +530,9 @@ async function runTarget(
   // failure output for diagnosis.
   recordExitCode(code, handle.agent, tail);
   if (!isDone(target.number)) return false;
+  // Prototypes skip the review: throwaway code carries no code-quality
+  // requirements, so a review would be wasted effort.
+  if (isPrototype(target.labels)) return true;
   announceStage(handle, "review");
   const blocking = await reviewTarget(target, tail, handle);
   if (blocking === null) return false;
