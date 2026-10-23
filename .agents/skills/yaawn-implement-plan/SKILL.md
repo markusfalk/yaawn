@@ -22,7 +22,7 @@ The terminal stays quiet: the walk-away banner, one line `<ISO> #<issue> <state>
 
 Every launch runs its issues as **lanes** — one lane per issue, a single issue included:
 
-- **Worktrees** — each lane runs in its own git worktree `<project>/yaawn-<issue>-<slug>` (inside the project, next to the main copy `<project>/main`; `<slug>` is the issue title, lowercased, only `a-z`, `0-9`, and `-`, at most 40 characters) on branch `yaawn/<issue>`. This needs the bare-repo layout — the project root holds a bare `.git` and the main copy is checked out at `<project>/main`; set it up once as described in [`.agents/yaawn-worktrees.md`](../../yaawn-worktrees.md). The worktree is created when its lane starts — the branch from HEAD if it does not exist yet — and reused on relaunch, so relaunching resumes. `/yaawn-verify-executed-plan` later opens the issue's pull request from that branch. The lane's progress logs, summaries, review reports, and transcripts live under `.yaawn/plans/` **in its worktree**. Uncommitted changes in the main copy are not in the worktrees.
+- **Worktrees** — each lane runs in its own git worktree `<project>/yaawn-<issue>-<slug>` (inside the project, next to the main copy `<project>/main`; `<slug>` is the issue title, lowercased, only `a-z`, `0-9`, and `-`, at most 40 characters) on branch `yaawn/<issue>`. An issue labelled `Yaawn: Prototype` runs in `<project>/prototype/yaawn-<issue>-<slug>` on branch `prototype/yaawn-<issue>-<slug>` instead (`<slug>` falls back to `prototype` when the title has none) — that branch is never merged to main and no pull request is opened from it. This needs the bare-repo layout — the project root holds a bare `.git` and the main copy is checked out at `<project>/main`; set it up once as described in [`.agents/yaawn-worktrees.md`](../../yaawn-worktrees.md). The worktree is created when its lane starts — the branch from HEAD if it does not exist yet — and reused on relaunch, so relaunching resumes. `/yaawn-verify-executed-plan` later opens the issue's pull request from that branch; for a prototype, `/yaawn-extract-learnings` reads the branch instead. The lane's progress logs, summaries, review reports, and transcripts live under `.yaawn/plans/` **in its worktree**. Uncommitted changes in the main copy are not in the worktrees.
 - **Lanes** — the issue numbers given, or with `--ready` the open issues labelled `Yaawn: Ready To Implement`. Every issue is its own lane — its only target is the issue itself.
 - **Parallel** — at most `--max-parallel N` lanes run at once (default: all); a waiting lane starts as soon as a running one ends. Lanes run independently, so pre-flight refuses lanes that change the same file (per `### Files to Change`) or depend on each other.
 - **Result per lane** — `.yaawn/plans/yaawn-<issue>-overnight-result.md` **in the main copy**: the lane's **final block** from its worktree — each target's state and ELI5 summary, its review report, the last 20 output lines of every failed target, and one `run result:` line — plus `worktree:` and `branch:` lines. While the lane runs, the result is live: `#<issue> running — stage <stage>`, rewritten at lane start and at every stage. A stopped run replaces it with `#<issue> stopped in <stage>`. Session output is not streamed; only each target's last 20 lines are kept. The result is deleted for every lane at launch so an earlier run's result never looks current.
@@ -167,6 +167,7 @@ Lanes (each in its own worktree):
 
 - #<a> — worktree `<worktree path>`, branch `yaawn/<a>`
 - #<b> — worktree `<worktree path>`, branch `yaawn/<b>`
+- #<c> — worktree `<project>/prototype/yaawn-<c>-<slug>`, branch `prototype/yaawn-<c>-<slug>` (prototype: never merged, no pull request)
 
 Stop: Ctrl+C in the terminal (every lane stops; its result says in which stage).
 
@@ -183,7 +184,8 @@ Reporting is read-only: never start, stop, or relaunch the run, never edit the i
 
 - Review the diff in the lane's worktree, and the non-blocking review findings left for you.
 - Do the manual checks listed in each summary.
-- **done** lanes: start a new session **inside the lane's worktree** (`cd <worktree path>`), commit and push the `yaawn/<issue>` branch, then run `/yaawn-verify-executed-plan <issue>` there once — it opens the pull request. The run itself never commits or pushes.
+- **done** lanes (not prototypes): start a new session **inside the lane's worktree** (`cd <worktree path>`), commit and push the `yaawn/<issue>` branch, then run `/yaawn-verify-executed-plan <issue>` there once — it opens the pull request. The run itself never commits or pushes.
+- **done** lanes of issues labelled `Yaawn: Prototype` (their result carries a `prototype:` line): commit and push the `prototype/yaawn-<issue>-<slug>` branch, test the prototype with customers, then run `/yaawn-extract-learnings <issue>` — **not** `/yaawn-verify-executed-plan <issue>`. The branch is never merged to main and no pull request is opened.
 - **failed** lanes: the lane's result and the progress logs in its worktree show why; launching again resumes it in the same worktree.
 - **stopped** lanes (`#<issue> stopped in <stage>`): the run was stopped in that stage; launching again resumes it in the same worktree.
 

@@ -8,7 +8,10 @@ import { uncommittedChangesAsync } from "./targets.js";
 //
 // Layout: the project root holds a bare `.git` repository, the main working
 // copy is a normal checkout at `<project>/main`, and every issue worktree is
-// a sibling of it at `<project>/yaawn-<issue>-<slug>`.
+// a sibling of it at `<project>/yaawn-<issue>-<slug>`. A prototype issue
+// (labelled `Yaawn: Prototype`) gets its worktree at
+// `<project>/prototype/yaawn-<issue>-<slug>` on branch
+// `prototype/yaawn-<issue>-<slug>`, which is never merged.
 
 export type WorktreeCheckStatus = "ok" | "warn" | "fail";
 
@@ -22,8 +25,8 @@ export interface WorktreeLayout {
   mainCopy: string;
   registered: Iterable<string>;
   currentToplevel: string;
-  // Resolved by branch (yaawn/<issue>), not by the title slug — the slug in
-  // the directory name is for humans only.
+  // Resolved by branch (yaawn/<issue>, or prototype/yaawn-<issue>-*), not by
+  // the title-derived path.
   ownWorktree?: string | null;
 }
 
@@ -58,11 +61,13 @@ const branchPrefix = "branch refs/heads/";
 const maxSlugLength = 40;
 const fallbackMainCopyName = "main";
 const fallbackDefaultBranches = ["main", "master"];
+const prototypeDir = "prototype";
+const fallbackPrototypeSlug = "prototype";
+
+export const prototypeLabel = "Yaawn: Prototype";
 
 const aheadBehindPattern = /^(\d+)\s+(\d+)$/;
 const execFileAsync = promisify(execFile);
-
-export const branchName = (issue: number): string => `yaawn/${issue}`;
 
 export function git(args: string[]): string {
   return execFileSync("git", args, {
@@ -92,9 +97,37 @@ export function titleSlug(title: string): string {
     .replace(/-+$/, "");
 }
 
-export function worktreeName(issue: number, title: string): string {
+// Exact label-name match only: a look-alike label never makes a prototype.
+export const isPrototype = (labels: readonly string[]): boolean =>
+  labels.includes(prototypeLabel);
+
+// A prototype branch always carries a slug, so `prototype/yaawn-<issue>-*`
+// finds it.
+const prototypeSlug = (title: string): string =>
+  titleSlug(title) || fallbackPrototypeSlug;
+
+export function prototypeBranchPrefix(issue: number): string {
   assertIssueNumber(issue);
-  const slug = titleSlug(title);
+  return `${prototypeDir}/yaawn-${issue}-`;
+}
+
+export function branchName(
+  issue: number,
+  labels: readonly string[] = [],
+  title = "",
+): string {
+  return isPrototype(labels)
+    ? `${prototypeBranchPrefix(issue)}${prototypeSlug(title)}`
+    : `yaawn/${issue}`;
+}
+
+export function worktreeName(
+  issue: number,
+  title: string,
+  labels: readonly string[] = [],
+): string {
+  assertIssueNumber(issue);
+  const slug = isPrototype(labels) ? prototypeSlug(title) : titleSlug(title);
   return slug ? `yaawn-${issue}-${slug}` : `yaawn-${issue}`;
 }
 
@@ -163,12 +196,56 @@ export function branchWorktreeFromPorcelain(
   return checkout?.path ?? null;
 }
 
+// A prototype's checkout on any `prototype/yaawn-<issue>-*` branch counts, so
+// a relaunch resumes it even after the issue was renamed.
+export function issueWorktreeFromPorcelain(
+  porcelain: string,
+  issue: number,
+  labels: readonly string[] = [],
+  title = "",
+): string | null {
+  const exact = branchWorktreeFromPorcelain(
+    porcelain,
+    branchName(issue, labels, title),
+  );
+  if (exact !== null || !isPrototype(labels)) return exact;
+  const prefix = prototypeBranchPrefix(issue);
+  const checkout = entriesFromPorcelain(porcelain).find(
+    (entry) => !entry.bare && entry.branch?.startsWith(prefix) === true,
+  );
+  return checkout?.path ?? null;
+}
+
+// Both the worktree path and its actual branch, so a relaunch after a
+// rename keeps reporting the branch that is really checked out.
+export function issueWorktreeAndBranchFromPorcelain(
+  porcelain: string,
+  issue: number,
+  labels: readonly string[] = [],
+  title = "",
+): { path: string; branch: string } | null {
+  const entry = entriesFromPorcelain(porcelain).find((candidate) => {
+    if (candidate.bare || candidate.branch === null) return false;
+    if (candidate.branch === branchName(issue, labels, title)) return true;
+    return (
+      isPrototype(labels) &&
+      candidate.branch.startsWith(prototypeBranchPrefix(issue))
+    );
+  });
+  if (entry === undefined || entry.branch === null) return null;
+  return { path: entry.path, branch: entry.branch };
+}
+
 export function worktreePathFor(
   projectRoot: string,
   issue: number,
   title: string,
+  labels: readonly string[] = [],
 ): string {
-  return path.join(projectRoot, worktreeName(issue, title));
+  const name = worktreeName(issue, title, labels);
+  return isPrototype(labels)
+    ? path.join(projectRoot, prototypeDir, name)
+    : path.join(projectRoot, name);
 }
 
 // --- git
@@ -209,22 +286,58 @@ export function usesBareLayout(): boolean {
   return isBareLayout(listPorcelain());
 }
 
-export function worktreePath(issue: number, title: string): string {
+export function worktreePath(
+  issue: number,
+  title: string,
+  labels: readonly string[] = [],
+): string {
   return worktreePathFor(
     projectRootFromPorcelain(listPorcelain()),
     issue,
     title,
+    labels,
   );
 }
 
 // The branch's existing checkout wins over the title-derived path, so a
 // relaunch resumes the earlier worktree even after the issue was renamed.
-export function laneWorktreePath(issue: number, title: string): string {
+export function laneWorktreePath(
+  issue: number,
+  title: string,
+  labels: readonly string[] = [],
+): string {
   const porcelain = listPorcelain();
   return (
-    branchWorktreeFromPorcelain(porcelain, branchName(issue)) ??
-    worktreePathFor(projectRootFromPorcelain(porcelain), issue, title)
+    issueWorktreeFromPorcelain(porcelain, issue, labels, title) ??
+    worktreePathFor(projectRootFromPorcelain(porcelain), issue, title, labels)
   );
+}
+
+// Resolves both the worktree path and branch for a lane: the existing
+// checkout's actual branch when the worktree is reused, otherwise the
+// title-derived values for a fresh worktree.
+export function laneWorktreeAndBranch(
+  issue: number,
+  title: string,
+  labels: readonly string[] = [],
+): { path: string; branch: string } {
+  const porcelain = listPorcelain();
+  const existing = issueWorktreeAndBranchFromPorcelain(
+    porcelain,
+    issue,
+    labels,
+    title,
+  );
+  if (existing !== null) return existing;
+  return {
+    path: worktreePathFor(
+      projectRootFromPorcelain(porcelain),
+      issue,
+      title,
+      labels,
+    ),
+    branch: branchName(issue, labels, title),
+  };
 }
 
 export function registeredWorktrees(): Set<string> {
@@ -236,8 +349,12 @@ const normalized = (worktree: string): string => path.resolve(worktree);
 const samePath = (left: string, right: string): boolean =>
   normalized(left) === normalized(right);
 
-export function runsInOwnWorktree(issue: number, title: string): boolean {
-  return samePath(worktreePath(issue, title), currentToplevel());
+export function runsInOwnWorktree(
+  issue: number,
+  title: string,
+  labels: readonly string[] = [],
+): boolean {
+  return samePath(worktreePath(issue, title, labels), currentToplevel());
 }
 
 // --- classification
@@ -279,14 +396,18 @@ export function classifyWorktree(layout: WorktreeLayout): WorktreeCheck {
     : checkMainCopy(issue, mainCopy, currentToplevel);
 }
 
-export function checkWorktree(issue: number): WorktreeCheck {
+export function checkWorktree(
+  issue: number,
+  labels: readonly string[] = [],
+  title = "",
+): WorktreeCheck {
   const porcelain = listPorcelain();
   return classifyWorktree({
     issue,
     mainCopy: mainCopyFromPorcelain(porcelain, defaultBranches()),
     registered: worktreesFromPorcelain(porcelain),
     currentToplevel: currentToplevel(),
-    ownWorktree: branchWorktreeFromPorcelain(porcelain, branchName(issue)),
+    ownWorktree: issueWorktreeFromPorcelain(porcelain, issue, labels, title),
   });
 }
 

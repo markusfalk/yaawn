@@ -70,12 +70,12 @@ import {
 import {
   type MainCopyCheck,
   blockedUpdateReason,
-  branchName,
   describeMainCopyState,
   fetchMainCopy,
   git,
   isBareLayout,
-  laneWorktreePath,
+  isPrototype,
+  laneWorktreeAndBranch,
   registeredWorktrees,
   syncMainCopy,
 } from "./worktrees.js";
@@ -92,9 +92,11 @@ export interface LaunchRequest {
 type LaneState = LaneOutcomeState;
 
 // The lane issue's title names a new worktree directory; an existing checkout
-// of the lane branch is reused instead.
+// of the lane branch is reused instead. Its labels mark a prototype, whose
+// worktree and branch live under `prototype/`.
 interface TitledLane extends Lane {
   title: string;
+  labels: string[];
 }
 
 // What a pre-flight lookup found, or why it could not look.
@@ -119,6 +121,7 @@ interface LaneRun {
   lane: TitledLane;
   agent: AgentName;
   worktree: string;
+  branch: string;
   state: LaneState;
   stage: StageLabel;
   tail: string[];
@@ -219,8 +222,20 @@ function resolvedLane(issue: number): Lane {
 }
 
 function titledLane(lane: Lane): TitledLane {
-  return { ...lane, title: lane.targets[0].title };
+  const [issue] = lane.targets;
+  return { ...lane, title: issue.title, labels: issue.labels };
 }
+
+// Both the worktree path and its actual branch come from one porcelain
+// lookup, so a relaunch after a rename reports the branch that is really
+// checked out — never a branch recomputed from the new title.
+const laneWorktreeAndBranchFor = (
+  lane: TitledLane,
+): { path: string; branch: string } =>
+  laneWorktreeAndBranch(lane.issue, lane.title, lane.labels);
+
+const prototypeNote = (issue: number): string =>
+  `prototype: the branch is never merged and no pull request is opened — run /yaawn-extract-learnings ${issue}`;
 
 async function lookedUpLane(issue: number): Promise<Lookup<TitledLane[]>> {
   return lookup(
@@ -266,9 +281,8 @@ function branchExists(branch: string): boolean {
 }
 
 // Reused on relaunch: an existing worktree keeps the work of an earlier run.
-function ensureWorktree(worktree: string, issue: number): void {
+function ensureWorktree(worktree: string, branch: string): void {
   if (registeredWorktrees().has(worktree) && existsSync(worktree)) return;
-  const branch = branchName(issue);
   const args = branchExists(branch)
     ? ["worktree", "add", worktree, branch]
     : ["worktree", "add", "-b", branch, worktree, "HEAD"];
@@ -475,7 +489,7 @@ function printMainCopyState(check: MainCopyCheck): void {
 }
 
 function worktreeFailures(lane: TitledLane): string[] {
-  const worktree = laneWorktreePath(lane.issue, lane.title);
+  const { path: worktree } = laneWorktreeAndBranchFor(lane);
   return existsSync(worktree) && !registeredWorktrees().has(worktree)
     ? [
         `lane #${lane.issue}: ${worktree} exists but is not a git worktree of this repository`,
@@ -702,7 +716,9 @@ function printImplementationGroups(groups: ImplementationGroup[]): void {
 }
 
 function describeLane(lane: TitledLane): string[] {
-  const header = `  #${lane.issue} — worktree ${laneWorktreePath(lane.issue, lane.title)}, branch ${branchName(lane.issue)}`;
+  const prototype = isPrototype(lane.labels) ? ` (${prototypeNote(lane.issue)})` : "";
+  const { path: worktree, branch } = laneWorktreeAndBranchFor(lane);
+  const header = `  #${lane.issue} — worktree ${worktree}, branch ${branch}${prototype}`;
   const targets = lane.targets.map((target, index) => {
     const after =
       target.dependsOn.length > 0
@@ -1026,7 +1042,8 @@ function laneReport(run: LaneRun, body: string): string {
   return [
     body,
     `worktree: ${run.worktree}`,
-    `branch: ${branchName(run.lane.issue)}`,
+    `branch: ${run.branch}`,
+    ...(isPrototype(run.lane.labels) ? [prototypeNote(run.lane.issue)] : []),
   ].join("\n\n");
 }
 
@@ -1088,7 +1105,7 @@ async function runLane(
   setState(run, "started");
   saveRunningResult(run);
   try {
-    ensureWorktree(run.worktree, run.lane.issue);
+    ensureWorktree(run.worktree, run.branch);
   } catch (error) {
     run.tail.push(
       `could not create worktree ${run.worktree}: ${errorMessage(error)}`,
@@ -1135,10 +1152,12 @@ function combinedResult(runs: LaneRun[]): string {
 }
 
 function newLaneRun(lane: TitledLane, agent: AgentName): LaneRun {
+  const { path: worktree, branch } = laneWorktreeAndBranchFor(lane);
   return {
     lane,
     agent,
-    worktree: laneWorktreePath(lane.issue, lane.title),
+    worktree,
+    branch,
     state: "started",
     stage: laneStartedLabel,
     tail: [],

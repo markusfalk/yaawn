@@ -1,6 +1,6 @@
 ---
 name: yaawn-prepare-plan
-description: "Turn a new idea or an existing GitHub issue into an approved work item — a story, refactor, spike, bug report, or other change — pick or confirm its type, draft or reconsider it, grill it, and save it to the issue — ready for /yaawn-create-plan (spikes go to a human instead). Use when: preparing work for planning, new idea, refine issue #N, write and grill a story, write a refactor, write a spike, write a bug report, write an other change, check if a story needs splitting, get a work item ready for planning."
+description: "Turn a new idea or an existing GitHub issue into an approved work item — a story, refactor, spike, bug report, prototype, or other change — pick or confirm its type, draft or reconsider it, grill it, and save it to the issue — ready for /yaawn-create-plan (spikes go to a human instead). Use when: preparing work for planning, new idea, refine issue #N, write and grill a story, write a refactor, write a spike, write a bug report, write a prototype, write an other change, check if a story needs splitting, get a work item ready for planning."
 argument-hint: "[<issue>]"
 disable-model-invocation: true
 metadata:
@@ -10,7 +10,7 @@ metadata:
 
 # Prepare Plan
 
-Turn a new idea or an existing issue into an approved work item on GitHub — a story, refactor, spike, bug report, or other change. Run it in a **new session**, in the product owner persona (`.agents/personas/yaawn-product-owner.md`).
+Turn a new idea or an existing issue into an approved work item on GitHub — a story, refactor, spike, bug report, prototype, or other change. Run it in a **new session**, in the product owner persona (`.agents/personas/yaawn-product-owner.md`).
 
 This skill is a thin orchestrator. It owns only the greeting, the choice of work item type, the order of the steps, the handover between them, the final approval, and the routing. All drafting is done by the skills it calls, by step number — never duplicate their rules here.
 
@@ -33,29 +33,30 @@ This is the first of the plan skills: `/yaawn-prepare-plan` → `/yaawn-create-p
 
 There is one type per template in `.github/ISSUE_TEMPLATE/`. The type label comes from the template's frontmatter `labels`.
 
-| Type         | Use when the work…                               | Type label        | Route                     | Grill                     | After save           |
-| ------------ | ------------------------------------------------ | ----------------- | ------------------------- | ------------------------- | -------------------- |
-| Story        | adds or changes behavior users see               | `Yaawn: Story`    | [Story path](#story-path) | `/yaawn-grill-story`      | `/yaawn-create-plan` |
-| Refactor     | changes the inside, with no user-visible change  | `Yaawn: Refactor` | `/yaawn-write-refactor`   | `/yaawn-grill-refactor`   | `/yaawn-create-plan` |
-| Spike        | must answer one open question before work starts | `Yaawn: Spike`    | `/yaawn-write-spike`      | `/yaawn-grill-spike`      | a human answers it   |
-| Bug report   | fixes behavior that is wrong today               | `Yaawn: Bug`      | `/yaawn-write-bug-report` | `/yaawn-grill-bug-report` | `/yaawn-create-plan` |
-| Other change | matches none of the four types                   | `Yaawn: Other`    | `/yaawn-write-other`      | `/yaawn-grill-other`      | `/yaawn-create-plan` |
+| Type         | Use when the work…                                | Type label         | Route                     | Grill                     | After save           |
+| ------------ | ------------------------------------------------- | ------------------ | ------------------------- | ------------------------- | -------------------- |
+| Story        | adds or changes behavior users see                | `Yaawn: Story`     | [Story path](#story-path) | `/yaawn-grill-story`      | `/yaawn-create-plan` |
+| Refactor     | changes the inside, with no user-visible change   | `Yaawn: Refactor`  | `/yaawn-write-refactor`   | `/yaawn-grill-refactor`   | `/yaawn-create-plan` |
+| Spike        | must answer one open question before work starts  | `Yaawn: Spike`     | `/yaawn-write-spike`      | `/yaawn-grill-spike`      | a human answers it   |
+| Bug report   | fixes behavior that is wrong today                | `Yaawn: Bug`       | `/yaawn-write-bug-report` | `/yaawn-grill-bug-report` | `/yaawn-create-plan` |
+| Prototype    | builds a throwaway version to test with customers | `Yaawn: Prototype` | `/yaawn-write-prototype`  | `/yaawn-grill-prototype`  | `/yaawn-create-plan` |
+| Other change | matches none of the five types                    | `Yaawn: Other`     | `/yaawn-write-other`      | `/yaawn-grill-other`      | `/yaawn-create-plan` |
 
 ## 1. Greet and choose the type
 
-- **New idea (no `<issue>`):** greet the user and offer the five types through the ask tool, each with its one-line "use when", plus a last option: **"Not sure / none of these"**.
+- **New idea (no `<issue>`):** greet the user and offer the six types through the ask tool, each with its one-line "use when" — for a prototype: "Prototype — build a throwaway version of a feature idea to test with customers and learn what works" — plus a last option: **"Not sure / none of these"**.
 - **Existing issue:** read it with `gh issue view <issue> --json title,body,labels,comments`. Infer the type from its type label (table above) and ask the user to confirm it.
   - **Confirmed:** continue with that type.
   - **Override:** warn that re-typing rewrites the issue's body to the new type's template — the current body's sections are replaced — and ask for explicit confirmation. Only after it, continue with the new type; content worth keeping is carried over only with the user's agreement. Without confirmation, keep the inferred type.
   - **No type label:** fall back to the picker, as for a new idea.
-- **"Not sure / none of these":** help find the right shape — ask what the work changes: behavior users see (story), the inside without user-visible change (refactor), wrong behavior today (bug report), or nothing yet because a question must be answered first (spike). Offer the matching type. If nothing fits, offer **other change** as the last resort; if the user declines it too, say so and stop — never save anything on this path.
+- **"Not sure / none of these":** help find the right shape — ask what the work changes: behavior users see (story), the inside without user-visible change (refactor), wrong behavior today (bug report), nothing yet because a question must be answered first (spike), or a throwaway version of a feature idea to test with customers before committing to it (prototype). Offer the matching type. If nothing fits, offer **other change** as the last resort; if the user declines it too, say so and stop — never save anything on this path.
 
 If a writer skill later finds the item is a different type (for example a refactor that changes user-visible behavior), return here and re-offer the type choice.
 
 ## 2. Route
 
 - **Story:** follow the [Story path](#story-path). For a confirmed re-type, tell `/yaawn-write-user-story` to draft the body from the story template as for a new story, and swap the type label after the save as in [Writer path](#writer-path) step 3.
-- **Refactor, spike, bug report, other change:** follow the [Writer path](#writer-path) with the routed writer and grill skills from the table.
+- **Refactor, spike, bug report, prototype, other change:** follow the [Writer path](#writer-path) with the routed writer and grill skills from the table.
 
 ## Writer path
 
@@ -63,7 +64,7 @@ If a writer skill later finds the item is a different type (for example a refact
 2. **Approve:** present the finished fields and ask the user to approve them through the ask tool. Wait for it — never create or edit the issue before.
 3. **Save:** run the writer's step 4 ("Saving the issue"). Tell it this approval is the one its saving step 1 asks for — do not ask again. It reads the template frontmatter and saves with `--body-file`. For a confirmed re-type, also swap the old type label for the new one: `gh issue edit <issue> --remove-label "<old type label>" --add-label "<new type label>"`, with both labels taken from the template frontmatters.
 4. **Hand off:**
-   - **Refactor, bug report, other change:** tell the user to start a **new session** and run `/yaawn-create-plan <issue>` there.
+   - **Refactor, bug report, prototype, other change:** tell the user to start a **new session** and run `/yaawn-create-plan <issue>` there. For a prototype, add that it is built on a never-merged `prototype/` branch and that `/yaawn-extract-learnings <issue>` replaces `/yaawn-verify-executed-plan` after `/yaawn-implement-plan`.
    - **Spike:** the session ends here — a human answers the spike. There is no handoff to `/yaawn-create-plan`; tell the user so.
 
 ## Story path

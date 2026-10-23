@@ -190,8 +190,8 @@
                   </li>
                   <li>
                     Asks which work item you have — story, refactor, spike, bug
-                    report, or other change — and routes it to the matching
-                    writer and its dedicated grill.
+                    report, prototype, or other change — and routes it to the
+                    matching writer and its dedicated grill.
                   </li>
                   <li>Checks whether a story is too big and should be split.</li>
                   <li>Asks questions until nothing is left unstated.</li>
@@ -428,7 +428,7 @@
           <div class="section-head">
             <h2 id="skills-title">Skills &amp; instructions</h2>
             <p>
-              Nineteen skills carry the flow; three personas, ten
+              Twenty-two skills carry the flow; three personas, ten
               instructions, and an output style ride along.
             </p>
           </div>
@@ -440,10 +440,10 @@
               <p>
                 Get a new idea or an existing issue ready for planning. Asks
                 which work item you have — story, refactor, spike, bug report,
-                or other change — or infers it from the issue's labels, routes
-                it to the matching writer, grills it with the type's dedicated
-                grill, and saves it to GitHub after your approval. Stories also
-                get a split check.
+                prototype, or other change — or infers it from the issue's
+                labels, routes it to the matching writer, grills it with the
+                type's dedicated grill, and saves it to GitHub after your
+                approval. Stories also get a split check.
               </p>
               <span class="where">Refinement</span>
             </article>
@@ -490,11 +490,21 @@
             </article>
 
             <article class="skill-cell">
+              <h3 class="name">/yaawn-write-prototype</h3>
+              <p>
+                Write a prototype — a throwaway build of a feature idea to
+                test with customers: goal, success criteria, and what will be
+                built. It runs on a <code>prototype/</code> branch that is
+                never merged.
+              </p>
+              <span class="where">Backlog</span>
+            </article>
+
+            <article class="skill-cell">
               <h3 class="name">/yaawn-write-other</h3>
               <p>
-                Write an other change — work that matches none of story,
-                refactor, spike, or bug report — with goal, why now, and what
-                done means. Never code.
+                Write an other change — work that matches none of the other
+                types — with goal, why now, and what done means. Never code.
               </p>
               <span class="where">Backlog</span>
             </article>
@@ -536,6 +546,16 @@
                 Stress-test a bug report — summary, steps to reproduce, current
                 and expected behavior, and environment — until it is clear what
                 goes wrong and how to reproduce it.
+              </p>
+              <span class="where">Refinement</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-grill-prototype</h3>
+              <p>
+                Stress-test a prototype — goal, success criteria, and what
+                will be built — until it is clear what the experiment should
+                teach and how its result is judged.
               </p>
               <span class="where">Refinement</span>
             </article>
@@ -618,6 +638,18 @@
             </article>
 
             <article class="skill-cell">
+              <h3 class="name">/yaawn-extract-learnings</h3>
+              <p>
+                The prototype's last step, instead of verification: read the
+                never-merged <code>prototype/</code> branch, collect how
+                customers reacted, summarize what was learned, and turn the
+                learnings into a story after your approval. Never opens a pull
+                request.
+              </p>
+              <span class="where">Learning</span>
+            </article>
+
+            <article class="skill-cell">
               <h3 class="name">/yaawn-owasp-security</h3>
               <p>
                 A background security lens based on the OWASP Top 10:2025 — read
@@ -664,9 +696,9 @@
             <article class="skill-cell">
               <h3 class="name">yaawn-product-owner.md</h3>
               <p>
-                Starts from user value: prepares stories, bugs, refactors, and
-                spikes for your product's user roles, holds them to INVEST, and
-                keeps code out of them.
+                Starts from user value: prepares stories, bugs, refactors,
+                spikes, and prototypes for your product's user roles, holds
+                them to INVEST, and keeps code out of them.
               </p>
               <span class="where">Story work</span>
             </article>
@@ -1217,8 +1249,12 @@
                     <td>Research or investigation before implementation</td>
                   </tr>
                   <tr>
+                    <td><code class="label-chip">Yaawn: Prototype</code></td>
+                    <td>Throwaway experiments to test feature ideas with customers</td>
+                  </tr>
+                  <tr>
                     <td><code class="label-chip">Yaawn: Other</code></td>
-                    <td>Work that matches none of the four types</td>
+                    <td>Work that matches none of the other types</td>
                   </tr>
                   <tr>
                     <td><code class="label-chip">Yaawn: To Be Refined</code></td>
@@ -1292,6 +1328,7 @@
 │   │   ├── …
 │   │   ├── yaawn-grill-bug-report/
 │   │   ├── yaawn-grill-other/
+│   │   ├── yaawn-grill-prototype/
 │   │   ├── yaawn-grill-refactor/
 │   │   ├── yaawn-grill-spike/
 │   │   └── yaawn-write-other/

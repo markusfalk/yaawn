@@ -687,10 +687,10 @@ async function runLaneCommand(
 ): Promise<void> {
   if (args.length !== 1 || !/^\d+$/.test(args[0])) throw new Error(usage);
   const parent = Number(args[0]);
-  const { title } = fetchIssue(parent);
-  if (!runsInOwnWorktree(parent, title)) {
+  const { title, labels } = fetchIssue(parent);
+  if (!runsInOwnWorktree(parent, title, labels)) {
     throw new Error(
-      `lane #${parent} must run in its worktree ${worktreePath(parent, title)}`,
+      `lane #${parent} must run in its worktree ${worktreePath(parent, title, labels)}`,
     );
   }
   mkdirSync(plansDir, { recursive: true });

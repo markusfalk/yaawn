@@ -2,10 +2,11 @@
 
 The project's own settled terms. Technical grilling (`/yaawn-grill-design`) adds each term here the moment it settles, as `- **Term** — definition`, in alphabetical order — terms and short definitions only, no implementation details.
 - **GitHub project** — a GitHub Projects board. Issue templates name the boards their issues are added to in the frontmatter `projects` field.
-- **Issue template** — a markdown template that pre-fills a new issue from its YAML frontmatter. yaawn ships five `yaawn-*` templates.
+- **Issue template** — a markdown template that pre-fills a new issue from its YAML frontmatter. yaawn ships six `yaawn-*` templates.
 - **Language-tagged instruction** — an instruction file named yaawn-<topic>.<language>.instructions.md whose language tag gates installation on the consumer's selected languages.
 - **Main copy** — the registered git worktree on the default branch in the bare-repo layout (`<project>/main`); the working copy where plan, grill, and launch sessions run, and the HEAD from which issue worktrees branch.
 - **Main copy sync** — the one fast-forward of the main copy from its upstream at launch, before any lane's worktree is created, so every lane starts from the latest main. A diverged or unreachable upstream, or uncommitted changes while the main copy is behind, stops the launch.
+- **Prototype** — a throwaway build of a feature idea to test with customers and learn what works, before committing to a full implementation. Runs on a `prototype/` branch that is never merged; learnings are extracted into a story.
 - **Projects field** — the `projects` key of an issue template's frontmatter; a list of GitHub project names.
 - **Stage** — the session a lane is currently running for its issue: implement, review, or fix.
 - **Stopped lane** — a lane whose run was ended from outside (Ctrl+C, terminal closed, killed) before it reached done or failed.
