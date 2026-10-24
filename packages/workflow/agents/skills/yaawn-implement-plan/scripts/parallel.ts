@@ -822,6 +822,7 @@ const leftoverPollIntervalMs = 250;
 // Paths come from the process table: control characters are replaced so
 // a crafted directory name cannot rewrite the terminal.
 const printable = (text: string): string =>
+  // eslint-disable-next-line no-control-regex -- matches the C0/C1 control characters a crafted path could use to rewrite the terminal
   text.replace(/[\u0000-\u001f\u007f-\u009f]/g, "?");
 
 function describeLeftover(session: LeftoverSession): string {
