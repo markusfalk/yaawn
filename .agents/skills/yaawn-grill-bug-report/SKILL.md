@@ -24,6 +24,13 @@ The issue and its comments, linked issues, the project glossary `.yaawn/yaawn-pr
 
 The refined fields: summary, steps to reproduce, current behavior, expected behavior, and environment. This skill writes no files. Hand the refined fields to `/yaawn-write-bug-report` or the issue; a calling skill may keep its own decision log.
 
+End the result with two sections, so `/yaawn-create-plan` does not re-ask what is settled — `/yaawn-prepare-plan` hands them to the writer skill, which saves them into the issue's `### Design Decisions` and `### Open Questions` tables:
+
+- `## Decisions` — one line per settled topic (summary, steps to reproduce, current behavior, expected behavior, environment): `- <topic>: <decision> — <reason>`.
+- `## Open questions` — one line per unresolved point: `- <question> — owner: <who>`. Write `- none` when nothing is unresolved.
+
+Keep every entry on a single line: no line breaks, and escape `|` as `\|`.
+
 ## Examples
 
 - **Fuzzy language** — "it breaks," "doesn't work," "sometimes," "the app": "You said 'the export breaks' — does it show an error, produce an empty file, or never finish?"
