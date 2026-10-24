@@ -35,7 +35,7 @@ const switchReturning = (result: WorktreeCheck): WorktreeSwitch => ({
 });
 
 const printed = (log: ReturnType<typeof vi.spyOn>): string =>
-  log.mock.calls.map((call) => call.join(" ")).join("\n");
+  log.mock.calls.map((call: unknown[]) => call.join(" ")).join("\n");
 
 let log: ReturnType<typeof vi.spyOn>;
 
