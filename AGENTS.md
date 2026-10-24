@@ -37,7 +37,6 @@ The only expected output is `Only in .agents/skills: …` for skills without the
 
 Notes:
 
-- `.agents/instructions/output-styles` is a symlink to `../output-styles`. Edit output styles in `.agents/output-styles/` and its package mirror. In the package the symlink exists as a real directory, so an output-style file has two copies there: `packages/workflow/agents/output-styles/` and `packages/workflow/agents/instructions/output-styles/` — update both.
 - The same dual-copy pattern applies to the other payloads the package ships: `.yaawn/yaawn-definition-of-done.md` and `.yaawn/yaawn-verification-commands.md` (mirrored in `packages/workflow/yaawn/`) and the issue templates in `.github/ISSUE_TEMPLATE/` (mirrored in `packages/workflow/github/ISSUE_TEMPLATE/`). `.yaawn/.gitignore` is mirrored as `packages/workflow/yaawn/gitignore` — named without the dot because npm drops `.gitignore` files from published packages — and the installer writes it as `.yaawn/.gitignore`.
 - `.yaawn/` is yaawn's runtime directory. Its config files (`yaawn-definition-of-done.md`, `yaawn-verification-commands.md`) are tracked by git; `.yaawn/plans/`, where the skills keep plans and logs, is gitignored in this repo. The installer writes `.yaawn/.gitignore` so `yaawn-settings.json` (the recorded coding-agent choice) stays local to each developer. It never touches the root `.gitignore` — consumer projects decide themselves whether to track their plans.
 

@@ -22,8 +22,8 @@ func newProject(t *testing.T) string {
 		".agents/instructions/yaawn-x.instructions.md":    "x",
 		".agents/instructions/team.instructions.md":       "team",
 		".agents/instructions/notes.md":                   "notes",
-		".agents/instructions/output-styles/yaawn-s.md":   "style",
 		".agents/instructions/yaawn-y.ts.instructions.md": "y",
+		".agents/output-styles/yaawn-s.instructions.md":   "style",
 	} {
 		write(t, filepath.Join(root, filepath.FromSlash(rel)), content)
 	}
@@ -253,7 +253,7 @@ func TestInstallLinksEntriesInsideRealFolder(t *testing.T) {
 	assertResult(t, results, ".github/skills/yaawn-b", StatusCreated, "../../.agents/skills/yaawn-b")
 	assertResult(t, results, ".github/instructions/yaawn-x.instructions.md", StatusCreated, "../../.agents/instructions/yaawn-x.instructions.md")
 	assertLink(t, root, ".github/skills/yaawn-a", "../../.agents/skills/yaawn-a")
-	for _, rel := range []string{".github/skills/mine", ".github/instructions/output-styles", ".github/skills"} {
+	for _, rel := range []string{".github/skills/mine", ".github/skills"} {
 		if _, ok := results[rel]; ok {
 			t.Errorf("unexpected result for %s", rel)
 		}

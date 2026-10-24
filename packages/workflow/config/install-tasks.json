@@ -7,7 +7,6 @@
       "removeFirst": [
         "skills/yaawn-*",
         "instructions/yaawn-*",
-        "instructions/output-styles/yaawn-*",
         "output-styles/yaawn-*",
         "personas/yaawn-*"
       ],
