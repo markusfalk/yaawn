@@ -209,7 +209,7 @@ function discardingOutput(): Writable {
 
 describe("runWizard", () => {
   const config = loadConfig(packageConfigRoot);
-  const fallback = { agent: AGENT_COPILOT, languages: [] };
+  const fallback = { agent: AGENT_COPILOT, languages: [] } as const;
 
   function wizardWithAllSections(): Wizard {
     const seed = { content: "# List\n", path: "" };

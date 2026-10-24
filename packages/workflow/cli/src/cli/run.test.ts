@@ -350,7 +350,7 @@ describe("run: agent selection", () => {
       await harness.writeProjectFile(SETTINGS_PATH, previous);
     }
 
-    const outcome = await harness.run(args);
+    const outcome = await harness.run(args, { mode: MODE_INSTALL });
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(await harness.savedAgent()).toBe(expected);
