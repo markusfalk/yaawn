@@ -17,7 +17,7 @@ export {
   type ListFormat,
 } from "./items.js";
 export {
-  inquirerPrompts,
+  clackPrompts,
   runWizard,
   type CheckboxChoice,
   type PromptContext,

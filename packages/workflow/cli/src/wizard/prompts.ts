@@ -1,6 +1,7 @@
 import process from "node:process";
+import { type Readable, type Writable } from "node:stream";
 
-import { checkbox, input, select } from "@inquirer/prompts";
+import { isCancel, log, multiselect, type Option, select, text } from "@clack/prompts";
 
 import { type Agent, fill, isAgent, type Messages } from "../config/index.js";
 import { sanitize } from "../display/index.js";
@@ -22,7 +23,7 @@ export interface CheckboxChoice<Value> extends SelectChoice<Value> {
   readonly checked: boolean;
 }
 
-/** The prompt functions the wizard uses; @inquirer/prompts by default, replaceable in tests. */
+/** The prompt functions the wizard uses; @clack/prompts by default, replaceable in tests. */
 export interface Prompts {
   select<Value>(
     config: { message: string; choices: readonly SelectChoice<Value>[]; default?: Value },
@@ -38,7 +39,92 @@ export interface Prompts {
   ): Promise<Value[]>;
 }
 
-export const inquirerPrompts: Prompts = { select, input, checkbox };
+/** Throws the same error the guard recognises as a Ctrl+C cancellation. */
+function cancelled(): Error {
+  return Object.assign(new Error("cancelled"), { name: "ExitPromptError" });
+}
+
+function toClackOptions<Value>(choices: readonly SelectChoice<Value>[]): Option<Value>[] {
+  return choices.map((choice) => ({ value: choice.value, label: sanitize(choice.name) })) as Option<Value>[];
+}
+
+/** Adapts the wizard's boolean|string validator to clack's string|undefined validator. */
+function adaptValidate(
+  validate: ((value: string) => boolean | string | Promise<boolean | string>) | undefined,
+): ((value: string | undefined) => Promise<string | undefined>) | undefined {
+  if (validate === undefined) {
+    return undefined;
+  }
+  return async (value: string | undefined) => {
+    if (value === undefined) {
+      return undefined;
+    }
+    const verdict = await validate(value);
+    if (verdict === true) {
+      return undefined;
+    }
+    return typeof verdict === "string" ? verdict : "Invalid input";
+  };
+}
+
+function streams(context: PromptContext | undefined): { input?: Readable; output?: Writable } {
+  return {
+    input: context?.input as Readable | undefined,
+    output: context?.output as Writable | undefined,
+  };
+}
+
+export const clackPrompts: Prompts = {
+  async select<Value>(
+    config: { message: string; choices: readonly SelectChoice<Value>[]; default?: Value },
+    context?: PromptContext,
+  ): Promise<Value> {
+    const result = await select({
+      message: sanitize(config.message),
+      options: toClackOptions(config.choices),
+      initialValue: config.default,
+      ...streams(context),
+    });
+    if (isCancel(result)) {
+      throw cancelled();
+    }
+    return result;
+  },
+
+  async input(
+    config: { message: string; validate?: (value: string) => boolean | string | Promise<boolean | string> },
+    context?: PromptContext,
+  ): Promise<string> {
+    const result = await text({
+      message: sanitize(config.message),
+      validate: adaptValidate(config.validate),
+      ...streams(context),
+    });
+    if (isCancel(result)) {
+      throw cancelled();
+    }
+    return result;
+  },
+
+  async checkbox<Value>(
+    config: { message: string; choices: readonly CheckboxChoice<Value>[] },
+    context?: PromptContext,
+  ): Promise<Value[]> {
+    const result = await multiselect({
+      message: sanitize(config.message),
+      options: config.choices.map((choice) => ({
+        value: choice.value,
+        label: sanitize(choice.name),
+      })) as Option<Value>[],
+      initialValues: config.choices.filter((choice) => choice.checked).map((choice) => choice.value),
+      ...streams(context),
+    });
+    if (isCancel(result)) {
+      throw cancelled();
+    }
+    return result;
+  },
+};
 
 // No wizard.json message exists for this rejection.
 const CONTROL_CHARACTER_MESSAGE = "Remove the control characters from the item.";
@@ -54,26 +140,31 @@ export interface RunOptions {
 
 /**
  * Asks one prompt per section in wizard.json order and returns what was
- * chosen. Nothing is written; Ctrl+C rejects with inquirer's
- * ExitPromptError, which is passed on unchanged.
+ * chosen. Nothing is written; Ctrl+C rejects with an ExitPromptError,
+ * which is passed on unchanged.
  */
 export async function runWizard(wizard: Wizard, options: RunOptions): Promise<WizardResult> {
-  const session = new PromptSession(options.messages, options.prompts ?? inquirerPrompts, options.context ?? {});
-  for (const section of wizard.sections) {
-    await session.ask(section);
+  const session = new PromptSession(options.messages, options.prompts ?? clackPrompts, options.context ?? {});
+  const total = wizard.sections.length;
+  for (const [index, section] of wizard.sections.entries()) {
+    await session.ask(section, index + 1, total);
   }
   return wizard.result(options.fallback);
 }
 
 class PromptSession {
+  private readonly output: Writable;
+
   constructor(
     private readonly messages: Messages,
     private readonly prompts: Prompts,
     private readonly context: PromptContext,
-  ) {}
+  ) {
+    this.output = (context.output ?? process.stdout) as Writable;
+  }
 
-  async ask(section: Section): Promise<void> {
-    this.printHeading(section);
+  async ask(section: Section, step: number, total: number): Promise<void> {
+    this.printHeading(section, step, total);
     if (section.isSingleSelect()) {
       await this.askAgent(section);
     } else if (section.isMultiselect()) {
@@ -129,23 +220,19 @@ class PromptSession {
     }
   }
 
-  private printHeading(section: Section): void {
-    this.println("");
-    this.println(section.title);
-    this.println(section.description);
+  private printHeading(section: Section, step: number, total: number): void {
+    log.message("", { output: this.output });
+    log.step(`${step}/${total} ${sanitize(section.title)}`, { output: this.output });
+    log.message(sanitize(section.description), { output: this.output });
   }
 
   private printItems(items: readonly string[]): void {
     if (items.length === 0) {
-      this.println(this.messages.noItems);
+      log.message(sanitize(this.messages.noItems), { output: this.output });
     } else {
-      this.println(this.messages.currentItems);
-      items.forEach((item) => this.println(ITEM_INDENT + item));
+      log.message(sanitize(this.messages.currentItems), { output: this.output });
+      items.forEach((item) => log.message(ITEM_INDENT + sanitize(item), { output: this.output }));
     }
-    this.println(this.messages.emptySubmit);
-  }
-
-  private println(text: string): void {
-    (this.context.output ?? process.stdout).write(`${sanitize(text)}\n`);
+    log.message(sanitize(this.messages.emptySubmit), { output: this.output });
   }
 }

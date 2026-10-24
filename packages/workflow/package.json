@@ -31,6 +31,6 @@
     "node": ">=23.5.0 || ^22.13.0 || ^20.17.0"
   },
   "dependencies": {
-    "@inquirer/prompts": "8.7.4"
+    "@clack/prompts": "1.8.1"
   }
 }

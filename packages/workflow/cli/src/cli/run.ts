@@ -1,6 +1,6 @@
 import { agents, fill, loadConfig, type Messages, readPackageVersion } from "../config/index.js";
 import { MODE_UNINSTALL, type Output, Renderer } from "../display/index.js";
-import { inquirerPrompts, type Prompts } from "../wizard/index.js";
+import { clackPrompts, type Prompts } from "../wizard/index.js";
 import { parseArgs, type Options } from "./args.js";
 import {
   describeError,
@@ -29,7 +29,7 @@ export interface RunDeps {
   readonly cwd: () => string;
   /** Reports whether stdin and stdout are both terminals. */
   readonly isTTY: () => boolean;
-  /** The wizard's prompt functions; @inquirer/prompts by default. */
+  /** The wizard's prompt functions; @clack/prompts by default. */
   readonly prompts?: Prompts;
   /** Creates the renderer that prints and asks the mode and uninstall questions; Renderer by default. */
   readonly createUi?: (messages: Messages, brandColor: string, output: Output) => Ui;
@@ -74,7 +74,7 @@ async function runChecked(options: Options, deps: RunDeps): Promise<ExitCode> {
     templates,
   };
   const wizardPrompts: WizardPrompts = {
-    prompts: deps.prompts ?? inquirerPrompts,
+    prompts: deps.prompts ?? clackPrompts,
     context: { input: deps.stdin, output: deps.stdout },
   };
   return new Dispatcher(session, wizardPrompts, deps.stderr).dispatch(options);

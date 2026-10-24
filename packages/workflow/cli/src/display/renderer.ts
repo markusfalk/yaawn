@@ -1,4 +1,6 @@
-import { confirm, select } from "@inquirer/prompts";
+import { type Writable } from "node:stream";
+
+import { confirm, intro, isCancel, log, outro, select, spinner } from "@clack/prompts";
 
 import { fill, type Messages } from "../config/index.js";
 import { Palette } from "./palette.js";
@@ -7,122 +9,147 @@ import {
   MODE_UNINSTALL,
   type InstallSummary,
   type Mode,
-  type ReportLine,
   type UninstallReport,
-  type UninstallSummary,
 } from "./report.js";
 import { sanitize } from "./sanitize.js";
-import { withSpinner } from "./spinner.js";
 
 /** The terminal the renderer writes to and prompts on. */
 export type Output = NodeJS.WriteStream;
 
-const WARNING_MARKER = "⚠ ";
 const LIST_INDENT = "  ";
-const BLOCK_SEPARATOR = "\n\n";
+
+/** Throws the same error the guard recognises as a Ctrl+C cancellation. */
+function cancelled(): Error {
+  return Object.assign(new Error("cancelled"), { name: "ExitPromptError" });
+}
 
 /**
- * Writes the installer's output as plain sequential lines. Every text comes
+ * Writes the installer's output with @clack/prompts: the left-rail guide,
+ * step symbols, animated spinner and interactive prompts. Every text comes
  * from the config messages, and every printed string is sanitized.
  */
 export class Renderer {
   private readonly palette: Palette;
+  private readonly output: Writable;
 
   constructor(
     private readonly messages: Messages,
     brandColor: string,
-    private readonly output: Output,
+    output: Output,
   ) {
     this.palette = new Palette(brandColor, output);
+    this.output = output;
   }
 
   /** Prints the branded title block for the given package version. */
   intro(version: string): void {
     const values = { version };
-    this.println(this.palette.title(this.text(this.messages.introTitle, values)));
-    this.println(this.palette.muted(this.text(this.messages.introSubtitle, values)));
-    this.println("");
-    this.println(this.text(this.messages.intro, values));
+    intro(this.palette.title(this.text(this.messages.introTitle, values)), { output: this.output });
+    log.message(this.text(this.messages.introSubtitle, values), { output: this.output });
+    log.message(this.text(this.messages.intro, values), { output: this.output });
   }
 
   /** Prints the closing block with the next steps; values fill its placeholders. */
   outro(values: Readonly<Record<string, string>>): void {
-    this.println("");
-    this.println(this.palette.title(this.text(this.messages.outroTitle, values)));
-    this.println(this.text(this.messages.outro, values));
+    outro(this.text(this.messages.outro, values), { output: this.output });
   }
 
   info(text: string): void {
-    this.println(sanitize(text));
+    log.info(sanitize(text), { output: this.output });
   }
 
   /** Prints a skipped or unexpected step, marked by a symbol as well as colour. */
   warn(text: string): void {
-    this.println(this.warningLine(text));
+    log.warn(sanitize(text), { output: this.output });
   }
 
   /** Runs task behind the "installing" spinner. */
-  installing<T>(task: () => Promise<T>): Promise<T> {
-    return withSpinner(this.output, this.text(this.messages.installing), task);
+  async installing<T>(task: () => Promise<T>): Promise<T> {
+    const s = spinner({ output: this.output });
+    s.start(this.text(this.messages.installing));
+    try {
+      const result = await task();
+      s.stop(this.text(this.messages.installing));
+      return result;
+    } catch (error) {
+      s.stop(this.text(this.messages.installing));
+      throw error;
+    }
   }
 
   /** Runs task behind the "removing" spinner. */
-  uninstalling<T>(task: () => Promise<T>): Promise<T> {
-    return withSpinner(this.output, this.text(this.messages.uninstalling), task);
+  async uninstalling<T>(task: () => Promise<T>): Promise<T> {
+    const s = spinner({ output: this.output });
+    s.start(this.text(this.messages.uninstalling));
+    try {
+      const result = await task();
+      s.stop(this.text(this.messages.uninstalling));
+      return result;
+    } catch (error) {
+      s.stop(this.text(this.messages.uninstalling));
+      throw error;
+    }
   }
 
   /** Prints the warnings and install output, then the failure or, on success, the outro. */
   installSummary(summary: InstallSummary): void {
     summary.warnings.forEach((warning) => this.warn(warning));
-    summary.lines.forEach((line) => this.println(this.reportLine(line)));
+    summary.lines.forEach((line) => {
+      if (line.warning) {
+        this.warn(line.text);
+      } else {
+        log.step(sanitize(line.text), { output: this.output });
+      }
+    });
     if (summary.failure !== undefined) {
-      this.warn(summary.failure);
+      log.error(sanitize(summary.failure), { output: this.output });
       return;
     }
     this.outro(summary.outroValues);
   }
 
   /** Asks whether to install / update or uninstall, with install preselected. Ctrl+C rejects with ExitPromptError. */
-  chooseMode(): Promise<Mode> {
-    return select<Mode>(
-      {
-        message: this.text(this.messages.modeTitle),
-        choices: [
-          { name: this.text(this.messages.modeInstall), value: MODE_INSTALL },
-          { name: this.text(this.messages.modeUninstall), value: MODE_UNINSTALL },
-        ],
-        default: MODE_INSTALL,
-        theme: this.promptTheme(),
-      },
-      { output: this.output },
-    );
+  async chooseMode(): Promise<Mode> {
+    const result = await select<Mode>({
+      message: this.text(this.messages.modeTitle),
+      options: [
+        { value: MODE_INSTALL, label: this.text(this.messages.modeInstall) },
+        { value: MODE_UNINSTALL, label: this.text(this.messages.modeUninstall) },
+      ],
+      initialValue: MODE_INSTALL,
+      output: this.output,
+    });
+    if (isCancel(result)) {
+      throw cancelled();
+    }
+    return result;
   }
 
   /** Lists entries and asks to remove them, with "No" preselected. Ctrl+C rejects with ExitPromptError. */
-  confirmUninstall(entries: readonly string[]): Promise<boolean> {
-    this.println(this.palette.title(this.text(this.messages.uninstallHeaderTitle)));
-    this.println("");
-    this.println(this.pathList(this.messages.uninstallList, entries));
-    this.println("");
-    return confirm(
-      {
-        message: this.text(this.messages.uninstallConfirm),
-        default: false,
-        transformer: (confirmed) => this.text(confirmed ? this.messages.uninstallYes : this.messages.uninstallNo),
-        theme: this.promptTheme(),
-      },
-      { output: this.output },
-    );
+  async confirmUninstall(entries: readonly string[]): Promise<boolean> {
+    log.message(this.palette.title(this.text(this.messages.uninstallHeaderTitle)), { output: this.output });
+    log.message(this.pathList(this.messages.uninstallList, entries), { output: this.output });
+    const result = await confirm({
+      message: this.text(this.messages.uninstallConfirm),
+      active: this.text(this.messages.uninstallYes),
+      inactive: this.text(this.messages.uninstallNo),
+      initialValue: false,
+      output: this.output,
+    });
+    if (isCancel(result)) {
+      throw cancelled();
+    }
+    return result;
   }
 
   uninstallCancelled(): void {
-    this.println(this.text(this.messages.uninstallCancelled));
+    log.warn(this.text(this.messages.uninstallCancelled), { output: this.output });
   }
 
   /** Prints that no yaawn files were found, followed by the npm hint. */
   nothingToRemove(packageName: string): void {
-    this.println(this.text(this.messages.nothingToRemove));
-    this.println(this.npmHint(packageName));
+    log.info(this.text(this.messages.nothingToRemove), { output: this.output });
+    log.message(this.npmHint(packageName), { output: this.output });
   }
 
   /**
@@ -131,28 +158,26 @@ export class Renderer {
    * instead, without the npm hint.
    */
   uninstallSummary(report: UninstallReport): void {
-    const blocks =
-      report.failure === undefined
-        ? this.uninstallSuccessBlocks(report.summary, report.packageName)
-        : this.uninstallFailureBlocks(report.summary, report.failure);
-    this.println(blocks.filter((block) => block !== "").join(BLOCK_SEPARATOR));
+    if (report.failure !== undefined) {
+      log.error(fill(this.messages.uninstallFailed, { error: sanitize(report.failure) }), { output: this.output });
+      this.printPathList(this.messages.uninstallRemovedSoFar, report.summary.removed);
+      this.printPathList(this.messages.uninstallPruned, report.summary.pruned);
+      return;
+    }
+    this.printPathList(this.messages.uninstallRemoved, report.summary.removed);
+    this.printPathList(this.messages.uninstallPruned, report.summary.pruned);
+    if (report.summary.keptPlans) {
+      log.message(this.text(this.messages.uninstallKeptPlans), { output: this.output });
+    }
+    log.message(this.npmHint(report.packageName), { output: this.output });
   }
 
-  private uninstallSuccessBlocks(summary: UninstallSummary, packageName: string): string[] {
-    return [
-      this.pathList(this.messages.uninstallRemoved, summary.removed),
-      this.pathList(this.messages.uninstallPruned, summary.pruned),
-      summary.keptPlans ? this.text(this.messages.uninstallKeptPlans) : "",
-      this.npmHint(packageName),
-    ];
-  }
-
-  private uninstallFailureBlocks(summary: UninstallSummary, failure: string): string[] {
-    return [
-      this.warningLine(fill(this.messages.uninstallFailed, { error: failure })),
-      this.pathList(this.messages.uninstallRemovedSoFar, summary.removed),
-      this.pathList(this.messages.uninstallPruned, summary.pruned),
-    ];
+  private printPathList(heading: string, paths: readonly string[]): void {
+    if (paths.length === 0) {
+      return;
+    }
+    const lines = paths.map((path) => LIST_INDENT + sanitize(path));
+    log.message([this.palette.title(sanitize(heading)), ...lines].join("\n"), { output: this.output });
   }
 
   /** Renders heading and the paths below it, or "" when there are none. */
@@ -168,24 +193,8 @@ export class Renderer {
     return this.text(this.messages.uninstallNpmHint, { package: packageName });
   }
 
-  private reportLine(line: ReportLine): string {
-    return line.warning ? this.warningLine(line.text) : sanitize(line.text);
-  }
-
-  private warningLine(text: string): string {
-    return this.palette.warning(WARNING_MARKER + sanitize(text));
-  }
-
-  private promptTheme(): { style: { highlight: (text: string) => string } } {
-    return { style: { highlight: this.palette.brand } };
-  }
-
   /** Fills template, then sanitizes the result so neither config nor values can drive the terminal. */
   private text(template: string, values: Readonly<Record<string, string>> = {}): string {
     return sanitize(fill(template, values));
-  }
-
-  private println(text: string): void {
-    this.output.write(`${text}\n`);
   }
 }
