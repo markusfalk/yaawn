@@ -63,7 +63,7 @@ Revise until every check passes.
 
 ### 4. Approve and save
 
-Follow [Saving the issue](#saving-the-issue) with the template `.github/ISSUE_TEMPLATE/yaawn-spike.md`, filling only `## Question`.
+Follow [Saving the issue](#saving-the-issue) with the template `.github/ISSUE_TEMPLATE/yaawn-spike.md`, filling only `## Question`. The spike template has no `### Design Decisions` or `### Open Questions` table, so decisions and open questions passed by `/yaawn-prepare-plan` are not saved.
 
 After the save, the pipeline ends here: a human answers the spike. There is no handoff to `/yaawn-create-plan` — tell the user so.
 
