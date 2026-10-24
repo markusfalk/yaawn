@@ -13,7 +13,6 @@ npx @yaawn/workflow
 
 | Flag                            | Effect                                                                                                                                                                                    |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-y`, `--yes`                   | Skip the interactive setup (with `--uninstall`: remove without asking)                                                                                                                    |
 | `--agent copilot\|claude\|vibe` | Coding agent to set up; saved to `.yaawn/yaawn-settings.json`, which is local to each developer (gitignored). Omitted: the previous choice, else `copilot`. Other values exit with code 1 |
 | `--uninstall`                   | Remove the yaawn files from your project instead of installing                                                                                                                            |
 | `-v`, `--version`               | Print the version                                                                                                                                                                         |
@@ -42,7 +41,7 @@ your-project/
     └── yaawn-verification-commands.md
 ```
 
-In a terminal, the sync prints colored output with one line per synced directory. After syncing, the command runs a short keyboard-driven setup:
+In a terminal, the sync prints colored output with one line per synced directory. Before anything is written, the command asks a short setup, one question at a time:
 
 1. **Coding agent** — pick exactly one: GitHub Copilot, Claude Code, or Mistral Vibe. The choice is saved to `.yaawn/yaawn-settings.json` and preselected on the next run. The file is local to each developer — `.yaawn/.gitignore` keeps it out of git, so every teammate picks their own agent.
 1. **Definition of done** — type the tasks your team requires before work counts as done. They are added as a checklist to `.yaawn/yaawn-definition-of-done.md`.
@@ -59,9 +58,9 @@ After the sync, the command links `.agents/` where the chosen agent looks for it
 
 If the folder already exists as a real folder, each `yaawn-*` skill or instruction is linked inside it one by one. Existing links into `.agents/` are kept, and anything else with the same name is skipped and left untouched. Each link is reported as created, already there, skipped, or failed; a failed link shows the `ln -s` command to create it by hand, the other links are still created, and the command exits with code 1. Switching agents keeps the old agent's links.
 
-Keyboard controls in the setup wizard: `enter` adds the typed item to the current step (on an empty line it continues to the next step), `tab`/`shift+tab` switch to the next/previous step, `esc` finishes the setup from any step and installs (like `tab`, it keeps what you typed on the current step), `ctrl+c` cancels the install without writing anything. In the language step, `space` toggles the language under the cursor, `up`/`down` move, and `enter` confirms the selection and finishes the setup.
+The setup is linear: in the list steps, `enter` adds the typed item, and `enter` on an empty line moves on to the next step. In the language step, `space` toggles a language and `enter` confirms. `ctrl+c` cancels at any point without writing anything (exit code 130). The files are written only after the last question is answered.
 
-Existing answers are kept when you run it again — already-listed items show up pre-checked, selected languages show up pre-checked, and duplicates are skipped — and the setup is skipped when you pass `--yes`; then all language-tagged instructions install. Without a terminal (for example in CI) the command stops unless you pass `--yes`. You can also edit these files by hand. In the commands file, every `- ` bullet is one command, run through the shell from the repo root:
+Existing answers are kept when you run it again — already-listed items are shown, duplicates are rejected with a message, and the languages detected in your project are preselected. Without a terminal (for example in CI) the command exits with code 1 and writes nothing; there is no non-interactive mode. You can also edit these files by hand. In the commands file, every `- ` bullet is one command, run through the shell from the repo root:
 
 ```markdown
 - `npm run lint && npm test`
@@ -74,11 +73,10 @@ The command runs as an explicit step, not a lifecycle script, so it behaves the 
 
 ```bash
 npx @yaawn/workflow --uninstall        # list, confirm, remove
-npx @yaawn/workflow --uninstall --yes  # remove without asking (CI)
 npm uninstall @yaawn/workflow
 ```
 
-When yaawn files are found, an interactive run first asks whether to **Install / update** or **Uninstall**; fresh projects skip this question. `--uninstall` skips the question and goes straight to uninstalling.
+When yaawn files are found, the command first asks whether to **Install / update** or **Uninstall**; fresh projects skip this question. `--uninstall` skips the question and goes straight to uninstalling.
 
 - **List, then confirm.** The command lists every file it will remove and asks before deleting anything. The answer defaults to "No"; declining or `ctrl+c` prints "Uninstall cancelled. Nothing was removed." and exits with code 130.
 - **What is removed.** Every `yaawn-*` entry the current package ships that exists in your project — in `.agents/skills/`, `.agents/instructions/`, `.agents/output-styles/`, `.agents/personas/`, `.github/ISSUE_TEMPLATE/`, plus `.agents/yaawn-glossary.md`, `.agents/yaawn-grilling.md`, `.yaawn/yaawn-definition-of-done.md`, `.yaawn/yaawn-verification-commands.md`, `.yaawn/yaawn-user-roles.md`, `.yaawn/yaawn-project-glossary.md`, `.yaawn/yaawn-settings.json`, and `.yaawn/.gitignore`. Every agent link into `.agents/` is removed too, for every agent — `.github/skills`, `.github/instructions`, `.claude/skills`, the links inside those folders when they are real folders, and the yaawn import block in `.claude/CLAUDE.md`, and the yaawn instructions block in `AGENTS.md` (each file is deleted only when nothing else is left in it). Folders that become empty are removed too; `.agents/`, `.github/`, and `.yaawn/` themselves are kept, and so are folders that were already empty.
@@ -86,20 +84,20 @@ When yaawn files are found, an interactive run first asks whether to **Install /
 - **Stays inside your project.** Symlinks are removed, never the files they point to. If a target folder points outside the project, the command stops before removing anything.
 - **Stops at the first error.** Agent links are removed first, and every link is tried even if one fails. If a file cannot be removed, the command stops, shows what was already removed and the error, and exits with code 1. Nothing is restored.
 - **Nothing to remove.** Without yaawn files the command says so and exits with code 0.
-- **Without a terminal.** `--uninstall` without `--yes` exits with code 1 and removes nothing.
+- **Without a terminal.** `--uninstall` exits with code 1 and removes nothing.
 - **Package removal.** The summary ends with the command that removes the package itself: `npm uninstall @yaawn/workflow`.
 
 ## Behavior
 
 - **Always overwrites, except your answers.** The package is the source of truth — after `npm update @yaawn/workflow`, re-run `npx @yaawn/workflow` to sync the latest versions into your project. The exceptions are `.yaawn/yaawn-definition-of-done.md`, `.yaawn/yaawn-verification-commands.md`, `.yaawn/yaawn-user-roles.md`, and `.yaawn/yaawn-project-glossary.md`: they are only written when missing, so your team's answers survive updates.
 - **Deletes yaawn files first.** Before copying, the command deletes the `yaawn-*` entries in `.agents/skills/`, `.agents/instructions/`, `.agents/output-styles/`, `.agents/personas/`, and `.github/ISSUE_TEMPLATE/`, so skills and templates the package no longer ships disappear. Do not put your own changes into `yaawn-*` files — they are replaced on every sync. Everything else in those folders (your own skills, workflows, and templates) and everything in `.yaawn/` (your answers and plans) is left alone.
-- **Language-tagged instructions.** Instruction files named `yaawn-*.<lang>.instructions.md` (for example `yaawn-clean-code.typescript.instructions.md`) install only for the languages selected in the setup. Unchecking a language on a later run removes its instructions again. With `--yes` or without a terminal, all language-tagged instructions install.
+- **Language-tagged instructions.** Instruction files named `yaawn-*.<lang>.instructions.md` (for example `yaawn-clean-code.typescript.instructions.md`) install only for the languages selected in the setup. Unchecking a language on a later run removes its instructions again.
 - **Tracked by git.** The command never touches your root `.gitignore` — `.yaawn/` is meant to be committed, so plans, logs, your definition of done, and your verification commands are shared with the team. The exception is `yaawn-settings.json`: the command writes `.yaawn/.gitignore` (replaced on every sync) to keep each developer's coding-agent choice out of git.
 - **Non-destructive.** Existing `.yaawn/` and `.github/` folders are kept — only the shipped `yaawn-*` files are replaced in them, and missing folders are created.
 - **Idempotent.** Running the install command multiple times produces the same result.
 - **Non-blocking.** If the sync fails for any reason, the command reports the error but does not fail.
-- **`--yes` in CI.** Without a terminal and without `--yes`, the command exits with code 1 and a message to rerun with `--yes`, and writes nothing. In CI, always run `npx @yaawn/workflow --yes`.
-- **Native binary.** The installer is a Go binary shipped per platform; `npx @yaawn/workflow` runs a small Node.js shim that starts it. See [Supported platforms](#supported-platforms).
+- **Interactive only.** Without a terminal, the command exits with code 1 and an error, and writes nothing.
+- **Plain Node.js.** The installer is written in TypeScript and ships compiled in the package; `npx @yaawn/workflow` runs it directly. See [Supported platforms](#supported-platforms).
 
 ## What's included
 
@@ -115,23 +113,13 @@ When yaawn files are found, an interactive run first asks whether to **Install /
 
 ## Supported platforms
 
-The binary ships in one optional dependency per platform, and npm installs only the one matching your machine:
-
-| Platform             | Package                        |
-| -------------------- | ------------------------------ |
-| macOS, Apple silicon | `@yaawn/workflow-darwin-arm64` |
-| macOS, Intel         | `@yaawn/workflow-darwin-x64`   |
-| Linux, x64           | `@yaawn/workflow-linux-x64`    |
-| Linux, arm64         | `@yaawn/workflow-linux-arm64`  |
-| Windows, x64         | `@yaawn/workflow-win32-x64`    |
-
-On any other platform, the command exits with code 1 and prints `workflow: unsupported platform <platform>/<arch> — supported: ...`. When the platform package is missing (for example after `npm install --omit=optional`, or from a stale `npx` cache), it prints `workflow: installer binary package @yaawn/workflow-<platform> is not installed — ...`.
+Any platform with Node.js — one package runs everywhere, with no platform-specific binaries. The required Node.js version is listed under `engines` in `package.json`.
 
 ## Configuration
 
-The installer's content lives in three JSON files in `config/`. The binary reads them at every start, so editing them needs no rebuild:
+The installer's content lives in three JSON files in `config/`. The installer reads them at every start, so editing them needs no rebuild:
 
-- **`wizard.json`** — the setup steps in order (`id`, `title`, `description`, `kind` of `text-list` or `multiselect`, `targetFile`, `placeholder`) and every user-facing message under `messages`: help, version, intro, outro, key hints, and status and error lines. `{placeholders}` are filled in at runtime.
+- **`wizard.json`** — the setup steps in order (`id`, `title`, `description`, `kind` of `text-list` or `multiselect`, `targetFile`, `placeholder`) and every user-facing message under `messages`: help, version, intro, outro, and status and error lines. `{placeholders}` are filled in at runtime.
 - **`settings.json`** — `brandColor`, the `filePrefix` of yaawn-owned files, the `outputFileNames` the text-list steps write to, the `languagePattern` that extracts the language tag from instruction file names, the `languageLabels` shown in the language step, and the `languageImplications` — tags whose files also install when a tag is selected (e.g. TypeScript also installs JavaScript, not the other way round).
 - **`install-tasks.json`** — the `syncTargets`: which bundled `source` directory is copied to which project `target`, which files are only seeded when missing (`seedOnly`), which `removeFirst` globs are deleted before copying, which files are installed under a different name (`renames`, plain file names mapped source → target, e.g. `gitignore` → `.gitignore`, because npm drops `.gitignore` files from published packages), and which directory holds the language-tagged instructions (`languageInstructions`).
 
@@ -139,35 +127,26 @@ All three are validated strictly on load. An unknown key, a missing field, or a 
 
 ## Development
 
-The installer source is a Go module in `cli/`. Install the Go version pinned by the `toolchain` line in `cli/go.mod`, then:
+The installer source is TypeScript in `cli/src/`, one directory per module (`cli`, `config`, `wizard`, `sync`, `link`, `display`); the tests sit next to the code as `*.test.ts`. From the repository root:
 
 ```bash
-cd packages/workflow/cli
-go test ./...
-go run ./cmd/workflow --package-root .. --yes
+npm ci
+npm ci --prefix packages/workflow
+npm test
+npm run build:workflow
+node packages/workflow/dist/cli/main.js --package-root packages/workflow
 ```
 
-`--package-root` points the binary at the package directory holding `config/` and the payload; the shim passes it automatically. The local run syncs into the current directory (or `INIT_CWD` when set), so run it from a scratch project, not from this repository.
+`npm run build:workflow` compiles `cli/src/` into `dist/`, which the `bin` entry points at. The compiled installer finds `config/` and the payload relative to its own location; `--package-root` overrides that. The local run syncs into the current directory (or `INIT_CWD` when set), so run it from a scratch project, not from this repository.
 
 ## Releasing
 
-Publishing runs only in GitHub Actions ([`publish-workflow.yml`](../../.github/workflows/publish-workflow.yml)); the release script refuses to publish locally.
+Publishing runs only in GitHub Actions ([`publish-workflow.yml`](../../.github/workflows/publish-workflow.yml)).
 
 To release, open **Actions → Publish @yaawn/workflow → Run workflow** on `main`, pick the version bump (`patch`, `minor`, `major`), and uncheck **dry-run**.
 
-The workflow runs the Go tests, bumps `version` in `package.json`, and runs `release/release-installer.mjs`. The script cross-compiles the binary for the five supported platforms into `npm/<platform>/` (gitignored), writes one package per platform at the new version, sets `optionalDependencies` to that version, publishes the platform packages, and then publishes `@yaawn/workflow`. After a successful publish, the workflow commits `package.json` to `main` and pushes the tag `workflow-v<version>`. Versions that are already on npm are skipped.
+The workflow installs the dependencies, runs the tests, audits the installer's dependencies with `npm audit`, bumps `version` in `package.json`, and runs a single `npm publish` — its `prepublishOnly` script builds `dist/`. No Go toolchain, no cross-compiling, and no platform packages. After a successful publish, the workflow deploys the website, commits `package.json` and `package-lock.json` to `main`, and pushes the tag `workflow-v<version>`.
 
-With **dry-run** checked, the workflow builds and runs `npm publish --dry-run` without committing or tagging. Locally, run `npm run release:dry-run` with Go installed.
+With **dry-run** checked, the workflow builds and runs `npm publish --dry-run` without committing or tagging.
 
-Publishing uses [npm trusted publishing](https://docs.npmjs.com/trusted-publishers): npm authenticates the workflow via OIDC, so no long-lived token is stored. On npmjs.com, each of the six packages (`@yaawn/workflow` and `@yaawn/workflow-<platform>`) needs a trusted publisher with repository `markusfalk/yaawn`, workflow `publish-workflow.yml`, and environment `npm`.
-
-Trusted publishers can only be added to packages that already exist. To bootstrap a new package, publish its first version once by hand with interactive 2FA, then add the trusted publisher. For the platform packages:
-
-```bash
-cd packages/workflow
-npm login
-npm run release:dry-run
-for p in darwin-arm64 darwin-x64 linux-x64 linux-arm64 win32-x64; do
-  (cd "npm/$p" && npm publish)
-done
-```
+Publishing uses [npm trusted publishing](https://docs.npmjs.com/trusted-publishers): npm authenticates the workflow via OIDC, so no long-lived token is stored. On npmjs.com, `@yaawn/workflow` needs a trusted publisher with repository `markusfalk/yaawn`, workflow `publish-workflow.yml`, and environment `npm`.

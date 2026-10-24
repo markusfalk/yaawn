@@ -3,6 +3,7 @@
   "version": "0.4.0",
   "description": "Installs .agents/ skill files (skills, instructions, output-styles) into your project via `npx @yaawn/workflow`.",
   "license": "MIT",
+  "type": "module",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/markusfalk/yaawn.git",
@@ -12,24 +13,24 @@
     "access": "public"
   },
   "bin": {
-    "workflow": "scripts/install.js"
+    "workflow": "dist/cli/main.js"
   },
   "scripts": {
-    "release:dry-run": "node release/release-installer.mjs --dry-run"
+    "prepublishOnly": "npm run build:workflow --prefix ../.."
   },
   "files": [
-    "scripts/",
+    "dist/",
+    "!dist/**/*.test.*",
     "config/",
     "agents/",
     "!agents/**/*.test.ts",
     "yaawn/",
     "github/"
   ],
-  "optionalDependencies": {
-    "@yaawn/workflow-darwin-arm64": "0.4.0",
-    "@yaawn/workflow-darwin-x64": "0.4.0",
-    "@yaawn/workflow-linux-x64": "0.4.0",
-    "@yaawn/workflow-linux-arm64": "0.4.0",
-    "@yaawn/workflow-win32-x64": "0.4.0"
+  "engines": {
+    "node": ">=23.5.0 || ^22.13.0 || ^20.17.0"
+  },
+  "dependencies": {
+    "@inquirer/prompts": "8.7.4"
   }
 }

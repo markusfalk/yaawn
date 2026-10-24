@@ -56,7 +56,7 @@
     }
   ],
   "messages": {
-    "help": "@yaawn/workflow v{version} — installs .agents/ skills, .yaawn/ config and .github/ issue templates\n\nUsage:\n  npx @yaawn/workflow [options]\n\nOptions:\n  -y, --yes        Skip the interactive setup\n  --agent <name>   Coding agent to set up: copilot, claude or vibe\n                   (default: the previous choice, else copilot)\n  --uninstall      Remove the yaawn files after listing them and asking\n  --uninstall --yes\n                   Remove the yaawn files without asking\n  -v, --version    Print the version\n  -h, --help       Show this help\n\nAfter syncing, the setup wizard asks for your coding agent, your\nteam's definition of done, your verification commands, the user roles\nyour stories are written for (.yaawn/yaawn-user-roles.md; none listed\nmeans Developer), the GitHub projects new issues are added to (written\nto the projects line of the .github/ issue templates), and — in a checkbox step — which languages your\nproject uses. Only the matching language-tagged instructions\n(yaawn-*.<lang>.instructions.md) are installed. With --yes the wizard is skipped and all language-tagged\ninstructions install. Without a terminal the installer stops unless\n--yes is given.\n\nThen .agents/ is linked where the chosen agent looks for it: Copilot\ngets .github/skills and .github/instructions, Claude gets\n.claude/skills and @-imports in .claude/CLAUDE.md. Vibe reads\n.agents/skills natively and gets a yaawn instruction block in\nAGENTS.md. A link that cannot be created is reported with the ln -s\ncommand to run by hand, and the installer exits with an error.\n\nWhen yaawn is already installed, an interactive run first asks\nwhether to install / update or uninstall. Uninstall removes only the\nfiles and agent links yaawn installed, keeps .yaawn/plans/, and is\ncancelled unless you confirm. Without a terminal --uninstall stops\nunless --yes is given.\n\nKeyboard controls:\n  enter            add the typed item / confirm the step\n  tab / shift+tab  switch to the next / previous step\n  space            toggle the option under the cursor\n  esc              finish the setup / close the summary\n  ctrl+c           cancel the install (nothing is written)",
+    "help": "@yaawn/workflow v{version} — installs .agents/ skills, .yaawn/ config and .github/ issue templates\n\nUsage:\n  npx @yaawn/workflow [options]\n\nOptions:\n  --agent <name>   Coding agent to set up: copilot, claude or vibe\n                   (default: the previous choice, else copilot)\n  --uninstall      Remove the yaawn files after listing them and asking\n  -v, --version    Print the version\n  -h, --help       Show this help\n\nThe setup asks, one question after another, for your coding agent, your\nteam's definition of done, your verification commands, the user roles\nyour stories are written for (.yaawn/yaawn-user-roles.md; none listed\nmeans Developer), the GitHub projects new issues are added to (written\nto the projects line of the .github/ issue templates), and which\nlanguages your project uses. Only the matching language-tagged\ninstructions (yaawn-*.<lang>.instructions.md) are installed. Nothing is\nwritten until the setup is complete; ctrl+c cancels without writing\nanything. The installer needs a terminal and stops with an error\nwithout one.\n\nThen .agents/ is linked where the chosen agent looks for it: Copilot\ngets .github/skills and .github/instructions, Claude gets\n.claude/skills and @-imports in .claude/CLAUDE.md. Vibe reads\n.agents/skills natively and gets a yaawn instruction block in\nAGENTS.md. A link that cannot be created is reported with the ln -s\ncommand to run by hand, and the installer exits with an error.\n\nWhen yaawn is already installed, the installer first asks whether to\ninstall / update or uninstall. Uninstall removes only the files and\nagent links yaawn installed, keeps .yaawn/plans/, and is cancelled\nunless you confirm.",
     "version": "@yaawn/workflow v{version}",
     "headerTitle": "yaawn setup",
     "introTitle": "yaawn",
@@ -64,15 +64,12 @@
     "intro": "Installing skills, instructions, output styles and issue templates...",
     "outroTitle": "All set — yaawn is installed.",
     "outro": "Next steps:\n  1. Review .yaawn/{definitionOfDone}, .yaawn/{verificationCommands} and .yaawn/{userRoles}\n  2. Commit .agents/, .yaawn/ and .github/ — they're meant to be tracked\n  3. Start your first plan: /yaawn-prepare-plan",
-    "keyHints": "enter add/confirm · tab / shift+tab switch steps · space toggle · esc finish · ctrl+c cancel",
-    "summaryKeyHints": "esc close",
-    "noTerminal": "No terminal detected. Rerun with --yes to install without the setup wizard.",
+    "noTerminal": "No terminal detected. The installer is interactive and needs a terminal.",
     "configLoadFailed": "Could not load {file}: {error}",
     "invalidConfig": "Invalid {file}: {field} {problem}",
     "installFailed": "Install failed: {error}",
     "installCancelled": "Install cancelled.",
     "pathOutsideRoot": "Path {path} escapes {root}",
-    "setupSkipped": "Skipping the interactive setup (--yes).",
     "installing": "Installing…",
     "fileKept": "Kept as-is: .yaawn/{file}",
     "syncSourceMissing": "Source directory not found, skipping: {path}",
@@ -94,13 +91,11 @@
     "modeTitle": "yaawn is already installed in this project. What do you want to do?",
     "modeInstall": "Install / update",
     "modeUninstall": "Uninstall",
-    "modeKeyHints": "↑/↓ choose · enter confirm · ctrl+c cancel",
     "uninstallHeaderTitle": "yaawn uninstall",
     "uninstallList": "These yaawn files will be removed:",
     "uninstallConfirm": "Remove these files?",
     "uninstallYes": "Yes, remove",
     "uninstallNo": "No",
-    "uninstallKeyHints": "←/→ choose · enter confirm · ↑/↓ scroll · ctrl+c cancel",
     "uninstalling": "Removing…",
     "uninstallCancelled": "Uninstall cancelled. Nothing was removed.",
     "nothingToRemove": "No yaawn files found — nothing to remove.",
@@ -123,6 +118,6 @@
     "uninstallImportsEntry": "{path} (only the yaawn instruction block)",
     "projectsUpdated": "Added the GitHub projects to {path}",
     "projectsSkipped": "Skipped {path}: it has no projects line or is a symlink and was left untouched.",
-    "uninstallNoTerminal": "Uninstall needs a terminal to confirm. Run with --uninstall --yes to remove without asking."
+    "uninstallNoTerminal": "No terminal detected. Uninstall needs a terminal to confirm."
   }
 }
