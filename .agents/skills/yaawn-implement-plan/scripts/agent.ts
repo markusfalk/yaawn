@@ -5,7 +5,7 @@ import { succeeds } from "./targets.js";
 // from this fixed allow-list — never from the settings file or a flag as
 // free text — and is spawned with an argument array, never through a shell.
 
-const agentNames = ["copilot", "claude", "vibe"] as const;
+export const agentNames = ["copilot", "claude", "vibe"] as const;
 
 export type AgentName = (typeof agentNames)[number];
 
