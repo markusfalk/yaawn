@@ -1570,38 +1570,73 @@
           <div class="changelog-list">
             <article class="changelog-entry reveal">
               <header class="changelog-header">
+                <h3 class="changelog-version">v0.5.0</h3>
+                <span class="changelog-date">2026-10-24</span>
+                <span class="changelog-package">@yaawn/workflow</span>
+              </header>
+              <div class="changelog-group">
+                <h4 class="changelog-group-title">Features</h4>
+                <ul class="changelog-items">
+                  <li>
+                    Plans can now be verified from the main branch, not just
+                    feature branches.
+                  </li>
+                </ul>
+              </div>
+              <div class="changelog-group">
+                <h4 class="changelog-group-title">Bug fixes</h4>
+                <ul class="changelog-items">
+                  <li>
+                    Migrated interactive prompts to
+                    <code>@clack/prompts</code>.
+                  </li>
+                  <li>
+                    Previously running agent sessions are killed before
+                    starting new ones.
+                  </li>
+                  <li>Open questions are saved during prepare-plan.</li>
+                  <li>Added missing type definitions.</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="changelog-entry reveal">
+              <header class="changelog-header">
                 <h3 class="changelog-version">v0.4.0</h3>
                 <span class="changelog-date">2026-10-23</span>
                 <span class="changelog-package">@yaawn/workflow</span>
               </header>
-              <ul class="changelog-items">
-                <li>
-                  Renamed the package from <code>@yaawn/agent-skills</code> to
-                  <code>@yaawn/workflow</code>.
-                </li>
-                <li>Improved grilling performance.</li>
-                <li>
-                  Delayed codebase exploration until the design discussion
-                  actually needs it.
-                </li>
-                <li>Check open questions when saving a plan.</li>
-                <li>Website is now published with the package.</li>
-                <li>Updated personas.</li>
-                <li>
-                  Added prototyping: <code>/yaawn-write-prototype</code> and
-                  <code>/yaawn-grill-prototype</code> skills for throwaway
-                  experiments to test feature ideas with customers.
-                </li>
-                <li>
-                  Prototypes run on a <code>prototype/</code> branch that is
-                  never merged, and skip code review.
-                </li>
-                <li>
-                  <code>/yaawn-extract-learnings</code> turns prototype results
-                  into a story after approval, or closes the issue when the
-                  prototype is rejected.
-                </li>
-              </ul>
+              <div class="changelog-group">
+                <h4 class="changelog-group-title">Features</h4>
+                <ul class="changelog-items">
+                  <li>Improved grilling performance.</li>
+                  <li>
+                    Delayed codebase exploration until the design discussion
+                    actually needs it.
+                  </li>
+                  <li>
+                    Added prototyping: <code>/yaawn-write-prototype</code> and
+                    <code>/yaawn-grill-prototype</code> skills for throwaway
+                    experiments to test feature ideas with customers.
+                  </li>
+                </ul>
+              </div>
+              <div class="changelog-group">
+                <h4 class="changelog-group-title">Bug fixes</h4>
+                <ul class="changelog-items">
+                  <li>Check open questions when saving a plan.</li>
+                  <li>Website is now published with the package.</li>
+                  <li>
+                    Prototypes run on a <code>prototype/</code> branch that is
+                    never merged, and skip code review.
+                  </li>
+                  <li>
+                    <code>/yaawn-extract-learnings</code> turns prototype
+                    results into a story after approval, or closes the issue
+                    when the prototype is rejected.
+                  </li>
+                </ul>
+              </div>
             </article>
 
             <article class="changelog-entry reveal">
@@ -1610,13 +1645,16 @@
                 <span class="changelog-date">2026-10-21</span>
                 <span class="changelog-package">@yaawn/agent-skills</span>
               </header>
-              <ul class="changelog-items">
-                <li>
-                  Re-release of v0.3.0 — only the version number changed, no
-                  code differences. Published to fix a release that did not
-                  reach npm.
-                </li>
-              </ul>
+              <div class="changelog-group">
+                <h4 class="changelog-group-title">Other</h4>
+                <ul class="changelog-items">
+                  <li>
+                    Re-release of v0.3.0 — only the version number changed, no
+                    code differences. Published to fix a release that did not
+                    reach npm.
+                  </li>
+                </ul>
+              </div>
             </article>
 
             <article class="changelog-entry reveal">
@@ -1625,16 +1663,26 @@
                 <span class="changelog-date">2026-10-21</span>
                 <span class="changelog-package">@yaawn/agent-skills</span>
               </header>
-              <ul class="changelog-items">
-                <li>
-                  Agent choice is saved locally per developer in
-                  <code>.yaawn/yaawn-settings.json</code>, kept out of git.
-                </li>
-                <li>Save plan finds an existing plan in the issue.</li>
-                <li>Main branch is updated before implementation starts.</li>
-                <li>Hardened the no-code rule for preparing work items.</li>
-                <li>Only lower-level headings are allowed in plans.</li>
-              </ul>
+              <div class="changelog-group">
+                <h4 class="changelog-group-title">Features</h4>
+                <ul class="changelog-items">
+                  <li>
+                    Agent choice is saved locally per developer in
+                    <code>.yaawn/yaawn-settings.json</code>, kept out of git.
+                  </li>
+                  <li>Save plan finds an existing plan in the issue.</li>
+                  <li>
+                    Main branch is updated before implementation starts.
+                  </li>
+                </ul>
+              </div>
+              <div class="changelog-group">
+                <h4 class="changelog-group-title">Bug fixes</h4>
+                <ul class="changelog-items">
+                  <li>Hardened the no-code rule for preparing work items.</li>
+                  <li>Only lower-level headings are allowed in plans.</li>
+                </ul>
+              </div>
             </article>
 
             <article class="changelog-entry reveal">
@@ -1643,13 +1691,16 @@
                 <span class="changelog-date">2026-10-20</span>
                 <span class="changelog-package">@yaawn/agent-skills</span>
               </header>
-              <ul class="changelog-items">
-                <li>
-                  Patch release: overnight runs now report progress and results
-                  back to the agent session more clearly during parallel
-                  execution, with new process and stage tracking.
-                </li>
-              </ul>
+              <div class="changelog-group">
+                <h4 class="changelog-group-title">Bug fixes</h4>
+                <ul class="changelog-items">
+                  <li>
+                    Patch release: overnight runs now report progress and
+                    results back to the agent session more clearly during
+                    parallel execution, with new process and stage tracking.
+                  </li>
+                </ul>
+              </div>
             </article>
 
             <article class="changelog-entry reveal">
@@ -1658,11 +1709,13 @@
                 <span class="changelog-date">2026-10-20</span>
                 <span class="changelog-package">@yaawn/agent-skills</span>
               </header>
-              <ul class="changelog-items">
-                <li>Improved story grilling.</li>
-                <li>Faster grilling sessions.</li>
-                <li>Removed subissue logic.</li>
-              </ul>
+              <div class="changelog-group">
+                <h4 class="changelog-group-title">Features</h4>
+                <ul class="changelog-items">
+                  <li>Improved story grilling.</li>
+                  <li>Removed subissue logic.</li>
+                </ul>
+              </div>
             </article>
 
             <article class="changelog-entry reveal">
@@ -1671,25 +1724,33 @@
                 <span class="changelog-date">2026-10-20</span>
                 <span class="changelog-package">@yaawn/agent-skills</span>
               </header>
-              <ul class="changelog-items">
-                <li>
-                  Dedicated grilling sessions per issue type — story, refactor,
-                  spike, bug report, and other change.
-                </li>
-                <li>
-                  Bare-repo layout with worktrees inside the project folder.
-                </li>
-                <li>
-                  Accessibility instructions for HTML, CSS, and JavaScript.
-                </li>
-                <li>Website redesign with a hero feature list.</li>
-                <li>New rollout strategy option.</li>
-                <li>
-                  Broadened the prepare skill to handle different work item
-                  types.
-                </li>
-                <li>Fixed the worktree name pattern.</li>
-              </ul>
+              <div class="changelog-group">
+                <h4 class="changelog-group-title">Features</h4>
+                <ul class="changelog-items">
+                  <li>
+                    Dedicated grilling sessions per issue type — story,
+                    refactor, spike, bug report, and other change.
+                  </li>
+                  <li>
+                    Bare-repo layout with worktrees inside the project folder.
+                  </li>
+                  <li>
+                    Accessibility instructions for HTML, CSS, and JavaScript.
+                  </li>
+                  <li>Website redesign with a hero feature list.</li>
+                  <li>New rollout strategy option.</li>
+                  <li>
+                    Broadened the prepare skill to handle different work item
+                    types.
+                  </li>
+                </ul>
+              </div>
+              <div class="changelog-group">
+                <h4 class="changelog-group-title">Bug fixes</h4>
+                <ul class="changelog-items">
+                  <li>Fixed the worktree name pattern.</li>
+                </ul>
+              </div>
             </article>
 
             <article class="changelog-entry reveal">
@@ -1698,25 +1759,34 @@
                 <span class="changelog-date">2026-10-16</span>
                 <span class="changelog-package">@yaawn/agent-skills</span>
               </header>
-              <ul class="changelog-items">
-                <li>Initial public release.</li>
-                <li>
-                  22 skills, 3 personas, 10 instructions, and an output style.
-                </li>
-                <li>
-                  Parallel overnight execution with pull request creation from
-                  worktrees.
-                </li>
-                <li>Implementation groups for batching related issues.</li>
-                <li>
-                  Agent selection: Mistral Vibe, Claude Code, or GitHub Copilot
-                  CLI.
-                </li>
-                <li>
-                  <code>/yaawn-prepare-plan</code> turns ideas into approved
-                  work items.
-                </li>
-              </ul>
+              <div class="changelog-group">
+                <h4 class="changelog-group-title">Features</h4>
+                <ul class="changelog-items">
+                  <li>
+                    22 skills, 3 personas, 10 instructions, and an output
+                    style.
+                  </li>
+                  <li>
+                    Parallel overnight execution with pull request creation
+                    from worktrees.
+                  </li>
+                  <li>Implementation groups for batching related issues.</li>
+                  <li>
+                    Agent selection: Mistral Vibe, Claude Code, or GitHub
+                    Copilot CLI.
+                  </li>
+                  <li>
+                    <code>/yaawn-prepare-plan</code> turns ideas into approved
+                    work items.
+                  </li>
+                </ul>
+              </div>
+              <div class="changelog-group">
+                <h4 class="changelog-group-title">Other</h4>
+                <ul class="changelog-items">
+                  <li>Initial public release.</li>
+                </ul>
+              </div>
             </article>
           </div>
         </div>

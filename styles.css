@@ -934,6 +934,25 @@ button:focus-visible {
   white-space: nowrap;
 }
 
+.changelog-group {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.changelog-group + .changelog-group {
+  margin-top: 1rem;
+}
+
+.changelog-group-title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--faint);
+}
+
 .changelog-items {
   display: grid;
   gap: 0.5rem;
