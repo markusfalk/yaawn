@@ -1,0 +1,135 @@
+import path from "node:path";
+import {
+  type Agent,
+  createSettingsDir,
+  DEFAULT_AGENT,
+  isAgent,
+  PROJECT_DIR,
+  readAgentSetting,
+  writeAgentSetting,
+} from "./agents.js";
+import { UnknownAgentError } from "./errors.js";
+import { contain } from "./paths.js";
+import { decodeSettings, type Settings, SETTINGS_FILE, type SettingsDocument, settingsError, validateSettings } from "./settings.js";
+import { readJsonDocument, sortedKeys } from "./strict-json.js";
+import { decodeInstallTasks, INSTALL_TASKS_FILE, type InstallTasks, isSeedOnly, type SyncTarget, validateInstallTasks } from "./tasks.js";
+import { decodeWizard, singleSelectSection, validateWizard, type Wizard, WIZARD_FILE } from "./wizard.js";
+
+/** The config directory inside the package root. */
+export const CONFIG_DIR = "config";
+
+/** A file the wizard appends to: seeded by a sync target and owned by the user afterwards. */
+export class OutputFile {
+  constructor(
+    readonly key: string,
+    readonly name: string,
+    readonly target: SyncTarget,
+  ) {}
+
+  /** The seed copy of the file inside the package. */
+  sourcePath(packageRoot: string): string {
+    return contain(packageRoot, this.target.source, this.name);
+  }
+
+  /** The file inside the project. */
+  destinationPath(projectRoot: string): string {
+    return contain(projectRoot, this.target.target, this.name);
+  }
+
+  /** The project-relative, slash-separated path. */
+  displayPath(): string {
+    return path.posix.join(this.target.target, this.name);
+  }
+}
+
+/** The three validated config files. */
+export class Config {
+  constructor(
+    readonly settings: Settings,
+    readonly wizard: Wizard,
+    readonly tasks: InstallTasks,
+  ) {}
+
+  /** Looks up the output file registered under key. */
+  outputFile(key: string): OutputFile | undefined {
+    if (!Object.hasOwn(this.settings.outputFileNames, key)) {
+      return undefined;
+    }
+    const name = this.settings.outputFileNames[key] ?? "";
+    const target = this.tasks.syncTargets.find((candidate) => isSeedOnly(candidate, name));
+    return target === undefined ? undefined : new OutputFile(key, name, target);
+  }
+
+  /** The output file names; the sync never deletes them even when a removeFirst pattern matches. */
+  userOwnedFiles(): string[] {
+    return sortedKeys(this.settings.outputFileNames).map((key) => this.settings.outputFileNames[key] ?? key);
+  }
+
+  /** The settings file inside projectRoot; throws PathEscapeError when it would escape. */
+  agentSettingsPath(projectRoot: string): string {
+    return contain(projectRoot, PROJECT_DIR, this.settings.settingsFileName);
+  }
+
+  /** The agent saved in the project's settings file; undefined whenever it cannot be read safely. */
+  previousAgent(projectRoot: string): Agent | undefined {
+    try {
+      return readAgentSetting(this.agentSettingsPath(projectRoot));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** requested when it is an allowed agent, else the project's previous choice, else the default agent. */
+  resolveAgent(projectRoot: string, requested?: string): Agent {
+    if (isAgent(requested)) {
+      return requested;
+    }
+    return this.previousAgent(projectRoot) ?? this.agentDefault();
+  }
+
+  /**
+   * Writes agent to the project's settings file, creating .yaawn/ when
+   * missing. The path is contained before and after the directory is
+   * created, so a symlink planted on the way cannot redirect the write.
+   */
+  saveAgent(projectRoot: string, agent: string): void {
+    if (!isAgent(agent)) {
+      throw new UnknownAgentError(agent);
+    }
+    createSettingsDir(this.agentSettingsPath(projectRoot));
+    writeAgentSetting(this.agentSettingsPath(projectRoot), agent);
+  }
+
+  /** The default of the single-select section, or DEFAULT_AGENT without one. */
+  agentDefault(): Agent {
+    const fallback = singleSelectSection(this.wizard)?.default;
+    return isAgent(fallback) ? fallback : DEFAULT_AGENT;
+  }
+}
+
+/** Reads and validates settings.json, wizard.json and install-tasks.json from the config directory of packageRoot. */
+export function loadConfig(packageRoot: string): Config {
+  const dir = contain(packageRoot, CONFIG_DIR);
+  const settings = decodeSettings(readJsonDocument(contain(dir, SETTINGS_FILE), SETTINGS_FILE));
+  const wizard = decodeWizard(readJsonDocument(contain(dir, WIZARD_FILE), WIZARD_FILE));
+  const tasks = decodeInstallTasks(readJsonDocument(contain(dir, INSTALL_TASKS_FILE), INSTALL_TASKS_FILE));
+  return createConfig(settings, wizard, tasks);
+}
+
+/** Validates the three config parts, including the references between them. */
+export function createConfig(settingsDocument: SettingsDocument, wizard: Wizard, tasks: InstallTasks): Config {
+  const settings = validateSettings(settingsDocument);
+  validateWizard(wizard, settings);
+  validateInstallTasks(tasks, settings.filePrefix);
+  const config = new Config(settings, wizard, tasks);
+  validateOutputFiles(config);
+  return config;
+}
+
+/** Requires every output file to be seed-only in a sync target, so it has a known location and is never deleted. */
+function validateOutputFiles(config: Config): void {
+  const unseeded = sortedKeys(config.settings.outputFileNames).find((key) => config.outputFile(key) === undefined);
+  if (unseeded !== undefined) {
+    throw settingsError(`outputFileNames.${unseeded}`, `must be listed in a syncTargets seedOnly array of ${INSTALL_TASKS_FILE}`);
+  }
+}

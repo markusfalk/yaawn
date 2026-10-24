@@ -1,0 +1,192 @@
+import { type Agent, agents, isAgent } from "./agents.js";
+import { decodeMessages, type Messages } from "./messages.js";
+import { SETTINGS_FILE, type SettingsDocument } from "./settings.js";
+import {
+  JsonLocation,
+  optional,
+  readArray,
+  readStrictObject,
+  readString,
+  required,
+} from "./strict-json.js";
+
+/** Name of the wizard config file. */
+export const WIZARD_FILE = "wizard.json";
+
+export const KIND_TEXT_LIST = "text-list";
+export const KIND_MULTISELECT = "multiselect";
+export const KIND_SINGLE_SELECT = "single-select";
+export const KIND_PROJECTS_LIST = "projects-list";
+const SECTION_KINDS = [KIND_TEXT_LIST, KIND_MULTISELECT, KIND_SINGLE_SELECT, KIND_PROJECTS_LIST] as const;
+const SINGLETON_KINDS = [KIND_MULTISELECT, KIND_SINGLE_SELECT, KIND_PROJECTS_LIST] as const;
+
+export type SectionKind = (typeof SECTION_KINDS)[number];
+
+/** One choice of the single-select section, which picks the coding agent. */
+export interface SectionOption {
+  readonly value: Agent;
+  readonly label: string;
+}
+
+/**
+ * One wizard step as configured in wizard.json. options and default are
+ * only set on the single-select section; targetFile is empty for the
+ * multiselect, single-select and projects-list sections.
+ */
+export interface Section {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string;
+  readonly kind: SectionKind;
+  readonly targetFile: string;
+  readonly placeholder: string;
+  readonly options: readonly SectionOption[];
+  readonly default: string;
+}
+
+/** The ordered wizard sections and all messages. */
+export interface Wizard {
+  readonly sections: readonly Section[];
+  readonly messages: Messages;
+}
+
+const WIZARD_KEYS = ["sections", "messages"] as const;
+const SECTION_KEYS = ["id", "title", "description", "kind", "targetFile", "placeholder", "options", "default"] as const;
+const OPTION_KEYS = ["value", "label"] as const;
+
+export function decodeWizard(document: unknown): Wizard {
+  const at = new JsonLocation(WIZARD_FILE);
+  const object = readStrictObject(document, at, WIZARD_KEYS);
+  return {
+    sections: required(object, "sections", at, (value, location) => readArray(value, location, decodeSection)),
+    messages: required(object, "messages", at, decodeMessages),
+  };
+}
+
+function decodeSection(value: unknown, at: JsonLocation): Section {
+  const object = readStrictObject(value, at, SECTION_KEYS);
+  return {
+    id: required(object, "id", at, readString),
+    title: required(object, "title", at, readString),
+    description: required(object, "description", at, readString),
+    kind: required(object, "kind", at, readSectionKind),
+    targetFile: optional(object, "targetFile", at, readString, ""),
+    placeholder: optional(object, "placeholder", at, readString, ""),
+    options: optional(object, "options", at, (options, location) => readArray(options, location, decodeOption), []),
+    default: optional(object, "default", at, readString, ""),
+  };
+}
+
+function readSectionKind(value: unknown, at: JsonLocation): SectionKind {
+  const kind = readString(value, at);
+  if (!(SECTION_KINDS as readonly string[]).includes(kind)) {
+    throw at.error(`must be ${SECTION_KINDS.map((name) => `"${name}"`).join(", ")}`);
+  }
+  return kind as SectionKind;
+}
+
+function decodeOption(value: unknown, at: JsonLocation): SectionOption {
+  const object = readStrictObject(value, at, OPTION_KEYS);
+  return {
+    value: required(object, "value", at, readAgent),
+    label: required(object, "label", at, readString),
+  };
+}
+
+function readAgent(value: unknown, at: JsonLocation): Agent {
+  const agent = readString(value, at);
+  if (!isAgent(agent)) {
+    throw at.error(`must be one of ${agents().map((name) => `"${name}"`).join(", ")}`);
+  }
+  return agent;
+}
+
+/** Validates the sections against the settings; messages are complete once decoded. */
+export function validateWizard(wizard: Wizard, settings: SettingsDocument): void {
+  const at = new JsonLocation(WIZARD_FILE).key("sections");
+  if (wizard.sections.length === 0) {
+    throw at.error("must be a non-empty array");
+  }
+  wizard.sections.forEach((section, position) => validateSection(section, at.index(position), settings));
+  validateUniqueIds(wizard.sections, at);
+  validateSingletonKinds(wizard.sections, at);
+}
+
+function validateUniqueIds(sections: readonly Section[], at: JsonLocation): void {
+  const seen = new Set<string>();
+  sections.forEach((section, position) => {
+    if (seen.has(section.id)) {
+      throw at.index(position).key("id").error("must be unique");
+    }
+    seen.add(section.id);
+  });
+}
+
+function validateSingletonKinds(sections: readonly Section[], at: JsonLocation): void {
+  for (const kind of SINGLETON_KINDS) {
+    if (sections.filter((section) => section.kind === kind).length > 1) {
+      throw at.error(`must contain at most one ${kind} section`);
+    }
+  }
+}
+
+function validateSection(section: Section, at: JsonLocation, settings: SettingsDocument): void {
+  validateRequiredTexts(section, at);
+  if (section.kind === KIND_SINGLE_SELECT) {
+    validateSingleSelect(section, at);
+    return;
+  }
+  validateTargetFile(section, at, settings);
+  if (section.options.length > 0 || section.default !== "") {
+    throw at.key("options").error("are only allowed on a single-select section");
+  }
+}
+
+function validateRequiredTexts(section: Section, at: JsonLocation): void {
+  for (const name of ["id", "title", "description"] as const) {
+    if (section[name] === "") {
+      throw at.key(name).error("is required");
+    }
+  }
+}
+
+function validateTargetFile(section: Section, at: JsonLocation, settings: SettingsDocument): void {
+  if (section.kind === KIND_TEXT_LIST) {
+    if (!Object.hasOwn(settings.outputFileNames, section.targetFile)) {
+      throw at.key("targetFile").error(`must name a key of outputFileNames in ${SETTINGS_FILE}`);
+    }
+    return;
+  }
+  if (section.targetFile !== "") {
+    throw at.key("targetFile").error(`must be empty for a ${section.kind} section`);
+  }
+}
+
+/** Requires a non-empty, unique set of allowed agents and a default that is one of them. */
+function validateSingleSelect(section: Section, at: JsonLocation): void {
+  if (section.targetFile !== "") {
+    throw at.key("targetFile").error(`must be empty for a ${KIND_SINGLE_SELECT} section`);
+  }
+  if (section.options.length === 0) {
+    throw at.key("options").error("must be a non-empty array");
+  }
+  const seen = new Set<string>();
+  section.options.forEach((option, position) => {
+    const optionAt = at.key("options").index(position);
+    if (seen.has(option.value)) {
+      throw optionAt.key("value").error("must be unique");
+    }
+    seen.add(option.value);
+    if (option.label === "") {
+      throw optionAt.key("label").error("is required");
+    }
+  });
+  if (!seen.has(section.default)) {
+    throw at.key("default").error("must be the value of one of the options");
+  }
+}
+
+/** Returns the single-select section, if configured. */
+export function singleSelectSection(wizard: Wizard): Section | undefined {
+  return wizard.sections.find((section) => section.kind === KIND_SINGLE_SELECT);
+}

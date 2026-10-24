@@ -1,0 +1,144 @@
+import { type Agent, fill } from "../config/index.js";
+import { ReportCollector } from "../display/index.js";
+import { countLinkFailures, failureReason, linkAgent } from "../link/index.js";
+import {
+  applyInstall,
+  detectLanguages,
+  InstallError,
+  type InstallPlan,
+  installedLanguageTags,
+  planInstall,
+} from "../sync/index.js";
+import { buildWizard, readSeededFiles, runWizard, type SkippedSection, type Wizard, type WizardResult } from "../wizard/index.js";
+import { describeError } from "./errors.js";
+import { EXIT_ERROR, EXIT_OK, type ExitCode } from "./exit-codes.js";
+import { InstallReport } from "./install-report.js";
+import type { Session, WizardPrompts } from "./session.js";
+
+/** Everything detected before the wizard runs; reading it writes nothing. */
+interface Preparation {
+  readonly wizard: Wizard;
+  readonly warnings: readonly string[];
+  readonly fallback: { readonly agent: Agent; readonly languages: readonly string[] };
+}
+
+/** Raised once everything else is done when at least one agent link failed. */
+class LinksFailedError extends Error {
+  override readonly name = "LinksFailedError";
+}
+
+/**
+ * Runs one install: intro, wizard, then — only once the wizard has
+ * completed — the sync, the agent links and the saved agent choice behind
+ * a spinner, and finally the summary. A cancelled wizard leaves the
+ * project untouched.
+ */
+export class Installer {
+  constructor(
+    private readonly session: Session,
+    private readonly wizardPrompts: WizardPrompts,
+    private readonly requestedAgent: Agent | undefined,
+  ) {}
+
+  async run(): Promise<ExitCode> {
+    const { config, packageRoot, projectRoot, ui } = this.session;
+    ui.intro(this.session.version);
+    const preparation = await this.prepare();
+    const choice = await runWizard(preparation.wizard, {
+      messages: config.wizard.messages,
+      fallback: preparation.fallback,
+      ...this.wizardPrompts,
+    });
+    const plan = await planInstall(config, packageRoot, projectRoot, choice);
+    const collector = new ReportCollector();
+    const failure = await ui.installing(() => this.apply(plan, choice, new InstallReport(config.wizard.messages, collector)));
+    ui.installSummary({
+      warnings: preparation.warnings,
+      lines: collector.lines,
+      outroValues: config.settings.outputFileNames,
+      ...(failure === undefined ? {} : { failure }),
+    });
+    return failure === undefined ? EXIT_OK : EXIT_ERROR;
+  }
+
+  private async prepare(): Promise<Preparation> {
+    const { config, packageRoot, projectRoot } = this.session;
+    const languages = await detectLanguages(config, packageRoot, projectRoot);
+    const { wizard, skipped } = buildWizard(config, {
+      seededFiles: readSeededFiles(config, packageRoot, projectRoot),
+      languages: languages.options.map((language) => ({
+        value: language.tag,
+        label: language.label,
+        selected: language.installed,
+      })),
+      previousAgent: config.previousAgent(projectRoot),
+      requestedAgent: this.requestedAgent,
+    });
+    return {
+      wizard,
+      warnings: skipped.map((section) => this.skippedWarning(section)),
+      fallback: {
+        agent: config.resolveAgent(projectRoot, this.requestedAgent),
+        languages: installedLanguageTags(languages),
+      },
+    };
+  }
+
+  /** Writes everything and returns the described failure, or undefined on success. */
+  private async apply(plan: InstallPlan, choice: WizardResult, report: InstallReport): Promise<string | undefined> {
+    try {
+      await this.applyFiles(plan, report);
+      await this.linkAndSave(choice.agent, report);
+      return undefined;
+    } catch (error) {
+      return describeError(this.session.templates, error);
+    }
+  }
+
+  private async applyFiles(plan: InstallPlan, report: InstallReport): Promise<void> {
+    try {
+      const result = await applyInstall(this.session.config, plan);
+      report.sync(result.sync);
+      report.languages(result.sync);
+      report.projects(result.projects);
+      report.changes(result.changes);
+    } catch (error) {
+      if (error instanceof InstallError) {
+        this.reportPartial(error, report);
+      }
+      throw error;
+    }
+  }
+
+  private reportPartial(error: InstallError, report: InstallReport): void {
+    if (error.stage === "sync") {
+      report.sync(error.result.sync, syncFailureReason(error));
+      return;
+    }
+    report.sync(error.result.sync);
+    report.languages(error.result.sync);
+    report.projects(error.result.projects);
+  }
+
+  /** A failed link does not stop the other links or the saved choice; it fails the install only at the end. */
+  private async linkAndSave(agent: Agent, report: InstallReport): Promise<void> {
+    const { config, projectRoot } = this.session;
+    const results = await linkAgent(projectRoot, config.settings.filePrefix, agent);
+    report.links(results);
+    config.saveAgent(projectRoot, agent);
+    const failed = countLinkFailures(results);
+    if (failed > 0) {
+      throw new LinksFailedError(fill(config.wizard.messages.linksFailed, { count: String(failed) }));
+    }
+  }
+
+  private skippedWarning(section: SkippedSection): string {
+    return fill(this.session.config.wizard.messages.sectionFileMissing, { file: section.fileName, path: section.path });
+  }
+}
+
+/** The file system cause of a failed sync, without the absolute paths Node puts into its message. */
+function syncFailureReason(error: InstallError): string {
+  const syncError = error.cause;
+  return syncError instanceof Error && syncError.cause !== undefined ? failureReason(syncError.cause) : error.message;
+}

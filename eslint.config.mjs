@@ -25,11 +25,12 @@ export default tseslint.config(
     ignores: [
       "node_modules/",
       ".agents/",
-      // Lint only the published agents payload — the tree tsconfig.json type-checks.
+      // Lint only the published agents payload and the installer — the trees tsconfig.json type-checks.
       "packages/*",
       "!packages/workflow/",
       "packages/workflow/*",
       "!packages/workflow/agents/",
+      "!packages/workflow/cli/",
       "docs/",
       "tmp/",
     ],

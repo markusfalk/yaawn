@@ -1,0 +1,238 @@
+import process from "node:process";
+import { type Readable, type Writable } from "node:stream";
+
+import { isCancel, log, multiselect, type Option, select, text } from "@clack/prompts";
+
+import { type Agent, fill, isAgent, type Messages } from "../config/index.js";
+import { sanitize } from "../display/index.js";
+import type { Section } from "./section.js";
+import type { Wizard, WizardResult } from "./wizard.js";
+
+/** Where the prompts read from and write to; defaults to the process's stdin and stdout. */
+export interface PromptContext {
+  readonly input?: NodeJS.ReadableStream;
+  readonly output?: NodeJS.WritableStream;
+}
+
+export interface SelectChoice<Value> {
+  readonly value: Value;
+  readonly name: string;
+}
+
+export interface CheckboxChoice<Value> extends SelectChoice<Value> {
+  readonly checked: boolean;
+}
+
+/** The prompt functions the wizard uses; @clack/prompts by default, replaceable in tests. */
+export interface Prompts {
+  select<Value>(
+    config: { message: string; choices: readonly SelectChoice<Value>[]; default?: Value },
+    context?: PromptContext,
+  ): Promise<Value>;
+  input(
+    config: { message: string; validate?: (value: string) => boolean | string | Promise<boolean | string> },
+    context?: PromptContext,
+  ): Promise<string>;
+  checkbox<Value>(
+    config: { message: string; choices: readonly CheckboxChoice<Value>[] },
+    context?: PromptContext,
+  ): Promise<Value[]>;
+}
+
+/** Throws the same error the guard recognises as a Ctrl+C cancellation. */
+function cancelled(): Error {
+  return Object.assign(new Error("cancelled"), { name: "ExitPromptError" });
+}
+
+function toClackOptions<Value>(choices: readonly SelectChoice<Value>[]): Option<Value>[] {
+  return choices.map((choice) => ({ value: choice.value, label: sanitize(choice.name) })) as Option<Value>[];
+}
+
+/** Adapts the wizard's boolean|string validator to clack's string|undefined validator. */
+function adaptValidate(
+  validate: ((value: string) => boolean | string | Promise<boolean | string>) | undefined,
+): ((value: string | undefined) => Promise<string | undefined>) | undefined {
+  if (validate === undefined) {
+    return undefined;
+  }
+  return async (value: string | undefined) => {
+    if (value === undefined) {
+      return undefined;
+    }
+    const verdict = await validate(value);
+    if (verdict === true) {
+      return undefined;
+    }
+    return typeof verdict === "string" ? verdict : "Invalid input";
+  };
+}
+
+function streams(context: PromptContext | undefined): { input?: Readable; output?: Writable } {
+  return {
+    input: context?.input as Readable | undefined,
+    output: context?.output as Writable | undefined,
+  };
+}
+
+export const clackPrompts: Prompts = {
+  async select<Value>(
+    config: { message: string; choices: readonly SelectChoice<Value>[]; default?: Value },
+    context?: PromptContext,
+  ): Promise<Value> {
+    const result = await select({
+      message: sanitize(config.message),
+      options: toClackOptions(config.choices),
+      initialValue: config.default,
+      ...streams(context),
+    });
+    if (isCancel(result)) {
+      throw cancelled();
+    }
+    return result;
+  },
+
+  async input(
+    config: { message: string; validate?: (value: string) => boolean | string | Promise<boolean | string> },
+    context?: PromptContext,
+  ): Promise<string> {
+    const result = await text({
+      message: sanitize(config.message),
+      validate: adaptValidate(config.validate),
+      ...streams(context),
+    });
+    if (isCancel(result)) {
+      throw cancelled();
+    }
+    return result;
+  },
+
+  async checkbox<Value>(
+    config: { message: string; choices: readonly CheckboxChoice<Value>[] },
+    context?: PromptContext,
+  ): Promise<Value[]> {
+    const result = await multiselect({
+      message: sanitize(config.message),
+      options: config.choices.map((choice) => ({
+        value: choice.value,
+        label: sanitize(choice.name),
+      })) as Option<Value>[],
+      initialValues: config.choices.filter((choice) => choice.checked).map((choice) => choice.value),
+      ...streams(context),
+    });
+    if (isCancel(result)) {
+      throw cancelled();
+    }
+    return result;
+  },
+};
+
+// No wizard.json message exists for this rejection.
+const CONTROL_CHARACTER_MESSAGE = "Remove the control characters from the item.";
+const ITEM_INDENT = "  ";
+
+export interface RunOptions {
+  readonly messages: Messages;
+  /** Used when the wizard has no agent or language section. */
+  readonly fallback: { readonly agent: Agent; readonly languages: readonly string[] };
+  readonly prompts?: Prompts;
+  readonly context?: PromptContext;
+}
+
+/**
+ * Asks one prompt per section in wizard.json order and returns what was
+ * chosen. Nothing is written; Ctrl+C rejects with an ExitPromptError,
+ * which is passed on unchanged.
+ */
+export async function runWizard(wizard: Wizard, options: RunOptions): Promise<WizardResult> {
+  const session = new PromptSession(options.messages, options.prompts ?? clackPrompts, options.context ?? {});
+  const total = wizard.sections.length;
+  for (const [index, section] of wizard.sections.entries()) {
+    await session.ask(section, index + 1, total);
+  }
+  return wizard.result(options.fallback);
+}
+
+class PromptSession {
+  private readonly output: Writable;
+
+  constructor(
+    private readonly messages: Messages,
+    private readonly prompts: Prompts,
+    private readonly context: PromptContext,
+  ) {
+    this.output = (context.output ?? process.stdout) as Writable;
+  }
+
+  async ask(section: Section, step: number, total: number): Promise<void> {
+    this.printHeading(section, step, total);
+    if (section.isSingleSelect()) {
+      await this.askAgent(section);
+    } else if (section.isMultiselect()) {
+      await this.askLanguages(section);
+    } else {
+      await this.askItems(section);
+    }
+  }
+
+  private async askAgent(section: Section): Promise<void> {
+    const choices = section.options.map((option) => ({ value: option.value, name: sanitize(option.label) }));
+    const agent = await this.prompts.select(
+      { message: sanitize(section.title), choices, default: section.selectedValue() },
+      this.context,
+    );
+    if (isAgent(agent)) {
+      section.setSelected([agent]);
+    }
+  }
+
+  private async askLanguages(section: Section): Promise<void> {
+    const choices = section.options.map((option) => ({
+      value: option.value,
+      name: sanitize(option.label),
+      checked: option.selected,
+    }));
+    const selected = await this.prompts.checkbox({ message: sanitize(section.title), choices }, this.context);
+    section.setSelected(selected);
+  }
+
+  /** Asks for items until an empty submit; duplicates and control characters are rejected in the prompt. */
+  private async askItems(section: Section): Promise<void> {
+    this.printItems(section.existing);
+    const validate = (value: string): boolean | string => this.validateItem(section, value);
+    for (;;) {
+      const value = await this.prompts.input({ message: sanitize(section.title), validate }, this.context);
+      if (section.checkItem(value).status === "empty") {
+        return;
+      }
+      section.add(value);
+    }
+  }
+
+  private validateItem(section: Section, value: string): boolean | string {
+    const check = section.checkItem(value);
+    switch (check.status) {
+      case "duplicate":
+        return fill(this.messages.duplicateItem, { item: sanitize(check.item) });
+      case "control-character":
+        return CONTROL_CHARACTER_MESSAGE;
+      default:
+        return true;
+    }
+  }
+
+  private printHeading(section: Section, step: number, total: number): void {
+    log.message("", { output: this.output });
+    log.step(`${step}/${total} ${sanitize(section.title)}`, { output: this.output });
+    log.message(sanitize(section.description), { output: this.output });
+  }
+
+  private printItems(items: readonly string[]): void {
+    if (items.length === 0) {
+      log.message(sanitize(this.messages.noItems), { output: this.output });
+    } else {
+      log.message(sanitize(this.messages.currentItems), { output: this.output });
+      items.forEach((item) => log.message(ITEM_INDENT + sanitize(item), { output: this.output }));
+    }
+    log.message(sanitize(this.messages.emptySubmit), { output: this.output });
+  }
+}
