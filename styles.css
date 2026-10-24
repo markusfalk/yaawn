@@ -338,7 +338,9 @@ button:focus-visible {
 }
 
 .hero-features button {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   width: 100%;
   padding: 0.75rem 1rem;
   border: 0;
@@ -348,6 +350,16 @@ button:focus-visible {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.hero-features .feature-icon {
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+}
+
+.hero-features button[aria-current="true"] .feature-icon {
+  color: var(--blue-500);
 }
 
 .hero-features button:hover {
@@ -454,6 +466,11 @@ button:focus-visible {
   --gap: 2.5rem;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   row-gap: 1rem;
+}
+
+/* Two horizontal steps (installation) */
+.stages-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .stages-5 .stage-role {
@@ -593,6 +610,11 @@ button:focus-visible {
   white-space: nowrap;
 }
 
+/* A command that ends a card leaves no trailing margin */
+.stage-card .command:last-child {
+  margin-bottom: 0;
+}
+
 .stage-list {
   display: grid;
   gap: 0.5rem;
@@ -617,6 +639,10 @@ button:focus-visible {
   width: 0.5rem;
   height: 2px;
   background: var(--blue-400);
+}
+
+.stage-list strong {
+  color: var(--blue-400);
 }
 
 .skills-label {
