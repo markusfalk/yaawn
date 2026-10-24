@@ -4,9 +4,11 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
+import path from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import {
@@ -24,7 +26,10 @@ import {
   succeeds,
   uncommittedChanges,
 } from "../../yaawn-implement-plan/scripts/targets.js";
-import { checkWorktree } from "../../yaawn-implement-plan/scripts/worktrees.js";
+import {
+  type WorktreeCheck,
+  checkWorktree,
+} from "../../yaawn-implement-plan/scripts/worktrees.js";
 import {
   createPullRequest,
   currentBranch,
@@ -52,6 +57,20 @@ interface SuiteResult {
 interface SuiteHandle {
   current: ChildProcess | null;
 }
+
+export interface WorktreeSwitch {
+  check: (
+    issue: number,
+    labels: readonly string[],
+    title: string,
+  ) => WorktreeCheck;
+  chdir: (directory: string) => void;
+}
+
+const gitWorktreeSwitch: WorktreeSwitch = {
+  check: checkWorktree,
+  chdir: (directory) => process.chdir(directory),
+};
 
 const suitesPath = ".yaawn/yaawn-verification-commands.md";
 const suitesSetupHint = `set them up with \`npx @yaawn/workflow\` or edit ${suitesPath}`;
@@ -142,18 +161,23 @@ function printUncommittedChanges(): void {
   console.log(uncommittedChanges());
 }
 
-// Returns false when the worktree check fails; a warning is printed and passes.
-function worktreeCheckPasses({ number }: Issue): boolean {
-  const { status, message } = checkWorktree(number);
-  if (status === "fail") {
+// Moves into the issue's worktree, wherever the session runs. Returns false
+// when it cannot be resolved; a warning is printed and passes.
+export function worktreeCheckPasses(
+  { number, labels, title }: Issue,
+  worktreeSwitch: WorktreeSwitch = gitWorktreeSwitch,
+): boolean {
+  const { status, path: target, message } = worktreeSwitch.check(number, labels, title);
+  if (status === "fail" || target === null) {
     printFailures([message]);
     return false;
   }
   console.log(`${status === "warn" ? "WARN" : "worktree:"} ${message}`);
+  worktreeSwitch.chdir(target);
   return true;
 }
 
-function preflight(parent: number): boolean {
+export function preflight(parent: number): boolean {
   const tools = toolFailures(parent);
   if (tools.length > 0) {
     printFailures(tools);
@@ -287,6 +311,9 @@ async function runSuites(
 }
 
 async function run(issue: number): Promise<boolean> {
+  const targets = resolveTargets(issue);
+  if (!worktreeCheckPasses(targets[0])) return false;
+  mkdirSync(plansDir, { recursive: true });
   rmSync(summaryPath(issue), { force: true });
   const suites = loadSuites();
   if (suites.length === 0) {
@@ -295,7 +322,6 @@ async function run(issue: number): Promise<boolean> {
     );
     return true;
   }
-  const targets = resolveTargets(issue);
   await keepMacAwakeWhileRunning();
   printWalkAwayBanner();
   const results = await runSuites(issue, suites);
@@ -347,7 +373,6 @@ async function main(): Promise<void> {
   const [command, issueArg, ...extra] = process.argv.slice(2);
   if (!/^[1-9]\d*$/.test(issueArg ?? "") || extra.length > 0) throw new Error(usage);
   const issue = Number(issueArg);
-  mkdirSync(plansDir, { recursive: true });
 
   if (command === "preflight") process.exitCode = preflight(issue) ? 0 : 1;
   else if (command === "run") process.exitCode = (await run(issue)) ? 0 : 1;
@@ -356,7 +381,14 @@ async function main(): Promise<void> {
   else throw new Error(usage);
 }
 
-main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+const runsAsScript =
+  process.argv[1] !== undefined &&
+  existsSync(process.argv[1]) &&
+  path.basename(realpathSync(process.argv[1])) === "overnight.ts";
+
+if (runsAsScript) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
+}

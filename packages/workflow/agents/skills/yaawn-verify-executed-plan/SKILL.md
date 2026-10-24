@@ -18,7 +18,9 @@ Out of scope: implementing or fixing anything, committing or pushing, writing or
 
 Prototypes (label `Yaawn: Prototype`) are never verified or merged — after `/yaawn-implement-plan`, they go to `/yaawn-extract-learnings` instead; pre-flight stops on them.
 
-Ask for the issue number if it is not given. Run all commands from the repo root.
+It works from any worktree of the project — like `/yaawn-save-plan`, the session does not have to run in the issue's worktree. The script resolves the issue's worktree itself and does all its work there.
+
+Ask for the issue number if it is not given. Run all commands from the root of the worktree the session runs in.
 
 ## 1. Pre-flight
 
@@ -37,15 +39,15 @@ Then run the pre-flight script:
 npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts preflight <issue>
 ```
 
-It first checks where it runs. `/yaawn-implement-plan` runs every issue in its own git worktree inside the project (`<project>/yaawn-<issue>-<slug>`, branch `yaawn/<issue>`), next to the main copy `<project>/main` — the bare-repo layout described in [`.agents/yaawn-worktrees.md`](../../yaawn-worktrees.md):
+It first resolves where to verify, wherever the session runs, and moves there. `/yaawn-implement-plan` runs every issue in its own git worktree inside the project (`<project>/yaawn-<issue>-<slug>`, branch `yaawn/<issue>`), next to the main copy `<project>/main` — the bare-repo layout described in [`.agents/yaawn-worktrees.md`](../../yaawn-worktrees.md):
 
-- The issue has its own worktree and the session runs elsewhere: `FAIL` naming the worktree's path.
-- The issue has no worktree of its own and the session runs in another issue's worktree: `FAIL` pointing to the main copy `<project>/main`.
-- The issue has no worktree of its own (implemented before every run got one, or by hand) and the session runs in the main copy: `WARN #<issue> has no git worktree of its own — verifying the main copy`. Mention the warning to the developer and continue.
+- The issue has its own worktree: `worktree: verifying in the issue's worktree <path>`.
+- The issue has no worktree of its own (implemented before every run got one, or by hand): `WARN #<issue> has no git worktree of its own — verifying the main copy`. Mention the warning to the developer and continue.
+- The target cannot be resolved — the issue's worktree is locked or stale, the main copy is missing, or git fails: `FAIL` with the reason.
 
-It prints the target, the verification commands — or a note when none are configured — and checks `gh`, `caffeinate`, that no verification is already running for the issue, and that the target's plan is fully executed — every step in `.yaawn/plans/yaawn-<target>-progress.md` is `- [x]`. It also lists uncommitted changes (files under `.yaawn/plans/` are left out), because the suites run against the working tree.
+Everything after that — the progress log, uncommitted changes, the suites — is read and run in the resolved worktree. It prints the target, the verification commands — or a note when none are configured — and checks `gh`, `caffeinate`, that no verification is already running for the issue, and that the target's plan is fully executed — every step in `.yaawn/plans/yaawn-<target>-progress.md` is `- [x]`. It also lists uncommitted changes (files under `.yaawn/plans/` are left out), because the suites run against the working tree.
 
-- Any `FAIL` line: stop and report it. A worktree `FAIL` means: start a new session in the named directory and run this skill there. A plan that is not fully executed means `/yaawn-implement-plan` has not finished — finish it first.
+- Any `FAIL` line: stop and report it. A worktree `FAIL` means: fix what it names (unlock, restore, or prune the worktree), then run this skill again. A plan that is not fully executed means `/yaawn-implement-plan` has not finished — finish it first.
 - Uncommitted changes listed: show them and ask whether to continue.
 - No verification commands configured: skip steps 3 and 4 — the manual checks are the verification.
 
@@ -53,7 +55,7 @@ It prints the target, the verification commands — or a note when none are conf
 
 `.yaawn/yaawn-definition-of-done.md` is the single source of truth for the standard steps — never read Definition of Done steps from the llm-plan file or the issue. If the file is missing or lists no steps, there are no standard steps to assign.
 
-For each target, read `.yaawn/plans/yaawn-<target>-progress.md` to see which steps the overnight session already checked off or listed as manual checks.
+For each target, read `.yaawn/plans/yaawn-<target>-progress.md` in the worktree pre-flight resolved to see which steps the overnight session already checked off or listed as manual checks.
 
 Every standard Definition of Done step must, for every target, be accounted for in exactly one of three places:
 
@@ -122,17 +124,17 @@ Keep the Mac on power and the editor open. I will report the results here when t
 
 Then end your turn and wait. Do not poll the terminal or the summary file — the harness notifies you when the background process ends. Then continue with step 4.
 
-**When the developer asks about the verification later**, in this chat or a new one, check in this order and stop at the first match:
+**When the developer asks about the verification later**, in this chat or a new one, first resolve the issue's worktree: the path pre-flight printed, or — in a new chat — the entry on branch `yaawn/<issue>` in `git worktree list`, falling back to the main copy `<project>/main` when the issue has none. Read every file below from there, never from the session's worktree. Then check in this order and stop at the first match:
 
 1. `pgrep -f "yaawn-verify-executed-plan/scripts/overnight.ts run <issue>( |$)"` finds a process → say the verification is still running. Never report a summary while the run is active.
-2. `.yaawn/plans/yaawn-<issue>-verify-summary.md` exists → continue with step 4.
+2. `<resolved worktree>/.yaawn/plans/yaawn-<issue>-verify-summary.md` exists → continue with step 4.
 3. Otherwise → say the verification was stopped before it ended and that launching it again reruns it.
 
 ## 4. Report the results
 
 This step only applies when the overnight verification ran.
 
-Read `.yaawn/plans/yaawn-<issue>-verify-summary.md`. Report one line per suite — pass/fail and the failing specs only. Do not paste full logs; they are in the per-suite log files.
+Read `.yaawn/plans/yaawn-<issue>-verify-summary.md` in the resolved worktree. Report one line per suite — pass/fail and the failing specs only. Do not paste full logs; they are in the per-suite log files.
 
 If a suite failed: keep the working files, report the failures, and tell the developer to fix them (resuming `/yaawn-implement-plan` if a step has to be redone) and then start a new session and run this skill again. Do not continue to the manual checks.
 
@@ -157,11 +159,11 @@ Tell the developer to commit and push the issue's branch, then — once they con
 npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts finish <issue>
 ```
 
-It repeats the worktree check, requires the summary's `Result: passed` when verification commands are configured, and requires a branch other than the default branch, no uncommitted changes outside `.yaawn/plans/`, an upstream, and nothing unpushed. Then it finds the branch's open pull request or opens one (`Closes #<issue>`, assigned to the developer), removes the issue's `Yaawn: Ready To Implement` label together with its `Yaawn: implementation-group-<n>` labels (through `/yaawn-implement-plan`'s shared group-label reset — a failed reset only warns), and prints the link. It never commits or pushes.
+It works from any worktree: it repeats the worktree check, moves into the issue's worktree (or the main copy), and checks the issue's branch there. It requires the summary's `Result: passed` when verification commands are configured, and requires a branch other than the default branch, no uncommitted changes outside `.yaawn/plans/`, an upstream, and nothing unpushed. Then it finds the open pull request for the issue's branch or opens one (`Closes #<issue>`, assigned to the developer), removes the issue's `Yaawn: Ready To Implement` label together with its `Yaawn: implementation-group-<n>` labels (through `/yaawn-implement-plan`'s shared group-label reset — a failed reset only warns), and prints the link. It never commits or pushes.
 
 Relay its output:
 
 - `pull request opened: <url>` or `pull request already open: <url>`: report the link. The issue closes when the pull request is merged.
-- Any `FAIL` line: report it and tell the developer what to do — commit and push, or switch to the issue's branch or worktree — and then run this step again.
+- Any `FAIL` line: report it and tell the developer what to do — commit and push in the issue's worktree, or fix the worktree the check names — and then run this step again.
 
 Never commit or push yourself, and never offer to close the issue.

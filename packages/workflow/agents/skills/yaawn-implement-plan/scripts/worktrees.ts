@@ -1,10 +1,11 @@
 import { execFile, execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { uncommittedChangesAsync } from "./targets.js";
 
 // Shared by yaawn-implement-plan (creates one git worktree per issue) and
-// yaawn-verify-executed-plan (checks it verifies in the issue's worktree).
+// yaawn-verify-executed-plan (resolves the issue's worktree to verify in).
 //
 // Layout: the project root holds a bare `.git` repository, the main working
 // copy is a normal checkout at `<project>/main`, and every issue worktree is
@@ -15,8 +16,10 @@ import { uncommittedChangesAsync } from "./targets.js";
 
 export type WorktreeCheckStatus = "ok" | "warn" | "fail";
 
+// `path` is the worktree to verify in; null only when the check fails.
 export interface WorktreeCheck {
   status: WorktreeCheckStatus;
+  path: string | null;
   message: string;
 }
 
@@ -24,16 +27,20 @@ export interface WorktreeLayout {
   issue: number;
   mainCopy: string;
   registered: Iterable<string>;
-  currentToplevel: string;
   // Resolved by branch (yaawn/<issue>, or prototype/yaawn-<issue>-*), not by
   // the title-derived path.
   ownWorktree?: string | null;
+  locked?: Iterable<string>;
+  // Registered, but git marks them prunable or their directory is gone.
+  stale?: Iterable<string>;
 }
 
 export interface WorktreeEntry {
   path: string;
   branch: string | null;
   bare: boolean;
+  locked: boolean;
+  prunable: boolean;
 }
 
 export interface AheadBehind {
@@ -142,6 +149,8 @@ function entryFromBlock(lines: string[]): WorktreeEntry | null {
     branch:
       branchLine === undefined ? null : branchLine.slice(branchPrefix.length),
     bare: lines.includes("bare"),
+    locked: lines.some((line) => line === "locked" || line.startsWith("locked ")),
+    prunable: lines.some((line) => line === "prunable" || line.startsWith("prunable ")),
   };
 }
 
@@ -359,56 +368,86 @@ export function runsInOwnWorktree(
 
 // --- classification
 
-function checkOwnWorktree(own: string, toplevel: string): WorktreeCheck {
-  return samePath(own, toplevel)
-    ? { status: "ok", message: `verifying in the issue's worktree ${own}` }
-    : {
-        status: "fail",
-        message: `run verification in the issue's worktree ${own}, not in ${toplevel}`,
-      };
+const includesPath = (paths: Iterable<string> = [], target: string): boolean =>
+  [...paths].some((candidate) => samePath(candidate, target));
+
+const failedCheck = (message: string): WorktreeCheck => ({
+  status: "fail",
+  path: null,
+  message,
+});
+
+function checkOwnWorktree(layout: WorktreeLayout, own: string): WorktreeCheck {
+  const { issue, locked, stale } = layout;
+  if (includesPath(stale, own)) {
+    return failedCheck(
+      `#${issue}'s worktree ${own} is stale — its directory is missing; restore it or run \`git worktree prune\``,
+    );
+  }
+  if (includesPath(locked, own)) {
+    return failedCheck(
+      `#${issue}'s worktree ${own} is locked — unlock it with \`git worktree unlock\` first`,
+    );
+  }
+  return { status: "ok", path: own, message: `verifying in the issue's worktree ${own}` };
 }
 
-function checkMainCopy(
-  issue: number,
-  mainCopy: string,
-  toplevel: string,
-): WorktreeCheck {
-  return samePath(mainCopy, toplevel)
-    ? {
-        status: "warn",
-        message: `#${issue} has no git worktree of its own — verifying the main copy`,
-      }
-    : {
-        status: "fail",
-        message: `#${issue} has no git worktree of its own — run verification in the main copy ${mainCopy}, not in ${toplevel}`,
-      };
+function checkMainCopy(layout: WorktreeLayout): WorktreeCheck {
+  const { issue, mainCopy, registered, stale } = layout;
+  if (!includesPath(registered, mainCopy) || includesPath(stale, mainCopy)) {
+    return failedCheck(
+      `#${issue} has no git worktree of its own, and the main copy ${mainCopy} is missing`,
+    );
+  }
+  return {
+    status: "warn",
+    path: mainCopy,
+    message: `#${issue} has no git worktree of its own — verifying the main copy`,
+  };
 }
 
+// Resolves where to verify, wherever the session runs.
 export function classifyWorktree(layout: WorktreeLayout): WorktreeCheck {
-  const { issue, mainCopy, registered, ownWorktree, currentToplevel } = layout;
-  const own =
-    ownWorktree != null &&
-    [...registered].some((worktree) => samePath(worktree, ownWorktree))
-      ? ownWorktree
-      : null;
-  return own !== null
-    ? checkOwnWorktree(own, currentToplevel)
-    : checkMainCopy(issue, mainCopy, currentToplevel);
+  const { registered, ownWorktree } = layout;
+  return ownWorktree != null && includesPath(registered, ownWorktree)
+    ? checkOwnWorktree(layout, ownWorktree)
+    : checkMainCopy(layout);
 }
 
+function staleWorktrees(entries: WorktreeEntry[]): string[] {
+  return entries
+    .filter((entry) => entry.prunable || !existsSync(entry.path))
+    .map((entry) => entry.path);
+}
+
+function layoutFromGit(
+  issue: number,
+  labels: readonly string[],
+  title: string,
+): WorktreeLayout {
+  const porcelain = listPorcelain();
+  const entries = entriesFromPorcelain(porcelain);
+  return {
+    issue,
+    mainCopy: mainCopyFromPorcelain(porcelain, defaultBranches()),
+    registered: entries.map((entry) => entry.path),
+    ownWorktree: issueWorktreeFromPorcelain(porcelain, issue, labels, title),
+    locked: entries.filter((entry) => entry.locked).map((entry) => entry.path),
+    stale: staleWorktrees(entries),
+  };
+}
+
+// Never throws: a git failure becomes a failed check.
 export function checkWorktree(
   issue: number,
   labels: readonly string[] = [],
   title = "",
 ): WorktreeCheck {
-  const porcelain = listPorcelain();
-  return classifyWorktree({
-    issue,
-    mainCopy: mainCopyFromPorcelain(porcelain, defaultBranches()),
-    registered: worktreesFromPorcelain(porcelain),
-    currentToplevel: currentToplevel(),
-    ownWorktree: issueWorktreeFromPorcelain(porcelain, issue, labels, title),
-  });
+  try {
+    return classifyWorktree(layoutFromGit(issue, labels, title));
+  } catch (error) {
+    return failedCheck(`could not resolve the worktree: ${gitErrorReason(error)}`);
+  }
 }
 
 // --- main copy sync
@@ -457,6 +496,13 @@ function redactedGitError(error: unknown): string {
     .map((text) => text.trim())
     .find(Boolean);
   return line ? `: ${line.replace(/\/\/[^/\s@]+@/g, "//***@")}` : "";
+}
+
+function gitErrorReason(error: unknown): string {
+  const stderr = redactedGitError(error);
+  if (stderr) return stderr.slice(": ".length);
+  const message = error instanceof Error ? error.message : String(error);
+  return message.split("\n")[0];
 }
 
 // Never waits for a credential prompt: an unattended launch would hang.
