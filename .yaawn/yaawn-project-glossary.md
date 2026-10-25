@@ -8,6 +8,7 @@ The project's own settled terms. Technical grilling (`/yaawn-grill-design`) adds
 - **Leftover agent session** — a coding-agent process (copilot, claude, vibe) from a previous overnight run that is still running in a worktree after the run's orchestrator was killed without a graceful shutdown. Detected by the pre-flight check, which asks the developer to stop them or refuse to start.
 - **Main copy** — the registered git worktree on the default branch in the bare-repo layout (`<project>/main`); the working copy where plan, grill, and launch sessions run, and the HEAD from which issue worktrees branch.
 - **Main copy sync** — the one fast-forward of the main copy from its upstream at launch, before any lane's worktree is created, so every lane starts from the latest main. A diverged or unreachable upstream, or uncommitted changes while the main copy is behind, stops the launch.
+- **Owl mascot** — the yaawn brand mascot, a small ASCII-art owl; the installer terminal shows it at five moments and the website uses it as its logo
 - **Projects field** — the `projects` key of an issue template's frontmatter; a list of GitHub project names.
 - **Prototype** — a throwaway build of a feature idea to test with customers and learn what works, before committing to a full implementation. Runs on a `prototype/` branch that is never merged; learnings are extracted into a story.
 - **Stage** — the session a lane is currently running for its issue: implement, review, or fix.
