@@ -51,13 +51,15 @@
             height="20"
           />
         </div>
-        <nav class="site-nav" aria-label="Sections">
-          <a href="#workflow">Workflow</a>
-          <a href="#skills">Skills</a>
-          <a href="#installation">Installation</a>
-          <a href="#prerequisites">Prerequisites</a>
-          <a href="#changelog">Changelog</a>
-        </nav>
+        <div class="nav-wrap">
+          <nav class="site-nav" aria-label="Sections">
+            <a href="#workflow">Workflow</a>
+            <a href="#skills">Skills</a>
+            <a href="#installation">Installation</a>
+            <a href="#prerequisites">Prerequisites</a>
+            <a href="#changelog">Changelog</a>
+          </nav>
+        </div>
       </div>
     </header>
 
@@ -2021,6 +2023,26 @@
         sections.forEach(function (s) {
           observer.observe(s.section);
         });
+      })();
+
+      // Nav overflow caret: show a chevron while links are cut off on the right
+      (function () {
+        var wrap = document.querySelector(".nav-wrap");
+        var nav = document.querySelector(".site-nav");
+        if (!wrap || !nav) return;
+
+        function update() {
+          var moreToRight =
+            nav.scrollLeft < nav.scrollWidth - nav.clientWidth - 1;
+          wrap.classList.toggle("is-cut-off", moreToRight);
+        }
+
+        nav.addEventListener("scroll", update, { passive: true });
+        window.addEventListener("resize", update);
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(update);
+        }
+        update();
       })();
 
       // Hero show/hide with cookie persistence
