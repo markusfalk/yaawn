@@ -51,3 +51,7 @@ The website at the repository root (`index.html`, styled by `styles.css`) docume
 ## The plan skill is the only contact point
 
 The contact point for users of this workflow is always only the `*-plan` skill. All other skills are used by them under the hood — pointing users at them directly is not intended, but not forbidden.
+
+## Owl animations
+
+The owl mascot's animations live in `owl.md` at the repository root. Whenever the owl needs to be rendered, animated, or given a new emotion, always read `owl.md` first — it is the single source of truth for all owl ASCII art. Never invent owl art from scratch; add new emotions to `owl.md` following the existing format.
