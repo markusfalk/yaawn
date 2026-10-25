@@ -276,6 +276,17 @@ button:focus-visible {
   flex-shrink: 0;
 }
 
+.brand-home {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
 .brand-logo {
   width: 0;
   min-width: 0;
@@ -307,26 +318,15 @@ body.hero-out-of-view .brand-logo {
 }
 
 .brand-name {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
   font-family: var(--font-mono);
   font-size: 1.25rem;
   font-weight: 700;
   color: var(--ink);
-  cursor: pointer;
   transition: color 0.15s ease;
 }
 
-.brand-name:hover {
+.brand-home:hover .brand-name {
   color: var(--blue-400);
-}
-
-.brand-badge {
-  display: block;
-  height: 1.25rem;
-  width: auto;
 }
 
 .site-nav {
