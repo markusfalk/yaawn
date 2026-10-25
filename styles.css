@@ -429,7 +429,6 @@ body.hero-out-of-view .brand-logo {
   text-align: center;
   user-select: none;
   white-space: pre;
-  cursor: pointer;
 }
 
 .hero[hidden] {
