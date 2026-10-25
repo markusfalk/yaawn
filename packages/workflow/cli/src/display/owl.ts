@@ -50,7 +50,7 @@ const SPEECH_BUBBLE: readonly string[] = [
   ` ╰${"─".repeat(SPEECH_TEXT.length + 2)}╯`,
 ];
 /** The speech bubble drawn next to the owl's love face on success. */
-const LOVE_SPEECH_TEXT = "All done! Happy coding.";
+const LOVE_SPEECH_TEXT = "All done. Happy coding!";
 const LOVE_SPEECH_BUBBLE: readonly string[] = [
   ` ╭${"─".repeat(LOVE_SPEECH_TEXT.length + 2)}╮`,
   `< ${LOVE_SPEECH_TEXT}  │`,
@@ -218,7 +218,7 @@ export class Owl {
     this.draw(SITTING_SHOCKED, UNSURE_SPEECH_BUBBLE);
   }
 
-  /** Shows the in-love face with an "All done! Happy coding." speech bubble and stops animating, but keeps the region so the summary renders below. Call stop() to tear down. */
+  /** Shows the in-love face with an "All done. Happy coding!" speech bubble and stops animating, but keeps the region so the summary renders below. Call stop() to tear down. */
   showLove(): void {
     if (this.state === "idle" || this.state === "stopped") {
       return;

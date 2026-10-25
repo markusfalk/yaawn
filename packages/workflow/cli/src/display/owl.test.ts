@@ -28,7 +28,7 @@ const SPEECH_BUBBLE = [
   `< ${SPEECH_TEXT}  │`,
   ` ╰${"─".repeat(SPEECH_TEXT.length + 2)}╯`,
 ];
-const LOVE_SPEECH_TEXT = "All done! Happy coding.";
+const LOVE_SPEECH_TEXT = "All done. Happy coding!";
 const LOVE_SPEECH_BUBBLE = [
   ` ╭${"─".repeat(LOVE_SPEECH_TEXT.length + 2)}╮`,
   `< ${LOVE_SPEECH_TEXT}  │`,

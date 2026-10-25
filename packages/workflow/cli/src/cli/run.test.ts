@@ -61,7 +61,7 @@ const CANCEL = "cancel";
 /** The owl poses from owl.md as the static owl prints them: one line per row, with the welcome speech bubble. */
 const SPEECH_TEXT = "Let me help you setup yaawn.";
 const OWL_EYES_OPEN = `,___,    ╭${"─".repeat(SPEECH_TEXT.length + 2)}╮\n(◉,◉)   < ${SPEECH_TEXT}  │\n(   )    ╰${"─".repeat(SPEECH_TEXT.length + 2)}╯\n-"-"-\n`;
-const LOVE_SPEECH_TEXT = "All done! Happy coding.";
+const LOVE_SPEECH_TEXT = "All done. Happy coding!";
 const OWL_IN_LOVE = `,___,    ╭${"─".repeat(LOVE_SPEECH_TEXT.length + 2)}╮\n(♥,♥)   < ${LOVE_SPEECH_TEXT}  │\n(   )    ╰${"─".repeat(LOVE_SPEECH_TEXT.length + 2)}╯\n-"-"-\n`;
 const OWL_SHOCKED = ',___,\n(x,x)\n(   )\n-"-"-\n';
 
@@ -578,7 +578,7 @@ describe("run: install", () => {
   it("shows the love speech bubble next to the in-love owl", async () => {
     const outcome = await harness.run([]);
 
-    expect(outcome.stdout).toContain("All done! Happy coding.");
+    expect(outcome.stdout).toContain("All done. Happy coding!");
   });
 
   it("writes the Vibe block into AGENTS.md without skill links", async () => {
