@@ -1,5 +1,5 @@
 import { agents, fill, loadConfig, type Messages, readPackageVersion } from "../config/index.js";
-import { MODE_UNINSTALL, type Output, Renderer } from "../display/index.js";
+import { MODE_UNINSTALL, type Output, type OwlInput, Renderer } from "../display/index.js";
 import { clackPrompts, type Prompts } from "../wizard/index.js";
 import { parseArgs, type Options } from "./args.js";
 import {
@@ -31,8 +31,14 @@ export interface RunDeps {
   readonly isTTY: () => boolean;
   /** The wizard's prompt functions; @clack/prompts by default. */
   readonly prompts?: Prompts;
-  /** Creates the renderer that prints and asks the mode and uninstall questions; Renderer by default. */
-  readonly createUi?: (messages: Messages, brandColor: string, output: Output) => Ui;
+  /** Creates the renderer that prints, animates the owl and asks the mode and uninstall questions; Renderer by default. */
+  readonly createUi?: (
+    messages: Messages,
+    brandColor: string,
+    output: Output,
+    input: OwlInput,
+    env: NodeJS.ProcessEnv,
+  ) => Ui;
   /** The URL of the entry module; locates the package root when --package-root is omitted. */
   readonly entryUrl?: string;
 }
@@ -70,7 +76,7 @@ async function runChecked(options: Options, deps: RunDeps): Promise<ExitCode> {
     packageRoot,
     projectRoot: resolveProjectRoot(deps.env, deps.cwd()),
     version,
-    ui: createUi(messages, config.settings.brandColor, deps.stdout),
+    ui: createUi(messages, config.settings.brandColor, deps.stdout, deps.stdin, deps.env),
     templates,
   };
   const wizardPrompts: WizardPrompts = {
@@ -80,8 +86,14 @@ async function runChecked(options: Options, deps: RunDeps): Promise<ExitCode> {
   return new Dispatcher(session, wizardPrompts, deps.stderr).dispatch(options);
 }
 
-function createRenderer(messages: Messages, brandColor: string, output: Output): Ui {
-  return new Renderer(messages, brandColor, output);
+function createRenderer(
+  messages: Messages,
+  brandColor: string,
+  output: Output,
+  input: OwlInput,
+  env: NodeJS.ProcessEnv,
+): Ui {
+  return new Renderer(messages, brandColor, output, input, env);
 }
 
 function readVersion(packageRoot: string, templates: ErrorTemplates, stderr: NodeJS.WritableStream): string | undefined {

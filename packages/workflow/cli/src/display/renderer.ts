@@ -1,8 +1,10 @@
+import process from "node:process";
 import { type Writable } from "node:stream";
 
 import { confirm, intro, isCancel, log, outro, select, spinner } from "@clack/prompts";
 
 import { fill, type Messages } from "../config/index.js";
+import { Owl, type OwlFace, type OwlInput } from "./owl.js";
 import { Palette } from "./palette.js";
 import {
   MODE_INSTALL,
@@ -31,22 +33,28 @@ function cancelled(): Error {
 export class Renderer {
   private readonly palette: Palette;
   private readonly output: Writable;
+  private readonly owl: Owl | undefined;
 
+  /** The owl mascot animates only when input is given; without it no owl is shown. */
   constructor(
     private readonly messages: Messages,
     brandColor: string,
     output: Output,
+    input?: OwlInput,
+    env: NodeJS.ProcessEnv = process.env,
   ) {
-    this.palette = new Palette(brandColor, output);
+    this.palette = new Palette(brandColor, output, env);
     this.output = output;
+    this.owl = input === undefined ? undefined : new Owl({ output, input, env, paint: this.palette.brand });
   }
 
-  /** Prints the branded title block for the given package version. */
+  /** Prints the branded title block for the given package version, then starts the owl. */
   intro(version: string): void {
     const values = { version };
     intro(this.palette.title(this.text(this.messages.introTitle, values)), { output: this.output });
     log.message(this.text(this.messages.introSubtitle, values), { output: this.output });
     log.message(this.text(this.messages.intro, values), { output: this.output });
+    this.owl?.start();
   }
 
   /** Prints the closing block with the next steps; values fill its placeholders. */
@@ -63,8 +71,9 @@ export class Renderer {
     log.warn(sanitize(text), { output: this.output });
   }
 
-  /** Runs task behind the "installing" spinner. */
+  /** Runs task behind the "installing" spinner while the owl waits. */
   async installing<T>(task: () => Promise<T>): Promise<T> {
+    this.owl?.wait();
     const s = spinner({ output: this.output });
     s.start(this.text(this.messages.installing));
     try {
@@ -91,8 +100,12 @@ export class Renderer {
     }
   }
 
-  /** Prints the warnings and install output, then the failure or, on success, the outro. */
+  /**
+   * Stops the owl with its final face, then prints the warnings and install
+   * output, then the failure or, on success, the outro.
+   */
   installSummary(summary: InstallSummary): void {
+    this.dispose(summary.failure === undefined ? "love" : "shocked");
     summary.warnings.forEach((warning) => this.warn(warning));
     summary.lines.forEach((line) => {
       if (line.warning) {
@@ -106,6 +119,11 @@ export class Renderer {
       return;
     }
     this.outro(summary.outroValues);
+  }
+
+  /** Stops the owl, showing face when given; without one (Ctrl+C) it just clears. Safe to call more than once. */
+  dispose(face?: OwlFace): void {
+    this.owl?.stop(face);
   }
 
   /** Asks whether to install / update or uninstall, with install preselected. Ctrl+C rejects with ExitPromptError. */

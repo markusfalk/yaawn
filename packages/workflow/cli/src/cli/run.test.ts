@@ -16,7 +16,7 @@ import {
   SETTINGS_FILE,
   WIZARD_FILE,
 } from "../config/index.js";
-import { MODE_INSTALL, MODE_UNINSTALL, type Mode, type Output, Renderer } from "../display/index.js";
+import { MODE_INSTALL, MODE_UNINSTALL, type Mode, type Output, type OwlInput, Renderer } from "../display/index.js";
 import type { CheckboxChoice, Prompts, SelectChoice } from "../wizard/index.js";
 import {
   EXIT_ERROR,
@@ -50,6 +50,11 @@ const ownFiles = [
 ];
 
 const CANCEL = "cancel";
+
+/** The owl poses from owl.md as the static owl prints them: one line per row. */
+const OWL_EYES_OPEN = ',___,\n(◉,◉)\n(   )\n-"-"-\n';
+const OWL_IN_LOVE = ',___,\n(♥,♥)\n(   )\n-"-"-\n';
+const OWL_SHOCKED = ',___,\n(x,x)\n(   )\n-"-"-\n';
 
 /** What the fake terminal answers; a question without an answer fails the run. */
 interface Script {
@@ -92,10 +97,12 @@ class ScriptedRenderer extends Renderer {
     messages: Messages,
     brandColor: string,
     output: Output,
+    input: OwlInput,
+    env: NodeJS.ProcessEnv,
     private readonly script: Script,
     private readonly asked: string[],
   ) {
-    super(messages, brandColor, output);
+    super(messages, brandColor, output, input, env);
   }
 
   override chooseMode(): Promise<Mode> {
@@ -146,11 +153,13 @@ class Harness {
       stdin: Readable.from([]),
       stdout: stdout as unknown as Output,
       stderr,
-      env: { INIT_CWD: this.projectRoot },
+      // ACCESSIBLE keeps the owl static, so the output is deterministic.
+      env: { INIT_CWD: this.projectRoot, ACCESSIBLE: "1" },
       cwd: () => path.join(this.projectRoot, "unused"),
       isTTY: () => script.terminal ?? true,
       prompts: script.prompts ?? acceptingPrompts,
-      createUi: (messages, brandColor, output) => new ScriptedRenderer(messages, brandColor, output, script, asked),
+      createUi: (messages, brandColor, output, input, env) =>
+        new ScriptedRenderer(messages, brandColor, output, input, env, script, asked),
     });
     return { code, stdout: stdout.text, stderr: stderr.text, asked };
   }
@@ -324,6 +333,12 @@ describe("run: process contract", () => {
     await harness.expectProjectEmpty();
   });
 
+  it("shows no final owl face when a wizard prompt is cancelled with Ctrl+C", async () => {
+    const outcome = await harness.run([], { prompts: cancellingPrompts });
+
+    expect(outcome.stdout).not.toMatch(/\((♥,♥|x,x)\)/);
+  });
+
   it("fails closed with one line and writes nothing when a prompt fails", async () => {
     const failing: Prompts = { ...acceptingPrompts, select: () => Promise.reject(new Error("boom")) };
 
@@ -332,6 +347,14 @@ describe("run: process contract", () => {
     expect(outcome.code).toBe(EXIT_ERROR);
     expect(outcome.stderr).toBe(`${fill(harness.messages().installFailed, { error: "boom" })}\n`);
     await harness.expectProjectEmpty();
+  });
+
+  it("shows the shocked owl when a prompt fails", async () => {
+    const failing: Prompts = { ...acceptingPrompts, select: () => Promise.reject(new Error("boom")) };
+
+    const outcome = await harness.run([], { prompts: failing });
+
+    expect(outcome.stdout).toContain(OWL_SHOCKED);
   });
 });
 
@@ -422,6 +445,27 @@ describe("run: install", () => {
     expect(outcome.stdout).toContain("ln -s ../.agents/skills .claude/skills");
     expect(outcome.stdout + outcome.stderr).toContain(fill(harness.messages().linksFailed, { count: "" }).trim());
     expect(await harness.savedAgent()).toBe(AGENT_CLAUDE);
+  });
+
+  it("shows the shocked owl at the summary of a failed install", async () => {
+    await harness.writeProjectFile(".claude", "not a folder");
+
+    const outcome = await harness.run(["--agent", "claude"]);
+
+    expect(outcome.stdout).toContain(OWL_SHOCKED);
+  });
+
+  it("shows the owl with open eyes after the welcome", async () => {
+    const outcome = await harness.run([]);
+
+    expect(outcome.stdout.startsWith(OWL_EYES_OPEN)).toBe(false);
+    expect(outcome.stdout).toContain(OWL_EYES_OPEN);
+  });
+
+  it("shows the owl in love at the summary of a successful install", async () => {
+    const outcome = await harness.run([]);
+
+    expect(outcome.stdout).toContain(OWL_IN_LOVE);
   });
 
   it("writes the Vibe block into AGENTS.md without skill links", async () => {

@@ -10,7 +10,7 @@ import {
   planInstall,
 } from "../sync/index.js";
 import { buildWizard, readSeededFiles, runWizard, type SkippedSection, type Wizard, type WizardResult } from "../wizard/index.js";
-import { describeError } from "./errors.js";
+import { describeError, isPromptCancellation } from "./errors.js";
 import { EXIT_ERROR, EXIT_OK, type ExitCode } from "./exit-codes.js";
 import { InstallReport } from "./install-report.js";
 import type { Session, WizardPrompts } from "./session.js";
@@ -40,7 +40,18 @@ export class Installer {
     private readonly requestedAgent: Agent | undefined,
   ) {}
 
+  /** Tears the owl down on any thrown error — without a face on Ctrl+C, shocked otherwise — and rethrows it. */
   async run(): Promise<ExitCode> {
+    const { ui } = this.session;
+    try {
+      return await this.install();
+    } catch (error) {
+      ui.dispose(isPromptCancellation(error) ? undefined : "shocked");
+      throw error;
+    }
+  }
+
+  private async install(): Promise<ExitCode> {
     const { config, packageRoot, projectRoot, ui } = this.session;
     ui.intro(this.session.version);
     const preparation = await this.prepare();

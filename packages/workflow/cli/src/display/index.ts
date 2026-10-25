@@ -1,3 +1,4 @@
+export { type OwlFace, type OwlInput } from "./owl.js";
 export { Renderer, type Output } from "./renderer.js";
 export {
   MODE_INSTALL,

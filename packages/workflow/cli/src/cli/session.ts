@@ -15,6 +15,7 @@ export type Ui = Pick<
   | "uninstallCancelled"
   | "nothingToRemove"
   | "uninstallSummary"
+  | "dispose"
 >;
 
 /** What every flow of one run shares, resolved and validated before anything is written. */
