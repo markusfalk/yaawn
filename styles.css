@@ -628,9 +628,11 @@ body:has(.hero[hidden]) #workflow .section-head {
   content: "\2192";
   position: absolute;
   top: 1.9rem;
-  right: calc(var(--gap) / -2 - 0.6em);
+  right: calc(var(--gap) / -2);
+  transform: translateX(50%);
   color: var(--blue-500);
-  font-size: 1.375rem;
+  font-size: 2rem;
+  font-weight: 700;
   line-height: 1;
 }
 
@@ -1218,8 +1220,9 @@ body:has(.hero[hidden]) #workflow .section-head {
     content: "\2193";
     top: auto;
     right: auto;
-    bottom: calc(var(--gap) / -2 - 0.75em);
-    left: 1.4rem;
+    bottom: calc(var(--gap) / -2);
+    left: 50%;
+    transform: translate(-50%, 50%);
   }
 
   .stages-5 {
