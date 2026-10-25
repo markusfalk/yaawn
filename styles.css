@@ -243,6 +243,24 @@ button:focus-visible {
   gap: 0.625rem;
 }
 
+.brand-logo {
+  display: none;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  line-height: 1.15;
+  color: var(--blue-400);
+  user-select: none;
+  white-space: pre;
+  min-width: 7ch;
+  cursor: pointer;
+}
+
+/* Only one owl: show the header owl when the hero is hidden */
+body:has(.hero[hidden]) .brand-logo {
+  display: block;
+}
+
 .brand-name {
   margin: 0;
   padding: 0;
@@ -306,7 +324,7 @@ button:focus-visible {
 
 .hero {
   position: relative;
-  padding: 9.5rem 0 4.5rem;
+  padding: 8rem 0 3.5rem;
   text-align: left;
   overflow: hidden;
 }
@@ -319,6 +337,18 @@ button:focus-visible {
   line-height: 1.1;
   letter-spacing: -0.02em;
   text-align: center;
+}
+
+.hero-logo {
+  margin: 0 0 1.75rem;
+  font-family: var(--font-mono);
+  font-size: clamp(1.1rem, 3vw, 1.5rem);
+  line-height: 1.15;
+  color: var(--blue-400);
+  text-align: center;
+  user-select: none;
+  white-space: pre;
+  cursor: pointer;
 }
 
 .hero[hidden] {
@@ -1149,7 +1179,7 @@ body:has(.hero[hidden]) #workflow .section-head {
   }
 
   .hero {
-    padding: 7.5rem 0 4rem;
+    padding: 6rem 0 3rem;
   }
 
   .terminal-content {

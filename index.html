@@ -31,6 +31,10 @@
     <header class="site-header">
       <div class="container">
         <div class="brand">
+          <pre class="brand-logo" aria-hidden="true"> ,___, 
+ (◉,◉)
+ (   )
+ -"-"-</pre>
           <button
             type="button"
             class="brand-name"
@@ -60,6 +64,10 @@
     <main>
       <section class="hero" aria-labelledby="hero-title">
         <div class="container">
+          <pre class="hero-logo" aria-hidden="true"> ,___, 
+ (◉,◉) 
+ (   ) 
+ -"-"- </pre>
           <h1 id="hero-title">Yet another agentic workflow, nice!</h1>
           <div class="hero-feature-list">
             <div class="terminal-bar">
@@ -1914,6 +1922,7 @@
             if (panel) panel.hidden = !isSelected;
           });
           if (container) container.classList.add("is-selected-once");
+          document.dispatchEvent(new CustomEvent("yaawn:hero-reading"));
         }
 
         buttons.forEach(function (btn) {
@@ -2054,6 +2063,122 @@
           showHero();
           hero.scrollIntoView({ behavior: "smooth", block: "start" });
         });
+      })();
+
+      // Owl logo animation — blinking, wing flapping, confused on click,
+      // reading when the user interacts with the hero feature list
+      (function () {
+        var logos = document.querySelectorAll(".brand-logo, .hero-logo");
+        if (logos.length === 0) return;
+
+        var FRAMES = {
+          normal:       ' ,___, \n (◉,◉) \n (   ) \n -"-"- ',
+          blink:        ' ,___, \n (○,○) \n (   ) \n -"-"- ',
+          flap:         ' ,___, \n (◉,◉) \n<(   )>\n -"-"- ',
+          confused:     ' ,___, \n (☉,☉) \n (   ) \n -"-"- ',
+          readingLeft:  ' ,___, \n (.,.) \n (   ) \n -"-"- ',
+          readingRight: ' ,___, \n (.⹁.) \n (   ) \n -"-"- ',
+        };
+
+        function show(frame) {
+          logos.forEach(function (logo) {
+            logo.textContent = FRAMES[frame];
+          });
+        }
+
+        var reduced = window.matchMedia(
+          "(prefers-reduced-motion: reduce)",
+        ).matches;
+
+        var isReading = false;
+        var readingTimer = null;
+        var readingInterval = null;
+
+        function startReading() {
+          if (reduced) return;
+          if (readingTimer) clearTimeout(readingTimer);
+          if (readingInterval) clearInterval(readingInterval);
+
+          isReading = true;
+          var readingFrames = ["readingLeft", "readingRight"];
+          var frameIndex = 0;
+          show(readingFrames[0]);
+
+          readingInterval = setInterval(function () {
+            frameIndex = (frameIndex + 1) % readingFrames.length;
+            show(readingFrames[frameIndex]);
+          }, 600);
+
+          readingTimer = setTimeout(stopReading, 5000);
+        }
+
+        function stopReading() {
+          isReading = false;
+          if (readingInterval) {
+            clearInterval(readingInterval);
+            readingInterval = null;
+          }
+          if (readingTimer) {
+            clearTimeout(readingTimer);
+            readingTimer = null;
+          }
+          show("normal");
+          scheduleBlink();
+          scheduleFlap();
+        }
+
+        document.addEventListener("yaawn:hero-reading", startReading);
+
+        logos.forEach(function (logo) {
+          logo.addEventListener("click", function () {
+            if (reduced || isReading) return;
+            show("confused");
+            setTimeout(function () {
+              if (!isReading) show("normal");
+            }, 1000);
+          });
+        });
+
+        if (reduced) return;
+
+        function randomDelay(min, max) {
+          return min + Math.random() * (max - min);
+        }
+
+        function scheduleBlink() {
+          setTimeout(function () {
+            if (isReading) return;
+            show("blink");
+            setTimeout(function () {
+              if (isReading) return;
+              show("normal");
+              scheduleBlink();
+            }, 150);
+          }, randomDelay(2500, 5000));
+        }
+
+        function scheduleFlap() {
+          setTimeout(function () {
+            if (isReading) return;
+            show("flap");
+            setTimeout(function () {
+              if (isReading) return;
+              show("normal");
+              setTimeout(function () {
+                if (isReading) return;
+                show("flap");
+                setTimeout(function () {
+                  if (isReading) return;
+                  show("normal");
+                  scheduleFlap();
+                }, 180);
+              }, 180);
+            }, 220);
+          }, randomDelay(6000, 11000));
+        }
+
+        scheduleBlink();
+        scheduleFlap();
       })();
     </script>
   </body>
