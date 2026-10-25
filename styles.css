@@ -1161,6 +1161,21 @@ body:has(.hero[hidden]) #workflow .section-head {
   white-space: pre;
 }
 
+.footer-link {
+  display: inline-block;
+  margin-top: 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--blue-300);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(143, 214, 255, 0.3);
+  transition: border-bottom-color 0.15s ease;
+}
+
+.footer-link:hover {
+  border-bottom-color: var(--blue-300);
+}
+
 /* ---------- responsive ---------- */
 
 @media (max-width: 1100px) {
