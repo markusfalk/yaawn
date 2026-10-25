@@ -152,9 +152,17 @@ class Dispatcher {
     }
     const installed = await uninstaller.findInstalled();
     if (installed !== undefined) {
-      const uninstalled = await this.guardUninstall(async () =>
-        (await this.session.ui.chooseMode()) === MODE_UNINSTALL ? uninstaller.run(installed) : undefined,
-      );
+      const uninstalled = await this.guardUninstall(async () => {
+        if ((await this.session.ui.chooseMode()) === MODE_UNINSTALL) {
+          this.session.ui.unsure();
+          try {
+            return await uninstaller.run(installed);
+          } finally {
+            this.session.ui.dispose();
+          }
+        }
+        return undefined;
+      });
       if (uninstalled !== undefined) {
         return uninstalled;
       }

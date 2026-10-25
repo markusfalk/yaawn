@@ -5,21 +5,52 @@ import {
   BLINK_CLOSED_MS,
   BLINK_MAX_INTERVAL_MS,
   BLINK_MIN_INTERVAL_MS,
+  FACE_PAUSE_MS,
   isStaticTerminal,
   Owl,
   type OwlFace,
   READING_INTERVAL_MS,
+  READING_TIMEOUT_MS,
 } from "./owl.js";
 
 const ESC = "\u001b";
 const RESET_MARGINS = `${ESC}[r`;
 const OWL_ROWS = [1, 2, 3, 4];
 const DRAWN_ROW = new RegExp(`${ESC}\\[(\\d+);1H${ESC}\\[2K([^${ESC}]*)`, "g");
-const OWL_MD = fs.readFileSync(new URL("../../../../../owl.md", import.meta.url), "utf8");
+const SPEECH_COLUMN = 8;
+const ROW_DRAW = new RegExp(
+  `${ESC}\\[(\\d+);1H${ESC}\\[2K([^${ESC}]*)(?:${ESC}\\[${SPEECH_COLUMN}G([^${ESC}]*))?`,
+  "g",
+);
+const SPEECH_TEXT = "Let me help you setup yaawn.";
+const SPEECH_BUBBLE = [
+  ` ╭${"─".repeat(SPEECH_TEXT.length + 2)}╮`,
+  `< ${SPEECH_TEXT}  │`,
+  ` ╰${"─".repeat(SPEECH_TEXT.length + 2)}╯`,
+];
+const LOVE_SPEECH_TEXT = "All done! Happy coding.";
+const LOVE_SPEECH_BUBBLE = [
+  ` ╭${"─".repeat(LOVE_SPEECH_TEXT.length + 2)}╮`,
+  `< ${LOVE_SPEECH_TEXT}  │`,
+  ` ╰${"─".repeat(LOVE_SPEECH_TEXT.length + 2)}╯`,
+];
+const UNSURE_SPEECH_TEXT = "Are you really sure?";
+const UNSURE_SPEECH_BUBBLE = [
+  ` ╭${"─".repeat(UNSURE_SPEECH_TEXT.length + 2)}╮`,
+  `< ${UNSURE_SPEECH_TEXT}  │`,
+  ` ╰${"─".repeat(UNSURE_SPEECH_TEXT.length + 2)}╯`,
+];
+const OWL_MD = fs.readFileSync(
+  new URL("../../../../../owl.md", import.meta.url),
+  "utf8",
+);
 
 /** The art below the "### name" heading of owl.md, the single source of truth for the owl. */
 function pose(name: string): string[] {
-  const match = new RegExp(`^### ${name}\\n+\`\`\`txt\\n([\\s\\S]*?)\\n\`\`\``, "m").exec(OWL_MD);
+  const match = new RegExp(
+    `^### ${name}\\n+\`\`\`txt\\n([\\s\\S]*?)\\n\`\`\``,
+    "m",
+  ).exec(OWL_MD);
   if (match?.[1] === undefined) {
     throw new Error(`owl.md has no pose "${name}"`);
   }
@@ -54,6 +85,15 @@ class FakeOutput extends EventEmitter {
     }
     return OWL_ROWS.map((row) => lines.get(row) ?? "");
   }
+
+  /** The speech bubble rows as the terminal shows them after every write so far. */
+  speechScreen(): string[] {
+    const lines = new Map<number, string>();
+    for (const [, row, , speechLine] of this.text.matchAll(ROW_DRAW)) {
+      lines.set(Number(row), speechLine ?? "");
+    }
+    return [1, 2, 3].map((row) => lines.get(row) ?? "");
+  }
 }
 
 interface Setup {
@@ -63,7 +103,10 @@ interface Setup {
   readonly exit: EventEmitter;
 }
 
-function setup(env: NodeJS.ProcessEnv = {}, random: () => number = () => 0): Setup {
+function setup(
+  env: NodeJS.ProcessEnv = {},
+  random: () => number = () => 0,
+): Setup {
   const output = new FakeOutput();
   const input = new EventEmitter();
   const exit = new EventEmitter();
@@ -77,12 +120,26 @@ function started(random?: () => number): Setup {
   return owl;
 }
 
-function inline(frame: readonly string[]): string {
-  return `${frame.join("\n")}\n`;
+function inlineWithSpeech(
+  frame: readonly string[],
+  bubble: readonly string[] = SPEECH_BUBBLE,
+  paint: (text: string) => string = (text) => text,
+): string {
+  const lines = frame.map((line, index) => {
+    if (index < bubble.length) {
+      return `${line}   ${paint(bubble[index])}`;
+    }
+    return line;
+  });
+  return `${lines.join("\n")}\n`;
 }
 
 function listenerCount(owl: Setup): number {
-  return owl.input.listenerCount("keypress") + owl.output.listenerCount("resize") + owl.exit.listenerCount("exit");
+  return (
+    owl.input.listenerCount("keypress") +
+    owl.output.listenerCount("resize") +
+    owl.exit.listenerCount("exit")
+  );
 }
 
 beforeEach(() => {
@@ -118,7 +175,9 @@ describe("Owl: blinking", () => {
 
   it("keeps its eyes open until the randomized interval has passed", () => {
     const { output } = started(() => 0.5);
-    const interval = BLINK_MIN_INTERVAL_MS + (BLINK_MAX_INTERVAL_MS - BLINK_MIN_INTERVAL_MS) / 2;
+    const interval =
+      BLINK_MIN_INTERVAL_MS +
+      (BLINK_MAX_INTERVAL_MS - BLINK_MIN_INTERVAL_MS) / 2;
 
     vi.advanceTimersByTime(interval - 1);
 
@@ -127,7 +186,9 @@ describe("Owl: blinking", () => {
 
   it("blinks once the randomized interval has passed", () => {
     const { output } = started(() => 0.5);
-    const interval = BLINK_MIN_INTERVAL_MS + (BLINK_MAX_INTERVAL_MS - BLINK_MIN_INTERVAL_MS) / 2;
+    const interval =
+      BLINK_MIN_INTERVAL_MS +
+      (BLINK_MAX_INTERVAL_MS - BLINK_MIN_INTERVAL_MS) / 2;
 
     vi.advanceTimersByTime(interval);
 
@@ -140,6 +201,52 @@ describe("Owl: blinking", () => {
     vi.advanceTimersByTime(BLINK_MAX_INTERVAL_MS);
 
     expect(output.screen()).toEqual(EYES_CLOSED);
+  });
+
+  it("shows the welcome speech bubble next to the owl", () => {
+    const { output } = started();
+
+    expect(output.speechScreen()).toEqual(SPEECH_BUBBLE);
+  });
+
+  it("keeps the speech bubble while blinking", () => {
+    const { output } = started();
+
+    vi.advanceTimersByTime(BLINK_MIN_INTERVAL_MS + BLINK_CLOSED_MS);
+
+    expect(output.speechScreen()).toEqual(SPEECH_BUBBLE);
+  });
+
+  it("clears the speech bubble when it starts reading", () => {
+    const { output, input } = started();
+
+    input.emit("keypress");
+
+    expect(output.speechScreen()).toEqual(["", "", ""]);
+  });
+
+  it("clears the speech bubble when it waits", () => {
+    const { owl, output } = started();
+
+    owl.wait();
+
+    expect(output.speechScreen()).toEqual(["", "", ""]);
+  });
+
+  it("clears the speech bubble when it stops with a face", () => {
+    const { owl, output } = started();
+
+    owl.stop("love");
+
+    expect(output.speechScreen()).toEqual(["", "", ""]);
+  });
+
+  it("shows the speech bubble again after the reading timeout", () => {
+    const { output, input } = started();
+    input.emit("keypress");
+    vi.advanceTimersByTime(READING_TIMEOUT_MS);
+
+    expect(output.speechScreen()).toEqual(SPEECH_BUBBLE);
   });
 });
 
@@ -170,19 +277,59 @@ describe("Owl: reading", () => {
     expect(output.screen()).toEqual(EYES_LEFT);
   });
 
-  it("stops listening for keystrokes after the first one", () => {
+  it("keeps listening for keystrokes while reading", () => {
     const { input } = started();
 
     input.emit("keypress");
 
-    expect(input.listenerCount("keypress")).toBe(0);
+    expect(input.listenerCount("keypress")).toBe(1);
   });
 
-  it("keeps one reading timer after more keystrokes", () => {
+  it("keeps one animation timer and one timeout after more keystrokes", () => {
     const { input } = started();
     input.emit("keypress");
 
     input.emit("keypress");
+
+    expect(vi.getTimerCount()).toBe(2);
+  });
+
+  it("returns to blinking after the reading timeout", () => {
+    const { output, input } = started();
+    input.emit("keypress");
+
+    vi.advanceTimersByTime(READING_TIMEOUT_MS);
+
+    expect(output.screen()).toEqual(EYES_OPEN);
+  });
+
+  it("resets the reading timeout on each keystroke", () => {
+    const { output, input } = started();
+    input.emit("keypress");
+    vi.advanceTimersByTime(READING_TIMEOUT_MS - 100);
+
+    input.emit("keypress");
+    vi.advanceTimersByTime(100);
+
+    expect(output.screen()).toEqual(EYES_LEFT);
+  });
+
+  it("goes back to reading when a keystroke arrives after the timeout", () => {
+    const { output, input } = started();
+    input.emit("keypress");
+    vi.advanceTimersByTime(READING_TIMEOUT_MS);
+
+    input.emit("keypress");
+
+    expect(output.screen()).toEqual(EYES_LEFT);
+  });
+
+  it("clears the reading timeout when waiting", () => {
+    const { owl, input } = started();
+    input.emit("keypress");
+    owl.wait();
+
+    vi.advanceTimersByTime(READING_TIMEOUT_MS * 2);
 
     expect(vi.getTimerCount()).toBe(1);
   });
@@ -226,12 +373,12 @@ describe("Owl: waiting", () => {
     expect(output.screen()).toEqual(EYES_OPEN);
   });
 
-  it("stops listening for keystrokes while waiting", () => {
+  it("keeps listening for keystrokes while waiting", () => {
     const { owl, input } = started();
 
     owl.wait();
 
-    expect(input.listenerCount("keypress")).toBe(0);
+    expect(input.listenerCount("keypress")).toBe(1);
   });
 
   it("does nothing when waiting before it started", () => {
@@ -270,6 +417,148 @@ describe("Owl: final faces", () => {
     owl.stop();
 
     expect(output.screen()).toEqual(CLEARED);
+  });
+
+  it("keeps the love face visible for the pause before releasing the region", () => {
+    const { owl, output } = started();
+
+    owl.stop("love", FACE_PAUSE_MS);
+
+    expect(output.screen()).toEqual(IN_LOVE);
+    expect(output.text.endsWith(`${RESET_MARGINS}${ESC}8`)).toBe(false);
+  });
+
+  it("releases the region after the pause", () => {
+    const { owl, output } = started();
+
+    owl.stop("love", FACE_PAUSE_MS);
+    vi.advanceTimersByTime(FACE_PAUSE_MS);
+
+    expect(output.text.endsWith(`${RESET_MARGINS}${ESC}8`)).toBe(true);
+  });
+
+  it("releases the region immediately on exit during the pause", () => {
+    const { owl, output, exit } = started();
+
+    owl.stop("love", FACE_PAUSE_MS);
+    exit.emit("exit");
+
+    expect(output.text.endsWith(`${RESET_MARGINS}${ESC}8`)).toBe(true);
+  });
+
+  it("does not pause when stopping without a face", () => {
+    const { owl, output } = started();
+
+    owl.stop(undefined, FACE_PAUSE_MS);
+
+    expect(output.text.endsWith(`${RESET_MARGINS}${ESC}8`)).toBe(true);
+  });
+
+  it("releases immediately when the pause is zero", () => {
+    const { owl, output } = started();
+
+    owl.stop("shocked", 0);
+
+    expect(output.text.endsWith(`${RESET_MARGINS}${ESC}8`)).toBe(true);
+  });
+
+  it("shows the love speech bubble during the pause", () => {
+    const { owl, output } = started();
+
+    owl.stop("love", FACE_PAUSE_MS);
+
+    expect(output.speechScreen()).toEqual(LOVE_SPEECH_BUBBLE);
+  });
+
+  it("clears the love speech bubble when the region is released", () => {
+    const { owl, output } = started();
+
+    owl.stop("love", FACE_PAUSE_MS);
+    vi.advanceTimersByTime(FACE_PAUSE_MS);
+
+    expect(output.speechScreen()).toEqual(["", "", ""]);
+  });
+
+  it("shows no speech bubble for the shocked face", () => {
+    const { owl, output } = started();
+
+    owl.stop("shocked", FACE_PAUSE_MS);
+
+    expect(output.speechScreen()).toEqual(["", "", ""]);
+  });
+
+  it("unsure shows the shocked face with the unsure speech bubble", () => {
+    const { owl, output } = started();
+
+    owl.unsure();
+
+    expect(output.screen()).toEqual(SHOCKED);
+    expect(output.speechScreen()).toEqual(UNSURE_SPEECH_BUBBLE);
+  });
+
+  it("unsure keeps the region claimed so prompts render below", () => {
+    const { owl, output } = started();
+
+    owl.unsure();
+
+    expect(output.text.endsWith(`${RESET_MARGINS}${ESC}8`)).toBe(false);
+  });
+
+  it("unsure stops animating but stays visible until stop is called", () => {
+    const { owl, output } = started();
+
+    owl.unsure();
+    vi.advanceTimersByTime(BLINK_MAX_INTERVAL_MS * 4);
+
+    expect(output.screen()).toEqual(SHOCKED);
+    expect(output.speechScreen()).toEqual(UNSURE_SPEECH_BUBBLE);
+  });
+
+  it("stop after unsure releases the region and clears the bubble", () => {
+    const { owl, output } = started();
+
+    owl.unsure();
+    owl.stop();
+
+    expect(output.text.endsWith(`${RESET_MARGINS}${ESC}8`)).toBe(true);
+    expect(output.speechScreen()).toEqual(["", "", ""]);
+  });
+
+  it("showLove shows the in-love face with the love speech bubble", () => {
+    const { owl, output } = started();
+
+    owl.showLove();
+
+    expect(output.screen()).toEqual(IN_LOVE);
+    expect(output.speechScreen()).toEqual(LOVE_SPEECH_BUBBLE);
+  });
+
+  it("showLove keeps the region claimed so the summary renders below", () => {
+    const { owl, output } = started();
+
+    owl.showLove();
+
+    expect(output.text.endsWith(`${RESET_MARGINS}${ESC}8`)).toBe(false);
+  });
+
+  it("showLove stops animating but stays visible until stop is called", () => {
+    const { owl, output } = started();
+
+    owl.showLove();
+    vi.advanceTimersByTime(BLINK_MAX_INTERVAL_MS * 4);
+
+    expect(output.screen()).toEqual(IN_LOVE);
+    expect(output.speechScreen()).toEqual(LOVE_SPEECH_BUBBLE);
+  });
+
+  it("stop after showLove releases the region and clears the bubble", () => {
+    const { owl, output } = started();
+
+    owl.showLove();
+    owl.stop();
+
+    expect(output.text.endsWith(`${RESET_MARGINS}${ESC}8`)).toBe(true);
+    expect(output.speechScreen()).toEqual(["", "", ""]);
   });
 });
 
@@ -443,7 +732,11 @@ describe("Owl: resize", () => {
 });
 
 describe("Owl: static terminals", () => {
-  const staticCases: [string, NodeJS.ProcessEnv, Partial<Pick<FakeOutput, "isTTY" | "rows" | "columns">>][] = [
+  const staticCases: [
+    string,
+    NodeJS.ProcessEnv,
+    Partial<Pick<FakeOutput, "isTTY" | "rows" | "columns">>,
+  ][] = [
     ["ACCESSIBLE is set", { ACCESSIBLE: "1" }, {}],
     ["TERM is dumb", { TERM: "dumb" }, {}],
     ["the output is no terminal", {}, { isTTY: false }],
@@ -453,18 +746,24 @@ describe("Owl: static terminals", () => {
     ["the terminal is too narrow", {}, { columns: 19 }],
   ];
 
-  function startedStatic(env: NodeJS.ProcessEnv, terminal: Partial<FakeOutput>): Setup {
+  function startedStatic(
+    env: NodeJS.ProcessEnv,
+    terminal: Partial<FakeOutput>,
+  ): Setup {
     const owl = setup(env);
     Object.assign(owl.output, terminal);
     owl.owl.start();
     return owl;
   }
 
-  it.each(staticCases)("prints one frame when %s", (_name, env, terminal) => {
-    const { output } = startedStatic(env, terminal);
+  it.each(staticCases)(
+    "prints one frame with the speech bubble when %s",
+    (_name, env, terminal) => {
+      const { output } = startedStatic(env, terminal);
 
-    expect(output.text).toBe(inline(EYES_OPEN));
-  });
+      expect(output.text).toBe(inlineWithSpeech(EYES_OPEN));
+    },
+  );
 
   it.each(staticCases)("starts no timer when %s", (_name, env, terminal) => {
     startedStatic(env, terminal);
@@ -472,21 +771,26 @@ describe("Owl: static terminals", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it.each(staticCases)("attaches no listener when %s", (_name, env, terminal) => {
-    const owl = startedStatic(env, terminal);
+  it.each(staticCases)(
+    "attaches no listener when %s",
+    (_name, env, terminal) => {
+      const owl = startedStatic(env, terminal);
 
-    expect(listenerCount(owl)).toBe(0);
-  });
+      expect(listenerCount(owl)).toBe(0);
+    },
+  );
 
-  it.each<[OwlFace, string[]]>([
-    ["love", IN_LOVE],
-    ["shocked", SHOCKED],
-  ])("prints the %s face inline when it stops", (face, frame) => {
+  it.each<[OwlFace, string[], readonly string[] | undefined]>([
+    ["love", IN_LOVE, LOVE_SPEECH_BUBBLE],
+    ["shocked", SHOCKED, undefined],
+  ])("prints the %s face inline when it stops", (face, frame, bubble) => {
     const { owl, output } = startedStatic({ ACCESSIBLE: "1" }, {});
 
     owl.stop(face);
 
-    expect(output.text).toBe(inline(EYES_OPEN) + inline(frame));
+    expect(output.text).toBe(
+      inlineWithSpeech(EYES_OPEN) + inlineWithSpeech(frame, bubble ?? []),
+    );
   });
 
   it("prints nothing more when it stops without a face", () => {
@@ -494,7 +798,23 @@ describe("Owl: static terminals", () => {
 
     owl.stop();
 
-    expect(output.text).toBe(inline(EYES_OPEN));
+    expect(output.text).toBe(inlineWithSpeech(EYES_OPEN));
+  });
+
+  it("prints the shocked face with the unsure speech bubble when unsure", () => {
+    const { owl, output } = startedStatic({ ACCESSIBLE: "1" }, {});
+
+    owl.unsure();
+
+    expect(output.text).toBe(inlineWithSpeech(EYES_OPEN) + inlineWithSpeech(SHOCKED, UNSURE_SPEECH_BUBBLE));
+  });
+
+  it("prints the in-love face with the love speech bubble when showLove", () => {
+    const { owl, output } = startedStatic({ ACCESSIBLE: "1" }, {});
+
+    owl.showLove();
+
+    expect(output.text).toBe(inlineWithSpeech(EYES_OPEN) + inlineWithSpeech(IN_LOVE, LOVE_SPEECH_BUBBLE));
   });
 
   it("prints the face only once when stopped twice", () => {
@@ -503,31 +823,55 @@ describe("Owl: static terminals", () => {
 
     owl.stop("love");
 
-    expect(output.text).toBe(inline(EYES_OPEN) + inline(IN_LOVE));
+    expect(output.text).toBe(
+      inlineWithSpeech(EYES_OPEN) +
+        inlineWithSpeech(IN_LOVE, LOVE_SPEECH_BUBBLE),
+    );
   });
 
-  it("paints every line of the static frame", () => {
+  it("paints every line of the static frame and speech bubble", () => {
     const output = new FakeOutput();
-    const owl = new Owl({ output, env: { ACCESSIBLE: "1" }, paint: (text) => `<${text}>`, exitEmitter: new EventEmitter() });
+    const paint = (text: string): string => `<${text}>`;
+    const owl = new Owl({
+      output,
+      env: { ACCESSIBLE: "1" },
+      paint,
+      exitEmitter: new EventEmitter(),
+    });
 
     owl.start();
 
-    expect(output.text).toBe(inline(EYES_OPEN.map((line) => `<${line}>`)));
+    expect(output.text).toBe(
+      inlineWithSpeech(EYES_OPEN.map(paint), SPEECH_BUBBLE, paint),
+    );
   });
 });
 
 describe("isStaticTerminal", () => {
-  const terminal = { isTTY: true, rows: 15, columns: 20, write: () => true, on: () => true, off: () => true };
+  const terminal = {
+    isTTY: true,
+    rows: 15,
+    columns: 40,
+    write: () => true,
+    on: () => true,
+    off: () => true,
+  };
 
   it("animates on the smallest terminal that fits", () => {
     expect(isStaticTerminal(terminal, {})).toBe(false);
   });
 
-  it.each(["", "0", "false", "FALSE"])("animates when ACCESSIBLE is %j", (value) => {
-    expect(isStaticTerminal(terminal, { ACCESSIBLE: value })).toBe(false);
-  });
+  it.each(["", "0", "false", "FALSE"])(
+    "animates when ACCESSIBLE is %j",
+    (value) => {
+      expect(isStaticTerminal(terminal, { ACCESSIBLE: value })).toBe(false);
+    },
+  );
 
-  it.each(["1", "true", "yes"])("stays static when ACCESSIBLE is %j", (value) => {
-    expect(isStaticTerminal(terminal, { ACCESSIBLE: value })).toBe(true);
-  });
+  it.each(["1", "true", "yes"])(
+    "stays static when ACCESSIBLE is %j",
+    (value) => {
+      expect(isStaticTerminal(terminal, { ACCESSIBLE: value })).toBe(true);
+    },
+  );
 });

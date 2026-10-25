@@ -4,7 +4,7 @@ import { type Writable } from "node:stream";
 import { confirm, intro, isCancel, log, outro, select, spinner } from "@clack/prompts";
 
 import { fill, type Messages } from "../config/index.js";
-import { Owl, type OwlFace, type OwlInput } from "./owl.js";
+import { FACE_PAUSE_MS, Owl, type OwlFace, type OwlInput } from "./owl.js";
 import { Palette } from "./palette.js";
 import {
   MODE_INSTALL,
@@ -48,13 +48,18 @@ export class Renderer {
     this.owl = input === undefined ? undefined : new Owl({ output, input, env, paint: this.palette.brand });
   }
 
-  /** Prints the branded title block for the given package version, then starts the owl. */
+  /** Starts the owl; called by intro and chooseMode. Protected so test subclasses can start it without showing a real prompt. */
+  protected startOwl(): void {
+    this.owl?.start();
+  }
+
+  /** Starts the owl, then prints the branded title block for the given package version below it. */
   intro(version: string): void {
+    this.startOwl();
     const values = { version };
     intro(this.palette.title(this.text(this.messages.introTitle, values)), { output: this.output });
     log.message(this.text(this.messages.introSubtitle, values), { output: this.output });
     log.message(this.text(this.messages.intro, values), { output: this.output });
-    this.owl?.start();
   }
 
   /** Prints the closing block with the next steps; values fill its placeholders. */
@@ -101,11 +106,12 @@ export class Renderer {
   }
 
   /**
-   * Stops the owl with its final face, then prints the warnings and install
-   * output, then the failure or, on success, the outro.
+   * Stops the owl with its final face — love pauses so the user can see it —
+   * then prints the warnings and install output, then the failure or, on
+   * success, the outro.
    */
   installSummary(summary: InstallSummary): void {
-    this.dispose(summary.failure === undefined ? "love" : "shocked");
+    this.dispose(summary.failure === undefined ? "love" : "shocked", summary.failure === undefined ? FACE_PAUSE_MS : 0);
     summary.warnings.forEach((warning) => this.warn(warning));
     summary.lines.forEach((line) => {
       if (line.warning) {
@@ -121,13 +127,19 @@ export class Renderer {
     this.outro(summary.outroValues);
   }
 
-  /** Stops the owl, showing face when given; without one (Ctrl+C) it just clears. Safe to call more than once. */
-  dispose(face?: OwlFace): void {
-    this.owl?.stop(face);
+  /** Stops the owl, showing face when given; without one (Ctrl+C) it just clears. When pauseMs is given with a face, the face stays visible for that long. Safe to call more than once. */
+  dispose(face?: OwlFace, pauseMs = 0): void {
+    this.owl?.stop(face, pauseMs);
   }
 
-  /** Asks whether to install / update or uninstall, with install preselected. Ctrl+C rejects with ExitPromptError. */
+  /** Shows the shocked owl with an "Are you really sure?" speech bubble; the owl stays visible until dispose is called. */
+  unsure(): void {
+    this.owl?.unsure();
+  }
+
+  /** Starts the owl, then asks whether to install / update or uninstall, with install preselected. Ctrl+C rejects with ExitPromptError. */
   async chooseMode(): Promise<Mode> {
+    this.startOwl();
     const result = await select<Mode>({
       message: this.text(this.messages.modeTitle),
       options: [
