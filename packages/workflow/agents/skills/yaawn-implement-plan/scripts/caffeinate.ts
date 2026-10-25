@@ -44,9 +44,9 @@ export function printWalkAwayBanner(agent?: string): void {
  ╭────────────────────────────────────────────────────────╮
  │ ${red}●${reset} ${yellow}●${reset} ${green}●${reset}           ${dim}${header}${reset}${headerPadding}│
  ├────────────────────────────────────────────────────────┤
- │  You can walk away now.                                │
- │  The Mac stays awake until the run ends.               │
- │                                                        │
+ │  ,___,  You can walk away now.                         │
+ │  (‿,‿)  The Mac stays awake until the run ends.        │
+ │  („_„)                                                 │
  │  Plug it in - you can close the lid.                   │
  │  Leave this terminal and the editor open.              │
  │                                                        │

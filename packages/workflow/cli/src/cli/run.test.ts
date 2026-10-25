@@ -16,7 +16,14 @@ import {
   SETTINGS_FILE,
   WIZARD_FILE,
 } from "../config/index.js";
-import { MODE_INSTALL, MODE_UNINSTALL, type Mode, type Output, Renderer } from "../display/index.js";
+import {
+  MODE_INSTALL,
+  MODE_UNINSTALL,
+  type Mode,
+  type Output,
+  type OwlInput,
+  Renderer,
+} from "../display/index.js";
 import type { CheckboxChoice, Prompts, SelectChoice } from "../wizard/index.js";
 import {
   EXIT_ERROR,
@@ -51,6 +58,13 @@ const ownFiles = [
 
 const CANCEL = "cancel";
 
+/** The owl poses from owl.md as the static owl prints them: one line per row, with the welcome speech bubble. */
+const SPEECH_TEXT = "Let me help you setup yaawn.";
+const OWL_EYES_OPEN = `,___,    ╭${"─".repeat(SPEECH_TEXT.length + 2)}╮\n(◉,◉)   < ${SPEECH_TEXT}  │\n(   )    ╰${"─".repeat(SPEECH_TEXT.length + 2)}╯\n-"-"-\n`;
+const LOVE_SPEECH_TEXT = "All done. Happy coding!";
+const OWL_IN_LOVE = `,___,    ╭${"─".repeat(LOVE_SPEECH_TEXT.length + 2)}╮\n(♥,♥)   < ${LOVE_SPEECH_TEXT}  │\n(   )    ╰${"─".repeat(LOVE_SPEECH_TEXT.length + 2)}╯\n-"-"-\n`;
+const OWL_SHOCKED = ',___,\n(x,x)\n(   )\n-"-"-\n';
+
 /** What the fake terminal answers; a question without an answer fails the run. */
 interface Script {
   readonly prompts?: Prompts;
@@ -69,7 +83,11 @@ interface RunOutcome {
 class TextSink extends Writable {
   text = "";
 
-  override _write(chunk: unknown, _encoding: BufferEncoding, done: (error?: Error | null) => void): void {
+  override _write(
+    chunk: unknown,
+    _encoding: BufferEncoding,
+    done: (error?: Error | null) => void,
+  ): void {
     this.text += String(chunk);
     done();
   }
@@ -79,11 +97,16 @@ function cancellation(): Error {
   return Object.assign(new Error("cancelled"), { name: "ExitPromptError" });
 }
 
-function scripted<T>(answer: T | typeof CANCEL | undefined, question: string): Promise<T> {
+function scripted<T>(
+  answer: T | typeof CANCEL | undefined,
+  question: string,
+): Promise<T> {
   if (answer === undefined) {
     return Promise.reject(new Error(`unexpected ${question} question`));
   }
-  return answer === CANCEL ? Promise.reject(cancellation()) : Promise.resolve(answer);
+  return answer === CANCEL
+    ? Promise.reject(cancellation())
+    : Promise.resolve(answer);
 }
 
 /** Answers the mode menu and the uninstall confirmation from the script instead of the terminal. */
@@ -92,14 +115,17 @@ class ScriptedRenderer extends Renderer {
     messages: Messages,
     brandColor: string,
     output: Output,
+    input: OwlInput,
+    env: NodeJS.ProcessEnv,
     private readonly script: Script,
     private readonly asked: string[],
   ) {
-    super(messages, brandColor, output);
+    super(messages, brandColor, output, input, env);
   }
 
   override chooseMode(): Promise<Mode> {
     this.asked.push("mode");
+    this.startOwl();
     return scripted(this.script.mode, "mode");
   }
 
@@ -119,11 +145,14 @@ function firstChoice<Value>(choices: readonly SelectChoice<Value>[]): Value {
 
 /** Accepts every preselection, checks every language and submits every list empty. */
 const acceptingPrompts: Prompts = {
-  select: async <Value>(config: { choices: readonly SelectChoice<Value>[]; default?: Value }) =>
-    config.default ?? firstChoice(config.choices),
+  select: async <Value>(config: {
+    choices: readonly SelectChoice<Value>[];
+    default?: Value;
+  }) => config.default ?? firstChoice(config.choices),
   input: async () => "",
-  checkbox: async <Value>(config: { choices: readonly CheckboxChoice<Value>[] }) =>
-    config.choices.map((choice) => choice.value),
+  checkbox: async <Value>(config: {
+    choices: readonly CheckboxChoice<Value>[];
+  }) => config.choices.map((choice) => choice.value),
 };
 
 const cancellingPrompts: Prompts = {
@@ -146,11 +175,21 @@ class Harness {
       stdin: Readable.from([]),
       stdout: stdout as unknown as Output,
       stderr,
-      env: { INIT_CWD: this.projectRoot },
+      // ACCESSIBLE keeps the owl static, so the output is deterministic.
+      env: { INIT_CWD: this.projectRoot, ACCESSIBLE: "1" },
       cwd: () => path.join(this.projectRoot, "unused"),
       isTTY: () => script.terminal ?? true,
       prompts: script.prompts ?? acceptingPrompts,
-      createUi: (messages, brandColor, output) => new ScriptedRenderer(messages, brandColor, output, script, asked),
+      createUi: (messages, brandColor, output, input, env) =>
+        new ScriptedRenderer(
+          messages,
+          brandColor,
+          output,
+          input,
+          env,
+          script,
+          asked,
+        ),
     });
     return { code, stdout: stdout.text, stderr: stderr.text, asked };
   }
@@ -175,7 +214,9 @@ class Harness {
   }
 
   async savedAgent(): Promise<string> {
-    const settings = JSON.parse(await fs.readFile(this.project(SETTINGS_PATH), "utf8")) as { agent: string };
+    const settings = JSON.parse(
+      await fs.readFile(this.project(SETTINGS_PATH), "utf8"),
+    ) as { agent: string };
     return settings.agent;
   }
 
@@ -187,7 +228,9 @@ class Harness {
 
   async expectRemoved(relatives: readonly string[]): Promise<void> {
     for (const relative of relatives) {
-      await expect(fs.lstat(this.project(relative))).rejects.toMatchObject({ code: "ENOENT" });
+      await expect(fs.lstat(this.project(relative))).rejects.toMatchObject({
+        code: "ENOENT",
+      });
     }
   }
 
@@ -208,13 +251,18 @@ async function writeFile(file: string, content: string): Promise<void> {
 const tempDirs: string[] = [];
 
 async function makeTempDir(): Promise<string> {
-  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "yaawn-cli-")));
+  const dir = await fs.realpath(
+    await fs.mkdtemp(path.join(os.tmpdir(), "yaawn-cli-")),
+  );
   tempDirs.push(dir);
   return dir;
 }
 
 async function newHarness(): Promise<Harness> {
-  const [packageRoot, projectRoot] = await Promise.all([makeTempDir(), makeTempDir()]);
+  const [packageRoot, projectRoot] = await Promise.all([
+    makeTempDir(),
+    makeTempDir(),
+  ]);
   for (const name of [SETTINGS_FILE, WIZARD_FILE, INSTALL_TASKS_FILE]) {
     await writeFile(
       path.join(packageRoot, CONFIG_DIR, name),
@@ -222,7 +270,10 @@ async function newHarness(): Promise<Harness> {
     );
   }
   const files: Record<string, string> = {
-    "package.json": JSON.stringify({ name: "@yaawn/workflow", version: FIXTURE_VERSION }),
+    "package.json": JSON.stringify({
+      name: "@yaawn/workflow",
+      version: FIXTURE_VERSION,
+    }),
     "agents/skills/yaawn-a/SKILL.md": "skill",
     "agents/instructions/yaawn-x.ts.instructions.md": "ts",
     "agents/instructions/yaawn-y.css.instructions.md": "css",
@@ -243,23 +294,34 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await Promise.all(tempDirs.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
+  await Promise.all(
+    tempDirs
+      .splice(0)
+      .map((dir) => fs.rm(dir, { recursive: true, force: true })),
+  );
 });
 
 describe("run: help and version", () => {
-  it.each(["-h", "--help"])("prints the help for %s and writes nothing", async (flag) => {
-    const outcome = await harness.run([flag]);
+  it.each(["-h", "--help"])(
+    "prints the help for %s and writes nothing",
+    async (flag) => {
+      const outcome = await harness.run([flag]);
 
-    expect(outcome.code).toBe(EXIT_OK);
-    expect(outcome.stdout).toBe(`${helpText(harness.messages(), FIXTURE_VERSION)}\n`);
-    await harness.expectProjectEmpty();
-  });
+      expect(outcome.code).toBe(EXIT_OK);
+      expect(outcome.stdout).toBe(
+        `${helpText(harness.messages(), FIXTURE_VERSION)}\n`,
+      );
+      await harness.expectProjectEmpty();
+    },
+  );
 
   it.each(["-v", "--version"])("prints the version for %s", async (flag) => {
     const outcome = await harness.run([flag]);
 
     expect(outcome.code).toBe(EXIT_OK);
-    expect(outcome.stdout).toBe(`${versionText(harness.messages(), FIXTURE_VERSION)}\n`);
+    expect(outcome.stdout).toBe(
+      `${versionText(harness.messages(), FIXTURE_VERSION)}\n`,
+    );
   });
 });
 
@@ -272,13 +334,16 @@ describe("run: process contract", () => {
     await harness.expectProjectEmpty();
   });
 
-  it.each(["--yes", "-y"])("rejects the removed %s flag as a usage error and writes nothing", async (flag) => {
-    const outcome = await harness.run([flag]);
+  it.each(["--yes", "-y"])(
+    "rejects the removed %s flag as a usage error and writes nothing",
+    async (flag) => {
+      const outcome = await harness.run([flag]);
 
-    expect(outcome.code).toBe(EXIT_ERROR);
-    expect(outcome.stderr).toContain(flag);
-    await harness.expectProjectEmpty();
-  });
+      expect(outcome.code).toBe(EXIT_ERROR);
+      expect(outcome.stderr).toContain(flag);
+      await harness.expectProjectEmpty();
+    },
+  );
 
   it("ignores other unknown flags", async () => {
     const outcome = await harness.run(["--unknown-flag"]);
@@ -289,7 +354,10 @@ describe("run: process contract", () => {
 
   it("names the file and field of an invalid config and writes nothing", async () => {
     const settings = path.join(harness.packageRoot, CONFIG_DIR, SETTINGS_FILE);
-    await fs.writeFile(settings, (await fs.readFile(settings, "utf8")).replace('"#0096ff"', '"blue"'));
+    await fs.writeFile(
+      settings,
+      (await fs.readFile(settings, "utf8")).replace('"#0096ff"', '"blue"'),
+    );
 
     const outcome = await harness.run([]);
 
@@ -299,22 +367,25 @@ describe("run: process contract", () => {
     await harness.expectProjectEmpty();
   });
 
-  it.each([["--package-root"], ["--package-root="]])("fails on %s without a value", async (flag) => {
-    const stderr = new TextSink();
+  it.each([["--package-root"], ["--package-root="]])(
+    "fails on %s without a value",
+    async (flag) => {
+      const stderr = new TextSink();
 
-    const code = await run([flag], {
-      stdin: Readable.from([]),
-      stdout: new TextSink() as unknown as Output,
-      stderr,
-      env: { INIT_CWD: harness.projectRoot },
-      cwd: () => harness.projectRoot,
-      isTTY: () => true,
-    });
+      const code = await run([flag], {
+        stdin: Readable.from([]),
+        stdout: new TextSink() as unknown as Output,
+        stderr,
+        env: { INIT_CWD: harness.projectRoot },
+        cwd: () => harness.projectRoot,
+        isTTY: () => true,
+      });
 
-    expect(code).toBe(EXIT_ERROR);
-    expect(stderr.text).toBe(`${fallbackMissingPackageRoot}\n`);
-    await harness.expectProjectEmpty();
-  });
+      expect(code).toBe(EXIT_ERROR);
+      expect(stderr.text).toBe(`${fallbackMissingPackageRoot}\n`);
+      await harness.expectProjectEmpty();
+    },
+  );
 
   it("exits 130 and writes nothing when a wizard prompt is cancelled with Ctrl+C", async () => {
     const outcome = await harness.run([], { prompts: cancellingPrompts });
@@ -324,14 +395,36 @@ describe("run: process contract", () => {
     await harness.expectProjectEmpty();
   });
 
+  it("shows no final owl face when a wizard prompt is cancelled with Ctrl+C", async () => {
+    const outcome = await harness.run([], { prompts: cancellingPrompts });
+
+    expect(outcome.stdout).not.toMatch(/\((♥,♥|x,x)\)/);
+  });
+
   it("fails closed with one line and writes nothing when a prompt fails", async () => {
-    const failing: Prompts = { ...acceptingPrompts, select: () => Promise.reject(new Error("boom")) };
+    const failing: Prompts = {
+      ...acceptingPrompts,
+      select: () => Promise.reject(new Error("boom")),
+    };
 
     const outcome = await harness.run([], { prompts: failing });
 
     expect(outcome.code).toBe(EXIT_ERROR);
-    expect(outcome.stderr).toBe(`${fill(harness.messages().installFailed, { error: "boom" })}\n`);
+    expect(outcome.stderr).toBe(
+      `${fill(harness.messages().installFailed, { error: "boom" })}\n`,
+    );
     await harness.expectProjectEmpty();
+  });
+
+  it("shows the shocked owl when a prompt fails", async () => {
+    const failing: Prompts = {
+      ...acceptingPrompts,
+      select: () => Promise.reject(new Error("boom")),
+    };
+
+    const outcome = await harness.run([], { prompts: failing });
+
+    expect(outcome.stdout).toContain(OWL_SHOCKED);
   });
 });
 
@@ -341,7 +434,12 @@ describe("run: agent selection", () => {
     ["flag claude", undefined, ["--agent", "claude"], AGENT_CLAUDE],
     ["flag with equals", undefined, ["--agent=claude"], AGENT_CLAUDE],
     ["previous choice kept", '{"agent":"claude"}', [], AGENT_CLAUDE],
-    ["flag overrides previous", '{"agent":"claude"}', ["--agent", "copilot"], AGENT_COPILOT],
+    [
+      "flag overrides previous",
+      '{"agent":"claude"}',
+      ["--agent", "copilot"],
+      AGENT_COPILOT,
+    ],
     ["flag vibe", undefined, ["--agent", "vibe"], AGENT_VIBE],
     ["previous vibe kept", '{"agent":"vibe"}', [], AGENT_VIBE],
     ["broken previous falls back", '{"agent":"vim"}', [], AGENT_COPILOT],
@@ -361,31 +459,50 @@ describe("run: agent selection", () => {
     [["--agent=Claude"]],
     [["--agent"]],
     [["--agent", "vim", "--agent", "claude"]],
-  ])("rejects the unknown agent in %j without echoing it or writing", async (args) => {
-    const outcome = await harness.run(args);
+  ])(
+    "rejects the unknown agent in %j without echoing it or writing",
+    async (args) => {
+      const outcome = await harness.run(args);
 
-    expect(outcome.code).toBe(EXIT_ERROR);
-    expect(outcome.stderr).toContain(fill(harness.messages().invalidAgent, { agents: "copilot, claude, vibe" }));
-    expect(outcome.stderr).not.toContain("vim");
-    await harness.expectProjectEmpty();
-  });
+      expect(outcome.code).toBe(EXIT_ERROR);
+      expect(outcome.stderr).toContain(
+        fill(harness.messages().invalidAgent, {
+          agents: "copilot, claude, vibe",
+        }),
+      );
+      expect(outcome.stderr).not.toContain("vim");
+      await harness.expectProjectEmpty();
+    },
+  );
 });
 
 describe("parseArgs", () => {
   it("reads a valid --agent", () => {
-    expect(parseArgs(["--agent", "claude"])).toMatchObject({ agent: AGENT_CLAUDE, invalidAgent: false });
+    expect(parseArgs(["--agent", "claude"])).toMatchObject({
+      agent: AGENT_CLAUDE,
+      invalidAgent: false,
+    });
   });
 
   it("leaves the agent unset without --agent", () => {
-    expect(parseArgs([])).toMatchObject({ agent: undefined, invalidAgent: false });
+    expect(parseArgs([])).toMatchObject({
+      agent: undefined,
+      invalidAgent: false,
+    });
   });
 
   it("flags an invalid --agent value", () => {
-    expect(parseArgs(["--agent", "rm -rf /"])).toMatchObject({ agent: undefined, invalidAgent: true });
+    expect(parseArgs(["--agent", "rm -rf /"])).toMatchObject({
+      agent: undefined,
+      invalidAgent: true,
+    });
   });
 
   it("records the removed --yes flag", () => {
-    expect(parseArgs(["-y", "--agent", "claude"])).toMatchObject({ removedFlag: "-y", agent: AGENT_CLAUDE });
+    expect(parseArgs(["-y", "--agent", "claude"])).toMatchObject({
+      removedFlag: "-y",
+      agent: AGENT_CLAUDE,
+    });
   });
 });
 
@@ -399,18 +516,23 @@ describe("run: install", () => {
     await harness.expectLink(".github/skills", "../.agents/skills");
     await harness.expectLink(".github/instructions", "../.agents/instructions");
     expect(copilot.stdout).toContain(
-      fill(harness.messages().linkCreated, { path: ".github/skills", target: "../.agents/skills" }),
+      fill(harness.messages().linkCreated, {
+        path: ".github/skills",
+        target: "../.agents/skills",
+      }),
     );
 
-    const claude = await harness.run(["--agent", "claude"], { mode: MODE_INSTALL });
+    const claude = await harness.run(["--agent", "claude"], {
+      mode: MODE_INSTALL,
+    });
 
     expect(claude.code).toBe(EXIT_OK);
     expect(claude.asked).toEqual(["mode"]);
     await harness.expectLink(".claude/skills", "../.agents/skills");
     await harness.expectLink(".github/skills", "../.agents/skills");
-    expect(await fs.readFile(harness.project(".claude/CLAUDE.md"), "utf8")).toContain(
-      "@../.agents/instructions/yaawn-x.ts.instructions.md",
-    );
+    expect(
+      await fs.readFile(harness.project(".claude/CLAUDE.md"), "utf8"),
+    ).toContain("@../.agents/instructions/yaawn-x.ts.instructions.md");
   });
 
   it("finishes the install and then fails after reporting a failed link", async () => {
@@ -420,8 +542,43 @@ describe("run: install", () => {
 
     expect(outcome.code).toBe(EXIT_ERROR);
     expect(outcome.stdout).toContain("ln -s ../.agents/skills .claude/skills");
-    expect(outcome.stdout + outcome.stderr).toContain(fill(harness.messages().linksFailed, { count: "" }).trim());
+    expect(outcome.stdout + outcome.stderr).toContain(
+      fill(harness.messages().linksFailed, { count: "" }).trim(),
+    );
     expect(await harness.savedAgent()).toBe(AGENT_CLAUDE);
+  });
+
+  it("shows the shocked owl at the summary of a failed install", async () => {
+    await harness.writeProjectFile(".claude", "not a folder");
+
+    const outcome = await harness.run(["--agent", "claude"]);
+
+    expect(outcome.stdout).toContain(OWL_SHOCKED);
+  });
+
+  it("shows the owl with open eyes before the welcome", async () => {
+    const outcome = await harness.run([]);
+
+    expect(outcome.stdout.startsWith(OWL_EYES_OPEN)).toBe(true);
+    expect(outcome.stdout).toContain(OWL_EYES_OPEN);
+  });
+
+  it("shows the welcome speech bubble next to the owl", async () => {
+    const outcome = await harness.run([]);
+
+    expect(outcome.stdout).toContain("Let me help you setup yaawn.");
+  });
+
+  it("shows the owl in love at the summary of a successful install", async () => {
+    const outcome = await harness.run([]);
+
+    expect(outcome.stdout).toContain(OWL_IN_LOVE);
+  });
+
+  it("shows the love speech bubble next to the in-love owl", async () => {
+    const outcome = await harness.run([]);
+
+    expect(outcome.stdout).toContain("All done. Happy coding!");
   });
 
   it("writes the Vibe block into AGENTS.md without skill links", async () => {
@@ -432,8 +589,14 @@ describe("run: install", () => {
     expect(outcome.code).toBe(EXIT_OK);
     const memory = await fs.readFile(harness.project("AGENTS.md"), "utf8");
     expect(memory.startsWith("# Team rules\n\n")).toBe(true);
-    expect(memory).toContain("- .agents/instructions/yaawn-x.ts.instructions.md\n");
-    await harness.expectRemoved([".github/skills", ".github/instructions", ".claude"]);
+    expect(memory).toContain(
+      "- .agents/instructions/yaawn-x.ts.instructions.md\n",
+    );
+    await harness.expectRemoved([
+      ".github/skills",
+      ".github/instructions",
+      ".claude",
+    ]);
   });
 
   it("asks for the mode when yaawn is installed and installs again", async () => {
@@ -499,11 +662,22 @@ describe("run: uninstall", () => {
   it("uninstalls when chosen in the mode menu", async () => {
     await harness.installWithOwnFiles();
 
-    const outcome = await harness.run([], { mode: MODE_UNINSTALL, confirm: true });
+    const outcome = await harness.run([], {
+      mode: MODE_UNINSTALL,
+      confirm: true,
+    });
 
     expect(outcome.code).toBe(EXIT_OK);
     await harness.expectRemoved(shippedEntries);
     await harness.expectExists(ownFiles);
+  });
+
+  it("shows the unsure speech bubble when uninstall is chosen in the mode menu", async () => {
+    await harness.installWithOwnFiles();
+
+    const outcome = await harness.run([], { mode: MODE_UNINSTALL, confirm: true });
+
+    expect(outcome.stdout).toContain("Are you really sure?");
   });
 
   it("stops without a terminal and removes nothing", async () => {
@@ -535,7 +709,10 @@ describe("run: uninstall", () => {
 
   it("fails closed without a package name and removes nothing", async () => {
     await harness.installWithOwnFiles();
-    await writeFile(path.join(harness.packageRoot, "package.json"), JSON.stringify({ version: FIXTURE_VERSION }));
+    await writeFile(
+      path.join(harness.packageRoot, "package.json"),
+      JSON.stringify({ version: FIXTURE_VERSION }),
+    );
 
     const outcome = await harness.run(["--uninstall"], { confirm: true });
 
@@ -546,7 +723,9 @@ describe("run: uninstall", () => {
 
   it("removes the links of every agent and the settings file", async () => {
     await harness.installWithOwnFiles();
-    expect((await harness.run(["--agent", "claude"], { mode: MODE_INSTALL })).code).toBe(EXIT_OK);
+    expect(
+      (await harness.run(["--agent", "claude"], { mode: MODE_INSTALL })).code,
+    ).toBe(EXIT_OK);
 
     const outcome = await harness.run(["--uninstall"], { confirm: true });
 
@@ -564,13 +743,21 @@ describe("run: uninstall", () => {
   it("removes the Vibe block and keeps the user's AGENTS.md text", async () => {
     await harness.installWithOwnFiles();
     await harness.writeProjectFile("AGENTS.md", "# Team rules\n");
-    expect((await harness.run(["--agent", "vibe"], { mode: MODE_INSTALL })).code).toBe(EXIT_OK);
+    expect(
+      (await harness.run(["--agent", "vibe"], { mode: MODE_INSTALL })).code,
+    ).toBe(EXIT_OK);
 
     const outcome = await harness.run(["--uninstall"], { confirm: true });
 
     expect(outcome.code).toBe(EXIT_OK);
-    await harness.expectRemoved([".github/skills", ".github/instructions", SETTINGS_PATH]);
+    await harness.expectRemoved([
+      ".github/skills",
+      ".github/instructions",
+      SETTINGS_PATH,
+    ]);
     await harness.expectExists(ownFiles);
-    expect(await fs.readFile(harness.project("AGENTS.md"), "utf8")).toBe("# Team rules\n");
+    expect(await fs.readFile(harness.project("AGENTS.md"), "utf8")).toBe(
+      "# Team rules\n",
+    );
   });
 });

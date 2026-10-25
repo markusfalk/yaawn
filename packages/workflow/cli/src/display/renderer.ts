@@ -1,8 +1,10 @@
+import process from "node:process";
 import { type Writable } from "node:stream";
 
 import { confirm, intro, isCancel, log, outro, select, spinner } from "@clack/prompts";
 
 import { fill, type Messages } from "../config/index.js";
+import { FACE_PAUSE_MS, Owl, type OwlFace, type OwlInput } from "./owl.js";
 import { Palette } from "./palette.js";
 import {
   MODE_INSTALL,
@@ -31,18 +33,29 @@ function cancelled(): Error {
 export class Renderer {
   private readonly palette: Palette;
   private readonly output: Writable;
+  private readonly owl: Owl | undefined;
 
+  /** The owl mascot animates only when input is given; without it no owl is shown. */
   constructor(
     private readonly messages: Messages,
     brandColor: string,
     output: Output,
+    input?: OwlInput,
+    env: NodeJS.ProcessEnv = process.env,
   ) {
-    this.palette = new Palette(brandColor, output);
+    this.palette = new Palette(brandColor, output, env);
     this.output = output;
+    this.owl = input === undefined ? undefined : new Owl({ output, input, env, paint: this.palette.brand });
   }
 
-  /** Prints the branded title block for the given package version. */
+  /** Starts the owl; called by intro and chooseMode. Protected so test subclasses can start it without showing a real prompt. */
+  protected startOwl(): void {
+    this.owl?.start();
+  }
+
+  /** Starts the owl, then prints the branded title block for the given package version below it. */
   intro(version: string): void {
+    this.startOwl();
     const values = { version };
     intro(this.palette.title(this.text(this.messages.introTitle, values)), { output: this.output });
     log.message(this.text(this.messages.introSubtitle, values), { output: this.output });
@@ -63,8 +76,9 @@ export class Renderer {
     log.warn(sanitize(text), { output: this.output });
   }
 
-  /** Runs task behind the "installing" spinner. */
+  /** Runs task behind the "installing" spinner while the owl waits. */
   async installing<T>(task: () => Promise<T>): Promise<T> {
+    this.owl?.wait();
     const s = spinner({ output: this.output });
     s.start(this.text(this.messages.installing));
     try {
@@ -91,8 +105,13 @@ export class Renderer {
     }
   }
 
-  /** Prints the warnings and install output, then the failure or, on success, the outro. */
+  /**
+   * Stops the owl with its final face — love pauses so the user can see it —
+   * then prints the warnings and install output, then the failure or, on
+   * success, the outro.
+   */
   installSummary(summary: InstallSummary): void {
+    this.dispose(summary.failure === undefined ? "love" : "shocked", summary.failure === undefined ? FACE_PAUSE_MS : 0);
     summary.warnings.forEach((warning) => this.warn(warning));
     summary.lines.forEach((line) => {
       if (line.warning) {
@@ -108,8 +127,19 @@ export class Renderer {
     this.outro(summary.outroValues);
   }
 
-  /** Asks whether to install / update or uninstall, with install preselected. Ctrl+C rejects with ExitPromptError. */
+  /** Stops the owl, showing face when given; without one (Ctrl+C) it just clears. When pauseMs is given with a face, the face stays visible for that long. Safe to call more than once. */
+  dispose(face?: OwlFace, pauseMs = 0): void {
+    this.owl?.stop(face, pauseMs);
+  }
+
+  /** Shows the shocked owl with an "Are you really sure?" speech bubble; the owl stays visible until dispose is called. */
+  unsure(): void {
+    this.owl?.unsure();
+  }
+
+  /** Starts the owl, then asks whether to install / update or uninstall, with install preselected. Ctrl+C rejects with ExitPromptError. */
   async chooseMode(): Promise<Mode> {
+    this.startOwl();
     const result = await select<Mode>({
       message: this.text(this.messages.modeTitle),
       options: [
