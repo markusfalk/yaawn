@@ -31,7 +31,15 @@
     <header class="site-header">
       <div class="container">
         <div class="brand">
-          <span class="brand-name">yaawn</span>
+          <button
+            type="button"
+            class="brand-name"
+            id="brand-home"
+            aria-label="yaawn — show hero section"
+            title="Show hero section"
+          >
+            yaawn
+          </button>
           <img
             class="brand-badge"
             src="https://img.shields.io/npm/v/@yaawn/workflow"
@@ -54,206 +62,232 @@
         <div class="container">
           <h1 id="hero-title">Yet another agentic workflow, nice!</h1>
           <div class="hero-feature-list">
-            <ul class="hero-features" aria-label="Reasons to use yaawn">
-              <li>
-                <button
-                  type="button"
-                  aria-controls="feature-1"
-                  aria-current="true"
+            <div class="terminal-bar">
+              <button
+                type="button"
+                class="terminal-dot terminal-dot-close"
+                id="hero-close"
+                aria-label="Hide hero section"
+                title="Hide hero section"
+              >
+                <svg viewBox="0 0 8 8" fill="none" aria-hidden="true">
+                  <path
+                    d="M1.5 1.5l5 5M6.5 1.5l-5 5"
+                    stroke="currentColor"
+                    stroke-width="1.2"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </button>
+              <span
+                class="terminal-dot terminal-dot-minimize"
+                aria-hidden="true"
+              ></span>
+              <span
+                class="terminal-dot terminal-dot-zoom"
+                aria-hidden="true"
+              ></span>
+              <span class="terminal-title" aria-hidden="true">why yaawn?</span>
+            </div>
+            <div class="terminal-content">
+              <ul class="hero-features" aria-label="Reasons to use yaawn">
+                <li>
+                  <button
+                    type="button"
+                    aria-controls="feature-1"
+                    aria-current="true"
+                  >
+                    <span> A standardized, comprehensive workflow </span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" aria-controls="feature-2">
+                    <span>Made for Scrum teams</span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" aria-controls="feature-3">
+                    <span>Focus on design, coding overnight</span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" aria-controls="feature-4">
+                    <span>Increases alignment with AI</span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" aria-controls="feature-5">
+                    <span>Aims to improve AI coding quality</span>
+                  </button>
+                </li>
+              </ul>
+              <article class="hero-feature" id="feature-1">
+                <svg
+                  class="feature-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
                 >
-                  <svg
-                    class="feature-icon"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <circle
-                      cx="2"
-                      cy="8"
-                      r="1.25"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                    />
-                    <circle
-                      cx="8"
-                      cy="8"
-                      r="1.25"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                    />
-                    <circle
-                      cx="14"
-                      cy="8"
-                      r="1.25"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                    />
-                    <path
-                      d="M3.75 8h1.75M4.75 6.5 6.25 8 4.75 9.5"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                    <path
-                      d="M9.75 8h1.75M10.75 6.5 12.25 8 10.75 9.5"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                  </svg>
-                  <span>
-                    A standardized, comprehensive workflow from idea to shipped
-                    software
-                  </span>
-                </button>
-              </li>
-              <li>
-                <button type="button" aria-controls="feature-2">
-                  <svg
-                    class="feature-icon"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <circle
-                      cx="6"
-                      cy="5.5"
-                      r="2.25"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                    />
-                    <path
-                      d="M2 13.5c0-2.2 1.8-4 4-4s4 1.8 4 4"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                    />
-                    <path
-                      d="M10.5 3.6a2.25 2.25 0 0 1 0 3.8M11.5 9.8c1.5.5 2.5 1.9 2.5 3.7"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                    />
-                  </svg>
-                  <span>Made for Scrum teams</span>
-                </button>
-              </li>
-              <li>
-                <button type="button" aria-controls="feature-3">
-                  <svg
-                    class="feature-icon"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M14 8.53A6 6 0 1 1 7.47 2 4.67 4.67 0 0 0 14 8.53Z"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linejoin="round"
-                    />
-                  </svg>
-                  <span>Focus on design, coding overnight</span>
-                </button>
-              </li>
-              <li>
-                <button type="button" aria-controls="feature-4">
-                  <svg
-                    class="feature-icon"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <circle
-                      cx="8"
-                      cy="8"
-                      r="4.5"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                    />
-                    <circle cx="8" cy="8" r="1" fill="currentColor" />
-                    <path
-                      d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                    />
-                  </svg>
-                  <span>Increases alignment with AI</span>
-                </button>
-              </li>
-              <li>
-                <button type="button" aria-controls="feature-5">
-                  <svg
-                    class="feature-icon"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                    <path
-                      d="M9 3 7 13"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                    />
-                  </svg>
-                  <span>Aims to improve AI coding quality</span>
-                </button>
-              </li>
-            </ul>
-            <article class="hero-feature" id="feature-1">
-              <h2>
-                A standardized, comprehensive workflow from idea to shipped
-                software
-              </h2>
-              <p>
-                One workflow carries every change from idea to shipped software:
-                prepare the work, plan it, save it, execute it overnight, and
-                verify it. Every issue follows the same steps, no matter who
-                picks it up.
-              </p>
-            </article>
-            <article class="hero-feature" id="feature-2" hidden>
-              <h2>Made for Scrum teams</h2>
-              <p>
-                The product owner prepares the work during refinement;
-                developers plan it during Scrum Planning Part 3. Each skill fits
-                an event your team already holds.
-              </p>
-            </article>
-            <article class="hero-feature" id="feature-3" hidden>
-              <h2>Focus on design, coding overnight</h2>
-              <p>
-                Spend your day on what needs a human: grilling the work and the
-                design. The agent implements the saved plan overnight,
-                unattended, and you verify the result in the morning.
-              </p>
-            </article>
-            <article class="hero-feature" id="feature-4" hidden>
-              <h2>Increases alignment with AI</h2>
-              <p>
-                Grilling sessions question you until you and the agent share an
-                understanding and no assumption stays unstated. Every decision
-                is written down, so the agent builds what you meant.
-              </p>
-            </article>
-            <article class="hero-feature" id="feature-5" hidden>
-              <h2>Aims to improve AI coding quality</h2>
-              <p>
-                Clean code rules, an OWASP security lens, and your Definition of
-                Done are built into every plan. Each change is verified against
-                its acceptance criteria before it counts as done.
-              </p>
-            </article>
+                  <circle
+                    cx="2"
+                    cy="8"
+                    r="1.25"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <circle
+                    cx="8"
+                    cy="8"
+                    r="1.25"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <circle
+                    cx="14"
+                    cy="8"
+                    r="1.25"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M3.75 8h1.75M4.75 6.5 6.25 8 4.75 9.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <path
+                    d="M9.75 8h1.75M10.75 6.5 12.25 8 10.75 9.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <h2>
+                  A standardized, comprehensive workflow from idea to shipped
+                  software
+                </h2>
+                <p>
+                  One workflow carries every change from idea to shipped
+                  software: prepare the work, plan it, save it, execute it
+                  overnight, and verify it. Every issue follows the same steps,
+                  no matter who picks it up.
+                </p>
+              </article>
+              <article class="hero-feature" id="feature-2" hidden>
+                <svg
+                  class="feature-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <circle
+                    cx="6"
+                    cy="5.5"
+                    r="2.25"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M2 13.5c0-2.2 1.8-4 4-4s4 1.8 4 4"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                  <path
+                    d="M10.5 3.6a2.25 2.25 0 0 1 0 3.8M11.5 9.8c1.5.5 2.5 1.9 2.5 3.7"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                <h2>Made for Scrum teams</h2>
+                <p>
+                  The product owner prepares the work during refinement;
+                  developers plan it during Scrum Planning Part 3. Each skill
+                  fits an event your team already holds.
+                </p>
+              </article>
+              <article class="hero-feature" id="feature-3" hidden>
+                <svg
+                  class="feature-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M14 8.53A6 6 0 1 1 7.47 2 4.67 4.67 0 0 0 14 8.53Z"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <h2>Focus on design, coding overnight</h2>
+                <p>
+                  Spend your day on what needs a human: grilling the work and
+                  the design. The agent implements the saved plan overnight,
+                  unattended, and you verify the result in the morning.
+                </p>
+              </article>
+              <article class="hero-feature" id="feature-4" hidden>
+                <svg
+                  class="feature-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <circle
+                    cx="8"
+                    cy="8"
+                    r="4.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <circle cx="8" cy="8" r="1" fill="currentColor" />
+                  <path
+                    d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                <h2>Increases alignment with AI</h2>
+                <p>
+                  Grilling sessions question you until you and the agent share
+                  an understanding and no assumption stays unstated. Every
+                  decision is written down, so the agent builds what you meant.
+                </p>
+              </article>
+              <article class="hero-feature" id="feature-5" hidden>
+                <svg
+                  class="feature-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <path
+                    d="M9 3 7 13"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                <h2>Aims to improve AI coding quality</h2>
+                <p>
+                  Clean code rules, an OWASP security lens, and your Definition
+                  of Done are built into every plan. Each change is verified
+                  against its acceptance criteria before it counts as done.
+                </p>
+              </article>
+            </div>
           </div>
         </div>
       </section>
@@ -1591,8 +1625,8 @@
                     <code>@clack/prompts</code>.
                   </li>
                   <li>
-                    Previously running agent sessions are killed before
-                    starting new ones.
+                    Previously running agent sessions are killed before starting
+                    new ones.
                   </li>
                   <li>Open questions are saved during prepare-plan.</li>
                   <li>Added missing type definitions.</li>
@@ -1671,9 +1705,7 @@
                     <code>.yaawn/yaawn-settings.json</code>, kept out of git.
                   </li>
                   <li>Save plan finds an existing plan in the issue.</li>
-                  <li>
-                    Main branch is updated before implementation starts.
-                  </li>
+                  <li>Main branch is updated before implementation starts.</li>
                 </ul>
               </div>
               <div class="changelog-group">
@@ -1763,12 +1795,11 @@
                 <h4 class="changelog-group-title">Features</h4>
                 <ul class="changelog-items">
                   <li>
-                    22 skills, 3 personas, 10 instructions, and an output
-                    style.
+                    22 skills, 3 personas, 10 instructions, and an output style.
                   </li>
                   <li>
-                    Parallel overnight execution with pull request creation
-                    from worktrees.
+                    Parallel overnight execution with pull request creation from
+                    worktrees.
                   </li>
                   <li>Implementation groups for batching related issues.</li>
                   <li>
@@ -1862,7 +1893,10 @@
         var list = document.querySelector(".hero-features");
         if (!list) return;
         var container = list.closest(".hero-feature-list");
-        var buttons = list.querySelectorAll("button[aria-controls]");
+        var buttons = Array.prototype.slice.call(
+          list.querySelectorAll("button[aria-controls]"),
+        );
+        if (!buttons.length) return;
 
         function select(selected) {
           buttons.forEach(function (btn) {
@@ -1872,8 +1906,10 @@
             var isSelected = btn === selected;
             if (isSelected) {
               btn.setAttribute("aria-current", "true");
+              btn.setAttribute("tabindex", "0");
             } else {
               btn.removeAttribute("aria-current");
+              btn.setAttribute("tabindex", "-1");
             }
             if (panel) panel.hidden = !isSelected;
           });
@@ -1884,6 +1920,37 @@
           btn.addEventListener("click", function () {
             select(btn);
           });
+        });
+
+        // Arrow-key navigation between prompts
+        list.addEventListener("keydown", function (e) {
+          var current = buttons.indexOf(document.activeElement);
+          if (current === -1) return;
+
+          var target = null;
+          if (e.key === "ArrowDown") {
+            target = buttons[(current + 1) % buttons.length];
+          } else if (e.key === "ArrowUp") {
+            target = buttons[(current - 1 + buttons.length) % buttons.length];
+          } else if (e.key === "Home") {
+            target = buttons[0];
+          } else if (e.key === "End") {
+            target = buttons[buttons.length - 1];
+          }
+
+          if (target) {
+            e.preventDefault();
+            select(target);
+            target.focus();
+          }
+        });
+
+        // Roving tabindex: only the selected prompt is a tab stop
+        buttons.forEach(function (btn) {
+          btn.setAttribute(
+            "tabindex",
+            btn.getAttribute("aria-current") === "true" ? "0" : "-1",
+          );
         });
       })();
 
@@ -1931,6 +1998,61 @@
 
         sections.forEach(function (s) {
           observer.observe(s.section);
+        });
+      })();
+
+      // Hero show/hide with cookie persistence
+      (function () {
+        var hero = document.querySelector(".hero");
+        var closeBtn = document.getElementById("hero-close");
+        var brandBtn = document.getElementById("brand-home");
+        if (!hero || !closeBtn || !brandBtn) return;
+
+        var COOKIE_NAME = "yaawn-hero-hidden";
+
+        function getCookie(name) {
+          var match = document.cookie.match(
+            new RegExp(
+              "(?:^|; )" +
+                name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") +
+                "=([^;]*)",
+            ),
+          );
+          return match ? decodeURIComponent(match[1]) : null;
+        }
+
+        function setCookie(name, value, days) {
+          var expires = new Date();
+          expires.setTime(expires.getTime() + days * 24 * 60 * 60 * 1000);
+          document.cookie =
+            name +
+            "=" +
+            encodeURIComponent(value) +
+            ";expires=" +
+            expires.toUTCString() +
+            ";path=/;SameSite=Lax";
+        }
+
+        function hideHero() {
+          hero.hidden = true;
+          setCookie(COOKIE_NAME, "1", 365);
+        }
+
+        function showHero() {
+          hero.hidden = false;
+          setCookie(COOKIE_NAME, "0", 365);
+        }
+
+        // Apply saved state on load
+        if (getCookie(COOKIE_NAME) === "1") {
+          hero.hidden = true;
+        }
+
+        closeBtn.addEventListener("click", hideHero);
+
+        brandBtn.addEventListener("click", function () {
+          showHero();
+          hero.scrollIntoView({ behavior: "smooth", block: "start" });
         });
       })();
     </script>
