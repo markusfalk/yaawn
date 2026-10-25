@@ -26,8 +26,9 @@ jobs:
 
       - name: Stage website files
         run: |
-          mkdir -p "$RUNNER_TEMP/site"
-          cp index.html styles.css "$RUNNER_TEMP/site/"
+          mkdir -p "$RUNNER_TEMP/site/fonts"
+          cp index.html styles.css badge-version.svg "$RUNNER_TEMP/site/"
+          cp fonts/*.woff2 "$RUNNER_TEMP/site/fonts/"
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

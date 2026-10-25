@@ -4,6 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'"
+    />
+    <meta
       name="description"
       content="Agent skills for the developer workflow: prepare the work — write, split, and grill it — then plan it, save it, execute it overnight, and verify. From GitHub issue to verified change."
     />
@@ -12,12 +16,6 @@
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230096FF'/%3E%3Ctext x='8' y='11.5' font-family='monospace' font-size='7' font-weight='bold' text-anchor='middle' fill='black'%3E%5Bx%5D%3C/text%3E%3C/svg%3E"
-    />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"
-      rel="stylesheet"
     />
     <link rel="stylesheet" href="styles.css" />
   </head>
@@ -47,9 +45,10 @@
           </button>
           <img
             class="brand-badge"
-            src="https://img.shields.io/npm/v/@yaawn/workflow"
+            src="badge-version.svg"
             alt="npm version"
-            referrerpolicy="no-referrer"
+            width="98"
+            height="20"
           />
         </div>
         <nav class="site-nav" aria-label="Sections">

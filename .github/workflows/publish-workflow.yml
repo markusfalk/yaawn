@@ -75,6 +75,12 @@ jobs:
           npm version "$BUMP" --no-git-tag-version
           echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 
+      - name: Update version badge
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          sed -i -E "s/v[0-9]+\.[0-9]+\.[0-9]+/v${VERSION}/g" ../../badge-version.svg
+
       - name: Build and publish
         env:
           # Surfaces the trusted-publishing (OIDC) exchange error, which npm only logs at verbose level.
@@ -86,6 +92,17 @@ jobs:
           else
             npm publish
           fi
+
+      - name: Commit and push
+        if: ${{ !inputs.dry-run }}
+        env:
+          TAG: workflow-v${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json ../../badge-version.svg
+          git commit -m "chore(workflow): release $TAG"
+          git push origin HEAD:main
 
       - name: Deploy website
         if: ${{ !inputs.dry-run }}
@@ -155,14 +172,10 @@ jobs:
           echo "::error::Website deploy failed after $max_attempts attempts"
           exit 1
 
-      - name: Commit and push tag
+      - name: Tag release
         if: ${{ !inputs.dry-run }}
         env:
           TAG: workflow-v${{ steps.version.outputs.version }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json package-lock.json
-          git commit -m "chore(workflow): release $TAG"
           git tag "$TAG"
-          git push origin HEAD:main "$TAG"
+          git push origin "$TAG"
