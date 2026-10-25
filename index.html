@@ -31,7 +31,8 @@
     <header class="site-header">
       <div class="container">
         <div class="brand">
-          <pre class="brand-logo" aria-hidden="true"> ,___, 
+          <pre class="brand-logo" aria-hidden="true">
+ ,___, 
  (◉,◉)
  (   )
  -"-"-</pre>
@@ -64,7 +65,8 @@
     <main>
       <section class="hero" aria-labelledby="hero-title">
         <div class="container">
-          <pre class="hero-logo" aria-hidden="true"> ,___, 
+          <pre class="hero-logo" aria-hidden="true">
+ ,___, 
  (◉,◉) 
  (   ) 
  -"-"- </pre>
@@ -211,11 +213,7 @@
                   />
                 </svg>
                 <h2>Made for Scrum teams</h2>
-                <p>
-                  The product owner prepares the work during refinement;
-                  developers plan it during Scrum Planning Part 3. Each skill
-                  fits an event your team already holds.
-                </p>
+                <p>The highly opinionated workflow.</p>
               </article>
               <article class="hero-feature" id="feature-3" hidden>
                 <svg
@@ -1833,7 +1831,8 @@
     </main>
 
     <footer class="site-footer">
-      <pre class="footer-logo" aria-hidden="true">,___,
+      <pre class="footer-logo" aria-hidden="true">
+,___,
 (♥,♥)
 (   )
 -"-"-</pre>
@@ -2100,12 +2099,12 @@
         if (logos.length === 0) return;
 
         var FRAMES = {
-          normal:       ' ,___, \n (◉,◉) \n (   ) \n -"-"- ',
-          blink:        ' ,___, \n (○,○) \n (   ) \n -"-"- ',
-          flap:         ' ,___, \n (◉,◉) \n<(   )>\n -"-"- ',
-          confused:     ' ,___, \n (☉,☉) \n (   ) \n -"-"- ',
-          shocked:      ' ,___, \n (x,x) \n (   ) \n -"-"- ',
-          readingLeft:  ' ,___, \n (.,.) \n (   ) \n -"-"- ',
+          normal: ' ,___, \n (◉,◉) \n (   ) \n -"-"- ',
+          blink: ' ,___, \n (○,○) \n (   ) \n -"-"- ',
+          flap: ' ,___, \n (◉,◉) \n<(   )>\n -"-"- ',
+          confused: ' ,___, \n (☉,☉) \n (   ) \n -"-"- ',
+          shocked: ' ,___, \n (x,x) \n (   ) \n -"-"- ',
+          readingLeft: ' ,___, \n (.,.) \n (   ) \n -"-"- ',
           readingRight: ' ,___, \n (.⹁.) \n (   ) \n -"-"- ',
         };
 
@@ -2186,35 +2185,41 @@
         }
 
         function scheduleBlink() {
-          setTimeout(function () {
-            if (isReading) return;
-            show("blink");
-            setTimeout(function () {
+          setTimeout(
+            function () {
               if (isReading) return;
-              show("normal");
-              scheduleBlink();
-            }, 150);
-          }, randomDelay(2500, 5000));
+              show("blink");
+              setTimeout(function () {
+                if (isReading) return;
+                show("normal");
+                scheduleBlink();
+              }, 150);
+            },
+            randomDelay(2500, 5000),
+          );
         }
 
         function scheduleFlap() {
-          setTimeout(function () {
-            if (isReading) return;
-            show("flap");
-            setTimeout(function () {
+          setTimeout(
+            function () {
               if (isReading) return;
-              show("normal");
+              show("flap");
               setTimeout(function () {
                 if (isReading) return;
-                show("flap");
+                show("normal");
                 setTimeout(function () {
                   if (isReading) return;
-                  show("normal");
-                  scheduleFlap();
+                  show("flap");
+                  setTimeout(function () {
+                    if (isReading) return;
+                    show("normal");
+                    scheduleFlap();
+                  }, 180);
                 }, 180);
-              }, 180);
-            }, 220);
-          }, randomDelay(6000, 11000));
+              }, 220);
+            },
+            randomDelay(6000, 11000),
+          );
         }
 
         scheduleBlink();

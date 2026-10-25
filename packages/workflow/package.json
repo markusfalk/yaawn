@@ -9,6 +9,7 @@
     "url": "git+https://github.com/markusfalk/yaawn.git",
     "directory": "packages/workflow"
   },
+  "homepage": "https://markusfalk.github.io/yaawn/",
   "publishConfig": {
     "access": "public"
   },
