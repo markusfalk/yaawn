@@ -244,21 +244,33 @@ button:focus-visible {
 }
 
 .brand-logo {
-  display: none;
+  width: 0;
+  min-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  flex-shrink: 0;
   margin: 0;
+  margin-inline-end: -0.625rem;
   font-family: var(--font-mono);
   font-size: 0.55rem;
   line-height: 1.15;
   color: var(--blue-400);
   user-select: none;
   white-space: pre;
-  min-width: 7ch;
   cursor: pointer;
+  transition:
+    width 0.2s ease,
+    opacity 0.2s ease,
+    margin-inline-end 0.2s ease;
 }
 
-/* Only one owl: show the header owl when the hero is hidden */
-body:has(.hero[hidden]) .brand-logo {
-  display: block;
+/* Only one owl: show the header owl when the hero is hidden
+   or scrolled out of view */
+body:has(.hero[hidden]) .brand-logo,
+body.hero-out-of-view .brand-logo {
+  width: 7ch;
+  opacity: 1;
+  margin-inline-end: 0;
 }
 
 .brand-name {
@@ -1132,6 +1144,23 @@ body:has(.hero[hidden]) #workflow .section-head {
   transform: none;
 }
 
+/* ---------- footer ---------- */
+
+.site-footer {
+  padding: 3rem 0 4rem;
+  text-align: center;
+}
+
+.footer-logo {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  line-height: 1.15;
+  color: var(--blue-400);
+  user-select: none;
+  white-space: pre;
+}
+
 /* ---------- responsive ---------- */
 
 @media (max-width: 1100px) {
@@ -1231,6 +1260,10 @@ body:has(.hero[hidden]) #workflow .section-head {
   .reveal {
     opacity: 1;
     transform: none;
+    transition: none;
+  }
+
+  .brand-logo {
     transition: none;
   }
 }
