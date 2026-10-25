@@ -1083,6 +1083,52 @@ body:has(.hero[hidden]) #workflow .section-head {
   margin-top: 2.75rem;
 }
 
+/* ---------- known issues ---------- */
+
+.known-issues-card {
+  padding: 1.5rem;
+  position: relative;
+  background: rgba(22, 22, 27, 0.5);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: var(--radius);
+  transition:
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.known-issues-card:hover {
+  border-color: rgb(255, 255, 255);
+  transform: translateY(-2px);
+}
+
+.known-issues-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.known-issues-list li {
+  position: relative;
+  padding-left: 1.125rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.known-issues-list li::before {
+  content: "";
+  position: absolute;
+  top: 0.6em;
+  left: 0;
+  width: 0.5rem;
+  height: 2px;
+  background: var(--blue-400);
+}
+
 /* ---------- changelog ---------- */
 
 .changelog-list {
