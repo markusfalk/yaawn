@@ -45,8 +45,8 @@
         <div class="nav-wrap">
           <nav class="site-nav" aria-label="Sections">
             <a href="#workflow">Workflow</a>
-            <a href="#skills">Skills</a>
             <a href="#installation">Installation</a>
+            <a href="#skills">Skills</a>
             <a href="#prerequisites">Prerequisites</a>
             <a href="#known-issues">Known Issues</a>
             <a href="#changelog">Changelog</a>
@@ -611,6 +611,98 @@
         </div>
       </section>
 
+      <section
+        class="section"
+        id="installation"
+        aria-labelledby="install-title"
+      >
+        <div class="container">
+          <div class="section-head">
+            <h2 id="install-title">Installation</h2>
+          </div>
+
+          <ol class="stages stages-2">
+            <li class="stage reveal">
+              <article class="stage-card">
+                <div class="stage-top">
+                  <span class="stage-number" aria-hidden="true">01</span>
+                  <h3 class="stage-title">Install the package</h3>
+                </div>
+                <button
+                  class="command"
+                  type="button"
+                  data-copy="npm i @yaawn/workflow"
+                  title="Click to copy"
+                >
+                  <svg
+                    class="copy-icon"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <rect
+                      x="5.5"
+                      y="5.5"
+                      width="8"
+                      height="8"
+                      rx="1.5"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                    />
+                    <path
+                      d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  npm i @yaawn/workflow
+                </button>
+              </article>
+            </li>
+
+            <li class="stage reveal">
+              <article class="stage-card">
+                <div class="stage-top">
+                  <span class="stage-number" aria-hidden="true">02</span>
+                  <h3 class="stage-title">Run the install command</h3>
+                </div>
+                <button
+                  class="command"
+                  type="button"
+                  data-copy="npx @yaawn/workflow"
+                  title="Click to copy"
+                >
+                  <svg
+                    class="copy-icon"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <rect
+                      x="5.5"
+                      y="5.5"
+                      width="8"
+                      height="8"
+                      rx="1.5"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                    />
+                    <path
+                      d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  npx @yaawn/workflow
+                </button>
+              </article>
+            </li>
+          </ol>
+        </div>
+      </section>
+
       <section class="section" id="skills" aria-labelledby="skills-title">
         <div class="container">
           <div class="section-head">
@@ -1034,98 +1126,6 @@
               <span class="where">Output style</span>
             </article>
           </div>
-        </div>
-      </section>
-
-      <section
-        class="section"
-        id="installation"
-        aria-labelledby="install-title"
-      >
-        <div class="container">
-          <div class="section-head">
-            <h2 id="install-title">Installation</h2>
-          </div>
-
-          <ol class="stages stages-2">
-            <li class="stage reveal">
-              <article class="stage-card">
-                <div class="stage-top">
-                  <span class="stage-number" aria-hidden="true">01</span>
-                  <h3 class="stage-title">Install the package</h3>
-                </div>
-                <button
-                  class="command"
-                  type="button"
-                  data-copy="npm i @yaawn/workflow"
-                  title="Click to copy"
-                >
-                  <svg
-                    class="copy-icon"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <rect
-                      x="5.5"
-                      y="5.5"
-                      width="8"
-                      height="8"
-                      rx="1.5"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                    />
-                    <path
-                      d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                    />
-                  </svg>
-                  npm i @yaawn/workflow
-                </button>
-              </article>
-            </li>
-
-            <li class="stage reveal">
-              <article class="stage-card">
-                <div class="stage-top">
-                  <span class="stage-number" aria-hidden="true">02</span>
-                  <h3 class="stage-title">Run the install command</h3>
-                </div>
-                <button
-                  class="command"
-                  type="button"
-                  data-copy="npx @yaawn/workflow"
-                  title="Click to copy"
-                >
-                  <svg
-                    class="copy-icon"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <rect
-                      x="5.5"
-                      y="5.5"
-                      width="8"
-                      height="8"
-                      rx="1.5"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                    />
-                    <path
-                      d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                    />
-                  </svg>
-                  npx @yaawn/workflow
-                </button>
-              </article>
-            </li>
-          </ol>
         </div>
       </section>
 
@@ -2095,7 +2095,8 @@
         });
       })();
 
-      // Scroll-spy: highlight the nav link for the section in view
+      // Scroll-spy: highlight the nav link for the section in view and
+      // keep the URL slug in sync with it
       (function () {
         var navLinks = document.querySelectorAll(".site-nav a[href^='#']");
         if (!navLinks.length) return;
@@ -2108,7 +2109,9 @@
         });
         if (!sections.length) return;
 
-        function setActive(activeLink) {
+        var hero = document.querySelector(".hero");
+
+        function setActive(activeLink, updateUrl) {
           navLinks.forEach(function (link) {
             if (link === activeLink) {
               link.setAttribute("aria-current", "location");
@@ -2116,6 +2119,16 @@
               link.removeAttribute("aria-current");
             }
           });
+          if (updateUrl) {
+            var hash = activeLink ? activeLink.getAttribute("href") : "";
+            if (window.location.hash !== hash) {
+              history.replaceState(
+                null,
+                "",
+                hash || window.location.pathname + window.location.search,
+              );
+            }
+          }
         }
 
         if (!("IntersectionObserver" in window)) {
@@ -2126,12 +2139,15 @@
         var observer = new IntersectionObserver(
           function (entries) {
             entries.forEach(function (entry) {
-              if (entry.isIntersecting) {
-                var match = sections.find(function (s) {
-                  return s.section === entry.target;
-                });
-                if (match) setActive(match.link);
+              if (!entry.isIntersecting) return;
+              if (hero && entry.target === hero) {
+                setActive(null, true);
+                return;
               }
+              var match = sections.find(function (s) {
+                return s.section === entry.target;
+              });
+              if (match) setActive(match.link, true);
             });
           },
           { rootMargin: "-40% 0px -55% 0px", threshold: 0 },
@@ -2140,6 +2156,7 @@
         sections.forEach(function (s) {
           observer.observe(s.section);
         });
+        if (hero) observer.observe(hero);
       })();
 
       // Nav overflow caret: show a chevron while links are cut off on the right
