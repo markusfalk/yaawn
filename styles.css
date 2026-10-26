@@ -223,7 +223,8 @@ a {
 }
 
 a:focus-visible,
-button:focus-visible {
+button:focus-visible,
+summary:focus-visible {
   outline: 2px solid var(--blue-400);
   outline-offset: 3px;
   border-radius: 2px;
@@ -1245,6 +1246,50 @@ body:has(.hero[hidden]) #workflow .section-head {
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   color: var(--blue-300);
+}
+
+.changelog-older .changelog-entry {
+  margin-top: 1.25rem;
+}
+
+.changelog-toggle {
+  display: flex;
+  width: fit-content;
+  margin-inline: auto;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--blue-300);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(143, 214, 255, 0.3);
+  list-style: none;
+  cursor: pointer;
+  transition: border-bottom-color 0.15s ease;
+}
+
+.changelog-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.changelog-toggle:hover {
+  border-bottom-color: var(--blue-300);
+}
+
+.changelog-toggle::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.15s ease;
+}
+
+.changelog-older[open] .changelog-toggle::after {
+  transform: rotate(225deg);
 }
 
 /* ---------- reveal ---------- */
