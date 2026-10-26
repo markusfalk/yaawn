@@ -621,8 +621,27 @@
             </p>
           </div>
 
-          <span class="skills-label grid-label">Skills</span>
-          <div class="skill-grid reveal">
+          <span class="skills-label grid-label">Skill tree</span>
+          <pre class="agent-tree reveal">   <span class="t-root">Product Owner</span>                                                                   <span class="t-root">Developer</span>
+         │                              ┬───────────────────────────┬─────────────────────┴───────────────────────────────┬
+<span class="t-root">/yaawn-prepare-plan</span>            <span class="t-root">/yaawn-create-plan</span>           <span class="t-root">/yaawn-save-plan</span>    <span class="t-root">/yaawn-implement-plan</span>        <span class="t-root">/yaawn-verify-executed-plan</span>
+├── /yaawn-write-user-story    ├── /yaawn-grill-design      └── yaawn-eli5      ├── /yaawn-clean-code        ├── yaawn-definition-of-done.md
+├── /yaawn-write-refactor      └── /yaawn-owasp-security                        └── /yaawn-owasp-security    └── yaawn-verification-commands.md
+├── /yaawn-write-spike
+├── /yaawn-write-bug-report
+├── /yaawn-write-prototype
+├── /yaawn-write-other
+├── /yaawn-grill-story
+├── /yaawn-grill-refactor
+├── /yaawn-grill-spike
+├── /yaawn-grill-bug-report
+├── /yaawn-grill-prototype
+├── /yaawn-grill-other
+├── /yaawn-split-story
+└── yaawn-product-owner.md</pre>
+
+          <span class="skills-label grid-label">Plan skills</span>
+          <div class="skill-grid skill-grid-5 reveal">
             <article class="skill-cell">
               <h3 class="name">/yaawn-prepare-plan</h3>
               <p>
@@ -636,6 +655,55 @@
               <span class="where">Refinement</span>
             </article>
 
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-create-plan</h3>
+              <p>
+                Turn a GitHub issue into a grilled implementation plan: discuss
+                the design first, explore the codebase when needed, choose the
+                rollout strategy — branch by abstraction with a feature flag, a
+                feature flag only, or shipping directly — and record every
+                decision.
+              </p>
+              <span class="where">Planning</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-save-plan</h3>
+              <p>
+                Write the plan into the issue: implementation steps, design
+                decisions, open questions with owners, and a plain-language
+                summary. Offers to answer the open questions with you first.
+                Marks the issue ready for implementation.
+              </p>
+              <span class="where">Planning</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-implement-plan</h3>
+              <p>
+                Execute the plan unattended, overnight — one issue or several in
+                parallel, each in its own git worktree inside the project folder
+                (<code>yaawn-&lt;issue&gt;-&lt;slug&gt;</code>, next to
+                <code>main/</code>). Runs on the coding agent you chose during
+                setup. Never commits or pushes.
+              </p>
+              <span class="where">Overnight</span>
+            </article>
+
+            <article class="skill-cell">
+              <h3 class="name">/yaawn-verify-executed-plan</h3>
+              <p>
+                The final gate: check every Definition of Done step from your
+                project's shared checklist, run your verification commands
+                overnight, walk the manual checks with you, then open the pull
+                request.
+              </p>
+              <span class="where">Verification</span>
+            </article>
+          </div>
+
+          <span class="skills-label grid-label">Other skills</span>
+          <div class="skill-grid reveal">
             <article class="skill-cell">
               <h3 class="name">/yaawn-write-user-story</h3>
               <p>
@@ -779,52 +847,6 @@
             </article>
 
             <article class="skill-cell">
-              <h3 class="name">/yaawn-create-plan</h3>
-              <p>
-                Turn a GitHub issue into a grilled implementation plan: discuss
-                the design first, explore the codebase when needed, choose the
-                rollout strategy — branch by abstraction with a feature flag, a
-                feature flag only, or shipping directly — and record every
-                decision.
-              </p>
-              <span class="where">Planning</span>
-            </article>
-
-            <article class="skill-cell">
-              <h3 class="name">/yaawn-save-plan</h3>
-              <p>
-                Write the plan into the issue: implementation steps, design
-                decisions, open questions with owners, and a plain-language
-                summary. Offers to answer the open questions with you first.
-                Marks the issue ready for implementation.
-              </p>
-              <span class="where">Planning</span>
-            </article>
-
-            <article class="skill-cell">
-              <h3 class="name">/yaawn-implement-plan</h3>
-              <p>
-                Execute the plan unattended, overnight — one issue or several in
-                parallel, each in its own git worktree inside the project folder
-                (<code>yaawn-&lt;issue&gt;-&lt;slug&gt;</code>, next to
-                <code>main/</code>). Runs on the coding agent you chose during
-                setup. Never commits or pushes.
-              </p>
-              <span class="where">Overnight</span>
-            </article>
-
-            <article class="skill-cell">
-              <h3 class="name">/yaawn-verify-executed-plan</h3>
-              <p>
-                The final gate: check every Definition of Done step from your
-                project's shared checklist, run your verification commands
-                overnight, walk the manual checks with you, then open the pull
-                request.
-              </p>
-              <span class="where">Verification</span>
-            </article>
-
-            <article class="skill-cell">
               <h3 class="name">/yaawn-extract-learnings</h3>
               <p>
                 The prototype's last step, instead of verification: read the
@@ -858,7 +880,7 @@
             </article>
           </div>
 
-          <span class="skills-label grid-label">Agent personas</span>
+<span class="skills-label grid-label">Agent personas</span>
           <div class="skill-grid reveal">
             <article class="skill-cell">
               <h3 class="name">yaawn-developer.md</h3>
