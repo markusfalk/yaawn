@@ -714,24 +714,66 @@
           </div>
 
           <span class="skills-label grid-label">Skill tree</span>
-          <pre class="agent-tree reveal">   <span class="t-root">Product Owner</span>                                                                     <span class="t-root">Developer</span>
-         │                              ┬───────────────────────────┬──────────────────────────┴───────────────────────────────┬
-<span class="t-root">/yaawn-prepare-plan</span>            <span class="t-root">/yaawn-create-plan</span>           <span class="t-root">/yaawn-save-plan</span>         <span class="t-root">/yaawn-implement-plan</span>        <span class="t-root">/yaawn-verify-executed-plan</span>
-├── /yaawn-write-user-story    ├── /yaawn-grill-design      ├── yaawn-eli5           ├── /yaawn-clean-code        ├── yaawn-definition-of-done.md
-├── /yaawn-write-refactor      ├── /yaawn-owasp-security    └── yaawn-grilling.md    ├── /yaawn-owasp-security    ├── yaawn-verification-commands.md
-├── /yaawn-write-spike         └── yaawn-grilling.md                                 ├── yaawn-clean-code.ts      └── yaawn-worktrees.md
-├── /yaawn-write-bug-report                                                          └── yaawn-worktrees.md
-├── /yaawn-write-prototype
-├── /yaawn-write-other
-├── /yaawn-grill-story
-├── /yaawn-grill-refactor
-├── /yaawn-grill-spike
-├── /yaawn-grill-bug-report
-├── /yaawn-grill-prototype
-├── /yaawn-grill-other
-├── /yaawn-split-story
-├── yaawn-product-owner.md
-└── yaawn-personas</pre>
+          <div class="skill-tree reveal">
+            <div class="tree-roles">
+              <span class="tree-role tree-role-po">Product Owner</span>
+              <span class="tree-role tree-role-dev">Developer</span>
+            </div>
+            <div class="tree-columns">
+              <div class="tree-col">
+                <div class="tree-root">/yaawn-prepare-plan</div>
+                <ul class="tree-children">
+                  <li>/yaawn-write-user-story</li>
+                  <li>/yaawn-write-refactor</li>
+                  <li>/yaawn-write-spike</li>
+                  <li>/yaawn-write-bug-report</li>
+                  <li>/yaawn-write-prototype</li>
+                  <li>/yaawn-write-other</li>
+                  <li>/yaawn-grill-story</li>
+                  <li>/yaawn-grill-refactor</li>
+                  <li>/yaawn-grill-spike</li>
+                  <li>/yaawn-grill-bug-report</li>
+                  <li>/yaawn-grill-prototype</li>
+                  <li>/yaawn-grill-other</li>
+                  <li>/yaawn-split-story</li>
+                  <li>yaawn-product-owner</li>
+                  <li>yaawn-personas</li>
+                </ul>
+              </div>
+              <div class="tree-col">
+                <div class="tree-root">/yaawn-create-plan</div>
+                <ul class="tree-children">
+                  <li>/yaawn-grill-design</li>
+                  <li>/yaawn-owasp-security</li>
+                  <li>yaawn-grilling</li>
+                </ul>
+              </div>
+              <div class="tree-col">
+                <div class="tree-root">/yaawn-save-plan</div>
+                <ul class="tree-children">
+                  <li>yaawn-eli5</li>
+                  <li>yaawn-grilling</li>
+                </ul>
+              </div>
+              <div class="tree-col">
+                <div class="tree-root">/yaawn-implement-plan</div>
+                <ul class="tree-children">
+                  <li>/yaawn-clean-code</li>
+                  <li>/yaawn-owasp-security</li>
+                  <li>yaawn-clean-code</li>
+                  <li>yaawn-worktrees</li>
+                </ul>
+              </div>
+              <div class="tree-col">
+                <div class="tree-root">/yaawn-verify-executed-plan</div>
+                <ul class="tree-children">
+                  <li>yaawn-definition-of-done</li>
+                  <li>yaawn-verification-commands</li>
+                  <li>yaawn-worktrees</li>
+                </ul>
+              </div>
+            </div>
+          </div>
 
           <span class="skills-label grid-label">Plan skills</span>
           <div class="skill-grid skill-grid-5 reveal">
