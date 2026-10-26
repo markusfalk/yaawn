@@ -51,7 +51,7 @@ The script fills the Answer cells in the plan file (escaping `|` inside an answe
 
 Read the plan file and write a **short** "Human Readable" version of it to the summary path step 1 printed — `.yaawn/plans/yaawn-<issue>-human-readable.md` next to the plan file, in the same worktree — following `.agents/output-styles/yaawn-eli5.instructions.md`. Write only the content — no `### Human Readable` heading; the script adds the content under the existing one. Inside the summary, use only `####` or deeper headings — never `#`, `##`, or `###`. The content lands inside the issue's `## Implementation Plan` section, and a shallower heading would restructure the template and truncate the plan `/yaawn-implement-plan` later extracts. The script demotes any heading that is too shallow, so the issue's heading structure never changes.
 
-Explain the **implementation only**. Do not explain the feature; what the user gets is already in the issue's story and acceptance criteria. If applicable, add a mermaid diagram showing the architecture of the plan. Keep the diagram on a conceptual, high level — it is meant to give an overview.
+Explain the **implementation only**, at the **concept level**. Do not explain the feature; what the user gets is already in the issue's story and acceptance criteria. Base the summary on the plan's `### LLM Plan`: walk through the flow of the implementation steps — how the pieces fit together and how behaviour changes from today to the new state. If applicable, add a mermaid diagram showing the architecture of the plan. Keep the diagram on a conceptual, high level — it is meant to give an overview.
 
 ## 4. Preview
 
