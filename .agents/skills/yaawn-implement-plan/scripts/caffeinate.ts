@@ -41,17 +41,17 @@ export function printWalkAwayBanner(agent?: string): void {
       : `${agent} is working ...`;
   const headerPadding = " ".repeat(39 - header.length);
   console.log(String.raw`
- ╭────────────────────────────────────────────────────────╮
- │ ${red}●${reset} ${yellow}●${reset} ${green}●${reset}           ${dim}${header}${reset}${headerPadding}│
- ├────────────────────────────────────────────────────────┤
- │                                                        │
- │  ,___,  You can walk away now.                         │
- │  (‿,‿)  The Mac stays awake until the run ends.        │
- │  („_„)                                                 │
- │         Plug it in - you can close the lid.            │
- │         Leave this terminal open.                      │
- │                                                        │
- │  ${green}~ $${reset} █                                                 │
- ╰────────────────────────────────────────────────────────╯
+  ╭────────────────────────────────────────────────────────╮
+  │ ${red}●${reset} ${yellow}●${reset} ${green}●${reset}           ${dim}${header}${reset}${headerPadding}│
+  ├────────────────────────────────────────────────────────┤
+  │                                                        │
+  │  ,___,  You can walk away now.                         │
+  │  (‿,‿)  The Mac stays awake until the run ends.        │
+  │  („_„)                                                 │
+  │         Plug it in - you can close the lid.            │
+  │         Leave this terminal open.                      │
+  │                                                        │
+  │  ${green}~ $${reset} █                                                 │
+  ╰────────────────────────────────────────────────────────╯
 `);
 }
