@@ -2214,6 +2214,7 @@
         brandBtn.addEventListener("click", function () {
           showHero();
           hero.scrollIntoView({ behavior: "smooth", block: "start" });
+          history.pushState(null, "", window.location.pathname + window.location.search);
         });
       })();
 
