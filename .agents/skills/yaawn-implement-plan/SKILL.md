@@ -1,6 +1,6 @@
 ---
 name: yaawn-implement-plan
-description: 'Launch an unattended overnight implementation of the "Implementation Plan" of a GitHub issue as Copilot CLI (or Claude Code or Mistral Vibe, if chosen during setup) sessions in a terminal (all tools allowed, never asks, Opus 5.5, medium effort), kept awake with caffeinate. Every issue runs as a lane in its own git worktree and branch, so verification can open a pull request from it; several issues — or every open issue labelled Yaawn: Ready To Implement (--ready) — run as parallel lanes, at most --max-parallel at a time. Resolves open questions up front because the overnight sessions cannot ask. Never commits, pushes, or merges.'
+description: 'Launch an unattended overnight implementation of the "Implementation Plan" of a GitHub issue as Copilot CLI (or Claude Code or Mistral Vibe, if chosen during setup) sessions in a terminal (all tools allowed, never asks, Opus 5.5, medium effort), kept awake with caffeinate or systemd-inhibit, whichever is installed. Every issue runs as a lane in its own git worktree and branch, so verification can open a pull request from it; several issues — or every open issue labelled Yaawn: Ready To Implement (--ready) — run as parallel lanes, at most --max-parallel at a time. Resolves open questions up front because the overnight sessions cannot ask. Never commits, pushes, or merges.'
 argument-hint: "<issue-number> [<issue-number>...] [--max-parallel N] | --ready [--max-parallel N]"
 disable-model-invocation: true
 metadata:
@@ -14,7 +14,7 @@ Work in the developer persona (`.agents/personas/yaawn-developer.md`) — this s
 
 ## What this produces
 
-An orchestrator ([scripts/overnight.ts](./scripts/overnight.ts)) running in a background terminal, kept awake by `caffeinate`, plus two chat messages from you: the **start message** once it runs (step 5) and the **final result** once it ends (step 6).
+An orchestrator ([scripts/overnight.ts](./scripts/overnight.ts)) running in a background terminal, kept awake by `caffeinate` or `systemd-inhibit`, whichever is installed, plus two chat messages from you: the **start message** once it runs (step 5) and the **final result** once it ends (step 6).
 
 The terminal stays quiet: the walk-away banner, one line `<ISO> #<issue> <state>` each time a lane moves on — `started` → `implement` → `review` → `fix` (prototypes skip the review; fix only if the review found blocking issues) → `done`, `failed`, or `stopped` — and at the end a `--- summary` with every lane's result and one `run result:` line, e.g. `run result: 1 done, 0 failed, 1 stopped (#51 in review)`. Ctrl+C, closing the terminal, or killing the run stops every lane and writes a result `#<issue> stopped in <stage>` naming the stage each unfinished lane was in.
 
@@ -118,7 +118,7 @@ NO_COLOR=1 npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts run 
 
 Run it in an **async**/background terminal so it keeps running in the editor. Always set `NO_COLOR=1`: you relay the banner into the chat, where color codes show as junk, and some harnesses run background commands in a pseudo-terminal. Launch it exactly once. Read the initial output:
 
-- Walk-away banner followed by `#<issue> started` lines: launched. The banner appears only once `caffeinate` is active.
+- Walk-away banner followed by `#<issue> started` lines: launched. The banner appears only once a keep-awake tool is active — `caffeinate` when installed, otherwise `systemd-inhibit`; the preflight refuses to start when neither is installed, before any session launches.
 - A lane that goes `failed` right away (for example its worktree could not be created) fails alone — the others go on; report it with the start message. When every lane failed, relay the `--- summary` verbatim (it carries the failed targets' last output lines) and stop. Do not retry with other flags.
 - The process exiting before the banner (a pre-flight `FAIL`): relay its output and stop.
 
@@ -147,7 +147,7 @@ Gotchas:
 
 - If the failure lines show the model id was rejected, run `copilot help config | grep -E '^\s+- "(claude|gpt)'` and report the valid ids. Do not pick another model yourself.
 - The agent's exit code (copilot, claude or vibe) is not part of the done check. The CLI can exit non-zero after a session that finished normally — a shutdown race, visible in `~/.copilot/logs` as "Cannot invoke native session after disposal has started" after a graceful shutdown. A session that really stopped early leaves unchecked steps in the progress log, which is what fails a target; a non-zero exit code is kept in the failed target's output lines.
-- `caffeinate -s` only prevents system sleep on AC power. That is why the banner says to plug it in.
+- `caffeinate -s` only prevents system sleep on AC power. `systemd-inhibit --what=sleep:idle` blocks sleep and lid-close suspend on battery too, so a laptop can drain overnight. That is why the banner says to plug it in. The `systemd-inhibit` inhibitor is released when the run ends or on Ctrl+C.
 - Closing the editor or the terminal ends the run: every lane stops, no agent session is left running, and each unfinished lane's result records the stage it stopped in. Leave both open overnight.
 - Do not use `--continue`/`--resume`. If a run dies, run `run` again. **done** targets are skipped and each new session resumes from its target's progress log.
 - Only `**Depends on:** #n` in the issue body counts. A dependency outside the run that is still open fails pre-flight; a closed one is treated as satisfied.

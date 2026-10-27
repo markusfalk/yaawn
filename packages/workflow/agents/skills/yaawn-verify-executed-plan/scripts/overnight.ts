@@ -12,9 +12,11 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import {
-  keepMacAwakeWhileRunning,
+  detectKeepAwakeTool,
+  keepAwakeWhileRunning,
+  noKeepAwakeToolMessage,
   printWalkAwayBanner,
-} from "../../yaawn-implement-plan/scripts/caffeinate.js";
+} from "../../yaawn-implement-plan/scripts/keep-awake.js";
 import {
   type Issue,
   isDone,
@@ -95,7 +97,7 @@ function isRunActive(issue: number): boolean {
 function toolFailures(issue: number): string[] {
   const checks: [string, boolean][] = [
     ["gh not authenticated", succeeds("gh", ["auth", "status"])],
-    ["caffeinate not installed", succeeds("which", ["caffeinate"])],
+    [noKeepAwakeToolMessage, detectKeepAwakeTool() !== undefined],
     [`verification run already active for #${issue}`, !isRunActive(issue)],
   ];
   return checks.filter(([, ok]) => !ok).map(([failure]) => failure);
@@ -322,7 +324,7 @@ async function run(issue: number): Promise<boolean> {
     );
     return true;
   }
-  await keepMacAwakeWhileRunning();
+  await keepAwakeWhileRunning();
   printWalkAwayBanner();
   const results = await runSuites(issue, suites);
 

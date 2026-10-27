@@ -25,7 +25,7 @@ import {
   readAgent,
   transcriptExtension,
 } from "./agent.js";
-import { keepMacAwakeWhileRunning, printWalkAwayBanner } from "./caffeinate.js";
+import { keepAwakeWhileRunning, printWalkAwayBanner } from "./keep-awake.js";
 import {
   type LaunchRequest,
   parseLaunchRequest,
@@ -656,7 +656,7 @@ function reportFinalResult(parent: number, outcome: RunOutcome): void {
 async function run(parent: number, agent: AgentName): Promise<boolean> {
   rmSync(resultPath(parent), { force: true });
   const ordered = executionOrder(resolveTargets(parent));
-  await keepMacAwakeWhileRunning();
+  await keepAwakeWhileRunning();
   printWalkAwayBanner(agent);
   const handle: SessionHandle = { agent, laneIssue: parent, current: null };
   const releaseShutdownWatch = stopSessionOnShutdown(handle);
