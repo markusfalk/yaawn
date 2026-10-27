@@ -1,0 +1,17 @@
+{
+  "name": "yaawn — Yet another agentic workflow, nice!",
+  "short_name": "yaawn",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#050508",
+  "theme_color": "#0096FF",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

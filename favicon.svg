@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="12" fill="#000000"/>
+  <!-- owl art from owl.md (Sitting / eyes open) -->
+  <!-- Menlo first: a true 0.6em monospace that also has ◉, so every glyph gets the
+       same advance and the lines stay aligned (generic "monospace" can be proportional) -->
+  <!-- inner spaces are U+00A0 so renderers that ignore xml:space don't collapse them -->
+  <text x="32" y="15" text-anchor="middle" font-family="Menlo, monospace" font-size="12" font-weight="bold" fill="#0096FF" xml:space="preserve"><tspan x="32" dy="0">,___,</tspan><tspan x="32" dy="14">(◉,◉)</tspan><tspan x="32" dy="14">(&#160;&#160;&#160;)</tspan><tspan x="32" dy="14">-"-"-</tspan></text>
+</svg>
