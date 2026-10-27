@@ -1,6 +1,6 @@
 ---
 name: yaawn-verify-executed-plan
-description: "Final verification gate of the plan pipeline, run by the developer after /yaawn-implement-plan finishes — once per issue. Assigns every Definition of Done step from .yaawn/yaawn-definition-of-done.md to a check, launches the project's verification commands from .yaawn/yaawn-verification-commands.md (set up by the install script, optional) as an unattended overnight task (kept awake with caffeinate, logs in .yaawn/plans/), lists the manual checks, and — once verified — opens a pull request for the issue."
+description: "Final verification gate of the plan pipeline, run by the developer after /yaawn-implement-plan finishes — once per issue. Assigns every Definition of Done step from .yaawn/yaawn-definition-of-done.md to a check, launches the project's verification commands from .yaawn/yaawn-verification-commands.md (set up by the install script, optional) as an unattended overnight task (kept awake with caffeinate or systemd-inhibit, whichever is installed, logs in .yaawn/plans/), lists the manual checks, and — once verified — opens a pull request for the issue."
 argument-hint: "GitHub issue number"
 disable-model-invocation: true
 metadata:
@@ -10,7 +10,7 @@ metadata:
 
 # Verify Executed Plan
 
-The last skill of the plan pipeline: `/yaawn-prepare-plan` → `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-verify-executed-plan`. Start it in a new session: it works only from the issue and the files under `.yaawn/plans/`, never from an earlier conversation. The developer runs it after `/yaawn-implement-plan` has finished. Like `/yaawn-implement-plan`, the long work runs as an unattended overnight task — when the project has verification commands configured: they run in a terminal kept awake by `caffeinate`, and the developer reads the results in the morning. Both `.yaawn/yaawn-verification-commands.md` and `.yaawn/yaawn-definition-of-done.md` are optional; without them, verification is the manual checklist only. It runs the verification steps that belong after execution — checking the plan itself is the earlier skills' job.
+The last skill of the plan pipeline: `/yaawn-prepare-plan` → `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-verify-executed-plan`. Start it in a new session: it works only from the issue and the files under `.yaawn/plans/`, never from an earlier conversation. The developer runs it after `/yaawn-implement-plan` has finished. Like `/yaawn-implement-plan`, the long work runs as an unattended overnight task — when the project has verification commands configured: they run in a terminal kept awake by `caffeinate` or `systemd-inhibit`, whichever is installed, and the developer reads the results in the morning. Both `.yaawn/yaawn-verification-commands.md` and `.yaawn/yaawn-definition-of-done.md` are optional; without them, verification is the manual checklist only. It runs the verification steps that belong after execution — checking the plan itself is the earlier skills' job.
 
 It takes the same issue number as `/yaawn-implement-plan` and resolves the same **target**: the issue itself. Every issue is verified on its own.
 
@@ -45,7 +45,7 @@ It first resolves where to verify, wherever the session runs, and moves there. `
 - The issue has no worktree of its own (implemented before every run got one, or by hand): `WARN #<issue> has no git worktree of its own — verifying the main copy`. Mention the warning to the developer and continue.
 - The target cannot be resolved — the issue's worktree is locked or stale, the main copy is missing, or git fails: `FAIL` with the reason.
 
-Everything after that — the progress log, uncommitted changes, the suites — is read and run in the resolved worktree. It prints the target, the verification commands — or a note when none are configured — and checks `gh`, `caffeinate`, that no verification is already running for the issue, and that the target's plan is fully executed — every step in `.yaawn/plans/yaawn-<target>-progress.md` is `- [x]`. It also lists uncommitted changes (files under `.yaawn/plans/` are left out), because the suites run against the working tree.
+Everything after that — the progress log, uncommitted changes, the suites — is read and run in the resolved worktree. It prints the target, the verification commands — or a note when none are configured — and checks `gh`, a keep-awake tool (`caffeinate` when installed, otherwise `systemd-inhibit`; refused when neither is installed), that no verification is already running for the issue, and that the target's plan is fully executed — every step in `.yaawn/plans/yaawn-<target>-progress.md` is `- [x]`. It also lists uncommitted changes (files under `.yaawn/plans/` are left out), because the suites run against the working tree.
 
 - Any `FAIL` line: stop and report it. A worktree `FAIL` means: fix what it names (unlock, restore, or prune the worktree), then run this skill again. A plan that is not fully executed means `/yaawn-implement-plan` has not finished — finish it first.
 - Uncommitted changes listed: show them and ask whether to continue.
@@ -69,7 +69,7 @@ With no verification commands configured, a tests-passing step becomes a manual 
 
 This step only applies when pre-flight printed verification commands.
 
-An orchestrator ([scripts/overnight.ts](./scripts/overnight.ts)) runs the verification unattended in a terminal, kept awake by `caffeinate` — the same shape as `/yaawn-implement-plan`. All suite output streams to that terminal, each line prefixed `[#<issue>]`, and every suite also writes a log under `.yaawn/plans/`.
+An orchestrator ([scripts/overnight.ts](./scripts/overnight.ts)) runs the verification unattended in a terminal, kept awake by `caffeinate` or `systemd-inhibit`, whichever is installed — the same shape as `/yaawn-implement-plan`. All suite output streams to that terminal, each line prefixed `[#<issue>]`, and every suite also writes a log under `.yaawn/plans/`.
 
 The orchestrator runs the commands in `.yaawn/yaawn-verification-commands.md`, in order — the skill does not assume, propose, or change a project's verification commands.
 
@@ -95,14 +95,14 @@ NO_COLOR=1 npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.t
 
 Run it in an **async** terminal so it keeps running in the editor. Always set `NO_COLOR=1`: you relay its output into the chat, where color codes show as junk. Launch it exactly once. At launch, it deletes the summary of any earlier verification, so a leftover summary never looks current. Read the initial output:
 
-- Walk-away banner followed by the first suite starting: launched. The banner appears only once `caffeinate` is active.
+- Walk-away banner followed by the first suite starting: launched. The banner appears only once `caffeinate` or `systemd-inhibit` is active.
 - The process exited or an error is shown: failed launch. Report the lines and stop. Do not retry with other flags.
 
 The orchestrator runs the verification commands in order and **stops at the first failure** — the remaining suites are `skipped`.
 
 Gotchas:
 
-- `caffeinate -s` only prevents system sleep on AC power. That is why the hand-off says to keep the Mac on power.
+- `caffeinate -s` only prevents system sleep on AC power. `systemd-inhibit --what=sleep:idle` blocks sleep and lid-close suspend on battery too, so a laptop can drain overnight. That is why the hand-off says to keep the computer on power.
 - Closing the editor or the terminal ends the run. Leave both open overnight.
 - If a run dies, run `run` again — the suites simply rerun.
 
@@ -116,10 +116,10 @@ Overnight verification for #<issue> started in the terminal.
 - Target: #<issue>
 - Suites: the verification commands from `.yaawn/yaawn-verification-commands.md` — stops at the first failure
 - Output: the launch terminal, lines prefixed `[#<issue>]`; ends with each suite's state and the summary
-- Stop everything: Ctrl+C in that terminal (the running suite and caffeinate end with it)
+- Stop everything: Ctrl+C in that terminal (the running suite and the keep-awake tool end with it)
 - Results: `.yaawn/plans/yaawn-<issue>-verify-summary.md`, per-suite logs `.yaawn/plans/yaawn-<issue>-verify-step-<n>.log`
 
-Keep the Mac on power and the editor open. I will report the results here when the run ends.
+Keep the computer on power and the editor open. I will report the results here when the run ends.
 ```
 
 Then end your turn and wait. Do not poll the terminal or the summary file — the harness notifies you when the background process ends. Then continue with step 4.

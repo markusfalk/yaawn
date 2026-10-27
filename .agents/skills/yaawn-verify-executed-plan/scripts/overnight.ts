@@ -12,9 +12,11 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import {
-  keepMacAwakeWhileRunning,
+  detectKeepAwakeTool,
+  keepAwakeWhileRunning,
+  noKeepAwakeToolMessage,
   printWalkAwayBanner,
-} from "../../yaawn-implement-plan/scripts/caffeinate.js";
+} from "../../yaawn-implement-plan/scripts/keep-awake.js";
 import {
   type Issue,
   isDone,
@@ -95,7 +97,7 @@ function isRunActive(issue: number): boolean {
 function toolFailures(issue: number): string[] {
   const checks: [string, boolean][] = [
     ["gh not authenticated", succeeds("gh", ["auth", "status"])],
-    ["caffeinate not installed", succeeds("which", ["caffeinate"])],
+    [noKeepAwakeToolMessage, detectKeepAwakeTool() !== undefined],
     [`verification run already active for #${issue}`, !isRunActive(issue)],
   ];
   return checks.filter(([, ok]) => !ok).map(([failure]) => failure);
@@ -167,7 +169,11 @@ export function worktreeCheckPasses(
   { number, labels, title }: Issue,
   worktreeSwitch: WorktreeSwitch = gitWorktreeSwitch,
 ): boolean {
-  const { status, path: target, message } = worktreeSwitch.check(number, labels, title);
+  const {
+    status,
+    path: target,
+    message,
+  } = worktreeSwitch.check(number, labels, title);
   if (status === "fail" || target === null) {
     printFailures([message]);
     return false;
@@ -322,7 +328,7 @@ async function run(issue: number): Promise<boolean> {
     );
     return true;
   }
-  await keepMacAwakeWhileRunning();
+  await keepAwakeWhileRunning();
   printWalkAwayBanner();
   const results = await runSuites(issue, suites);
 
@@ -338,7 +344,9 @@ function summaryGuardFailures(issue: number): string[] {
   if (loadSuites().length === 0) return [];
   return readVerifyResult(summaryPath(issue)) === "passed"
     ? []
-    : [`no passing verification for #${issue} in ${summaryPath(issue)} — run the verification first`];
+    : [
+        `no passing verification for #${issue} in ${summaryPath(issue)} — run the verification first`,
+      ];
 }
 
 function branchFailures(): string[] {
@@ -353,7 +361,9 @@ function openOrFindPullRequest(issue: number): void {
   const url = existing ?? createPullRequest(issue, branch, defaultBranch());
   removeReadyLabel(issue);
   removeGroupLabels(issue);
-  console.log(`${existing ? "pull request already open" : "pull request opened"}: ${url}`);
+  console.log(
+    `${existing ? "pull request already open" : "pull request opened"}: ${url}`,
+  );
 }
 
 // Opens a pull request for the issue's branch; never commits or pushes.
@@ -371,7 +381,8 @@ function finish(issue: number): boolean {
 
 async function main(): Promise<void> {
   const [command, issueArg, ...extra] = process.argv.slice(2);
-  if (!/^[1-9]\d*$/.test(issueArg ?? "") || extra.length > 0) throw new Error(usage);
+  if (!/^[1-9]\d*$/.test(issueArg ?? "") || extra.length > 0)
+    throw new Error(usage);
   const issue = Number(issueArg);
 
   if (command === "preflight") process.exitCode = preflight(issue) ? 0 : 1;

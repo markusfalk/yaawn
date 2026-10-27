@@ -79,9 +79,9 @@
       <section class="hero" aria-labelledby="hero-title">
         <div class="container">
           <pre class="hero-logo" aria-hidden="true">
- ,___, 
- (◉,◉) 
- (   ) 
+ ,___,
+ (◉,◉)
+ (   )
  -"-"- </pre>
           <h1 id="hero-title">Yet another agentic workflow, nice!</h1>
           <div class="hero-feature-list">
@@ -1398,12 +1398,17 @@
                 node --version
               </button>
 
-              <p class="prereq-desc"><strong>macOS caffeinate</strong></p>
+              <p class="prereq-desc">
+                <strong>caffeinate or systemd-inhibit</strong>
+              </p>
               <p class="prereq-desc">
                 The overnight skills (<code>/yaawn-implement-plan</code>,
-                <code>/yaawn-verify-executed-plan</code>) use
-                <code>caffeinate</code> to keep your Mac awake until the run
-                finishes. Ships with macOS — no installation needed.
+                <code>/yaawn-verify-executed-plan</code>) keep your computer
+                awake until the run finishes with <code>caffeinate</code> or
+                <code>systemd-inhibit</code>. Both usually come preinstalled —
+                no installation needed. yaawn uses whichever is installed,
+                <code>caffeinate</code> first, and stops with a warning when
+                neither is found.
               </p>
             </article>
 

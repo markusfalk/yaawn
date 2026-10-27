@@ -21,7 +21,6 @@ import {
   agentNames,
   readAgent,
 } from "./agent.js";
-import { keepMacAwakeWhileRunning, printWalkAwayBanner } from "./caffeinate.js";
 import {
   type ImplementationGroup,
   type LabelAction,
@@ -41,6 +40,12 @@ import {
   lanePairs,
 } from "./groups.js";
 import {
+  detectKeepAwakeTool,
+  keepAwakeWhileRunning,
+  noKeepAwakeToolMessage,
+  printWalkAwayBanner,
+} from "./keep-awake.js";
+import {
   type LeftoverSession,
   drainOutput,
   findLeftoverAgentSessions,
@@ -51,8 +56,8 @@ import {
   type LaneOutcomeState,
   type StageLabel,
   laneStartedLabel,
-  parseStageMarker,
   runResultLine as outcomeResultLine,
+  parseStageMarker,
   runningResult,
   stoppedResult,
 } from "./stages.js";
@@ -338,7 +343,7 @@ async function toolFailures(choice: AgentChoice): Promise<string[]> {
   const failures = await Promise.all([
     toolFailure("gh not authenticated", "gh", ["auth", "status"]),
     agentToolFailure(choice),
-    toolFailure("caffeinate not installed", "which", ["caffeinate"]),
+    detectKeepAwakeTool() === undefined ? noKeepAwakeToolMessage : null,
     toolFailure("git worktree not available", "git", ["worktree", "list"]),
   ]);
   return failures.filter((failure): failure is string => failure !== null);
@@ -724,7 +729,9 @@ function printImplementationGroups(groups: ImplementationGroup[]): void {
 }
 
 function describeLane(lane: TitledLane): string[] {
-  const prototype = isPrototype(lane.labels) ? ` (${prototypeNote(lane.issue)})` : "";
+  const prototype = isPrototype(lane.labels)
+    ? ` (${prototypeNote(lane.issue)})`
+    : "";
   const { path: worktree, branch } = laneWorktreeAndBranchFor(lane);
   const header = `  #${lane.issue} — worktree ${worktree}, branch ${branch}${prototype}`;
   const targets = lane.targets.map((target, index) => {
@@ -1099,10 +1106,7 @@ function printSummary(runs: LaneRun[]): void {
 
 // Writes synchronously and exits without waiting for the lanes: one lane's
 // failed write never keeps the others, the summary, or the exit from happening.
-function stopLanesOnSignal(
-  runs: LaneRun[],
-  children: Set<ChildProcess>,
-): void {
+function stopLanesOnSignal(runs: LaneRun[], children: Set<ChildProcess>): void {
   let stopping = false;
   const stop = (): void => {
     if (stopping) return;
@@ -1307,7 +1311,7 @@ export async function runMany(
   lanes.forEach((lane) => rmSync(resultPath(lane.issue), { force: true }));
   const { agent } = choice;
   const runs = lanes.map((lane) => newLaneRun(lane, agent));
-  await keepMacAwakeWhileRunning();
+  await keepAwakeWhileRunning();
   printWalkAwayBanner(agent);
   const children = new Set<ChildProcess>();
   stopLanesOnSignal(runs, children);

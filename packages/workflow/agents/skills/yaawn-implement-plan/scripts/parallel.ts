@@ -21,7 +21,12 @@ import {
   agentNames,
   readAgent,
 } from "./agent.js";
-import { keepMacAwakeWhileRunning, printWalkAwayBanner } from "./caffeinate.js";
+import {
+  detectKeepAwakeTool,
+  keepAwakeWhileRunning,
+  noKeepAwakeToolMessage,
+  printWalkAwayBanner,
+} from "./keep-awake.js";
 import {
   type ImplementationGroup,
   type LabelAction,
@@ -338,7 +343,7 @@ async function toolFailures(choice: AgentChoice): Promise<string[]> {
   const failures = await Promise.all([
     toolFailure("gh not authenticated", "gh", ["auth", "status"]),
     agentToolFailure(choice),
-    toolFailure("caffeinate not installed", "which", ["caffeinate"]),
+    detectKeepAwakeTool() === undefined ? noKeepAwakeToolMessage : null,
     toolFailure("git worktree not available", "git", ["worktree", "list"]),
   ]);
   return failures.filter((failure): failure is string => failure !== null);
@@ -1307,7 +1312,7 @@ export async function runMany(
   lanes.forEach((lane) => rmSync(resultPath(lane.issue), { force: true }));
   const { agent } = choice;
   const runs = lanes.map((lane) => newLaneRun(lane, agent));
-  await keepMacAwakeWhileRunning();
+  await keepAwakeWhileRunning();
   printWalkAwayBanner(agent);
   const children = new Set<ChildProcess>();
   stopLanesOnSignal(runs, children);
