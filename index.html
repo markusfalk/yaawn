@@ -1916,33 +1916,58 @@
           <div class="changelog-list">
             <article class="changelog-entry reveal">
               <header class="changelog-header">
-                <h3 class="changelog-version">v0.5.1</h3>
-                <span class="changelog-date">2026-10-26</span>
+                <h3 class="changelog-version">v0.5.2</h3>
+                <span class="changelog-date">2026-10-27</span>
                 <span class="changelog-package">@yaawn/workflow</span>
               </header>
               <div class="changelog-group">
                 <h4 class="changelog-group-title">Features</h4>
                 <ul class="changelog-items">
                   <li>
-                    The owl mascot now appears in the installer and in the
-                    overnight handover message.
+                    Overnight sessions now run on Linux too:
+                    <code>systemd-inhibit</code> keeps the computer awake when
+                    <code>caffeinate</code> is not installed (macOS). yaawn uses
+                    whichever is available, <code>caffeinate</code> first.
                   </li>
                 </ul>
               </div>
               <div class="changelog-group">
                 <h4 class="changelog-group-title">Bug fixes</h4>
                 <ul class="changelog-items">
-                  <li>Fixed the owl message in the handover output.</li>
-                  <li>
-                    The human readable plan summary now focuses on the
-                    implementation at the concept level.
-                  </li>
+                  <li>Fixed indentation of the overnight message text.</li>
                 </ul>
               </div>
             </article>
 
             <details class="changelog-older">
               <summary class="changelog-toggle">Show older releases</summary>
+
+              <article class="changelog-entry reveal">
+                <header class="changelog-header">
+                  <h3 class="changelog-version">v0.5.1</h3>
+                  <span class="changelog-date">2026-10-26</span>
+                  <span class="changelog-package">@yaawn/workflow</span>
+                </header>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Features</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      The owl mascot now appears in the installer and in the
+                      overnight handover message.
+                    </li>
+                  </ul>
+                </div>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Bug fixes</h4>
+                  <ul class="changelog-items">
+                    <li>Fixed the owl message in the handover output.</li>
+                    <li>
+                      The human readable plan summary now focuses on the
+                      implementation at the concept level.
+                    </li>
+                  </ul>
+                </div>
+              </article>
 
               <article class="changelog-entry reveal">
                 <header class="changelog-header">
