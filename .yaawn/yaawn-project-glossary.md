@@ -1,6 +1,7 @@
 # Project Glossary
 
 The project's own settled terms. Technical grilling (`/yaawn-grill-design`) adds each term here the moment it settles, as `- **Term** — definition`, in alphabetical order — terms and short definitions only, no implementation details.
+- **ADR** — an Architecture Decision Record: a permanent document capturing one significant architectural decision with its context, rationale, and consequences. Stored in `.yaawn/adr/<domain>/` and written by design grills when a decision passes all three ADR gates.
 - **GitHub project** — a GitHub Projects board. Issue templates name the boards their issues are added to in the frontmatter `projects` field.
 - **Installer** — the `@yaawn/workflow` command (`npx @yaawn/workflow`) that syncs yaawn's agent files into a consumer project and runs the setup wizard.
 - **Issue template** — a markdown template that pre-fills a new issue from its YAML frontmatter. yaawn ships six `yaawn-*` templates.
