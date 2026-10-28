@@ -1,7 +1,7 @@
 ---
 name: yaawn-prepare-plan
 description: "Turn a new idea or an existing GitHub issue into an approved work item — a story, refactor, spike, bug report, prototype, or other change — pick or confirm its type, draft or reconsider it, grill it, and save it to the issue — ready for /yaawn-create-plan (spikes go to a human instead). Use when: preparing work for planning, new idea, refine issue #N, write and grill a story, write a refactor, write a spike, write a bug report, write a prototype, write an other change, check if a story needs splitting, get a work item ready for planning."
-argument-hint: "What do you want to turn into a work item?"
+argument-hint: "[<issue>]"
 disable-model-invocation: true
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
