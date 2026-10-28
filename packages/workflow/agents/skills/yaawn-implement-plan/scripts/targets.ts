@@ -305,7 +305,7 @@ function tableBodyRows(markdown: string): string[][] {
 }
 
 function unansweredQuestionRows(body: string): string[][] {
-  return tableBodyRows(sectionContent(body, "Open Questions")).filter(
+  return tableBodyRows(sectionContent(body, "Questions")).filter(
     ([, question, , answer]) => Boolean(question) && !answer,
   );
 }

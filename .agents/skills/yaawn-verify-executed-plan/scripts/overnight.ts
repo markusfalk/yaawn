@@ -169,11 +169,7 @@ export function worktreeCheckPasses(
   { number, labels, title }: Issue,
   worktreeSwitch: WorktreeSwitch = gitWorktreeSwitch,
 ): boolean {
-  const {
-    status,
-    path: target,
-    message,
-  } = worktreeSwitch.check(number, labels, title);
+  const { status, path: target, message } = worktreeSwitch.check(number, labels, title);
   if (status === "fail" || target === null) {
     printFailures([message]);
     return false;
@@ -344,9 +340,7 @@ function summaryGuardFailures(issue: number): string[] {
   if (loadSuites().length === 0) return [];
   return readVerifyResult(summaryPath(issue)) === "passed"
     ? []
-    : [
-        `no passing verification for #${issue} in ${summaryPath(issue)} — run the verification first`,
-      ];
+    : [`no passing verification for #${issue} in ${summaryPath(issue)} — run the verification first`];
 }
 
 function branchFailures(): string[] {
@@ -361,9 +355,7 @@ function openOrFindPullRequest(issue: number): void {
   const url = existing ?? createPullRequest(issue, branch, defaultBranch());
   removeReadyLabel(issue);
   removeGroupLabels(issue);
-  console.log(
-    `${existing ? "pull request already open" : "pull request opened"}: ${url}`,
-  );
+  console.log(`${existing ? "pull request already open" : "pull request opened"}: ${url}`);
 }
 
 // Opens a pull request for the issue's branch; never commits or pushes.
@@ -381,8 +373,7 @@ function finish(issue: number): boolean {
 
 async function main(): Promise<void> {
   const [command, issueArg, ...extra] = process.argv.slice(2);
-  if (!/^[1-9]\d*$/.test(issueArg ?? "") || extra.length > 0)
-    throw new Error(usage);
+  if (!/^[1-9]\d*$/.test(issueArg ?? "") || extra.length > 0) throw new Error(usage);
   const issue = Number(issueArg);
 
   if (command === "preflight") process.exitCode = preflight(issue) ? 0 : 1;

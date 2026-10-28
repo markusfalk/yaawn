@@ -31,7 +31,7 @@ If there are no changes outside `.yaawn/plans/`, skip to section 3 and write the
 
 Check every changed file against each axis. Acceptance criteria are deliberately **not** an axis — `/yaawn-verify-executed-plan` owns them.
 
-1. **Implementation plan** — `.yaawn/plans/yaawn-<target>-llm-plan.md`. Do the changes implement the "### LLM Plan" steps and honour the "Design Decisions" and the answers in the "Open Questions" table? Flag missing steps, deviations from a decision, and changes outside the plan's scope.
+1. **Implementation plan** — `.yaawn/plans/yaawn-<target>-llm-plan.md`. Do the changes implement the "### LLM Plan" steps and honour the "Design Decisions" and the answers in the "Questions" table? Flag missing steps, deviations from a decision, and changes outside the plan's scope.
 2. **Clean code** — `.agents/skills/yaawn-clean-code/SKILL.md`, plus every `.agents/instructions/*.instructions.md` whose `applyTo` pattern matches a changed file.
 3. **Security** — `.agents/skills/yaawn-owasp-security/SKILL.md`. Scan the changes against its routing table, load the matching references, and check the code against their implementation checks.
 

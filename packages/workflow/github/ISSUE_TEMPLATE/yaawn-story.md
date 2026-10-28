@@ -33,7 +33,7 @@ As a ROLE, I want to GOAL, so that BENEFIT.
 
 ### Human Readable
 
-### Open Questions
+### Questions
 
 | #   | Questions | Owner | Answer |
 | --- | --------- | ----- | ------ |

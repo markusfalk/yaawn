@@ -35,7 +35,7 @@ Read the `Rollout strategy` row of the "Design Decisions" table. If the table ha
 
 If a step the chosen strategy requires is missing from the plan, stop and report — do not invent it.
 
-The **Answer** column of the "Open Questions" table is the only place answers live. Never ask, and never write answers anywhere else.
+The **Answer** column of the "Questions" table is the only place answers live. Never ask, and never write answers anywhere else.
 
 ## 2. Implement
 

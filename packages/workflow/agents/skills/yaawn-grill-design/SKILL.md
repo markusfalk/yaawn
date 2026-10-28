@@ -54,7 +54,7 @@ Standalone, present them as:
 
 - <topic>: <decision> — <reason>
 
-## Open questions
+## Questions
 
 - <question> — owner: <who>
 ```

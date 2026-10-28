@@ -22,6 +22,12 @@ import {
   readAgent,
 } from "./agent.js";
 import {
+  detectKeepAwakeTool,
+  keepAwakeWhileRunning,
+  noKeepAwakeToolMessage,
+  printWalkAwayBanner,
+} from "./keep-awake.js";
+import {
   type ImplementationGroup,
   type LabelAction,
   type Lane,
@@ -40,12 +46,6 @@ import {
   lanePairs,
 } from "./groups.js";
 import {
-  detectKeepAwakeTool,
-  keepAwakeWhileRunning,
-  noKeepAwakeToolMessage,
-  printWalkAwayBanner,
-} from "./keep-awake.js";
-import {
   type LeftoverSession,
   drainOutput,
   findLeftoverAgentSessions,
@@ -56,8 +56,8 @@ import {
   type LaneOutcomeState,
   type StageLabel,
   laneStartedLabel,
-  runResultLine as outcomeResultLine,
   parseStageMarker,
+  runResultLine as outcomeResultLine,
   runningResult,
   stoppedResult,
 } from "./stages.js";
@@ -729,9 +729,7 @@ function printImplementationGroups(groups: ImplementationGroup[]): void {
 }
 
 function describeLane(lane: TitledLane): string[] {
-  const prototype = isPrototype(lane.labels)
-    ? ` (${prototypeNote(lane.issue)})`
-    : "";
+  const prototype = isPrototype(lane.labels) ? ` (${prototypeNote(lane.issue)})` : "";
   const { path: worktree, branch } = laneWorktreeAndBranchFor(lane);
   const header = `  #${lane.issue} — worktree ${worktree}, branch ${branch}${prototype}`;
   const targets = lane.targets.map((target, index) => {
@@ -1106,7 +1104,10 @@ function printSummary(runs: LaneRun[]): void {
 
 // Writes synchronously and exits without waiting for the lanes: one lane's
 // failed write never keeps the others, the summary, or the exit from happening.
-function stopLanesOnSignal(runs: LaneRun[], children: Set<ChildProcess>): void {
+function stopLanesOnSignal(
+  runs: LaneRun[],
+  children: Set<ChildProcess>,
+): void {
   let stopping = false;
   const stop = (): void => {
     if (stopping) return;

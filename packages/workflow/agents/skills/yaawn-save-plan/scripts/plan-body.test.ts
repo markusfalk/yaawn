@@ -25,7 +25,7 @@ const templateBody = [
   "",
   "### Human Readable",
   "",
-  "### Open Questions",
+  "### Questions",
   "",
   "| #   | Questions | Owner | Answer |",
   "| --- | --------- | ----- | ------ |",
@@ -65,7 +65,7 @@ const humanReadable = [
 const content = new Map<string, string>([
   ["Human Readable", humanReadable],
   [
-    "Open Questions",
+    "Questions",
     [
       "| #   | Questions | Owner | Answer |",
       "| --- | --------- | ----- | ------ |",
@@ -194,7 +194,7 @@ describe("buildBody", () => {
 
   it("repairs an issue whose plan section was broken by ##-level content", () => {
     // The #54 shape: ## headings from an old Human Readable summary sit
-    // inside the plan, between "### Human Readable" and "### Open Questions".
+    // inside the plan, between "### Human Readable" and "### Questions".
     const brokenBody = [
       "## Implementation Plan",
       "",
@@ -212,7 +212,7 @@ describe("buildBody", () => {
       "",
       "Stale flow text.",
       "",
-      "### Open Questions",
+      "### Questions",
       "",
       "| #   | Questions | Owner | Answer |",
       "| --- | --------- | ----- | ------ |",

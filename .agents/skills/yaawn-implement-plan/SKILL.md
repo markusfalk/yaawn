@@ -67,7 +67,7 @@ Ask the human every listed question, all targets in one ask, each question prefi
 
 ## 2. Write the answers
 
-The **Answer** column of the "Open Questions" table in the issue is the only place answers live. A question is resolved when its Answer cell is filled.
+The **Answer** column of the "Questions" table in the issue is the only place answers live. A question is resolved when its Answer cell is filled.
 
 Write each answer into its Answer cell (escape `|` as `\|`):
 
@@ -87,7 +87,7 @@ Pass the same arguments the launch will get:
 npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts preflight <args>
 ```
 
-It prints `mode: parallel lanes`, every lane with its worktree path, branch, and targets in run order, the `FAIL` lines, and the main copy's uncommitted changes. Per target it checks whether a plan is saved, which open questions have no answer in the issue's "Open Questions" table, and whether it depends on an open issue outside the run — for example a spike that is not answered and closed yet. Any `FAIL` blocks the whole launch — nothing is created, no worktree, no branch:
+It prints `mode: parallel lanes`, every lane with its worktree path, branch, and targets in run order, the `FAIL` lines, and the main copy's uncommitted changes. Per target it checks whether a plan is saved, which open questions have no answer in the issue's "Questions" table, and whether it depends on an open issue outside the run — for example a spike that is not answered and closed yet. Any `FAIL` blocks the whole launch — nothing is created, no worktree, no branch:
 
 - **Not ready** — a target has no saved plan, an unanswered question, or an empty or invalid `### Files to Change` list (entries must be repo-relative paths). Unanswered questions: steps 1–2. Anything else: run `yaawn-create-plan` / `yaawn-save-plan` on that target first. An open dependency outside the run must be closed first.
 - **Conflicts** — two lanes change the same file, an issue is part of two lanes, or a target has a `**Depends on:**` on another lane's issue. Report it; the human drops one of the issues from this launch or runs them one after another. When conflicts exist, pre-flight also prints every group of issues that **can** be implemented together (no shared files within a group), each as a copyable `/yaawn-implement-plan <issues>` command — run one of them to launch a conflict-free set of lanes.

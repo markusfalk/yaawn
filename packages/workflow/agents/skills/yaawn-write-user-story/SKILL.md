@@ -135,7 +135,7 @@ If any check fails, revise the story and re-validate before finalizing.
 
 If the target GitHub issue already exists with content (story text, acceptance criteria, or an implementation plan), do not overwrite it. Read the existing issue body, present a summary of what's there, and ask the user what should change. Reconsider the existing content — refine it, don't replace it. Only edit fields the user explicitly asks to change.
 
-If the issue contains an implementation plan, never edit, extend, or comment on it — except filling the `### Design Decisions` and `### Open Questions` tables in step 8. Implementation plans are owned by the `/yaawn-create-plan` skill — point the user there instead.
+If the issue contains an implementation plan, never edit, extend, or comment on it — except filling the `### Design Decisions` and `### Questions` tables in step 8. Implementation plans are owned by the `/yaawn-create-plan` skill — point the user there instead.
 
 ### 8. Get Approval, Then Save to GitHub
 
@@ -146,7 +146,7 @@ The story is not finished until the user has approved it and it exists on GitHub
 3. Only after approval, save to GitHub:
    - **New story:** create a GitHub issue with the matching template from `.github/ISSUE_TEMPLATE/` (see the table below), filling in the approved story text and acceptance criteria.
    - **Existing issue:** update only the fields the user approved, following the rules in step 7.
-   - **Decisions and open questions:** when `/yaawn-prepare-plan` passes them, fill the `### Design Decisions` and `### Open Questions` tables in the same body, saved with the same single `gh issue create` or `gh issue edit` call and `--body-file` — no extra round trip. They are the only part of `## Implementation Plan` this skill writes. Map each `- <topic>: <decision> — <reason>` to a row with Decision, Choice, Rationale, and each `- <question> — owner: <who>` to a row with Questions, Owner, and an empty Answer. Number rows from 1 in `#`, replacing the empty placeholder row (on an existing issue, continue after existing rows). Keep each cell on one line and escape `|` as `\|`. For `- none`, or when used standalone, leave the tables as they are.
+   - **Decisions and open questions:** when `/yaawn-prepare-plan` passes them, fill the `### Design Decisions` and `### Questions` tables in the same body, saved with the same single `gh issue create` or `gh issue edit` call and `--body-file` — no extra round trip. They are the only part of `## Implementation Plan` this skill writes. Map each `- <topic>: <decision> — <reason>` to a row with Decision, Choice, Rationale, and each `- <question> — owner: <who>` to a row with Questions, Owner, and an empty Answer. Number rows from 1 in `#`, replacing the empty placeholder row (on an existing issue, continue after existing rows). Keep each cell on one line and escape `|` as `\|`. For `- none`, or when used standalone, leave the tables as they are.
 4. Report the issue number or URL once it is saved.
 
 ## Output

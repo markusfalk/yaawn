@@ -43,7 +43,7 @@ Without logging and monitoring, attacks and breaches cannot be detected. Without
 
 ## Design phase — escalate when
 
-The proposal needs alerting infrastructure the project doesn't have — note it as a gap in the plan's Open Questions.
+The proposal needs alerting infrastructure the project doesn't have — note it as a gap in the plan's Questions.
 
 ## Implementation checks
 

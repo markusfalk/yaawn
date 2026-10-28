@@ -22,7 +22,7 @@ export interface Section {
 
 export const implementationPlanTitle = "Implementation Plan";
 export const humanReadableTitle = "Human Readable";
-export const openQuestionsTitle = "Open Questions";
+export const openQuestionsTitle = "Questions";
 export const filesToChangeTitle = "Files to Change";
 export const llmPlanTitle = "LLM Plan";
 export const planSubsections = [
@@ -302,7 +302,7 @@ export interface OpenQuestion {
   owner: string;
 }
 
-// The Open Questions rows whose Answer cell is empty — the questions
+// The Questions rows whose Answer cell is empty — the questions
 // /yaawn-create-plan left for the user to answer.
 export function openQuestions(section: string): OpenQuestion[] {
   const rows = toLines(withoutHtmlComments(section)).filter((line) =>

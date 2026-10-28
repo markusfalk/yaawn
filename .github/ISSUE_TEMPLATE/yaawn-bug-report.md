@@ -36,7 +36,7 @@ title: ""
 
 ### Human Readable
 
-### Open Questions
+### Questions
 
 | #   | Questions | Owner | Answer |
 | --- | --------- | ----- | ------ |

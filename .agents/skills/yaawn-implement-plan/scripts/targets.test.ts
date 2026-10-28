@@ -19,7 +19,7 @@ function planBody(rows: string[]): string {
     "",
     "Show the first question faster.",
     "",
-    "### Open Questions",
+    "### Questions",
     "",
     openQuestionsTable(rows),
     "",
@@ -70,17 +70,17 @@ describe("unansweredQuestions", () => {
     expect(unansweredQuestions(body)).toEqual([]);
   });
 
-  it("ignores an Open Questions heading inside a fenced code block", () => {
+  it("ignores a Questions heading inside a fenced code block", () => {
     const body = [
       "### Notes",
       "",
       "```markdown",
-      "### Open Questions",
+      "### Questions",
       "",
       openQuestionsTable(["| 9 | Fenced? | Dev |  |"]),
       "```",
       "",
-      "### Open Questions",
+      "### Questions",
       "",
       openQuestionsTable(["| 1 | Real? | Dev |  |"]),
     ].join("\n");
@@ -88,10 +88,10 @@ describe("unansweredQuestions", () => {
     expect(unansweredQuestions(body)).toEqual(["1"]);
   });
 
-  it("returns nothing when the only Open Questions heading is fenced", () => {
+  it("returns nothing when the only Questions heading is fenced", () => {
     const body = [
       "~~~",
-      "### Open Questions",
+      "### Questions",
       "",
       openQuestionsTable(["| 9 | Fenced? | Dev |  |"]),
       "~~~",
@@ -100,7 +100,7 @@ describe("unansweredQuestions", () => {
     expect(unansweredQuestions(body)).toEqual([]);
   });
 
-  it("returns nothing when the body has no Open Questions section", () => {
+  it("returns nothing when the body has no Questions section", () => {
     const body = "### Summary\n\nNothing to ask.\n";
 
     expect(unansweredQuestions(body)).toEqual([]);
@@ -108,7 +108,7 @@ describe("unansweredQuestions", () => {
 
   it("stops the section at the next heading", () => {
     const body = [
-      "### Open Questions",
+      "### Questions",
       "",
       openQuestionsTable(["| 1 | Which cache? | Dev | Redis |"]),
       "",
@@ -122,7 +122,7 @@ describe("unansweredQuestions", () => {
 
   it("ignores an HTML comment between the heading and the table", () => {
     const body = [
-      "### Open Questions",
+      "### Questions",
       "",
       "<!-- List every question the plan cannot answer yet. -->",
       "",

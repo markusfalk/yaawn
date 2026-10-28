@@ -14,9 +14,11 @@ export const noKeepAwakeToolMessage =
   "no keep-awake tool found: overnight runs need caffeinate or systemd-inhibit to keep the computer awake";
 
 function spawnCaffeinate(): ChildProcess {
-  const caffeinate = spawn("caffeinate", ["-ims", "-w", String(process.pid)], {
-    stdio: "ignore",
-  });
+  const caffeinate = spawn(
+    "caffeinate",
+    ["-ims", "-w", String(process.pid)],
+    { stdio: "ignore" },
+  );
   // caffeinate -w waits for this process to exit; a ref'd handle would make
   // this process wait for caffeinate in turn, so the run would never exit.
   caffeinate.unref();

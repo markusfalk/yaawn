@@ -1,6 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   type CommandProbe,
   detectKeepAwakeTool,
