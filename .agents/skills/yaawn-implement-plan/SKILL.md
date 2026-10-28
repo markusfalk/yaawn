@@ -1,7 +1,7 @@
 ---
 name: yaawn-implement-plan
-description: 'Launch an unattended overnight implementation of the "Implementation Plan" of a GitHub issue as Copilot CLI (or Claude Code or Mistral Vibe, if chosen during setup) sessions in a terminal (all tools allowed, never asks, Opus 5.5, medium effort), kept awake with caffeinate or systemd-inhibit, whichever is installed. Every issue runs as a lane in its own git worktree and branch, so verification can open a pull request from it; several issues — or every open issue labelled Yaawn: Ready To Implement (--ready) — run as parallel lanes, at most --max-parallel at a time. Resolves open questions up front because the overnight sessions cannot ask. Never commits, pushes, or merges.'
-argument-hint: "<issue-number> [<issue-number>...] [--max-parallel N] | --ready [--max-parallel N]"
+description: "Execute a saved plan unattended, overnight. Give it one or more issue numbers, or --ready to run every issue marked ready. Each issue runs in its own git worktree on its own branch; several run in parallel. Resolves open questions up front, runs implement → review → fix sessions, and never commits, pushes, or merges. Use when: implement issue #N, run all ready issues, run overnight."
+argument-hint: "<issue-number> | --ready"
 disable-model-invocation: true
 metadata:
   github-repo: https://github.com/markusfalk/yaawn

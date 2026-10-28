@@ -1,7 +1,7 @@
 ---
 name: yaawn-create-plan
-description: "Turn a GitHub issue into a grilled, DDD-compliant implementation plan — starting with the design discussion and exploring the codebase only when the discussion needs it — with a rollout strategy the user chooses, written to .yaawn/plans/yaawn-<issue>-plan.md for /yaawn-save-plan. Use when: planning an issue, create a plan for issue #N, plan this story, prepare implementation plan, grill an issue before coding."
-argument-hint: "GitHub issue number or URL"
+description: "Turn a GitHub issue into a grilled implementation plan. Give it an issue number. Discusses the design first, explores the codebase only when the discussion needs it, chooses a rollout strategy (feature flag, branch by abstraction, or ship directly), and records every decision. Writes the plan to a file for /yaawn-save-plan. Use when: plan issue #N, create an implementation plan, grill a design before coding."
+argument-hint: "<issue-number>"
 disable-model-invocation: true
 metadata:
   github-repo: https://github.com/markusfalk/yaawn

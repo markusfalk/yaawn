@@ -1,8 +1,8 @@
 ---
 name: yaawn-save-plan
-description: "Save the plan /yaawn-create-plan wrote to .yaawn/plans/yaawn-<issue>-plan.md into the GitHub issue's \"Implementation Plan\" section — open questions, design decisions, implementation steps, and an ELI5 Human Readable summary — and remove the Yaawn: To Be Refined label. Offers to answer the plan's open questions with the user before saving. Does not execute the plan (use yaawn-implement-plan) or verify it (use yaawn-verify-executed-plan)."
+description: "Save the plan from /yaawn-create-plan into the GitHub issue — implementation steps, design decisions, open questions with owners, and a plain-language summary — and mark the issue ready for implementation. Give it an issue number, or let it find the plan file. Offers to answer the plan's open questions first. Does not implement or verify. Use when: save a plan to issue #N, publish a plan, mark an issue ready to implement."
 disable-model-invocation: true
-argument-hint: "[GitHub issue number]"
+argument-hint: "<issue-number>"
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
   author: markusfalk

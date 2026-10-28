@@ -1,7 +1,7 @@
 ---
 name: yaawn-verify-executed-plan
-description: "Final verification gate of the plan pipeline, run by the developer after /yaawn-implement-plan finishes — once per issue. Assigns every Definition of Done step from .yaawn/yaawn-definition-of-done.md to a check, launches the project's verification commands from .yaawn/yaawn-verification-commands.md (set up by the install script, optional) as an unattended overnight task (kept awake with caffeinate or systemd-inhibit, whichever is installed, logs in .yaawn/plans/), lists the manual checks, and — once verified — opens a pull request for the issue."
-argument-hint: "GitHub issue number"
+description: "The final gate after /yaawn-implement-plan. Give it an issue number. Checks every Definition of Done step, runs the project's verification commands overnight, walks the manual checks with you, then opens the pull request. Prototypes skip this — use /yaawn-extract-learnings instead. Use when: verify issue #N, open a pull request after implementation."
+argument-hint: "<issue-number>"
 disable-model-invocation: true
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
