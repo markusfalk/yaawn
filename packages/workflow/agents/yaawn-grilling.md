@@ -23,10 +23,11 @@ Each round asks the whole **frontier**: every open decision whose prerequisites 
 
 ## Bulk round (optional)
 
-Once every must-ask topic is resolved, the frontier may still hold low-risk branches: decisions that are cheap to change later and where your recommendation is clear. Instead of asking them one by one, you may send them as one **bulk round** — a single multi-select question that lists each branch with its recommended answer, asking which ones the user wants to discuss.
+Once every must-ask topic is resolved, the frontier may still hold low-risk branches: decisions that are cheap to change later and where your recommendation is clear. Instead of asking them one by one, you may send them as one **bulk round** — a single multi-select question that lists each branch with its recommended answer, asking: "Which of the following items do you accept as recommended without further discussion?"
 
-- **Ticked** branches go into the next round as normal questions.
-- **Unticked** branches are accepted with the recommended answer. Record each one like any other decision; a decision log marks it `(bulk)`.
+- Present every item **checked by default** — accepting is the no-op. If the ask tool cannot pre-check options, say so in the question text: every item is accepted as recommended unless it is unchecked.
+- **Checked** branches are accepted with the recommended answer. Record each one like any other decision; a decision log marks it `(bulk)`.
+- **Unchecked** branches go into the next round as normal questions.
 - **Must-ask topics never go into a bulk round:** decisions that are expensive to reverse, anything that changes scope or an acceptance criterion, and every topic a calling skill names as must-ask.
 
 ## Facts versus decisions
@@ -64,7 +65,7 @@ If your agent has no interactive ask tool, fall back to plain text: number and t
 - **Stress-test with scenarios.** Invent concrete scenarios that probe edge cases.
 - **Treat "I don't know" as an answer.** Record the point as an open question with an owner and move on. Do not guess on the user's behalf and do not keep rephrasing the question.
 - **Stop on questions talking cannot settle.** Some questions need something to react to. Stop grilling that branch, record it as an open question to settle with a prototype or spike, and continue with the rest of the frontier.
-- **Watch for nodding along.** If the user accepts every recommendation for two rounds in a row, say so once and ask whether any of those decisions deserves a closer look. A session without pushback produces the agent's opinion, not the user's. Bulk rounds do not count here — leaving a branch unticked is a deliberate choice, and the end result lists those decisions anyway.
+- **Watch for nodding along.** If the user accepts every recommendation for two rounds in a row, say so once and ask whether any of those decisions deserves a closer look. A session without pushback produces the agent's opinion, not the user's. Bulk rounds do not count here — the end result lists the accepted decisions anyway, so the user still sees everything they accepted.
 
 ## End the session
 
