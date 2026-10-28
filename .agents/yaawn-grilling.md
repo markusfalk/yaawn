@@ -25,6 +25,7 @@ Each round asks the whole **frontier**: every open decision whose prerequisites 
 
 Once every must-ask topic is resolved, the frontier may still hold low-risk branches: decisions that are cheap to change later and where your recommendation is clear. Instead of asking them one by one, you may send them as one **bulk round** — a single multi-select question that lists each branch with its recommended answer, asking which ones the user wants to discuss.
 
+- Put a default answer at the top of the list: **Accept all as recommended**. Ticking it accepts every branch with its recommended answer without further discussion; branches ticked alongside it still go into the next round.
 - **Ticked** branches go into the next round as normal questions.
 - **Unticked** branches are accepted with the recommended answer. Record each one like any other decision; a decision log marks it `(bulk)`.
 - **Must-ask topics never go into a bulk round:** decisions that are expensive to reverse, anything that changes scope or an acceptance criterion, and every topic a calling skill names as must-ask.
@@ -64,7 +65,7 @@ If your agent has no interactive ask tool, fall back to plain text: number and t
 - **Stress-test with scenarios.** Invent concrete scenarios that probe edge cases.
 - **Treat "I don't know" as an answer.** Record the point as an open question with an owner and move on. Do not guess on the user's behalf and do not keep rephrasing the question.
 - **Stop on questions talking cannot settle.** Some questions need something to react to. Stop grilling that branch, record it as an open question to settle with a prototype or spike, and continue with the rest of the frontier.
-- **Watch for nodding along.** If the user accepts every recommendation for two rounds in a row, say so once and ask whether any of those decisions deserves a closer look. A session without pushback produces the agent's opinion, not the user's. Bulk rounds do not count here — leaving a branch unticked is a deliberate choice, and the end result lists those decisions anyway.
+- **Watch for nodding along.** If the user accepts every recommendation for two rounds in a row, say so once and ask whether any of those decisions deserves a closer look. A session without pushback produces the agent's opinion, not the user's. Bulk rounds do not count here — accepting them is a deliberate choice, and the end result lists those decisions anyway.
 
 ## End the session
 
