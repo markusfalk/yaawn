@@ -10,6 +10,10 @@ metadata:
 
 Start this skill in a new session. It works only from files and the issue, never from an earlier conversation: the plan is the file `/yaawn-create-plan` left at `.yaawn/plans/yaawn-<issue>-plan.md` in one of the project's git worktrees.
 
+**Step 0 — use the Developer persona. Read `.agents/personas/yaawn-developer.md` first, before any other work, and work in that persona for the whole session. This skill saves plans to issues; it does not create or implement them.**
+
+**Hard rule: save only, no code.** Write only under `.yaawn/plans/` — the answers file and the human-readable summary. Never touch a source file, config, or doc outside `.yaawn/plans/`. Never run builds, tests, or lint.
+
 Out of scope: changing the plan beyond answering its open questions, grilling it again, and touching the story or acceptance criteria. To change the plan otherwise, run `/yaawn-create-plan` again.
 
 ## 1. Find the plan file

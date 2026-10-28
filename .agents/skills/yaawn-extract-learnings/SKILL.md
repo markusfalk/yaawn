@@ -12,7 +12,7 @@ metadata:
 
 The last skill of the prototype pipeline: `/yaawn-prepare-plan` → `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-extract-learnings`. It replaces `/yaawn-verify-executed-plan` for prototypes: a prototype is thrown away, so there is nothing to verify and no pull request to open — only learnings to keep. Start it in a new session: it works only from the issue, the prototype branch, and what the user tells it, never from an earlier conversation.
 
-Work in the product owner persona (`.agents/personas/yaawn-product-owner.md`) — the learnings and the story are the what and why, never the how.
+**Step 0 — use the Product Owner persona. Read `.agents/personas/yaawn-product-owner.md` first, before any other work, and work in that persona for the whole session. This skill extracts learnings and writes stories; it does not code.**
 
 Out of scope: merging, committing, pushing, rebasing, or checking out the prototype branch; opening a pull request; deleting the prototype branch; changing any file in the repository; implementation plans. The prototype branch is **never** merged — the human decides what happens to it. Closing the issue is in scope only for a rejected prototype (step 8); deleting the branch is always up to the developer.
 

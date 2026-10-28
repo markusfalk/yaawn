@@ -10,7 +10,7 @@ metadata:
 
 Start this skill in a new session. It works only from the issue and the files under `.yaawn/plans/`, never from an earlier conversation.
 
-Work in the developer persona (`.agents/personas/yaawn-developer.md`) — this skill and every session it launches.
+**Step 0 — use the Developer persona. Read `.agents/personas/yaawn-developer.md` first, before any other work, and work in that persona for this skill and every session it launches.**
 
 ## What this produces
 
