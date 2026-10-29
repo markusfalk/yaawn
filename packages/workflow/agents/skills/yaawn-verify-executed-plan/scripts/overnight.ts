@@ -11,12 +11,17 @@ import {
 import path from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
+import { agentNames } from "../../yaawn-implement-plan/scripts/agent.js";
 import {
   detectKeepAwakeTool,
   keepAwakeWhileRunning,
   noKeepAwakeToolMessage,
   printWalkAwayBanner,
 } from "../../yaawn-implement-plan/scripts/keep-awake.js";
+import {
+  type LeftoverSession,
+  findLeftoverAgentSessions,
+} from "../../yaawn-implement-plan/scripts/processes.js";
 import {
   type Issue,
   isDone,
@@ -29,8 +34,17 @@ import {
   uncommittedChanges,
 } from "../../yaawn-implement-plan/scripts/targets.js";
 import {
+  type RemovableWorktree,
+  type RemovalEligibility,
+  type RemovalFacts,
   type WorktreeCheck,
+  type WorktreeRemoval,
   checkWorktree,
+  classifyRemoval,
+  currentToplevel,
+  git,
+  readRemovalFacts,
+  removeIssueWorktree,
 } from "../../yaawn-implement-plan/scripts/worktrees.js";
 import {
   createPullRequest,
@@ -74,12 +88,27 @@ const gitWorktreeSwitch: WorktreeSwitch = {
   chdir: (directory) => process.chdir(directory),
 };
 
+// What the removal offer reads: the session's own folder and the facts
+// about the issue's worktree.
+export interface RemovalProbe {
+  toplevel: () => string;
+  facts: (issue: number) => RemovalFacts;
+}
+
+export interface WorktreeRemover extends RemovalProbe {
+  isRunActive: (issue: number) => boolean;
+  agentSessions: (worktree: string) => Promise<LeftoverSession[]>;
+  remove: (issue: number, worktree: RemovableWorktree) => WorktreeRemoval;
+}
+
 const suitesPath = ".yaawn/yaawn-verification-commands.md";
 const suitesSetupHint = `set them up with \`npx @yaawn/workflow\` or edit ${suitesPath}`;
 const exitCodeTerminated = 143;
 const failureTailLines = 40;
 const usage =
-  "Usage: npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts <preflight|run|finish|reset-group-labels> <issue>";
+  "Usage: npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts <preflight|run|finish|reset-group-labels|remove-worktree> <issue>";
+const removalLinePrefix = "worktree removal:";
+const shellSafeArgument = /^[\w@%+=:,./-]+$/;
 
 const logPath = (issue: number, suite: string): string =>
   `${plansDir}/yaawn-${issue}-verify-${suite}.log`;
@@ -93,6 +122,14 @@ function isRunActive(issue: number): boolean {
     `yaawn-verify-executed-plan/scripts/overnight.ts run ${issue}( |$)`,
   ]);
 }
+
+const gitWorktreeRemover: WorktreeRemover = {
+  toplevel: currentToplevel,
+  facts: (issue) => readRemovalFacts(issue, git),
+  isRunActive,
+  agentSessions: (worktree) => findLeftoverAgentSessions([worktree], agentNames),
+  remove: (issue, worktree) => removeIssueWorktree(issue, worktree, git),
+};
 
 function toolFailures(issue: number): string[] {
   const checks: [string, boolean][] = [
@@ -358,17 +395,128 @@ function openOrFindPullRequest(issue: number): void {
   console.log(`${existing ? "pull request already open" : "pull request opened"}: ${url}`);
 }
 
-// Opens a pull request for the issue's branch; never commits or pushes.
-function finish(issue: number): boolean {
+const errorReason = (error: unknown): string =>
+  (error instanceof Error ? error.message : String(error)).split("\n")[0];
+
+const staysBecause = (reason: string): RemovalEligibility => ({ kind: "stays", reason });
+
+// Null when git cannot name the folder; the worktree then stays.
+function sessionToplevel(probe: RemovalProbe): string | null {
+  try {
+    return probe.toplevel();
+  } catch {
+    return null;
+  }
+}
+
+// Fails closed: an unknown session folder or any git error keeps the worktree.
+export function removalEligibility(
+  issue: number,
+  toplevel: string | null,
+  probe: RemovalProbe,
+): RemovalEligibility {
+  if (toplevel === null) {
+    return staysBecause(`could not resolve this session's folder — #${issue}'s worktree stays`);
+  }
+  try {
+    return classifyRemoval({ ...probe.facts(issue), toplevel });
+  } catch (error) {
+    return staysBecause(`could not inspect #${issue}'s worktree: ${errorReason(error)}`);
+  }
+}
+
+function printRemovalOffer(eligibility: RemovalEligibility): void {
+  if (eligibility.kind === "stays") {
+    console.log(`${removalLinePrefix} stays — ${eligibility.reason}`);
+    return;
+  }
+  const { path: worktree, branch } = eligibility.worktree;
+  console.log(`${removalLinePrefix} removable — ${worktree} (local branch ${branch})`);
+}
+
+// Opens a pull request for the issue's branch; never commits or pushes. The
+// session's folder is read before the worktree check moves into the worktree.
+export function finish(
+  issue: number,
+  worktreeSwitch: WorktreeSwitch = gitWorktreeSwitch,
+  probe: RemovalProbe = gitWorktreeRemover,
+): boolean {
+  const toplevel = sessionToplevel(probe);
   const targets = resolveTargets(issue);
-  if (!worktreeCheckPasses(targets[0])) return false;
+  if (!worktreeCheckPasses(targets[0], worktreeSwitch)) return false;
   const failures = [...summaryGuardFailures(issue), ...branchFailures()];
   if (failures.length > 0) {
     printFailures(failures);
     return false;
   }
   openOrFindPullRequest(issue);
+  printRemovalOffer(removalEligibility(issue, toplevel, probe));
   return true;
+}
+
+const describeSession = ({ pid, agent }: LeftoverSession): string => `pid ${pid} ${agent}`;
+
+async function agentSessionBlocker(
+  worktree: string,
+  remover: WorktreeRemover,
+): Promise<string | null> {
+  try {
+    const sessions = await remover.agentSessions(worktree);
+    if (sessions.length === 0) return null;
+    return `an agent session still runs in ${worktree} (${sessions.map(describeSession).join(", ")}) — the worktree stays`;
+  } catch (error) {
+    return `could not check for agent sessions in ${worktree}: ${errorReason(error)} — the worktree stays`;
+  }
+}
+
+function runActiveBlocker(
+  issue: number,
+  worktree: string,
+  remover: WorktreeRemover,
+): string | null {
+  return remover.isRunActive(issue)
+    ? `a verification run is still active for #${issue} — the worktree ${worktree} stays`
+    : null;
+}
+
+const shellArgument = (value: string): string =>
+  shellSafeArgument.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
+
+function reportRemoval(removal: WorktreeRemoval): boolean {
+  const { worktree, branch } = removal;
+  if (removal.kind === "worktree-kept") {
+    printFailures([`the worktree ${worktree} stays — ${removal.reason}`]);
+    return false;
+  }
+  if (removal.kind === "branch-kept") {
+    printFailures([`the worktree ${worktree} was removed, but the local branch ${branch} stays — ${removal.reason}`]);
+    return false;
+  }
+  console.log(`removed worktree: ${worktree}`);
+  console.log(`deleted local branch: ${branch}`);
+  console.log(`restore with: git worktree add ${shellArgument(worktree)} ${branch}`);
+  return true;
+}
+
+// Re-checks everything: the state may have changed since finish offered it.
+export async function removeWorktree(
+  issue: number,
+  remover: WorktreeRemover = gitWorktreeRemover,
+): Promise<boolean> {
+  const eligibility = removalEligibility(issue, sessionToplevel(remover), remover);
+  if (eligibility.kind === "stays") {
+    printFailures([eligibility.reason]);
+    return false;
+  }
+  const { worktree } = eligibility;
+  const blocker =
+    runActiveBlocker(issue, worktree.path, remover) ??
+    (await agentSessionBlocker(worktree.path, remover));
+  if (blocker !== null) {
+    printFailures([blocker]);
+    return false;
+  }
+  return reportRemoval(remover.remove(issue, worktree));
 }
 
 async function main(): Promise<void> {
@@ -380,6 +528,7 @@ async function main(): Promise<void> {
   else if (command === "run") process.exitCode = (await run(issue)) ? 0 : 1;
   else if (command === "finish") process.exitCode = finish(issue) ? 0 : 1;
   else if (command === "reset-group-labels") removeGroupLabels(issue);
+  else if (command === "remove-worktree") process.exitCode = (await removeWorktree(issue)) ? 0 : 1;
   else throw new Error(usage);
 }
 

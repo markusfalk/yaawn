@@ -19,8 +19,10 @@ The project root holds a bare `.git` repository. The main working copy is a norm
 
 ## Workflow
 
-1. `/yaawn-implement-plan <issue>` creates `<project>/yaawn-<issue>-<slug>` on branch `yaawn/<issue>` (from HEAD if the branch does not exist yet) and runs the lane there. Relaunching reuses the worktree and resumes.
-2. Start a new session in that worktree, commit and push `yaawn/<issue>`, and run `/yaawn-verify-executed-plan <issue>` there — it verifies in the worktree and opens the pull request.
+1. `/yaawn-implement-plan <issue>` creates `<project>/yaawn-<issue>-<slug>` on branch `yaawn/<issue>` and runs the lane there. Relaunching reuses the worktree and resumes. When the local branch does not exist, it looks up `yaawn/<issue>` on the remote of the main copy's upstream: found there, the new local branch tracks the pushed one; not there, it starts from HEAD; remote unreachable, the lane fails with the reason — it never silently starts fresh.
+2. In the worktree, commit and push `yaawn/<issue>`.
+3. Start a new session **in the main copy** and run `/yaawn-verify-executed-plan <issue>` — it verifies the issue's worktree and opens the pull request. Do not switch into the worktree to verify.
+4. Once the pull request is open, verification offers to remove the issue's worktree and its local branch `yaawn/<issue>`. It is offered only when the session runs in the main copy and the worktree has no untracked files, no uncommitted changes, an upstream, and nothing unpushed; otherwise it says why the worktree stays. Git-ignored files (`node_modules`, build output, `.env`) never block and go with the worktree. Removal uses plain `git worktree remove` and `git branch -d` — never forced. Restore it from the pushed branch with `git worktree add <path> yaawn/<issue>`.
 
 Pre-flight fails closed until the project uses this layout: it prints a `FAIL` pointing here and launches nothing. Projects that do not convert stay on the previous `@yaawn/workflow` version.
 

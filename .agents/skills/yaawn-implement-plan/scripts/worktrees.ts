@@ -76,11 +76,31 @@ export const prototypeLabel = "Yaawn: Prototype";
 const aheadBehindPattern = /^(\d+)\s+(\d+)$/;
 const execFileAsync = promisify(execFile);
 
+// Runs git with an argument array and throws on a non-zero exit; injectable
+// so tests can stand in for git.
+export type GitRunner = (args: string[]) => string;
+
 export function git(args: string[]): string {
   return execFileSync("git", args, {
     encoding: "utf-8",
     stdio: ["ignore", "pipe", "pipe"],
   });
+}
+
+// Never waits for a credential prompt: an unattended lane would hang.
+export function gitUnattended(args: string[]): string {
+  return execFileSync("git", args, {
+    encoding: "utf-8",
+    stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+  });
+}
+
+function exitCodeOf(error: unknown): number | null {
+  if (typeof error !== "object" || error === null || !("status" in error)) {
+    return null;
+  }
+  return typeof error.status === "number" ? error.status : null;
 }
 
 // --- names
@@ -450,6 +470,186 @@ export function checkWorktree(
   }
 }
 
+// --- removal
+
+// What would be lost if the worktree and its branch were removed.
+export interface WorktreeState {
+  untracked: readonly string[];
+  uncommitted: readonly string[];
+  hasUpstream: boolean;
+  unpushed: number;
+}
+
+// `state` is null when the check resolved no worktree of the issue's own.
+export interface RemovalFacts {
+  issue: number;
+  check: WorktreeCheck;
+  mainCopy: string;
+  toplevel: string;
+  state: WorktreeState | null;
+}
+
+export interface RemovableWorktree {
+  path: string;
+  branch: string;
+  mainCopy: string;
+}
+
+export type RemovalEligibility =
+  | { kind: "removable"; worktree: RemovableWorktree }
+  | { kind: "stays"; reason: string };
+
+export type WorktreeRemoval =
+  | { kind: "removed"; worktree: string; branch: string }
+  | { kind: "worktree-kept"; worktree: string; branch: string; reason: string }
+  | { kind: "branch-kept"; worktree: string; branch: string; reason: string };
+
+const stays = (reason: string): RemovalEligibility => ({ kind: "stays", reason });
+
+const isInside = (child: string, parent: string): boolean => {
+  const relative = path.relative(normalized(parent), normalized(child));
+  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+};
+
+function stateReason(
+  worktree: string,
+  branch: string,
+  state: WorktreeState,
+): string | null {
+  const { untracked, uncommitted, hasUpstream, unpushed } = state;
+  if (untracked.length > 0) {
+    return `worktree ${worktree} stays — untracked files would be lost: ${untracked.join(", ")}`;
+  }
+  if (uncommitted.length > 0) {
+    return `worktree ${worktree} stays — it has uncommitted changes: ${uncommitted.join(", ")}`;
+  }
+  if (!hasUpstream) {
+    return `worktree ${worktree} stays — branch ${branch} has no upstream, so its commits exist only here`;
+  }
+  if (unpushed > 0) {
+    return `worktree ${worktree} stays — branch ${branch} has ${commits(unpushed)} not pushed yet`;
+  }
+  return null;
+}
+
+// Fails closed: anything that is not the issue's own, clean, fully pushed
+// worktree stays.
+export function classifyRemoval(facts: RemovalFacts): RemovalEligibility {
+  const { issue, check, mainCopy, toplevel, state } = facts;
+  if (check.status === "fail" || check.path === null) return stays(check.message);
+  if (check.status === "warn") {
+    return stays(`#${issue} has no worktree of its own — the main copy ${check.path} stays`);
+  }
+  const branch = branchName(issue);
+  if (isInside(toplevel, check.path)) {
+    return stays(
+      `this session runs inside #${issue}'s worktree ${check.path} — run from the main copy ${mainCopy} to be offered its removal`,
+    );
+  }
+  if (state === null) {
+    return stays(`could not inspect #${issue}'s worktree ${check.path}`);
+  }
+  const reason = stateReason(check.path, branch, state);
+  return reason === null
+    ? { kind: "removable", worktree: { path: check.path, branch, mainCopy } }
+    : stays(reason);
+}
+
+const outputLines = (output: string, separator: string | RegExp = "\n"): string[] =>
+  output.split(separator).filter((line) => line.trim() !== "");
+
+function upstreamIsSet(worktree: string, run: GitRunner): boolean {
+  try {
+    run(["-C", worktree, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Throws when git cannot inspect the worktree. Git-ignored files are not
+// listed, so they never block a removal.
+export function readWorktreeState(
+  worktree: string,
+  run: GitRunner = git,
+): WorktreeState {
+  const untracked = outputLines(
+    run(["-C", worktree, "ls-files", "--others", "--exclude-standard", "-z"]),
+    "\0",
+  );
+  const uncommitted = outputLines(
+    run(["-C", worktree, "status", "--porcelain", "--untracked-files=no"]),
+  ).map((line) => line.slice(3));
+  const hasUpstream = upstreamIsSet(worktree, run);
+  const unpushed = hasUpstream
+    ? Number(run(["-C", worktree, "rev-list", "--count", "@{u}..HEAD"]).trim())
+    : 0;
+  if (!Number.isSafeInteger(unpushed)) {
+    throw new Error(`could not count the unpushed commits in ${worktree}`);
+  }
+  return { untracked, uncommitted, hasUpstream, unpushed };
+}
+
+export function readRemovalFacts(issue: number, run: GitRunner = git): RemovalFacts {
+  assertIssueNumber(issue);
+  const check = checkWorktree(issue);
+  return {
+    issue,
+    check,
+    mainCopy: mainCopyFromPorcelain(listPorcelain(), defaultBranches()),
+    toplevel: currentToplevel(),
+    state:
+      check.status === "ok" && check.path !== null
+        ? readWorktreeState(check.path, run)
+        : null,
+  };
+}
+
+// Never throws for a valid issue: a git failure keeps the worktree.
+export function checkRemoval(issue: number, run: GitRunner = git): RemovalEligibility {
+  assertIssueNumber(issue);
+  try {
+    return classifyRemoval(readRemovalFacts(issue, run));
+  } catch (error) {
+    return stays(`could not inspect #${issue}'s worktree: ${gitErrorReason(error)}`);
+  }
+}
+
+// Runs from the main copy and never forces: git refuses to remove a dirty
+// worktree (`remove` without `--force`) or an unmerged branch (`-d`, not `-D`).
+export function removeIssueWorktree(
+  issue: number,
+  target: { path: string; mainCopy: string },
+  run: GitRunner = git,
+): WorktreeRemoval {
+  assertIssueNumber(issue);
+  const branch = branchName(issue);
+  const { path: worktree, mainCopy } = target;
+  const kept = (reason: string): WorktreeRemoval => ({
+    kind: "worktree-kept",
+    worktree,
+    branch,
+    reason,
+  });
+  if (!path.isAbsolute(worktree) || !path.isAbsolute(mainCopy)) {
+    return kept("the worktree and the main copy must be absolute paths");
+  }
+  if (isInside(mainCopy, worktree)) {
+    return kept(`${worktree} holds the main copy ${mainCopy}`);
+  }
+  try {
+    run(["-C", mainCopy, "worktree", "remove", worktree]);
+  } catch (error) {
+    return kept(gitErrorReason(error));
+  }
+  try {
+    run(["-C", mainCopy, "branch", "-d", branch]);
+  } catch (error) {
+    return { kind: "branch-kept", worktree, branch, reason: gitErrorReason(error) };
+  }
+  return { kind: "removed", worktree, branch };
+}
+
 // --- main copy sync
 
 // Parses `git rev-list --left-right --count HEAD...@{u}`: "<ahead>\t<behind>".
@@ -595,4 +795,177 @@ export async function syncMainCopy(): Promise<MainCopySync> {
   return failure === null
     ? { ok: true, state, updated: true }
     : { ok: false, reason: failure };
+}
+
+// --- lane start point
+
+// How a lane's branch is created when its worktree does not exist yet.
+export type StartPoint =
+  | { kind: "reuse" }
+  | { kind: "track"; remote: string; upstream: string }
+  | { kind: "head" }
+  | { kind: "fail"; reason: string };
+
+// `lookup` is the `git ls-remote --exit-code` result; null when no remote
+// was asked.
+export interface StartPointFacts {
+  branch: string;
+  localBranchExists: boolean;
+  remote: string | null;
+  lookup: { exitCode: number; reason: string } | null;
+}
+
+const lsRemoteNoMatch = 2;
+const showRefMissing = 1;
+const configKeyMissing = 1;
+const remoteNamePattern = /^[\w.][\w./-]*$/;
+const branchNamePattern = /^\w[\w./-]*$/;
+
+// Branch names reach refspecs, so only the names yaawn creates pass.
+function assertBranchName(branch: string): void {
+  if (!branchNamePattern.test(branch) || branch.includes("..")) {
+    throw new Error(`refusing the unexpected branch name ${JSON.stringify(branch)}`);
+  }
+}
+
+// Fails closed: an unreachable remote never silently starts the branch over.
+export function decideStartPoint(facts: StartPointFacts): StartPoint {
+  const { branch, localBranchExists, remote, lookup } = facts;
+  if (localBranchExists) return { kind: "reuse" };
+  if (remote === null) return { kind: "head" };
+  if (lookup === null) {
+    return { kind: "fail", reason: `${branch} was not looked up on ${remote}` };
+  }
+  if (lookup.exitCode === 0) {
+    return { kind: "track", remote, upstream: `${remote}/${branch}` };
+  }
+  if (lookup.exitCode === lsRemoteNoMatch) return { kind: "head" };
+  const detail = lookup.reason ? `: ${lookup.reason}` : "";
+  return {
+    kind: "fail",
+    reason: `could not reach ${remote} to look up ${branch} — remote unreachable${detail}`,
+  };
+}
+
+export function worktreeAddArgs(
+  worktree: string,
+  branch: string,
+  start: Exclude<StartPoint, { kind: "fail" }>,
+): string[] {
+  switch (start.kind) {
+    case "reuse":
+      return ["worktree", "add", worktree, branch];
+    case "track":
+      return ["worktree", "add", "--track", "-b", branch, worktree, start.upstream];
+    case "head":
+      return ["worktree", "add", "-b", branch, worktree, "HEAD"];
+  }
+}
+
+function localBranchExists(branch: string, run: GitRunner): boolean {
+  try {
+    run(["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]);
+    return true;
+  } catch (error) {
+    if (exitCodeOf(error) === showRefMissing) return false;
+    throw error;
+  }
+}
+
+function gitConfigValue(key: string, run: GitRunner): string | null {
+  try {
+    return run(["config", "--get", key]).trim() || null;
+  } catch (error) {
+    if (exitCodeOf(error) === configKeyMissing) return null;
+    throw error;
+  }
+}
+
+function currentBranchName(run: GitRunner): string | null {
+  try {
+    return run(["symbolic-ref", "--quiet", "--short", "HEAD"]).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+// The remote of the main copy's upstream. Without one (detached HEAD, no
+// upstream, or a local `.` upstream) there is nothing to look up, so the
+// lane starts from HEAD as before.
+export function upstreamRemote(run: GitRunner = git): string | null {
+  const current = currentBranchName(run);
+  if (current === null) return null;
+  const remote = gitConfigValue(`branch.${current}.remote`, run);
+  if (remote === null || remote === ".") return null;
+  if (!remoteNamePattern.test(remote)) {
+    throw new Error(`refusing the unexpected remote name ${JSON.stringify(remote)}`);
+  }
+  return remote;
+}
+
+function lookUpRemoteBranch(
+  remote: string,
+  branch: string,
+  run: GitRunner,
+): { exitCode: number; reason: string } {
+  try {
+    run(["ls-remote", "--exit-code", remote, `refs/heads/${branch}`]);
+    return { exitCode: 0, reason: "" };
+  } catch (error) {
+    return { exitCode: exitCodeOf(error) ?? -1, reason: gitErrorReason(error) };
+  }
+}
+
+export function readStartPointFacts(
+  branch: string,
+  run: GitRunner = gitUnattended,
+): StartPointFacts {
+  assertBranchName(branch);
+  if (localBranchExists(branch, run)) {
+    return { branch, localBranchExists: true, remote: null, lookup: null };
+  }
+  const remote = upstreamRemote(run);
+  return {
+    branch,
+    localBranchExists: false,
+    remote,
+    lookup: remote === null ? null : lookUpRemoteBranch(remote, branch, run),
+  };
+}
+
+// Never throws: a git failure becomes a failed start point.
+export function resolveStartPoint(
+  branch: string,
+  run: GitRunner = gitUnattended,
+): StartPoint {
+  try {
+    return decideStartPoint(readStartPointFacts(branch, run));
+  } catch (error) {
+    return {
+      kind: "fail",
+      reason: `could not decide where ${branch} starts: ${gitErrorReason(error)}`,
+    };
+  }
+}
+
+// Creates or updates the remote-tracking ref the lane's branch will track.
+export function fetchRemoteBranch(
+  remote: string,
+  branch: string,
+  run: GitRunner = gitUnattended,
+): void {
+  assertBranchName(branch);
+  if (!remoteNamePattern.test(remote)) {
+    throw new Error(`refusing the unexpected remote name ${JSON.stringify(remote)}`);
+  }
+  try {
+    run([
+      "fetch",
+      "--quiet",
+      remote,
+      `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`,
+    ]);
+  } catch (error) {
+    throw new Error(`could not fetch ${branch} from ${remote}: ${gitErrorReason(error)}`);
+  }
 }
