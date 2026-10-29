@@ -12,6 +12,7 @@
     "build:workflow": "tsc -p packages/workflow/cli/tsconfig.json"
   },
   "devDependencies": {
+    "@clack/prompts": "^1.8.1",
     "@eslint/js": "^9.0.0",
     "@types/node": "^24.0.0",
     "eslint": "^9.0.0",
