@@ -163,7 +163,7 @@ describe("finish", () => {
   it("classifies with the session folder read before moving into the worktree", () => {
     const order: string[] = [];
     const worktreeSwitch: WorktreeSwitch = {
-      check: vi.fn(() => ({ status: "ok", path: worktreePath, message: "" })),
+      check: vi.fn(() => ({ status: "ok" as const, path: worktreePath, message: "" })),
       chdir: vi.fn(() => order.push("chdir")),
     };
     const toplevel = vi.fn(() => {
