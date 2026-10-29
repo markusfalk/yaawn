@@ -76,7 +76,6 @@ import {
   resolveTargets,
   resolveTargetsAsync,
   resultPath,
-  succeeds,
   succeedsAsync,
   uncommittedChangesAsync,
 } from "./targets.js";
@@ -85,12 +84,15 @@ import {
   blockedUpdateReason,
   describeMainCopyState,
   fetchMainCopy,
+  fetchRemoteBranch,
   git,
   isBareLayout,
   isPrototype,
   laneWorktreeAndBranch,
   registeredWorktrees,
+  resolveStartPoint,
   syncMainCopy,
+  worktreeAddArgs,
 } from "./worktrees.js";
 
 // Every launch: one lane per issue, each in its own git worktree, each
@@ -284,22 +286,15 @@ async function resolveLanes(
 
 // --- worktrees
 
-function branchExists(branch: string): boolean {
-  return succeeds("git", [
-    "show-ref",
-    "--verify",
-    "--quiet",
-    `refs/heads/${branch}`,
-  ]);
-}
-
-// Reused on relaunch: an existing worktree keeps the work of an earlier run.
+// Reused on relaunch: an existing worktree keeps the work of an earlier run,
+// and a branch pushed from another machine is tracked instead of started over.
+// Throws when the remote cannot be reached, so the lane fails with the reason.
 function ensureWorktree(worktree: string, branch: string): void {
   if (registeredWorktrees().has(worktree) && existsSync(worktree)) return;
-  const args = branchExists(branch)
-    ? ["worktree", "add", worktree, branch]
-    : ["worktree", "add", "-b", branch, worktree, "HEAD"];
-  git(args);
+  const start = resolveStartPoint(branch);
+  if (start.kind === "fail") throw new Error(start.reason);
+  if (start.kind === "track") fetchRemoteBranch(start.remote, branch);
+  git(worktreeAddArgs(worktree, branch, start));
 }
 
 // --- pre-flight

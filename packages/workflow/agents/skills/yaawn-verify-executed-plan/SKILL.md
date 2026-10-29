@@ -18,11 +18,11 @@ Like `/yaawn-implement-plan`, the long work runs as an unattended overnight task
 
 It takes the same issue number as `/yaawn-implement-plan` and resolves the same **target**: the issue itself. Every issue is verified on its own.
 
-Out of scope: implementing or fixing anything, committing or pushing, writing or editing plans, editing the issue — step 7 is the only exception: it opens a pull request for the issue's branch and removes the issue's `Yaawn: Ready To Implement` and `Yaawn: implementation-group-<n>` labels. On failure, report and stop — fixing is `/yaawn-implement-plan`'s job.
+Out of scope: implementing or fixing anything, committing or pushing, writing or editing plans, editing the issue — step 7 is the only exception: it opens a pull request for the issue's branch, removes the issue's `Yaawn: Ready To Implement` and `Yaawn: implementation-group-<n>` labels, and — only when the developer agrees — removes the issue's worktree and its local branch. On failure, report and stop — fixing is `/yaawn-implement-plan`'s job.
 
 Prototypes (label `Yaawn: Prototype`) are never verified or merged — after `/yaawn-implement-plan`, they go to `/yaawn-extract-learnings` instead; pre-flight stops on them.
 
-It works from any worktree of the project — like `/yaawn-save-plan`, the session does not have to run in the issue's worktree. The script resolves the issue's worktree itself and does all its work there.
+It works from any worktree of the project — like `/yaawn-save-plan`, the session does not have to run in the issue's worktree. The script resolves the issue's worktree itself and does all its work there. Start it in the main copy: only then can step 7 offer to remove the issue's worktree.
 
 Ask for the issue number if it is not given. Run all commands from the root of the worktree the session runs in.
 
@@ -168,6 +168,21 @@ It works from any worktree: it repeats the worktree check, moves into the issue'
 Relay its output:
 
 - `pull request opened: <url>` or `pull request already open: <url>`: report the link. The issue closes when the pull request is merged.
-- Any `FAIL` line: report it and tell the developer what to do — commit and push in the issue's worktree, or fix the worktree the check names — and then run this step again.
+- Any `FAIL` line: report it and tell the developer what to do — commit and push in the issue's worktree, or fix the worktree the check names — and then run this step again. No removal is offered.
+
+Once the pull request is open or found, `finish` prints one more line about the issue's worktree:
+
+- `worktree removal: removable — <path> (local branch yaawn/<issue>)`: ask with the ask tool — `Remove worktree <path> and local branch yaawn/<issue>?` Say that the verification summary and logs under `.yaawn/plans/` and the git-ignored files (`node_modules`, build output, `.env`) go with it, and that it can be restored from the pushed branch with `git worktree add <path> yaawn/<issue>`. Options: **Remove** (recommended) and **Keep**.
+  - **Remove**: run the command below and relay its output — the removed folder, the deleted local branch, and the restore command; or its `FAIL` line, which says why the worktree (or only the local branch) stays.
+
+    ```sh
+    npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/overnight.ts remove-worktree <issue>
+    ```
+
+    It checks everything again, because things can change while the developer decides — the worktree still clean and pushed, the session not inside it, no verification run or agent session still active in it — and removes nothing otherwise. It uses plain `git worktree remove` and `git branch -d`; it never forces either.
+  - **Keep**: say the worktree and the local branch `yaawn/<issue>` stay.
+- `worktree removal: stays — <reason>`: relay the reason; do not ask. When the session runs inside the issue's worktree, the reason says to run verification from the main copy to be offered the removal.
+
+Verification sessions run from the main copy — that is where the removal can be offered.
 
 Never commit or push yourself, and never offer to close the issue.
