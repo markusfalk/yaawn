@@ -5,6 +5,7 @@ The project's own settled terms. Technical grilling (`/yaawn-grill-design`) adds
 - **GitHub project** — a GitHub Projects board. Issue templates name the boards their issues are added to in the frontmatter `projects` field.
 - **Installer** — the `@yaawn/workflow` command (`npx @yaawn/workflow`) that syncs yaawn's agent files into a consumer project and runs the setup wizard.
 - **Issue template** — a markdown template that pre-fills a new issue from its YAML frontmatter. yaawn ships six `yaawn-*` templates.
+- **Issue worktree** — the git worktree an issue's implementation runs in, on the issue's own branch, next to the main copy; removed after its pull request opens when the developer agrees.
 - **Language-tagged instruction** — an instruction file named yaawn-<topic>.<language>.instructions.md whose language tag gates installation on the consumer's selected languages.
 - **Leftover agent session** — a coding-agent process (copilot, claude, vibe) from a previous overnight run that is still running in a worktree after the run's orchestrator was killed without a graceful shutdown. Detected by the pre-flight check, which asks the developer to stop them or refuse to start.
 - **Main copy** — the registered git worktree on the default branch in the bare-repo layout (`<project>/main`); the working copy where plan, grill, and launch sessions run, and the HEAD from which issue worktrees branch.
