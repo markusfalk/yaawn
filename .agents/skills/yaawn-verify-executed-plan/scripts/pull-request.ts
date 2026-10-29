@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { git } from "../../yaawn-implement-plan/scripts/worktrees.js";
+import { git, titleSlug } from "../../yaawn-implement-plan/scripts/worktrees.js";
 
 // Decisions and gh/git wiring for `overnight.ts finish <issue>`: it opens a
 // pull request for the issue's branch — it never commits or pushes.
@@ -105,10 +105,15 @@ function issueTitle(issue: number): string {
   return ghOutput(["issue", "view", String(issue), "--json", "title", "--jq", ".title"]).trim();
 }
 
+export function pullRequestTitle(issue: number, title: string): string {
+  const slug = titleSlug(title);
+  return slug ? `yaawn/${issue}-${slug}` : `yaawn/${issue}`;
+}
+
 export function createPullRequest(issue: number, branch: string, base: string): string {
   const output = ghOutput([
     "pr", "create",
-    "--title", issueTitle(issue),
+    "--title", pullRequestTitle(issue, issueTitle(issue)),
     "--body", `Closes #${issue}`,
     "--assignee", "@me",
     "--base", base,

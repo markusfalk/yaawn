@@ -4,6 +4,7 @@ import {
   createPullRequest,
   defaultBranchFailure,
   parseVerifyResult,
+  pullRequestTitle,
   pushedStateFailures,
 } from "./pull-request.js";
 
@@ -81,6 +82,18 @@ describe("parseVerifyResult", () => {
   });
 });
 
+describe("pullRequestTitle", () => {
+  it("names the pull request yaawn/<issue>-<slug>", () => {
+    expect(pullRequestTitle(25, "Verify: executed plan works!")).toBe(
+      "yaawn/25-verify-executed-plan-works",
+    );
+  });
+
+  it("falls back to yaawn/<issue> when the title has no slug", () => {
+    expect(pullRequestTitle(25, "✨")).toBe("yaawn/25");
+  });
+});
+
 describe("createPullRequest", () => {
   it("assigns the pull request to the current GitHub user", () => {
     execFileSyncMock.mockImplementation(
@@ -101,7 +114,7 @@ describe("createPullRequest", () => {
         "pr",
         "create",
         "--title",
-        "Verify executed plan works",
+        "yaawn/25-verify-executed-plan-works",
         "--body",
         "Closes #25",
         "--assignee",
