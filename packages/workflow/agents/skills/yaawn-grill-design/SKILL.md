@@ -14,9 +14,11 @@ Interview the user relentlessly until you reach a shared understanding. Map the 
 
 Load [`.agents/yaawn-grilling.md`](../../yaawn-grilling.md) and follow it — scope check, rounds, bulk round, the ask tool, and ending the session. Load [references/design-checklist.md](./references/design-checklist.md). It lists the branches the design tree must cover.
 
+Load [`.agents/yaawn-adr.md`](../../yaawn-adr.md) and follow it for the design grill — infer the domain, read its Architecture Decision Records before the first round, surface the accepted ones a question touches, and ask whether to supersede one an answer contradicts.
+
 ## Fact sources
 
-The codebase, the issue and its comments, linked issues, the project glossary `.yaawn/yaawn-project-glossary.md`, and yaawn's glossary `.agents/yaawn-glossary.md`.
+The codebase, the issue and its comments, linked issues, the project glossary `.yaawn/yaawn-project-glossary.md`, yaawn's glossary `.agents/yaawn-glossary.md`, and the ADRs in `.yaawn/adr/<domain>/`.
 
 Read the issue with `gh issue view <number> --comments`. Standalone without an issue, the user's description of what is being built is the story.
 
@@ -35,6 +37,10 @@ The project glossary `.yaawn/yaawn-project-glossary.md` holds the project's doma
 - Write each entry as `- **Term** — definition` and keep the list in alphabetical order.
 - Record terms and short definitions only — no implementation details, file paths, or decisions.
 - When a term the user uses conflicts with an existing entry, tell the user and ask which meaning holds. Never overwrite an entry silently.
+
+## Record architecture decisions
+
+When a decision passes all three ADR gates — or is an `[ADR]` candidate from a concept grill that still passes them — propose writing an ADR and wait for the user's answer. On yes, write `.yaawn/adr/<domain>/yaawn-<number>-<title>.adr.md` with the MADR 4.x template from `.agents/yaawn-adr.md`. When the user agrees to supersede an ADR, write the new one and change only the old one's `status`, linking both ways — never edit an ADR otherwise.
 
 ## Result
 
@@ -59,7 +65,7 @@ Standalone, present them as:
 - <question> — owner: <who>
 ```
 
-This skill writes only the calling skill's decision log and the project glossary — no other files.
+This skill writes only the calling skill's decision log, the project glossary, and confirmed ADRs in `.yaawn/adr/<domain>/` — no other files.
 
 ## Examples
 
