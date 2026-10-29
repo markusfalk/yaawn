@@ -29,7 +29,7 @@ Each round asks the whole **frontier**: every open decision whose prerequisites 
 
 Once every must-ask topic is resolved, the frontier may still hold low-risk branches: decisions that are cheap to change later and where your recommendation is clear. Instead of asking them one by one, you may send them as one **bulk round** — a single multi-select question that lists each branch with its recommended answer, asking which ones the user wants to discuss.
 
-- Put a default answer at the top of the list: **Accept all as recommended**. Ticking it accepts every branch with its recommended answer without further discussion; branches ticked alongside it still go into the next round.
+- Put a default answer at the bottom of the list: **Accept all as recommended**. Ticking it accepts every branch with its recommended answer without further discussion; branches ticked alongside it still go into the next round.
 - **Ticked** branches go into the next round as normal questions.
 - **Unticked** branches are accepted with the recommended answer. Record each one like any other decision; a decision log marks it `(bulk)`.
 - **Must-ask topics never go into a bulk round:** decisions that are expensive to reverse, anything that changes scope or an acceptance criterion, and every topic a calling skill names as must-ask.
