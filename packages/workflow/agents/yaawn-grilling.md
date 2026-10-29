@@ -12,6 +12,10 @@ A compound or oversized subject makes the session drift and the questions get wo
 
 When the issue already has content for the subject — story text or an implementation plan — do not ignore it. Read it first, summarize it in one or two lines, then grill it — challenge each part and refine it. Never silently discard prior content; if a part no longer holds, explain why and propose the revision.
 
+### Load the ADRs
+
+Load [`.agents/yaawn-adr.md`](./yaawn-adr.md). Infer the domain from the plan, the session, the request, and the files, then detect and read its Architecture Decision Records before the first round. Without ADRs, never mention them.
+
 ## Ask in rounds
 
 Each round asks the whole **frontier**: every open decision whose prerequisites are already settled, and nothing else.

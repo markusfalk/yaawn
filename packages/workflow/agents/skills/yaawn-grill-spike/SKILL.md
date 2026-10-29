@@ -14,11 +14,13 @@ Interview the user relentlessly until you reach a shared understanding. Map the 
 
 Load [`.agents/yaawn-grilling.md`](../../yaawn-grilling.md) and follow it — scope check, rounds, bulk round, the ask tool, and ending the session. Load [references/spike-checklist.md](./references/spike-checklist.md). It lists the branches the decision tree must cover.
 
+Load [`.agents/yaawn-adr.md`](../../yaawn-adr.md) and follow it for a concept grill — infer the domain, read its Architecture Decision Records before the first round, surface the accepted ones a question touches, and ask whether to supersede one an answer contradicts. Never write ADR files.
+
 **Re-route:** if an answer reveals that the answer is already known and the work is to build something, it is not a spike. Stop grilling, say so, and send it back to the type picker — `/yaawn-prepare-plan` routes it.
 
 ## Fact sources
 
-The issue and its comments, linked issues, the project glossary `.yaawn/yaawn-project-glossary.md`, and yaawn's glossary `.agents/yaawn-glossary.md`. Never look up code or the technical design. Only read the project glossary — `/yaawn-grill-design` keeps it current.
+The issue and its comments, linked issues, the project glossary `.yaawn/yaawn-project-glossary.md`, yaawn's glossary `.agents/yaawn-glossary.md`, and the ADRs in `.yaawn/adr/<domain>/`. Never look up code or the technical design. Only read the project glossary — `/yaawn-grill-design` keeps it current.
 
 ## Result
 
@@ -30,6 +32,8 @@ End the result with two sections, so `/yaawn-create-plan` does not re-ask what i
 - `## Questions` — one line per unresolved point: `- <question> — owner: <who>`. Write `- none` when nothing is unresolved.
 
 Keep every entry on a single line: no line breaks, and escape `|` as `\|`.
+
+Append ` [ADR]` to a `## Decisions` line whose decision passes all three ADR gates, so `/yaawn-grill-design` can promote it.
 
 ## Examples
 

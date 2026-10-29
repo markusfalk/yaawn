@@ -285,6 +285,8 @@
                   Grilling sessions question you until you and the agent share
                   an understanding and no assumption stays unstated. Every
                   decision is written down, so the agent builds what you meant.
+                  Decisions already settled in an ADR are cited, not argued
+                  again.
                 </p>
               </article>
               <article class="hero-feature" id="feature-5" hidden>
@@ -815,6 +817,7 @@
                     >
                   </li>
                   <li><a href="#skill-yaawn-grilling">yaawn-grilling</a></li>
+                  <li><a href="#skill-yaawn-adr">yaawn-adr</a></li>
                 </ul>
               </div>
               <div class="tree-col">
@@ -826,6 +829,7 @@
                     <a href="#skill-yaawn-eli5-instructions">yaawn-eli5</a>
                   </li>
                   <li><a href="#skill-yaawn-grilling">yaawn-grilling</a></li>
+                  <li><a href="#skill-yaawn-adr">yaawn-adr</a></li>
                 </ul>
               </div>
               <div class="tree-col">
@@ -1061,6 +1065,8 @@
                 Stress-test the implementation design — architecture, data flow,
                 interfaces, edge cases, security, and testing — logging every
                 decision and adding settled terms to the project glossary.
+                Proposes an ADR for each decision that is hard to reverse and
+                writes it only after you confirm.
               </p>
               <span class="where">Planning</span>
             </article>
@@ -1299,7 +1305,22 @@
                 How every grill skill runs a session: asks in rounds over the
                 open frontier, looks up facts itself, leaves decisions to you,
                 and ends only when no assumption stays unstated. Shared by all
-                six grill skills so they behave the same way.
+                seven grill skills so they behave the same way. Reads the
+                domain's ADRs before round one, and concept grills mark
+                ADR-worthy decisions with <code>[ADR]</code>.
+              </p>
+              <span class="where">Grilling</span>
+            </article>
+
+            <article class="skill-cell" id="skill-yaawn-adr">
+              <h3 class="name">yaawn-adr.md</h3>
+              <p>
+                How grill sessions use Architecture Decision Records in
+                <code>.yaawn/adr/&lt;domain&gt;/</code>: cite a settled
+                decision instead of asking again, and ask whether to supersede
+                it when an answer contradicts it. Only
+                <code>/yaawn-grill-design</code> writes ADRs, after you
+                confirm. Without ADRs, grills run as before.
               </p>
               <span class="where">Grilling</span>
             </article>
@@ -1768,9 +1789,11 @@
 │   │   ├── yaawn-grill-refactor/
 │   │   ├── yaawn-grill-spike/
 │   │   └── yaawn-write-other/
+│   ├── yaawn-adr.md
 │   ├── yaawn-glossary.md
 │   └── yaawn-grilling.md
 ├── <span class="t-root">.yaawn/</span>
+│   ├── adr/ <span class="t-link">created by /yaawn-grill-design</span>
 │   ├── .gitignore <span class="t-link">yaawn-settings.json</span>
 │   ├── yaawn-definition-of-done.md
 │   ├── yaawn-verification-commands.md
