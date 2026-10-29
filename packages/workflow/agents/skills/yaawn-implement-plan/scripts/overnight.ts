@@ -9,12 +9,14 @@ import {
   openSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
+import { fileURLToPath } from "node:url";
 import {
   type AgentArguments,
   type AgentChoice,
@@ -442,19 +444,44 @@ function verdictSection(report: string): string {
   return (end === -1 ? rest : rest.slice(0, end)).join("\n");
 }
 
-function blockingCount(report: string): number {
-  const matches = [
-    ...verdictSection(report).matchAll(/^blocking:[ \t]*(\d+)[ \t]*$/gm),
-  ];
+function verdictCount(report: string, name: string): number {
+  const pattern = new RegExp(`^${name}:[ \\t]*(\\d+)[ \\t]*$`, "gm");
+  const matches = [...verdictSection(report).matchAll(pattern)];
   if (matches.length !== 1) {
     throw new Error(
-      `review verdict needs exactly one "blocking: N" line, found ${matches.length}`,
+      `review verdict needs exactly one "${name}: N" line, found ${matches.length}`,
     );
   }
   const count = Number(matches[0][1]);
   if (!Number.isSafeInteger(count))
-    throw new Error("review blocking count is not an integer");
+    throw new Error(`review ${name} count is not an integer`);
   return count;
+}
+
+export function blockingCount(report: string): number {
+  return verdictCount(report, "blocking");
+}
+
+export function findingsCount(report: string): number {
+  return verdictCount(report, "findings");
+}
+
+export interface ReviewCounts {
+  blocking: number;
+  findings: number;
+}
+
+// Fails closed: a total below the blocking count is a malformed verdict, and
+// trusting it could skip the fix step while blocking findings remain.
+export function reviewCounts(report: string): ReviewCounts {
+  const blocking = blockingCount(report);
+  const findings = findingsCount(report);
+  if (findings < blocking) {
+    throw new Error(
+      `review verdict counts ${findings} finding(s) but ${blocking} blocking`,
+    );
+  }
+  return { blocking, findings };
 }
 
 // The review runs --yolo over untrusted code, so the orchestrator — not the
@@ -465,7 +492,7 @@ async function reviewTarget(
   target: Issue,
   tail: string[],
   handle: SessionHandle,
-): Promise<number | null> {
+): Promise<ReviewCounts | null> {
   try {
     removeStaleReviewReport(target.number);
     const before = treeSnapshot();
@@ -485,9 +512,11 @@ async function reviewTarget(
       tail.push("review failed: the review session did not run to completion");
       return null;
     }
-    const blocking = blockingCount(readReviewReport(target.number));
-    tail.push(`review: ${blocking} blocking finding(s)`);
-    return blocking;
+    const counts = reviewCounts(readReviewReport(target.number));
+    tail.push(
+      `review: ${counts.blocking} blocking, ${counts.findings} total finding(s)`,
+    );
+    return counts;
   } catch (error) {
     tail.push(`review failed: ${errorMessage(error)}`);
     return null;
@@ -534,9 +563,9 @@ async function runTarget(
   // requirements, so a review would be wasted effort.
   if (isPrototype(target.labels)) return true;
   announceStage(handle, "review");
-  const blocking = await reviewTarget(target, tail, handle);
-  if (blocking === null) return false;
-  if (blocking > 0) {
+  const counts = await reviewTarget(target, tail, handle);
+  if (counts === null) return false;
+  if (counts.findings > 0) {
     announceStage(handle, "fix");
     await fixTarget(target, tail, handle);
   }
@@ -769,7 +798,20 @@ async function main(): Promise<void> {
   else await launch(command, rest, agentOption);
 }
 
-main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+// Only the script entry point runs main, so tests can import the parsers.
+function isEntryPoint(): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isEntryPoint()) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
+}

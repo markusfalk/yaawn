@@ -25,7 +25,7 @@ Run all commands from the repo root. Review the **whole working-tree diff**:
 - `git diff` — the changes to tracked files.
 - Read each untracked file in full (they do not show up in `git diff`).
 
-If there are no changes outside `.yaawn/plans/`, skip to section 3 and write the report with `blocking: 0` and a note that there were no changes to review.
+If there are no changes outside `.yaawn/plans/`, skip to section 3 and write the report with `blocking: 0`, `findings: 0`, and a note that there were no changes to review.
 
 ## 2. Review against three axes
 
@@ -44,9 +44,9 @@ Only report what you can point to in the diff. When unsure whether a finding is 
 
 ## 3. Write the report
 
-Always write `.yaawn/plans/yaawn-<target>-review.md` — even if the review is partial (say what was not reviewed and why). Never omit the `blocking:` line: a missing or unparseable line fails the target.
+Always write `.yaawn/plans/yaawn-<target>-review.md` — even if the review is partial (say what was not reviewed and why). Never omit the `blocking:` or the `findings:` line: a missing or unparseable line fails the target.
 
-Use exactly this format. The line under `## Verdict` must read `blocking: N` on its own line, where `N` is the integer count of blocking findings (`0` if there are none) — no bold, no backticks, no extra text on that line.
+Use exactly this format. Under `## Verdict`, the line `blocking: N` gives the integer count of blocking findings, and the line `findings: N` gives the integer count of all findings — blocking and non-blocking together (`0` if there are none). Each sits on its own line — no bold, no backticks, no extra text on those lines.
 
 ```markdown
 # Review: #<target>
@@ -54,6 +54,7 @@ Use exactly this format. The line under `## Verdict` must read `blocking: N` on 
 ## Verdict
 
 blocking: 2
+findings: 3
 
 <one or two sentences: overall assessment, and what was not reviewed if the review is partial>
 
@@ -80,10 +81,10 @@ Rules for findings:
 - **Location** is always `file:line` relative to the repo root.
 - **Suggested change** always names the file and says concretely what to change. It must stay within fixing the finding — never suggest touching secrets, CI configuration, or unrelated files, and never suggest git-history commands.
 - If there are no findings, write `No findings.` under `## Findings`.
-- If there were no changes, write `blocking: 0`, state "No changes to review." as the assessment, and `No findings.` under `## Findings`.
+- If there were no changes, write `blocking: 0` and `findings: 0`, state "No changes to review." as the assessment, and `No findings.` under `## Findings`.
 
-The count in `blocking: N` must equal the number of findings whose severity is `blocking`.
+The count in `blocking: N` must equal the number of findings whose severity is `blocking`. The count in `findings: N` must equal the total number of findings — blocking plus non-blocking — so it is never lower than the blocking count.
 
 ## 4. Stop
 
-After writing the report, stop. Do not fix anything — a separate fix session works the blocking findings.
+After writing the report, stop. Do not fix anything — a separate fix session works the findings.
