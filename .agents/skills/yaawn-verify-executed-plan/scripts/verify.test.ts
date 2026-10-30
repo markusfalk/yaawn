@@ -1,5 +1,15 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Issue } from "../../yaawn-implement-plan/scripts/targets.js";
+import { type Issue, succeeds } from "../../yaawn-implement-plan/scripts/targets.js";
 import type { LeftoverSession } from "../../yaawn-implement-plan/scripts/processes.js";
 import type {
   RemovalFacts,
@@ -11,10 +21,16 @@ import {
   type WorktreeRemover,
   type WorktreeSwitch,
   finish,
+  parseInvocation,
+  parseStepStates,
   preflight,
   removeWorktree,
+  runActivePattern,
+  step,
+  stepRefusal,
+  summary,
   worktreeCheckPasses,
-} from "./overnight.js";
+} from "./verify.js";
 import { createPullRequest, defaultBranchFailure } from "./pull-request.js";
 
 const { unresolvedMessage } = vi.hoisted(() => ({
@@ -118,6 +134,261 @@ describe("preflight", () => {
     expect(preflight(issue.number)).toBe(false);
     expect(printed(log)).toContain(`FAIL ${unresolvedMessage}`);
     expect(process.cwd()).toBe(cwd);
+  });
+
+  it("looks for an active run by the issue's verify steps", () => {
+    vi.mocked(succeeds).mockClear();
+
+    preflight(issue.number);
+
+    expect(succeeds).toHaveBeenCalledWith("pgrep", [
+      "-f",
+      "yaawn-verify-executed-plan/scripts/verify.ts step 80 ",
+    ]);
+  });
+
+  it("does not check for a keep-awake tool", () => {
+    vi.mocked(succeeds).mockClear();
+
+    preflight(issue.number);
+
+    expect(vi.mocked(succeeds).mock.calls.map(([command]) => command)).toEqual(["gh", "pgrep"]);
+  });
+});
+
+describe("runActivePattern", () => {
+  it("matches a step of the issue", () => {
+    const pattern = new RegExp(runActivePattern(94));
+
+    expect(pattern.test("tsx .agents/skills/yaawn-verify-executed-plan/scripts/verify.ts step 94 2")).toBe(true);
+  });
+
+  it("does not match a step of an issue whose number starts the same", () => {
+    const pattern = new RegExp(runActivePattern(9));
+
+    expect(pattern.test("tsx .agents/skills/yaawn-verify-executed-plan/scripts/verify.ts step 94 2")).toBe(false);
+  });
+});
+
+describe("parseInvocation", () => {
+  it("reads the issue and the step number for step", () => {
+    expect(parseInvocation(["step", "94", "2"])).toEqual({ command: "step", issue: 94, stepNumber: 2 });
+  });
+
+  it("rejects step without a step number", () => {
+    expect(() => parseInvocation(["step", "94"])).toThrow("Usage:");
+  });
+
+  it("rejects a step number that is not a positive integer", () => {
+    expect(() => parseInvocation(["step", "94", "0"])).toThrow("Usage:");
+  });
+
+  it("rejects a command passed in place of the step number", () => {
+    expect(() => parseInvocation(["step", "94", "rm -rf /"])).toThrow("Usage:");
+  });
+
+  it("rejects an extra argument for the other commands", () => {
+    expect(() => parseInvocation(["summary", "94", "1"])).toThrow("Usage:");
+  });
+
+  it("rejects an issue that is not a positive integer", () => {
+    expect(() => parseInvocation(["summary", "-1"])).toThrow("Usage:");
+  });
+});
+
+describe("parseStepStates", () => {
+  it("lets a later line win and ignores anything else", () => {
+    const states = parseStepStates("step-1 failed\nstep-1 passed\ngarbage\nstep-2 skipped\n");
+
+    expect([...states]).toEqual([[1, "passed"]]);
+  });
+});
+
+describe("stepRefusal", () => {
+  it("refuses a step beyond the configured commands", () => {
+    expect(stepRefusal(3, 2, new Map())).toMatch(/^step 3 is out of range/);
+  });
+
+  it("refuses step 0", () => {
+    expect(stepRefusal(0, 2, new Map())).toMatch(/^step 0 is out of range/);
+  });
+
+  it("refuses when an earlier step is missing", () => {
+    expect(stepRefusal(3, 3, new Map([[1, "passed"]]))).toBe("step 3 refused — step-2 has not passed");
+  });
+
+  it("refuses when an earlier step failed", () => {
+    expect(stepRefusal(2, 2, new Map([[1, "failed"]]))).toBe("step 2 refused — step-1 has not passed");
+  });
+
+  it("allows step 1 without any recorded state", () => {
+    expect(stepRefusal(1, 2, new Map())).toBeNull();
+  });
+
+  it("allows a step once every earlier step passed", () => {
+    expect(stepRefusal(3, 3, new Map([[1, "passed"], [2, "passed"]]))).toBeNull();
+  });
+});
+
+describe("verification steps", () => {
+  const plans = ".yaawn/plans";
+  const stepLog = (number: number): string => `${plans}/yaawn-80-verify-step-${number}.log`;
+  const statesFile = `${plans}/yaawn-80-verify-steps.txt`;
+  const summaryFile = `${plans}/yaawn-80-verify-summary.md`;
+  let cwd: string;
+  let dir: string;
+
+  const configure = (...commands: string[]): void => {
+    writeFileSync(
+      ".yaawn/yaawn-verification-commands.md",
+      `# Verification commands\n\n${commands.map((command) => `- \`${command}\``).join("\n")}\n`,
+    );
+  };
+
+  const read = (file: string): string => readFileSync(file, "utf-8");
+
+  beforeEach(() => {
+    cwd = process.cwd();
+    dir = mkdtempSync(path.join(tmpdir(), "yaawn-verify-"));
+    process.chdir(dir);
+    mkdirSync(plans, { recursive: true });
+  });
+
+  afterEach(() => {
+    process.chdir(cwd);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  describe("step", () => {
+    it("prints the one result line naming the command and its log", async () => {
+      configure("echo hello");
+
+      await step(issue.number, 1, okSwitch());
+
+      expect(log.mock.calls.at(-1)?.join(" ")).toBe(`step-1 passed — echo hello — ${stepLog(1)}`);
+    });
+
+    it("writes the command's output to the log", async () => {
+      configure("printf 'step-%s' output");
+
+      await step(issue.number, 1, okSwitch());
+
+      expect(read(stepLog(1))).toContain("step-output");
+    });
+
+    it("does not print the command's output", async () => {
+      configure("printf 'step-%s' output");
+
+      await step(issue.number, 1, okSwitch());
+
+      expect(printed(log)).not.toContain("step-output");
+    });
+
+    it("records a passing step", async () => {
+      configure("true");
+
+      expect(await step(issue.number, 1, okSwitch())).toBe(true);
+      expect(read(statesFile)).toBe("step-1 passed\n");
+    });
+
+    it("records a failing step", async () => {
+      configure("echo broken && exit 1");
+
+      expect(await step(issue.number, 1, okSwitch())).toBe(false);
+      expect(read(statesFile)).toBe("step-1 failed\n");
+    });
+
+    it("resets the earlier summary, step logs, and state on step 1", async () => {
+      configure("true");
+      writeFileSync(summaryFile, "Result: passed\n");
+      writeFileSync(stepLog(2), "old output\n");
+      writeFileSync(statesFile, "step-1 passed\nstep-2 passed\n");
+
+      await step(issue.number, 1, okSwitch());
+
+      expect([existsSync(summaryFile), existsSync(stepLog(2)), read(statesFile)]).toEqual([
+        false,
+        false,
+        "step-1 passed\n",
+      ]);
+    });
+
+    it("refuses a step beyond the configured commands without running anything", async () => {
+      configure("true");
+      writeFileSync(statesFile, "step-1 passed\n");
+
+      expect(await step(issue.number, 2, okSwitch())).toBe(false);
+      expect(existsSync(stepLog(2))).toBe(false);
+    });
+
+    it("refuses when an earlier step is missing", async () => {
+      configure("true", "touch ran");
+
+      expect(await step(issue.number, 2, okSwitch())).toBe(false);
+      expect(existsSync("ran")).toBe(false);
+    });
+
+    it("refuses when an earlier step failed", async () => {
+      configure("false", "touch ran");
+      writeFileSync(statesFile, "step-1 failed\n");
+
+      expect(await step(issue.number, 2, okSwitch())).toBe(false);
+      expect(existsSync("ran")).toBe(false);
+    });
+
+    it("runs the next step once the earlier ones passed", async () => {
+      configure("true", "touch ran");
+      writeFileSync(statesFile, "step-1 passed\n");
+
+      expect(await step(issue.number, 2, okSwitch())).toBe(true);
+      expect(existsSync("ran")).toBe(true);
+    });
+  });
+
+  describe("summary", () => {
+    it("passes when every command passed", () => {
+      configure("true", "true");
+      writeFileSync(statesFile, "step-1 passed\nstep-2 passed\n");
+
+      expect(summary(issue.number, okSwitch())).toBe(true);
+      expect(read(summaryFile)).toContain("Result: passed");
+    });
+
+    it("fails with the failing step's log tail", () => {
+      configure("true", "false");
+      writeFileSync(statesFile, "step-1 passed\nstep-2 failed\n");
+      writeFileSync(stepLog(2), "assertion went wrong\n");
+
+      expect(summary(issue.number, okSwitch())).toBe(false);
+      expect(read(summaryFile)).toContain("## step-2 — failing output (last 40 lines)\n\n```\nassertion went wrong\n```");
+    });
+
+    it("marks the commands after a failure as skipped", () => {
+      configure("false", "true");
+      writeFileSync(statesFile, "step-1 failed\n");
+
+      summary(issue.number, okSwitch());
+
+      expect(read(summaryFile)).toContain(`| true | skipped | ${stepLog(2)} |`);
+    });
+
+    it("fails when the state file is missing", () => {
+      configure("true");
+
+      expect(summary(issue.number, okSwitch())).toBe(false);
+      expect(read(summaryFile)).toContain("Result: failed");
+    });
+
+    it("prints one line per command and the result", () => {
+      configure("true", "false");
+      writeFileSync(statesFile, "step-1 passed\nstep-2 failed\n");
+
+      summary(issue.number, okSwitch());
+
+      expect(printed(log)).toContain(
+        ["step-1 passed — true", "step-2 failed — false", `Result: failed — ${summaryFile}`].join("\n"),
+      );
+    });
   });
 });
 

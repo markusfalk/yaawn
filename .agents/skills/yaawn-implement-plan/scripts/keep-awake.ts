@@ -1,7 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 
-// Shared by the overnight scripts of yaawn-implement-plan and
-// yaawn-verify-executed-plan.
+// Shared by the overnight scripts of yaawn-implement-plan.
 
 export interface KeepAwakeTool {
   command: string;
