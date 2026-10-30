@@ -3,21 +3,30 @@
     {
       "id": "agent",
       "title": "Coding Agent",
-      "description": "Pick the coding agent you work with.\nyaawn makes its skills available where that agent looks for them.\nYour choice lives in .yaawn/yaawn-settings.json.",
+      "description": "What coding agent should yaawn use?",
       "kind": "single-select",
       "targetFile": "",
       "placeholder": "",
       "options": [
-        { "value": "copilot", "label": "GitHub Copilot" },
-        { "value": "claude", "label": "Claude Code" },
-        { "value": "vibe", "label": "Mistral Vibe" }
+        {
+          "value": "copilot",
+          "label": "GitHub Copilot"
+        },
+        {
+          "value": "claude",
+          "label": "Claude Code"
+        },
+        {
+          "value": "vibe",
+          "label": "Mistral Vibe"
+        }
       ],
       "default": "copilot"
     },
     {
       "id": "definition-of-done",
       "title": "Definition of Done",
-      "description": "Tasks your team requires before work counts as done.\nThey live in .yaawn/yaawn-definition-of-done.md and survive updates.",
+      "description": "What tasks must be completed by the developer for work to be considered done?",
       "kind": "text-list",
       "targetFile": "definitionOfDone",
       "placeholder": "Changelog entry written"
@@ -25,31 +34,31 @@
     {
       "id": "verification-commands",
       "title": "Verification Commands",
-      "description": "Commands /yaawn-verify-executed-plan runs in this order, stopping at the first failure.\nPut the cheap ones first (lint, typecheck, tests) and e2e last.\nThey live in .yaawn/yaawn-verification-commands.md.",
+      "description": "What commands should be automatically run during verification phase?",
       "kind": "text-list",
       "targetFile": "verificationCommands",
-      "placeholder": "npm run lint && npm test"
+      "placeholder": "npm run test"
     },
     {
-      "id": "personas",
+      "id": "user-roles",
       "title": "User Roles",
-      "description": "Roles your product's users have — the \"As a …\" of a user story.\nThe story skills write from these roles; with none listed they use Developer.\nOptionally add \" - \" and what the role wants to achieve.\nThey live in .yaawn/yaawn-user-roles.md and survive updates.",
+      "description": "What user roles should be considered when writing user stories?",
       "kind": "text-list",
       "targetFile": "userRoles",
-      "placeholder": "Account Owner - wants to keep the account secure"
+      "placeholder": "<Role Name> - <Role Goal>"
     },
     {
       "id": "github-projects",
       "title": "GitHub Projects",
-      "description": "Names of the GitHub projects new issues should be added to.\nThey are written to the projects line of every yaawn issue template\nin .github/ISSUE_TEMPLATE/ and merged with the names already there.",
+      "description": "What GitHub projects should new issues be added to? (GitHub convention for issue templates)",
       "kind": "projects-list",
       "targetFile": "",
-      "placeholder": "Team Board"
+      "placeholder": "my-org/42"
     },
     {
       "id": "languages",
       "title": "Languages",
-      "description": "Check the languages your project uses —\nonly the matching instructions are installed.",
+      "description": "What languages are you using in your project?",
       "kind": "multiselect",
       "targetFile": "",
       "placeholder": ""
