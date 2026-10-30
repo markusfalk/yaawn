@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { git, titleSlug } from "../../yaawn-implement-plan/scripts/worktrees.js";
 
-// Decisions and gh/git wiring for `overnight.ts finish <issue>`: it opens a
+// Decisions and gh/git wiring for `verify.ts finish <issue>`: it opens a
 // pull request for the issue's branch — it never commits or pushes.
 
 export type VerifyResult = "passed" | "failed" | "missing";
