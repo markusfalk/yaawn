@@ -26,6 +26,7 @@ import {
   agentCli,
   readAgent,
   transcriptExtension,
+  usageExtension,
 } from "./agent.js";
 import { keepAwakeWhileRunning, printWalkAwayBanner } from "./keep-awake.js";
 import {
@@ -49,17 +50,27 @@ import {
   unansweredQuestionTexts,
 } from "./targets.js";
 import { isPrototype, runsInOwnWorktree, worktreePath } from "./worktrees.js";
+import {
+  type SessionUsage,
+  readSessionUsage,
+  removeUsageReport,
+  usageBlock,
+  watchResultEvent,
+} from "./usage.js";
 
 type RunState = "pending" | "running" | "done" | "failed" | "skipped";
 
 interface RunOutcome {
   states: Map<number, RunState>;
   tails: Map<number, string[]>;
+  usage: Map<number, SessionUsage[]>;
 }
 
 interface SessionHandle {
   readonly agent: AgentName;
   readonly laneIssue: number;
+  // Per target, one entry per session that ran.
+  readonly usage: Map<number, SessionUsage[]>;
   current: ChildProcess | null;
 }
 
@@ -70,6 +81,7 @@ interface SessionSpec {
   kind: SessionKind;
   nameSuffix: string;
   transcriptPath: string;
+  usagePath: string;
 }
 
 interface TreeSnapshot {
@@ -120,6 +132,13 @@ const reviewTranscriptPath = (issue: number, agent: AgentName): string =>
 
 const fixTranscriptPath = (issue: number, agent: AgentName): string =>
   `${plansDir}/yaawn-${issue}-fix-session${transcriptExtension(agent)}`;
+
+const usageReportPath = (
+  issue: number,
+  session: string,
+  agent: AgentName,
+): string =>
+  `${plansDir}/yaawn-${issue}-${session}-usage${usageExtension(agent)}`;
 
 function implementationPlanSection(body: string): string {
   const lines = body.replace(/\r\n/g, "\n").split("\n");
@@ -197,6 +216,7 @@ function implementSession(target: Issue, agent: AgentName): SessionSpec {
     kind: "implement",
     nameSuffix: "",
     transcriptPath: implementTranscriptPath(target.number, agent),
+    usagePath: usageReportPath(target.number, "overnight", agent),
   };
 }
 
@@ -210,6 +230,7 @@ function reviewSession(target: Issue, agent: AgentName): SessionSpec {
     kind: "review",
     nameSuffix: "-review",
     transcriptPath: reviewTranscriptPath(target.number, agent),
+    usagePath: usageReportPath(target.number, "review", agent),
   };
 }
 
@@ -221,6 +242,7 @@ function fixSession(target: Issue, agent: AgentName): SessionSpec {
     kind: "fix",
     nameSuffix: "-fix",
     transcriptPath: fixTranscriptPath(target.number, agent),
+    usagePath: usageReportPath(target.number, "fix", agent),
   };
 }
 
@@ -257,6 +279,7 @@ function startSession(spec: SessionSpec, tail: string[]): ChildProcess {
     prompt: buildPrompt(spec.promptPath, spec.target.number),
     name: `${sessionName(spec.target)}${spec.nameSuffix}`,
     transcriptPath: spec.transcriptPath,
+    usagePath: spec.usagePath,
   });
   const session = spawn(command.binary, command.args, {
     stdio: ["ignore", "pipe", "pipe"],
@@ -276,7 +299,11 @@ function runSession(
   handle: SessionHandle,
 ): Promise<number | null> {
   return new Promise((resolve) => {
+    clearUsageReport(spec, tail);
     const session = startSession(spec, tail);
+    const resultEvent = watchResultEvent(
+      spec.agent === "claude" ? session.stdout : null,
+    );
     handle.current = session;
     let settled = false;
     const settle = (code: number | null): void => {
@@ -291,9 +318,37 @@ function runSession(
     });
     session.on("exit", (code) => {
       killLeftovers(session, tail);
-      void drainOutput(session).then(() => settle(code));
+      void drainOutput(session).then(() => {
+        recordUsage(spec, resultEvent(), tail, handle);
+        settle(code);
+      });
     });
   });
+}
+
+function clearUsageReport(spec: SessionSpec, tail: string[]): void {
+  try {
+    removeUsageReport(spec.usagePath);
+  } catch (error) {
+    tail.push(`could not remove ${spec.usagePath}: ${errorMessage(error)}`);
+  }
+}
+
+// Usage is informational: a missing or malformed report never fails a target.
+function recordUsage(
+  spec: SessionSpec,
+  resultEvent: unknown,
+  tail: string[],
+  handle: SessionHandle,
+): void {
+  const sessions = handle.usage.get(spec.target.number) ?? [];
+  handle.usage.set(spec.target.number, sessions);
+  try {
+    sessions.push(readSessionUsage(spec.agent, spec.usagePath, resultEvent));
+  } catch (error) {
+    sessions.push(null);
+    tail.push(`no usage from the ${spec.kind} session: ${errorMessage(error)}`);
+  }
 }
 
 // The session runs in its own process group; whatever it left running
@@ -604,7 +659,7 @@ async function runInOrder(
     const succeeded = await runTarget(target, tail, handle);
     setState(target.number, succeeded ? "done" : "failed");
   }
-  return { states, tails };
+  return { states, tails, usage: handle.usage };
 }
 
 function codeBlock(lines: string[]): string {
@@ -637,8 +692,12 @@ function targetResult(
   issue: number,
   state: RunState,
   tail: string[] = [],
+  sessions: SessionUsage[] = [],
 ): string {
   const parts = [`#${issue} ${state}`];
+  const tokens = usageBlock("tokens", sessions);
+  // The blank line ends the list, so the summary never joins its last item.
+  if (tokens) parts.push(`${tokens}\n`);
   if (existsSync(summaryPath(issue))) {
     parts.push(readFileSync(summaryPath(issue), "utf-8").trim());
   }
@@ -669,11 +728,25 @@ function runResultLine(states: Map<number, RunState>): string {
   return `run result: ${done.length} done, ${failed}, ${skipped}`;
 }
 
-function finalResult({ states, tails }: RunOutcome): string {
-  const targets = [...states].map(([issue, state]) =>
-    targetResult(issue, state, tails.get(issue)),
+// The lane total sits right under the run result line, so the parent's
+// summary shows it per lane.
+function runLines(outcome: RunOutcome): string {
+  const tokens = usageBlock("run tokens", [...outcome.usage.values()].flat());
+  return [runResultLine(outcome.states), ...(tokens ? [tokens] : [])].join(
+    "\n",
   );
-  return ["--- summary", ...targets, runResultLine(states)].join("\n\n");
+}
+
+function finalResult(outcome: RunOutcome): string {
+  const targets = [...outcome.states].map(([issue, state]) =>
+    targetResult(
+      issue,
+      state,
+      outcome.tails.get(issue),
+      outcome.usage.get(issue),
+    ),
+  );
+  return ["--- summary", ...targets, runLines(outcome)].join("\n\n");
 }
 
 function reportFinalResult(parent: number, outcome: RunOutcome): void {
@@ -687,7 +760,12 @@ async function run(parent: number, agent: AgentName): Promise<boolean> {
   const ordered = executionOrder(resolveTargets(parent));
   await keepAwakeWhileRunning();
   printWalkAwayBanner(agent);
-  const handle: SessionHandle = { agent, laneIssue: parent, current: null };
+  const handle: SessionHandle = {
+    agent,
+    laneIssue: parent,
+    usage: new Map(),
+    current: null,
+  };
   const releaseShutdownWatch = stopSessionOnShutdown(handle);
   let outcome: RunOutcome;
   try {

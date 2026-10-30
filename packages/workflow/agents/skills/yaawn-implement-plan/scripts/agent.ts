@@ -19,6 +19,8 @@ export interface AgentSession {
   prompt: string;
   name: string;
   transcriptPath: string;
+  // Copilot writes a usage JSON file here, Vibe an output directory.
+  usagePath: string;
 }
 
 export interface AgentCommand {
@@ -57,6 +59,13 @@ const transcriptExtensions: Record<AgentName, string> = {
   copilot: ".md",
   claude: ".jsonl",
   vibe: ".jsonl",
+};
+
+// Claude reports usage on stdout only; its usage path stays unused.
+const usageExtensions: Record<AgentName, string> = {
+  copilot: ".json",
+  claude: "",
+  vibe: "",
 };
 
 function isAgentName(value: unknown): value is AgentName {
@@ -146,6 +155,10 @@ export function transcriptExtension(agent: AgentName): string {
   return transcriptExtensions[agent];
 }
 
+export function usageExtension(agent: AgentName): string {
+  return usageExtensions[agent];
+}
+
 function copilotArgs(session: AgentSession): string[] {
   return [
     "-p",
@@ -161,6 +174,8 @@ function copilotArgs(session: AgentSession): string[] {
     session.name,
     "--share",
     session.transcriptPath,
+    "--usage-output-file",
+    session.usagePath,
   ];
 }
 
@@ -189,6 +204,8 @@ function vibeArgs(session: AgentSession): string[] {
     "ask_user_question",
     "--output",
     "streaming",
+    "--output-dir",
+    session.usagePath,
   ];
 }
 
