@@ -12,7 +12,7 @@ export type AgentName = (typeof agentNames)[number];
 export type AgentChoice =
   { ok: true; agent: AgentName } | { ok: false; failure: string };
 
-export type SessionKind = "implement" | "review" | "fix";
+export type SessionKind = "implement" | "summarize" | "review" | "fix";
 
 export interface AgentSession {
   kind: SessionKind;
@@ -45,12 +45,14 @@ const copilotEffort = "medium";
 // The reviewer runs on a different model than the implementer.
 const copilotModels: Record<SessionKind, string> = {
   implement: "claude-opus-5.5",
+  summarize: "claude-opus-5.5",
   review: "gpt-5.3-codex",
   fix: "claude-opus-5.5",
 };
 
 const claudeModels: Record<SessionKind, string> = {
   implement: "opus",
+  summarize: "opus",
   review: "sonnet",
   fix: "opus",
 };

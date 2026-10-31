@@ -14,6 +14,7 @@ import {
   claudeUsage,
   copilotUsage,
   readSessionUsage,
+  sessionUsageBlock,
   usageBlock,
   vibeUsage,
   watchResultEvent,
@@ -218,6 +219,117 @@ describe("usageBlock", () => {
   it("says so when no session reported usage", () => {
     expect(usageBlock("tokens", [null, null])).toBe(
       "tokens:\n- 2 of 2 sessions reported no usage",
+    );
+  });
+});
+
+describe("sessionUsageBlock", () => {
+  const split = {
+    mainAgent: tokens(1_000, 500, 100),
+    subagents: tokens(58_000, 0, 60),
+  };
+
+  it("is null when no session ran", () => {
+    expect(sessionUsageBlock("tokens", [])).toBeNull();
+  });
+
+  it("lists one named entry per session in run order, then the summed total", () => {
+    expect(
+      sessionUsageBlock("tokens", [
+        { session: "overnight-session-1", usage: split },
+        { session: "review-1", usage: split },
+      ]),
+    ).toBe(
+      [
+        "tokens:",
+        "- overnight-session-1:",
+        "  - main agent: 1K input (500 cached), 100 output",
+        "  - subagents: 58K input (0 cached), 60 output",
+        "- review-1:",
+        "  - main agent: 1K input (500 cached), 100 output",
+        "  - subagents: 58K input (0 cached), 60 output",
+        "- total:",
+        "  - main agent: 2K input (1K cached), 200 output",
+        "  - subagents: 116K input (0 cached), 120 output",
+      ].join("\n"),
+    );
+  });
+
+  it("marks a session that reported no usage and counts it in the total", () => {
+    expect(
+      sessionUsageBlock("tokens", [
+        { session: "overnight-session-1", usage: split },
+        { session: "fix-session-blocking", usage: null },
+      ]),
+    ).toBe(
+      [
+        "tokens:",
+        "- overnight-session-1:",
+        "  - main agent: 1K input (500 cached), 100 output",
+        "  - subagents: 58K input (0 cached), 60 output",
+        "- fix-session-blocking: no usage reported",
+        "- total:",
+        "  - main agent: 1K input (500 cached), 100 output",
+        "  - subagents: 58K input (0 cached), 60 output",
+        "  - 1 of 2 sessions reported no usage",
+      ].join("\n"),
+    );
+  });
+
+  it("totals all agents when a session reported no subagent split", () => {
+    expect(
+      sessionUsageBlock("tokens", [
+        { session: "overnight-session-1", usage: split },
+        { session: "summarize", usage: { allAgents: tokens(1_000, 0, 40) } },
+      ]),
+    ).toBe(
+      [
+        "tokens:",
+        "- overnight-session-1:",
+        "  - main agent: 1K input (500 cached), 100 output",
+        "  - subagents: 58K input (0 cached), 60 output",
+        "- summarize:",
+        "  - all agents: 1K input (0 cached), 40 output (no subagent split reported)",
+        "- total:",
+        "  - all agents: 60K input (500 cached), 200 output (no subagent split reported)",
+      ].join("\n"),
+    );
+  });
+
+  it("says so in the total when no session reported usage", () => {
+    expect(
+      sessionUsageBlock("tokens", [
+        { session: "overnight-session-1", usage: null },
+        { session: "review-1", usage: null },
+      ]),
+    ).toBe(
+      [
+        "tokens:",
+        "- overnight-session-1: no usage reported",
+        "- review-1: no usage reported",
+        "- total:",
+        "  - 2 of 2 sessions reported no usage",
+      ].join("\n"),
+    );
+  });
+
+  it("leaves the lane's run tokens a single total without session entries", () => {
+    const sessions = [
+      { session: "overnight-session-1", usage: split },
+      { session: "review-1", usage: split },
+    ];
+
+    expect(
+      usageBlock(
+        "run tokens",
+        sessions.map((named) => named.usage),
+      ),
+    ).toBe(
+      [
+        "run tokens:",
+        "- main agent: 2K input (1K cached), 200 output",
+        "- subagents: 116K input (0 cached), 120 output",
+      ].join("\n"),
     );
   });
 });

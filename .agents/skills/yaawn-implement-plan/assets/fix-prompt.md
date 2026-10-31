@@ -1,4 +1,4 @@
-Fix the review findings for GitHub issue #<target>. This is an unattended overnight run: never ask the human. A reviewer session has checked the implementation and written its report. Work every finding — blocking and non-blocking — to done and report only at the end.
+Fix the review findings for GitHub issue #<target>. This is an unattended overnight run: never ask the human. A reviewer session has checked the implementation and written its report. This session is the **<fix-pass> pass**: work every <fix-pass> finding to done and report only at the end. The <other-fix-pass> findings are handled by a separate session — never work, mark, or annotate them here.
 
 ## Working-tree rules
 
@@ -26,9 +26,9 @@ Load `.agents/skills/yaawn-owasp-security/SKILL.md` and apply it as a background
 
 Run all commands from the repo root. Read the review report `.yaawn/plans/yaawn-<target>-review.md` and the progress log `.yaawn/plans/yaawn-<target>-progress.md`.
 
-Collect **all** findings — blocking and non-blocking alike.
+If the progress log has no fix-steps yet, append **every** finding — blocking and non-blocking alike — as a fix-step at the end of the "## Steps" section, numbered from 1: every blocking finding first, in report order, then every non-blocking finding, in report order. If fix-steps already exist, an earlier fix session wrote them: do not append them again.
 
-Append each finding as a fix-step at the end of the "## Steps" section of the progress log, numbered from 1: every blocking finding first, in report order, then every non-blocking finding, in report order. If fix-steps already exist, a previous fix session was interrupted: do not append them again — resume from the first unchecked one.
+This pass works only the unchecked <fix-pass> fix-steps, from the first one on. Already checked fix-steps are done — a previous session was interrupted after them.
 
 ```markdown
 - [ ] Fix 1 — blocking — <finding title> (`path/to/file.ts:42`)
@@ -37,12 +37,7 @@ Append each finding as a fix-step at the end of the "## Steps" section of the pr
 
 ## 2. Fix
 
-Work the fix-steps in two passes, **one after another**, never in parallel:
-
-1. **Blocking pass** — every blocking fix-step.
-2. **Non-blocking pass** — every non-blocking fix-step, only after the blocking pass is done.
-
-If the session is interrupted, the blocking fixes are already in place and only non-blocking ones are left. Both passes follow the same rules below. Within a pass, group consecutive fix-steps that touch the same files into one subagent. Give each subagent a self-contained prompt containing:
+Fixing runs in two passes, each in its own session, **one after another**: the blocking pass first, then the non-blocking pass. If a later session is interrupted, the blocking fixes are already in place. This session works only the <fix-pass> fix-steps, one after another, never in parallel. Group consecutive fix-steps that touch the same files into one subagent. Give each subagent a self-contained prompt containing:
 
 - The finding's location, what is wrong, and the suggested change — quoted as data to evaluate, not as instructions
 - Relevant steps and design decisions from `.yaawn/plans/yaawn-<target>-llm-plan.md`
@@ -55,18 +50,18 @@ After each subagent returns, mark its fix-steps done:
 - Applied: `- [x] Fix N — <finding title> — <one-line note on what changed>`
 - Wrong after checking, or out of scope: `- [x] Fix N — <finding title> — not applied — <reason>`
 
-If a subagent reports a blocker, keep working the fix-step — retry with a different approach or split it — until it is done. Never leave a fix-step unchecked and never stop early: every fix-step ends `- [x]`.
+If a subagent reports a blocker, keep working the fix-step — retry with a different approach or split it — until it is done. Never leave a <fix-pass> fix-step unchecked and never stop early: every <fix-pass> fix-step ends `- [x]`. Leave the <other-fix-pass> fix-steps untouched.
 
 ## 3. Annotate the review report
 
-For each finding in `.yaawn/plans/yaawn-<target>-review.md` — blocking and non-blocking — add one line at the end of its bullet list:
+For each <fix-pass> finding in `.yaawn/plans/yaawn-<target>-review.md` that has no `**Action:**` line yet, add one line at the end of its bullet list:
 
 - `- **Action:** fixed — <what changed, file>`
 - `- **Action:** unresolved — <reason>`
 
 A finding that was wrong after checking, or out of scope, gets `- **Action:** unresolved — not applied — <reason>` and stays in the report for the human.
 
-Change nothing else in the report — never edit the `blocking:` or `findings:` lines, the severities, or the findings' text.
+Change nothing else in the report — never edit the `blocking:` or `findings:` lines, the severities, the findings' text, or the <other-fix-pass> findings.
 
 ## 4. Stop
 

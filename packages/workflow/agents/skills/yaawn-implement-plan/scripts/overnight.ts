@@ -1,22 +1,26 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  type Stats,
+  closeSync,
   constants,
   createWriteStream,
   existsSync,
+  fstatSync,
   lstatSync,
   mkdirSync,
   openSync,
   readFileSync,
+  readdirSync,
   readlinkSync,
   realpathSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import path from "node:path";
 import {
   type AgentArguments,
   type AgentChoice,
@@ -45,15 +49,22 @@ import {
   isDone,
   issueRefs,
   plansDir,
+  progressPath,
   resolveTargets,
   resultPath,
   unansweredQuestionTexts,
 } from "./targets.js";
-import { isPrototype, runsInOwnWorktree, worktreePath } from "./worktrees.js";
 import {
-  type SessionUsage,
+  currentToplevel,
+  isPrototype,
+  runsInOwnWorktree,
+  worktreePath,
+} from "./worktrees.js";
+import {
+  type NamedSessionUsage,
   readSessionUsage,
   removeUsageReport,
+  sessionUsageBlock,
   usageBlock,
   watchResultEvent,
 } from "./usage.js";
@@ -63,14 +74,14 @@ type RunState = "pending" | "running" | "done" | "failed" | "skipped";
 interface RunOutcome {
   states: Map<number, RunState>;
   tails: Map<number, string[]>;
-  usage: Map<number, SessionUsage[]>;
+  usage: Map<number, NamedSessionUsage[]>;
 }
 
 interface SessionHandle {
   readonly agent: AgentName;
   readonly laneIssue: number;
   // Per target, one entry per session that ran.
-  readonly usage: Map<number, SessionUsage[]>;
+  readonly usage: Map<number, NamedSessionUsage[]>;
   current: ChildProcess | null;
 }
 
@@ -80,8 +91,12 @@ interface SessionSpec {
   promptPath: string;
   kind: SessionKind;
   nameSuffix: string;
+  // Names the session in the per-target tokens: list and its usage file.
+  label: string;
   transcriptPath: string;
   usagePath: string;
+  // Filled in after <target>, so placeholder text inside a value stays literal.
+  placeholders?: Record<string, string>;
 }
 
 interface TreeSnapshot {
@@ -95,13 +110,38 @@ const sessionPromptPath =
   ".agents/skills/yaawn-implement-plan/assets/session-prompt.md";
 const reviewPromptPath =
   ".agents/skills/yaawn-implement-plan/assets/review-prompt.md";
+const summarizePromptPath =
+  ".agents/skills/yaawn-implement-plan/assets/summarize-prompt.md";
 const fixPromptPath =
   ".agents/skills/yaawn-implement-plan/assets/fix-prompt.md";
 const implementationPlanHeading = "## Implementation Plan";
 const maxSessionTitleLength = 50;
 const exitCodeTerminated = 143;
 const failureTailLines = 20;
-const maxReviewReportBytes = 256 * 1024;
+const chunkStepPlaceholder = "<chunk-step>";
+const maxChunkStepLength = 500;
+const firstChunkStep =
+  "No progress log exists yet: create it, then work its first unchecked step.";
+const uncheckedStepPattern = /^\s*- \[ \] (.*)$/;
+const checkedStepPattern = /^\s*- \[x\]/;
+// Reports, progress logs, and summaries are small markdown files; anything
+// a --yolo session left at their paths is read only up to this cap.
+const maxSessionFileBytes = 256 * 1024;
+const defaultReviewChunkBytes = 100 * 1024;
+// numstat counts lines, not bytes: a changed line is estimated at this size.
+const estimatedBytesPerDiffLine = 100;
+const chunkFilesPlaceholder = "<chunk-files>";
+const chunkReportPlaceholder = "<chunk-report>";
+const chunkIndexPlaceholder = "<chunk-index>";
+const chunkCountPlaceholder = "<chunk-count>";
+const fixPassPlaceholder = "<fix-pass>";
+const otherFixPassPlaceholder = "<other-fix-pass>";
+const uncheckedBlockingFixPattern = /^\s*- \[ \] Fix \d+ — blocking —/m;
+const safePathPattern = /^[A-Za-z0-9._@+/-]+$/;
+const numstatPattern = /^(-|\d+)\t(-|\d+)\t(.*)$/s;
+const findingHeadingPattern = /^### \d+\.[ \t]+(.*)$/;
+const severityPattern = /^- \*\*Severity:\*\*[ \t]*(blocking|non-blocking)[ \t]*$/m;
+const sectionEndPattern = /^#{1,2} /;
 const gitOutputMaxBuffer = 512 * 1024 * 1024;
 const outsidePlansDir = ["--", ".", `:!${plansDir}`];
 const transcriptFlags =
@@ -121,19 +161,54 @@ const summaryPath = (issue: number): string =>
 const llmPlanPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-llm-plan.md`;
 
-const implementTranscriptPath = (issue: number, agent: AgentName): string =>
-  `${plansDir}/yaawn-${issue}-overnight-session${transcriptExtension(agent)}`;
+const implementSessionLabel = (chunk: number): string =>
+  `overnight-session-${chunk}`;
+
+export const implementTranscriptPath = (
+  issue: number,
+  chunk: number,
+  agent: AgentName,
+): string =>
+  `${plansDir}/yaawn-${issue}-${implementSessionLabel(chunk)}${transcriptExtension(agent)}`;
+
+const summarizeTranscriptPath = (issue: number, agent: AgentName): string =>
+  `${plansDir}/yaawn-${issue}-summarize-session${transcriptExtension(agent)}`;
 
 const reviewReportPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-review.md`;
 
-const reviewTranscriptPath = (issue: number, agent: AgentName): string =>
-  `${plansDir}/yaawn-${issue}-review-session${transcriptExtension(agent)}`;
+export const reviewChunkReportPath = (issue: number, chunk: number): string =>
+  `${plansDir}/yaawn-${issue}-review-${chunk}.md`;
 
-const fixTranscriptPath = (issue: number, agent: AgentName): string =>
-  `${plansDir}/yaawn-${issue}-fix-session${transcriptExtension(agent)}`;
+const reviewChunkReportName = (issue: number): RegExp =>
+  new RegExp(`^yaawn-${issue}-review(-\\d+)?\\.md$`);
 
-const usageReportPath = (
+const reviewSessionLabel = (chunk: number): string => `review-${chunk}`;
+
+export const reviewTranscriptPath = (
+  issue: number,
+  chunk: number,
+  agent: AgentName,
+): string =>
+  `${plansDir}/yaawn-${issue}-review-session-${chunk}${transcriptExtension(agent)}`;
+
+export type FixPass = "blocking" | "non-blocking";
+
+const otherFixPass: Record<FixPass, FixPass> = {
+  blocking: "non-blocking",
+  "non-blocking": "blocking",
+};
+
+const fixSessionLabel = (pass: FixPass): string => `fix-session-${pass}`;
+
+export const fixTranscriptPath = (
+  issue: number,
+  pass: FixPass,
+  agent: AgentName,
+): string =>
+  `${plansDir}/yaawn-${issue}-${fixSessionLabel(pass)}${transcriptExtension(agent)}`;
+
+export const usageReportPath = (
   issue: number,
   session: string,
   agent: AgentName,
@@ -171,11 +246,77 @@ function printFailures(failures: string[]): void {
   failures.forEach((failure) => console.log(`FAIL ${failure}`));
 }
 
-function buildPrompt(promptPath: string, issue: number): string {
-  return readFileSync(promptPath, "utf-8").replaceAll(
-    "<target>",
-    String(issue),
+// A replacer function keeps "$&"-style patterns in values literal, and
+// <target> is replaced before the spec's own placeholders, so placeholder
+// text inside a value (e.g. a step copied from the progress log) stays
+// literal.
+export function fillPlaceholders(
+  prompt: string,
+  target: number,
+  placeholders: Record<string, string> = {},
+): string {
+  const replacements: Record<string, string> = {
+    "<target>": String(target),
+    ...placeholders,
+  };
+  return Object.entries(replacements).reduce(
+    (text, [placeholder, value]) => text.replaceAll(placeholder, () => value),
+    prompt,
   );
+}
+
+function buildPrompt(spec: SessionSpec): string {
+  return fillPlaceholders(
+    readFileSync(spec.promptPath, "utf-8"),
+    spec.target.number,
+    spec.placeholders,
+  );
+}
+
+function progressLines(progressLog: string): string[] {
+  return progressLog.replace(/\r\n/g, "\n").split("\n");
+}
+
+export function parseUncheckedSteps(progressLog: string): string[] {
+  return progressLines(progressLog)
+    .map((line) => uncheckedStepPattern.exec(line)?.[1].trim())
+    .filter((step): step is string => step !== undefined && step !== "");
+}
+
+export function checkedStepCount(progressLog: string): number {
+  return progressLines(progressLog).filter((line) =>
+    checkedStepPattern.test(line),
+  ).length;
+}
+
+function isControlCharacter(character: string): boolean {
+  const code = character.codePointAt(0) ?? 0;
+  return code < 0x20 || (code >= 0x7f && code <= 0x9f);
+}
+
+// The step text comes from a log a --yolo session wrote: it is embedded as
+// data only — single line, no control, bidi, or zero-width characters, no
+// backticks that could close the prompt's fence, and capped in length.
+export function sanitizeStepText(step: string): string {
+  const cleaned = [...step]
+    .map((character) => (isControlCharacter(character) ? " " : character))
+    .join("")
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "")
+    .replaceAll("`", "'")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned.length > maxChunkStepLength
+    ? `${cleaned.slice(0, maxChunkStepLength)}…`
+    : cleaned;
+}
+
+function readProgressLog(issue: number): string | null {
+  try {
+    return readSessionFile(progressPath(issue), maxSessionFileBytes);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
 }
 
 function keepTail(stream: Readable | null, tail: string[]): void {
@@ -208,41 +349,108 @@ function sessionName({ number, title }: Issue): string {
   return shortTitle ? `${number}-${shortTitle}` : String(number);
 }
 
-function implementSession(target: Issue, agent: AgentName): SessionSpec {
+type ChunkOutcome = "progressed" | "finished" | "stuck";
+
+export interface ImplementChunk {
+  index: number;
+  step: string;
+}
+
+function implementSession(
+  target: Issue,
+  agent: AgentName,
+  chunk: ImplementChunk,
+): SessionSpec {
   return {
     agent,
     target,
     promptPath: sessionPromptPath,
     kind: "implement",
-    nameSuffix: "",
-    transcriptPath: implementTranscriptPath(target.number, agent),
-    usagePath: usageReportPath(target.number, "overnight", agent),
+    nameSuffix: `-${chunk.index}`,
+    label: implementSessionLabel(chunk.index),
+    transcriptPath: implementTranscriptPath(target.number, chunk.index, agent),
+    usagePath: usageReportPath(
+      target.number,
+      implementSessionLabel(chunk.index),
+      agent,
+    ),
+    placeholders: { [chunkStepPlaceholder]: chunk.step },
+  };
+}
+
+function summarizeSession(target: Issue, agent: AgentName): SessionSpec {
+  return {
+    agent,
+    target,
+    promptPath: summarizePromptPath,
+    kind: "summarize",
+    nameSuffix: "-summarize",
+    label: "summarize",
+    transcriptPath: summarizeTranscriptPath(target.number, agent),
+    usagePath: usageReportPath(target.number, "summarize", agent),
+  };
+}
+
+// The review prompt's chunk placeholders get real values: the chunk's number
+// and count, its file list, and the path of its report — so the reviewer
+// writes a parseable report exactly where the orchestrator reads it back.
+export function reviewPlaceholders(
+  issue: number,
+  chunk: ReviewChunk,
+): Record<string, string> {
+  return {
+    [chunkFilesPlaceholder]: chunk.files
+      .map((file) => `- \`${file.path}\``)
+      .join("\n"),
+    [chunkReportPlaceholder]: reviewChunkReportPath(issue, chunk.index),
+    [chunkIndexPlaceholder]: String(chunk.index),
+    [chunkCountPlaceholder]: String(chunk.count),
   };
 }
 
 // Arguments are passed as an array (no shell), so prompt text and issue
-// titles can never be interpreted as shell syntax.
-function reviewSession(target: Issue, agent: AgentName): SessionSpec {
+// titles can never be interpreted as shell syntax. The file names were
+// checked against safePathPattern, so they cannot break out of the list.
+function reviewSession(
+  target: Issue,
+  agent: AgentName,
+  chunk: ReviewChunk,
+): SessionSpec {
   return {
     agent,
     target,
     promptPath: reviewPromptPath,
     kind: "review",
-    nameSuffix: "-review",
-    transcriptPath: reviewTranscriptPath(target.number, agent),
-    usagePath: usageReportPath(target.number, "review", agent),
+    nameSuffix: `-${reviewSessionLabel(chunk.index)}`,
+    label: reviewSessionLabel(chunk.index),
+    transcriptPath: reviewTranscriptPath(target.number, chunk.index, agent),
+    usagePath: usageReportPath(
+      target.number,
+      reviewSessionLabel(chunk.index),
+      agent,
+    ),
+    placeholders: reviewPlaceholders(target.number, chunk),
   };
 }
 
-function fixSession(target: Issue, agent: AgentName): SessionSpec {
+function fixSession(
+  target: Issue,
+  agent: AgentName,
+  pass: FixPass,
+): SessionSpec {
   return {
     agent,
     target,
     promptPath: fixPromptPath,
     kind: "fix",
-    nameSuffix: "-fix",
-    transcriptPath: fixTranscriptPath(target.number, agent),
-    usagePath: usageReportPath(target.number, "fix", agent),
+    nameSuffix: `-fix-${pass}`,
+    label: fixSessionLabel(pass),
+    transcriptPath: fixTranscriptPath(target.number, pass, agent),
+    usagePath: usageReportPath(target.number, fixSessionLabel(pass), agent),
+    placeholders: {
+      [fixPassPlaceholder]: pass,
+      [otherFixPassPlaceholder]: otherFixPass[pass],
+    },
   };
 }
 
@@ -276,7 +484,7 @@ function writeTranscript(
 function startSession(spec: SessionSpec, tail: string[]): ChildProcess {
   const command = agentCli(spec.agent, {
     kind: spec.kind,
-    prompt: buildPrompt(spec.promptPath, spec.target.number),
+    prompt: buildPrompt(spec),
     name: `${sessionName(spec.target)}${spec.nameSuffix}`,
     transcriptPath: spec.transcriptPath,
     usagePath: spec.usagePath,
@@ -344,10 +552,13 @@ function recordUsage(
   const sessions = handle.usage.get(spec.target.number) ?? [];
   handle.usage.set(spec.target.number, sessions);
   try {
-    sessions.push(readSessionUsage(spec.agent, spec.usagePath, resultEvent));
+    sessions.push({
+      session: spec.label,
+      usage: readSessionUsage(spec.agent, spec.usagePath, resultEvent),
+    });
   } catch (error) {
-    sessions.push(null);
-    tail.push(`no usage from the ${spec.kind} session: ${errorMessage(error)}`);
+    sessions.push({ session: spec.label, usage: null });
+    tail.push(`no usage from the ${spec.label} session: ${errorMessage(error)}`);
   }
 }
 
@@ -473,30 +684,30 @@ function snapshotsMatch(before: TreeSnapshot, after: TreeSnapshot): boolean {
   );
 }
 
-function removeStaleReviewReport(issue: number): void {
-  try {
-    rmSync(reviewReportPath(issue));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
+// The merged report and every chunk report of an earlier run go first, so a
+// stale report can never stand in for one this run failed to write.
+function removeStaleReviewReports(issue: number): void {
+  const name = reviewChunkReportName(issue);
+  readdirSync(plansDir)
+    .filter((file) => name.test(file))
+    .forEach((file) => rmSync(`${plansDir}/${file}`, { force: true }));
 }
 
 function readReviewReport(issue: number): string {
-  const path = reviewReportPath(issue);
-  const { size } = statSync(path);
-  if (size > maxReviewReportBytes) {
-    throw new Error(`${path} is ${size} bytes (limit ${maxReviewReportBytes})`);
-  }
-  return readFileSync(path, "utf-8");
+  return readSessionFile(reviewReportPath(issue), maxSessionFileBytes);
+}
+
+function sectionLines(report: string, heading: string): string[] {
+  const lines = report.replace(/\r\n/g, "\n").split("\n");
+  const start = lines.findIndex((line) => line.trim() === heading);
+  if (start === -1) throw new Error(`review report has no ${heading} section`);
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => sectionEndPattern.test(line));
+  return end === -1 ? rest : rest.slice(0, end);
 }
 
 function verdictSection(report: string): string {
-  const lines = report.replace(/\r\n/g, "\n").split("\n");
-  const start = lines.findIndex((line) => line.trim() === "## Verdict");
-  if (start === -1) throw new Error("review report has no ## Verdict section");
-  const rest = lines.slice(start + 1);
-  const end = rest.findIndex((line) => /^#{1,2} /.test(line));
-  return (end === -1 ? rest : rest.slice(0, end)).join("\n");
+  return sectionLines(report, "## Verdict").join("\n");
 }
 
 function verdictCount(report: string, name: string): number {
@@ -539,37 +750,434 @@ export function reviewCounts(report: string): ReviewCounts {
   return { blocking, findings };
 }
 
+export interface DiffFile {
+  path: string;
+  size: number;
+}
+
+interface StatusEntry {
+  path: string;
+  untracked: boolean;
+}
+
+export interface ReviewChunk {
+  index: number;
+  count: number;
+  files: DiffFile[];
+}
+
+interface Finding {
+  title: string;
+  body: string;
+  blocking: boolean;
+}
+
+interface ChunkReport {
+  counts: ReviewCounts;
+  assessment: string;
+  findings: Finding[];
+}
+
+function unparseable(kind: string, field: string): Error {
+  return new Error(`unparseable git ${kind} entry ${JSON.stringify(field)}`);
+}
+
+// Porcelain v1 with -z: "XY path"; a rename or copy adds its source path as
+// a field of its own, which is skipped — the destination is what changed.
+export function parseStatusEntries(output: string): StatusEntry[] {
+  const fields = output.split("\0");
+  const entries: StatusEntry[] = [];
+  for (let index = 0; index < fields.length; index++) {
+    const field = fields[index];
+    if (field === "") continue;
+    if (field.length < 4 || field[2] !== " ") throw unparseable("status", field);
+    const code = field.slice(0, 2);
+    entries.push({ path: field.slice(3), untracked: code === "??" });
+    if (/[RC]/.test(code)) index++;
+  }
+  return entries;
+}
+
+// numstat with -z: "added\tdeleted\tpath", or for a rename "added\tdeleted\t"
+// followed by the source and destination paths as fields of their own.
+// Binary files show "-" counts and map to null.
+export function parseNumstat(output: string): Map<string, number | null> {
+  const fields = output.split("\0");
+  const changedLines = new Map<string, number | null>();
+  for (let index = 0; index < fields.length; index++) {
+    if (fields[index] === "") continue;
+    const match = numstatPattern.exec(fields[index]);
+    if (!match) throw unparseable("numstat", fields[index]);
+    const [, added, deleted, inlinePath] = match;
+    const path = inlinePath === "" ? (fields[index + 2] ?? "") : inlinePath;
+    if (inlinePath === "") index += 2;
+    const binary = added === "-" || deleted === "-";
+    changedLines.set(path, binary ? null : Number(added) + Number(deleted));
+  }
+  return changedLines;
+}
+
+// File names end up in a prompt: only a strict character set passes, with
+// no option-like leading "-" and no empty, "." or ".." segments.
+export function isSafePath(path: string): boolean {
+  return (
+    safePathPattern.test(path) &&
+    !path.startsWith("-") &&
+    path
+      .split("/")
+      .every((segment) => segment !== "" && segment !== "." && segment !== "..")
+  );
+}
+
+function comparePaths(left: DiffFile, right: DiffFile): number {
+  if (left.path === right.path) return 0;
+  return left.path < right.path ? -1 : 1;
+}
+
+// Greedy next-fit in path order, so related files stay together and the
+// result is deterministic. A file larger than the limit gets its own chunk.
+export function packDiffChunks(
+  files: DiffFile[],
+  limitBytes = defaultReviewChunkBytes,
+): DiffFile[][] {
+  const chunks: DiffFile[][] = [];
+  let current: DiffFile[] = [];
+  let currentSize = 0;
+  for (const file of [...files].sort(comparePaths)) {
+    if (current.length > 0 && currentSize + file.size > limitBytes) {
+      chunks.push(current);
+      current = [];
+      currentSize = 0;
+    }
+    current.push(file);
+    currentSize += file.size;
+  }
+  if (current.length > 0) chunks.push(current);
+  return chunks;
+}
+
+// Never follows a symlink; a deleted file has no size on disk.
+function sizeOnDisk(path: string): number {
+  try {
+    return lstatSync(path).size;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
+    throw error;
+  }
+}
+
+// A file in git status but not in numstat (e.g. a mode change) weighs 0.
+function trackedFileSize(
+  path: string,
+  changedLines: number | null | undefined,
+): number {
+  if (changedLines === undefined) return 0;
+  if (changedLines === null) return sizeOnDisk(path);
+  return changedLines * estimatedBytesPerDiffLine;
+}
+
+function assertSafePaths(entries: StatusEntry[]): void {
+  const unsafe = entries.filter((entry) => !isSafePath(entry.path));
+  if (unsafe.length === 0) return;
+  const names = unsafe.map((entry) => JSON.stringify(entry.path)).join(", ");
+  throw new Error(
+    `${unsafe.length} changed file name(s) outside the safe character set [A-Za-z0-9._@+/-] cannot be listed for review: ${names}`,
+  );
+}
+
+// The actual diff outside the plans directory, not the plan's file list.
+function changedFiles(): DiffFile[] {
+  const entries = parseStatusEntries(
+    git([
+      "status",
+      "--porcelain",
+      "-z",
+      "--untracked-files=all",
+      ...outsidePlansDir,
+    ]),
+  );
+  assertSafePaths(entries);
+  const changedLines = parseNumstat(
+    git(["diff", "HEAD", "--numstat", "-z", ...outsidePlansDir]),
+  );
+  return entries.map((entry) => ({
+    path: entry.path,
+    size: entry.untracked
+      ? sizeOnDisk(entry.path)
+      : trackedFileSize(entry.path, changedLines.get(entry.path)),
+  }));
+}
+
+function toReviewChunks(packed: DiffFile[][]): ReviewChunk[] {
+  return packed.map((files, index) => ({
+    index: index + 1,
+    count: packed.length,
+    files,
+  }));
+}
+
+// Reads a file a --yolo session may have written (chunk report, merged
+// report, progress log, summary). lstat first: a symlink is not a regular
+// file. Then open with O_NOFOLLOW and cap the size on the opened descriptor,
+// so a symlink swapped in between is never followed. ENOENT keeps its code,
+// so callers can treat a missing file as "none".
+export function readSessionFile(path: string, limitBytes: number): string {
+  const stats: Stats = lstatSync(path);
+  if (!stats.isFile()) throw new Error(`${path} is not a regular file`);
+  const descriptor = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const { size } = fstatSync(descriptor);
+    if (size > limitBytes) {
+      throw new Error(`${path} is ${size} bytes (limit ${limitBytes})`);
+    }
+    return readFileSync(descriptor, "utf-8");
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+// A chunk session runs --yolo: a symlink or an oversized file at the report
+// path is refused instead of followed or read.
+export function readChunkReport(path: string): string {
+  try {
+    return readSessionFile(path, maxSessionFileBytes);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error(`chunk report ${path} is missing`);
+    }
+    throw error;
+  }
+}
+
+function parseFinding(title: string, lines: string[], number: number): Finding {
+  const body = lines
+    .join("\n")
+    .replace(/^(\s*\n)+/, "")
+    .trimEnd();
+  const severity = severityPattern.exec(body);
+  if (!severity) throw new Error(`finding ${number} has no Severity line`);
+  return { title, body, blocking: severity[1] === "blocking" };
+}
+
+// Text before the first finding heading (e.g. "No findings.") is dropped.
+function parseFindings(lines: string[]): Finding[] {
+  const raw: { title: string; lines: string[] }[] = [];
+  for (const line of lines) {
+    const heading = findingHeadingPattern.exec(line);
+    if (heading) raw.push({ title: heading[1].trim(), lines: [] });
+    else raw.at(-1)?.lines.push(line);
+  }
+  return raw.map((finding, index) =>
+    parseFinding(finding.title, finding.lines, index + 1),
+  );
+}
+
+function assessmentOf(report: string): string {
+  return verdictSection(report)
+    .split("\n")
+    .filter((line) => !/^(blocking|findings):/.test(line))
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// The verdict counts must match the findings listed, so a merge never
+// renumbers findings a chunk did not count, or drops ones it did.
+function parseChunkReport(report: string): ChunkReport {
+  const counts = reviewCounts(report);
+  const findings = parseFindings(sectionLines(report, "## Findings"));
+  const blocking = findings.filter((finding) => finding.blocking).length;
+  if (findings.length !== counts.findings || blocking !== counts.blocking) {
+    throw new Error(
+      `verdict counts ${counts.blocking} blocking of ${counts.findings}, but the report lists ${blocking} blocking of ${findings.length}`,
+    );
+  }
+  return { counts, assessment: assessmentOf(report), findings };
+}
+
+function parseChunkReports(reports: string[]): ChunkReport[] {
+  return reports.map((report, index) => {
+    try {
+      return parseChunkReport(report);
+    } catch (error) {
+      throw new Error(
+        `chunk ${index + 1} of ${reports.length}: ${errorMessage(error)}`,
+      );
+    }
+  });
+}
+
+function sumCounts(chunks: ChunkReport[]): ReviewCounts {
+  return chunks.reduce(
+    (total, chunk) => ({
+      blocking: total.blocking + chunk.counts.blocking,
+      findings: total.findings + chunk.counts.findings,
+    }),
+    { blocking: 0, findings: 0 },
+  );
+}
+
+function reportText(
+  target: number,
+  counts: ReviewCounts,
+  assessment: string[],
+  findings: string[],
+): string {
+  return `${[
+    `# Review: #${target}`,
+    "",
+    "## Verdict",
+    "",
+    `blocking: ${counts.blocking}`,
+    `findings: ${counts.findings}`,
+    "",
+    ...assessment,
+    "",
+    "## Findings",
+    "",
+    ...findings,
+  ]
+    .join("\n")
+    .trimEnd()}\n`;
+}
+
+// Blocking findings first, numbered consecutively across all chunks.
+function mergedFindingLines(chunks: ChunkReport[]): string[] {
+  const all = chunks.flatMap((chunk) => chunk.findings);
+  const ordered = [
+    ...all.filter((finding) => finding.blocking),
+    ...all.filter((finding) => !finding.blocking),
+  ];
+  if (ordered.length === 0) return ["No findings."];
+  return ordered.flatMap((finding, index) => [
+    `### ${index + 1}. ${finding.title}`,
+    "",
+    finding.body,
+    "",
+  ]);
+}
+
+function assessmentLines(chunks: ChunkReport[]): string[] {
+  return [
+    `Reviewed in ${chunks.length} chunk(s), split by diff size.`,
+    "",
+    ...chunks.map(
+      (chunk, index) =>
+        `- Chunk ${index + 1} of ${chunks.length}: ${chunk.assessment || "no assessment given"}`,
+    ),
+  ];
+}
+
+// Merged as data, never trusted as written: every chunk report must parse,
+// and the merged report stays within the same size limit as a single one.
+export function mergeReviewReports(target: number, reports: string[]): string {
+  if (reports.length === 0) throw new Error("no chunk reports to merge");
+  const chunks = parseChunkReports(reports);
+  const merged = reportText(
+    target,
+    sumCounts(chunks),
+    assessmentLines(chunks),
+    mergedFindingLines(chunks),
+  );
+  const size = Buffer.byteLength(merged);
+  if (size > maxSessionFileBytes) {
+    throw new Error(
+      `merged review report is ${size} bytes (limit ${maxSessionFileBytes})`,
+    );
+  }
+  return merged;
+}
+
+export function emptyReviewReport(target: number): string {
+  return reportText(
+    target,
+    { blocking: 0, findings: 0 },
+    ["No changes to review."],
+    ["No findings."],
+  );
+}
+
+// The stale file is removed first and "wx" refuses to create through anything
+// that reappears at the path, so a report is always re-created by this run and
+// never written through a symlink a session left behind.
+export function writeReportFile(path: string, report: string): void {
+  rmSync(path, { force: true });
+  writeFileSync(path, report, { flag: "wx" });
+}
+
+function writeReviewReport(issue: number, report: string): void {
+  writeReportFile(reviewReportPath(issue), report);
+}
+
 // The review runs --yolo over untrusted code, so the orchestrator — not the
-// prompt — enforces that it leaves HEAD and the working tree untouched.
-// Every error path fails the target (returns null). As with the implement
-// session, a non-zero exit alone is not a failure: the report decides.
+// prompt — enforces per chunk that it leaves HEAD and the working tree
+// untouched. The chunk's report is removed first, so an earlier chunk can
+// never plant it. As with the implement session, a non-zero exit alone is
+// not a failure: the report decides.
+async function reviewChunk(
+  target: Issue,
+  chunk: ReviewChunk,
+  tail: string[],
+  handle: SessionHandle,
+): Promise<boolean> {
+  const label = `review chunk ${chunk.index} of ${chunk.count}`;
+  rmSync(reviewChunkReportPath(target.number, chunk.index), { force: true });
+  const before = treeSnapshot();
+  const code = await runSession(
+    reviewSession(target, handle.agent, chunk),
+    tail,
+    handle,
+  );
+  recordExitCode(code, `${label} session`, tail);
+  if (!snapshotsMatch(before, treeSnapshot())) {
+    tail.push(
+      `review failed: ${label} changed HEAD or the working tree (it must be read-only)`,
+    );
+    return false;
+  }
+  if (code === null) {
+    tail.push(`review failed: ${label} did not run to completion`);
+    return false;
+  }
+  return true;
+}
+
+async function reviewChunks(
+  target: Issue,
+  chunks: ReviewChunk[],
+  tail: string[],
+  handle: SessionHandle,
+): Promise<string | null> {
+  for (const chunk of chunks) {
+    if (!(await reviewChunk(target, chunk, tail, handle))) return null;
+  }
+  return mergeReviewReports(
+    target.number,
+    chunks.map((chunk) =>
+      readChunkReport(reviewChunkReportPath(target.number, chunk.index)),
+    ),
+  );
+}
+
+// Every error path fails the target (returns null). With no changes outside
+// the plans directory, the empty report is written without a session.
 async function reviewTarget(
   target: Issue,
   tail: string[],
   handle: SessionHandle,
 ): Promise<ReviewCounts | null> {
   try {
-    removeStaleReviewReport(target.number);
-    const before = treeSnapshot();
-    const code = await runSession(
-      reviewSession(target, handle.agent),
-      tail,
-      handle,
-    );
-    recordExitCode(code, "review session", tail);
-    if (!snapshotsMatch(before, treeSnapshot())) {
-      tail.push(
-        "review failed: the review session changed HEAD or the working tree (it must be read-only)",
-      );
-      return null;
-    }
-    if (code === null) {
-      tail.push("review failed: the review session did not run to completion");
-      return null;
-    }
-    const counts = reviewCounts(readReviewReport(target.number));
+    removeStaleReviewReports(target.number);
+    const chunks = toReviewChunks(packDiffChunks(changedFiles()));
+    const report =
+      chunks.length === 0
+        ? emptyReviewReport(target.number)
+        : await reviewChunks(target, chunks, tail, handle);
+    if (report === null) return null;
+    writeReviewReport(target.number, report);
+    const counts = reviewCounts(report);
     tail.push(
-      `review: ${counts.blocking} blocking, ${counts.findings} total finding(s)`,
+      `review: ${counts.blocking} blocking, ${counts.findings} total finding(s) in ${chunks.length} chunk(s)`,
     );
     return counts;
   } catch (error) {
@@ -578,13 +1186,152 @@ async function reviewTarget(
   }
 }
 
+async function runFixPass(
+  target: Issue,
+  pass: FixPass,
+  tail: string[],
+  handle: SessionHandle,
+): Promise<void> {
+  const code = await runSession(
+    fixSession(target, handle.agent, pass),
+    tail,
+    handle,
+  );
+  recordExitCode(code, `${pass} fix session`, tail);
+}
+
+function hasUncheckedBlockingFix(issue: number): boolean {
+  const progressLog = readProgressLog(issue);
+  return (
+    progressLog !== null && uncheckedBlockingFixPattern.test(progressLog)
+  );
+}
+
+// Blocking pass first, in a session of its own, so its fixes land even if
+// the non-blocking session is interrupted. A pass with no findings is
+// skipped. The non-blocking pass never starts while a blocking fix-step is
+// still open: the target then fails closed on its unchecked steps.
 async function fixTarget(
+  target: Issue,
+  counts: ReviewCounts,
+  tail: string[],
+  handle: SessionHandle,
+): Promise<void> {
+  if (counts.blocking > 0) {
+    await runFixPass(target, "blocking", tail, handle);
+  }
+  if (counts.findings === counts.blocking) return;
+  if (hasUncheckedBlockingFix(target.number)) {
+    tail.push(
+      `fix failed: blocking fix-steps remain unchecked in ${progressPath(target.number)}; non-blocking pass skipped`,
+    );
+    return;
+  }
+  await runFixPass(target, "non-blocking", tail, handle);
+}
+
+// Fetched fresh before every chunk, so answers written meanwhile are included.
+function refreshLlmPlan(issue: number, tail: string[]): boolean {
+  try {
+    writeLlmPlan(issue);
+    return true;
+  } catch (error) {
+    tail.push(`could not write ${llmPlanPath(issue)}: ${errorMessage(error)}`);
+    return false;
+  }
+}
+
+// Numbered by the steps already checked, so a resumed run never overwrites
+// an earlier chunk's transcript.
+export function nextChunk(progressLog: string | null): ImplementChunk | null {
+  if (progressLog === null) return { index: 1, step: firstChunkStep };
+  const [step] = parseUncheckedSteps(progressLog);
+  if (step === undefined) return null;
+  return {
+    index: checkedStepCount(progressLog) + 1,
+    step: sanitizeStepText(step),
+  };
+}
+
+export function madeProgress(before: string | null, after: string | null): boolean {
+  if (after === null) return false;
+  return checkedStepCount(after) > checkedStepCount(before ?? "");
+}
+
+// The agent CLI can exit non-zero after a session that finished normally
+// (a shutdown race: ~/.copilot/logs shows "Cannot invoke native session
+// after disposal has started" after a graceful shutdown). The progress log,
+// not the exit code, decides — a chunk that checks no new step fails the
+// target, so a stuck step never relaunches forever. Keep the exit code in
+// the failure output for diagnosis.
+async function runImplementChunk(
+  target: Issue,
+  tail: string[],
+  handle: SessionHandle,
+): Promise<ChunkOutcome> {
+  const before = readProgressLog(target.number);
+  const chunk = nextChunk(before);
+  if (chunk === null) return "finished";
+  if (!refreshLlmPlan(target.number, tail)) return "stuck";
+  const code = await runSession(
+    implementSession(target, handle.agent, chunk),
+    tail,
+    handle,
+  );
+  recordExitCode(code, `${handle.agent} chunk ${chunk.index}`, tail);
+  const after = readProgressLog(target.number);
+  if (madeProgress(before, after)) return "progressed";
+  tail.push(
+    `implement failed: chunk ${chunk.index} checked no new step in ${progressPath(target.number)}`,
+  );
+  return "stuck";
+}
+
+// One session per first unchecked step until none is left; an interrupted
+// run resumes from the progress log.
+async function implementTarget(
+  target: Issue,
+  tail: string[],
+  handle: SessionHandle,
+): Promise<boolean> {
+  try {
+    let outcome: ChunkOutcome = "progressed";
+    while (outcome === "progressed") {
+      outcome = await runImplementChunk(target, tail, handle);
+    }
+    return outcome === "finished";
+  } catch (error) {
+    tail.push(`implement failed: ${errorMessage(error)}`);
+    return false;
+  }
+}
+
+function removeStaleSummary(issue: number): void {
+  rmSync(summaryPath(issue), { force: true });
+}
+
+// The summary is informational: a missing one never fails the target.
+async function summarizeTarget(
   target: Issue,
   tail: string[],
   handle: SessionHandle,
 ): Promise<void> {
-  const code = await runSession(fixSession(target, handle.agent), tail, handle);
-  recordExitCode(code, "fix session", tail);
+  try {
+    removeStaleSummary(target.number);
+  } catch (error) {
+    tail.push(
+      `could not remove ${summaryPath(target.number)}: ${errorMessage(error)}`,
+    );
+  }
+  const code = await runSession(
+    summarizeSession(target, handle.agent),
+    tail,
+    handle,
+  );
+  recordExitCode(code, "summarize session", tail);
+  if (!existsSync(summaryPath(target.number))) {
+    tail.push(`summarize session wrote no ${summaryPath(target.number)}`);
+  }
 }
 
 async function runTarget(
@@ -592,28 +1339,11 @@ async function runTarget(
   tail: string[],
   handle: SessionHandle,
 ): Promise<boolean> {
-  try {
-    writeLlmPlan(target.number);
-  } catch (error) {
-    tail.push(
-      `could not write ${llmPlanPath(target.number)}: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    return false;
-  }
   announceStage(handle, "implement");
-  const code = await runSession(
-    implementSession(target, handle.agent),
-    tail,
-    handle,
-  );
-  // The agent CLI can exit non-zero after a session that finished normally
-  // (a shutdown race: ~/.copilot/logs shows "Cannot invoke native session
-  // after disposal has started" after a graceful shutdown). The progress log,
-  // not the exit code, decides whether the target is done — a session that
-  // really stopped early leaves unchecked steps. Keep the exit code in the
-  // failure output for diagnosis.
-  recordExitCode(code, handle.agent, tail);
+  if (!(await implementTarget(target, tail, handle))) return false;
   if (!isDone(target.number)) return false;
+  announceStage(handle, "summarize");
+  await summarizeTarget(target, tail, handle);
   // Prototypes skip the review: throwaway code carries no code-quality
   // requirements, so a review would be wasted effort.
   if (isPrototype(target.labels)) return true;
@@ -622,9 +1352,24 @@ async function runTarget(
   if (counts === null) return false;
   if (counts.findings > 0) {
     announceStage(handle, "fix");
-    await fixTarget(target, tail, handle);
+    await fixTarget(target, counts, tail, handle);
   }
   return isDone(target.number);
+}
+
+// A target counts as done at launch only when its review stage completed
+// too: a failed review leaves every progress step checked but no valid
+// report, and such a target must be rerun, not skipped. Prototypes skip
+// the review, so their progress log alone decides.
+export function alreadyDone(target: Issue): boolean {
+  if (!isDone(target.number)) return false;
+  if (isPrototype(target.labels)) return true;
+  try {
+    reviewCounts(readReviewReport(target.number));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // One session at a time, in dependency order. A failed target skips its
@@ -637,7 +1382,7 @@ async function runInOrder(
   const states = new Map<number, RunState>(
     ordered.map((issue) => [
       issue.number,
-      isDone(issue.number) ? "done" : "pending",
+      alreadyDone(issue) ? "done" : "pending",
     ]),
   );
   const tails = new Map<number, string[]>();
@@ -692,14 +1437,18 @@ function targetResult(
   issue: number,
   state: RunState,
   tail: string[] = [],
-  sessions: SessionUsage[] = [],
+  sessions: NamedSessionUsage[] = [],
 ): string {
   const parts = [`#${issue} ${state}`];
-  const tokens = usageBlock("tokens", sessions);
+  const tokens = sessionUsageBlock("tokens", sessions);
   // The blank line ends the list, so the summary never joins its last item.
   if (tokens) parts.push(`${tokens}\n`);
-  if (existsSync(summaryPath(issue))) {
-    parts.push(readFileSync(summaryPath(issue), "utf-8").trim());
+  try {
+    parts.push(readSessionFile(summaryPath(issue), maxSessionFileBytes).trim());
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      parts.push(`could not read ${summaryPath(issue)}: ${errorMessage(error)}`);
+    }
   }
   const review = reviewResult(issue);
   if (review) parts.push(review);
@@ -731,7 +1480,10 @@ function runResultLine(states: Map<number, RunState>): string {
 // The lane total sits right under the run result line, so the parent's
 // summary shows it per lane.
 function runLines(outcome: RunOutcome): string {
-  const tokens = usageBlock("run tokens", [...outcome.usage.values()].flat());
+  const tokens = usageBlock(
+    "run tokens",
+    [...outcome.usage.values()].flat().map((named) => named.usage),
+  );
   return [runResultLine(outcome.states), ...(tokens ? [tokens] : [])].join(
     "\n",
   );
@@ -789,6 +1541,18 @@ async function runWithAgent(
   return run(parent, choice.agent);
 }
 
+// Fail closed when the loaded orchestrator is not this worktree's own copy: a
+// lane that runs another copy's stage logic (e.g. the main copy's, picked by
+// a wrong script path) corrupts the run — refuse instead of continuing.
+function runsOwnScript(): boolean {
+  try {
+    const self = realpathSync(fileURLToPath(import.meta.url));
+    return path.resolve(realpathSync(currentToplevel()), scriptPath) === self;
+  } catch {
+    return false;
+  }
+}
+
 // Internal: parallel.ts starts `lane <issue> --agent <name>` inside the
 // issue's worktree, so the work never lands in the main copy.
 async function runLaneCommand(
@@ -801,6 +1565,11 @@ async function runLaneCommand(
   if (!runsInOwnWorktree(parent, title, labels)) {
     throw new Error(
       `lane #${parent} must run in its worktree ${worktreePath(parent, title, labels)}`,
+    );
+  }
+  if (!runsOwnScript()) {
+    throw new Error(
+      `lane #${parent} must run its own worktree's ${scriptPath}, not ${fileURLToPath(import.meta.url)}`,
     );
   }
   mkdirSync(plansDir, { recursive: true });

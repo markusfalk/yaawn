@@ -145,6 +145,13 @@ interface LaneRun {
 
 const overnightScript =
   ".agents/skills/yaawn-implement-plan/scripts/overnight.ts";
+
+// The lane must run the orchestrator code of its own worktree — never the
+// main copy's — so the script is resolved against the worktree and handed to
+// the child as an absolute path, whatever npx/tsx do with relative paths.
+export function laneScriptPath(worktree: string): string {
+  return path.resolve(worktree, overnightScript);
+}
 const readyLabel = "Yaawn: Ready To Implement";
 const issueListLimit = "1000";
 const numberPattern = /^\d+$/;
@@ -1026,7 +1033,7 @@ function startLaneProcess(run: LaneRun): ChildProcess {
     "npx",
     [
       "tsx",
-      overnightScript,
+      laneScriptPath(run.worktree),
       "lane",
       String(run.lane.issue),
       "--agent",
