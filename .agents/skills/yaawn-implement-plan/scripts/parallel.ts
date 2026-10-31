@@ -102,6 +102,9 @@ export interface LaunchRequest {
   issues: number[];
   ready: boolean;
   maxParallel: number | null;
+  // Token usage is always recorded, but only a --debug run reports it in
+  // the results.
+  debug: boolean;
 }
 
 type LaneState = LaneOutcomeState;
@@ -135,6 +138,8 @@ interface ActiveRun {
 interface LaneRun {
   lane: TitledLane;
   agent: AgentName;
+  // Forwarded to the lane so its result reports token usage only on --debug.
+  debug: boolean;
   worktree: string;
   branch: string;
   state: LaneState;
@@ -177,13 +182,32 @@ function positiveInteger(token: string | undefined, label: string): number {
   return value;
 }
 
+export const debugFlag = "--debug";
+
+export interface DebugArguments {
+  debug: boolean;
+  rest: string[];
+}
+
+// --debug is a boolean flag: it takes no value and may appear only once.
+export function splitDebugFlag(args: string[]): DebugArguments {
+  const index = args.indexOf(debugFlag);
+  if (index === -1) return { debug: false, rest: args };
+  const rest = [...args.slice(0, index), ...args.slice(index + 1)];
+  if (rest.includes(debugFlag))
+    throw new Error(`${debugFlag} given more than once`);
+  return { debug: true, rest };
+}
+
 export function parseLaunchRequest(args: string[]): LaunchRequest {
   const issues = new Set<number>();
   let ready = false;
   let maxParallel: number | null = null;
+  let debug = false;
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
     if (arg === "--ready") ready = true;
+    else if (arg === debugFlag) debug = true;
     else if (arg === "--max-parallel" && maxParallel === null) {
       index += 1;
       maxParallel = positiveInteger(args[index], "--max-parallel");
@@ -194,7 +218,7 @@ export function parseLaunchRequest(args: string[]): LaunchRequest {
   if (ready && issues.size > 0)
     throw new Error("--ready takes no issue numbers");
   if (!ready && issues.size === 0) throw new Error("no issue given");
-  return { issues: [...issues], ready, maxParallel };
+  return { issues: [...issues], ready, maxParallel, debug };
 }
 
 // --- lanes
@@ -1038,6 +1062,7 @@ function startLaneProcess(run: LaneRun): ChildProcess {
       String(run.lane.issue),
       "--agent",
       run.agent,
+      ...(run.debug ? [debugFlag] : []),
     ],
     {
       cwd: run.worktree,
@@ -1282,11 +1307,16 @@ function combinedResult(runs: LaneRun[]): string {
   ].join("\n\n");
 }
 
-function newLaneRun(lane: TitledLane, agent: AgentName): LaneRun {
+function newLaneRun(
+  lane: TitledLane,
+  agent: AgentName,
+  debug: boolean,
+): LaneRun {
   const { path: worktree, branch } = laneWorktreeAndBranchFor(lane);
   return {
     lane,
     agent,
+    debug,
     worktree,
     branch,
     state: "started",
@@ -1313,7 +1343,7 @@ export async function runMany(
   const { lanes } = checked;
   lanes.forEach((lane) => rmSync(resultPath(lane.issue), { force: true }));
   const { agent } = choice;
-  const runs = lanes.map((lane) => newLaneRun(lane, agent));
+  const runs = lanes.map((lane) => newLaneRun(lane, agent, request.debug));
   await keepAwakeWhileRunning();
   printWalkAwayBanner(agent);
   const children = new Set<ChildProcess>();

@@ -39,6 +39,7 @@ import {
   preflightMany,
   readyLaneIssues,
   runMany,
+  splitDebugFlag,
 } from "./parallel.js";
 import { drainOutput, killProcessGroup } from "./processes.js";
 import { type Stage, stageMarker } from "./stages.js";
@@ -69,9 +70,9 @@ import {
   watchResultEvent,
 } from "./usage.js";
 
-type RunState = "pending" | "running" | "done" | "failed" | "skipped";
+export type RunState = "pending" | "running" | "done" | "failed" | "skipped";
 
-interface RunOutcome {
+export interface RunOutcome {
   states: Map<number, RunState>;
   tails: Map<number, string[]>;
   usage: Map<number, NamedSessionUsage[]>;
@@ -151,8 +152,8 @@ const transcriptFlags =
   constants.O_NOFOLLOW;
 const scriptPath = ".agents/skills/yaawn-implement-plan/scripts/overnight.ts";
 const usage = [
-  `Usage: npx tsx ${scriptPath} <questions|preflight|run> <issue> [<issue>...] [--max-parallel N] [--agent copilot|claude|vibe]`,
-  `       npx tsx ${scriptPath} <questions|preflight|run> --ready [--max-parallel N] [--agent copilot|claude|vibe]`,
+  `Usage: npx tsx ${scriptPath} <questions|preflight|run> <issue> [<issue>...] [--max-parallel N] [--debug] [--agent copilot|claude|vibe]`,
+  `       npx tsx ${scriptPath} <questions|preflight|run> --ready [--max-parallel N] [--debug] [--agent copilot|claude|vibe]`,
 ].join("\n");
 
 const summaryPath = (issue: number): string =>
@@ -1433,14 +1434,16 @@ function reviewResult(issue: number): string {
   }
 }
 
-function targetResult(
+export function targetResult(
   issue: number,
   state: RunState,
   tail: string[] = [],
   sessions: NamedSessionUsage[] = [],
+  debug = false,
 ): string {
   const parts = [`#${issue} ${state}`];
-  const tokens = sessionUsageBlock("tokens", sessions);
+  // Usage is always recorded; only a --debug run reports it in the result.
+  const tokens = debug ? sessionUsageBlock("tokens", sessions) : null;
   // The blank line ends the list, so the summary never joins its last item.
   if (tokens) parts.push(`${tokens}\n`);
   try {
@@ -1479,35 +1482,46 @@ function runResultLine(states: Map<number, RunState>): string {
 
 // The lane total sits right under the run result line, so the parent's
 // summary shows it per lane.
-function runLines(outcome: RunOutcome): string {
-  const tokens = usageBlock(
-    "run tokens",
-    [...outcome.usage.values()].flat().map((named) => named.usage),
-  );
+export function runLines(outcome: RunOutcome, debug: boolean): string {
+  const tokens = debug
+    ? usageBlock(
+        "run tokens",
+        [...outcome.usage.values()].flat().map((named) => named.usage),
+      )
+    : null;
   return [runResultLine(outcome.states), ...(tokens ? [tokens] : [])].join(
     "\n",
   );
 }
 
-function finalResult(outcome: RunOutcome): string {
+function finalResult(outcome: RunOutcome, debug: boolean): string {
   const targets = [...outcome.states].map(([issue, state]) =>
     targetResult(
       issue,
       state,
       outcome.tails.get(issue),
       outcome.usage.get(issue),
+      debug,
     ),
   );
-  return ["--- summary", ...targets, runLines(outcome)].join("\n\n");
+  return ["--- summary", ...targets, runLines(outcome, debug)].join("\n\n");
 }
 
-function reportFinalResult(parent: number, outcome: RunOutcome): void {
-  const result = finalResult(outcome);
+function reportFinalResult(
+  parent: number,
+  outcome: RunOutcome,
+  debug: boolean,
+): void {
+  const result = finalResult(outcome, debug);
   console.log(`\n${result}`);
   writeFileSync(resultPath(parent), `${result}\n`);
 }
 
-async function run(parent: number, agent: AgentName): Promise<boolean> {
+async function run(
+  parent: number,
+  agent: AgentName,
+  debug: boolean,
+): Promise<boolean> {
   rmSync(resultPath(parent), { force: true });
   const ordered = executionOrder(resolveTargets(parent));
   await keepAwakeWhileRunning();
@@ -1525,7 +1539,7 @@ async function run(parent: number, agent: AgentName): Promise<boolean> {
   } finally {
     releaseShutdownWatch();
   }
-  reportFinalResult(parent, outcome);
+  reportFinalResult(parent, outcome, debug);
   return [...outcome.states.values()].every((state) => state === "done");
 }
 
@@ -1533,12 +1547,13 @@ async function run(parent: number, agent: AgentName): Promise<boolean> {
 async function runWithAgent(
   parent: number,
   choice: AgentChoice,
+  debug: boolean,
 ): Promise<boolean> {
   if (!choice.ok) {
     printFailures([choice.failure]);
     return false;
   }
-  return run(parent, choice.agent);
+  return run(parent, choice.agent, debug);
 }
 
 // Fail closed when the loaded orchestrator is not this worktree's own copy: a
@@ -1559,8 +1574,11 @@ async function runLaneCommand(
   args: string[],
   agentOption: string | null,
 ): Promise<void> {
-  if (args.length !== 1 || !/^\d+$/.test(args[0])) throw new Error(usage);
-  const parent = Number(args[0]);
+  // parallel.ts appends --debug after --agent when the launch was a --debug
+  // run, so the lane reports the recorded token usage in its result.
+  const { debug, rest } = splitDebugFlag(args);
+  if (rest.length !== 1 || !/^\d+$/.test(rest[0])) throw new Error(usage);
+  const parent = Number(rest[0]);
   const { title, labels } = fetchIssue(parent);
   if (!runsInOwnWorktree(parent, title, labels)) {
     throw new Error(
@@ -1573,9 +1591,8 @@ async function runLaneCommand(
     );
   }
   mkdirSync(plansDir, { recursive: true });
-  process.exitCode = (await runWithAgent(parent, readAgent(agentOption)))
-    ? 0
-    : 1;
+  const choice = readAgent(agentOption);
+  process.exitCode = (await runWithAgent(parent, choice, debug)) ? 0 : 1;
 }
 
 function launchRequest(args: string[]): LaunchRequest {
