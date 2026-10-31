@@ -1943,31 +1943,80 @@
           <div class="changelog-list">
             <article class="changelog-entry reveal">
               <header class="changelog-header">
-                <h3 class="changelog-version">v0.6.0</h3>
-                <span class="changelog-date">2026-10-27</span>
+                <h3 class="changelog-version">v0.7.0</h3>
+                <span class="changelog-date">2026-10-31</span>
                 <span class="changelog-package">@yaawn/workflow</span>
               </header>
               <div class="changelog-group">
                 <h4 class="changelog-group-title">Features</h4>
                 <ul class="changelog-items">
                   <li>
-                    Overnight sessions now run on Linux too:
-                    <code>systemd-inhibit</code> keeps the computer awake when
-                    <code>caffeinate</code> is not installed (macOS). yaawn uses
-                    whichever is available, <code>caffeinate</code> first.
+                    Grilling sessions now use Architecture Decision Records:
+                    a settled decision in
+                    <code>.yaawn/adr/&lt;domain&gt;/</code> is cited instead of
+                    argued again, and <code>/yaawn-grill-design</code> proposes
+                    an ADR for each decision that is hard to reverse.
                   </li>
+                  <li>
+                    Non-blocking code review findings are now fixed
+                    automatically during the overnight run.
+                  </li>
+                  <li>Pull requests now get a proper title.</li>
+                  <li>
+                    Worktrees are cleaned up automatically after their pull
+                    requests are created.
+                  </li>
+                  <li>
+                    The overnight run reports token usage in the morning
+                    summary.
+                  </li>
+                  <li>
+                    Bulk rounds in grilling sessions offer a default
+                    &quot;accept all&quot; answer.
+                  </li>
+                  <li>The installer now guides you more clearly step by step.</li>
                 </ul>
               </div>
               <div class="changelog-group">
                 <h4 class="changelog-group-title">Bug fixes</h4>
                 <ul class="changelog-items">
-                  <li>Fixed indentation of the overnight message text.</li>
+                  <li>The correct persona is now applied to each plan step.</li>
+                  <li>
+                    Removed the default Definition of Done item and the
+                    default verification commands from the installer.
+                  </li>
+                  <li>The verification skill no longer depends on the overnight run.</li>
                 </ul>
               </div>
             </article>
 
             <details class="changelog-older">
               <summary class="changelog-toggle">Show older releases</summary>
+
+              <article class="changelog-entry reveal">
+                <header class="changelog-header">
+                  <h3 class="changelog-version">v0.6.0</h3>
+                  <span class="changelog-date">2026-10-27</span>
+                  <span class="changelog-package">@yaawn/workflow</span>
+                </header>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Features</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      Overnight sessions now run on Linux too:
+                      <code>systemd-inhibit</code> keeps the computer awake when
+                      <code>caffeinate</code> is not installed (macOS). yaawn
+                      uses whichever is available, <code>caffeinate</code> first.
+                    </li>
+                  </ul>
+                </div>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Bug fixes</h4>
+                  <ul class="changelog-items">
+                    <li>Fixed indentation of the overnight message text.</li>
+                  </ul>
+                </div>
+              </article>
 
               <article class="changelog-entry reveal">
                 <header class="changelog-header">
