@@ -373,7 +373,19 @@
               <article class="stage-card stage-card-po">
                 <div class="stage-top">
                   <span class="stage-number" aria-hidden="true">01</span>
-                  <h3 class="stage-title">Prepare</h3>
+                  <h3 class="stage-title">
+                    <button
+                      type="button"
+                      class="stage-title-btn"
+                      data-flow="prepare"
+                      aria-haspopup="dialog"
+                      aria-expanded="false"
+                      title="Show the skill flow for this step"
+                    >
+                      Prepare
+                      <span class="flow-icon" aria-hidden="true">?</span>
+                    </button>
+                  </h3>
                 </div>
                 <p class="stage-eyebrow">Before planning</p>
                 <button
@@ -426,7 +438,19 @@
               <article class="stage-card">
                 <div class="stage-top">
                   <span class="stage-number" aria-hidden="true">02</span>
-                  <h3 class="stage-title">Create</h3>
+                  <h3 class="stage-title">
+                    <button
+                      type="button"
+                      class="stage-title-btn"
+                      data-flow="create"
+                      aria-haspopup="dialog"
+                      aria-expanded="false"
+                      title="Show the skill flow for this step"
+                    >
+                      Create
+                      <span class="flow-icon" aria-hidden="true">?</span>
+                    </button>
+                  </h3>
                 </div>
                 <p class="stage-eyebrow">During Scrum Planning Part 3</p>
                 <button
@@ -477,7 +501,19 @@
               <article class="stage-card">
                 <div class="stage-top">
                   <span class="stage-number" aria-hidden="true">03</span>
-                  <h3 class="stage-title">Save</h3>
+                  <h3 class="stage-title">
+                    <button
+                      type="button"
+                      class="stage-title-btn"
+                      data-flow="save"
+                      aria-haspopup="dialog"
+                      aria-expanded="false"
+                      title="Show the skill flow for this step"
+                    >
+                      Save
+                      <span class="flow-icon" aria-hidden="true">?</span>
+                    </button>
+                  </h3>
                 </div>
                 <p class="stage-eyebrow">Right after planning</p>
                 <button
@@ -530,7 +566,19 @@
               <article class="stage-card">
                 <div class="stage-top">
                   <span class="stage-number" aria-hidden="true">04</span>
-                  <h3 class="stage-title">Execute</h3>
+                  <h3 class="stage-title">
+                    <button
+                      type="button"
+                      class="stage-title-btn"
+                      data-flow="execute"
+                      aria-haspopup="dialog"
+                      aria-expanded="false"
+                      title="Show the skill flow for this step"
+                    >
+                      Execute
+                      <span class="flow-icon" aria-hidden="true">?</span>
+                    </button>
+                  </h3>
                 </div>
                 <p class="stage-eyebrow">Overnight · Unattended</p>
                 <button
@@ -586,7 +634,19 @@
               <article class="stage-card">
                 <div class="stage-top">
                   <span class="stage-number" aria-hidden="true">05</span>
-                  <h3 class="stage-title">Verify</h3>
+                  <h3 class="stage-title">
+                    <button
+                      type="button"
+                      class="stage-title-btn"
+                      data-flow="verify"
+                      aria-haspopup="dialog"
+                      aria-expanded="false"
+                      title="Show the skill flow for this step"
+                    >
+                      Verify
+                      <span class="flow-icon" aria-hidden="true">?</span>
+                    </button>
+                  </h3>
                 </div>
                 <p class="stage-eyebrow">Before merging</p>
                 <button
@@ -634,6 +694,401 @@
           </ol>
         </div>
       </section>
+
+      <!-- Flow diagrams shown in the modal when a workflow step title is clicked -->
+      <template id="flow-prepare">
+        <p class="flow-command">
+          <code>/yaawn-prepare-plan [&lt;issue&gt;]</code>
+        </p>
+        <ol class="flow">
+          <li class="flow-step">
+            <a class="flow-skill" href="#skill-yaawn-prepare-plan"
+              >/yaawn-prepare-plan</a
+            >
+            <p>
+              Asks which work item you have — story, refactor, spike, bug
+              report, prototype, or other — or infers it from the issue's
+              labels.
+            </p>
+          </li>
+          <li class="flow-step">
+            <span class="flow-label">Routes to the matching writer</span>
+            <ul class="flow-nodes">
+              <li>
+                <a class="flow-skill" href="#skill-yaawn-write-user-story"
+                  >/yaawn-write-user-story</a
+                >
+                <p>
+                  Persona, Given/When/Then acceptance criteria, INVEST check,
+                  value type.
+                </p>
+              </li>
+              <li>
+                <a class="flow-skill" href="#skill-yaawn-write-refactor"
+                  >/yaawn-write-refactor</a
+                >
+                <p>Goal, why now, what done means, and a value type.</p>
+              </li>
+              <li>
+                <a class="flow-skill" href="#skill-yaawn-write-spike"
+                  >/yaawn-write-spike</a
+                >
+                <p>
+                  One sharp question, why it blocks, a timebox, and exit
+                  criteria.
+                </p>
+              </li>
+              <li>
+                <a class="flow-skill" href="#skill-yaawn-write-bug-report"
+                  >/yaawn-write-bug-report</a
+                >
+                <p>
+                  Summary, steps to reproduce, current and expected behavior,
+                  environment.
+                </p>
+              </li>
+              <li>
+                <a class="flow-skill" href="#skill-yaawn-write-prototype"
+                  >/yaawn-write-prototype</a
+                >
+                <p>
+                  The experiment's goal, success criteria, and what gets built.
+                </p>
+              </li>
+              <li>
+                <a class="flow-skill" href="#skill-yaawn-write-other"
+                  >/yaawn-write-other</a
+                >
+                <p>Goal, why now, and what done means.</p>
+              </li>
+            </ul>
+          </li>
+          <li class="flow-step">
+            <span class="flow-label"
+              >Grills it with the type's grill — rounds of questions until
+              nothing stays unstated</span
+            >
+            <ul class="flow-nodes">
+              <li>
+                <a class="flow-skill" href="#skill-yaawn-grill-story"
+                  >/yaawn-grill-story</a
+                >
+                <p>Push-back comes mainly from the persona's point of view.</p>
+              </li>
+              <li>
+                <a class="flow-skill" href="#skill-yaawn-grill-refactor"
+                  >/yaawn-grill-refactor</a
+                >
+                <p>What improves, and why now.</p>
+              </li>
+              <li>
+                <a class="flow-skill" href="#skill-yaawn-grill-spike"
+                  >/yaawn-grill-spike</a
+                >
+                <p>
+                  What must be found out, and when the spike is done. Never
+                  answers the question itself.
+                </p>
+              </li>
+              <li>
+                <a class="flow-skill" href="#skill-yaawn-grill-bug-report"
+                  >/yaawn-grill-bug-report</a
+                >
+                <p>What goes wrong, and how to reproduce it.</p>
+              </li>
+              <li>
+                <a class="flow-skill" href="#skill-yaawn-grill-prototype"
+                  >/yaawn-grill-prototype</a
+                >
+                <p>
+                  What the experiment must teach, and how its result is judged.
+                </p>
+              </li>
+              <li>
+                <a class="flow-skill" href="#skill-yaawn-grill-other"
+                  >/yaawn-grill-other</a
+                >
+                <p>What changes, and why now.</p>
+              </li>
+            </ul>
+          </li>
+          <li class="flow-step">
+            <a class="flow-skill" href="#skill-yaawn-split-story"
+              >/yaawn-split-story</a
+            >
+            <p>
+              Stories also get a split check: SPIDER into vertical,
+              independently deployable slices when the story feels too big.
+            </p>
+          </li>
+          <li class="flow-step flow-outcome">
+            <span class="flow-label">You approve → saved on GitHub</span>
+            <p>What you get: an approved issue, nothing left unstated.</p>
+          </li>
+        </ol>
+      </template>
+
+      <template id="flow-create">
+        <p class="flow-command"><code>/yaawn-create-plan &lt;issue&gt;</code></p>
+        <ol class="flow">
+          <li class="flow-step">
+            <a class="flow-skill" href="#skill-yaawn-create-plan"
+              >/yaawn-create-plan</a
+            >
+            <p>
+              Takes the approved issue, explores the codebase when needed, and
+              grills the design before anyone writes code.
+            </p>
+          </li>
+          <li class="flow-step">
+            <a class="flow-skill" href="#skill-yaawn-grill-design"
+              >/yaawn-grill-design</a
+            >
+            <p>
+              Stress-tests architecture, data flow, interfaces, edge cases,
+              security, and testing. Every decision is recorded, the project
+              glossary is kept current, and hard-to-reverse decisions get a
+              proposed ADR.
+            </p>
+          </li>
+          <li class="flow-step">
+            <span class="flow-label">Running in the background</span>
+            <ul class="flow-nodes">
+              <li>
+                <a class="flow-skill" href="#skill-yaawn-owasp-security"
+                  >/yaawn-owasp-security</a
+                >
+                <p>
+                  OWASP Top 10:2025 lens, read silently — mitigations baked
+                  into the design.
+                </p>
+              </li>
+              <li>
+                <a class="flow-skill" href="#skill-yaawn-grilling"
+                  >yaawn-grilling.md</a
+                >
+                <p>
+                  How every grill session runs: rounds over the open frontier,
+                  facts looked up, decisions left to you.
+                </p>
+              </li>
+              <li>
+                <a class="flow-skill" href="#skill-yaawn-adr">yaawn-adr.md</a>
+                <p>
+                  Settled decisions are cited from ADRs, not argued again;
+                  contradictions ask whether to supersede them.
+                </p>
+              </li>
+            </ul>
+          </li>
+          <li class="flow-step">
+            <span class="flow-label">Choose the rollout strategy</span>
+            <p>
+              Branch by abstraction with a feature flag, a feature flag only,
+              or shipping directly.
+            </p>
+          </li>
+          <li class="flow-step flow-outcome">
+            <span class="flow-label">What you get: a reviewed plan</span>
+            <p>Every design decision and its reason recorded.</p>
+          </li>
+        </ol>
+      </template>
+
+      <template id="flow-save">
+        <p class="flow-command"><code>/yaawn-save-plan &lt;issue&gt;</code></p>
+        <ol class="flow">
+          <li class="flow-step">
+            <a class="flow-skill" href="#skill-yaawn-save-plan"
+              >/yaawn-save-plan</a
+            >
+            <p>
+              Writes the plan into the GitHub issue: implementation steps,
+              design decisions, open questions with owners, and a
+              plain-language summary.
+            </p>
+          </li>
+          <li class="flow-step">
+            <a class="flow-skill" href="#skill-yaawn-eli5-instructions"
+              >yaawn-eli5.instructions.md</a
+            >
+            <p>
+              The output style the summary is written in: short sentences,
+              everyday words, no jargon.
+            </p>
+          </li>
+          <li class="flow-step">
+            <span class="flow-label">Open questions first</span>
+            <p>
+              Offers to answer the open questions with you before saving —
+              every question gets an owner before implementation starts.
+            </p>
+          </li>
+          <li class="flow-step flow-outcome">
+            <span class="flow-label">Issue marked ready for implementation</span>
+            <p>What you get: an issue the overnight run can pick up.</p>
+          </li>
+        </ol>
+      </template>
+
+      <template id="flow-execute">
+        <p class="flow-command">
+          <code>/yaawn-implement-plan &lt;issue&gt; | --ready</code>
+        </p>
+        <ol class="flow">
+          <li class="flow-step">
+            <a class="flow-skill" href="#skill-yaawn-worktrees"
+              >yaawn-worktrees.md</a
+            >
+            <p>
+              Pre-flight: refuses to launch until the project uses the
+              worktree layout — a bare repository at the root, the main copy
+              at <code>main/</code>, one worktree per issue inside the project
+              folder. Keeps the machine awake with
+              <code>caffeinate</code> or <code>systemd-inhibit</code>.
+            </p>
+          </li>
+          <li class="flow-step">
+            <a class="flow-skill" href="#skill-yaawn-implement-plan"
+              >/yaawn-implement-plan</a
+            >
+            <p>
+              Runs unattended on the coding agent you chose — Vibe, Claude, or
+              Copilot — one issue or several in parallel, each in its own
+              <code>yaawn-&lt;issue&gt;-&lt;slug&gt;</code> worktree.
+            </p>
+          </li>
+          <li class="flow-step">
+            <span class="flow-label"
+              >Which model does the work depends on your setup</span
+            >
+            <p>
+              <code>npx @yaawn/workflow</code> asks once which coding agent to
+              use and saves it in <code>.yaawn/yaawn-settings.json</code> —
+              <code>copilot</code> (the default), <code>claude</code>, or
+              <code>vibe</code>. Every teammate picks their own. Each agent
+              maps to different models:
+            </p>
+            <ul class="flow-nodes">
+              <li>
+                <span class="flow-skill">Copilot</span>
+                <p>
+                  Implement, summarize, and fix sessions run on
+                  <code>claude-opus-5.5</code>; review sessions on
+                  <code>gpt-5.3-codex</code> — a different model family, so
+                  the review is independent.
+                </p>
+              </li>
+              <li>
+                <span class="flow-skill">Claude</span>
+                <p>
+                  Implement, summarize, and fix sessions run on
+                  <code>opus</code>; reviews on <code>sonnet</code> — the
+                  reviewer differs from the implementer.
+                </p>
+              </li>
+              <li>
+                <span class="flow-skill">Vibe</span>
+                <p>
+                  yaawn sets no model: every session uses the
+                  <code>active_model</code> from
+                  <code>~/.vibe/config.toml</code> (<code>VIBE_ACTIVE_MODEL</code>
+                  overrides it), so reviews run on the same model as the
+                  implementer.
+                </p>
+              </li>
+            </ul>
+          </li>
+          <li class="flow-step">
+            <span class="flow-label">While the code is written</span>
+            <ul class="flow-nodes">
+              <li>
+                <a class="flow-skill" href="#skill-yaawn-clean-code"
+                  >/yaawn-clean-code</a
+                >
+                <p>
+                  Clean Code rules — naming, functions, classes, tests, SOLID.
+                </p>
+              </li>
+              <li>
+                <a
+                  class="flow-skill"
+                  href="#skill-yaawn-clean-code-typescript-instructions"
+                  >yaawn-clean-code.typescript.instructions.md</a
+                >
+                <p>
+                  The always-on lightweight summary, applied to every TypeScript
+                  file.
+                </p>
+              </li>
+              <li>
+                <a class="flow-skill" href="#skill-yaawn-owasp-security"
+                  >/yaawn-owasp-security</a
+                >
+                <p>Security mitigations baked into the code, not bolted on.</p>
+              </li>
+            </ul>
+          </li>
+          <li class="flow-step">
+            <a class="flow-skill" href="#skill-yaawn-reviewer"
+              >yaawn-reviewer.md</a
+            >
+            <p>
+              Self-review like a staff engineer: flags what matters with file
+              and line, and every finding is fixed — blocking and
+              non-blocking alike.
+            </p>
+          </li>
+          <li class="flow-step flow-outcome">
+            <span class="flow-label">Working code on its own branch</span>
+            <p>
+              Never commits or pushes. All review feedback worked through and
+              summarized for you in the morning.
+            </p>
+          </li>
+        </ol>
+      </template>
+
+      <template id="flow-verify">
+        <p class="flow-command">
+          <code>/yaawn-verify-executed-plan &lt;issue&gt;</code>
+        </p>
+        <ol class="flow">
+          <li class="flow-step">
+            <a class="flow-skill" href="#skill-yaawn-definition-of-done"
+              >yaawn-definition-of-done.md</a
+            >
+            <p>
+              Walks every Definition of Done step from your project's shared
+              checklist.
+            </p>
+          </li>
+          <li class="flow-step">
+            <a class="flow-skill" href="#skill-yaawn-verification-commands"
+              >yaawn-verification-commands.md</a
+            >
+            <p>
+              Runs your verification commands from the repo root, in order,
+              stopping at the first failure.
+            </p>
+          </li>
+          <li class="flow-step">
+            <a class="flow-skill" href="#skill-yaawn-verify-executed-plan"
+              >/yaawn-verify-executed-plan</a
+            >
+            <p>
+              Walks the manual checks with you — the checks only a human can
+              do.
+            </p>
+          </li>
+          <li class="flow-step flow-outcome">
+            <span class="flow-label"
+              >A verified change and an open pull request</span
+            >
+            <p>What you get: a verified change, ready for review.</p>
+          </li>
+        </ol>
+      </template>
 
       <section
         class="section"
@@ -2288,6 +2743,34 @@
       >
     </footer>
 
+    <!-- Workflow step flow modal: opens when a step title is clicked -->
+    <dialog class="modal" id="flow-modal" aria-labelledby="flow-modal-title">
+      <div class="modal-panel">
+        <div class="modal-head">
+          <div>
+            <p class="modal-eyebrow" id="flow-modal-eyebrow">Workflow step</p>
+            <h2 class="modal-title" id="flow-modal-title"></h2>
+          </div>
+          <button
+            type="button"
+            class="modal-close"
+            data-close
+            aria-label="Close dialog"
+          >
+            <svg viewBox="0 0 8 8" fill="none" aria-hidden="true">
+              <path
+                d="M1.5 1.5l5 5M6.5 1.5l-5 5"
+                stroke="currentColor"
+                stroke-width="1.2"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body" id="flow-modal-body"></div>
+      </div>
+    </dialog>
+
     <script>
       // Reveal sections on scroll
       (function () {
@@ -2716,6 +3199,88 @@
 
         scheduleBlink();
         scheduleFlap();
+      })();
+
+      // Workflow step flow modal: click a step title to see its skill flow.
+      // Native <dialog> supplies the top layer, ::backdrop, Escape-to-close
+      // (cancel) and the focus trap — JS only fills content and syncs state.
+      (function () {
+        var modal = document.getElementById("flow-modal");
+        if (!modal) return;
+        var titleEl = document.getElementById("flow-modal-title");
+        var eyebrowEl = document.getElementById("flow-modal-eyebrow");
+        var body = document.getElementById("flow-modal-body");
+        var closeBtn = modal.querySelector(".modal-close");
+        var lastTrigger = null;
+        var restoreFocus = true;
+
+        function open(trigger) {
+          var tpl = document.getElementById(
+            "flow-" + trigger.getAttribute("data-flow"),
+          );
+          if (!tpl) return;
+          var card = trigger.closest(".stage-card");
+          var number = card ? card.querySelector(".stage-number") : null;
+          var eyebrow = card ? card.querySelector(".stage-eyebrow") : null;
+          var label = trigger.cloneNode(true);
+          var icon = label.querySelector(".flow-icon");
+          if (icon) icon.remove();
+          titleEl.textContent = label.textContent.trim();
+          eyebrowEl.textContent =
+            (number ? "Step " + number.textContent.trim() + " · " : "") +
+            (eyebrow ? eyebrow.textContent.trim() : "Workflow step");
+          body.innerHTML = "";
+          body.appendChild(tpl.content.cloneNode(true));
+          lastTrigger = trigger;
+          restoreFocus = true;
+          trigger.setAttribute("aria-expanded", "true");
+          modal.showModal();
+          document.body.classList.add("modal-open");
+          closeBtn.focus();
+        }
+
+        function closeModal(restore) {
+          if (!modal.open) return;
+          restoreFocus = restore !== false;
+          modal.close();
+          syncClosed();
+        }
+
+        // Every close path — close(), or Escape (cancel) — ends in the
+        // dialog's close event; sync trigger state and focus there
+        function syncClosed() {
+          if (modal.open) return;
+          document.body.classList.remove("modal-open");
+          if (lastTrigger) {
+            lastTrigger.setAttribute("aria-expanded", "false");
+            if (restoreFocus) lastTrigger.focus();
+            lastTrigger = null;
+          }
+        }
+
+        modal.addEventListener("close", syncClosed);
+
+        document
+          .querySelectorAll("#workflow .stage-title-btn")
+          .forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              open(btn);
+            });
+          });
+
+        modal.addEventListener("click", function (e) {
+          // A click on the dialog surface around the panel (the panel is a
+          // child, so it never matches) closes the modal
+          if (e.target === modal || e.target.closest("[data-close]")) {
+            closeModal();
+            return;
+          }
+          // Skill links jump to the skills section — close without focus
+          // restore so the anchor scroll is not undone
+          if (e.target.closest(".modal-body a[href^='#']")) {
+            closeModal(false);
+          }
+        });
       })();
     </script>
   </body>
