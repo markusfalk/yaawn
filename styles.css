@@ -1104,6 +1104,15 @@ body:has(.hero[hidden]) #workflow .section-head {
   color: var(--blue-300);
 }
 
+.tree-children .tree-children {
+  margin-top: 0.125rem;
+}
+
+.tree-children .tree-children li {
+  font-size: 0.5625rem;
+  color: var(--faint);
+}
+
 .label-table {
   width: 100%;
   margin: 0 0 0.75rem;
@@ -1171,6 +1180,10 @@ body:has(.hero[hidden]) #workflow .section-head {
 
 .skill-grid-5 {
   grid-template-columns: repeat(5, 1fr);
+}
+
+.skill-grid-6 {
+  grid-template-columns: repeat(6, 1fr);
 }
 
 .skill-cell {
@@ -1778,7 +1791,8 @@ body.modal-open {
   }
 
   .skill-grid,
-  .skill-grid-5 {
+  .skill-grid-5,
+  .skill-grid-6 {
     grid-template-columns: repeat(2, 1fr);
   }
 }
@@ -1813,7 +1827,8 @@ body.modal-open {
 
 @media (max-width: 560px) {
   .skill-grid,
-  .skill-grid-5 {
+  .skill-grid-5,
+  .skill-grid-6 {
     grid-template-columns: 1fr;
   }
 

@@ -1178,12 +1178,27 @@
                     <a href="#skill-yaawn-split-story">/yaawn-split-story</a>
                   </li>
                   <li>
-                    <a href="#skill-yaawn-product-owner">yaawn-product-owner</a>
+                    <a href="#skill-yaawn-extract-learnings"
+                      >/yaawn-extract-learnings</a
+                    >
+                    <ul class="tree-children">
+                      <li>
+                        <a href="#skill-yaawn-write-user-story"
+                          >/yaawn-write-user-story</a
+                        >
+                      </li>
+                      <li>
+                        <a href="#skill-yaawn-product-owner"
+                          >yaawn-product-owner</a
+                        >
+                      </li>
+                      <li>
+                        <a href="#skill-yaawn-grilling">yaawn-grilling</a>
+                      </li>
+                    </ul>
                   </li>
                   <li>
-                    <a href="#skill-yaawn-personas-instructions"
-                      >yaawn-personas</a
-                    >
+                    <a href="#skill-yaawn-product-owner">yaawn-product-owner</a>
                   </li>
                 </ul>
               </div>
@@ -1213,7 +1228,6 @@
                     <a href="#skill-yaawn-eli5-instructions">yaawn-eli5</a>
                   </li>
                   <li><a href="#skill-yaawn-grilling">yaawn-grilling</a></li>
-                  <li><a href="#skill-yaawn-adr">yaawn-adr</a></li>
                 </ul>
               </div>
               <div class="tree-col">
@@ -1719,6 +1733,27 @@
               </p>
               <span class="where">Overnight</span>
             </article>
+
+            <article class="skill-cell" id="skill-yaawn-glossary">
+              <h3 class="name">yaawn-glossary.md</h3>
+              <p>
+                yaawn's own glossary, shipped in <code>.agents/</code> and
+                overwritten on install — the vocabulary of the workflow itself
+                (grill, ADR, slice, lane). Never holds project terms.
+              </p>
+              <span class="where">Shared</span>
+            </article>
+
+            <article class="skill-cell" id="skill-yaawn-project-glossary">
+              <h3 class="name">yaawn-project-glossary.md</h3>
+              <p>
+                Your project's domain vocabulary in
+                <code>.yaawn/</code> — every term that settles during a design
+                grill is added here, in alphabetical order. Grill skills keep it
+                current automatically.
+              </p>
+              <span class="where">Shared</span>
+            </article>
           </div>
 
           <span class="skills-label grid-label">Project config</span>
@@ -1742,6 +1777,18 @@
                 cheap checks first — lint, typecheck, unit tests — and e2e last.
               </p>
               <span class="where">Verification</span>
+            </article>
+
+            <article class="skill-cell" id="skill-yaawn-user-roles">
+              <h3 class="name">yaawn-user-roles.md</h3>
+              <p>
+                Your product's user roles in <code>.yaawn/</code> — the personas
+                that story work starts from. <code>/yaawn-write-user-story</code>,
+                <code>/yaawn-grill-story</code>, and
+                <code>/yaawn-split-story</code> read it to keep personas
+                consistent across issues.
+              </p>
+              <span class="where">Backlog</span>
             </article>
           </div>
         </div>
