@@ -1635,22 +1635,6 @@ body.modal-open {
 
 /* ---------- flow diagram ---------- */
 
-.flow-command {
-  margin: 0 0 1.5rem;
-}
-
-.flow-command code {
-  display: inline-block;
-  padding: 0.4rem 0.75rem;
-  border: 1px solid rgba(0, 150, 255, 0.65);
-  border-radius: 0.5rem;
-  background: rgba(0, 150, 255, 0.1);
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  color: var(--blue-300);
-}
-
 .flow {
   display: grid;
   margin: 0;
@@ -1691,22 +1675,6 @@ body.modal-open {
 
 .flow-step:last-child::after {
   display: none;
-}
-
-.flow-skill {
-  display: inline-block;
-  margin-bottom: 0.25rem;
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  color: var(--blue-300);
-  text-decoration: none;
-  border-bottom: 1px solid rgba(143, 214, 255, 0.3);
-  transition: border-bottom-color 0.15s ease;
-}
-
-a.flow-skill:hover {
-  border-bottom-color: var(--blue-300);
 }
 
 .flow-label {
@@ -1750,7 +1718,7 @@ a.flow-skill:hover {
   background: rgba(255, 255, 255, 0.04);
 }
 
-.flow-nodes .flow-skill {
+.flow-nodes .flow-label {
   margin-bottom: 0.125rem;
   font-size: 0.75rem;
 }

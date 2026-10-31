@@ -697,14 +697,9 @@
 
       <!-- Flow diagrams shown in the modal when a workflow step title is clicked -->
       <template id="flow-prepare">
-        <p class="flow-command">
-          <code>/yaawn-prepare-plan [&lt;issue&gt;]</code>
-        </p>
         <ol class="flow">
           <li class="flow-step">
-            <a class="flow-skill" href="#skill-yaawn-prepare-plan"
-              >/yaawn-prepare-plan</a
-            >
+            <span class="flow-label">Detect the work item</span>
             <p>
               Asks which work item you have — story, refactor, spike, bug
               report, prototype, or other — or infers it from the issue's
@@ -712,114 +707,78 @@
             </p>
           </li>
           <li class="flow-step">
-            <span class="flow-label">Routes to the matching writer</span>
+            <span class="flow-label">Route to the matching writer</span>
             <ul class="flow-nodes">
               <li>
-                <a class="flow-skill" href="#skill-yaawn-write-user-story"
-                  >/yaawn-write-user-story</a
-                >
                 <p>
-                  Persona, Given/When/Then acceptance criteria, INVEST check,
-                  value type.
+                  Story: persona, Given/When/Then acceptance criteria, INVEST
+                  check, value type.
                 </p>
               </li>
               <li>
-                <a class="flow-skill" href="#skill-yaawn-write-refactor"
-                  >/yaawn-write-refactor</a
-                >
-                <p>Goal, why now, what done means, and a value type.</p>
+                <p>Refactor: goal, why now, what done means, and a value type.</p>
               </li>
               <li>
-                <a class="flow-skill" href="#skill-yaawn-write-spike"
-                  >/yaawn-write-spike</a
-                >
                 <p>
-                  One sharp question, why it blocks, a timebox, and exit
+                  Spike: one sharp question, why it blocks, a timebox, and exit
                   criteria.
                 </p>
               </li>
               <li>
-                <a class="flow-skill" href="#skill-yaawn-write-bug-report"
-                  >/yaawn-write-bug-report</a
-                >
                 <p>
-                  Summary, steps to reproduce, current and expected behavior,
-                  environment.
+                  Bug report: summary, steps to reproduce, current and expected
+                  behavior, environment.
                 </p>
               </li>
               <li>
-                <a class="flow-skill" href="#skill-yaawn-write-prototype"
-                  >/yaawn-write-prototype</a
-                >
                 <p>
-                  The experiment's goal, success criteria, and what gets built.
+                  Prototype: the experiment's goal, success criteria, and what
+                  gets built.
                 </p>
               </li>
               <li>
-                <a class="flow-skill" href="#skill-yaawn-write-other"
-                  >/yaawn-write-other</a
-                >
-                <p>Goal, why now, and what done means.</p>
+                <p>Other: goal, why now, and what done means.</p>
               </li>
             </ul>
           </li>
           <li class="flow-step">
+            <span class="flow-label">Split check for stories</span>
+            <p>
+              SPIDER into vertical, independently deployable slices when the
+              story feels too big.
+            </p>
+          </li>
+          <li class="flow-step">
             <span class="flow-label"
-              >Grills it with the type's grill — rounds of questions until
+              >Grill it with the type's grill — rounds of questions until
               nothing stays unstated</span
             >
             <ul class="flow-nodes">
               <li>
-                <a class="flow-skill" href="#skill-yaawn-grill-story"
-                  >/yaawn-grill-story</a
-                >
-                <p>Push-back comes mainly from the persona's point of view.</p>
+                <p>Story: push-back comes mainly from the persona's point of view.</p>
               </li>
               <li>
-                <a class="flow-skill" href="#skill-yaawn-grill-refactor"
-                  >/yaawn-grill-refactor</a
-                >
-                <p>What improves, and why now.</p>
+                <p>Refactor: what improves, and why now.</p>
               </li>
               <li>
-                <a class="flow-skill" href="#skill-yaawn-grill-spike"
-                  >/yaawn-grill-spike</a
-                >
                 <p>
-                  What must be found out, and when the spike is done. Never
-                  answers the question itself.
+                  Spike: what must be found out, and when the spike is done.
+                  Never answers the question itself.
                 </p>
               </li>
               <li>
-                <a class="flow-skill" href="#skill-yaawn-grill-bug-report"
-                  >/yaawn-grill-bug-report</a
-                >
-                <p>What goes wrong, and how to reproduce it.</p>
+                <p>Bug report: what goes wrong, and how to reproduce it.</p>
               </li>
               <li>
-                <a class="flow-skill" href="#skill-yaawn-grill-prototype"
-                  >/yaawn-grill-prototype</a
-                >
                 <p>
-                  What the experiment must teach, and how its result is judged.
+                  Prototype: what the experiment must teach, and how its result
+                  is judged.
                 </p>
               </li>
               <li>
-                <a class="flow-skill" href="#skill-yaawn-grill-other"
-                  >/yaawn-grill-other</a
-                >
-                <p>What changes, and why now.</p>
+                <p>Other: what changes, and why now.</p>
               </li>
             </ul>
-          </li>
-          <li class="flow-step">
-            <a class="flow-skill" href="#skill-yaawn-split-story"
-              >/yaawn-split-story</a
-            >
-            <p>
-              Stories also get a split check: SPIDER into vertical,
-              independently deployable slices when the story feels too big.
-            </p>
           </li>
           <li class="flow-step flow-outcome">
             <span class="flow-label">You approve → saved on GitHub</span>
@@ -829,54 +788,41 @@
       </template>
 
       <template id="flow-create">
-        <p class="flow-command"><code>/yaawn-create-plan &lt;issue&gt;</code></p>
         <ol class="flow">
           <li class="flow-step">
-            <a class="flow-skill" href="#skill-yaawn-create-plan"
-              >/yaawn-create-plan</a
-            >
+            <span class="flow-label">Start from the approved issue</span>
             <p>
-              Takes the approved issue, explores the codebase when needed, and
-              grills the design before anyone writes code.
+              Explores the codebase when needed and grills the design before
+              anyone writes code.
             </p>
           </li>
           <li class="flow-step">
-            <a class="flow-skill" href="#skill-yaawn-grill-design"
-              >/yaawn-grill-design</a
-            >
+            <span class="flow-label">Stress-test the design</span>
             <p>
-              Stress-tests architecture, data flow, interfaces, edge cases,
-              security, and testing. Every decision is recorded, the project
-              glossary is kept current, and hard-to-reverse decisions get a
-              proposed ADR.
+              Architecture, data flow, interfaces, edge cases, security, and
+              testing. Every decision is recorded, the project glossary is
+              kept current, and hard-to-reverse decisions get a proposed ADR.
             </p>
           </li>
           <li class="flow-step">
             <span class="flow-label">Running in the background</span>
             <ul class="flow-nodes">
               <li>
-                <a class="flow-skill" href="#skill-yaawn-owasp-security"
-                  >/yaawn-owasp-security</a
-                >
                 <p>
-                  OWASP Top 10:2025 lens, read silently — mitigations baked
-                  into the design.
+                  Security: the OWASP Top 10:2025 lens, read silently —
+                  mitigations baked into the design.
                 </p>
               </li>
               <li>
-                <a class="flow-skill" href="#skill-yaawn-grilling"
-                  >yaawn-grilling.md</a
-                >
                 <p>
-                  How every grill session runs: rounds over the open frontier,
-                  facts looked up, decisions left to you.
+                  Method: how every grill session runs — rounds over the open
+                  frontier, facts looked up, decisions left to you.
                 </p>
               </li>
               <li>
-                <a class="flow-skill" href="#skill-yaawn-adr">yaawn-adr.md</a>
                 <p>
-                  Settled decisions are cited from ADRs, not argued again;
-                  contradictions ask whether to supersede them.
+                  Decisions: settled decisions are cited from ADRs, not argued
+                  again; contradictions ask whether to supersede them.
                 </p>
               </li>
             </ul>
@@ -896,71 +842,72 @@
       </template>
 
       <template id="flow-save">
-        <p class="flow-command"><code>/yaawn-save-plan &lt;issue&gt;</code></p>
         <ol class="flow">
           <li class="flow-step">
-            <a class="flow-skill" href="#skill-yaawn-save-plan"
-              >/yaawn-save-plan</a
-            >
+            <span class="flow-label">Find the plan file</span>
             <p>
-              Writes the plan into the GitHub issue: implementation steps,
-              design decisions, open questions with owners, and a
-              plain-language summary.
+              Locates the plan a previous planning run left at
+              <code>.yaawn/plans/yaawn-&lt;issue&gt;-plan.md</code> — searching
+              the current worktree, the issue's own worktree, then the main
+              copy.
             </p>
           </li>
           <li class="flow-step">
-            <a class="flow-skill" href="#skill-yaawn-eli5-instructions"
-              >yaawn-eli5.instructions.md</a
-            >
+            <span class="flow-label">Answer the open questions first</span>
             <p>
-              The output style the summary is written in: short sentences,
-              everyday words, no jargon.
+              Offers to answer the plan's open questions with you before
+              saving, one by one — the answers are written back into the plan.
+              Skipped questions stay open.
             </p>
           </li>
           <li class="flow-step">
-            <span class="flow-label">Open questions first</span>
+            <span class="flow-label">Write the plain-language summary</span>
             <p>
-              Offers to answer the open questions with you before saving —
-              every question gets an owner before implementation starts.
+              A short human-readable version of the implementation plan —
+              short sentences, everyday words, no jargon.
+            </p>
+          </li>
+          <li class="flow-step">
+            <span class="flow-label">Preview, then save to the GitHub issue</span>
+            <p>
+              Builds the new issue body — implementation steps, design
+              decisions, questions, files to change, and the summary — shows
+              the diff, and asks before overwriting an existing plan.
             </p>
           </li>
           <li class="flow-step flow-outcome">
             <span class="flow-label">Issue marked ready for implementation</span>
-            <p>What you get: an issue the overnight run can pick up.</p>
+            <p>
+              When no question is left open and files to change are listed.
+              What you get: an issue the overnight run can pick up.
+            </p>
           </li>
         </ol>
       </template>
 
       <template id="flow-execute">
-        <p class="flow-command">
-          <code>/yaawn-implement-plan &lt;issue&gt; | --ready</code>
-        </p>
         <ol class="flow">
           <li class="flow-step">
-            <a class="flow-skill" href="#skill-yaawn-worktrees"
-              >yaawn-worktrees.md</a
-            >
+            <span class="flow-label">Settle the open questions first</span>
             <p>
-              Pre-flight: refuses to launch until the project uses the
-              worktree layout — a bare repository at the root, the main copy
-              at <code>main/</code>, one worktree per issue inside the project
+              Every unanswered question on the issue is asked and answered
+              before launch — overnight sessions cannot ask. Answers go into
+              the issue's Questions table.
+            </p>
+          </li>
+          <li class="flow-step">
+            <span class="flow-label">Pre-flight: worktree layout</span>
+            <p>
+              Refuses to launch until the project uses the worktree layout — a
+              bare repository at the root, the main copy at
+              <code>main/</code>, one worktree per issue inside the project
               folder. Keeps the machine awake with
               <code>caffeinate</code> or <code>systemd-inhibit</code>.
             </p>
           </li>
           <li class="flow-step">
-            <a class="flow-skill" href="#skill-yaawn-implement-plan"
-              >/yaawn-implement-plan</a
-            >
-            <p>
-              Runs unattended on the coding agent you chose — Vibe, Claude, or
-              Copilot — one issue or several in parallel, each in its own
-              <code>yaawn-&lt;issue&gt;-&lt;slug&gt;</code> worktree.
-            </p>
-          </li>
-          <li class="flow-step">
             <span class="flow-label"
-              >Which model does the work depends on your setup</span
+              >Which model does the work — depends on your setup</span
             >
             <p>
               <code>npx @yaawn/workflow</code> asks once which coding agent to
@@ -971,7 +918,7 @@
             </p>
             <ul class="flow-nodes">
               <li>
-                <span class="flow-skill">Copilot</span>
+                <span class="flow-label">Copilot</span>
                 <p>
                   Implement, summarize, and fix sessions run on
                   <code>claude-opus-5.5</code>; review sessions on
@@ -980,7 +927,7 @@
                 </p>
               </li>
               <li>
-                <span class="flow-skill">Claude</span>
+                <span class="flow-label">Claude</span>
                 <p>
                   Implement, summarize, and fix sessions run on
                   <code>opus</code>; reviews on <code>sonnet</code> — the
@@ -988,7 +935,7 @@
                 </p>
               </li>
               <li>
-                <span class="flow-skill">Vibe</span>
+                <span class="flow-label">Vibe</span>
                 <p>
                   yaawn sets no model: every session uses the
                   <code>active_model</code> from
@@ -1000,43 +947,37 @@
             </ul>
           </li>
           <li class="flow-step">
+            <span class="flow-label">Run unattended on your coding agent</span>
+            <p>
+              One issue or several in parallel, each in its own
+              <code>yaawn-&lt;issue&gt;-&lt;slug&gt;</code> worktree — stages:
+              implement, summarize, review, fix.
+            </p>
+          </li>
+          <li class="flow-step">
             <span class="flow-label">While the code is written</span>
             <ul class="flow-nodes">
               <li>
-                <a class="flow-skill" href="#skill-yaawn-clean-code"
-                  >/yaawn-clean-code</a
-                >
                 <p>
                   Clean Code rules — naming, functions, classes, tests, SOLID.
                 </p>
               </li>
               <li>
-                <a
-                  class="flow-skill"
-                  href="#skill-yaawn-clean-code-typescript-instructions"
-                  >yaawn-clean-code.typescript.instructions.md</a
-                >
                 <p>
                   The always-on lightweight summary, applied to every TypeScript
                   file.
                 </p>
               </li>
               <li>
-                <a class="flow-skill" href="#skill-yaawn-owasp-security"
-                  >/yaawn-owasp-security</a
-                >
                 <p>Security mitigations baked into the code, not bolted on.</p>
               </li>
             </ul>
           </li>
           <li class="flow-step">
-            <a class="flow-skill" href="#skill-yaawn-reviewer"
-              >yaawn-reviewer.md</a
-            >
+            <span class="flow-label">Self-review like a staff engineer</span>
             <p>
-              Self-review like a staff engineer: flags what matters with file
-              and line, and every finding is fixed — blocking and
-              non-blocking alike.
+              Flags what matters with file and line, and every finding is
+              fixed — blocking and non-blocking alike.
             </p>
           </li>
           <li class="flow-step flow-outcome">
@@ -1050,36 +991,18 @@
       </template>
 
       <template id="flow-verify">
-        <p class="flow-command">
-          <code>/yaawn-verify-executed-plan &lt;issue&gt;</code>
-        </p>
         <ol class="flow">
           <li class="flow-step">
-            <a class="flow-skill" href="#skill-yaawn-definition-of-done"
-              >yaawn-definition-of-done.md</a
-            >
-            <p>
-              Walks every Definition of Done step from your project's shared
-              checklist.
-            </p>
+            <span class="flow-label">Walk the Definition of Done</span>
+            <p>Every step from your project's shared checklist.</p>
           </li>
           <li class="flow-step">
-            <a class="flow-skill" href="#skill-yaawn-verification-commands"
-              >yaawn-verification-commands.md</a
-            >
-            <p>
-              Runs your verification commands from the repo root, in order,
-              stopping at the first failure.
-            </p>
+            <span class="flow-label">Run your verification commands</span>
+            <p>From the repo root, in order, stopping at the first failure.</p>
           </li>
           <li class="flow-step">
-            <a class="flow-skill" href="#skill-yaawn-verify-executed-plan"
-              >/yaawn-verify-executed-plan</a
-            >
-            <p>
-              Walks the manual checks with you — the checks only a human can
-              do.
-            </p>
+            <span class="flow-label">Walk the manual checks together</span>
+            <p>The checks only a human can do.</p>
           </li>
           <li class="flow-step flow-outcome">
             <span class="flow-label"
@@ -3274,11 +3197,6 @@
           if (e.target === modal || e.target.closest("[data-close]")) {
             closeModal();
             return;
-          }
-          // Skill links jump to the skills section — close without focus
-          // restore so the anchor scroll is not undone
-          if (e.target.closest(".modal-body a[href^='#']")) {
-            closeModal(false);
           }
         });
       })();
