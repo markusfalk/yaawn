@@ -12,7 +12,15 @@ import {
 
 describe("STAGES", () => {
   it("lists the lane stages in the order a lane runs them", () => {
-    expect(STAGES).toEqual(["implement", "review", "fix"]);
+    expect(STAGES).toEqual(["implement", "summarize", "review", "fix"]);
+  });
+
+  it("runs summarize after the last implement chunk and before the review", () => {
+    const position = (stage: (typeof STAGES)[number]): number =>
+      STAGES.indexOf(stage);
+
+    expect(position("summarize")).toBe(position("implement") + 1);
+    expect(position("summarize")).toBe(position("review") - 1);
   });
 });
 

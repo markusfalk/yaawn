@@ -1,6 +1,6 @@
 import { issueRefs } from "./targets.js";
 
-export const STAGES = ["implement", "review", "fix"] as const;
+export const STAGES = ["implement", "summarize", "review", "fix"] as const;
 
 export type Stage = (typeof STAGES)[number];
 
