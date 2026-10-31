@@ -117,7 +117,7 @@ Any platform with Node.js — one package runs everywhere, with no platform-spec
 
 ## Configuration
 
-The installer's content lives in three JSON files in `config/`. The installer reads them at every start, so editing them needs no rebuild:
+The installer's content lives in three JSON files in `config/` — read at every start instead of compiled into the source, as [the ADR](../../.yaawn/adr/installer/yaawn-0002-installer-config-is-json-read-at-runtime.adr.md) records:
 
 - **`wizard.json`** — the setup steps in order (`id`, `title`, `description`, `kind` of `text-list` or `multiselect`, `targetFile`, `placeholder`) and every user-facing message under `messages`: help, version, intro, outro, and status and error lines. `{placeholders}` are filled in at runtime.
 - **`settings.json`** — `brandColor`, the `filePrefix` of yaawn-owned files, the `outputFileNames` the text-list steps write to, the `languagePattern` that extracts the language tag from instruction file names, the `languageLabels` shown in the language step, and the `languageImplications` — tags whose files also install when a tag is selected (e.g. TypeScript also installs JavaScript, not the other way round).
@@ -141,12 +141,10 @@ node packages/workflow/dist/cli/main.js --package-root packages/workflow
 
 ## Releasing
 
-Publishing runs only in GitHub Actions ([`publish-workflow.yml`](../../.github/workflows/publish-workflow.yml)).
-
-To release, open **Actions → Publish @yaawn/workflow → Run workflow** on `main`, pick the version bump (`patch`, `minor`, `major`), and uncheck **dry-run**.
+To release, open **Actions → Publish @yaawn/workflow → Run workflow** on `main` ([`publish-workflow.yml`](../../.github/workflows/publish-workflow.yml)), pick the version bump (`patch`, `minor`, `major`), and uncheck **dry-run**. Publishing runs only in this workflow — [the ADR](../../.yaawn/adr/release/yaawn-0001-publishing-runs-only-in-github-actions.adr.md) records why.
 
 The workflow installs the dependencies, runs the tests, audits the installer's dependencies with `npm audit`, bumps `version` in `package.json`, and runs a single `npm publish` — its `prepublishOnly` script builds `dist/`. No Go toolchain, no cross-compiling, and no platform packages. After a successful publish, the workflow deploys the website, commits `package.json` and `package-lock.json` to `main`, and pushes the tag `workflow-v<version>`.
 
 With **dry-run** checked, the workflow builds and runs `npm publish --dry-run` without committing or tagging.
 
-Publishing uses [npm trusted publishing](https://docs.npmjs.com/trusted-publishers): npm authenticates the workflow via OIDC, so no long-lived token is stored. On npmjs.com, `@yaawn/workflow` needs a trusted publisher with repository `markusfalk/yaawn`, workflow `publish-workflow.yml`, and environment `npm`.
+Publishing uses [npm trusted publishing](https://docs.npmjs.com/trusted-publishers): npm authenticates the workflow via OIDC. On npmjs.com, `@yaawn/workflow` needs a trusted publisher with repository `markusfalk/yaawn`, workflow `publish-workflow.yml`, and environment `npm`.
