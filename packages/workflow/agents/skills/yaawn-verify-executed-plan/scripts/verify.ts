@@ -52,6 +52,7 @@ import {
   readVerifyResult,
   removeReadyLabel,
 } from "./pull-request.js";
+import { verificationOpensPullRequest } from "./settings.js";
 
 export interface Suite {
   name: string;
@@ -105,6 +106,8 @@ const failureTailLines = 40;
 const usage =
   "Usage: npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/verify.ts <preflight|step|summary|finish|reset-group-labels|remove-worktree> <issue> [<step>]";
 const removalLinePrefix = "worktree removal:";
+export const pullRequestNotEnabledNotice =
+  "pull request creation is not enabled — enable it by re-running `npx @yaawn/workflow`";
 const shellSafeArgument = /^[\w@%+=:,./-]+$/;
 const positiveInteger = /^[1-9]\d*$/;
 const stepStateLine = /^step-([1-9]\d*) (passed|failed)$/;
@@ -480,9 +483,12 @@ function openOrFindPullRequest(issue: number): void {
   const branch = currentBranch();
   const existing = openPullRequestUrl(branch);
   const url = existing ?? createPullRequest(issue, branch, defaultBranch());
+  console.log(`${existing ? "pull request already open" : "pull request opened"}: ${url}`);
+}
+
+function removeWorkflowLabels(issue: number): void {
   removeReadyLabel(issue);
   removeGroupLabels(issue);
-  console.log(`${existing ? "pull request already open" : "pull request opened"}: ${url}`);
 }
 
 const errorReason = (error: unknown): string =>
@@ -524,12 +530,14 @@ function printRemovalOffer(eligibility: RemovalEligibility): void {
   console.log(`${removalLinePrefix} removable — ${worktree} (local branch ${branch})`);
 }
 
-// Opens a pull request for the issue's branch; never commits or pushes. The
-// session's folder is read before the worktree check moves into the worktree.
+// Opens a pull request for the issue's branch only when setup enabled it;
+// never commits or pushes. The session's folder is read before the worktree
+// check moves into the worktree.
 export function finish(
   issue: number,
   worktreeSwitch: WorktreeSwitch = gitWorktreeSwitch,
   probe: RemovalProbe = gitWorktreeRemover,
+  opensPullRequest: () => boolean = verificationOpensPullRequest,
 ): boolean {
   const toplevel = sessionToplevel(probe);
   const targets = resolveTargets(issue);
@@ -539,7 +547,9 @@ export function finish(
     printFailures(failures);
     return false;
   }
-  openOrFindPullRequest(issue);
+  if (opensPullRequest()) openOrFindPullRequest(issue);
+  else console.log(pullRequestNotEnabledNotice);
+  removeWorkflowLabels(issue);
   printRemovalOffer(removalEligibility(issue, toplevel, probe));
   return true;
 }

@@ -5,8 +5,8 @@ import { UnknownAgentError } from "./errors.js";
 
 /**
  * Coding agents the installer can set up. They are the only values
- * accepted for --agent, the wizard's single-select section and the
- * project's settings file.
+ * accepted for --agent, the wizard's agent section and the project's
+ * settings file.
  */
 export const AGENT_COPILOT = "copilot";
 export const AGENT_CLAUDE = "claude";
@@ -35,18 +35,58 @@ export function isAgent(value: unknown): value is Agent {
   return typeof value === "string" && (AGENTS as readonly string[]).includes(value);
 }
 
+/** The keys of the settings file; any other key is dropped on the next write. */
+export const SETTING_AGENT = "agent";
+export const SETTING_VERIFICATION_OPENS_PULL_REQUEST = "verificationOpensPullRequest";
+
+/** The allow-listed choices the settings file holds; a key is absent when no valid choice is saved. */
+export interface ProjectSettings {
+  readonly agent?: Agent;
+  readonly verificationOpensPullRequest?: boolean;
+}
+
 /**
  * Returns the agent saved in the settings file at filePath, or undefined
  * when the file is missing, not a regular file, oversized, unparsable or
  * names an agent outside the allow-list, so callers fall back safely.
  */
 export function readAgentSetting(filePath: string): Agent | undefined {
+  return readProjectSettings(filePath).agent;
+}
+
+/**
+ * Returns whether the settings file at filePath enables pull requests
+ * after verification, or undefined when the file cannot be read safely or
+ * the value is not a plain boolean.
+ */
+export function readVerificationOpensPullRequestSetting(filePath: string): boolean | undefined {
+  return readProjectSettings(filePath).verificationOpensPullRequest;
+}
+
+/**
+ * Returns the allow-listed choices of the settings file at filePath. A
+ * missing, irregular, oversized or unparsable file yields no choices, and
+ * each key with a value outside its allow-list is left out.
+ */
+export function readProjectSettings(filePath: string): ProjectSettings {
   const text = readBoundedText(filePath);
-  if (text === undefined) {
-    return undefined;
+  return text === undefined ? {} : allowListed(parseObject(text));
+}
+
+function allowListed(document: object | undefined): ProjectSettings {
+  if (document === undefined) {
+    return {};
   }
-  const agent = parseAgent(text);
-  return isAgent(agent) ? agent : undefined;
+  const agent = ownValue(document, SETTING_AGENT);
+  const verificationOpensPullRequest = ownValue(document, SETTING_VERIFICATION_OPENS_PULL_REQUEST);
+  return {
+    ...(isAgent(agent) ? { agent } : {}),
+    ...(typeof verificationOpensPullRequest === "boolean" ? { verificationOpensPullRequest } : {}),
+  };
+}
+
+function ownValue(document: object, key: string): unknown {
+  return Object.hasOwn(document, key) ? (document as Record<string, unknown>)[key] : undefined;
 }
 
 function readBoundedText(filePath: string): string | undefined {
@@ -77,30 +117,60 @@ function readAtMost(filePath: string, limit: number): Buffer {
   }
 }
 
-function parseAgent(text: string): unknown {
+function parseObject(text: string): object | undefined {
   try {
-    const settings = JSON.parse(text) as unknown;
-    if (typeof settings !== "object" || settings === null || Array.isArray(settings)) {
-      return undefined;
-    }
-    return Object.hasOwn(settings, "agent") ? (settings as { agent: unknown }).agent : undefined;
+    const document = JSON.parse(text) as unknown;
+    return typeof document === "object" && document !== null && !Array.isArray(document) ? document : undefined;
   } catch {
     return undefined;
   }
 }
 
 /**
- * Writes {"agent":"<agent>"} to filePath, creating its directory. The
- * content goes to a sibling temp file first and is renamed into place,
- * so a crash never leaves a half-written settings file. The caller must
- * have contained filePath inside the project.
+ * Saves agent in the settings file at filePath, keeping its other
+ * allow-listed choices. The caller must have contained filePath inside
+ * the project.
  */
 export function writeAgentSetting(filePath: string, agent: string): void {
   if (!isAgent(agent)) {
     throw new UnknownAgentError(agent);
   }
+  updateProjectSettings(filePath, { agent });
+}
+
+/**
+ * Saves whether verification opens a pull request in the settings file at
+ * filePath, keeping its other allow-listed choices. The caller must have
+ * contained filePath inside the project.
+ */
+export function writeVerificationOpensPullRequestSetting(filePath: string, enabled: boolean): void {
+  if (typeof enabled !== "boolean") {
+    throw new TypeError(`${SETTING_VERIFICATION_OPENS_PULL_REQUEST} must be a boolean`);
+  }
+  updateProjectSettings(filePath, { verificationOpensPullRequest: enabled });
+}
+
+/**
+ * Read-modify-write of the settings file at filePath, creating its
+ * directory: the allow-listed choices already saved are merged with
+ * update, and anything else in the file is dropped. The content goes to a
+ * sibling temp file first and is renamed into place, so a crash never
+ * leaves a half-written settings file.
+ */
+function updateProjectSettings(filePath: string, update: ProjectSettings): void {
+  const settings = { ...readProjectSettings(filePath), ...update };
   createSettingsDir(filePath);
-  writeFileAtomically(filePath, `${JSON.stringify({ agent })}\n`);
+  writeFileAtomically(filePath, `${JSON.stringify(orderedSettings(settings))}\n`);
+}
+
+/** The settings in a stable key order, so the file does not churn between writes. */
+function orderedSettings(settings: ProjectSettings): ProjectSettings {
+  return {
+    ...(settings.agent === undefined ? {} : { agent: settings.agent }),
+    ...(settings.verificationOpensPullRequest === undefined
+      ? {}
+      : { verificationOpensPullRequest: settings.verificationOpensPullRequest }),
+  };
 }
 
 /** Creates the directory that holds the settings file at filePath. */

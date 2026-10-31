@@ -8,10 +8,14 @@ import {
   AGENT_CLAUDE,
   AGENT_COPILOT,
   AGENT_VIBE,
+  CHOICE_NO,
+  CHOICE_YES,
   type Config,
   fill,
+  KIND_SINGLE_SELECT,
   KIND_TEXT_LIST,
   loadConfig,
+  PULL_REQUEST_SECTION_ID,
 } from "../config/index.js";
 import { planFileChanges, writeFileChanges } from "../sync/index.js";
 import {
@@ -28,6 +32,32 @@ import {
 } from "./index.js";
 
 const packageConfigRoot = fileURLToPath(new URL("../../..", import.meta.url));
+
+function pullRequestSection(selected?: string): Section {
+  const section = new Section(
+    {
+      id: PULL_REQUEST_SECTION_ID,
+      title: "Pull Request After Verification",
+      description: "",
+      kind: KIND_SINGLE_SELECT,
+      targetFile: "",
+      placeholder: "",
+      options: [
+        { value: CHOICE_YES, label: "Yes" },
+        { value: CHOICE_NO, label: "No" },
+      ],
+      default: CHOICE_YES,
+    },
+    {
+      options: [
+        { value: CHOICE_YES, label: "Yes", selected: false },
+        { value: CHOICE_NO, label: "No", selected: false },
+      ],
+    },
+  );
+  section.setSelected([selected]);
+  return section;
+}
 
 function textListSection(id: string): Section {
   return new Section({
@@ -49,6 +79,21 @@ describe("Wizard", () => {
 
   it("falls back to the given agent without an agent section", () => {
     expect(new Wizard([textListSection("a")]).selectedAgent(AGENT_CLAUDE)).toBe(AGENT_CLAUDE);
+  });
+
+  it.each([
+    [true, true],
+    [false, false],
+  ])("falls back to %s without a pull-request section", (fallback, expected) => {
+    expect(new Wizard([textListSection("a")]).selectedVerificationOpensPullRequest(fallback)).toBe(expected);
+  });
+
+  it.each([
+    [CHOICE_YES, false, true],
+    [CHOICE_NO, true, false],
+    [undefined, false, false],
+  ])("maps the pull-request choice %s to a boolean", (selected, fallback, expected) => {
+    expect(new Wizard([pullRequestSection(selected)]).selectedVerificationOpensPullRequest(fallback)).toBe(expected);
   });
 });
 
@@ -75,10 +120,14 @@ describe("buildWizard", () => {
   }
 
   function build(languages: readonly Option[] = []): BuildOutput {
+    const previousPullRequest = config.previousVerificationOpensPullRequest(projectRoot);
     return buildWizard(config, {
       seededFiles: readSeededFiles(config, packageRoot, projectRoot),
       languages,
       previousAgent: config.previousAgent(projectRoot),
+      previousChoices: {
+        [PULL_REQUEST_SECTION_ID]: previousPullRequest === undefined ? undefined : previousPullRequest ? CHOICE_YES : CHOICE_NO,
+      },
     });
   }
 
@@ -90,11 +139,14 @@ describe("buildWizard", () => {
     const { wizard, skipped } = build([{ value: "ts", label: "TypeScript", selected: true }]);
 
     expect(skipped).toEqual([]);
-    expect(wizard.length).toBe(6);
+    expect(wizard.length).toBe(7);
     expect(wizard.sections[0]?.isSingleSelect()).toBe(true);
     expect(wizard.selectedAgent("")).toBe(AGENT_COPILOT);
     expect(wizard.sections[1]?.existing).toEqual(["Tests pass"]);
-    expect(wizard.sections[3]?.existing).toEqual(["Account Owner"]);
+    expect(wizard.sections[3]?.id).toBe(PULL_REQUEST_SECTION_ID);
+    expect(wizard.sections[3]?.isSingleSelect()).toBe(true);
+    expect(wizard.sections[3]?.selectedValue()).toBe(CHOICE_YES);
+    expect(wizard.sections[4]?.existing).toEqual(["Account Owner"]);
     expect(wizard.selectedLanguages([])).toEqual(["ts"]);
   });
 
@@ -103,7 +155,7 @@ describe("buildWizard", () => {
 
     const { wizard, skipped } = build();
 
-    expect(wizard.length).toBe(3);
+    expect(wizard.length).toBe(4);
     expect(skipped.map((section) => section.fileName)).toEqual(["yaawn-verification-commands.md", "yaawn-user-roles.md"]);
     expect(wizard.multiselect()).toBeUndefined();
   });
@@ -138,6 +190,32 @@ describe("buildWizard", () => {
     expect(build().wizard.selectedAgent("")).toBe(expected);
   });
 
+  it.each([
+    ["previous yes", '{"verificationOpensPullRequest":true}', CHOICE_YES, true],
+    ["previous no", '{"agent":"claude","verificationOpensPullRequest":false}', CHOICE_NO, false],
+    ["missing key", '{"agent":"claude"}', CHOICE_YES, true],
+    ["non-boolean value", '{"verificationOpensPullRequest":"no"}', CHOICE_YES, true],
+    ["unparsable", "{verificationOpensPullRequest", CHOICE_YES, true],
+  ])("preselects the pull-request choice for a %s setting", async (_name, settings, expectedValue, expected) => {
+    await writeFile(projectRoot, ".yaawn/yaawn-settings.json", settings);
+
+    const { wizard } = build();
+
+    expect(wizard.singleSelect(PULL_REQUEST_SECTION_ID)?.selectedValue()).toBe(expectedValue);
+    expect(wizard.selectedVerificationOpensPullRequest(!expected)).toBe(expected);
+  });
+
+  it("keeps the agent and the pull-request choice apart", async () => {
+    await writeFile(projectRoot, ".yaawn/yaawn-settings.json", '{"agent":"vibe","verificationOpensPullRequest":false}');
+
+    const { wizard } = build();
+    wizard.selectAgent(AGENT_CLAUDE);
+
+    expect(wizard.agentSection()?.id).not.toBe(PULL_REQUEST_SECTION_ID);
+    expect(wizard.selectedAgent("")).toBe(AGENT_CLAUDE);
+    expect(wizard.singleSelect(PULL_REQUEST_SECTION_ID)?.selectedValue()).toBe(CHOICE_NO);
+  });
+
   it("keeps exactly one agent selected", () => {
     const { wizard } = build();
 
@@ -159,6 +237,7 @@ describe("buildWizard", () => {
 
 interface ScriptedAnswers {
   readonly agent?: string;
+  readonly pullRequest?: string;
   readonly inputs?: readonly string[];
   readonly languages?: readonly string[];
 }
@@ -173,7 +252,8 @@ class ScriptedPrompts implements Prompts {
   }
 
   async select<Value>(config: { choices: readonly SelectChoice<Value>[]; default?: Value }): Promise<Value> {
-    const choice = config.choices.find((candidate) => candidate.value === this.answers.agent);
+    const answers = [this.answers.agent, this.answers.pullRequest];
+    const choice = config.choices.find((candidate) => answers.includes(String(candidate.value)));
     return choice?.value ?? (config.default as Value);
   }
 
@@ -209,7 +289,7 @@ function discardingOutput(): Writable {
 
 describe("runWizard", () => {
   const config = loadConfig(packageConfigRoot);
-  const fallback = { agent: AGENT_COPILOT, languages: [] } as const;
+  const fallback = { agent: AGENT_COPILOT, verificationOpensPullRequest: true, languages: [] } as const;
 
   function wizardWithAllSections(): Wizard {
     const seed = { content: "# List\n", path: "" };
@@ -241,6 +321,7 @@ describe("runWizard", () => {
     });
 
     expect(result.agent).toBe(AGENT_CLAUDE);
+    expect(result.verificationOpensPullRequest).toBe(true);
     expect(result.changes.map((change) => change.content)).toEqual([
       "# List\n- [ ] Docs updated\n",
       "# List\n- `npm test`\n",
@@ -248,6 +329,18 @@ describe("runWizard", () => {
     ]);
     expect(result.projectNames).toEqual(["Roadmap"]);
     expect(result.languages).toEqual(["ts"]);
+  });
+
+  it("returns false when the pull-request question is answered no", async () => {
+    const result = await runWizard(wizardWithAllSections(), {
+      messages: config.wizard.messages,
+      fallback,
+      prompts: new ScriptedPrompts({ agent: AGENT_VIBE, pullRequest: CHOICE_NO }),
+      context: { output: discardingOutput() },
+    });
+
+    expect(result.agent).toBe(AGENT_VIBE);
+    expect(result.verificationOpensPullRequest).toBe(false);
   });
 
   it("rejects a duplicate item with the duplicate message", async () => {

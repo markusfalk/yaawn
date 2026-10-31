@@ -6,6 +6,7 @@ import {
   KIND_PROJECTS_LIST,
   KIND_SINGLE_SELECT,
   KIND_TEXT_LIST,
+  AGENT_SECTION_ID,
   type Section as SectionSpec,
 } from "../config/index.js";
 import { formatFor, parseItems } from "./items.js";
@@ -36,6 +37,8 @@ export interface BuildInput {
   readonly previousAgent?: string | undefined;
   /** The agent given with --agent; it wins over the previous choice. */
   readonly requestedAgent?: string | undefined;
+  /** The saved value of each other single-select section, keyed by section id. */
+  readonly previousChoices?: Readonly<Record<string, string | undefined>> | undefined;
 }
 
 export interface BuildOutput {
@@ -48,7 +51,9 @@ export interface BuildOutput {
  * The multiselect section is left out when there are no options; a
  * text-list section is left out when its file is missing. The agent
  * section preselects the requested agent, else the previous choice, else
- * its configured default. The projects-list section is bound to no file.
+ * its configured default; every other single-select section preselects
+ * its previous choice, else its default. The projects-list section is
+ * bound to no file.
  */
 export function buildWizard(config: Config, input: BuildInput): BuildOutput {
   const sections: Section[] = [];
@@ -56,7 +61,7 @@ export function buildWizard(config: Config, input: BuildInput): BuildOutput {
   for (const spec of config.wizard.sections) {
     switch (spec.kind) {
       case KIND_SINGLE_SELECT:
-        sections.push(newAgentSelect(spec, input));
+        sections.push(newSingleSelect(spec, previousSelections(spec, input)));
         break;
       case KIND_PROJECTS_LIST:
         sections.push(new Section(spec));
@@ -80,10 +85,19 @@ export function buildWizard(config: Config, input: BuildInput): BuildOutput {
   return { wizard: new Wizard(sections), skipped };
 }
 
-function newAgentSelect(spec: SectionSpec, input: BuildInput): Section {
+/** The values to try before the default, in priority order. */
+function previousSelections(spec: SectionSpec, input: BuildInput): (string | undefined)[] {
+  if (spec.id === AGENT_SECTION_ID) {
+    return [input.requestedAgent, input.previousAgent];
+  }
+  const choices = input.previousChoices ?? {};
+  return [Object.hasOwn(choices, spec.id) ? choices[spec.id] : undefined];
+}
+
+function newSingleSelect(spec: SectionSpec, previous: readonly (string | undefined)[]): Section {
   const options = spec.options.map((option) => ({ value: option.value, label: option.label, selected: false }));
   const section = new Section(spec, { options });
-  section.setSelected([input.requestedAgent, input.previousAgent, spec.default]);
+  section.setSelected([...previous, spec.default]);
   return section;
 }
 

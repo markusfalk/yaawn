@@ -1,4 +1,4 @@
-import { type Agent, isAgent } from "../config/index.js";
+import { type Agent, AGENT_SECTION_ID, CHOICE_NO, CHOICE_YES, isAgent, PULL_REQUEST_SECTION_ID } from "../config/index.js";
 import { normalize } from "./items.js";
 import type { Section } from "./section.js";
 
@@ -13,8 +13,16 @@ export interface FileChange {
 /** What the user chose in the wizard; the caller writes it once the wizard completes. */
 export interface WizardResult {
   readonly agent: Agent;
+  readonly verificationOpensPullRequest: boolean;
   readonly changes: readonly FileChange[];
   readonly projectNames: readonly string[];
+  readonly languages: readonly string[];
+}
+
+/** What the result uses when the wizard has no section for a choice. */
+export interface WizardFallback {
+  readonly agent: Agent;
+  readonly verificationOpensPullRequest: boolean;
   readonly languages: readonly string[];
 }
 
@@ -38,9 +46,14 @@ export class Wizard {
       }));
   }
 
+  /** The single-select section with id, if the wizard has one. */
+  singleSelect(id: string): Section | undefined {
+    return this.sections.find((section) => section.isSingleSelect() && section.id === id);
+  }
+
   /** The single-select agent section, if the wizard has one. */
   agentSection(): Section | undefined {
-    return this.sections.find((section) => section.isSingleSelect());
+    return this.singleSelect(AGENT_SECTION_ID);
   }
 
   /** Selects agent in the agent section; values that are not one of its options leave the selection unchanged. */
@@ -52,6 +65,15 @@ export class Wizard {
   selectedAgent<Fallback extends string>(fallback: Fallback): Agent | Fallback {
     const agent = this.agentSection()?.selectedValue();
     return isAgent(agent) ? agent : fallback;
+  }
+
+  /** Whether verification opens a pull request: yes is true, no is false, fallback without the section or a valid selection. */
+  selectedVerificationOpensPullRequest(fallback: boolean): boolean {
+    const choice = this.singleSelect(PULL_REQUEST_SECTION_ID)?.selectedValue();
+    if (choice === CHOICE_YES) {
+      return true;
+    }
+    return choice === CHOICE_NO ? false : fallback;
   }
 
   /** The multiselect section, if the wizard has one. */
@@ -86,9 +108,10 @@ export class Wizard {
   }
 
   /** The plain result the caller passes on to the install. */
-  result(fallback: { readonly agent: Agent; readonly languages: readonly string[] }): WizardResult {
+  result(fallback: WizardFallback): WizardResult {
     return {
       agent: this.selectedAgent(fallback.agent),
+      verificationOpensPullRequest: this.selectedVerificationOpensPullRequest(fallback.verificationOpensPullRequest),
       changes: this.changes(),
       projectNames: this.projectNames(),
       languages: this.selectedLanguages(fallback.languages),

@@ -1,4 +1,4 @@
-import { type Agent, agents, isAgent } from "./agents.js";
+import { agents, isAgent } from "./agents.js";
 import { decodeMessages, type Messages } from "./messages.js";
 import { SETTINGS_FILE, type SettingsDocument } from "./settings.js";
 import {
@@ -18,19 +18,30 @@ export const KIND_MULTISELECT = "multiselect";
 export const KIND_SINGLE_SELECT = "single-select";
 export const KIND_PROJECTS_LIST = "projects-list";
 const SECTION_KINDS = [KIND_TEXT_LIST, KIND_MULTISELECT, KIND_SINGLE_SELECT, KIND_PROJECTS_LIST] as const;
-const SINGLETON_KINDS = [KIND_MULTISELECT, KIND_SINGLE_SELECT, KIND_PROJECTS_LIST] as const;
+const SINGLETON_KINDS = [KIND_MULTISELECT, KIND_PROJECTS_LIST] as const;
+
+/** Id of the single-select section that picks the coding agent. */
+export const AGENT_SECTION_ID = "agent";
+/** Id of the single-select section that decides whether verification opens a pull request. */
+export const PULL_REQUEST_SECTION_ID = "verification-opens-pull-request";
+export const CHOICE_YES = "yes";
+export const CHOICE_NO = "no";
+const YES_NO_CHOICES: readonly string[] = [CHOICE_YES, CHOICE_NO];
 
 export type SectionKind = (typeof SECTION_KINDS)[number];
 
-/** One choice of the single-select section, which picks the coding agent. */
+/**
+ * One choice of a single-select section. The agent section's values are
+ * agents; the pull-request section's values are yes or no.
+ */
 export interface SectionOption {
-  readonly value: Agent;
+  readonly value: string;
   readonly label: string;
 }
 
 /**
  * One wizard step as configured in wizard.json. options and default are
- * only set on the single-select section; targetFile is empty for the
+ * only set on single-select sections; targetFile is empty for the
  * multiselect, single-select and projects-list sections.
  */
 export interface Section {
@@ -88,17 +99,9 @@ function readSectionKind(value: unknown, at: JsonLocation): SectionKind {
 function decodeOption(value: unknown, at: JsonLocation): SectionOption {
   const object = readStrictObject(value, at, OPTION_KEYS);
   return {
-    value: required(object, "value", at, readAgent),
+    value: required(object, "value", at, readString),
     label: required(object, "label", at, readString),
   };
-}
-
-function readAgent(value: unknown, at: JsonLocation): Agent {
-  const agent = readString(value, at);
-  if (!isAgent(agent)) {
-    throw at.error(`must be one of ${agents().map((name) => `"${name}"`).join(", ")}`);
-  }
-  return agent;
 }
 
 /** Validates the sections against the settings; messages are complete once decoded. */
@@ -162,7 +165,11 @@ function validateTargetFile(section: Section, at: JsonLocation, settings: Settin
   }
 }
 
-/** Requires a non-empty, unique set of allowed agents and a default that is one of them. */
+/**
+ * Requires a non-empty, unique set of allowed values and a default that is
+ * one of them. The agent section allows only agents and the pull-request
+ * section only yes and no.
+ */
 function validateSingleSelect(section: Section, at: JsonLocation): void {
   if (section.targetFile !== "") {
     throw at.key("targetFile").error(`must be empty for a ${KIND_SINGLE_SELECT} section`);
@@ -173,6 +180,7 @@ function validateSingleSelect(section: Section, at: JsonLocation): void {
   const seen = new Set<string>();
   section.options.forEach((option, position) => {
     const optionAt = at.key("options").index(position);
+    validateOptionValue(section.id, option.value, optionAt.key("value"));
     if (seen.has(option.value)) {
       throw optionAt.key("value").error("must be unique");
     }
@@ -186,7 +194,29 @@ function validateSingleSelect(section: Section, at: JsonLocation): void {
   }
 }
 
-/** Returns the single-select section, if configured. */
-export function singleSelectSection(wizard: Wizard): Section | undefined {
-  return wizard.sections.find((section) => section.kind === KIND_SINGLE_SELECT);
+function validateOptionValue(sectionId: string, value: string, at: JsonLocation): void {
+  if (sectionId === AGENT_SECTION_ID) {
+    if (!isAgent(value)) {
+      throw at.error(`must be one of ${quoted(agents())}`);
+    }
+    return;
+  }
+  if (sectionId === PULL_REQUEST_SECTION_ID) {
+    if (!YES_NO_CHOICES.includes(value)) {
+      throw at.error(`must be one of ${quoted(YES_NO_CHOICES)}`);
+    }
+    return;
+  }
+  if (value === "") {
+    throw at.error("is required");
+  }
+}
+
+function quoted(values: readonly string[]): string {
+  return values.map((name) => `"${name}"`).join(", ");
+}
+
+/** Returns the single-select section with id, the agent section by default, if configured. */
+export function singleSelectSection(wizard: Wizard, id: string = AGENT_SECTION_ID): Section | undefined {
+  return wizard.sections.find((section) => section.kind === KIND_SINGLE_SELECT && section.id === id);
 }
