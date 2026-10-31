@@ -14,7 +14,7 @@ Interview the user relentlessly until you reach a shared understanding. Map the 
 
 Load [`.agents/yaawn-grilling.md`](../../yaawn-grilling.md) and follow it — scope check, rounds, bulk round, the ask tool, and ending the session. Load [references/prototype-checklist.md](./references/prototype-checklist.md). It lists the branches the decision tree must cover.
 
-Load [`.agents/yaawn-adr.md`](../../yaawn-adr.md) and follow it for a concept grill — infer the domain, read its Architecture Decision Records before the first round, surface the accepted ones a question touches, and ask whether to supersede one an answer contradicts. Never write ADR files.
+Load [`.agents/yaawn-adr.md`](../../yaawn-adr.md) and follow it for a concept grill — infer the domain, read its Architecture Decision Records before the first round, surface the accepted ones a question touches, and ask whether one an answer contradicts should be reversed — updated in place. Never write ADR files.
 
 **Re-route:** if an answer reveals that the outcome is already known and the work is to build it for real, it is a story; if the question can be answered by research without building anything, it is a spike. Stop grilling, say which type it matches, and send it back to the type picker — `/yaawn-prepare-plan` routes it.
 
