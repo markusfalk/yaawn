@@ -1,6 +1,6 @@
 {
   "name": "@yaawn/workflow",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Installs .agents/ skill files (skills, instructions, output-styles) into your project via `npx @yaawn/workflow`.",
   "license": "MIT",
   "type": "module",
