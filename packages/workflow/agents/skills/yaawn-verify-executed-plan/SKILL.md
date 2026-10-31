@@ -1,6 +1,6 @@
 ---
 name: yaawn-verify-executed-plan
-description: "The final gate after /yaawn-implement-plan. Give it an issue number. Checks every Definition of Done step, runs the project's verification commands right away in the conversation, walks the manual checks with you, then opens the pull request. Prototypes skip this — use /yaawn-extract-learnings instead. Use when: verify issue #N, open a pull request after implementation."
+description: "The final gate after /yaawn-implement-plan. Give it an issue number. Checks every Definition of Done step, runs the project's verification commands right away in the conversation, walks the manual checks with you, then opens the pull request — only when setup enabled it; otherwise it says how to enable it. Prototypes skip this — use /yaawn-extract-learnings instead. Use when: verify issue #N, open a pull request after implementation."
 argument-hint: "<issue-number>"
 disable-model-invocation: true
 metadata:
@@ -18,7 +18,7 @@ Unlike `/yaawn-implement-plan`, nothing runs overnight: when the project has ver
 
 It takes the same issue number as `/yaawn-implement-plan` and resolves the same **target**: the issue itself. Every issue is verified on its own.
 
-Out of scope: implementing or fixing anything, committing or pushing, writing or editing plans, editing the issue — step 6 is the only exception: it opens a pull request for the issue's branch, removes the issue's `Yaawn: Ready To Implement` and `Yaawn: implementation-group-<n>` labels, and — only when the developer agrees — removes the issue's worktree and its local branch. On failure, report and stop — fixing is `/yaawn-implement-plan`'s job.
+Out of scope: implementing or fixing anything, committing or pushing, writing or editing plans, editing the issue — step 6 is the only exception: it opens a pull request for the issue's branch (only when setup enabled it), removes the issue's `Yaawn: Ready To Implement` and `Yaawn: implementation-group-<n>` labels, and — only when the developer agrees — removes the issue's worktree and its local branch. On failure, report and stop — fixing is `/yaawn-implement-plan`'s job.
 
 Prototypes (label `Yaawn: Prototype`) are never verified or merged — after `/yaawn-implement-plan`, they go to `/yaawn-extract-learnings` instead; pre-flight stops on them.
 
@@ -137,7 +137,7 @@ When every suite is green — or no suites were configured — present the manua
 
 ## 6. Finish the issue
 
-The plan is verified. Open the pull request.
+The plan is verified. Open the pull request — only when setup enabled it.
 
 Tell the developer to commit and push the issue's branch, then — once they confirm — run:
 
@@ -145,14 +145,15 @@ Tell the developer to commit and push the issue's branch, then — once they con
 npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/verify.ts finish <issue>
 ```
 
-It works from any worktree: it repeats the worktree check, moves into the issue's worktree (or the main copy), and checks the issue's branch there. It requires the summary's `Result: passed` when verification commands are configured, and requires a branch other than the default branch, no uncommitted changes outside `.yaawn/plans/`, an upstream, and nothing unpushed. Then it finds the open pull request for the issue's branch or opens one (titled `yaawn/<issue>-<slug>` — the slug the issue's worktree uses — with `Closes #<issue>`, assigned to the developer), removes the issue's `Yaawn: Ready To Implement` label together with its `Yaawn: implementation-group-<n>` labels (through `/yaawn-implement-plan`'s shared group-label reset — a failed reset only warns), and prints the link. It never commits or pushes.
+It works from any worktree: it repeats the worktree check, moves into the issue's worktree (or the main copy), and checks the issue's branch there. It requires the summary's `Result: passed` when verification commands are configured, and requires a branch other than the default branch, no uncommitted changes outside `.yaawn/plans/`, an upstream, and nothing unpushed. Then it reads the setup choice `verificationOpensPullRequest` from `.yaawn/yaawn-settings.json` in the main copy. Only an explicit `true` enables pull requests; a missing or unreadable file or any other value counts as not enabled (installs from before the setting existed included). When enabled, it finds the open pull request for the issue's branch or opens one (titled `yaawn/<issue>-<slug>` — the slug the issue's worktree uses — with `Closes #<issue>`, assigned to the developer). Either way it removes the issue's `Yaawn: Ready To Implement` label together with its `Yaawn: implementation-group-<n>` labels (through `/yaawn-implement-plan`'s shared group-label reset — a failed reset only warns) and, when a pull request was opened or found, prints the link. It never commits or pushes.
 
 Relay its output:
 
 - `pull request opened: <url>` or `pull request already open: <url>`: report the link. The issue closes when the pull request is merged.
+- ``pull request creation is not enabled — enable it by re-running `npx @yaawn/workflow` ``: tell the developer no pull request was opened because setup did not enable it, and that re-running `npx @yaawn/workflow` and answering yes enables it for the next verification. The labels are still removed.
 - Any `FAIL` line: report it and tell the developer what to do — commit and push in the issue's worktree, or fix the worktree the check names — and then run this step again. No removal is offered.
 
-Once the pull request is open or found, `finish` prints one more line about the issue's worktree:
+Once the pull request is open or found — or creation is not enabled — `finish` prints one more line about the issue's worktree:
 
 - `worktree removal: removable — <path> (local branch yaawn/<issue>)`: ask with the ask tool — `Remove worktree <path> and local branch yaawn/<issue>?` Say that the verification summary and logs under `.yaawn/plans/` and the git-ignored files (`node_modules`, build output, `.env`) go with it, and that it can be restored from the pushed branch with `git worktree add <path> yaawn/<issue>`. Options: **Remove** (recommended) and **Keep**.
   - **Remove**: run the command below and relay its output — the removed folder, the deleted local branch, and the restore command; or its `FAIL` line, which says why the worktree (or only the local branch) stays.

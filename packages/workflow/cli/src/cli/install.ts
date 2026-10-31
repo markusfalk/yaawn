@@ -1,4 +1,4 @@
-import { type Agent, fill } from "../config/index.js";
+import { type Agent, CHOICE_NO, CHOICE_YES, fill, PULL_REQUEST_SECTION_ID } from "../config/index.js";
 import { ReportCollector } from "../display/index.js";
 import { countLinkFailures, failureReason, linkAgent } from "../link/index.js";
 import {
@@ -9,7 +9,7 @@ import {
   installedLanguageTags,
   planInstall,
 } from "../sync/index.js";
-import { buildWizard, readSeededFiles, runWizard, type SkippedSection, type Wizard, type WizardResult } from "../wizard/index.js";
+import { buildWizard, readSeededFiles, runWizard, type SkippedSection, type Wizard, type WizardFallback, type WizardResult } from "../wizard/index.js";
 import { describeError, isPromptCancellation } from "./errors.js";
 import { EXIT_ERROR, EXIT_OK, type ExitCode } from "./exit-codes.js";
 import { InstallReport } from "./install-report.js";
@@ -19,7 +19,7 @@ import type { Session, WizardPrompts } from "./session.js";
 interface Preparation {
   readonly wizard: Wizard;
   readonly warnings: readonly string[];
-  readonly fallback: { readonly agent: Agent; readonly languages: readonly string[] };
+  readonly fallback: WizardFallback;
 }
 
 /** Raised once everything else is done when at least one agent link failed. */
@@ -29,7 +29,7 @@ class LinksFailedError extends Error {
 
 /**
  * Runs one install: intro, wizard, then — only once the wizard has
- * completed — the sync, the agent links and the saved agent choice behind
+ * completed — the sync, the agent links and the saved choices behind
  * a spinner, and finally the summary. A cancelled wizard leaves the
  * project untouched.
  */
@@ -75,6 +75,7 @@ export class Installer {
   private async prepare(): Promise<Preparation> {
     const { config, packageRoot, projectRoot } = this.session;
     const languages = await detectLanguages(config, packageRoot, projectRoot);
+    const previousPullRequest = config.previousVerificationOpensPullRequest(projectRoot);
     const { wizard, skipped } = buildWizard(config, {
       seededFiles: readSeededFiles(config, packageRoot, projectRoot),
       languages: languages.options.map((language) => ({
@@ -84,12 +85,14 @@ export class Installer {
       })),
       previousAgent: config.previousAgent(projectRoot),
       requestedAgent: this.requestedAgent,
+      previousChoices: { [PULL_REQUEST_SECTION_ID]: yesNoChoice(previousPullRequest) },
     });
     return {
       wizard,
       warnings: skipped.map((section) => this.skippedWarning(section)),
       fallback: {
         agent: config.resolveAgent(projectRoot, this.requestedAgent),
+        verificationOpensPullRequest: previousPullRequest ?? config.verificationOpensPullRequestDefault(),
         languages: installedLanguageTags(languages),
       },
     };
@@ -99,7 +102,7 @@ export class Installer {
   private async apply(plan: InstallPlan, choice: WizardResult, report: InstallReport): Promise<string | undefined> {
     try {
       await this.applyFiles(plan, report);
-      await this.linkAndSave(choice.agent, report);
+      await this.linkAndSave(choice, report);
       return undefined;
     } catch (error) {
       return describeError(this.session.templates, error);
@@ -131,12 +134,13 @@ export class Installer {
     report.projects(error.result.projects);
   }
 
-  /** A failed link does not stop the other links or the saved choice; it fails the install only at the end. */
-  private async linkAndSave(agent: Agent, report: InstallReport): Promise<void> {
+  /** A failed link does not stop the other links or the saved choices; it fails the install only at the end. */
+  private async linkAndSave(choice: WizardResult, report: InstallReport): Promise<void> {
     const { config, projectRoot } = this.session;
-    const results = await linkAgent(projectRoot, config.settings.filePrefix, agent);
+    const results = await linkAgent(projectRoot, config.settings.filePrefix, choice.agent);
     report.links(results);
-    config.saveAgent(projectRoot, agent);
+    config.saveAgent(projectRoot, choice.agent);
+    config.saveVerificationOpensPullRequest(projectRoot, choice.verificationOpensPullRequest);
     const failed = countLinkFailures(results);
     if (failed > 0) {
       throw new LinksFailedError(fill(config.wizard.messages.linksFailed, { count: String(failed) }));
@@ -146,6 +150,14 @@ export class Installer {
   private skippedWarning(section: SkippedSection): string {
     return fill(this.session.config.wizard.messages.sectionFileMissing, { file: section.fileName, path: section.path });
   }
+}
+
+/** The pull-request section's option value for a saved choice; undefined when nothing valid was saved. */
+function yesNoChoice(enabled: boolean | undefined): string | undefined {
+  if (enabled === undefined) {
+    return undefined;
+  }
+  return enabled ? CHOICE_YES : CHOICE_NO;
 }
 
 /** The file system cause of a failed sync, without the absolute paths Node puts into its message. */

@@ -9,7 +9,11 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Issue, succeeds } from "../../yaawn-implement-plan/scripts/targets.js";
+import {
+  type Issue,
+  removeGroupLabels,
+  succeeds,
+} from "../../yaawn-implement-plan/scripts/targets.js";
 import type { LeftoverSession } from "../../yaawn-implement-plan/scripts/processes.js";
 import type {
   RemovalFacts,
@@ -24,6 +28,7 @@ import {
   parseInvocation,
   parseStepStates,
   preflight,
+  pullRequestNotEnabledNotice,
   removeWorktree,
   runActivePattern,
   step,
@@ -31,7 +36,13 @@ import {
   summary,
   worktreeCheckPasses,
 } from "./verify.js";
-import { createPullRequest, defaultBranchFailure } from "./pull-request.js";
+import {
+  createPullRequest,
+  defaultBranchFailure,
+  openPullRequestUrl,
+  removeReadyLabel,
+} from "./pull-request.js";
+import { readPullRequestSetting } from "./settings.js";
 
 const { unresolvedMessage } = vi.hoisted(() => ({
   unresolvedMessage: "could not resolve the worktree for #80",
@@ -420,11 +431,14 @@ const removerWith = (overrides: Partial<WorktreeRemover> = {}): WorktreeRemover 
 const okSwitch = (): WorktreeSwitch =>
   switchReturning({ status: "ok", path: worktreePath, message: `using ${worktreePath}` });
 
+const pullRequestOn = (): boolean => true;
+const pullRequestOff = (): boolean => false;
+
 const agentSession: LeftoverSession = { pid: 4242, agent: "copilot", cwd: worktreePath, worktree: worktreePath };
 
 describe("finish", () => {
   it("offers the removal after the pull request is opened", () => {
-    finish(issue.number, okSwitch(), probeWith());
+    finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
 
     expect(printed(log)).toContain(
       `worktree removal: removable — ${worktreePath} (local branch ${branch})`,
@@ -443,7 +457,7 @@ describe("finish", () => {
     });
     const probe = probeWith({ toplevel });
 
-    finish(issue.number, worktreeSwitch, probe);
+    finish(issue.number, worktreeSwitch, probe, pullRequestOn);
 
     expect(order).toEqual(["toplevel", "chdir"]);
   });
@@ -454,7 +468,7 @@ describe("finish", () => {
       state: { untracked: ["notes.txt"], uncommitted: [], hasUpstream: true, unpushed: 0 },
     };
 
-    finish(issue.number, okSwitch(), probeWith({ facts: vi.fn(() => facts) }));
+    finish(issue.number, okSwitch(), probeWith({ facts: vi.fn(() => facts) }), pullRequestOn);
 
     expect(printed(log)).toContain(
       `worktree removal: stays — worktree ${worktreePath} stays — untracked files would be lost: notes.txt`,
@@ -462,7 +476,7 @@ describe("finish", () => {
   });
 
   it("tells a session inside the worktree to run from the main copy", () => {
-    finish(issue.number, okSwitch(), probeWith({ toplevel: vi.fn(() => worktreePath) }));
+    finish(issue.number, okSwitch(), probeWith({ toplevel: vi.fn(() => worktreePath) }), pullRequestOn);
 
     expect(printed(log)).toContain(`run from the main copy ${mainCopy} to be offered its removal`);
   });
@@ -474,7 +488,7 @@ describe("finish", () => {
       state: null,
     };
 
-    finish(issue.number, okSwitch(), probeWith({ facts: vi.fn(() => facts) }));
+    finish(issue.number, okSwitch(), probeWith({ facts: vi.fn(() => facts) }), pullRequestOn);
 
     expect(printed(log)).toContain(`worktree removal: stays — #80 has no worktree of its own — the main copy ${mainCopy} stays`);
   });
@@ -484,7 +498,7 @@ describe("finish", () => {
       throw new Error("git exploded");
     });
 
-    finish(issue.number, okSwitch(), probeWith({ facts }));
+    finish(issue.number, okSwitch(), probeWith({ facts }), pullRequestOn);
 
     expect(printed(log)).toContain("worktree removal: stays — could not inspect #80's worktree: git exploded");
   });
@@ -492,7 +506,7 @@ describe("finish", () => {
   it("prints nothing about removal when the branch blocks the pull request", () => {
     vi.mocked(defaultBranchFailure).mockReturnValueOnce("on the default branch");
 
-    finish(issue.number, okSwitch(), probeWith());
+    finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
 
     expect(printed(log)).not.toContain("worktree removal:");
   });
@@ -502,8 +516,124 @@ describe("finish", () => {
       throw new Error("gh pr create failed");
     });
 
-    expect(() => finish(issue.number, okSwitch(), probeWith())).toThrow("gh pr create failed");
+    expect(() => finish(issue.number, okSwitch(), probeWith(), pullRequestOn)).toThrow("gh pr create failed");
     expect(printed(log)).not.toContain("worktree removal:");
+  });
+});
+
+describe("finish: pull request setting", () => {
+  let mainCopyDir: string;
+
+  beforeEach(() => {
+    mainCopyDir = mkdtempSync(path.join(tmpdir(), "yaawn-finish-settings-"));
+    vi.mocked(createPullRequest).mockClear();
+    vi.mocked(openPullRequestUrl).mockClear();
+    vi.mocked(removeReadyLabel).mockClear();
+    vi.mocked(removeGroupLabels).mockClear();
+  });
+
+  afterEach(() => {
+    rmSync(mainCopyDir, { recursive: true, force: true });
+  });
+
+  const settingFromMainCopy = (): boolean => readPullRequestSetting(mainCopyDir);
+
+  const writeSettings = (content: string): void => {
+    mkdirSync(path.join(mainCopyDir, ".yaawn"), { recursive: true });
+    writeFileSync(path.join(mainCopyDir, ".yaawn", "yaawn-settings.json"), content);
+  };
+
+  const expectFinishedWithoutPullRequest = (): void => {
+    expect(createPullRequest).not.toHaveBeenCalled();
+    expect(openPullRequestUrl).not.toHaveBeenCalled();
+    expect(printed(log)).toContain(pullRequestNotEnabledNotice);
+    expect(removeReadyLabel).toHaveBeenCalledWith(issue.number);
+    expect(removeGroupLabels).toHaveBeenCalledWith(issue.number);
+    expect(printed(log)).toContain(
+      `worktree removal: removable — ${worktreePath} (local branch ${branch})`,
+    );
+  };
+
+  it("opens the pull request when the setting is on", () => {
+    expect(finish(issue.number, okSwitch(), probeWith(), pullRequestOn)).toBe(true);
+
+    expect(createPullRequest).toHaveBeenCalledWith(issue.number, branch, "main");
+    expect(printed(log)).toContain("pull request opened: https://github.com/owner/repo/pull/81");
+    expect(printed(log)).not.toContain(pullRequestNotEnabledNotice);
+  });
+
+  it("reports the already-open pull request instead of creating a duplicate", () => {
+    vi.mocked(openPullRequestUrl).mockReturnValueOnce("https://github.com/owner/repo/pull/90");
+
+    finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+
+    expect(createPullRequest).not.toHaveBeenCalled();
+    expect(printed(log)).toContain("pull request already open: https://github.com/owner/repo/pull/90");
+  });
+
+  it("removes the labels and offers the removal after opening the pull request", () => {
+    finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+
+    expect(removeReadyLabel).toHaveBeenCalledWith(issue.number);
+    expect(removeGroupLabels).toHaveBeenCalledWith(issue.number);
+    expect(printed(log)).toContain(
+      `worktree removal: removable — ${worktreePath} (local branch ${branch})`,
+    );
+  });
+
+  it("skips the pull request and prints the notice when the setting is off", () => {
+    expect(finish(issue.number, okSwitch(), probeWith(), pullRequestOff)).toBe(true);
+
+    expectFinishedWithoutPullRequest();
+  });
+
+  it("prints the notice with how to enable pull request creation", () => {
+    finish(issue.number, okSwitch(), probeWith(), pullRequestOff);
+
+    expect(printed(log)).toContain(
+      "pull request creation is not enabled — enable it by re-running `npx @yaawn/workflow`",
+    );
+  });
+
+  it("opens the pull request when the main copy settings enable it", () => {
+    writeSettings(JSON.stringify({ agent: "copilot", verificationOpensPullRequest: true }));
+
+    finish(issue.number, okSwitch(), probeWith(), settingFromMainCopy);
+
+    expect(createPullRequest).toHaveBeenCalledOnce();
+    expect(printed(log)).not.toContain(pullRequestNotEnabledNotice);
+  });
+
+  it("skips the pull request when the main copy settings disable it", () => {
+    writeSettings(JSON.stringify({ agent: "copilot", verificationOpensPullRequest: false }));
+
+    finish(issue.number, okSwitch(), probeWith(), settingFromMainCopy);
+
+    expectFinishedWithoutPullRequest();
+  });
+
+  it("skips the pull request when the main copy has no settings file", () => {
+    finish(issue.number, okSwitch(), probeWith(), settingFromMainCopy);
+
+    expectFinishedWithoutPullRequest();
+  });
+
+  it("skips the pull request when the setting is missing from the file", () => {
+    writeSettings(JSON.stringify({ agent: "copilot" }));
+
+    finish(issue.number, okSwitch(), probeWith(), settingFromMainCopy);
+
+    expectFinishedWithoutPullRequest();
+  });
+
+  it("reads the setting only after the guards pass", () => {
+    vi.mocked(defaultBranchFailure).mockReturnValueOnce("on the default branch");
+    const opensPullRequest = vi.fn(pullRequestOn);
+
+    expect(finish(issue.number, okSwitch(), probeWith(), opensPullRequest)).toBe(false);
+
+    expect(opensPullRequest).not.toHaveBeenCalled();
+    expect(printed(log)).not.toContain(pullRequestNotEnabledNotice);
   });
 });
 

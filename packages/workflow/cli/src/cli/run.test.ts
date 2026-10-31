@@ -8,6 +8,7 @@ import {
   AGENT_CLAUDE,
   AGENT_COPILOT,
   AGENT_VIBE,
+  CHOICE_NO,
   CONFIG_DIR,
   fill,
   INSTALL_TASKS_FILE,
@@ -220,6 +221,10 @@ class Harness {
     return settings.agent;
   }
 
+  async savedSettingsText(): Promise<string> {
+    return fs.readFile(this.project(SETTINGS_PATH), "utf8");
+  }
+
   async expectExists(relatives: readonly string[]): Promise<void> {
     for (const relative of relatives) {
       await expect(fs.lstat(this.project(relative))).resolves.toBeDefined();
@@ -311,6 +316,10 @@ describe("run: help and version", () => {
       expect(outcome.stdout).toBe(
         `${helpText(harness.messages(), FIXTURE_VERSION)}\n`,
       );
+      expect(outcome.stdout).toContain(
+        "passing verification opens a pull request (default yes; saved in",
+      );
+      expect(outcome.stdout).toContain(".yaawn/yaawn-settings.json");
       await harness.expectProjectEmpty();
     },
   );
@@ -425,6 +434,90 @@ describe("run: process contract", () => {
     const outcome = await harness.run([], { prompts: failing });
 
     expect(outcome.stdout).toContain(OWL_SHOCKED);
+  });
+});
+
+/** Accepts every preselection like acceptingPrompts, but answers the pull-request question with no. */
+const decliningPullRequestPrompts: Prompts = {
+  ...acceptingPrompts,
+  select: async <Value>(config: {
+    choices: readonly SelectChoice<Value>[];
+    default?: Value;
+  }) =>
+    config.choices.find((choice) => choice.value === CHOICE_NO)?.value ??
+    config.default ??
+    firstChoice(config.choices),
+};
+
+describe("run: pull request choice", () => {
+  it.each<[string, string | undefined, string]>([
+    [
+      "default yes",
+      undefined,
+      '{"agent":"copilot","verificationOpensPullRequest":true}\n',
+    ],
+    [
+      "previous no kept",
+      '{"agent":"claude","verificationOpensPullRequest":false}',
+      '{"agent":"claude","verificationOpensPullRequest":false}\n',
+    ],
+    [
+      "previous yes kept",
+      '{"verificationOpensPullRequest":true}',
+      '{"agent":"copilot","verificationOpensPullRequest":true}\n',
+    ],
+    [
+      "non-boolean previous falls back to yes",
+      '{"agent":"vibe","verificationOpensPullRequest":"false"}',
+      '{"agent":"vibe","verificationOpensPullRequest":true}\n',
+    ],
+    [
+      "unknown keys dropped",
+      '{"agent":"claude","verificationOpensPullRequest":false,"extra":1}',
+      '{"agent":"claude","verificationOpensPullRequest":false}\n',
+    ],
+  ])("saves the choice: %s", async (_name, previous, expected) => {
+    if (previous !== undefined) {
+      await harness.writeProjectFile(SETTINGS_PATH, previous);
+    }
+
+    const outcome = await harness.run([], { mode: MODE_INSTALL });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(await harness.savedSettingsText()).toBe(expected);
+  });
+
+  it("saves no when the user declines, keeping the agent", async () => {
+    await harness.writeProjectFile(
+      SETTINGS_PATH,
+      '{"agent":"claude","verificationOpensPullRequest":true}',
+    );
+
+    const outcome = await harness.run([], {
+      mode: MODE_INSTALL,
+      prompts: decliningPullRequestPrompts,
+    });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(await harness.savedSettingsText()).toBe(
+      '{"agent":"claude","verificationOpensPullRequest":false}\n',
+    );
+  });
+
+  it("keeps the saved choice when --agent changes the agent", async () => {
+    await harness.writeProjectFile(
+      SETTINGS_PATH,
+      '{"agent":"claude","verificationOpensPullRequest":false}',
+    );
+
+    const outcome = await harness.run(["--agent", "vibe"], {
+      mode: MODE_INSTALL,
+    });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(await harness.savedSettingsText()).toBe(
+      '{"agent":"vibe","verificationOpensPullRequest":false}\n',
+    );
   });
 });
 

@@ -40,6 +40,25 @@
       "placeholder": "npm run test"
     },
     {
+      "id": "verification-opens-pull-request",
+      "title": "Pull Request After Verification",
+      "description": "Should a passing verification open a pull request?",
+      "kind": "single-select",
+      "targetFile": "",
+      "placeholder": "",
+      "options": [
+        {
+          "value": "yes",
+          "label": "Yes"
+        },
+        {
+          "value": "no",
+          "label": "No"
+        }
+      ],
+      "default": "yes"
+    },
+    {
       "id": "user-roles",
       "title": "User Roles",
       "description": "What user roles should be considered when writing user stories?",
@@ -65,7 +84,7 @@
     }
   ],
   "messages": {
-    "help": "@yaawn/workflow v{version} — installs .agents/ skills, .yaawn/ config and .github/ issue templates\n\nUsage:\n  npx @yaawn/workflow [options]\n\nOptions:\n  --agent <name>   Coding agent to set up: copilot, claude or vibe\n                   (default: the previous choice, else copilot)\n  --uninstall      Remove the yaawn files after listing them and asking\n  -v, --version    Print the version\n  -h, --help       Show this help\n\nThe setup asks, one question after another, for your coding agent, your\nteam's definition of done, your verification commands, the user roles\nyour stories are written for (.yaawn/yaawn-user-roles.md; none listed\nmeans Developer), the GitHub projects new issues are added to (written\nto the projects line of the .github/ issue templates), and which\nlanguages your project uses. Only the matching language-tagged\ninstructions (yaawn-*.<lang>.instructions.md) are installed. Nothing is\nwritten until the setup is complete; ctrl+c cancels without writing\nanything. The installer needs a terminal and stops with an error\nwithout one.\n\nThen .agents/ is linked where the chosen agent looks for it: Copilot\ngets .github/skills and .github/instructions, Claude gets\n.claude/skills and @-imports in .claude/CLAUDE.md. Vibe reads\n.agents/skills natively and gets a yaawn instruction block in\nAGENTS.md. A link that cannot be created is reported with the ln -s\ncommand to run by hand, and the installer exits with an error.\n\nWhen yaawn is already installed, the installer first asks whether to\ninstall / update or uninstall. Uninstall removes only the files and\nagent links yaawn installed, keeps .yaawn/plans/, and is cancelled\nunless you confirm.",
+    "help": "@yaawn/workflow v{version} — installs .agents/ skills, .yaawn/ config and .github/ issue templates\n\nUsage:\n  npx @yaawn/workflow [options]\n\nOptions:\n  --agent <name>   Coding agent to set up: copilot, claude or vibe\n                   (default: the previous choice, else copilot)\n  --uninstall      Remove the yaawn files after listing them and asking\n  -v, --version    Print the version\n  -h, --help       Show this help\n\nThe setup asks, one question after another, for your coding agent, your\nteam's definition of done, your verification commands, whether a\npassing verification opens a pull request (default yes; saved in\n.yaawn/yaawn-settings.json), the user roles your stories are written for\n(.yaawn/yaawn-user-roles.md; none listed means Developer), the GitHub\nprojects new issues are added to (written to the projects line of the\n.github/ issue templates), and which languages your project uses. Only\nthe matching language-tagged instructions (yaawn-*.<lang>.instructions.md)\nare installed. Nothing is written until the setup is complete; ctrl+c\ncancels without writing anything. The installer needs a terminal and\nstops with an error without one.\n\nThen .agents/ is linked where the chosen agent looks for it: Copilot\ngets .github/skills and .github/instructions, Claude gets\n.claude/skills and @-imports in .claude/CLAUDE.md. Vibe reads\n.agents/skills natively and gets a yaawn instruction block in\nAGENTS.md. A link that cannot be created is reported with the ln -s\ncommand to run by hand, and the installer exits with an error.\n\nWhen yaawn is already installed, the installer first asks whether to\ninstall / update or uninstall. Uninstall removes only the files and\nagent links yaawn installed, keeps .yaawn/plans/, and is cancelled\nunless you confirm.",
     "version": "@yaawn/workflow v{version}",
     "headerTitle": "yaawn setup",
     "introTitle": "yaawn",

@@ -6,14 +6,25 @@ import {
   isAgent,
   PROJECT_DIR,
   readAgentSetting,
+  readVerificationOpensPullRequestSetting,
   writeAgentSetting,
+  writeVerificationOpensPullRequestSetting,
 } from "./agents.js";
 import { UnknownAgentError } from "./errors.js";
 import { contain } from "./paths.js";
 import { decodeSettings, type Settings, SETTINGS_FILE, type SettingsDocument, settingsError, validateSettings } from "./settings.js";
 import { readJsonDocument, sortedKeys } from "./strict-json.js";
 import { decodeInstallTasks, INSTALL_TASKS_FILE, type InstallTasks, isSeedOnly, type SyncTarget, validateInstallTasks } from "./tasks.js";
-import { decodeWizard, singleSelectSection, validateWizard, type Wizard, WIZARD_FILE } from "./wizard.js";
+import {
+  AGENT_SECTION_ID,
+  CHOICE_YES,
+  decodeWizard,
+  PULL_REQUEST_SECTION_ID,
+  singleSelectSection,
+  validateWizard,
+  type Wizard,
+  WIZARD_FILE,
+} from "./wizard.js";
 
 /** The config directory inside the package root. */
 export const CONFIG_DIR = "config";
@@ -100,10 +111,34 @@ export class Config {
     writeAgentSetting(this.agentSettingsPath(projectRoot), agent);
   }
 
-  /** The default of the single-select section, or DEFAULT_AGENT without one. */
+  /** Whether the project's settings file enables pull requests after verification; undefined whenever it cannot be read safely. */
+  previousVerificationOpensPullRequest(projectRoot: string): boolean | undefined {
+    try {
+      return readVerificationOpensPullRequestSetting(this.agentSettingsPath(projectRoot));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Writes whether verification opens a pull request to the project's
+   * settings file, keeping the saved agent. Contained like saveAgent.
+   */
+  saveVerificationOpensPullRequest(projectRoot: string, enabled: boolean): void {
+    createSettingsDir(this.agentSettingsPath(projectRoot));
+    writeVerificationOpensPullRequestSetting(this.agentSettingsPath(projectRoot), enabled);
+  }
+
+  /** The default of the agent section, or DEFAULT_AGENT without one. */
   agentDefault(): Agent {
-    const fallback = singleSelectSection(this.wizard)?.default;
+    const fallback = singleSelectSection(this.wizard, AGENT_SECTION_ID)?.default;
     return isAgent(fallback) ? fallback : DEFAULT_AGENT;
+  }
+
+  /** Whether the pull-request section defaults to yes; true without the section, as new setups default to yes. */
+  verificationOpensPullRequestDefault(): boolean {
+    const section = singleSelectSection(this.wizard, PULL_REQUEST_SECTION_ID);
+    return section === undefined || section.default === CHOICE_YES;
   }
 }
 

@@ -3,10 +3,10 @@ import { type Readable, type Writable } from "node:stream";
 
 import { isCancel, log, multiselect, type Option, select, text } from "@clack/prompts";
 
-import { type Agent, fill, isAgent, type Messages } from "../config/index.js";
+import { fill, type Messages } from "../config/index.js";
 import { sanitize } from "../display/index.js";
 import type { Section } from "./section.js";
-import type { Wizard, WizardResult } from "./wizard.js";
+import type { Wizard, WizardFallback, WizardResult } from "./wizard.js";
 
 /** Where the prompts read from and write to; defaults to the process's stdin and stdout. */
 export interface PromptContext {
@@ -132,8 +132,8 @@ const ITEM_INDENT = "  ";
 
 export interface RunOptions {
   readonly messages: Messages;
-  /** Used when the wizard has no agent or language section. */
-  readonly fallback: { readonly agent: Agent; readonly languages: readonly string[] };
+  /** Used when the wizard has no agent, pull-request or language section. */
+  readonly fallback: WizardFallback;
   readonly prompts?: Prompts;
   readonly context?: PromptContext;
 }
@@ -166,7 +166,7 @@ class PromptSession {
   async ask(section: Section, step: number, total: number): Promise<void> {
     this.printHeading(section, step, total);
     if (section.isSingleSelect()) {
-      await this.askAgent(section);
+      await this.askSingleSelect(section);
     } else if (section.isMultiselect()) {
       await this.askLanguages(section);
     } else {
@@ -174,15 +174,14 @@ class PromptSession {
     }
   }
 
-  private async askAgent(section: Section): Promise<void> {
+  /** Selects the chosen value; a value that is not one of the section's options leaves the selection unchanged. */
+  private async askSingleSelect(section: Section): Promise<void> {
     const choices = section.options.map((option) => ({ value: option.value, name: sanitize(option.label) }));
-    const agent = await this.prompts.select(
+    const value = await this.prompts.select(
       { message: sanitize(section.title), choices, default: section.selectedValue() },
       this.context,
     );
-    if (isAgent(agent)) {
-      section.setSelected([agent]);
-    }
+    section.setSelected([value]);
   }
 
   private async askLanguages(section: Section): Promise<void> {

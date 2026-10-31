@@ -34,4 +34,4 @@ export {
   type Option,
   type SectionFile,
 } from "./section.js";
-export { Wizard, type FileChange, type WizardResult } from "./wizard.js";
+export { Wizard, type FileChange, type WizardFallback, type WizardResult } from "./wizard.js";
