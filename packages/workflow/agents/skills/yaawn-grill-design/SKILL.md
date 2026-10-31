@@ -14,7 +14,7 @@ Interview the user relentlessly until you reach a shared understanding. Map the 
 
 Load [`.agents/yaawn-grilling.md`](../../yaawn-grilling.md) and follow it — scope check, rounds, bulk round, the ask tool, and ending the session. Load [references/design-checklist.md](./references/design-checklist.md). It lists the branches the design tree must cover.
 
-Load [`.agents/yaawn-adr.md`](../../yaawn-adr.md) and follow it for the design grill — infer the domain, read its Architecture Decision Records before the first round, surface the accepted ones a question touches, and ask whether to supersede one an answer contradicts.
+Load [`.agents/yaawn-adr.md`](../../yaawn-adr.md) and follow it for the design grill — infer the domain, read its Architecture Decision Records before the first round, surface the accepted ones a question touches, and ask whether one an answer contradicts should be reversed — updated in place.
 
 ## Fact sources
 
@@ -40,7 +40,7 @@ The project glossary `.yaawn/yaawn-project-glossary.md` holds the project's doma
 
 ## Record architecture decisions
 
-When a decision passes all three ADR gates — or is an `[ADR]` candidate from a concept grill that still passes them — propose writing an ADR and wait for the user's answer. On yes, write `.yaawn/adr/<domain>/yaawn-<number>-<title>.adr.md` with the MADR 4.x template from `.agents/yaawn-adr.md`. When the user agrees to supersede an ADR, write the new one and change only the old one's `status`, linking both ways — never edit an ADR otherwise.
+When a decision passes all three ADR gates — or is an `[ADR]` candidate from a concept grill that still passes them — propose writing an ADR and wait for the user's answer. On yes, write `.yaawn/adr/<domain>/yaawn-<number>-<title>.adr.md` with the MADR 4.x template from `.agents/yaawn-adr.md`. When the user agrees to reverse an ADR, update the existing ADR in place — same file and number, fresh date, `accepted` status — as `.agents/yaawn-adr.md` describes under Reversing. Never overwrite an existing ADR for a new topic — a new topic always gets the next number.
 
 ## Result
 
