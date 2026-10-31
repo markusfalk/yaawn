@@ -678,32 +678,11 @@ body:has(.hero[hidden]) #workflow .section-head {
 .stages-5 {
   --gap: 2.5rem;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  row-gap: 1rem;
 }
 
 /* Two horizontal steps (installation) */
 .stages-2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.stages-5 .stage-role {
-  grid-row: 1;
-}
-
-.stages-5 .stage-role-po {
-  grid-column: 1;
-}
-
-.stages-5 .stage-role-dev {
-  grid-column: 2 / -1;
-}
-
-.stages-5 .stage {
-  grid-row: 2;
-}
-
-.stages-5 .stage-role .skills-label {
-  margin-bottom: 0;
 }
 
 .stage-card {
@@ -860,6 +839,70 @@ body:has(.hero[hidden]) #workflow .section-head {
 .skills-label {
   display: block;
   margin-bottom: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+/* ---------- scrum timeline ---------- */
+
+.scrum-timeline {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2.5rem;
+  list-style: none;
+  margin: 0 0 2.5rem;
+  padding: 0;
+}
+
+.scrum-timeline::before {
+  content: "";
+  position: absolute;
+  bottom: 0.4375rem;
+  left: 0.4375rem;
+  right: 0.4375rem;
+  height: 2px;
+  background: rgba(143, 214, 255, 0.26);
+}
+
+.timeline-node {
+  position: relative;
+  min-width: 0;
+  padding-bottom: 1.5rem;
+}
+
+.timeline-node::before {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 999px;
+  background: var(--blue-500);
+  box-shadow: 0 0 0 4px rgba(0, 150, 255, 0.18);
+}
+
+/* The Sprint node spans the three cards that happen during the Sprint */
+.timeline-node-wide {
+  grid-column: 3 / -1;
+}
+
+.timeline-event {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.timeline-role {
+  display: block;
+  margin-top: 0.25rem;
   font-family: var(--font-mono);
   font-size: 0.625rem;
   font-weight: 700;
@@ -1781,13 +1824,31 @@ body.modal-open {
     row-gap: var(--gap);
   }
 
-  .stages-5 .stage-role {
-    grid-column: 1 / -1;
-    grid-row: auto;
+  .scrum-timeline {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
   }
 
-  .stages-5 .stage {
-    grid-row: auto;
+  .timeline-node-wide {
+    grid-column: auto;
+  }
+
+  .scrum-timeline::before {
+    top: 0.4375rem;
+    bottom: 0.4375rem;
+    left: 0.4375rem;
+    right: auto;
+    width: 2px;
+    height: auto;
+  }
+
+  .timeline-node {
+    padding: 0 0 0 1.75rem;
+  }
+
+  .timeline-node::before {
+    top: 0.125rem;
+    bottom: auto;
   }
 
   .skill-grid,

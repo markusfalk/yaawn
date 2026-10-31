@@ -365,10 +365,24 @@
             <h2 id="workflow-title">The workflow</h2>
             <p>The highly opinionated workflow.</p>
           </div>
-          <ol class="stages stages-5">
-            <li class="stage-role stage-role-po">
-              <span class="skills-label">Product owner</span>
+          <ol
+            class="scrum-timeline"
+            aria-label="Scrum timeline the workflow steps map to"
+          >
+            <li class="timeline-node">
+              <span class="timeline-event">Refinement</span>
+              <span class="timeline-role">Product Owner</span>
             </li>
+            <li class="timeline-node">
+              <span class="timeline-event">Sprint Planning</span>
+              <span class="timeline-role">Developer &amp; Product Owner</span>
+            </li>
+            <li class="timeline-node timeline-node-wide">
+              <span class="timeline-event">Sprint</span>
+              <span class="timeline-role">Developer</span>
+            </li>
+          </ol>
+          <ol class="stages stages-5">
             <li class="stage reveal">
               <article class="stage-card stage-card-po">
                 <div class="stage-top">
@@ -430,9 +444,6 @@
                   </li>
                 </ul>
               </article>
-            </li>
-            <li class="stage-role stage-role-dev">
-              <span class="skills-label">Developer</span>
             </li>
             <li class="stage reveal">
               <article class="stage-card">
