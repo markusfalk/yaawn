@@ -34,7 +34,7 @@ export interface InstallSummary {
   readonly lines: readonly ReportLine[];
   /** The described install error; when set, the outro is left out. */
   readonly failure?: string;
-  /** Fill the outroTitle and outro placeholders. */
+  /** Fill the outroTitle and outro placeholders: output file and directory names by settings key. */
   readonly outroValues: Readonly<Record<string, string>>;
 }
 

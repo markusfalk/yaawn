@@ -5,18 +5,24 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { type Config, createConfig, loadConfig, PathEscapeError, type SyncTarget } from "../config/index.js";
 import {
+  applyInstall,
   applySync,
   applyUninstall,
   detectLanguages,
   expandLanguages,
+  FileChangeConflictError,
+  type FileChangeInput,
   installedLanguageTags,
   isUninstallPlanEmpty,
   languageLabel,
+  planFileChanges,
+  planInstall,
   planSync,
   planUninstall,
   type TargetPlan,
   uninstallEntries,
   type UninstallPlan,
+  writeFileChanges,
 } from "./index.js";
 
 const packageConfigRoot = fileURLToPath(new URL("../../..", import.meta.url));
@@ -55,7 +61,7 @@ function fixtureConfig(yaawnRenames: Readonly<Record<string, string>>): Config {
     {
       source: "yaawn",
       target: ".yaawn",
-      seedOnly: ["yaawn-definition-of-done.md", "yaawn-verification-commands.md", "yaawn-user-roles.md"],
+      seedOnly: ["yaawn-definition-of-done.md", "yaawn-verification-commands.md"],
       removeFirst: ["yaawn-*"],
       renames: yaawnRenames,
     },
@@ -392,5 +398,170 @@ describe("applyUninstall", () => {
 
     await expectMissing(link);
     expect(await readText(path.join(outside, "SKILL.md"))).toBe("shared");
+  });
+});
+
+describe("planFileChanges and writeFileChanges", () => {
+  function roleChange(projectRoot: string, fileName: string, content = `# ${fileName}\n`): FileChangeInput {
+    return {
+      fileName: `roles/${fileName}`,
+      path: path.join(projectRoot, ".yaawn", "roles", fileName),
+      content,
+      added: 1,
+      createOnly: true,
+    };
+  }
+
+  it("creates the roles directory and writes each create-only change", async () => {
+    const projectRoot = await makeTempDir();
+
+    const planned = planFileChanges(projectRoot, [roleChange(projectRoot, "developer.role.md")]);
+    const results = await writeFileChanges(projectRoot, planned);
+
+    expect(planned).toEqual([
+      {
+        fileName: "roles/developer.role.md",
+        destination: ".yaawn/roles/developer.role.md",
+        content: "# developer.role.md\n",
+        added: 1,
+        createOnly: true,
+      },
+    ]);
+    expect(results).toEqual([{ fileName: "roles/developer.role.md", added: 1 }]);
+    expect(await readText(path.join(projectRoot, ".yaawn", "roles", "developer.role.md"))).toBe("# developer.role.md\n");
+  });
+
+  it("refuses a create-only change to an existing file before anything is written", async () => {
+    const projectRoot = await makeTempDir();
+    await writeFiles(projectRoot, { ".yaawn/roles/developer.role.md": "mine" });
+    const changes = [roleChange(projectRoot, "tester.role.md"), roleChange(projectRoot, "developer.role.md")];
+
+    expect(() => planFileChanges(projectRoot, changes)).toThrow(FileChangeConflictError);
+    expect(await readText(path.join(projectRoot, ".yaawn", "roles", "developer.role.md"))).toBe("mine");
+    await expectMissing(path.join(projectRoot, ".yaawn", "roles", "tester.role.md"));
+  });
+
+  it("refuses a create-only change to an existing directory", async () => {
+    const projectRoot = await makeTempDir();
+    await fs.mkdir(path.join(projectRoot, ".yaawn", "roles", "developer.role.md"), { recursive: true });
+
+    expect(() => planFileChanges(projectRoot, [roleChange(projectRoot, "developer.role.md")])).toThrow(
+      FileChangeConflictError,
+    );
+  });
+
+  it("names the clashing destination", async () => {
+    const projectRoot = await makeTempDir();
+    await writeFiles(projectRoot, { ".yaawn/roles/developer.role.md": "mine" });
+
+    expect(() => planFileChanges(projectRoot, [roleChange(projectRoot, "developer.role.md")])).toThrow(
+      "refusing to overwrite .yaawn/roles/developer.role.md",
+    );
+  });
+
+  it("refuses two changes to the same destination regardless of case", async () => {
+    const projectRoot = await makeTempDir();
+    const changes = [roleChange(projectRoot, "developer.role.md"), roleChange(projectRoot, "Developer.role.md")];
+
+    expect(() => planFileChanges(projectRoot, changes)).toThrow(FileChangeConflictError);
+  });
+
+  it("refuses a create-only file that appeared since planning and keeps it", async () => {
+    const projectRoot = await makeTempDir();
+    const planned = planFileChanges(projectRoot, [roleChange(projectRoot, "developer.role.md", "# Developer\n")]);
+    await writeFiles(projectRoot, { ".yaawn/roles/developer.role.md": "mine" });
+
+    await expect(writeFileChanges(projectRoot, planned)).rejects.toBeInstanceOf(FileChangeConflictError);
+    expect(await readText(path.join(projectRoot, ".yaawn", "roles", "developer.role.md"))).toBe("mine");
+  });
+
+  it("still overwrites a change that is not create-only", async () => {
+    const projectRoot = await makeTempDir();
+    await writeFiles(projectRoot, { ".yaawn/yaawn-definition-of-done.md": "# DoD\n" });
+    const change = {
+      fileName: "yaawn-definition-of-done.md",
+      path: path.join(projectRoot, ".yaawn", "yaawn-definition-of-done.md"),
+      content: "# DoD\n- [ ] Docs\n",
+      added: 1,
+    };
+
+    const planned = planFileChanges(projectRoot, [change]);
+    await writeFileChanges(projectRoot, planned);
+
+    expect(planned[0]?.createOnly).toBe(false);
+    expect(await readText(change.path)).toBe("# DoD\n- [ ] Docs\n");
+  });
+
+  it("rejects a change outside the project", async () => {
+    const projectRoot = await makeTempDir();
+    const outside = await makeTempDir();
+    const change = { ...roleChange(projectRoot, "x.role.md"), path: path.join(outside, "x.role.md") };
+
+    expect(() => planFileChanges(projectRoot, [change])).toThrow(PathEscapeError);
+  });
+
+  it("rejects a roles directory symlinked outside the project", async () => {
+    const projectRoot = await makeTempDir();
+    const outside = await makeTempDir();
+    await fs.mkdir(path.join(projectRoot, ".yaawn"));
+    await fs.symlink(outside, path.join(projectRoot, ".yaawn", "roles"));
+
+    expect(() => planFileChanges(projectRoot, [roleChange(projectRoot, "developer.role.md")])).toThrow(PathEscapeError);
+    expect(await fs.readdir(outside)).toEqual([]);
+  });
+});
+
+describe("install with role files", () => {
+  it("writes the role files and leaves the legacy user roles file and existing roles untouched", async () => {
+    const config = loadConfig(packageConfigRoot);
+    const [packageRoot, projectRoot] = await Promise.all([makeTempDir(), makeTempDir()]);
+    await writeFiles(packageRoot, { "yaawn/yaawn-definition-of-done.md": "seed dod" });
+    await writeFiles(projectRoot, {
+      ".yaawn/yaawn-user-roles.md": "# User Roles\n- Legacy\n",
+      ".yaawn/roles/tester.role.md": "# Tester\n",
+    });
+    const changes: FileChangeInput[] = [
+      {
+        fileName: "roles/developer.role.md",
+        path: path.join(projectRoot, ".yaawn", "roles", "developer.role.md"),
+        content: "# Developer\n\n## Goals\n",
+        added: 1,
+        createOnly: true,
+      },
+    ];
+
+    const plan = await planInstall(config, packageRoot, projectRoot, { languages: [], changes, projectNames: [] });
+    const result = await applyInstall(config, plan);
+
+    expect(plan.sync.targets.flatMap((target) => target.removals)).toEqual([]);
+    expect(result.changes).toEqual([{ fileName: "roles/developer.role.md", added: 1 }]);
+    expect(await readText(path.join(projectRoot, ".yaawn", "yaawn-user-roles.md"))).toBe("# User Roles\n- Legacy\n");
+    expect(await readText(path.join(projectRoot, ".yaawn", "roles", "tester.role.md"))).toBe("# Tester\n");
+    expect(await readText(path.join(projectRoot, ".yaawn", "roles", "developer.role.md"))).toBe("# Developer\n\n## Goals\n");
+    expect(await readText(path.join(projectRoot, ".yaawn", "yaawn-definition-of-done.md"))).toBe("seed dod");
+  });
+
+  it("writes no roles directory without role changes", async () => {
+    const config = loadConfig(packageConfigRoot);
+    const [packageRoot, projectRoot] = await Promise.all([makeTempDir(), makeTempDir()]);
+    await writeFiles(packageRoot, { "yaawn/yaawn-definition-of-done.md": "seed dod" });
+
+    await applyInstall(config, await planInstall(config, packageRoot, projectRoot, { languages: [], changes: [], projectNames: [] }));
+
+    await expectMissing(path.join(projectRoot, ".yaawn", "roles"));
+  });
+
+  it("keeps the roles directory when the sync removes stale yaawn entries", async () => {
+    const fixture = await newFixture();
+    await writeFiles(fixture.projectRoot, {
+      ".yaawn/yaawn-stale.md": "stale",
+      ".yaawn/roles/developer.role.md": "# Developer\n",
+    });
+
+    const plan = await planSync(fixture.config, fixture.packageRoot, fixture.projectRoot, []);
+    await applySync(plan);
+
+    expect(plan.targets[1]?.removals).toEqual([".yaawn/yaawn-stale.md"]);
+    expect(await readText(fixture.project(".yaawn/roles/developer.role.md"))).toBe("# Developer\n");
   });
 });

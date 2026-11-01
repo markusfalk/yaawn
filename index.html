@@ -1796,13 +1796,16 @@
             </article>
 
             <article class="skill-cell" id="skill-yaawn-user-roles">
-              <h3 class="name">yaawn-user-roles.md</h3>
+              <h3 class="name">roles/*.role.md</h3>
               <p>
-                Your product's user roles in <code>.yaawn/</code> — the personas
-                that story work starts from. <code>/yaawn-write-user-story</code>,
+                Your product's user roles in <code>.yaawn/roles/</code>, one
+                file per role — the personas that story work starts from. Each
+                file holds the role's name as its heading, a description, and
+                its goals. <code>/yaawn-write-user-story</code>,
                 <code>/yaawn-grill-story</code>, and
-                <code>/yaawn-split-story</code> read it to keep personas
-                consistent across issues.
+                <code>/yaawn-split-story</code> read every role file to keep
+                personas consistent across issues; with no role files, stories
+                are written for the Developer.
               </p>
               <span class="where">Backlog</span>
             </article>
@@ -2200,7 +2203,8 @@
                 The install command copies the skills, personas, instructions,
                 output styles, and shared docs into <code>.agents/</code>,
                 creates <code>.yaawn/</code> with your Definition of Done,
-                verification commands, and user roles, and adds yaawn issue
+                verification commands, and one file per user role in
+                <code>.yaawn/roles/</code>, and adds yaawn issue
                 templates to <code>.github/ISSUE_TEMPLATE/</code>.
               </p>
               <p class="prereq-desc">
@@ -2242,8 +2246,8 @@
 │   ├── adr/ <span class="t-link">created by /yaawn-grill-design</span>
 │   ├── .gitignore <span class="t-link">yaawn-settings.json</span>
 │   ├── yaawn-definition-of-done.md
+│   ├── roles/ <span class="t-link">one &lt;role-name&gt;.role.md per role</span>
 │   ├── yaawn-verification-commands.md
-│   ├── yaawn-user-roles.md
 │   ├── yaawn-project-glossary.md
 │   └── yaawn-settings.json <span class="t-link">local only</span>
 ├── .claude/

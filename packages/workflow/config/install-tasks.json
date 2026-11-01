@@ -18,7 +18,6 @@
       "seedOnly": [
         "yaawn-definition-of-done.md",
         "yaawn-verification-commands.md",
-        "yaawn-user-roles.md",
         "yaawn-project-glossary.md"
       ],
       "removeFirst": [],

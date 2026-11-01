@@ -51,7 +51,7 @@ describe("formatFor", () => {
   it.each([
     ["verificationCommands", CommandFormat],
     ["definitionOfDone", ChecklistFormat],
-    ["userRoles", PlainFormat],
+    ["userRoles", ChecklistFormat],
   ])("picks the format for %s", (targetFile, expected) => {
     expect(formatFor(targetFile)).toBeInstanceOf(expected);
   });

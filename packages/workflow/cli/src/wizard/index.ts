@@ -1,7 +1,9 @@
 export {
   buildWizard,
+  readRoleDirs,
   readSeededFiles,
   type BuildInput,
+  type RoleDir,
   type BuildOutput,
   type SeededFile,
   type SkippedSection,
@@ -25,13 +27,19 @@ export {
   type RunOptions,
   type SelectChoice,
 } from "./prompts.js";
+export { renderRole, ROLE_FILE_SUFFIX, roleFileName, slugify, type Role } from "./roles.js";
 export {
   ControlCharacterError,
   DuplicateItemError,
   EmptyItemError,
   Section,
+  UnusableRoleNameError,
   type ItemCheck,
   type Option,
+  type RoleDescriptionCheck,
+  type RoleNameCheck,
+  type RoleTextCheck,
+  type SectionDir,
   type SectionFile,
 } from "./section.js";
 export { Wizard, type FileChange, type WizardFallback, type WizardResult } from "./wizard.js";

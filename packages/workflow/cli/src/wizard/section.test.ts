@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KIND_MULTISELECT, KIND_TEXT_LIST, type Section as SectionSpec, type SectionKind } from "../config/index.js";
+import { KIND_MULTISELECT, KIND_ROLES_LIST, KIND_TEXT_LIST, type Section as SectionSpec, type SectionKind } from "../config/index.js";
 import {
   ChecklistFormat,
   CommandFormat,
@@ -9,6 +9,7 @@ import {
   type ListFormat,
   type Option,
   Section,
+  UnusableRoleNameError,
 } from "./index.js";
 
 function spec(kind: SectionKind): SectionSpec {
@@ -28,6 +29,13 @@ function textListSection(content: string, format: ListFormat, existing: readonly
   return new Section(spec(KIND_TEXT_LIST), {
     existing,
     file: { fileName: "file.md", path: "file.md", content, format },
+  });
+}
+
+function rolesSection(existing: readonly string[] = []): Section {
+  return new Section(spec(KIND_ROLES_LIST), {
+    existing,
+    dir: { name: "roles", path: "/project/.yaawn/roles", filePath: (fileName) => `/project/.yaawn/roles/${fileName}` },
   });
 }
 
@@ -68,5 +76,109 @@ describe("Section.updatedContent", () => {
     section.add("Docs updated");
 
     expect(section.updatedContent()).toBe("# DoD\n- [ ] Docs updated\n");
+  });
+});
+
+describe("Section.checkRoleName", () => {
+  it.each([
+    ["blank", "   ", { status: "empty" }],
+    ["escape sequence", "Owner\u001b[2J", { status: "control-character" }],
+    ["line break", "Product\nOwner", { status: "control-character" }],
+    ["no letter or digit", "???", { status: "unusable" }],
+    ["Windows device name", "CON", { status: "unusable" }],
+    ["existing role file", "Product Owner", { status: "duplicate", fileName: "product-owner.role.md" }],
+    ["existing role file by slug", "product_owner", { status: "duplicate", fileName: "product-owner.role.md" }],
+    [
+      "new role with a dash",
+      "  Product Owner - Lead ",
+      { status: "accepted", name: "Product Owner - Lead", fileName: "product-owner-lead.role.md" },
+    ],
+  ])("checks a %s", (_name, name, expected) => {
+    expect(rolesSection(["product-owner.role.md"]).checkRoleName(name)).toEqual(expected);
+  });
+
+  it("rejects a name whose file was added in this session", () => {
+    const section = rolesSection();
+
+    section.addRole({ name: "Developer", description: "Writes code", goals: "" });
+
+    expect(section.checkRoleName(" DEVELOPER ")).toEqual({ status: "duplicate", fileName: "developer.role.md" });
+  });
+});
+
+describe("Section.checkRoleText", () => {
+  it.each([
+    ["empty", "", { status: "accepted", text: "" }],
+    ["dash", "  ship - fast ", { status: "accepted", text: "ship - fast" }],
+    ["control character", "ship\u0007fast", { status: "control-character" }],
+  ])("checks %s goals text", (_name, text, expected) => {
+    expect(rolesSection().checkRoleText(text)).toEqual(expected);
+  });
+});
+
+describe("Section.checkRoleDescription", () => {
+  it.each([
+    ["empty", "", { status: "empty" }],
+    ["blank", "   ", { status: "empty" }],
+    ["dash", "  ships - fast ", { status: "accepted", text: "ships - fast" }],
+    ["control character", "ships\u0007fast", { status: "control-character" }],
+  ])("checks a %s description", (_name, text, expected) => {
+    expect(rolesSection().checkRoleDescription(text)).toEqual(expected);
+  });
+});
+
+describe("Section.addRole", () => {
+  it("keeps the trimmed role with dashes intact", () => {
+    const section = rolesSection();
+
+    section.addRole({ name: " Product Owner - Lead ", description: " Owns - the backlog ", goals: "" });
+
+    expect(section.roles).toEqual([{ name: "Product Owner - Lead", description: "Owns - the backlog", goals: "" }]);
+  });
+
+  it("accepts empty goals", () => {
+    const section = rolesSection();
+
+    section.addRole({ name: "Developer", description: "Writes code", goals: "   " });
+
+    expect(section.roles).toEqual([{ name: "Developer", description: "Writes code", goals: "" }]);
+  });
+
+  it.each([
+    ["an empty name", { name: " ", description: "Writes code", goals: "" }, EmptyItemError],
+    ["an empty description", { name: "Dev", description: "   ", goals: "" }, EmptyItemError],
+    ["an unusable name", { name: "---", description: "Writes code", goals: "" }, UnusableRoleNameError],
+    ["a device name", { name: "nul", description: "Writes code", goals: "" }, UnusableRoleNameError],
+    ["an existing role file", { name: "Product Owner", description: "Writes code", goals: "" }, DuplicateItemError],
+    ["a control character in the name", { name: "Dev\u0000", description: "Writes code", goals: "" }, ControlCharacterError],
+    ["a control character in the description", { name: "Dev", description: "a\u001bb", goals: "" }, ControlCharacterError],
+    ["a control character in the goals", { name: "Dev", description: "Writes code", goals: "a\u009bb" }, ControlCharacterError],
+  ])("rejects %s", (_name, role, expected) => {
+    const section = rolesSection(["product-owner.role.md"]);
+
+    expect(() => section.addRole(role)).toThrow(expected);
+    expect(section.roles).toEqual([]);
+  });
+
+  it("names the clashing role file", () => {
+    const section = rolesSection(["product-owner.role.md"]);
+
+    let error: unknown;
+    try {
+      section.addRole({ name: "Product-Owner", description: "Writes code", goals: "" });
+    } catch (caught) {
+      error = caught;
+    }
+
+    expect(error).toBeInstanceOf(DuplicateItemError);
+    expect((error as DuplicateItemError).item).toBe("product-owner.role.md");
+  });
+
+  it("rejects a second role with the same file name", () => {
+    const section = rolesSection();
+    section.addRole({ name: "Développeur", description: "Écrit du code", goals: "" });
+
+    expect(() => section.addRole({ name: "developpeur", description: "", goals: "" })).toThrow(DuplicateItemError);
+    expect(section.roles).toHaveLength(1);
   });
 });

@@ -13,10 +13,13 @@ import {
   CONFIG_DIR,
   DOCUMENT_FIELD,
   INSTALL_TASKS_FILE,
+  KIND_ROLES_LIST,
   KIND_SINGLE_SELECT,
   loadConfig,
   LoadError,
   MAX_SETTINGS_SIZE,
+  OutputDir,
+  PathEscapeError,
   PROJECT_DIR,
   PULL_REQUEST_SECTION_ID,
   readAgentSetting,
@@ -87,6 +90,8 @@ function agentOption(fixture: Fixture, index: number): Json {
 
 /** Index of the pull-request section in the bundled wizard.json. */
 const PULL_REQUEST_INDEX = 3;
+/** Index of the roles-list section in the bundled wizard.json. */
+const ROLES_INDEX = 4;
 
 function pullRequestOption(fixture: Fixture, index: number): Json {
   return (section(fixture, PULL_REQUEST_INDEX)["options"] as Json[])[index] as Json;
@@ -157,6 +162,48 @@ describe("loadConfig", () => {
     const config = loadConfig(await writeFixture(await loadFixture()));
 
     expect(config.outputFile("definitionOfDone")?.displayPath()).toBe(".yaawn/yaawn-definition-of-done.md");
+  });
+
+  it("resolves the user roles directory of the bundled config", () => {
+    const config = loadConfig(packageRoot);
+    const roles = config.wizard.sections[ROLES_INDEX];
+
+    expect(roles?.kind).toBe(KIND_ROLES_LIST);
+    expect(roles?.targetFile).toBe("userRoles");
+    expect(config.settings.outputDirNames).toEqual({ userRoles: "roles" });
+    expect(config.outputDir("userRoles")?.displayPath()).toBe(".yaawn/roles");
+    expect(config.outputFile("userRoles")).toBeUndefined();
+  });
+
+  it.each(["definitionOfDone", "constructor", "toString", ""])("finds no output directory for %j", (key) => {
+    expect(loadConfig(packageRoot).outputDir(key)).toBeUndefined();
+  });
+
+  it("protects the output files and directories from removal", () => {
+    expect(loadConfig(packageRoot).userOwnedFiles()).toEqual([
+      "yaawn-definition-of-done.md",
+      "yaawn-verification-commands.md",
+      "roles",
+    ]);
+  });
+
+  it("fills the outro with the output file and directory names", () => {
+    expect(loadConfig(packageRoot).outroValues()).toEqual({
+      definitionOfDone: "yaawn-definition-of-done.md",
+      verificationCommands: "yaawn-verification-commands.md",
+      userRoles: "roles",
+    });
+  });
+
+  it("defaults outputDirNames to none", async () => {
+    const fixture = await loadFixture();
+    delete fixture.settings["outputDirNames"];
+    (fixture.wizard["sections"] as Json[]).splice(ROLES_INDEX, 1);
+
+    const config = loadConfig(await writeFixture(fixture));
+
+    expect(config.settings.outputDirNames).toEqual({});
+    expect(config.outputDir("userRoles")).toBeUndefined();
   });
 
   it.each<[string, (fixture: Fixture) => void, string, string]>([
@@ -342,6 +389,63 @@ describe("loadConfig", () => {
       (f) => (syncTarget(f, 0)["languageInstructions"] = "../x"),
       INSTALL_TASKS_FILE,
       "syncTargets[0].languageInstructions",
+    ],
+    [
+      "outputDirNames not an object",
+      (f) => (f.settings["outputDirNames"] = ["roles"]),
+      SETTINGS_FILE,
+      "outputDirNames",
+    ],
+    ["outputDirNames not strings", (f) => (f.settings["outputDirNames"] = { userRoles: 1 }), SETTINGS_FILE, ""],
+    ...["", ".", "..", "../roles", "a/b", "a\\b", "/roles", "ro*les"].map(
+      (name): [string, (fixture: Fixture) => void, string, string] => [
+        `outputDirNames path ${JSON.stringify(name)}`,
+        (f) => (f.settings["outputDirNames"] = { userRoles: name }),
+        SETTINGS_FILE,
+        "outputDirNames.userRoles",
+      ],
+    ),
+    [
+      "outputDirNames reusing an outputFileNames key",
+      (f) => (f.settings["outputDirNames"] = { userRoles: "roles", definitionOfDone: "dod" }),
+      SETTINGS_FILE,
+      "outputDirNames.definitionOfDone",
+    ],
+    [
+      "outputDirNames reusing an outputFileNames name",
+      (f) => (f.settings["outputDirNames"] = { userRoles: "yaawn-definition-of-done.md" }),
+      SETTINGS_FILE,
+      "outputDirNames.userRoles",
+    ],
+    [
+      "roles-list targetFile naming an output file",
+      (f) => (section(f, ROLES_INDEX)["targetFile"] = "definitionOfDone"),
+      WIZARD_FILE,
+      `sections[${ROLES_INDEX}].targetFile`,
+    ],
+    [
+      "roles-list without targetFile",
+      (f) => (section(f, ROLES_INDEX)["targetFile"] = ""),
+      WIZARD_FILE,
+      `sections[${ROLES_INDEX}].targetFile`,
+    ],
+    [
+      "text-list targetFile naming an output directory",
+      (f) => (section(f, 1)["targetFile"] = "userRoles"),
+      WIZARD_FILE,
+      "sections[1].targetFile",
+    ],
+    [
+      "options on a roles-list",
+      (f) => (section(f, ROLES_INDEX)["options"] = section(f, 0)["options"]),
+      WIZARD_FILE,
+      `sections[${ROLES_INDEX}].options`,
+    ],
+    [
+      "second roles-list section",
+      (f) => (f.wizard["sections"] as Json[]).push({ ...section(f, ROLES_INDEX), id: "more-roles" }),
+      WIZARD_FILE,
+      "sections",
     ],
     [
       "output file not seeded",
@@ -553,5 +657,45 @@ describe("readVerificationOpensPullRequestSetting", () => {
     await fs.writeFile(filePath, JSON.stringify({ agent: "claude", verificationOpensPullRequest: enabled }));
 
     expect(readProjectSettings(filePath)).toEqual({ agent: AGENT_CLAUDE, verificationOpensPullRequest: enabled });
+  });
+});
+
+describe("OutputDir", () => {
+  const dir = new OutputDir("userRoles", "roles");
+  let project: string;
+
+  beforeEach(async () => {
+    project = await makeTempDir();
+  });
+
+  it("places the directory and its files in the project directory", () => {
+    expect(dir.displayPath()).toBe(".yaawn/roles");
+    expect(dir.destinationPath(project)).toBe(path.join(project, PROJECT_DIR, "roles"));
+    expect(dir.filePath(project, "product-owner.role.md")).toBe(path.join(project, PROJECT_DIR, "roles", "product-owner.role.md"));
+  });
+
+  it.each(["", ".", "..", "../x.role.md", "a/b.role.md", "a\\b.role.md", "*.role.md", "/etc/passwd", "x\u0000.role.md"])(
+    "rejects the file name %j",
+    (fileName) => {
+      expect(() => dir.filePath(project, fileName)).toThrow(PathEscapeError);
+    },
+  );
+
+  it("rejects a directory symlinked outside the project", async () => {
+    const outside = await makeTempDir();
+    await fs.mkdir(path.join(project, PROJECT_DIR));
+    await fs.symlink(outside, path.join(project, PROJECT_DIR, "roles"));
+
+    expect(() => dir.destinationPath(project)).toThrow(PathEscapeError);
+    expect(() => dir.filePath(project, "developer.role.md")).toThrow(PathEscapeError);
+  });
+
+  it("rejects a role file symlinked outside the project", async () => {
+    const outside = await makeTempDir();
+    await fs.mkdir(path.join(project, PROJECT_DIR, "roles"), { recursive: true });
+    await fs.writeFile(path.join(outside, "target.md"), "outside");
+    await fs.symlink(path.join(outside, "target.md"), path.join(project, PROJECT_DIR, "roles", "developer.role.md"));
+
+    expect(() => dir.filePath(project, "developer.role.md")).toThrow(PathEscapeError);
   });
 });

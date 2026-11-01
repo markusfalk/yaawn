@@ -10,7 +10,8 @@ import {
   writeAgentSetting,
   writeVerificationOpensPullRequestSetting,
 } from "./agents.js";
-import { UnknownAgentError } from "./errors.js";
+import { PathEscapeError, UnknownAgentError } from "./errors.js";
+import { isFileName } from "./names.js";
 import { contain } from "./paths.js";
 import { decodeSettings, type Settings, SETTINGS_FILE, type SettingsDocument, settingsError, validateSettings } from "./settings.js";
 import { readJsonDocument, sortedKeys } from "./strict-json.js";
@@ -53,6 +54,35 @@ export class OutputFile {
   }
 }
 
+/**
+ * A directory in PROJECT_DIR the wizard writes one file per item into.
+ * It is never seeded or synced, so the project owns every file in it.
+ */
+export class OutputDir {
+  constructor(
+    readonly key: string,
+    readonly name: string,
+  ) {}
+
+  /** The directory inside the project; throws PathEscapeError when it would escape. */
+  destinationPath(projectRoot: string): string {
+    return contain(projectRoot, PROJECT_DIR, this.name);
+  }
+
+  /** A file directly inside the directory; fileName must be a single plain path segment. */
+  filePath(projectRoot: string, fileName: string): string {
+    if (!isFileName(fileName)) {
+      throw new PathEscapeError(fileName, this.displayPath());
+    }
+    return contain(projectRoot, PROJECT_DIR, this.name, fileName);
+  }
+
+  /** The project-relative, slash-separated path. */
+  displayPath(): string {
+    return path.posix.join(PROJECT_DIR, this.name);
+  }
+}
+
 /** The three validated config files. */
 export class Config {
   constructor(
@@ -71,9 +101,22 @@ export class Config {
     return target === undefined ? undefined : new OutputFile(key, name, target);
   }
 
-  /** The output file names; the sync never deletes them even when a removeFirst pattern matches. */
+  /** Looks up the output directory registered under key. */
+  outputDir(key: string): OutputDir | undefined {
+    if (!Object.hasOwn(this.settings.outputDirNames, key)) {
+      return undefined;
+    }
+    return new OutputDir(key, this.settings.outputDirNames[key] ?? "");
+  }
+
+  /** The output file and directory names; the sync never deletes them even when a removeFirst pattern matches. */
   userOwnedFiles(): string[] {
-    return sortedKeys(this.settings.outputFileNames).map((key) => this.settings.outputFileNames[key] ?? key);
+    return [...namesOf(this.settings.outputFileNames), ...namesOf(this.settings.outputDirNames)];
+  }
+
+  /** Fills the outro placeholders: every output file and directory name under its key. */
+  outroValues(): Readonly<Record<string, string>> {
+    return { ...this.settings.outputFileNames, ...this.settings.outputDirNames };
   }
 
   /** The settings file inside projectRoot; throws PathEscapeError when it would escape. */
@@ -140,6 +183,10 @@ export class Config {
     const section = singleSelectSection(this.wizard, PULL_REQUEST_SECTION_ID);
     return section === undefined || section.default === CHOICE_YES;
   }
+}
+
+function namesOf(names: Readonly<Record<string, string>>): string[] {
+  return sortedKeys(names).map((key) => names[key] ?? key);
 }
 
 /** Reads and validates settings.json, wizard.json and install-tasks.json from the config directory of packageRoot. */

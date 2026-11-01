@@ -23,6 +23,7 @@ const SETTINGS_KEYS = [
   "brandColor",
   "filePrefix",
   "outputFileNames",
+  "outputDirNames",
   "settingsFileName",
   "languagePattern",
   "languageLabels",
@@ -34,6 +35,8 @@ export interface SettingsDocument {
   readonly brandColor: string;
   readonly filePrefix: string;
   readonly outputFileNames: Readonly<Record<string, string>>;
+  /** Directories in PROJECT_DIR the wizard writes one file per item into, e.g. one file per user role. */
+  readonly outputDirNames: Readonly<Record<string, string>>;
   /** Project settings file in PROJECT_DIR that records the chosen coding agent. */
   readonly settingsFileName: string;
   readonly languagePattern: string;
@@ -54,6 +57,7 @@ export function decodeSettings(document: unknown): SettingsDocument {
     brandColor: required(object, "brandColor", at, readString),
     filePrefix: required(object, "filePrefix", at, readString),
     outputFileNames: required(object, "outputFileNames", at, readStringRecord),
+    outputDirNames: optional(object, "outputDirNames", at, readStringRecord, toRecord([])),
     settingsFileName: required(object, "settingsFileName", at, readString),
     languagePattern: required(object, "languagePattern", at, readString),
     languageLabels: required(object, "languageLabels", at, readStringRecord),
@@ -69,6 +73,7 @@ export function validateSettings(settings: SettingsDocument): Settings {
     throw settingsError("filePrefix", 'must be lowercase letters, digits and hyphens ending in "-"');
   }
   validateOutputFileNames(settings.outputFileNames);
+  validateOutputDirNames(settings.outputDirNames, settings.outputFileNames);
   if (!isFileName(settings.settingsFileName)) {
     throw settingsError("settingsFileName", "must be a plain file name");
   }
@@ -85,6 +90,27 @@ function validateOutputFileNames(outputFileNames: Readonly<Record<string, string
   const invalidKey = keys.find((key) => !isFileName(outputFileNames[key] ?? ""));
   if (invalidKey !== undefined) {
     throw settingsError(`outputFileNames.${invalidKey}`, "must be a plain file name");
+  }
+}
+
+/** Keeps every directory a single path segment whose key and name never clash with an output file. */
+function validateOutputDirNames(
+  outputDirNames: Readonly<Record<string, string>>,
+  outputFileNames: Readonly<Record<string, string>>,
+): void {
+  const fileNames = Object.values(outputFileNames);
+  for (const key of sortedKeys(outputDirNames)) {
+    const field = `outputDirNames.${key}`;
+    const name = outputDirNames[key] ?? "";
+    if (!isFileName(name)) {
+      throw settingsError(field, "must be a plain directory name");
+    }
+    if (Object.hasOwn(outputFileNames, key)) {
+      throw settingsError(field, "must not reuse a key of outputFileNames");
+    }
+    if (fileNames.includes(name)) {
+      throw settingsError(field, "must not reuse a name of outputFileNames");
+    }
   }
 }
 
