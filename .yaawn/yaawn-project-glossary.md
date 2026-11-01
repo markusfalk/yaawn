@@ -13,6 +13,7 @@ The project's own settled terms. Technical grilling (`/yaawn-grill-design`) adds
 - **Owl mascot** — the yaawn brand mascot, a small ASCII-art owl; the installer terminal shows it at five moments and the website uses it as its logo
 - **Projects field** — the `projects` key of an issue template's frontmatter; a list of GitHub project names.
 - **Prototype** — a throwaway build of a feature idea to test with customers and learn what works, before committing to a full implementation. Runs on a `prototype/` branch that is never merged; learnings are extracted into a story.
+- **Role file** — one file per user role in `.yaawn/roles/`, named `<slug>.role.md`, with the role name as its `#` heading, a description paragraph, and a `## Goals` section. Story skills read these files; with none, they write for the Developer.
 - **Stage** — the step of the overnight run a lane is currently in for its issue: implement, summarize, review, or fix. Each stage runs as one or more small sessions — one implement session per plan step, one summarize session, one review session per diff chunk, and a blocking then a non-blocking fix session.
 - **Stopped lane** — a lane whose run was ended from outside (Ctrl+C, terminal closed, killed) before it reached done or failed.
 - **Timeline** — the series of events during a scrum sprint.
