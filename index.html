@@ -442,7 +442,7 @@
                     Turn a rough idea or new issue into agreed work — a story,
                     bug report, refactor, spike, or prototype.
                   </li>
-                  <li>Split a story that feels too big.</li>
+                  <li>Assess every story for a split.</li>
                   <li>
                     <strong>What you get:</strong> an approved issue on GitHub,
                     nothing left unstated.
@@ -758,10 +758,11 @@
             </ul>
           </li>
           <li class="flow-step">
-            <span class="flow-label">Split check for stories</span>
+            <span class="flow-label">Split assessment for every story</span>
             <p>
-              SPIDER into vertical, independently deployable slices when the
-              story feels too big.
+              SPIDER into vertical, independently deployable slices — always
+              assessed in a subagent, never gated on a size guess, and you
+              decide whether to split.
             </p>
           </li>
           <li class="flow-step">
@@ -1298,7 +1299,7 @@
                 prototype, or other change — or infers it from the issue's
                 labels, routes it to the matching writer, grills it with the
                 type's dedicated grill, and saves it to GitHub after your
-                approval. Stories also get a split check.
+                approval. Every story gets a split assessment.
               </p>
               <span class="where">Refinement</span>
             </article>
@@ -1343,7 +1344,8 @@
               <p>
                 The final gate: check every Definition of Done step from your
                 project's shared checklist, run your verification commands, walk
-                the manual checks with you, then open the pull request.
+                the manual checks with you, then open the pull request — when
+                setup enabled it.
               </p>
               <span class="where">Verification</span>
             </article>
@@ -2387,51 +2389,52 @@
           </div>
 
           <div class="changelog-list">
-            <article class="changelog-entry reveal">
+            <article class="changelog-entry reveal" id="changelog-v0-8-0">
               <header class="changelog-header">
-                <h3 class="changelog-version">v0.7.0</h3>
-                <span class="changelog-date">2026-10-31</span>
+                <h3 class="changelog-version">v0.8.0</h3>
+                <span class="changelog-date">2026-11-01</span>
                 <span class="changelog-package">@yaawn/workflow</span>
               </header>
               <div class="changelog-group">
                 <h4 class="changelog-group-title">Features</h4>
                 <ul class="changelog-items">
                   <li>
-                    Grilling sessions now use Architecture Decision Records:
-                    a settled decision in
-                    <code>.yaawn/adr/&lt;domain&gt;/</code> is cited instead of
-                    argued again, and <code>/yaawn-grill-design</code> proposes
-                    an ADR for each decision that is hard to reverse.
+                    Every story now gets a split assessment: SPIDER runs in a
+                    subagent for every story — never gated on a size guess —
+                    and you decide whether to split it.
                   </li>
                   <li>
-                    Non-blocking code review findings are now fixed
-                    automatically during the overnight run.
-                  </li>
-                  <li>Pull requests now get a proper title.</li>
-                  <li>
-                    Worktrees are cleaned up automatically after their pull
-                    requests are created.
+                    Pull request creation is now a setup choice: verification
+                    opens a pull request only when enabled in
+                    <code>.yaawn/yaawn-settings.json</code> — otherwise it
+                    tells you how to enable it.
                   </li>
                   <li>
-                    The overnight run reports token usage in the morning
-                    summary.
+                    New <code>--debug</code> flag for the overnight run: the
+                    lane result and the morning summary then report per-session
+                    and total token usage.
                   </li>
                   <li>
-                    Bulk rounds in grilling sessions offer a default
-                    &quot;accept all&quot; answer.
+                    User roles now live in one file per role —
+                    <code>.yaawn/roles/&lt;role-name&gt;.role.md</code>, with
+                    the role name in the <code>#</code> heading and its goals
+                    in <code>## Goals</code> — instead of the single
+                    <code>.yaawn/yaawn-user-roles.md</code>.
                   </li>
-                  <li>The installer now guides you more clearly step by step.</li>
+                  <li>
+                    A contradicted ADR is now reversed in place — same file and
+                    number, fresh date — instead of being superseded by a new
+                    ADR.
+                  </li>
                 </ul>
               </div>
               <div class="changelog-group">
                 <h4 class="changelog-group-title">Bug fixes</h4>
                 <ul class="changelog-items">
-                  <li>The correct persona is now applied to each plan step.</li>
                   <li>
-                    Removed the default Definition of Done item and the
-                    default verification commands from the installer.
+                    Removed redundant descriptions from the shipped files to
+                    save tokens.
                   </li>
-                  <li>The verification skill no longer depends on the overnight run.</li>
                 </ul>
               </div>
             </article>
@@ -2439,7 +2442,56 @@
             <details class="changelog-older">
               <summary class="changelog-toggle">Show older releases</summary>
 
-              <article class="changelog-entry reveal">
+              <article class="changelog-entry reveal" id="changelog-v0-7-0">
+                <header class="changelog-header">
+                  <h3 class="changelog-version">v0.7.0</h3>
+                  <span class="changelog-date">2026-10-31</span>
+                  <span class="changelog-package">@yaawn/workflow</span>
+                </header>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Features</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      Grilling sessions now use Architecture Decision Records:
+                      a settled decision in
+                      <code>.yaawn/adr/&lt;domain&gt;/</code> is cited instead of
+                      argued again, and <code>/yaawn-grill-design</code> proposes
+                      an ADR for each decision that is hard to reverse.
+                    </li>
+                    <li>
+                      Non-blocking code review findings are now fixed
+                      automatically during the overnight run.
+                    </li>
+                    <li>Pull requests now get a proper title.</li>
+                    <li>
+                      Worktrees are cleaned up automatically after their pull
+                      requests are created.
+                    </li>
+                    <li>
+                      The overnight run reports token usage in the morning
+                      summary.
+                    </li>
+                    <li>
+                      Bulk rounds in grilling sessions offer a default
+                      &quot;accept all&quot; answer.
+                    </li>
+                    <li>The installer now guides you more clearly step by step.</li>
+                  </ul>
+                </div>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Bug fixes</h4>
+                  <ul class="changelog-items">
+                    <li>The correct persona is now applied to each plan step.</li>
+                    <li>
+                      Removed the default Definition of Done item and the
+                      default verification commands from the installer.
+                    </li>
+                    <li>The verification skill no longer depends on the overnight run.</li>
+                  </ul>
+                </div>
+              </article>
+
+              <article class="changelog-entry reveal" id="changelog-v0-6-0">
                 <header class="changelog-header">
                   <h3 class="changelog-version">v0.6.0</h3>
                   <span class="changelog-date">2026-10-27</span>
@@ -2464,7 +2516,7 @@
                 </div>
               </article>
 
-              <article class="changelog-entry reveal">
+              <article class="changelog-entry reveal" id="changelog-v0-5-1">
                 <header class="changelog-header">
                   <h3 class="changelog-version">v0.5.1</h3>
                   <span class="changelog-date">2026-10-26</span>
@@ -2491,7 +2543,7 @@
                 </div>
               </article>
 
-              <article class="changelog-entry reveal">
+              <article class="changelog-entry reveal" id="changelog-v0-5-0">
                 <header class="changelog-header">
                   <h3 class="changelog-version">v0.5.0</h3>
                   <span class="changelog-date">2026-10-24</span>
@@ -2523,7 +2575,7 @@
                 </div>
               </article>
 
-              <article class="changelog-entry reveal">
+              <article class="changelog-entry reveal" id="changelog-v0-4-0">
                 <header class="changelog-header">
                   <h3 class="changelog-version">v0.4.0</h3>
                   <span class="changelog-date">2026-10-23</span>
@@ -2562,7 +2614,7 @@
                 </div>
               </article>
 
-              <article class="changelog-entry reveal">
+              <article class="changelog-entry reveal" id="changelog-v0-3-1">
                 <header class="changelog-header">
                   <h3 class="changelog-version">v0.3.1</h3>
                   <span class="changelog-date">2026-10-21</span>
@@ -2580,7 +2632,7 @@
                 </div>
               </article>
 
-              <article class="changelog-entry reveal">
+              <article class="changelog-entry reveal" id="changelog-v0-3-0">
                 <header class="changelog-header">
                   <h3 class="changelog-version">v0.3.0</h3>
                   <span class="changelog-date">2026-10-21</span>
@@ -2608,7 +2660,7 @@
                 </div>
               </article>
 
-              <article class="changelog-entry reveal">
+              <article class="changelog-entry reveal" id="changelog-v0-2-1">
                 <header class="changelog-header">
                   <h3 class="changelog-version">v0.2.1</h3>
                   <span class="changelog-date">2026-10-20</span>
@@ -2626,7 +2678,7 @@
                 </div>
               </article>
 
-              <article class="changelog-entry reveal">
+              <article class="changelog-entry reveal" id="changelog-v0-2-0">
                 <header class="changelog-header">
                   <h3 class="changelog-version">v0.2.0</h3>
                   <span class="changelog-date">2026-10-20</span>
@@ -2641,7 +2693,7 @@
                 </div>
               </article>
 
-              <article class="changelog-entry reveal">
+              <article class="changelog-entry reveal" id="changelog-v0-1-0">
                 <header class="changelog-header">
                   <h3 class="changelog-version">v0.1.0</h3>
                   <span class="changelog-date">2026-10-20</span>
@@ -2676,7 +2728,7 @@
                 </div>
               </article>
 
-              <article class="changelog-entry reveal">
+              <article class="changelog-entry reveal" id="changelog-v0-0-12">
                 <header class="changelog-header">
                   <h3 class="changelog-version">v0.0.12</h3>
                   <span class="changelog-date">2026-10-16</span>
@@ -2893,7 +2945,10 @@
       })();
 
       // Scroll-spy: highlight the nav link for the section in view and
-      // keep the URL slug in sync with it
+      // keep the URL slug in sync with it. Changelog entries are spy
+      // targets too: the entry in view points the URL at its own slug
+      // (so every release is linkable) while the Changelog nav link
+      // stays highlighted.
       (function () {
         var navLinks = document.querySelectorAll(".site-nav a[href^='#']");
         if (!navLinks.length) return;
@@ -2908,7 +2963,23 @@
 
         var hero = document.querySelector(".hero");
 
-        function setActive(activeLink, updateUrl) {
+        var entries = [];
+        document
+          .querySelectorAll(".changelog-entry[id]")
+          .forEach(function (entry) {
+            var owner = sections.find(function (s) {
+              return s.section === entry.closest("section");
+            });
+            if (owner) {
+              entries.push({
+                link: owner.link,
+                el: entry,
+                hash: "#" + entry.id,
+              });
+            }
+          });
+
+        function setActive(activeLink, hash) {
           navLinks.forEach(function (link) {
             if (link === activeLink) {
               link.setAttribute("aria-current", "location");
@@ -2916,15 +2987,13 @@
               link.removeAttribute("aria-current");
             }
           });
-          if (updateUrl) {
-            var hash = activeLink ? activeLink.getAttribute("href") : "";
-            if (window.location.hash !== hash) {
-              history.replaceState(
-                null,
-                "",
-                hash || window.location.pathname + window.location.search,
-              );
-            }
+          if (hash === undefined) return;
+          if (window.location.hash !== hash) {
+            history.replaceState(
+              null,
+              "",
+              hash || window.location.pathname + window.location.search,
+            );
           }
         }
 
@@ -2933,19 +3002,38 @@
           return;
         }
 
+        // The spy band matches the observer's rootMargin: 40%-45% of the
+        // viewport height. Recomputed on every change so the most specific
+        // target in the band wins — an entry before its parent section.
+        function inBand(el) {
+          var rect = el.getBoundingClientRect();
+          var bandTop = window.innerHeight * 0.4;
+          var bandBottom = window.innerHeight * 0.45;
+          return rect.bottom > bandTop && rect.top < bandBottom;
+        }
+
+        function update() {
+          for (var i = entries.length - 1; i >= 0; i--) {
+            if (inBand(entries[i].el)) {
+              setActive(entries[i].link, entries[i].hash);
+              return;
+            }
+          }
+          for (var j = sections.length - 1; j >= 0; j--) {
+            if (inBand(sections[j].section)) {
+              setActive(
+                sections[j].link,
+                sections[j].link.getAttribute("href"),
+              );
+              return;
+            }
+          }
+          if (hero && inBand(hero)) setActive(null, "");
+        }
+
         var observer = new IntersectionObserver(
-          function (entries) {
-            entries.forEach(function (entry) {
-              if (!entry.isIntersecting) return;
-              if (hero && entry.target === hero) {
-                setActive(null, true);
-                return;
-              }
-              var match = sections.find(function (s) {
-                return s.section === entry.target;
-              });
-              if (match) setActive(match.link, true);
-            });
+          function () {
+            update();
           },
           { rootMargin: "-40% 0px -55% 0px", threshold: 0 },
         );
@@ -2953,7 +3041,34 @@
         sections.forEach(function (s) {
           observer.observe(s.section);
         });
+        entries.forEach(function (e) {
+          observer.observe(e.el);
+        });
         if (hero) observer.observe(hero);
+      })();
+
+      // A deep link to a release inside the collapsed "older releases"
+      // toggle opens it, so the link lands on the entry itself
+      (function () {
+        function revealHashTarget() {
+          if (!window.location.hash) return;
+          var el;
+          try {
+            el = document.getElementById(
+              decodeURIComponent(window.location.hash.slice(1)),
+            );
+          } catch (err) {
+            return;
+          }
+          if (!el) return;
+          var older = el.closest(".changelog-older");
+          if (older && !older.open) {
+            older.open = true;
+            el.scrollIntoView({ block: "start" });
+          }
+        }
+        revealHashTarget();
+        window.addEventListener("hashchange", revealHashTarget);
       })();
 
       // Nav overflow caret: show a chevron while links are cut off on the right

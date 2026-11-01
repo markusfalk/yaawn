@@ -1360,6 +1360,7 @@ body:has(.hero[hidden]) #workflow .section-head {
   backdrop-filter: blur(18px) saturate(160%);
   border: 1px solid rgba(255, 255, 255, 0.4);
   border-radius: var(--radius);
+  scroll-margin-top: calc(3.5rem + 1.5rem);
   transition:
     border-color 0.2s ease,
     transform 0.2s ease;
@@ -1368,6 +1369,10 @@ body:has(.hero[hidden]) #workflow .section-head {
 .changelog-entry:hover {
   border-color: rgb(255, 255, 255);
   transform: translateY(-2px);
+}
+
+.changelog-entry:target {
+  border-color: var(--blue-400);
 }
 
 .changelog-header {
