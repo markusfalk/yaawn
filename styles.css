@@ -742,16 +742,6 @@ body:has(.hero[hidden]) #workflow .section-head {
   letter-spacing: -0.02em;
 }
 
-.stage-eyebrow {
-  margin: -0.375rem 0 0.875rem;
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--blue-400);
-}
-
 .command {
   position: relative;
   display: inline-flex;

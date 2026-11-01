@@ -374,7 +374,7 @@
               <span class="timeline-role">Product Owner</span>
             </li>
             <li class="timeline-node">
-              <span class="timeline-event">Sprint Planning</span>
+              <span class="timeline-event">Sprint Planning Part 3</span>
               <span class="timeline-role">Developer &amp; Product Owner</span>
             </li>
             <li class="timeline-node timeline-node-wide">
@@ -406,7 +406,6 @@
                     </button>
                   </h3>
                 </div>
-                <p class="stage-eyebrow">Before planning</p>
                 <button
                   class="command"
                   type="button"
@@ -468,7 +467,6 @@
                     </button>
                   </h3>
                 </div>
-                <p class="stage-eyebrow">During Scrum Planning Part 3</p>
                 <button
                   class="command"
                   type="button"
@@ -531,7 +529,6 @@
                     </button>
                   </h3>
                 </div>
-                <p class="stage-eyebrow">Right after planning</p>
                 <button
                   class="command"
                   type="button"
@@ -596,7 +593,6 @@
                     </button>
                   </h3>
                 </div>
-                <p class="stage-eyebrow">Overnight · Unattended</p>
                 <button
                   class="command"
                   type="button"
@@ -664,7 +660,6 @@
                     </button>
                   </h3>
                 </div>
-                <p class="stage-eyebrow">Before merging</p>
                 <button
                   class="command"
                   type="button"
@@ -3326,14 +3321,13 @@
           if (!tpl) return;
           var card = trigger.closest(".stage-card");
           var number = card ? card.querySelector(".stage-number") : null;
-          var eyebrow = card ? card.querySelector(".stage-eyebrow") : null;
           var label = trigger.cloneNode(true);
           var icon = label.querySelector(".flow-icon");
           if (icon) icon.remove();
           titleEl.textContent = label.textContent.trim();
-          eyebrowEl.textContent =
-            (number ? "Step " + number.textContent.trim() + " · " : "") +
-            (eyebrow ? eyebrow.textContent.trim() : "Workflow step");
+          eyebrowEl.textContent = number
+            ? "Step " + number.textContent.trim()
+            : "Workflow step";
           body.innerHTML = "";
           body.appendChild(tpl.content.cloneNode(true));
           lastTrigger = trigger;
