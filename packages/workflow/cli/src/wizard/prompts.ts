@@ -169,6 +169,8 @@ class PromptSession {
       await this.askSingleSelect(section);
     } else if (section.isMultiselect()) {
       await this.askLanguages(section);
+    } else if (section.isRolesList()) {
+      await this.askRoles(section);
     } else {
       await this.askItems(section);
     }
@@ -196,7 +198,7 @@ class PromptSession {
 
   /** Asks for items until an empty submit; duplicates and control characters are rejected in the prompt. */
   private async askItems(section: Section): Promise<void> {
-    this.printItems(section.existing);
+    this.printItems(section.existing, this.messages.emptySubmit);
     const validate = (value: string): boolean | string => this.validateItem(section, value);
     for (;;) {
       const value = await this.prompts.input({ message: sanitize(section.title), validate }, this.context);
@@ -204,6 +206,67 @@ class PromptSession {
         return;
       }
       section.add(value);
+    }
+  }
+
+  /**
+   * Asks name, then description, then goals per role until an empty name;
+   * unusable or duplicate names, an empty description and control
+   * characters are rejected in the prompt; empty goals are accepted.
+   */
+  private async askRoles(section: Section): Promise<void> {
+    this.printItems(section.existing, this.messages.roleEmptySubmit);
+    const validateName = (value: string): boolean | string => this.validateRoleName(section, value);
+    const validateDescription = (value: string): boolean | string => this.validateRoleDescription(section, value);
+    const validateGoals = (value: string): boolean | string => this.validateRoleGoals(section, value);
+    for (;;) {
+      const name = await this.prompts.input({ message: sanitize(this.messages.roleName), validate: validateName }, this.context);
+      if (section.checkRoleName(name).status === "empty") {
+        return;
+      }
+      const description = await this.askRoleText(this.messages.roleDescription, name, validateDescription);
+      const goals = await this.askRoleText(this.messages.roleGoals, name, validateGoals);
+      section.addRole({ name, description, goals });
+    }
+  }
+
+  private async askRoleText(
+    template: string,
+    name: string,
+    validate: (value: string) => boolean | string,
+  ): Promise<string> {
+    const message = fill(template, { role: sanitize(name.trim()) });
+    return this.prompts.input({ message: sanitize(message), validate }, this.context);
+  }
+
+  private validateRoleDescription(section: Section, value: string): boolean | string {
+    const check = section.checkRoleDescription(value);
+    switch (check.status) {
+      case "empty":
+        return this.messages.roleDescriptionEmpty;
+      case "control-character":
+        return CONTROL_CHARACTER_MESSAGE;
+      default:
+        return true;
+    }
+  }
+
+  /** Goals stay optional: only control characters are rejected. */
+  private validateRoleGoals(section: Section, value: string): boolean | string {
+    return section.checkRoleText(value).status === "control-character" ? CONTROL_CHARACTER_MESSAGE : true;
+  }
+
+  private validateRoleName(section: Section, value: string): boolean | string {
+    const check = section.checkRoleName(value);
+    switch (check.status) {
+      case "duplicate":
+        return fill(this.messages.duplicateRole, { file: sanitize(`${section.dir.name}/${check.fileName}`) });
+      case "unusable":
+        return this.messages.roleNameUnusable;
+      case "control-character":
+        return CONTROL_CHARACTER_MESSAGE;
+      default:
+        return true;
     }
   }
 
@@ -225,13 +288,13 @@ class PromptSession {
     log.message(sanitize(section.description), { output: this.output });
   }
 
-  private printItems(items: readonly string[]): void {
+  private printItems(items: readonly string[], hint: string): void {
     if (items.length === 0) {
       log.message(sanitize(this.messages.noItems), { output: this.output });
     } else {
       log.message(sanitize(this.messages.currentItems), { output: this.output });
       items.forEach((item) => log.message(ITEM_INDENT + sanitize(item), { output: this.output }));
     }
-    log.message(sanitize(this.messages.emptySubmit), { output: this.output });
+    log.message(sanitize(hint), { output: this.output });
   }
 }

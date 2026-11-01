@@ -17,7 +17,7 @@ export {
   type Agent,
   type ProjectSettings,
 } from "./agents.js";
-export { CONFIG_DIR, Config, OutputFile, createConfig, loadConfig } from "./config.js";
+export { CONFIG_DIR, Config, OutputDir, OutputFile, createConfig, loadConfig } from "./config.js";
 export { LoadError, PathEscapeError, UnknownAgentError, ValidationError } from "./errors.js";
 export { PACKAGE_MANIFEST, readPackageName, readPackageVersion } from "./manifest.js";
 export { fill, type MessageKey, type Messages } from "./messages.js";
@@ -39,6 +39,7 @@ export {
   CHOICE_YES,
   KIND_MULTISELECT,
   KIND_PROJECTS_LIST,
+  KIND_ROLES_LIST,
   KIND_SINGLE_SELECT,
   KIND_TEXT_LIST,
   PULL_REQUEST_SECTION_ID,

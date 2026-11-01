@@ -9,8 +9,6 @@ const CHECKLIST_MARKER = "- [ ] ";
 const BULLET_MARKER = "- ";
 // The outputFileNames key whose items are commands rather than checklist tasks.
 const COMMANDS_FILE_KEY = "verificationCommands";
-// The outputFileNames key whose items are plain bullets rather than checklist tasks.
-const USER_ROLES_FILE_KEY = "userRoles";
 
 const BACKTICK_WRAPPED = /^`([^`]+)`$/;
 const WHITESPACE_RUN = /\s+/;
@@ -72,8 +70,6 @@ export function formatFor(targetFile: string): ListFormat {
   switch (targetFile) {
     case COMMANDS_FILE_KEY:
       return new CommandFormat();
-    case USER_ROLES_FILE_KEY:
-      return new PlainFormat();
     default:
       return new ChecklistFormat();
   }

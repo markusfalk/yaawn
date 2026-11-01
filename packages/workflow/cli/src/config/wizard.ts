@@ -17,8 +17,9 @@ export const KIND_TEXT_LIST = "text-list";
 export const KIND_MULTISELECT = "multiselect";
 export const KIND_SINGLE_SELECT = "single-select";
 export const KIND_PROJECTS_LIST = "projects-list";
-const SECTION_KINDS = [KIND_TEXT_LIST, KIND_MULTISELECT, KIND_SINGLE_SELECT, KIND_PROJECTS_LIST] as const;
-const SINGLETON_KINDS = [KIND_MULTISELECT, KIND_PROJECTS_LIST] as const;
+export const KIND_ROLES_LIST = "roles-list";
+const SECTION_KINDS = [KIND_TEXT_LIST, KIND_MULTISELECT, KIND_SINGLE_SELECT, KIND_PROJECTS_LIST, KIND_ROLES_LIST] as const;
+const SINGLETON_KINDS = [KIND_MULTISELECT, KIND_PROJECTS_LIST, KIND_ROLES_LIST] as const;
 
 /** Id of the single-select section that picks the coding agent. */
 export const AGENT_SECTION_ID = "agent";
@@ -41,8 +42,10 @@ export interface SectionOption {
 
 /**
  * One wizard step as configured in wizard.json. options and default are
- * only set on single-select sections; targetFile is empty for the
- * multiselect, single-select and projects-list sections.
+ * only set on single-select sections; targetFile names an outputFileNames
+ * key for a text-list section, an outputDirNames key for a roles-list
+ * section, and is empty for the multiselect, single-select and
+ * projects-list sections.
  */
 export interface Section {
   readonly id: string;
@@ -157,6 +160,12 @@ function validateTargetFile(section: Section, at: JsonLocation, settings: Settin
   if (section.kind === KIND_TEXT_LIST) {
     if (!Object.hasOwn(settings.outputFileNames, section.targetFile)) {
       throw at.key("targetFile").error(`must name a key of outputFileNames in ${SETTINGS_FILE}`);
+    }
+    return;
+  }
+  if (section.kind === KIND_ROLES_LIST) {
+    if (!Object.hasOwn(settings.outputDirNames, section.targetFile)) {
+      throw at.key("targetFile").error(`must name a key of outputDirNames in ${SETTINGS_FILE}`);
     }
     return;
   }

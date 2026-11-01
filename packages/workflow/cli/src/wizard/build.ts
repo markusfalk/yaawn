@@ -4,13 +4,15 @@ import {
   type Config,
   KIND_MULTISELECT,
   KIND_PROJECTS_LIST,
+  KIND_ROLES_LIST,
   KIND_SINGLE_SELECT,
   KIND_TEXT_LIST,
   AGENT_SECTION_ID,
   type Section as SectionSpec,
 } from "../config/index.js";
 import { formatFor, parseItems } from "./items.js";
-import { type Option, Section } from "./section.js";
+import { ROLE_FILE_SUFFIX } from "./roles.js";
+import { type Option, Section, type SectionDir } from "./section.js";
 import { Wizard } from "./wizard.js";
 
 /** A text-list section's output file; content is undefined when it exists neither in the project nor in the package. */
@@ -18,6 +20,12 @@ export interface SeededFile {
   readonly fileName: string;
   readonly path: string;
   readonly content: string | undefined;
+}
+
+/** A roles-list section's output directory with the role files already in it. */
+export interface RoleDir extends SectionDir {
+  /** The lowercased names of the "*.role.md" files already in the directory. */
+  readonly existing: readonly string[];
 }
 
 /** A text-list section left out because its output file exists neither in the project nor in the package. */
@@ -31,6 +39,8 @@ export interface SkippedSection {
 export interface BuildInput {
   /** The text-list output files, keyed by the section's targetFile; see readSeededFiles. */
   readonly seededFiles: ReadonlyMap<string, SeededFile>;
+  /** The roles-list output directories, keyed by the section's targetFile; see readRoleDirs. A roles-list section without one is skipped. */
+  readonly roleDirs?: ReadonlyMap<string, RoleDir> | undefined;
   /** The language options, with the detected or installed ones selected. */
   readonly languages: readonly Option[];
   /** The agent saved in the project's settings file. */
@@ -53,7 +63,7 @@ export interface BuildOutput {
  * section preselects the requested agent, else the previous choice, else
  * its configured default; every other single-select section preselects
  * its previous choice, else its default. The projects-list section is
- * bound to no file.
+ * bound to no file; the roles-list section is bound to its directory.
  */
 export function buildWizard(config: Config, input: BuildInput): BuildOutput {
   const sections: Section[] = [];
@@ -71,6 +81,15 @@ export function buildWizard(config: Config, input: BuildInput): BuildOutput {
           sections.push(new Section(spec, { options: input.languages }));
         }
         break;
+      case KIND_ROLES_LIST: {
+        const dir = input.roleDirs?.get(spec.targetFile);
+        if (dir === undefined) {
+          skipped.push({ id: spec.id, fileName: config.outputDir(spec.targetFile)?.name ?? spec.targetFile, path: "" });
+        } else {
+          sections.push(new Section(spec, { existing: dir.existing, dir }));
+        }
+        break;
+      }
       case KIND_TEXT_LIST: {
         const file = seededFileFor(config, spec, input.seededFiles);
         if (file.content === undefined) {
@@ -132,6 +151,44 @@ export function readSeededFiles(config: Config, packageRoot: string, projectRoot
     files.set(spec.targetFile, { fileName: output.name, path: destination, content });
   }
   return files;
+}
+
+/**
+ * Reads the output directory of every roles-list section and the role
+ * files already in it. A missing directory has no roles; it is not
+ * created here. Paths are contained in the project; other read errors
+ * are thrown so the install fails closed.
+ */
+export function readRoleDirs(config: Config, projectRoot: string): Map<string, RoleDir> {
+  const dirs = new Map<string, RoleDir>();
+  for (const spec of config.wizard.sections.filter((section) => section.kind === KIND_ROLES_LIST)) {
+    const output = config.outputDir(spec.targetFile);
+    if (output === undefined) {
+      continue;
+    }
+    const destination = output.destinationPath(projectRoot);
+    dirs.set(spec.targetFile, {
+      name: output.name,
+      path: destination,
+      existing: readRoleFileNames(destination),
+      filePath: (fileName) => output.filePath(projectRoot, fileName),
+    });
+  }
+  return dirs;
+}
+
+function readRoleFileNames(dirPath: string): string[] {
+  try {
+    return fs
+      .readdirSync(dirPath)
+      .map((name) => name.toLowerCase())
+      .filter((name) => name.endsWith(ROLE_FILE_SUFFIX));
+  } catch (error) {
+    if (error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR")) {
+      return [];
+    }
+    throw error;
+  }
 }
 
 function readOptional(filePath: string): string | undefined {

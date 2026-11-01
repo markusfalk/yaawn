@@ -15,15 +15,18 @@ import {
   KIND_SINGLE_SELECT,
   KIND_TEXT_LIST,
   loadConfig,
+  PathEscapeError,
   PULL_REQUEST_SECTION_ID,
 } from "../config/index.js";
-import { planFileChanges, writeFileChanges } from "../sync/index.js";
+import { FileChangeConflictError, planFileChanges, writeFileChanges } from "../sync/index.js";
 import {
   buildWizard,
   type BuildOutput,
   type CheckboxChoice,
+  DuplicateItemError,
   type Option,
   type Prompts,
+  readRoleDirs,
   readSeededFiles,
   runWizard,
   Section,
@@ -70,6 +73,14 @@ function textListSection(id: string): Section {
     options: [],
     default: "",
   });
+}
+
+function rolesSection(wizard: Wizard): Section {
+  const section = wizard.sections.find((candidate) => candidate.isRolesList());
+  if (section === undefined) {
+    throw new Error("the wizard has no roles-list section");
+  }
+  return section;
 }
 
 describe("Wizard", () => {
@@ -119,10 +130,19 @@ describe("buildWizard", () => {
     await fs.writeFile(filePath, content);
   }
 
+  function projectPath(relative: string): string {
+    return path.join(projectRoot, ...relative.split("/"));
+  }
+
+  async function expectMissing(relative: string): Promise<void> {
+    await expect(fs.lstat(projectPath(relative))).rejects.toMatchObject({ code: "ENOENT" });
+  }
+
   function build(languages: readonly Option[] = []): BuildOutput {
     const previousPullRequest = config.previousVerificationOpensPullRequest(projectRoot);
     return buildWizard(config, {
       seededFiles: readSeededFiles(config, packageRoot, projectRoot),
+      roleDirs: readRoleDirs(config, projectRoot),
       languages,
       previousAgent: config.previousAgent(projectRoot),
       previousChoices: {
@@ -134,7 +154,8 @@ describe("buildWizard", () => {
   it("builds every section from the project and package files", async () => {
     await writeFile(projectRoot, ".yaawn/yaawn-definition-of-done.md", "# DoD\n- [ ] Tests pass\n");
     await writeFile(packageRoot, "yaawn/yaawn-verification-commands.md", "# Commands\n");
-    await writeFile(projectRoot, ".yaawn/yaawn-user-roles.md", "# User Roles\n- Account Owner\n");
+    await writeFile(projectRoot, ".yaawn/roles/Account-Owner.role.md", "# Account Owner\n");
+    await writeFile(projectRoot, ".yaawn/roles/notes.md", "not a role\n");
 
     const { wizard, skipped } = build([{ value: "ts", label: "TypeScript", selected: true }]);
 
@@ -146,7 +167,10 @@ describe("buildWizard", () => {
     expect(wizard.sections[3]?.id).toBe(PULL_REQUEST_SECTION_ID);
     expect(wizard.sections[3]?.isSingleSelect()).toBe(true);
     expect(wizard.sections[3]?.selectedValue()).toBe(CHOICE_YES);
-    expect(wizard.sections[4]?.existing).toEqual(["Account Owner"]);
+    expect(wizard.sections[4]?.isRolesList()).toBe(true);
+    expect(wizard.sections[4]?.existing).toEqual(["account-owner.role.md"]);
+    expect(wizard.sections[4]?.dir.name).toBe("roles");
+    expect(wizard.sections[4]?.dir.path).toBe(projectPath(".yaawn/roles"));
     expect(wizard.selectedLanguages([])).toEqual(["ts"]);
   });
 
@@ -155,9 +179,102 @@ describe("buildWizard", () => {
 
     const { wizard, skipped } = build();
 
-    expect(wizard.length).toBe(4);
-    expect(skipped.map((section) => section.fileName)).toEqual(["yaawn-verification-commands.md", "yaawn-user-roles.md"]);
+    expect(wizard.length).toBe(5);
+    expect(skipped.map((section) => section.fileName)).toEqual(["yaawn-verification-commands.md"]);
     expect(wizard.multiselect()).toBeUndefined();
+    expect(rolesSection(wizard).existing).toEqual([]);
+    await expectMissing(".yaawn/roles");
+  });
+
+  it("skips the roles section without a role directory", () => {
+    const { wizard, skipped } = buildWizard(config, {
+      seededFiles: readSeededFiles(config, packageRoot, projectRoot),
+      languages: [],
+    });
+
+    expect(wizard.sections.some((section) => section.isRolesList())).toBe(false);
+    expect(skipped).toContainEqual({ id: "user-roles", fileName: "roles", path: "" });
+  });
+
+  it("finds no roles when a file stands in place of the roles directory", async () => {
+    await writeFile(projectRoot, ".yaawn/roles", "not a directory");
+
+    expect(rolesSection(build().wizard).existing).toEqual([]);
+    expect(await fs.readFile(projectPath(".yaawn/roles"), "utf8")).toBe("not a directory");
+  });
+
+  it("rejects a roles directory symlinked outside the project", async () => {
+    const outside = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "yaawn-wizard-outside-")));
+    try {
+      await fs.mkdir(projectPath(".yaawn"), { recursive: true });
+      await fs.symlink(outside, projectPath(".yaawn/roles"));
+
+      expect(() => readRoleDirs(config, projectRoot)).toThrow(PathEscapeError);
+    } finally {
+      await fs.rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects a role whose file already exists", async () => {
+    await writeFile(projectRoot, ".yaawn/roles/product-owner.role.md", "mine");
+    const section = rolesSection(build().wizard);
+
+    expect(section.checkRoleName("Product Owner")).toEqual({ status: "duplicate", fileName: "product-owner.role.md" });
+    expect(() => section.addRole({ name: "Product Owner", description: "Owns the backlog", goals: "" })).toThrow(
+      DuplicateItemError,
+    );
+  });
+
+  it("writes one file per role into a new roles directory and leaves the legacy file untouched", async () => {
+    await writeFile(projectRoot, ".yaawn/yaawn-user-roles.md", "# User Roles\n- Legacy\n");
+    const { wizard } = build();
+    const section = rolesSection(wizard);
+    section.addRole({ name: "Product Owner - Lead", description: "Owns - the backlog", goals: "ship - fast" });
+    section.addRole({ name: "Developer", description: "Writes code", goals: "" });
+    const changes = wizard.changes();
+
+    await writeFileChanges(projectRoot, planFileChanges(projectRoot, changes));
+
+    expect(changes).toEqual([
+      {
+        fileName: "roles/product-owner-lead.role.md",
+        path: projectPath(".yaawn/roles/product-owner-lead.role.md"),
+        content: "# Product Owner - Lead\n\nOwns - the backlog\n\n## Goals\n\nship - fast\n",
+        added: 1,
+        createOnly: true,
+      },
+      {
+        fileName: "roles/developer.role.md",
+        path: projectPath(".yaawn/roles/developer.role.md"),
+        content: "# Developer\n\nWrites code\n\n## Goals\n",
+        added: 1,
+        createOnly: true,
+      },
+    ]);
+    expect((await fs.readdir(projectPath(".yaawn/roles"))).sort()).toEqual(["developer.role.md", "product-owner-lead.role.md"]);
+    expect(await fs.readFile(projectPath(".yaawn/roles/product-owner-lead.role.md"), "utf8")).toBe(changes[0]?.content);
+    expect(await fs.readFile(projectPath(".yaawn/yaawn-user-roles.md"), "utf8")).toBe("# User Roles\n- Legacy\n");
+  });
+
+  it("writes no role file and no roles directory without roles", async () => {
+    await writeFile(projectRoot, ".yaawn/yaawn-definition-of-done.md", "# DoD\n");
+    const { wizard } = build();
+    wizard.sections[1]?.add("Docs updated");
+    const changes = wizard.changes();
+
+    await writeFileChanges(projectRoot, planFileChanges(projectRoot, changes));
+
+    expect(changes.map((change) => change.fileName)).toEqual(["yaawn-definition-of-done.md"]);
+    await expectMissing(".yaawn/roles");
+  });
+
+  it("refuses to overwrite a role file created after the wizard was built", async () => {
+    const { wizard } = build();
+    rolesSection(wizard).addRole({ name: "Developer", description: "Writes code", goals: "" });
+    await writeFile(projectRoot, ".yaawn/roles/developer.role.md", "mine");
+
+    expect(() => planFileChanges(projectRoot, wizard.changes())).toThrow(FileChangeConflictError);
+    expect(await fs.readFile(projectPath(".yaawn/roles/developer.role.md"), "utf8")).toBe("mine");
   });
 
   it("writes only the changes that add items", async () => {
@@ -290,6 +407,15 @@ function discardingOutput(): Writable {
 describe("runWizard", () => {
   const config = loadConfig(packageConfigRoot);
   const fallback = { agent: AGENT_COPILOT, verificationOpensPullRequest: true, languages: [] } as const;
+  let projectRoot: string;
+
+  beforeEach(async () => {
+    projectRoot = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "yaawn-wizard-run-")));
+  });
+
+  afterEach(async () => {
+    await fs.rm(projectRoot, { recursive: true, force: true });
+  });
 
   function wizardWithAllSections(): Wizard {
     const seed = { content: "# List\n", path: "" };
@@ -297,8 +423,8 @@ describe("runWizard", () => {
       seededFiles: new Map([
         ["definitionOfDone", { fileName: "yaawn-definition-of-done.md", ...seed }],
         ["verificationCommands", { fileName: "yaawn-verification-commands.md", ...seed }],
-        ["userRoles", { fileName: "yaawn-user-roles.md", ...seed }],
       ]),
+      roleDirs: readRoleDirs(config, projectRoot),
       languages: [
         { value: "css", label: "CSS", selected: true },
         { value: "ts", label: "TypeScript", selected: false },
@@ -309,7 +435,7 @@ describe("runWizard", () => {
   it("asks one prompt per section and returns the choices", async () => {
     const prompts = new ScriptedPrompts({
       agent: AGENT_CLAUDE,
-      inputs: ["Docs updated", "", "npm test", "", "Account Owner", "", "Roadmap", "", ""],
+      inputs: ["Docs updated", "", "npm test", "", "Product Owner - Lead", "Owns - the backlog", "ship - fast", "", "Roadmap", ""],
       languages: ["ts"],
     });
 
@@ -325,8 +451,14 @@ describe("runWizard", () => {
     expect(result.changes.map((change) => change.content)).toEqual([
       "# List\n- [ ] Docs updated\n",
       "# List\n- `npm test`\n",
-      "# List\n- Account Owner\n",
+      "# Product Owner - Lead\n\nOwns - the backlog\n\n## Goals\n\nship - fast\n",
     ]);
+    expect(result.changes[2]).toMatchObject({
+      fileName: "roles/product-owner-lead.role.md",
+      path: path.join(projectRoot, ".yaawn", "roles", "product-owner-lead.role.md"),
+      added: 1,
+      createOnly: true,
+    });
     expect(result.projectNames).toEqual(["Roadmap"]);
     expect(result.languages).toEqual(["ts"]);
   });
@@ -355,6 +487,59 @@ describe("runWizard", () => {
 
     expect(prompts.rejections).toEqual([fill(config.wizard.messages.duplicateItem, { item: "docs" })]);
     expect(result.changes[0]?.added).toBe(1);
+  });
+
+  it("rejects duplicate and unusable role names with their messages", async () => {
+    const prompts = new ScriptedPrompts({ inputs: ["", "", "Developer", "Writes code", "", "developer", "???", "CON", ""] });
+
+    const result = await runWizard(wizardWithAllSections(), {
+      messages: config.wizard.messages,
+      fallback,
+      prompts,
+      context: { output: discardingOutput() },
+    });
+
+    expect(prompts.rejections).toEqual([
+      fill(config.wizard.messages.duplicateRole, { file: "roles/developer.role.md" }),
+      config.wizard.messages.roleNameUnusable,
+      config.wizard.messages.roleNameUnusable,
+    ]);
+    expect(result.changes.filter((change) => change.createOnly === true).map((change) => change.content)).toEqual([
+      "# Developer\n\nWrites code\n\n## Goals\n",
+    ]);
+  });
+
+  it("rejects an empty role description in the prompt and still accepts empty goals", async () => {
+    const prompts = new ScriptedPrompts({ inputs: ["", "", "Developer", "", "   ", "Writes code", "", ""] });
+
+    const result = await runWizard(wizardWithAllSections(), {
+      messages: config.wizard.messages,
+      fallback,
+      prompts,
+      context: { output: discardingOutput() },
+    });
+
+    expect(prompts.rejections).toEqual([
+      config.wizard.messages.roleDescriptionEmpty,
+      config.wizard.messages.roleDescriptionEmpty,
+    ]);
+    expect(result.changes.filter((change) => change.createOnly === true).map((change) => change.content)).toEqual([
+      "# Developer\n\nWrites code\n\n## Goals\n",
+    ]);
+  });
+
+  it("returns no role change when no role is entered", async () => {
+    const result = await runWizard(wizardWithAllSections(), {
+      messages: config.wizard.messages,
+      fallback,
+      prompts: new ScriptedPrompts({}),
+      context: { output: discardingOutput() },
+    });
+
+    expect(result.changes.map((change) => change.fileName)).toEqual([
+      "yaawn-definition-of-done.md",
+      "yaawn-verification-commands.md",
+    ]);
   });
 
   it("passes a Ctrl+C cancellation on unchanged", async () => {

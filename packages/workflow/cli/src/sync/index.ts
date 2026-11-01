@@ -1,5 +1,6 @@
 export { applySync, SyncApplyError, type SyncResult, type TargetResult } from "./apply.js";
 export {
+  FileChangeConflictError,
   planFileChanges,
   writeFileChanges,
   type FileChangeInput,

@@ -1,13 +1,16 @@
 import { type Agent, AGENT_SECTION_ID, CHOICE_NO, CHOICE_YES, isAgent, PULL_REQUEST_SECTION_ID } from "../config/index.js";
 import { normalize } from "./items.js";
+import { renderRole, roleFileName } from "./roles.js";
 import type { Section } from "./section.js";
 
-/** The new content of a text-list section's output file. */
+/** The new content of a text-list section's output file, or of one role file of a roles-list section. */
 export interface FileChange {
   readonly fileName: string;
   readonly path: string;
   readonly content: string;
   readonly added: number;
+  /** Set for a role file: it is created and never overwrites an existing file. */
+  readonly createOnly?: boolean;
 }
 
 /** What the user chose in the wizard; the caller writes it once the wizard completes. */
@@ -34,8 +37,16 @@ export class Wizard {
     return this.sections.length;
   }
 
-  /** One change per text-list section, including those without added items so callers can report them as unchanged. */
+  /**
+   * One change per text-list section, including those without added items
+   * so callers can report them as unchanged, then one new file per role
+   * entered in a roles-list section; no roles means no role changes.
+   */
   changes(): FileChange[] {
+    return [...this.textListChanges(), ...this.roleChanges()];
+  }
+
+  private textListChanges(): FileChange[] {
     return this.sections
       .filter((section) => section.isTextList())
       .map((section) => ({
@@ -44,6 +55,24 @@ export class Wizard {
         content: section.updatedContent(),
         added: section.added.length,
       }));
+  }
+
+  /** fileName is "<dir>/<slug>.role.md" relative to .yaawn; path goes through the directory's contained filePath. */
+  private roleChanges(): FileChange[] {
+    return this.sections
+      .filter((section) => section.isRolesList())
+      .flatMap((section) =>
+        section.roles.map((role) => {
+          const fileName = roleFileName(role.name);
+          return {
+            fileName: `${section.dir.name}/${fileName}`,
+            path: section.dir.filePath(fileName),
+            content: renderRole(role),
+            added: 1,
+            createOnly: true,
+          };
+        }),
+      );
   }
 
   /** The single-select section with id, if the wizard has one. */

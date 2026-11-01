@@ -9,7 +9,7 @@ import {
   installedLanguageTags,
   planInstall,
 } from "../sync/index.js";
-import { buildWizard, readSeededFiles, runWizard, type SkippedSection, type Wizard, type WizardFallback, type WizardResult } from "../wizard/index.js";
+import { buildWizard, readRoleDirs, readSeededFiles, runWizard, type SkippedSection, type Wizard, type WizardFallback, type WizardResult } from "../wizard/index.js";
 import { describeError, isPromptCancellation } from "./errors.js";
 import { EXIT_ERROR, EXIT_OK, type ExitCode } from "./exit-codes.js";
 import { InstallReport } from "./install-report.js";
@@ -66,7 +66,7 @@ export class Installer {
     ui.installSummary({
       warnings: preparation.warnings,
       lines: collector.lines,
-      outroValues: config.settings.outputFileNames,
+      outroValues: config.outroValues(),
       ...(failure === undefined ? {} : { failure }),
     });
     return failure === undefined ? EXIT_OK : EXIT_ERROR;
@@ -78,6 +78,7 @@ export class Installer {
     const previousPullRequest = config.previousVerificationOpensPullRequest(projectRoot);
     const { wizard, skipped } = buildWizard(config, {
       seededFiles: readSeededFiles(config, packageRoot, projectRoot),
+      roleDirs: readRoleDirs(config, projectRoot),
       languages: languages.options.map((language) => ({
         value: language.tag,
         label: language.label,
