@@ -2500,51 +2500,36 @@
           </div>
 
           <div class="changelog-list">
-            <article class="changelog-entry reveal" id="changelog-v0-8-0">
+            <article class="changelog-entry reveal" id="changelog-v0-9-0">
               <header class="changelog-header">
-                <h3 class="changelog-version">v0.8.0</h3>
-                <span class="changelog-date">2026-11-01</span>
+                <h3 class="changelog-version">v0.9.0</h3>
+                <span class="changelog-date">2026-11-03</span>
                 <span class="changelog-package">@yaawn/workflow</span>
               </header>
               <div class="changelog-group">
                 <h4 class="changelog-group-title">Features</h4>
                 <ul class="changelog-items">
                   <li>
-                    Every story now gets a split assessment: SPIDER runs in a
-                    subagent for every story — never gated on a size guess — and
-                    you decide whether to split it.
+                    Setup is reordered around <code>.yaawn/</code> as the single
+                    leading directory: skills, instructions, output styles, and
+                    config live there, and each coding agent you check pulls in
+                    what it can — Copilot gets
+                    <code>.github/instructions/yaawn</code> and
+                    <code>.github/skills</code>, Claude Code gets
+                    <code>.claude/rules/yaawn</code> plus one link per skill and
+                    output style, and Vibe gets <code>.yaawn/skills</code> in the
+                    <code>skill_paths</code> of <code>.vibe/config.toml</code>.
                   </li>
                   <li>
-                    Pull request creation is now a setup choice: verification
-                    opens a pull request only when enabled in
-                    <code>.yaawn/yaawn-settings.json</code> — otherwise it tells
-                    you how to enable it.
+                    The setup now asks which coding agents your team uses —
+                    several can be checked — and, separately, which one runs the
+                    overnight sessions, since overnight runs can only use one.
                   </li>
                   <li>
-                    New <code>--debug</code> flag for the overnight run: the
-                    lane result and the morning summary then report per-session
-                    and total token usage.
-                  </li>
-                  <li>
-                    User roles now live in one file per role —
-                    <code>.yaawn/roles/&lt;role-name&gt;.role.md</code>, with
-                    the role name in the <code>#</code> heading and its goals in
-                    <code>## Goals</code> — instead of the single
-                    <code>.yaawn/yaawn-user-roles.md</code>.
-                  </li>
-                  <li>
-                    A contradicted ADR is now reversed in place — same file and
-                    number, fresh date — instead of being superseded by a new
-                    ADR.
-                  </li>
-                </ul>
-              </div>
-              <div class="changelog-group">
-                <h4 class="changelog-group-title">Bug fixes</h4>
-                <ul class="changelog-items">
-                  <li>
-                    Removed redundant descriptions from the shipped files to
-                    save tokens.
+                    yaawn no longer edits your own files: instead of writing into
+                    <code>AGENTS.md</code> or <code>CLAUDE.md</code>, it only
+                    creates links for the checked agents and removes the links
+                    of the unchecked ones.
                   </li>
                 </ul>
               </div>
@@ -2552,6 +2537,56 @@
 
             <details class="changelog-older">
               <summary class="changelog-toggle">Show older releases</summary>
+
+              <article class="changelog-entry reveal" id="changelog-v0-8-0">
+                <header class="changelog-header">
+                  <h3 class="changelog-version">v0.8.0</h3>
+                  <span class="changelog-date">2026-11-01</span>
+                  <span class="changelog-package">@yaawn/workflow</span>
+                </header>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Features</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      Every story now gets a split assessment: SPIDER runs in a
+                      subagent for every story — never gated on a size guess —
+                      and you decide whether to split it.
+                    </li>
+                    <li>
+                      Pull request creation is now a setup choice: verification
+                      opens a pull request only when enabled in
+                      <code>.yaawn/yaawn-settings.json</code> — otherwise it
+                      tells you how to enable it.
+                    </li>
+                    <li>
+                      New <code>--debug</code> flag for the overnight run: the
+                      lane result and the morning summary then report
+                      per-session and total token usage.
+                    </li>
+                    <li>
+                      User roles now live in one file per role —
+                      <code>.yaawn/roles/&lt;role-name&gt;.role.md</code>, with
+                      the role name in the <code>#</code> heading and its goals
+                      in <code>## Goals</code> — instead of the single
+                      <code>.yaawn/yaawn-user-roles.md</code>.
+                    </li>
+                    <li>
+                      A contradicted ADR is now reversed in place — same file and
+                      number, fresh date — instead of being superseded by a new
+                      ADR.
+                    </li>
+                  </ul>
+                </div>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Bug fixes</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      Removed redundant descriptions from the shipped files to
+                      save tokens.
+                    </li>
+                  </ul>
+                </div>
+              </article>
 
               <article class="changelog-entry reveal" id="changelog-v0-7-0">
                 <header class="changelog-header">
