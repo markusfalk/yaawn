@@ -32,12 +32,15 @@ export function agents(): Agent[] {
 }
 
 export function isAgent(value: unknown): value is Agent {
-  return typeof value === "string" && (AGENTS as readonly string[]).includes(value);
+  return (
+    typeof value === "string" && (AGENTS as readonly string[]).includes(value)
+  );
 }
 
 /** The keys of the settings file; any other key is dropped on the next write. */
 export const SETTING_AGENT = "agent";
-export const SETTING_VERIFICATION_OPENS_PULL_REQUEST = "verificationOpensPullRequest";
+export const SETTING_VERIFICATION_OPENS_PULL_REQUEST =
+  "verificationOpensPullRequest";
 
 /** The allow-listed choices the settings file holds; a key is absent when no valid choice is saved. */
 export interface ProjectSettings {
@@ -59,7 +62,9 @@ export function readAgentSetting(filePath: string): Agent | undefined {
  * after verification, or undefined when the file cannot be read safely or
  * the value is not a plain boolean.
  */
-export function readVerificationOpensPullRequestSetting(filePath: string): boolean | undefined {
+export function readVerificationOpensPullRequestSetting(
+  filePath: string,
+): boolean | undefined {
   return readProjectSettings(filePath).verificationOpensPullRequest;
 }
 
@@ -78,15 +83,22 @@ function allowListed(document: object | undefined): ProjectSettings {
     return {};
   }
   const agent = ownValue(document, SETTING_AGENT);
-  const verificationOpensPullRequest = ownValue(document, SETTING_VERIFICATION_OPENS_PULL_REQUEST);
+  const verificationOpensPullRequest = ownValue(
+    document,
+    SETTING_VERIFICATION_OPENS_PULL_REQUEST,
+  );
   return {
     ...(isAgent(agent) ? { agent } : {}),
-    ...(typeof verificationOpensPullRequest === "boolean" ? { verificationOpensPullRequest } : {}),
+    ...(typeof verificationOpensPullRequest === "boolean"
+      ? { verificationOpensPullRequest }
+      : {}),
   };
 }
 
 function ownValue(document: object, key: string): unknown {
-  return Object.hasOwn(document, key) ? (document as Record<string, unknown>)[key] : undefined;
+  return Object.hasOwn(document, key)
+    ? (document as Record<string, unknown>)[key]
+    : undefined;
 }
 
 function readBoundedText(filePath: string): string | undefined {
@@ -95,7 +107,9 @@ function readBoundedText(filePath: string): string | undefined {
       return undefined;
     }
     const buffer = readAtMost(filePath, MAX_SETTINGS_SIZE + 1);
-    return buffer.length > MAX_SETTINGS_SIZE ? undefined : buffer.toString("utf8");
+    return buffer.length > MAX_SETTINGS_SIZE
+      ? undefined
+      : buffer.toString("utf8");
   } catch {
     return undefined;
   }
@@ -120,7 +134,11 @@ function readAtMost(filePath: string, limit: number): Buffer {
 function parseObject(text: string): object | undefined {
   try {
     const document = JSON.parse(text) as unknown;
-    return typeof document === "object" && document !== null && !Array.isArray(document) ? document : undefined;
+    return typeof document === "object" &&
+      document !== null &&
+      !Array.isArray(document)
+      ? document
+      : undefined;
   } catch {
     return undefined;
   }
@@ -143,9 +161,14 @@ export function writeAgentSetting(filePath: string, agent: string): void {
  * filePath, keeping its other allow-listed choices. The caller must have
  * contained filePath inside the project.
  */
-export function writeVerificationOpensPullRequestSetting(filePath: string, enabled: boolean): void {
+export function writeVerificationOpensPullRequestSetting(
+  filePath: string,
+  enabled: boolean,
+): void {
   if (typeof enabled !== "boolean") {
-    throw new TypeError(`${SETTING_VERIFICATION_OPENS_PULL_REQUEST} must be a boolean`);
+    throw new TypeError(
+      `${SETTING_VERIFICATION_OPENS_PULL_REQUEST} must be a boolean`,
+    );
   }
   updateProjectSettings(filePath, { verificationOpensPullRequest: enabled });
 }
@@ -157,10 +180,16 @@ export function writeVerificationOpensPullRequestSetting(filePath: string, enabl
  * sibling temp file first and is renamed into place, so a crash never
  * leaves a half-written settings file.
  */
-function updateProjectSettings(filePath: string, update: ProjectSettings): void {
+function updateProjectSettings(
+  filePath: string,
+  update: ProjectSettings,
+): void {
   const settings = { ...readProjectSettings(filePath), ...update };
   createSettingsDir(filePath);
-  writeFileAtomically(filePath, `${JSON.stringify(orderedSettings(settings))}\n`);
+  writeFileAtomically(
+    filePath,
+    `${JSON.stringify(orderedSettings(settings))}\n`,
+  );
 }
 
 /** The settings in a stable key order, so the file does not churn between writes. */
@@ -169,19 +198,27 @@ function orderedSettings(settings: ProjectSettings): ProjectSettings {
     ...(settings.agent === undefined ? {} : { agent: settings.agent }),
     ...(settings.verificationOpensPullRequest === undefined
       ? {}
-      : { verificationOpensPullRequest: settings.verificationOpensPullRequest }),
+      : {
+          verificationOpensPullRequest: settings.verificationOpensPullRequest,
+        }),
   };
 }
 
 /** Creates the directory that holds the settings file at filePath. */
 export function createSettingsDir(filePath: string): void {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: SETTINGS_DIR_MODE });
+  fs.mkdirSync(path.dirname(filePath), {
+    recursive: true,
+    mode: SETTINGS_DIR_MODE,
+  });
 }
 
 function writeFileAtomically(filePath: string, content: string): void {
   const tempPath = `${filePath}.${process.pid}.tmp`;
   try {
-    fs.writeFileSync(tempPath, content, { flag: "wx", mode: SETTINGS_FILE_MODE });
+    fs.writeFileSync(tempPath, content, {
+      flag: "wx",
+      mode: SETTINGS_FILE_MODE,
+    });
     fs.renameSync(tempPath, filePath);
   } catch (error) {
     fs.rmSync(tempPath, { force: true });

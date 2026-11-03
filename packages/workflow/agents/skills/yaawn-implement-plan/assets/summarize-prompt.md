@@ -25,7 +25,7 @@ Do not read the issue with `gh` and do not read whole diffs: the summary explain
 
 ## 2. Write the summary
 
-Write the ELI5 summary following `.agents/output-styles/yaawn-eli5.instructions.md` to `.yaawn/plans/yaawn-<target>-summary.md`, replacing any earlier summary. Explain what changed and why, in the plan's words where possible.
+Write the ELI5 summary following `.yaawn/output-styles/yaawn-eli5.instructions.md` to `.yaawn/plans/yaawn-<target>-summary.md`, replacing any earlier summary. Explain what changed and why, in the plan's words where possible.
 
 End it with a list of every manual check from the progress log's "Manual checks" section, so the human knows what to verify by hand. If the section is empty, say there are no manual checks.
 

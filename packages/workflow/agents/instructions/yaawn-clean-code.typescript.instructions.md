@@ -1,6 +1,8 @@
 ---
-applyTo: '**/*.{ts,mts,tsx}'
-description: 'This document outlines the clean code principles and best practices for the codebase.'
+applyTo: "**/*.{ts,mts,tsx}"
+paths:
+  - "**/*.{ts,mts,tsx}"
+description: "This document outlines the clean code principles and best practices for the codebase."
 ---
 
 ## Clean Code Principles (Based on Robert C. Martin)

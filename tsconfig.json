@@ -19,5 +19,5 @@
     "packages/workflow/cli/src/**/*.ts",
     "eslint.config.mjs"
   ],
-  "exclude": [".agents/**/*.ts", "node_modules"]
+  "exclude": [".agents/**/*.ts", ".yaawn/**/*.ts", "node_modules"]
 }

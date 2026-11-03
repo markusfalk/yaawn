@@ -27,11 +27,14 @@ export class SyncApplyError extends Error {
   override readonly name = "SyncApplyError";
 
   constructor(
-    readonly source: string,
+    readonly target: string,
     readonly result: SyncResult,
     cause: unknown,
   ) {
-    super(`sync ${source}: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+    super(
+      `sync ${target}: ${cause instanceof Error ? cause.message : String(cause)}`,
+      { cause },
+    );
   }
 }
 
@@ -47,14 +50,18 @@ interface TargetCounter {
  */
 export async function applySync(plan: SyncPlan): Promise<SyncResult> {
   const targets: TargetResult[] = [];
-  const resultSoFar = (): SyncResult => ({ targets, languages: plan.languages, hasLanguageFiles: plan.hasLanguageFiles });
+  const resultSoFar = (): SyncResult => ({
+    targets,
+    languages: plan.languages,
+    hasLanguageFiles: plan.hasLanguageFiles,
+  });
   for (const target of plan.targets) {
     const counter: TargetCounter = { removed: 0, copied: 0 };
     try {
       await applyTarget(plan.projectRoot, target, counter);
     } catch (error) {
       targets.push(targetResult(target, counter));
-      throw new SyncApplyError(target.target.source, resultSoFar(), error);
+      throw new SyncApplyError(target.target.target, resultSoFar(), error);
     }
     targets.push(targetResult(target, counter));
   }
@@ -72,15 +79,25 @@ function targetResult(plan: TargetPlan, counter: TargetCounter): TargetResult {
   };
 }
 
-async function applyTarget(projectRoot: string, plan: TargetPlan, counter: TargetCounter): Promise<void> {
+async function applyTarget(
+  projectRoot: string,
+  plan: TargetPlan,
+  counter: TargetCounter,
+): Promise<void> {
   if (plan.sourceMissing) {
     return;
   }
   for (const removal of plan.removals) {
-    await rm(containEntry(projectRoot, removal), { recursive: true, force: true });
+    await rm(containEntry(projectRoot, removal), {
+      recursive: true,
+      force: true,
+    });
     counter.removed++;
   }
-  await mkdir(contain(projectRoot, plan.target.target), { recursive: true, mode: DIR_MODE });
+  await mkdir(contain(projectRoot, plan.target.target), {
+    recursive: true,
+    mode: DIR_MODE,
+  });
   for (const dir of plan.dirs) {
     await mkdir(contain(projectRoot, dir), { recursive: true, mode: DIR_MODE });
   }
@@ -91,7 +108,10 @@ async function applyTarget(projectRoot: string, plan: TargetPlan, counter: Targe
 }
 
 /** Replaces a symlink at the destination instead of writing through it. */
-async function copyPlannedFile(projectRoot: string, file: PlannedCopy): Promise<void> {
+async function copyPlannedFile(
+  projectRoot: string,
+  file: PlannedCopy,
+): Promise<void> {
   const destination = containEntry(projectRoot, file.destination);
   await mkdir(path.dirname(destination), { recursive: true, mode: DIR_MODE });
   const existing = await lstatIfExists(destination);

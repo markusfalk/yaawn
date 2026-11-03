@@ -45,13 +45,14 @@ const readyLabelColor = "0E8A16";
 const readyLabelDescription =
   "Plan saved, no open questions — ready for /yaawn-implement-plan";
 const usage =
-  "Usage: npx tsx .agents/skills/yaawn-save-plan/scripts/save-plan.ts <find [issue]|open-questions <issue>|answer <issue>|preview <issue>|save <issue>>";
+  "Usage: npx tsx .yaawn/skills/yaawn-save-plan/scripts/save-plan.ts <find [issue]|open-questions <issue>|answer <issue>|preview <issue>|save <issue>>";
 
 const issuePattern = /^[1-9]\d*$/;
 const planFilePattern = /^yaawn-([1-9]\d*)-plan\.md$/;
 const issueBranchPattern = /^yaawn\/[1-9]\d*$/;
 
-export type Resolution<T> = { ok: true; value: T } | { ok: false; reason: string };
+export type Resolution<T> =
+  { ok: true; value: T } | { ok: false; reason: string };
 
 export interface WorktreeSearch {
   porcelain: string;
@@ -108,7 +109,10 @@ const uniquePaths = (worktrees: (string | null)[]): string[] => [
 
 // Order matters: the current worktree first, then the issue's own, then the
 // main copy.
-export function planCandidates(issue: number, search: WorktreeSearch): string[] {
+export function planCandidates(
+  issue: number,
+  search: WorktreeSearch,
+): string[] {
   return uniquePaths([
     search.currentToplevel,
     branchWorktreeFromPorcelain(search.porcelain, branchName(issue)),
@@ -130,7 +134,9 @@ export function resolvePlanDir(
   if (current !== undefined && hasFile(planPath(current, issue))) {
     return { ok: true, value: current };
   }
-  const holders = others.filter((worktree) => hasFile(planPath(worktree, issue)));
+  const holders = others.filter((worktree) =>
+    hasFile(planPath(worktree, issue)),
+  );
   if (holders.length === 1) return { ok: true, value: holders[0] as string };
   if (holders.length > 1) {
     return {
@@ -148,7 +154,9 @@ export function resolvePlanDir(
 
 export function inferenceCandidates(search: WorktreeSearch): string[] {
   const issueWorktrees = entriesFromPorcelain(search.porcelain)
-    .filter((entry) => !entry.bare && issueBranchPattern.test(entry.branch ?? ""))
+    .filter(
+      (entry) => !entry.bare && issueBranchPattern.test(entry.branch ?? ""),
+    )
     .map((entry) => entry.path);
   return uniquePaths([
     search.currentToplevel,
@@ -217,7 +225,10 @@ const unwrap = <T>(resolution: Resolution<T>): T => {
   return resolution.value;
 };
 
-function findPlanFiles(issue: number, search: WorktreeSearch | null): PlanFiles {
+function findPlanFiles(
+  issue: number,
+  search: WorktreeSearch | null,
+): PlanFiles {
   const candidates = search ? planCandidates(issue, search) : [process.cwd()];
   const worktree = unwrap(resolvePlanDir(issue, candidates, existsSync));
   return {
@@ -271,7 +282,9 @@ function readAnswers(file: string): Map<string, string> {
 }
 
 function readPlanSubsections(planFile: string): Map<string, string> {
-  const lines = toLines(readRequiredFile(planFile, "run /yaawn-create-plan first"));
+  const lines = toLines(
+    readRequiredFile(planFile, "run /yaawn-create-plan first"),
+  );
   const sections = planSubsections.map((title) => ({
     title,
     section: findSection(lines, 3, title),
@@ -286,7 +299,10 @@ function readPlanSubsections(planFile: string): Map<string, string> {
     sections.map(({ title, section }) => [
       title,
       lines
-        .slice((section as Section).contentStart, (section as Section).contentEnd)
+        .slice(
+          (section as Section).contentStart,
+          (section as Section).contentEnd,
+        )
         .join("\n")
         .trim(),
     ]),
@@ -497,7 +513,9 @@ function answerCommand(issueArgument: string | undefined): void {
       ...lines.slice(0, section.contentStart),
       ...toLines(result.section),
       ...lines.slice(section.contentEnd),
-    ].join("\n").trimEnd()}\n`,
+    ]
+      .join("\n")
+      .trimEnd()}\n`,
   );
   unlinkSync(answersPath(issue));
   console.log(

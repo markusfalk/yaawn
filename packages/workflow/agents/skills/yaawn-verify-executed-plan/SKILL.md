@@ -12,7 +12,7 @@ metadata:
 
 The last skill of the plan pipeline: `/yaawn-prepare-plan` → `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-verify-executed-plan`. Start it in a new session: it works only from the issue and the files under `.yaawn/plans/`, never from an earlier conversation. The developer runs it after `/yaawn-implement-plan` has finished.
 
-**Step 0 — use the Reviewer persona. Read `.agents/personas/yaawn-reviewer.md` first, before any other work, and work in that persona for the whole session. This skill verifies; it does not fix.**
+**Step 0 — use the Reviewer persona. Read `.yaawn/personas/yaawn-reviewer.md` first, before any other work, and work in that persona for the whole session. This skill verifies; it does not fix.**
 
 Unlike `/yaawn-implement-plan`, nothing runs overnight: when the project has verification commands configured, they run right away in this conversation, one at a time, and the developer sees each result as it finishes — no keep-awake tool is needed. Both `.yaawn/yaawn-verification-commands.md` and `.yaawn/yaawn-definition-of-done.md` are optional; without them, verification is the manual checklist only. It runs the verification steps that belong after execution — checking the plan itself is the earlier skills' job.
 
@@ -40,10 +40,10 @@ gh issue view <issue> --json labels --jq '.labels[].name'
 Then run the pre-flight script:
 
 ```sh
-npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/verify.ts preflight <issue>
+npx tsx .yaawn/skills/yaawn-verify-executed-plan/scripts/verify.ts preflight <issue>
 ```
 
-It first resolves where to verify, wherever the session runs, and moves there. `/yaawn-implement-plan` runs every issue in its own git worktree inside the project (`<project>/yaawn-<issue>-<slug>`, branch `yaawn/<issue>`), next to the main copy `<project>/main` — the bare-repo layout described in [`.agents/yaawn-worktrees.md`](../../yaawn-worktrees.md):
+It first resolves where to verify, wherever the session runs, and moves there. `/yaawn-implement-plan` runs every issue in its own git worktree inside the project (`<project>/yaawn-<issue>-<slug>`, branch `yaawn/<issue>`), next to the main copy `<project>/main` — the bare-repo layout described in [`.yaawn/yaawn-worktrees.md`](../../../.yaawn/yaawn-worktrees.md):
 
 - The issue has its own worktree: `worktree: verifying in the issue's worktree <path>`.
 - The issue has no worktree of its own (implemented before every run got one, or by hand): `WARN #<issue> has no git worktree of its own — verifying the main copy`. Mention the warning to the developer and continue.
@@ -94,7 +94,7 @@ Do not write or edit this file. To enable the verification, re-run `npx @yaawn/w
 For each command pre-flight printed, in order — `<n>` is its number in that list, starting at 1 — run:
 
 ```sh
-NO_COLOR=1 npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/verify.ts step <issue> <n>
+NO_COLOR=1 npx tsx .yaawn/skills/yaawn-verify-executed-plan/scripts/verify.ts step <issue> <n>
 ```
 
 - Pass only the issue number and the step number. Never pass a command — the script reads the n-th command from `.yaawn/yaawn-verification-commands.md` itself.
@@ -114,7 +114,7 @@ Each call prints the worktree check line, then one result line: `step-<n> passed
 Once the loop ends — every command passed, or one failed — run:
 
 ```sh
-NO_COLOR=1 npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/verify.ts summary <issue>
+NO_COLOR=1 npx tsx .yaawn/skills/yaawn-verify-executed-plan/scripts/verify.ts summary <issue>
 ```
 
 It marks every command that did not run as `skipped`, writes `.yaawn/plans/yaawn-<issue>-verify-summary.md` (with the last lines of a failing log), and prints one line per command and `Result: passed` or `Result: failed`.
@@ -142,7 +142,7 @@ The plan is verified. Open the pull request — only when setup enabled it.
 Tell the developer to commit and push the issue's branch, then — once they confirm — run:
 
 ```sh
-npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/verify.ts finish <issue>
+npx tsx .yaawn/skills/yaawn-verify-executed-plan/scripts/verify.ts finish <issue>
 ```
 
 It works from any worktree: it repeats the worktree check, moves into the issue's worktree (or the main copy), and checks the issue's branch there. It requires the summary's `Result: passed` when verification commands are configured, and requires a branch other than the default branch, no uncommitted changes outside `.yaawn/plans/`, an upstream, and nothing unpushed. Then it reads the setup choice `verificationOpensPullRequest` from `.yaawn/yaawn-settings.json` in the main copy. Only an explicit `true` enables pull requests; a missing or unreadable file or any other value counts as not enabled (installs from before the setting existed included). When enabled, it finds the open pull request for the issue's branch or opens one (titled `yaawn/<issue>-<slug>` — the slug the issue's worktree uses — with `Closes #<issue>`, assigned to the developer). Either way it removes the issue's `Yaawn: Ready To Implement` label together with its `Yaawn: implementation-group-<n>` labels (through `/yaawn-implement-plan`'s shared group-label reset — a failed reset only warns) and, when a pull request was opened or found, prints the link. It never commits or pushes.
@@ -159,10 +159,11 @@ Once the pull request is open or found — or creation is not enabled — `finis
   - **Remove**: run the command below and relay its output — the removed folder, the deleted local branch, and the restore command; or its `FAIL` line, which says why the worktree (or only the local branch) stays.
 
     ```sh
-    npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/verify.ts remove-worktree <issue>
+    npx tsx .yaawn/skills/yaawn-verify-executed-plan/scripts/verify.ts remove-worktree <issue>
     ```
 
     It checks everything again, because things can change while the developer decides — the worktree still clean and pushed, the session not inside it, no verification run or agent session still active in it — and removes nothing otherwise. It uses plain `git worktree remove` and `git branch -d`; it never forces either.
+
   - **Keep**: say the worktree and the local branch `yaawn/<issue>` stay.
 - `worktree removal: stays — <reason>`: relay the reason; do not ask. When the session runs inside the issue's worktree, the reason says to run verification from the main copy to be offered the removal.
 

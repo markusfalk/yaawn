@@ -10,7 +10,7 @@ metadata:
 
 Start this skill in a new session. It works only from files and the issue, never from an earlier conversation: the plan is the file `/yaawn-create-plan` left at `.yaawn/plans/yaawn-<issue>-plan.md` in one of the project's git worktrees.
 
-**Step 0 — use the Developer persona. Read `.agents/personas/yaawn-developer.md` first, before any other work, and work in that persona for the whole session. This skill saves plans to issues; it does not create or implement them.**
+**Step 0 — use the Developer persona. Read `.yaawn/personas/yaawn-developer.md` first, before any other work, and work in that persona for the whole session. This skill saves plans to issues; it does not create or implement them.**
 
 **Hard rule: save only, no code.** Write only under `.yaawn/plans/` — the answers file and the human-readable summary. Never touch a source file, config, or doc outside `.yaawn/plans/`. Never run builds, tests, or lint.
 
@@ -19,7 +19,7 @@ Out of scope: changing the plan beyond answering its open questions, grilling it
 ## 1. Find the plan file
 
 ```sh
-npx tsx .agents/skills/yaawn-save-plan/scripts/save-plan.ts find [issue]
+npx tsx .yaawn/skills/yaawn-save-plan/scripts/save-plan.ts find [issue]
 ```
 
 The plan file may live in another git worktree than the one this session runs in, so the script searches the worktrees in order: the current worktree, the issue's own worktree (the one on branch `yaawn/<issue>`), then the main copy. It prints the issue, the plan file, and the summary path.
@@ -35,32 +35,32 @@ If no issue is given, the script infers it from the `yaawn-<issue>-plan.md` file
 ## 2. Answer the open questions
 
 ```sh
-npx tsx .agents/skills/yaawn-save-plan/scripts/save-plan.ts open-questions <issue>
+npx tsx .yaawn/skills/yaawn-save-plan/scripts/save-plan.ts open-questions <issue>
 ```
 
 The script prints the plan's `### Questions` rows whose Answer cell is empty — the questions `/yaawn-create-plan` left open, typically facts only the user knows (e.g. whether a feature flag exists in the flag provider).
 
 - `open questions: 0`: continue with step 3.
-- Otherwise ask the user through the ask tool (the ask-tool table and the option conventions are in [`.agents/yaawn-grilling.md`](../../yaawn-grilling.md)): the plan has N open questions — answer them now, before the save? Options: **Yes, one by one** and **No, save with them open**. If she declines, continue with step 3; the save still works, the issue just is not marked ready (step 5 reports why).
+- Otherwise ask the user through the ask tool (the ask-tool table and the option conventions are in [`.yaawn/yaawn-grilling.md`](../../../.yaawn/yaawn-grilling.md)): the plan has N open questions — answer them now, before the save? Options: **Yes, one by one** and **No, save with them open**. If she declines, continue with step 3; the save still works, the issue just is not marked ready (step 5 reports why).
 - If she answers, go through the questions **one by one** in table order. For each, read the plan file and the issue for context, then ask through the ask tool with 2-4 possible answers, one marked as the recommendation in its description (e.g. "Recommended: ..."), keeping the free-text "Other" option available. Ground the suggestions in the plan's `### Design Decisions` and the issue — never invent facts. When the answer is a fact only the user knows, offer the plausible states (e.g. "Yes — created", "No — not yet", "Not needed") and recommend the one the plan's steps assume: a plan that lists "create the flag" as a manual step assumes it does not exist yet. Wait for each answer before asking the next; if she wants to leave a question open, omit it.
 - Write her answers to `.yaawn/plans/yaawn-<issue>-answers.json` in the current worktree — a JSON object mapping each question's `#` to her answer, e.g. `{ "1": "Yes — the flag exists", "2": "Redis" }`. Then run:
 
 ```sh
-npx tsx .agents/skills/yaawn-save-plan/scripts/save-plan.ts answer <issue>
+npx tsx .yaawn/skills/yaawn-save-plan/scripts/save-plan.ts answer <issue>
 ```
 
 The script fills the Answer cells in the plan file (escaping `|` inside an answer), never overwrites an already-answered row, and deletes the answers file afterwards. An unknown question number means the plan changed since the questions were listed — list them again with `open-questions` and repeat. The answers live in the plan file, so the summary, preview, and save below pick them up.
 
 ## 3. Write the Human Readable summary
 
-Read the plan file and write a **short** "Human Readable" version of it to the summary path step 1 printed — `.yaawn/plans/yaawn-<issue>-human-readable.md` next to the plan file, in the same worktree — following `.agents/output-styles/yaawn-eli5.instructions.md`. Write only the content — no `### Human Readable` heading; the script adds the content under the existing one. Inside the summary, use only `####` or deeper headings — never `#`, `##`, or `###`. The content lands inside the issue's `## Implementation Plan` section, and a shallower heading would restructure the template and truncate the plan `/yaawn-implement-plan` later extracts. The script demotes any heading that is too shallow, so the issue's heading structure never changes.
+Read the plan file and write a **short** "Human Readable" version of it to the summary path step 1 printed — `.yaawn/plans/yaawn-<issue>-human-readable.md` next to the plan file, in the same worktree — following `.yaawn/output-styles/yaawn-eli5.instructions.md`. Write only the content — no `### Human Readable` heading; the script adds the content under the existing one. Inside the summary, use only `####` or deeper headings — never `#`, `##`, or `###`. The content lands inside the issue's `## Implementation Plan` section, and a shallower heading would restructure the template and truncate the plan `/yaawn-implement-plan` later extracts. The script demotes any heading that is too shallow, so the issue's heading structure never changes.
 
 Explain the **implementation only**, at the **concept level**. Do not explain the feature; what the user gets is already in the issue's story and acceptance criteria. Base the summary on the plan's `### LLM Plan`: walk through the flow of the implementation steps — how the pieces fit together and how behaviour changes from today to the new state. If applicable, add a mermaid diagram showing the architecture of the plan. Keep the diagram on a conceptual, high level — it is meant to give an overview.
 
 ## 4. Preview
 
 ```sh
-npx tsx .agents/skills/yaawn-save-plan/scripts/save-plan.ts preview <issue>
+npx tsx .yaawn/skills/yaawn-save-plan/scripts/save-plan.ts preview <issue>
 ```
 
 The script ([scripts/save-plan.ts](./scripts/save-plan.ts), with the section logic in [scripts/plan-body.ts](./scripts/plan-body.ts)) fetches the issue body fresh and builds the new body: it replaces the content under `### Human Readable`, `### Questions`, `### Design Decisions`, `### Files to Change`, and `### LLM Plan` inside `## Implementation Plan`. Each subsection is replaced as a whole block, so re-saving onto an older issue that still carries a `#### Definition of Done` section under `### LLM Plan` drops that stale copy as a side effect — the Definition of Done lives only in `.yaawn/yaawn-definition-of-done.md`. Headings inside the inserted content are demoted below `###`, so the inserted content can never change the issue's heading structure — and re-saving an issue whose plan section an older yaawn broke with `##`-level content repairs it. Nothing outside that section changes — the story and acceptance criteria are never touched. An issue without `## Implementation Plan` (created without a template) gets the section appended with all five subsections. An older issue whose `## Implementation Plan` lacks `### Files to Change` gets that heading inserted right before `### LLM Plan`. It prints whether the issue already has a plan and the diff of the body.
@@ -72,7 +72,7 @@ The script ([scripts/save-plan.ts](./scripts/save-plan.ts), with the section log
 ## 5. Save
 
 ```sh
-npx tsx .agents/skills/yaawn-save-plan/scripts/save-plan.ts save <issue>
+npx tsx .yaawn/skills/yaawn-save-plan/scripts/save-plan.ts save <issue>
 ```
 
 It writes the body with `gh issue edit --body-file`, then removes the `Yaawn: To Be Refined` label if present — the saved plan is the refinement. When the save changes `### Files to Change` or the `**Depends on:**` line — both feed the implementation grouping — it also removes the issue's `Yaawn: implementation-group-<n>` labels through `/yaawn-implement-plan`'s shared group-label reset; the implementation group no longer holds. If that removal fails, the script prints a warning and the save still succeeds — the next `/yaawn-implement-plan` run resets the labels when it starts.

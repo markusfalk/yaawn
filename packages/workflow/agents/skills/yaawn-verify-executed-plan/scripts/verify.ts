@@ -104,7 +104,7 @@ type StopSignal = keyof typeof signalExitCodes;
 const stopSignals = Object.keys(signalExitCodes) as StopSignal[];
 const failureTailLines = 40;
 const usage =
-  "Usage: npx tsx .agents/skills/yaawn-verify-executed-plan/scripts/verify.ts <preflight|step|summary|finish|reset-group-labels|remove-worktree> <issue> [<step>]";
+  "Usage: npx tsx .yaawn/skills/yaawn-verify-executed-plan/scripts/verify.ts <preflight|step|summary|finish|reset-group-labels|remove-worktree> <issue> [<step>]";
 const removalLinePrefix = "worktree removal:";
 export const pullRequestNotEnabledNotice =
   "pull request creation is not enabled — enable it by re-running `npx @yaawn/workflow`";
@@ -135,7 +135,8 @@ const gitWorktreeRemover: WorktreeRemover = {
   toplevel: currentToplevel,
   facts: (issue) => readRemovalFacts(issue, git),
   isRunActive,
-  agentSessions: (worktree) => findLeftoverAgentSessions([worktree], agentNames),
+  agentSessions: (worktree) =>
+    findLeftoverAgentSessions([worktree], agentNames),
   remove: (issue, worktree) => removeIssueWorktree(issue, worktree, git),
 };
 
@@ -217,7 +218,11 @@ export function worktreeCheckPasses(
   { number, labels, title }: Issue,
   worktreeSwitch: WorktreeSwitch = gitWorktreeSwitch,
 ): boolean {
-  const { status, path: target, message } = worktreeSwitch.check(number, labels, title);
+  const {
+    status,
+    path: target,
+    message,
+  } = worktreeSwitch.check(number, labels, title);
   if (status === "fail" || target === null) {
     printFailures([message]);
     return false;
@@ -319,7 +324,10 @@ function stopCommand(child: ChildProcess): void {
   }
 }
 
-function outcomeOf(code: number | null, signal: NodeJS.Signals | null): StepOutcome {
+function outcomeOf(
+  code: number | null,
+  signal: NodeJS.Signals | null,
+): StepOutcome {
   if (signal !== null && signal in signalExitCodes) return "interrupted";
   return code === 0 ? "passed" : "failed";
 }
@@ -339,7 +347,9 @@ function awaitCommand(child: ChildProcess, log: string): Promise<StepOutcome> {
     const settle = (outcome: StepOutcome): void => {
       if (settled) return;
       settled = true;
-      listeners.forEach(({ signal, listener }) => process.off(signal, listener));
+      listeners.forEach(({ signal, listener }) =>
+        process.off(signal, listener),
+      );
       resolve(outcome);
     };
     child.on("error", (error) => {
@@ -377,7 +387,8 @@ export async function step(
   stepNumber: number,
   worktreeSwitch: WorktreeSwitch = gitWorktreeSwitch,
 ): Promise<boolean> {
-  if (!worktreeCheckPasses(resolveTargets(issue)[0], worktreeSwitch)) return false;
+  if (!worktreeCheckPasses(resolveTargets(issue)[0], worktreeSwitch))
+    return false;
   mkdirSync(plansDir, { recursive: true });
   const suites = loadSuites();
   if (stepNumber === 1) clearEarlierRun(issue);
@@ -444,7 +455,9 @@ function printSummary(issue: number, results: SuiteResult[]): void {
   results.forEach(({ suite, state }) =>
     console.log(`${suite.name} ${state} — ${suite.command}`),
   );
-  console.log(`Result: ${allPassed(results) ? "passed" : "failed"} — ${summaryPath(issue)}`);
+  console.log(
+    `Result: ${allPassed(results) ? "passed" : "failed"} — ${summaryPath(issue)}`,
+  );
 }
 
 // Every command without a recorded state is skipped; only an all-passed run passes.
@@ -456,7 +469,9 @@ export function summary(
   if (!worktreeCheckPasses(targets[0], worktreeSwitch)) return false;
   const suites = loadSuites();
   if (suites.length === 0) {
-    console.log(`no verification commands configured — nothing to run (${suitesSetupHint})`);
+    console.log(
+      `no verification commands configured — nothing to run (${suitesSetupHint})`,
+    );
     return true;
   }
   const results = suiteResults(suites, readStepStates(issue));
@@ -470,7 +485,9 @@ function summaryGuardFailures(issue: number): string[] {
   if (loadSuites().length === 0) return [];
   return readVerifyResult(summaryPath(issue)) === "passed"
     ? []
-    : [`no passing verification for #${issue} in ${summaryPath(issue)} — run the verification first`];
+    : [
+        `no passing verification for #${issue} in ${summaryPath(issue)} — run the verification first`,
+      ];
 }
 
 function branchFailures(): string[] {
@@ -483,7 +500,9 @@ function openOrFindPullRequest(issue: number): void {
   const branch = currentBranch();
   const existing = openPullRequestUrl(branch);
   const url = existing ?? createPullRequest(issue, branch, defaultBranch());
-  console.log(`${existing ? "pull request already open" : "pull request opened"}: ${url}`);
+  console.log(
+    `${existing ? "pull request already open" : "pull request opened"}: ${url}`,
+  );
 }
 
 function removeWorkflowLabels(issue: number): void {
@@ -494,7 +513,10 @@ function removeWorkflowLabels(issue: number): void {
 const errorReason = (error: unknown): string =>
   (error instanceof Error ? error.message : String(error)).split("\n")[0];
 
-const staysBecause = (reason: string): RemovalEligibility => ({ kind: "stays", reason });
+const staysBecause = (reason: string): RemovalEligibility => ({
+  kind: "stays",
+  reason,
+});
 
 // Null when git cannot name the folder; the worktree then stays.
 function sessionToplevel(probe: RemovalProbe): string | null {
@@ -512,12 +534,16 @@ export function removalEligibility(
   probe: RemovalProbe,
 ): RemovalEligibility {
   if (toplevel === null) {
-    return staysBecause(`could not resolve this session's folder — #${issue}'s worktree stays`);
+    return staysBecause(
+      `could not resolve this session's folder — #${issue}'s worktree stays`,
+    );
   }
   try {
     return classifyRemoval({ ...probe.facts(issue), toplevel });
   } catch (error) {
-    return staysBecause(`could not inspect #${issue}'s worktree: ${errorReason(error)}`);
+    return staysBecause(
+      `could not inspect #${issue}'s worktree: ${errorReason(error)}`,
+    );
   }
 }
 
@@ -527,7 +553,9 @@ function printRemovalOffer(eligibility: RemovalEligibility): void {
     return;
   }
   const { path: worktree, branch } = eligibility.worktree;
-  console.log(`${removalLinePrefix} removable — ${worktree} (local branch ${branch})`);
+  console.log(
+    `${removalLinePrefix} removable — ${worktree} (local branch ${branch})`,
+  );
 }
 
 // Opens a pull request for the issue's branch only when setup enabled it;
@@ -554,7 +582,8 @@ export function finish(
   return true;
 }
 
-const describeSession = ({ pid, agent }: LeftoverSession): string => `pid ${pid} ${agent}`;
+const describeSession = ({ pid, agent }: LeftoverSession): string =>
+  `pid ${pid} ${agent}`;
 
 async function agentSessionBlocker(
   worktree: string,
@@ -589,12 +618,16 @@ function reportRemoval(removal: WorktreeRemoval): boolean {
     return false;
   }
   if (removal.kind === "branch-kept") {
-    printFailures([`the worktree ${worktree} was removed, but the local branch ${branch} stays — ${removal.reason}`]);
+    printFailures([
+      `the worktree ${worktree} was removed, but the local branch ${branch} stays — ${removal.reason}`,
+    ]);
     return false;
   }
   console.log(`removed worktree: ${worktree}`);
   console.log(`deleted local branch: ${branch}`);
-  console.log(`restore with: git worktree add ${shellArgument(worktree)} ${branch}`);
+  console.log(
+    `restore with: git worktree add ${shellArgument(worktree)} ${branch}`,
+  );
   return true;
 }
 
@@ -603,7 +636,11 @@ export async function removeWorktree(
   issue: number,
   remover: WorktreeRemover = gitWorktreeRemover,
 ): Promise<boolean> {
-  const eligibility = removalEligibility(issue, sessionToplevel(remover), remover);
+  const eligibility = removalEligibility(
+    issue,
+    sessionToplevel(remover),
+    remover,
+  );
   if (eligibility.kind === "stays") {
     printFailures([eligibility.reason]);
     return false;
@@ -626,13 +663,19 @@ interface Invocation {
 }
 
 const isPositiveInteger = (value: string | undefined): value is string =>
-  value !== undefined && positiveInteger.test(value) && Number.isSafeInteger(Number(value));
+  value !== undefined &&
+  positiveInteger.test(value) &&
+  Number.isSafeInteger(Number(value));
 
 // Only `step` takes a second number; anything else is a usage error.
 export function parseInvocation(args: string[]): Invocation {
   const [command, issueArg, ...extra] = args;
   const expectedExtra = command === "step" ? 1 : 0;
-  if (!isPositiveInteger(issueArg) || extra.length !== expectedExtra || !extra.every(isPositiveInteger)) {
+  if (
+    !isPositiveInteger(issueArg) ||
+    extra.length !== expectedExtra ||
+    !extra.every(isPositiveInteger)
+  ) {
     throw new Error(usage);
   }
   return {
@@ -646,11 +689,13 @@ async function main(): Promise<void> {
   const { command, issue, stepNumber } = parseInvocation(process.argv.slice(2));
 
   if (command === "preflight") process.exitCode = preflight(issue) ? 0 : 1;
-  else if (command === "step" && stepNumber !== null) process.exitCode = (await step(issue, stepNumber)) ? 0 : 1;
+  else if (command === "step" && stepNumber !== null)
+    process.exitCode = (await step(issue, stepNumber)) ? 0 : 1;
   else if (command === "summary") process.exitCode = summary(issue) ? 0 : 1;
   else if (command === "finish") process.exitCode = finish(issue) ? 0 : 1;
   else if (command === "reset-group-labels") removeGroupLabels(issue);
-  else if (command === "remove-worktree") process.exitCode = (await removeWorktree(issue)) ? 0 : 1;
+  else if (command === "remove-worktree")
+    process.exitCode = (await removeWorktree(issue)) ? 0 : 1;
   else throw new Error(usage);
 }
 

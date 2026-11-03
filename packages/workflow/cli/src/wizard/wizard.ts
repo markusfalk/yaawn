@@ -1,4 +1,11 @@
-import { type Agent, AGENT_SECTION_ID, CHOICE_NO, CHOICE_YES, isAgent, PULL_REQUEST_SECTION_ID } from "../config/index.js";
+import {
+  type Agent,
+  AGENT_SECTION_ID,
+  CHOICE_NO,
+  CHOICE_YES,
+  isAgent,
+  PULL_REQUEST_SECTION_ID,
+} from "../config/index.js";
 import { normalize } from "./items.js";
 import { renderRole, roleFileName } from "./roles.js";
 import type { Section } from "./section.js";
@@ -15,7 +22,10 @@ export interface FileChange {
 
 /** What the user chose in the wizard; the caller writes it once the wizard completes. */
 export interface WizardResult {
+  /** The coding agent that runs the overnight sessions; always one of repoAgents. */
   readonly agent: Agent;
+  /** The coding agents the project is linked for. */
+  readonly repoAgents: readonly Agent[];
   readonly verificationOpensPullRequest: boolean;
   readonly changes: readonly FileChange[];
   readonly projectNames: readonly string[];
@@ -25,6 +35,7 @@ export interface WizardResult {
 /** What the result uses when the wizard has no section for a choice. */
 export interface WizardFallback {
   readonly agent: Agent;
+  readonly repoAgents: readonly Agent[];
   readonly verificationOpensPullRequest: boolean;
   readonly languages: readonly string[];
 }
@@ -77,7 +88,9 @@ export class Wizard {
 
   /** The single-select section with id, if the wizard has one. */
   singleSelect(id: string): Section | undefined {
-    return this.sections.find((section) => section.isSingleSelect() && section.id === id);
+    return this.sections.find(
+      (section) => section.isSingleSelect() && section.id === id,
+    );
   }
 
   /** The single-select agent section, if the wizard has one. */
@@ -94,6 +107,27 @@ export class Wizard {
   selectedAgent<Fallback extends string>(fallback: Fallback): Agent | Fallback {
     const agent = this.agentSection()?.selectedValue();
     return isAgent(agent) ? agent : fallback;
+  }
+
+  /** The agents-multiselect section, if the wizard has one. */
+  repoAgentsSection(): Section | undefined {
+    return this.sections.find((section) => section.isAgentsMultiselect());
+  }
+
+  /** The agents checked in the agents-multiselect section, or fallback when the wizard has none or none is checked. */
+  selectedRepoAgents(fallback: readonly Agent[]): Agent[] {
+    const checked = (this.repoAgentsSection()?.selectedValues() ?? []).filter(
+      isAgent,
+    );
+    return checked.length > 0 ? checked : [...fallback];
+  }
+
+  /** Narrows the agent section to the agents checked so far, as the overnight agent must be linked; other sections stay as they are. */
+  narrow(section: Section): void {
+    const checked = this.repoAgentsSection()?.selectedValues() ?? [];
+    if (section === this.agentSection() && checked.length > 0) {
+      section.keepOptions(checked);
+    }
   }
 
   /** Whether verification opens a pull request: yes is true, no is false, fallback without the section or a valid selection. */
@@ -124,8 +158,12 @@ export class Wizard {
   projectNames(): string[] {
     const names: string[] = [];
     const seen = new Set<string>();
-    for (const section of this.sections.filter((candidate) => candidate.isProjectsList())) {
-      for (const name of [...section.existing, ...section.added].map((entry) => entry.trim())) {
+    for (const section of this.sections.filter((candidate) =>
+      candidate.isProjectsList(),
+    )) {
+      for (const name of [...section.existing, ...section.added].map((entry) =>
+        entry.trim(),
+      )) {
         const key = normalize(name);
         if (name !== "" && !seen.has(key)) {
           seen.add(key);
@@ -136,11 +174,18 @@ export class Wizard {
     return names;
   }
 
-  /** The plain result the caller passes on to the install. */
+  /** The plain result the caller passes on to the install; the overnight agent is linked even when it was not checked. */
   result(fallback: WizardFallback): WizardResult {
+    const agent = this.selectedAgent(fallback.agent);
+    const repoAgents = this.selectedRepoAgents(fallback.repoAgents);
     return {
-      agent: this.selectedAgent(fallback.agent),
-      verificationOpensPullRequest: this.selectedVerificationOpensPullRequest(fallback.verificationOpensPullRequest),
+      agent,
+      repoAgents: repoAgents.includes(agent)
+        ? repoAgents
+        : [...repoAgents, agent],
+      verificationOpensPullRequest: this.selectedVerificationOpensPullRequest(
+        fallback.verificationOpensPullRequest,
+      ),
       changes: this.changes(),
       projectNames: this.projectNames(),
       languages: this.selectedLanguages(fallback.languages),

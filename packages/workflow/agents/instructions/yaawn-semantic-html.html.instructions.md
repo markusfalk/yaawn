@@ -1,6 +1,8 @@
 ---
-applyTo: '**/*.{html,tsx,jsx}'
-description: 'Always use semantic HTML elements instead of meaningless div or span elements. See https://web.dev/learn/html/semantic-html'
+applyTo: "**/*.{html,tsx,jsx}"
+paths:
+  - "**/*.{html,tsx,jsx}"
+description: "Always use semantic HTML elements instead of meaningless div or span elements. See https://web.dev/learn/html/semantic-html"
 ---
 
 ## Semantic HTML

@@ -2,8 +2,21 @@ import path from "node:path";
 
 import { fill, type Messages } from "../config/index.js";
 import type { Reporter } from "../display/index.js";
-import { failureReason, KIND_IMPORTS, LINK_CREATED, LINK_EXISTED, LINK_SKIPPED, type LinkResult } from "../link/index.js";
-import type { FileChangeResult, ProjectsResult, SyncResult } from "../sync/index.js";
+import {
+  failureReason,
+  KIND_CONFIG,
+  LINK_CREATED,
+  LINK_EXISTED,
+  LINK_REMOVED,
+  LINK_SKIPPED,
+  type LinkResult,
+} from "../link/index.js";
+import type {
+  FileChangeResult,
+  ProjectsResult,
+  SyncResult,
+  TargetResult,
+} from "../sync/index.js";
 
 /** Turns the install results into progress lines on reporter; every text comes from the config messages. */
 export class InstallReport {
@@ -12,24 +25,45 @@ export class InstallReport {
     private readonly reporter: Reporter,
   ) {}
 
-  /** Reports every synced target; with failure, the last target is reported as the one that failed. */
+  /**
+   * Reports one line per project directory, as several package folders can
+   * sync into the same one; with failure, the directory of the last target
+   * is reported as the one that failed.
+   */
   sync(result: SyncResult, failure?: string): void {
-    result.targets.forEach((target, index) => {
-      const values = {
-        source: target.source,
-        target: target.target,
-        path: target.source,
-        count: String(target.removed),
-      };
-      if (failure !== undefined && index === result.targets.length - 1) {
-        this.reporter.warn(fill(this.messages.syncFailed, { ...values, error: failure }));
-      } else if (target.sourceMissing) {
-        this.reporter.warn(fill(this.messages.syncSourceMissing, values));
+    const failed =
+      failure === undefined ? undefined : result.targets.at(-1)?.target;
+    for (const [target, results] of byTarget(result.targets)) {
+      const removed = results.reduce(
+        (total, entry) => total + entry.removed,
+        0,
+      );
+      const values = { target, count: String(removed) };
+      if (target === failed) {
+        this.reporter.warn(
+          fill(this.messages.syncFailed, { ...values, error: failure ?? "" }),
+        );
       } else {
-        this.reporter.info(fill(target.removed > 0 ? this.messages.syncedReplaced : this.messages.synced, values));
+        if (results.some((entry) => entry.sourceMissing)) {
+          this.reporter.warn(fill(this.messages.syncSourceMissing, values));
+        }
+        if (results.some((entry) => !entry.sourceMissing)) {
+          this.reporter.info(
+            fill(
+              removed > 0 ? this.messages.syncedReplaced : this.messages.synced,
+              values,
+            ),
+          );
+        }
       }
-      target.seedKept.forEach((kept) => this.reporter.info(fill(this.messages.fileKept, { file: path.posix.basename(kept) })));
-    });
+      results
+        .flatMap((entry) => entry.seedKept)
+        .forEach((kept) =>
+          this.reporter.info(
+            fill(this.messages.fileKept, { file: path.posix.basename(kept) }),
+          ),
+        );
+    }
   }
 
   languages(result: SyncResult): void {
@@ -40,30 +74,53 @@ export class InstallReport {
       this.reporter.info(this.messages.languagesNone);
       return;
     }
-    const labels = result.languages.map((language) => language.label).join(", ");
-    this.reporter.info(fill(this.messages.languagesInstalled, { languages: labels }));
+    const labels = result.languages
+      .map((language) => language.label)
+      .join(", ");
+    this.reporter.info(
+      fill(this.messages.languagesInstalled, { languages: labels }),
+    );
   }
 
   projects(result: ProjectsResult): void {
-    result.updated.forEach((updated) => this.reporter.info(fill(this.messages.projectsUpdated, { path: updated })));
-    result.skipped.forEach((skipped) => this.reporter.warn(fill(this.messages.projectsSkipped, { path: skipped })));
+    result.updated.forEach((updated) =>
+      this.reporter.info(
+        fill(this.messages.projectsUpdated, { path: updated }),
+      ),
+    );
+    result.skipped.forEach((skipped) =>
+      this.reporter.warn(
+        fill(this.messages.projectsSkipped, { path: skipped }),
+      ),
+    );
   }
 
   changes(results: readonly FileChangeResult[]): void {
     for (const change of results) {
       const values = { file: change.fileName, count: String(change.added) };
-      this.reporter.info(fill(change.added > 0 ? this.messages.itemsAdded : this.messages.itemsUnchanged, values));
+      this.reporter.info(
+        fill(
+          change.added > 0
+            ? this.messages.itemsAdded
+            : this.messages.itemsUnchanged,
+          values,
+        ),
+      );
     }
   }
 
-  /** Reports every link; a failed symlink line carries the ln -s command to run by hand. */
+  /** Reports every link; a skipped or failed symlink line carries the command to run by hand. */
   links(results: readonly LinkResult[]): void {
     results.forEach((result) => this.link(result));
   }
 
   private link(result: LinkResult): void {
     const templates = this.linkTemplates(result);
-    const values = { path: result.path, target: result.target };
+    const values = {
+      path: result.path,
+      target: result.target,
+      command: result.manualCommand ?? "",
+    };
     switch (result.status) {
       case LINK_CREATED:
         this.reporter.info(fill(templates.created, values));
@@ -71,31 +128,56 @@ export class InstallReport {
       case LINK_EXISTED:
         this.reporter.info(fill(templates.existed, values));
         return;
+      case LINK_REMOVED:
+        this.reporter.info(fill(templates.removed, values));
+        return;
       case LINK_SKIPPED:
         this.reporter.warn(fill(templates.skipped, values));
         return;
       default:
         this.reporter.warn(
-          fill(templates.failed, { ...values, error: failureReason(result.error), command: result.manualCommand ?? "" }),
+          fill(templates.failed, {
+            ...values,
+            error: failureReason(result.error),
+          }),
         );
     }
   }
 
-  private linkTemplates(result: LinkResult): { created: string; existed: string; skipped: string; failed: string } {
+  private linkTemplates(result: LinkResult): {
+    created: string;
+    existed: string;
+    removed: string;
+    skipped: string;
+    failed: string;
+  } {
     const messages = this.messages;
-    if (result.kind === KIND_IMPORTS) {
+    if (result.kind === KIND_CONFIG) {
       return {
-        created: messages.importsCreated,
-        existed: messages.importsExisted,
-        skipped: messages.importsSkipped,
-        failed: messages.importsFailed,
+        created: messages.configCreated,
+        existed: messages.configExisted,
+        removed: messages.configRemoved,
+        skipped: messages.configSkipped,
+        failed: messages.configFailed,
       };
     }
     return {
       created: messages.linkCreated,
       existed: messages.linkExisted,
+      removed: messages.linkRemoved,
       skipped: messages.linkSkipped,
       failed: messages.linkFailed,
     };
   }
+}
+
+/** The target results grouped by project directory, in the order the directories first appear. */
+function byTarget(
+  results: readonly TargetResult[],
+): Map<string, TargetResult[]> {
+  const groups = new Map<string, TargetResult[]>();
+  for (const result of results) {
+    groups.set(result.target, [...(groups.get(result.target) ?? []), result]);
+  }
+  return groups;
 }

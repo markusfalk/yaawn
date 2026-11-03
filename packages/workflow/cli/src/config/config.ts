@@ -13,9 +13,23 @@ import {
 import { PathEscapeError, UnknownAgentError } from "./errors.js";
 import { isFileName } from "./names.js";
 import { contain } from "./paths.js";
-import { decodeSettings, type Settings, SETTINGS_FILE, type SettingsDocument, settingsError, validateSettings } from "./settings.js";
+import {
+  decodeSettings,
+  type Settings,
+  SETTINGS_FILE,
+  type SettingsDocument,
+  settingsError,
+  validateSettings,
+} from "./settings.js";
 import { readJsonDocument, sortedKeys } from "./strict-json.js";
-import { decodeInstallTasks, INSTALL_TASKS_FILE, type InstallTasks, isSeedOnly, type SyncTarget, validateInstallTasks } from "./tasks.js";
+import {
+  decodeInstallTasks,
+  INSTALL_TASKS_FILE,
+  type InstallTasks,
+  isSeedOnly,
+  type SyncTarget,
+  validateInstallTasks,
+} from "./tasks.js";
 import {
   AGENT_SECTION_ID,
   CHOICE_YES,
@@ -97,7 +111,9 @@ export class Config {
       return undefined;
     }
     const name = this.settings.outputFileNames[key] ?? "";
-    const target = this.tasks.syncTargets.find((candidate) => isSeedOnly(candidate, name));
+    const target = this.tasks.syncTargets.find((candidate) =>
+      isSeedOnly(candidate, name),
+    );
     return target === undefined ? undefined : new OutputFile(key, name, target);
   }
 
@@ -111,12 +127,18 @@ export class Config {
 
   /** The output file and directory names; the sync never deletes them even when a removeFirst pattern matches. */
   userOwnedFiles(): string[] {
-    return [...namesOf(this.settings.outputFileNames), ...namesOf(this.settings.outputDirNames)];
+    return [
+      ...namesOf(this.settings.outputFileNames),
+      ...namesOf(this.settings.outputDirNames),
+    ];
   }
 
   /** Fills the outro placeholders: every output file and directory name under its key. */
   outroValues(): Readonly<Record<string, string>> {
-    return { ...this.settings.outputFileNames, ...this.settings.outputDirNames };
+    return {
+      ...this.settings.outputFileNames,
+      ...this.settings.outputDirNames,
+    };
   }
 
   /** The settings file inside projectRoot; throws PathEscapeError when it would escape. */
@@ -133,14 +155,6 @@ export class Config {
     }
   }
 
-  /** requested when it is an allowed agent, else the project's previous choice, else the default agent. */
-  resolveAgent(projectRoot: string, requested?: string): Agent {
-    if (isAgent(requested)) {
-      return requested;
-    }
-    return this.previousAgent(projectRoot) ?? this.agentDefault();
-  }
-
   /**
    * Writes agent to the project's settings file, creating .yaawn/ when
    * missing. The path is contained before and after the directory is
@@ -155,9 +169,13 @@ export class Config {
   }
 
   /** Whether the project's settings file enables pull requests after verification; undefined whenever it cannot be read safely. */
-  previousVerificationOpensPullRequest(projectRoot: string): boolean | undefined {
+  previousVerificationOpensPullRequest(
+    projectRoot: string,
+  ): boolean | undefined {
     try {
-      return readVerificationOpensPullRequestSetting(this.agentSettingsPath(projectRoot));
+      return readVerificationOpensPullRequestSetting(
+        this.agentSettingsPath(projectRoot),
+      );
     } catch {
       return undefined;
     }
@@ -167,14 +185,23 @@ export class Config {
    * Writes whether verification opens a pull request to the project's
    * settings file, keeping the saved agent. Contained like saveAgent.
    */
-  saveVerificationOpensPullRequest(projectRoot: string, enabled: boolean): void {
+  saveVerificationOpensPullRequest(
+    projectRoot: string,
+    enabled: boolean,
+  ): void {
     createSettingsDir(this.agentSettingsPath(projectRoot));
-    writeVerificationOpensPullRequestSetting(this.agentSettingsPath(projectRoot), enabled);
+    writeVerificationOpensPullRequestSetting(
+      this.agentSettingsPath(projectRoot),
+      enabled,
+    );
   }
 
   /** The default of the agent section, or DEFAULT_AGENT without one. */
   agentDefault(): Agent {
-    const fallback = singleSelectSection(this.wizard, AGENT_SECTION_ID)?.default;
+    const fallback = singleSelectSection(
+      this.wizard,
+      AGENT_SECTION_ID,
+    )?.default;
     return isAgent(fallback) ? fallback : DEFAULT_AGENT;
   }
 
@@ -192,14 +219,24 @@ function namesOf(names: Readonly<Record<string, string>>): string[] {
 /** Reads and validates settings.json, wizard.json and install-tasks.json from the config directory of packageRoot. */
 export function loadConfig(packageRoot: string): Config {
   const dir = contain(packageRoot, CONFIG_DIR);
-  const settings = decodeSettings(readJsonDocument(contain(dir, SETTINGS_FILE), SETTINGS_FILE));
-  const wizard = decodeWizard(readJsonDocument(contain(dir, WIZARD_FILE), WIZARD_FILE));
-  const tasks = decodeInstallTasks(readJsonDocument(contain(dir, INSTALL_TASKS_FILE), INSTALL_TASKS_FILE));
+  const settings = decodeSettings(
+    readJsonDocument(contain(dir, SETTINGS_FILE), SETTINGS_FILE),
+  );
+  const wizard = decodeWizard(
+    readJsonDocument(contain(dir, WIZARD_FILE), WIZARD_FILE),
+  );
+  const tasks = decodeInstallTasks(
+    readJsonDocument(contain(dir, INSTALL_TASKS_FILE), INSTALL_TASKS_FILE),
+  );
   return createConfig(settings, wizard, tasks);
 }
 
 /** Validates the three config parts, including the references between them. */
-export function createConfig(settingsDocument: SettingsDocument, wizard: Wizard, tasks: InstallTasks): Config {
+export function createConfig(
+  settingsDocument: SettingsDocument,
+  wizard: Wizard,
+  tasks: InstallTasks,
+): Config {
   const settings = validateSettings(settingsDocument);
   validateWizard(wizard, settings);
   validateInstallTasks(tasks, settings.filePrefix);
@@ -210,8 +247,13 @@ export function createConfig(settingsDocument: SettingsDocument, wizard: Wizard,
 
 /** Requires every output file to be seed-only in a sync target, so it has a known location and is never deleted. */
 function validateOutputFiles(config: Config): void {
-  const unseeded = sortedKeys(config.settings.outputFileNames).find((key) => config.outputFile(key) === undefined);
+  const unseeded = sortedKeys(config.settings.outputFileNames).find(
+    (key) => config.outputFile(key) === undefined,
+  );
   if (unseeded !== undefined) {
-    throw settingsError(`outputFileNames.${unseeded}`, `must be listed in a syncTargets seedOnly array of ${INSTALL_TASKS_FILE}`);
+    throw settingsError(
+      `outputFileNames.${unseeded}`,
+      `must be listed in a syncTargets seedOnly array of ${INSTALL_TASKS_FILE}`,
+    );
   }
 }

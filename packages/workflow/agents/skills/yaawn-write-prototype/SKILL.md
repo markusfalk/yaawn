@@ -12,7 +12,7 @@ Write a prototype issue: a throwaway build of a feature idea, tested with custom
 
 A prototype is **not** a spike either: a spike answers a question by research, and its output is a decision, never code. A prototype answers its question by building something customers can try.
 
-`/yaawn-prepare-plan` is the contact point: it routes prototypes here and owns the session. Work in the product owner persona (`.agents/personas/yaawn-product-owner.md`) — the what and why, never the how.
+`/yaawn-prepare-plan` is the contact point: it routes prototypes here and owns the session. Work in the product owner persona (`.yaawn/personas/yaawn-product-owner.md`) — the what and why, never the how.
 
 ## Hard Rule: No Code, Ever
 
@@ -44,7 +44,7 @@ For an existing issue, read it with `gh issue view <issue> --comments`, summariz
 
 ### 2. Light grill
 
-Grill **only** the two fields above — nothing else. Follow `.agents/yaawn-grilling.md` for how to ask (rounds, ask tool, recommendations, facts versus decisions). Keep it proportionate: one or two rounds, typically:
+Grill **only** the two fields above — nothing else. Follow `.yaawn/yaawn-grilling.md` for how to ask (rounds, ask tool, recommendations, facts versus decisions). Keep it proportionate: one or two rounds, typically:
 
 - Is the goal one real learning goal, or a feature in disguise?
 - Are the success criteria measurable, and decided before the test?
@@ -93,4 +93,5 @@ Nothing is saved to GitHub without the user's explicit approval.
    - Pass the title only as one single-quoted argument through a variable, so no shell character in it (`$`, backticks, `;`, `|`, `&`, `>`) is ever expanded or executed.
    - Always remove the temporary file, also when `gh` fails.
    - If `gh` is not authenticated, stop and report — do not work around it.
+
 5. Leave the `Yaawn: To Be Refined` label in place — `/yaawn-save-plan` removes it. Keep the `Yaawn: Prototype` label: `/yaawn-extract-learnings` accepts only issues that carry it. Report the issue number or URL.

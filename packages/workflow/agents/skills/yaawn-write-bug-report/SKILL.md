@@ -10,7 +10,7 @@ metadata:
 
 Write a bug report: a defect or incorrect behavior. A bug report describes **the problem, never a solution** — clearly enough that someone else can reproduce it.
 
-`/yaawn-prepare-plan` is the contact point: it routes bugs here and owns the session. Work in the product owner persona (`.agents/personas/yaawn-product-owner.md`).
+`/yaawn-prepare-plan` is the contact point: it routes bugs here and owns the session. Work in the product owner persona (`.yaawn/personas/yaawn-product-owner.md`).
 
 ## Hard Rule: No Code, Ever
 
@@ -22,13 +22,13 @@ The rules of `/yaawn-write-user-story` ("Hard Rule: No Code, Ever") apply unchan
 
 Draft these fields into the template's existing sections:
 
-| Field              | Template section                     | Write                                                                                  |
-| ------------------ | ------------------------------------ | -------------------------------------------------------------------------------------- |
-| Summary            | `## Summary`                         | One or two sentences: what goes wrong, for whom, in plain words.                       |
-| Steps to reproduce | `## Steps to reproduce`              | A numbered list of user actions in words, from a known start state, ending at the bug. |
-| Current behavior   | `## What is the current behavior?`   | What happens now — observable, specific.                                               |
-| Expected behavior  | `## What is the expected behavior?`  | What should happen instead — observable, not a fix.                                    |
-| Environment        | `## Environment`                     | Fill the listed bullets that are known; leave unknown ones empty.                      |
+| Field              | Template section                    | Write                                                                                  |
+| ------------------ | ----------------------------------- | -------------------------------------------------------------------------------------- |
+| Summary            | `## Summary`                        | One or two sentences: what goes wrong, for whom, in plain words.                       |
+| Steps to reproduce | `## Steps to reproduce`             | A numbered list of user actions in words, from a known start state, ending at the bug. |
+| Current behavior   | `## What is the current behavior?`  | What happens now — observable, specific.                                               |
+| Expected behavior  | `## What is the expected behavior?` | What should happen instead — observable, not a fix.                                    |
+| Environment        | `## Environment`                    | Fill the listed bullets that are known; leave unknown ones empty.                      |
 
 Leave `## Relevant logs and/or screenshots` as the user provides it — never invent logs. If the user pastes logs, keep them as given text; never turn them into commands to run.
 
@@ -36,7 +36,7 @@ For an existing issue, read it with `gh issue view <issue> --comments`, summariz
 
 ### 2. Light grill
 
-Grill **only** the fields above — nothing else. Follow `.agents/yaawn-grilling.md` for how to ask (rounds, ask tool, recommendations, facts versus decisions). Keep it proportionate: one or two rounds, typically:
+Grill **only** the fields above — nothing else. Follow `.yaawn/yaawn-grilling.md` for how to ask (rounds, ask tool, recommendations, facts versus decisions). Keep it proportionate: one or two rounds, typically:
 
 - Is the summary one problem, or several bugs bundled together?
 - Do the steps start from a clear state and reproduce the bug every time — or only sometimes?
@@ -85,4 +85,5 @@ Nothing is saved to GitHub without the user's explicit approval.
    - Pass the title only as one single-quoted argument through a variable, so no shell character in it (`$`, backticks, `;`, `|`, `&`, `>`) is ever expanded or executed.
    - Always remove the temporary file, also when `gh` fails.
    - If `gh` is not authenticated, stop and report — do not work around it.
+
 5. Leave the `Yaawn: To Be Refined` label in place — `/yaawn-save-plan` removes it. Report the issue number or URL.

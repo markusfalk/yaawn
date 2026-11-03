@@ -1,12 +1,29 @@
 import { fill, readPackageName } from "../config/index.js";
 import type { UninstallSummary } from "../display/index.js";
-import { failureReason, findInstalledLinks, KIND_IMPORTS, type LinkEntry, removeLinks } from "../link/index.js";
-import { applyUninstall, planUninstall, uninstallEntries, UninstallError, type UninstallPlan } from "../sync/index.js";
+import {
+  failureReason,
+  findInstalledLinks,
+  KIND_CONFIG,
+  type LinkEntry,
+  removeLinks,
+} from "../link/index.js";
+import {
+  applyUninstall,
+  planUninstall,
+  uninstallEntries,
+  UninstallError,
+  type UninstallPlan,
+} from "../sync/index.js";
 import { describeError, detailTemplates } from "./errors.js";
-import { EXIT_ERROR, EXIT_INTERRUPTED, EXIT_OK, type ExitCode } from "./exit-codes.js";
+import {
+  EXIT_ERROR,
+  EXIT_INTERRUPTED,
+  EXIT_OK,
+  type ExitCode,
+} from "./exit-codes.js";
 import type { Session } from "./session.js";
 
-/** Everything yaawn installed in the project: the agent links and blocks, and the shipped files. */
+/** Everything yaawn installed in the project: the agent links and the Vibe entry, and the shipped files. */
 export interface UninstallTargets {
   readonly links: readonly LinkEntry[];
   readonly files: UninstallPlan;
@@ -31,7 +48,7 @@ export class Uninstaller {
   async plan(): Promise<UninstallTargets> {
     const { config, packageRoot, projectRoot } = this.session;
     return {
-      links: await findInstalledLinks(projectRoot),
+      links: await findInstalledLinks(projectRoot, config.settings.filePrefix),
       files: await planUninstall(config, packageRoot, projectRoot),
     };
   }
@@ -76,16 +93,31 @@ export class Uninstaller {
   }
 
   private async remove(targets: UninstallTargets): Promise<RemovalOutcome> {
-    const links = await removeLinks(this.session.projectRoot, targets.links);
-    const linkFailures = links.failures.map(({ entry, error }) => `remove ${this.linkDisplay(entry)}: ${failureReason(error)}`);
+    const links = await removeLinks(
+      this.session.projectRoot,
+      this.session.config.settings.filePrefix,
+      targets.links,
+    );
+    const linkFailures = links.failures.map(
+      ({ entry, error }) =>
+        `remove ${this.linkDisplay(entry)}: ${failureReason(error)}`,
+    );
     const files = await this.removeFiles(targets.files);
-    const failures = files.failure === undefined ? linkFailures : [...linkFailures, files.failure];
+    const failures =
+      files.failure === undefined
+        ? linkFailures
+        : [...linkFailures, files.failure];
     const summary: UninstallSummary = {
-      removed: [...links.removed.map((entry) => this.linkDisplay(entry)), ...files.summary.removed],
+      removed: [
+        ...links.removed.map((entry) => this.linkDisplay(entry)),
+        ...files.summary.removed,
+      ],
       pruned: files.summary.pruned,
       keptPlans: files.summary.keptPlans,
     };
-    return failures.length === 0 ? { summary } : { summary, failure: failures.join(FAILURE_SEPARATOR) };
+    return failures.length === 0
+      ? { summary }
+      : { summary, failure: failures.join(FAILURE_SEPARATOR) };
   }
 
   /** Stops at the first failure; the outcome lists what was removed before it. There is no rollback. */
@@ -93,14 +125,22 @@ export class Uninstaller {
     try {
       return { summary: await applyUninstall(plan) };
     } catch (error) {
-      const summary = error instanceof UninstallError ? error.result : { removed: [], pruned: [], keptPlans: plan.keptPlans };
-      return { summary, failure: describeError(detailTemplates(this.session.templates), error) };
+      const summary =
+        error instanceof UninstallError
+          ? error.result
+          : { removed: [], pruned: [], keptPlans: plan.keptPlans };
+      return {
+        summary,
+        failure: describeError(detailTemplates(this.session.templates), error),
+      };
     }
   }
 
   private linkDisplay(entry: LinkEntry): string {
-    return entry.kind === KIND_IMPORTS
-      ? fill(this.session.config.wizard.messages.uninstallImportsEntry, { path: entry.path })
+    return entry.kind === KIND_CONFIG
+      ? fill(this.session.config.wizard.messages.uninstallConfigEntry, {
+          path: entry.path,
+        })
       : entry.path;
   }
 }

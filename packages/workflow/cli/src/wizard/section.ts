@@ -1,13 +1,19 @@
 import {
+  KIND_AGENTS_MULTISELECT,
   KIND_MULTISELECT,
   KIND_PROJECTS_LIST,
   KIND_ROLES_LIST,
   KIND_SINGLE_SELECT,
   KIND_TEXT_LIST,
-  type Section as SectionSpec,
   type SectionKind,
+  type Section as SectionSpec,
 } from "../config/index.js";
-import { appendItems, ChecklistFormat, type ListFormat, normalize } from "./items.js";
+import {
+  appendItems,
+  ChecklistFormat,
+  type ListFormat,
+  normalize,
+} from "./items.js";
 import { type Role, roleFileName } from "./roles.js";
 
 // eslint-disable-next-line no-control-regex -- matches the C0/C1 control characters an item must not contain
@@ -54,14 +60,20 @@ export class UnusableRoleNameError extends Error {
 
 /** The outcome of checking a typed role name: accepted (trimmed, with its file name) or why it is rejected. */
 export type RoleNameCheck =
-  | { readonly status: "accepted"; readonly name: string; readonly fileName: string }
+  | {
+      readonly status: "accepted";
+      readonly name: string;
+      readonly fileName: string;
+    }
   | { readonly status: "empty" }
   | { readonly status: "duplicate"; readonly fileName: string }
   | { readonly status: "unusable" }
   | { readonly status: "control-character" };
 
 /** The outcome of checking a role's goals; empty text is accepted. */
-export type RoleTextCheck = { readonly status: "accepted"; readonly text: string } | { readonly status: "control-character" };
+export type RoleTextCheck =
+  | { readonly status: "accepted"; readonly text: string }
+  | { readonly status: "control-character" };
 
 /** The outcome of checking a role's description: accepted (trimmed) or why it is rejected; a description may not be empty. */
 export type RoleDescriptionCheck =
@@ -69,7 +81,7 @@ export type RoleDescriptionCheck =
   | { readonly status: "empty" }
   | { readonly status: "control-character" };
 
-/** One choice of a multiselect or single-select section. */
+/** One choice of a multiselect, agents-multiselect or single-select section. */
 export interface Option {
   readonly value: string;
   readonly label: string;
@@ -84,7 +96,12 @@ export interface SectionFile {
   readonly format: ListFormat;
 }
 
-const NO_FILE: SectionFile = { fileName: "", path: "", content: "", format: new ChecklistFormat() };
+const NO_FILE: SectionFile = {
+  fileName: "",
+  path: "",
+  content: "",
+  format: new ChecklistFormat(),
+};
 
 /** The directory a roles-list section writes one file per role into. */
 export interface SectionDir {
@@ -155,6 +172,11 @@ export class Section {
     return this.kind === KIND_SINGLE_SELECT;
   }
 
+  /** Whether the section picks the coding agents the project is linked for. */
+  isAgentsMultiselect(): boolean {
+    return this.kind === KIND_AGENTS_MULTISELECT;
+  }
+
   /** Whether the section collects GitHub project names, which stay in memory instead of a file. */
   isProjectsList(): boolean {
     return this.kind === KIND_PROJECTS_LIST;
@@ -167,7 +189,11 @@ export class Section {
 
   /** Whether the section is chosen from options rather than typed. */
   hasOptions(): boolean {
-    return this.isMultiselect() || this.isSingleSelect();
+    return (
+      this.isMultiselect() ||
+      this.isAgentsMultiselect() ||
+      this.isSingleSelect()
+    );
   }
 
   /** Checks a typed item without changing the section. */
@@ -233,7 +259,9 @@ export class Section {
   /** Checks a role's goals; empty text is accepted. */
   checkRoleText(text: string): RoleTextCheck {
     const trimmed = text.trim();
-    return CONTROL_CHARACTER.test(trimmed) ? { status: "control-character" } : { status: "accepted", text: trimmed };
+    return CONTROL_CHARACTER.test(trimmed)
+      ? { status: "control-character" }
+      : { status: "accepted", text: trimmed };
   }
 
   /** Checks a role's description; empty text is rejected because every role file carries a description paragraph. */
@@ -242,7 +270,9 @@ export class Section {
     if (trimmed === "") {
       return { status: "empty" };
     }
-    return CONTROL_CHARACTER.test(trimmed) ? { status: "control-character" } : { status: "accepted", text: trimmed };
+    return CONTROL_CHARACTER.test(trimmed)
+      ? { status: "control-character" }
+      : { status: "accepted", text: trimmed };
   }
 
   /** Trims and appends role; throws when its name is empty, unusable or a duplicate, its description is empty, or any field has control characters. */
@@ -292,7 +322,10 @@ export class Section {
   }
 
   private hasRoleFile(fileName: string): boolean {
-    const known = [...this.existing, ...this.roles.map((role) => roleFileName(role.name))];
+    const known = [
+      ...this.existing,
+      ...this.roles.map((role) => roleFileName(role.name)),
+    ];
     return known.some((existing) => existing.toLowerCase() === fileName);
   }
 
@@ -325,6 +358,22 @@ export class Section {
     return this.options.some((option) => option.value === value);
   }
 
+  /**
+   * Drops the options whose value is not in values, unless that would drop
+   * them all. A single-select section whose selection was dropped selects
+   * the first option left.
+   */
+  keepOptions(values: readonly string[]): void {
+    const kept = this.options.filter((option) => values.includes(option.value));
+    if (kept.length === 0) {
+      return;
+    }
+    this.options.splice(0, this.options.length, ...kept);
+    if (this.isSingleSelect() && !kept.some((option) => option.selected)) {
+      this.selectFirstOption([kept[0]?.value]);
+    }
+  }
+
   /** The first selected option's value, or "". */
   selectedValue(): string {
     return this.options.find((option) => option.selected)?.value ?? "";
@@ -332,7 +381,9 @@ export class Section {
 
   /** The values of the selected options in order. */
   selectedValues(): string[] {
-    return this.options.filter((option) => option.selected).map((option) => option.value);
+    return this.options
+      .filter((option) => option.selected)
+      .map((option) => option.value);
   }
 
   /** The file content with the added items appended. */

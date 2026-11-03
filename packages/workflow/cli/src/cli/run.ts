@@ -1,7 +1,18 @@
-import { agents, fill, loadConfig, type Messages, readPackageVersion } from "../config/index.js";
-import { MODE_UNINSTALL, type Output, type OwlInput, Renderer } from "../display/index.js";
+import {
+  agents,
+  fill,
+  loadConfig,
+  type Messages,
+  readPackageVersion,
+} from "../config/index.js";
+import {
+  MODE_UNINSTALL,
+  type Output,
+  type OwlInput,
+  Renderer,
+} from "../display/index.js";
 import { clackPrompts, type Prompts } from "../wizard/index.js";
-import { parseArgs, type Options } from "./args.js";
+import { type Options, parseArgs } from "./args.js";
 import {
   describeError,
   detailTemplates,
@@ -12,7 +23,12 @@ import {
   runWithSafetyNet,
   templatesFrom,
 } from "./errors.js";
-import { EXIT_ERROR, EXIT_INTERRUPTED, EXIT_OK, type ExitCode } from "./exit-codes.js";
+import {
+  EXIT_ERROR,
+  EXIT_INTERRUPTED,
+  EXIT_OK,
+  type ExitCode,
+} from "./exit-codes.js";
 import { Installer } from "./install.js";
 import { resolvePackageRoot } from "./package-root.js";
 import { resolveProjectRoot } from "./project-root.js";
@@ -76,7 +92,13 @@ async function runChecked(options: Options, deps: RunDeps): Promise<ExitCode> {
     packageRoot,
     projectRoot: resolveProjectRoot(deps.env, deps.cwd()),
     version,
-    ui: createUi(messages, config.settings.brandColor, deps.stdout, deps.stdin, deps.env),
+    ui: createUi(
+      messages,
+      config.settings.brandColor,
+      deps.stdout,
+      deps.stdin,
+      deps.env,
+    ),
     templates,
   };
   const wizardPrompts: WizardPrompts = {
@@ -96,7 +118,11 @@ function createRenderer(
   return new Renderer(messages, brandColor, output, input, env);
 }
 
-function readVersion(packageRoot: string, templates: ErrorTemplates, stderr: NodeJS.WritableStream): string | undefined {
+function readVersion(
+  packageRoot: string,
+  templates: ErrorTemplates,
+  stderr: NodeJS.WritableStream,
+): string | undefined {
   try {
     return readPackageVersion(packageRoot);
   } catch (error) {
@@ -106,13 +132,21 @@ function readVersion(packageRoot: string, templates: ErrorTemplates, stderr: Nod
 }
 
 /** Handles the runs that end before any flow starts: a removed flag, invalid --agent, help, version and the missing terminal. */
-function earlyExit(options: Options, messages: Messages, version: string, deps: RunDeps): ExitCode | undefined {
+function earlyExit(
+  options: Options,
+  messages: Messages,
+  version: string,
+  deps: RunDeps,
+): ExitCode | undefined {
   if (options.removedFlag !== undefined) {
     printError(deps.stderr, removedFlagMessage(options.removedFlag));
     return EXIT_ERROR;
   }
   if (options.invalidAgent) {
-    printError(deps.stderr, fill(messages.invalidAgent, { agents: agents().join(", ") }));
+    printError(
+      deps.stderr,
+      fill(messages.invalidAgent, { agents: agents().join(", ") }),
+    );
     return EXIT_ERROR;
   }
   if (options.help) {
@@ -124,7 +158,10 @@ function earlyExit(options: Options, messages: Messages, version: string, deps: 
     return EXIT_OK;
   }
   if (!deps.isTTY()) {
-    printError(deps.stderr, options.uninstall ? messages.uninstallNoTerminal : messages.noTerminal);
+    printError(
+      deps.stderr,
+      options.uninstall ? messages.uninstallNoTerminal : messages.noTerminal,
+    );
     return EXIT_ERROR;
   }
   return undefined;
@@ -148,7 +185,9 @@ class Dispatcher {
   async dispatch(options: Options): Promise<ExitCode> {
     const uninstaller = new Uninstaller(this.session);
     if (options.uninstall) {
-      return this.guardUninstall(async () => uninstaller.run(await uninstaller.plan()));
+      return this.guardUninstall(async () =>
+        uninstaller.run(await uninstaller.plan()),
+      );
     }
     const installed = await uninstaller.findInstalled();
     if (installed !== undefined) {
@@ -167,18 +206,24 @@ class Dispatcher {
         return uninstalled;
       }
     }
-    return this.guardInstall(() => new Installer(this.session, this.wizardPrompts, options.agent).run());
+    return this.guardInstall(() =>
+      new Installer(this.session, this.wizardPrompts, options.agent).run(),
+    );
   }
 
   private guardInstall(action: () => Promise<ExitCode>): Promise<ExitCode> {
     const messages = this.session.config.wizard.messages;
-    return this.guard(action, messages.installCancelled, (error) => describeError(this.session.templates, error));
+    return this.guard(action, messages.installCancelled, (error) =>
+      describeError(this.session.templates, error),
+    );
   }
 
   private guardUninstall<T>(action: () => Promise<T>): Promise<T | ExitCode> {
     const messages = this.session.config.wizard.messages;
     return this.guard(action, messages.uninstallCancelled, (error) =>
-      fill(messages.uninstallFailed, { error: describeError(detailTemplates(this.session.templates), error) }),
+      fill(messages.uninstallFailed, {
+        error: describeError(detailTemplates(this.session.templates), error),
+      }),
     );
   }
 

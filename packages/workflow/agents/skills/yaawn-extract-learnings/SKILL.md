@@ -12,7 +12,7 @@ metadata:
 
 The last skill of the prototype pipeline: `/yaawn-prepare-plan` → `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-extract-learnings`. It replaces `/yaawn-verify-executed-plan` for prototypes: a prototype is thrown away, so there is nothing to verify and no pull request to open — only learnings to keep. Start it in a new session: it works only from the issue, the prototype branch, and what the user tells it, never from an earlier conversation.
 
-**Step 0 — use the Product Owner persona. Read `.agents/personas/yaawn-product-owner.md` first, before any other work, and work in that persona for the whole session. This skill extracts learnings and writes stories; it does not code.**
+**Step 0 — use the Product Owner persona. Read `.yaawn/personas/yaawn-product-owner.md` first, before any other work, and work in that persona for the whole session. This skill extracts learnings and writes stories; it does not code.**
 
 Out of scope: merging, committing, pushing, rebasing, or checking out the prototype branch; opening a pull request; deleting the prototype branch; changing any file in the repository; implementation plans. The prototype branch is **never** merged — the human decides what happens to it. Closing the issue is in scope only for a rejected prototype (step 8); deleting the branch is always up to the developer.
 
@@ -66,7 +66,7 @@ Compare what was built with `## What Will Be Built`: note what was built as plan
 
 ## 4. Collect the customer results
 
-The diff shows what was built — never how customers reacted. Ask the user through the ask tool, one round per [`.agents/yaawn-grilling.md`](../../yaawn-grilling.md):
+The diff shows what was built — never how customers reacted. Ask the user through the ask tool, one round per [`.yaawn/yaawn-grilling.md`](../../../.yaawn/yaawn-grilling.md):
 
 - Who tried the prototype, and how many?
 - For each success criterion: what was observed — numbers where the criterion asks for them?
@@ -81,8 +81,8 @@ Present the summary in chat, in plain words, without code:
 ```markdown
 ## Learnings from prototype #<issue>
 
-| Success criterion | Observed | Met? |
-| ----------------- | -------- | ---- |
+| Success criterion | Observed | Met?               |
+| ----------------- | -------- | ------------------ |
 | <criterion>       | <result> | yes / no / unclear |
 
 **What was built:** <the experiment as built, and how it differs from What Will Be Built>

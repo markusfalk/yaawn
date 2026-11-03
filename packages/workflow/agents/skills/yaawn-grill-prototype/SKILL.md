@@ -6,21 +6,21 @@ metadata:
   author: markusfalk
 ---
 
-Work in the product owner persona (`.agents/personas/yaawn-product-owner.md`).
+Work in the product owner persona (`.yaawn/personas/yaawn-product-owner.md`).
 
 Grill the experiment itself — goal, success criteria, and what will be built. Never ask about code, files, or the technical approach. To grill how the prototype will be built, use `/yaawn-grill-design`.
 
 Interview the user relentlessly until you reach a shared understanding. Map the prototype as a decision tree — every decision branches into the decisions that depend on it — and walk every branch until no assumption stays unstated.
 
-Load [`.agents/yaawn-grilling.md`](../../yaawn-grilling.md) and follow it — scope check, rounds, bulk round, the ask tool, and ending the session. Load [references/prototype-checklist.md](./references/prototype-checklist.md). It lists the branches the decision tree must cover.
+Load [`.yaawn/yaawn-grilling.md`](../../../.yaawn/yaawn-grilling.md) and follow it — scope check, rounds, bulk round, the ask tool, and ending the session. Load [references/prototype-checklist.md](./references/prototype-checklist.md). It lists the branches the decision tree must cover.
 
-Load [`.agents/yaawn-adr.md`](../../yaawn-adr.md) and follow it for a concept grill — infer the domain, read its Architecture Decision Records before the first round, surface the accepted ones a question touches, and ask whether one an answer contradicts should be reversed — updated in place. Never write ADR files.
+Load [`.yaawn/yaawn-adr.md`](../../../.yaawn/yaawn-adr.md) and follow it for a concept grill — infer the domain, read its Architecture Decision Records before the first round, surface the accepted ones a question touches, and ask whether one an answer contradicts should be reversed — updated in place. Never write ADR files.
 
 **Re-route:** if an answer reveals that the outcome is already known and the work is to build it for real, it is a story; if the question can be answered by research without building anything, it is a spike. Stop grilling, say which type it matches, and send it back to the type picker — `/yaawn-prepare-plan` routes it.
 
 ## Fact sources
 
-The issue and its comments, linked issues, the project glossary `.yaawn/yaawn-project-glossary.md`, yaawn's glossary `.agents/yaawn-glossary.md`, and the ADRs in `.yaawn/adr/<domain>/`. Never look up code or the technical design. Only read the project glossary — `/yaawn-grill-design` keeps it current.
+The issue and its comments, linked issues, the project glossary `.yaawn/yaawn-project-glossary.md`, yaawn's glossary `.yaawn/yaawn-glossary.md`, and the ADRs in `.yaawn/adr/<domain>/`. Never look up code or the technical design. Only read the project glossary — `/yaawn-grill-design` keeps it current.
 
 ## Result
 

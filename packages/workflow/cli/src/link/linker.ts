@@ -1,174 +1,489 @@
-import { mkdir, readlink, symlink, unlink } from "node:fs/promises";
+import {
+  mkdir,
+  readdir,
+  readlink,
+  rmdir,
+  symlink,
+  unlink,
+} from "node:fs/promises";
 import path from "node:path";
-import { AGENT_CLAUDE, AGENT_COPILOT, AGENT_VIBE, type Agent, contain } from "../config/index.js";
-import { DIR_MODE, containEntry, isContainedDirectory, lstatIfExists, readSortedDir } from "./fs-utils.js";
+import {
+  AGENT_CLAUDE,
+  AGENT_COPILOT,
+  AGENT_VIBE,
+  type Agent,
+  contain,
+} from "../config/index.js";
+import {
+  DIR_MODE,
+  containEntry,
+  isContainedDirectory,
+  lstatIfExists,
+  readSortedDir,
+} from "./fs-utils.js";
 import { isSafeName, isWithin, relativeTarget } from "./names.js";
 import {
-  AGENTS_DIR,
   KIND_SYMLINK,
   LINK_CREATED,
   LINK_EXISTED,
   LINK_FAILED,
+  LINK_REMOVED,
   LINK_SKIPPED,
+  type LinkEntry,
   type LinkResult,
   type LinkStatus,
+  YAAWN_DIR,
 } from "./types.js";
 
-/** One agent folder linked to a directory inside .agents. */
-interface FolderLink {
+/**
+ * How an agent reaches one .yaawn folder: "folder" places one link at
+ * path to the whole folder; "entries" keeps path a real folder holding
+ * one link per yaawn entry; "either" places the folder link while path
+ * is missing and links the entries one by one once path is a real
+ * folder the project owns.
+ */
+type LinkMode = "folder" | "entries" | "either";
+
+/** One .yaawn folder as one agent reaches it. */
+interface LinkGroup {
+  /** The project-relative, slash-separated link or folder of links. */
   readonly path: string;
+  /** The folder inside .yaawn the links point at. */
   readonly source: string;
-  /**
-   * Picks which yaawn entries are linked one by one when the folder
-   * already exists as a real folder: skill directories or instruction
-   * files.
-   */
+  readonly mode: LinkMode;
+  /** Whether the entries linked one by one are directories (skills) or files. */
   readonly entryIsDir: boolean;
+  /** Entry names that are never linked. */
+  readonly exclude: readonly string[];
 }
 
-/** One symlink to place: where, how it is reported, and what it points to. */
-interface PlannedLink {
-  readonly linkPath: string;
-  readonly relative: string;
-  readonly target: string;
-  readonly type: "dir" | "file";
-}
+/** The Vibe bridge skill; Vibe reads it through skill_paths, Claude Code must not list it. */
+const VIBE_BRIDGE_SKILL = "yaawn-instructions";
 
-type LinkState = "missing" | "own" | "realDir" | "foreign";
+/** The ELI5 output style; skills read it by path, Claude Code must not list it. */
+const ELI5_OUTPUT_STYLE = "yaawn-eli5.instructions.md";
 
-/** Vibe has no folder links: it reads .agents/skills natively. */
-const FOLDER_LINKS: Readonly<Record<Agent, readonly FolderLink[]>> = {
+/** Every yaawn link per agent. Vibe has none: it reads .yaawn/skills through skill_paths. */
+const LAYOUT: Readonly<Record<Agent, readonly LinkGroup[]>> = {
   [AGENT_COPILOT]: [
-    { path: ".github/skills", source: "skills", entryIsDir: true },
-    { path: ".github/instructions", source: "instructions", entryIsDir: false },
+    {
+      path: ".github/instructions/yaawn",
+      source: "instructions",
+      mode: "folder",
+      entryIsDir: true,
+      exclude: [],
+    },
+    {
+      path: ".github/skills",
+      source: "skills",
+      mode: "either",
+      entryIsDir: true,
+      exclude: [],
+    },
   ],
-  [AGENT_CLAUDE]: [{ path: ".claude/skills", source: "skills", entryIsDir: true }],
+  [AGENT_CLAUDE]: [
+    {
+      path: ".claude/rules/yaawn",
+      source: "instructions",
+      mode: "folder",
+      entryIsDir: true,
+      exclude: [],
+    },
+    {
+      path: ".claude/skills",
+      source: "skills",
+      mode: "entries",
+      entryIsDir: true,
+      exclude: [VIBE_BRIDGE_SKILL],
+    },
+    {
+      path: ".claude/output-styles",
+      source: "output-styles",
+      mode: "entries",
+      entryIsDir: false,
+      exclude: [ELI5_OUTPUT_STYLE],
+    },
+  ],
   [AGENT_VIBE]: [],
 };
 
-/** Every folder any agent may have linked, including the legacy .claude/rules link. */
-export const REMOVABLE_FOLDERS: readonly string[] = [
-  ".github/skills",
-  ".github/instructions",
-  ".claude/skills",
-  ".claude/rules",
-];
+/**
+ * missing: nothing there; own: a symlink into .yaawn; realDir: a real
+ * folder; foreign: anything else; blocked: a folder on the way is a
+ * symlink, which is never looked or written through.
+ */
+type LinkState = "missing" | "own" | "realDir" | "foreign" | "blocked";
+
+/** The agent whose links live at relative, a link path or an entry directly inside a folder of links. */
+export function managingAgent(relative: string): Agent | undefined {
+  const parent = path.posix.dirname(relative);
+  for (const [agent, groups] of Object.entries(LAYOUT) as [
+    Agent,
+    readonly LinkGroup[],
+  ][]) {
+    const matches = groups.some(
+      (group) =>
+        (group.mode !== "entries" && group.path === relative) ||
+        (group.mode !== "folder" && group.path === parent),
+    );
+    if (matches) {
+      return agent;
+    }
+  }
+  return undefined;
+}
 
 /**
- * Places and inspects links into .agents inside one project. It never
- * removes or overwrites anything that is not a link into .agents.
+ * Places, finds and removes the yaawn links of one project. Every link is
+ * relative and points directly at a real folder or file in .yaawn. It
+ * never removes, overwrites or writes through anything that is not a link
+ * into .yaawn.
  */
 export class Linker {
-  private readonly agentsDir: string;
+  private readonly yaawnDir: string;
   private readonly results: LinkResult[] = [];
 
   constructor(
     private readonly root: string,
-    private readonly prefix = "",
+    private readonly prefix: string,
   ) {
-    this.agentsDir = path.join(root, AGENTS_DIR);
-  }
-
-  /** Links every folder of agent; a failure is recorded and the remaining links are still attempted. */
-  async linkAgentFolders(agent: Agent): Promise<LinkResult[]> {
-    for (const folder of FOLDER_LINKS[agent]) {
-      await this.linkFolder(folder);
-    }
-    return [...this.results];
-  }
-
-  private async linkFolder(folder: FolderLink): Promise<void> {
-    if (!(await isContainedDirectory(this.root, AGENTS_DIR, folder.source))) {
-      return;
-    }
-    const target = relativeTarget(folder.path, `${AGENTS_DIR}/${folder.source}`);
-    let linkPath: string;
-    try {
-      linkPath = containEntry(this.root, folder.path);
-    } catch (error) {
-      this.record(LINK_FAILED, folder.path, target, error);
-      return;
-    }
-    await this.place({ linkPath, relative: folder.path, target, type: "dir" }, folder);
+    this.yaawnDir = path.join(root, YAAWN_DIR);
   }
 
   /**
-   * Creates a missing link, keeps a link into .agents and skips any other
-   * entry; with inside set, a real folder at the link path gets the yaawn
-   * entries linked one by one.
+   * Creates the links of agent and removes its links whose entry the
+   * payload no longer ships. A failure is recorded and the remaining
+   * links are still attempted.
    */
-  private async place(link: PlannedLink, inside?: FolderLink): Promise<void> {
+  async link(agent: Agent): Promise<LinkResult[]> {
+    for (const group of LAYOUT[agent]) {
+      await this.linkGroup(group);
+    }
+    return this.results.splice(0);
+  }
+
+  /** Removes every link of agent, recording each removal and failure. */
+  async unlink(agent: Agent): Promise<LinkResult[]> {
+    for (const entry of await this.installed(agent)) {
+      await this.removeRecorded(entry.path);
+    }
+    return this.results.splice(0);
+  }
+
+  /** Lists the links of agent that point into .yaawn; it only reads the file system. */
+  async installed(agent: Agent): Promise<LinkEntry[]> {
+    const entries: LinkEntry[] = [];
+    for (const group of LAYOUT[agent]) {
+      for (const relative of await this.ownLinks(group)) {
+        entries.push({ kind: KIND_SYMLINK, agent, path: relative });
+      }
+    }
+    return entries;
+  }
+
+  /**
+   * Removes the link at relative only while it still points into .yaawn,
+   * then removes the folders that removal left empty. Returns the target
+   * the link pointed at, or undefined when nothing was removed.
+   */
+  async removeOwn(relative: string): Promise<string | undefined> {
+    if ((await this.stateOf(relative)) !== "own") {
+      return undefined;
+    }
+    const linkPath = containEntry(this.root, relative);
+    const target = await readlink(linkPath);
+    await unlink(linkPath);
+    await this.pruneEmpty(path.posix.dirname(relative));
+    return target.split(path.sep).join("/");
+  }
+
+  private async linkGroup(group: LinkGroup): Promise<void> {
+    if (!(await isContainedDirectory(this.root, YAAWN_DIR, group.source))) {
+      return;
+    }
+    const folderTarget = relativeTarget(
+      group.path,
+      `${YAAWN_DIR}/${group.source}`,
+    );
+    if (group.mode === "folder") {
+      await this.placeLink(group.path, folderTarget, "dir");
+      return;
+    }
+    let state: LinkState;
     try {
-      const state = await this.classify(link.linkPath);
+      state = await this.stateOf(group.path);
+    } catch (error) {
+      await this.recordGroup(group, LINK_FAILED, error);
+      return;
+    }
+    if (group.mode === "either" && (state === "missing" || state === "own")) {
+      await this.placeLink(group.path, folderTarget, "dir");
+    } else if (state === "missing" || state === "realDir") {
+      await this.placeEntries(group);
+    } else {
+      await this.recordGroup(group, LINK_SKIPPED);
+    }
+  }
+
+  /** Records the folder link of an "either" group, or each entry link of an "entries" group, with status. */
+  private async recordGroup(
+    group: LinkGroup,
+    status: LinkStatus,
+    error?: unknown,
+  ): Promise<void> {
+    if (group.mode === "either") {
+      this.record(
+        status,
+        group.path,
+        relativeTarget(group.path, `${YAAWN_DIR}/${group.source}`),
+        error,
+      );
+      return;
+    }
+    for (const name of await this.expectedEntries(group)) {
+      const relative = `${group.path}/${name}`;
+      this.record(
+        status,
+        relative,
+        this.entryTarget(group, relative, name),
+        error,
+      );
+    }
+  }
+
+  /** Links each yaawn entry of the group's .yaawn folder into its real folder, then removes the stale ones. */
+  private async placeEntries(group: LinkGroup): Promise<void> {
+    const names = await this.expectedEntries(group);
+    const type = group.entryIsDir ? "dir" : "file";
+    for (const name of names) {
+      const relative = `${group.path}/${name}`;
+      await this.placeLink(
+        relative,
+        this.entryTarget(group, relative, name),
+        type,
+      );
+    }
+    if ((await this.stateOf(group.path)) !== "realDir") {
+      return;
+    }
+    for (const relative of await this.ownLinksIn(group)) {
+      if (!names.includes(path.posix.basename(relative))) {
+        await this.removeRecorded(relative);
+      }
+    }
+  }
+
+  private entryTarget(
+    group: LinkGroup,
+    relative: string,
+    name: string,
+  ): string {
+    return relativeTarget(relative, `${YAAWN_DIR}/${group.source}/${name}`);
+  }
+
+  /** The yaawn entries of the group's .yaawn folder that get a link, sorted by name. */
+  private async expectedEntries(group: LinkGroup): Promise<string[]> {
+    const entries = await readSortedDir(
+      contain(this.root, YAAWN_DIR, group.source),
+    );
+    return entries
+      .filter(
+        (entry) =>
+          entry.name.startsWith(this.prefix) &&
+          isSafeName(entry.name) &&
+          !group.exclude.includes(entry.name) &&
+          (group.entryIsDir ? entry.isDirectory() : entry.isFile()),
+      )
+      .map((entry) => entry.name);
+  }
+
+  /**
+   * Creates a missing link, keeps an own link with the same target,
+   * replaces an own link with another target and skips anything else.
+   */
+  private async placeLink(
+    relative: string,
+    target: string,
+    type: "dir" | "file",
+  ): Promise<void> {
+    try {
+      const state = await this.stateOf(relative);
       if (state === "missing") {
-        await createLink(link);
-        this.record(LINK_CREATED, link.relative, link.target);
+        await createLink(containEntry(this.root, relative), target, type);
+        this.record(LINK_CREATED, relative, target);
       } else if (state === "own") {
-        this.record(LINK_EXISTED, link.relative, link.target);
-      } else if (state === "realDir" && inside !== undefined) {
-        await this.linkEntries(link.linkPath, inside);
+        await this.refreshLink(relative, target, type);
       } else {
-        this.record(LINK_SKIPPED, link.relative, link.target);
+        this.record(LINK_SKIPPED, relative, target);
       }
     } catch (error) {
-      this.record(LINK_FAILED, link.relative, link.target, error);
+      this.record(LINK_FAILED, relative, target, error);
     }
   }
 
-  /** Links each prefixed yaawn entry of the folder's source into dir, a real folder the user owns. */
-  private async linkEntries(dir: string, folder: FolderLink): Promise<void> {
-    const entries = await readSortedDir(contain(this.root, AGENTS_DIR, folder.source));
-    for (const entry of entries) {
-      const matchesKind = folder.entryIsDir ? entry.isDirectory() : entry.isFile();
-      if (!entry.name.startsWith(this.prefix) || !isSafeName(entry.name) || !matchesKind) {
+  private async refreshLink(
+    relative: string,
+    target: string,
+    type: "dir" | "file",
+  ): Promise<void> {
+    const linkPath = containEntry(this.root, relative);
+    if ((await readlink(linkPath)) === toNative(target)) {
+      this.record(LINK_EXISTED, relative, target);
+      return;
+    }
+    await unlink(linkPath);
+    await createLink(linkPath, target, type);
+    this.record(LINK_CREATED, relative, target);
+  }
+
+  private async removeRecorded(relative: string): Promise<void> {
+    try {
+      const target = await this.removeOwn(relative);
+      if (target !== undefined) {
+        this.results.push({
+          kind: KIND_SYMLINK,
+          status: LINK_REMOVED,
+          path: relative,
+          target,
+        });
+      }
+    } catch (error) {
+      this.results.push({
+        kind: KIND_SYMLINK,
+        status: LINK_FAILED,
+        path: relative,
+        target: "",
+        manualCommand: `rm ${relative}`,
+        error,
+      });
+    }
+  }
+
+  private record(
+    status: LinkStatus,
+    relative: string,
+    target: string,
+    error?: unknown,
+  ): void {
+    const manual =
+      status === LINK_SKIPPED || status === LINK_FAILED
+        ? { manualCommand: `ln -s ${target} ${relative}` }
+        : {};
+    this.results.push({
+      kind: KIND_SYMLINK,
+      status,
+      path: relative,
+      target,
+      ...manual,
+      ...(error === undefined ? {} : { error }),
+    });
+  }
+
+  /** The own links of group: its folder link, or the yaawn links inside its real folder. */
+  private async ownLinks(group: LinkGroup): Promise<string[]> {
+    const state = await this.stateOf(group.path);
+    if (group.mode !== "entries" && state === "own") {
+      return [group.path];
+    }
+    return group.mode !== "folder" && state === "realDir"
+      ? this.ownLinksIn(group)
+      : [];
+  }
+
+  /** The prefixed links into .yaawn directly inside the group's real folder. */
+  private async ownLinksIn(group: LinkGroup): Promise<string[]> {
+    const dir = containEntry(this.root, group.path);
+    const links: string[] = [];
+    for (const child of await readSortedDir(dir)) {
+      if (
+        !child.isSymbolicLink() ||
+        !child.name.startsWith(this.prefix) ||
+        !isSafeName(child.name)
+      ) {
         continue;
       }
-      const relative = `${folder.path}/${entry.name}`;
-      const target = relativeTarget(relative, `${AGENTS_DIR}/${folder.source}/${entry.name}`);
-      const type = folder.entryIsDir ? "dir" : "file";
-      await this.place({ linkPath: path.join(dir, entry.name), relative, target, type });
+      if (await this.pointsIntoYaawn(path.join(dir, child.name))) {
+        links.push(`${group.path}/${child.name}`);
+      }
     }
+    return links;
   }
 
-  private record(status: LinkStatus, relative: string, target: string, error?: unknown): void {
-    const failure = status === LINK_FAILED ? { manualCommand: `ln -s ${target} ${relative}`, error } : {};
-    this.results.push({ kind: KIND_SYMLINK, status, path: relative, target, ...failure });
-  }
-
-  /** Inspects linkPath itself and never follows it. */
-  async classify(linkPath: string): Promise<LinkState> {
+  /** Inspects relative itself, never following it or a symlinked folder on its way. */
+  private async stateOf(relative: string): Promise<LinkState> {
+    if (await this.hasSymlinkedParent(relative)) {
+      return "blocked";
+    }
+    const linkPath = containEntry(this.root, relative);
     const stats = await lstatIfExists(linkPath);
     if (stats === undefined) {
       return "missing";
     }
     if (stats.isSymbolicLink()) {
-      return (await this.pointsIntoAgents(linkPath)) ? "own" : "foreign";
+      return (await this.pointsIntoYaawn(linkPath)) ? "own" : "foreign";
     }
     return stats.isDirectory() ? "realDir" : "foreign";
   }
 
-  /** Resolves the link's target text against the link's folder, without touching the target, and checks it lies in .agents. */
-  async pointsIntoAgents(linkPath: string): Promise<boolean> {
+  /** Reports whether a folder between the project root and relative is a symlink. */
+  private async hasSymlinkedParent(relative: string): Promise<boolean> {
+    let current = this.root;
+    for (const part of relative.split("/").slice(0, -1)) {
+      current = path.join(current, part);
+      const stats = await lstatIfExists(current);
+      if (stats === undefined) {
+        return false;
+      }
+      if (stats.isSymbolicLink()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Resolves the link's target text against the link's folder, without touching the target, and checks it lies in .yaawn. */
+  private async pointsIntoYaawn(linkPath: string): Promise<boolean> {
     let target: string;
     try {
       target = await readlink(linkPath);
     } catch {
       return false;
     }
-    return isWithin(this.agentsDir, path.resolve(path.dirname(linkPath), target));
+    return isWithin(
+      this.yaawnDir,
+      path.resolve(path.dirname(linkPath), target),
+    );
   }
 
-  /** Removes the link at linkPath only while it still points into .agents. Reports whether it was removed. */
-  async unlinkOwn(linkPath: string): Promise<boolean> {
-    if ((await this.classify(linkPath)) !== "own") {
-      return false;
+  /** Removes relativeDir and its parents while they are empty real folders, stopping at the project root. */
+  private async pruneEmpty(relativeDir: string): Promise<void> {
+    let current = relativeDir;
+    while (current !== "." && current !== "") {
+      const dir = containEntry(this.root, current);
+      const stats = await lstatIfExists(dir);
+      if (
+        stats === undefined ||
+        !stats.isDirectory() ||
+        (await readdir(dir)).length > 0
+      ) {
+        return;
+      }
+      await rmdir(dir);
+      current = path.posix.dirname(current);
     }
-    await unlink(linkPath);
-    return true;
   }
 }
 
-async function createLink(link: PlannedLink): Promise<void> {
-  await mkdir(path.dirname(link.linkPath), { recursive: true, mode: DIR_MODE });
-  await symlink(link.target.split("/").join(path.sep), link.linkPath, link.type);
+function toNative(target: string): string {
+  return target.split("/").join(path.sep);
+}
+
+/** Creates the link; missing parent folders are created as real folders. */
+async function createLink(
+  linkPath: string,
+  target: string,
+  type: "dir" | "file",
+): Promise<void> {
+  await mkdir(path.dirname(linkPath), { recursive: true, mode: DIR_MODE });
+  await symlink(toNative(target), linkPath, type);
 }

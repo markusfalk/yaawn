@@ -1,13 +1,17 @@
 import path from "node:path";
-import { PathEscapeError } from "../config/index.js";
+import {
+  AGENT_VIBE,
+  agents,
+  PathEscapeError,
+  type Agent,
+} from "../config/index.js";
 import { UnmanagedLinkError } from "./errors.js";
-import { containEntry, isDirectory, readSortedDir } from "./fs-utils.js";
-import { REMOVABLE_FOLDERS, Linker } from "./linker.js";
-import { hasInstructionBlock, managedMemoryPaths, removeInstructionBlock } from "./memory.js";
-import { isSafeName, isSafeRelative } from "./names.js";
-import { KIND_IMPORTS, KIND_SYMLINK, type LinkEntry } from "./types.js";
+import { Linker, managingAgent } from "./linker.js";
+import { isSafeRelative } from "./names.js";
+import { KIND_CONFIG, type LinkEntry } from "./types.js";
+import { hasSkillPath, removeSkillPath, VIBE_CONFIG } from "./vibe.js";
 
-/** A link or block that could not be removed. */
+/** A link or skill_paths entry that could not be removed. */
 export interface LinkRemovalFailure {
   readonly entry: LinkEntry;
   readonly error: unknown;
@@ -20,78 +24,72 @@ export interface LinkRemovalResult {
 }
 
 /**
- * Lists every link into .agents in the agent folders, at the top level
- * or inside a real folder, and the managed block in every agent's memory
- * file, whichever agent is chosen now: switching agents keeps the old
- * links until uninstall. It only reads the file system.
+ * Lists every yaawn link of every agent and the ".yaawn/skills" entry in
+ * Vibe's skill_paths, whichever agents are selected now. It only reads
+ * the file system.
  */
-export async function findInstalledLinks(projectRoot: string): Promise<LinkEntry[]> {
+export async function findInstalledLinks(
+  projectRoot: string,
+  prefix: string,
+): Promise<LinkEntry[]> {
   const root = path.resolve(projectRoot);
-  const linker = new Linker(root);
+  const linker = new Linker(root, prefix);
   const entries: LinkEntry[] = [];
-  for (const folder of REMOVABLE_FOLDERS) {
-    entries.push(...(await installedIn(root, linker, folder)));
+  for (const agent of agents()) {
+    entries.push(...(await linker.installed(agent)));
   }
-  for (const memory of managedMemoryPaths()) {
-    if (await hasInstructionBlock(root, memory)) {
-      entries.push({ kind: KIND_IMPORTS, path: memory });
-    }
+  if (await hasSkillPath(root)) {
+    entries.push({ kind: KIND_CONFIG, agent: AGENT_VIBE, path: VIBE_CONFIG });
   }
   return entries;
 }
 
-async function installedIn(root: string, linker: Linker, folder: string): Promise<LinkEntry[]> {
-  const linkPath = containEntry(root, folder);
-  if (!(await isDirectory(path.dirname(linkPath)))) {
-    return [];
-  }
-  const state = await linker.classify(linkPath);
-  if (state === "own") {
-    return [{ kind: KIND_SYMLINK, path: folder }];
-  }
-  return state === "realDir" ? ownLinksIn(linker, linkPath, folder) : [];
-}
-
-async function ownLinksIn(linker: Linker, dir: string, folder: string): Promise<LinkEntry[]> {
-  const entries: LinkEntry[] = [];
-  for (const child of await readSortedDir(dir)) {
-    if (!child.isSymbolicLink() || !isSafeName(child.name)) {
-      continue;
-    }
-    if (await linker.pointsIntoAgents(path.join(dir, child.name))) {
-      entries.push({ kind: KIND_SYMLINK, path: `${folder}/${child.name}` });
-    }
-  }
-  return entries;
+/** The agents with at least one yaawn link or the Vibe skill_paths entry, in display order. */
+export async function linkedAgents(
+  projectRoot: string,
+  prefix: string,
+): Promise<Agent[]> {
+  const linked = new Set(
+    (await findInstalledLinks(projectRoot, prefix)).map((entry) => entry.agent),
+  );
+  return agents().filter((agent) => linked.has(agent));
 }
 
 /**
  * Removes one entry found by findInstalledLinks. It re-checks the entry
  * right before removing: a link is only unlinked, never followed, while
- * it still points into .agents, and only the managed block is cut from a
- * managed memory file. Reports whether anything was removed.
+ * it still points into .yaawn, and only the yaawn entry is cut from
+ * skill_paths. Reports whether anything was removed.
  */
-export async function removeLink(projectRoot: string, entry: LinkEntry): Promise<boolean> {
+export async function removeLink(
+  projectRoot: string,
+  prefix: string,
+  entry: LinkEntry,
+): Promise<boolean> {
   const root = path.resolve(projectRoot);
-  if (entry.kind === KIND_IMPORTS) {
-    return removeInstructionBlock(root, entry.path);
+  if (entry.kind === KIND_CONFIG) {
+    return removeSkillPath(root);
   }
   if (!isSafeRelative(entry.path)) {
     throw new PathEscapeError(entry.path, projectRoot);
   }
-  if (!isManagedLinkPath(entry.path)) {
+  if (managingAgent(entry.path) === undefined) {
     throw new UnmanagedLinkError(entry.path);
   }
-  return new Linker(root).unlinkOwn(containEntry(root, entry.path));
+  return (await new Linker(root, prefix).removeOwn(entry.path)) !== undefined;
 }
 
 /** Removes every entry, continuing past failures, and reports what was removed and what failed. */
-export async function removeLinks(projectRoot: string, entries: readonly LinkEntry[]): Promise<LinkRemovalResult> {
+export async function removeLinks(
+  projectRoot: string,
+  prefix: string,
+  entries: readonly LinkEntry[],
+): Promise<LinkRemovalResult> {
   const removed: LinkEntry[] = [];
   const failures: LinkRemovalFailure[] = [];
   for (const entry of entries) {
     try {
-      if (await removeLink(projectRoot, entry)) {
+      if (await removeLink(projectRoot, prefix, entry)) {
         removed.push(entry);
       }
     } catch (error) {
@@ -99,9 +97,4 @@ export async function removeLinks(projectRoot: string, entries: readonly LinkEnt
     }
   }
   return { removed, failures };
-}
-
-/** Accepts an agent folder yaawn links, or an entry directly inside one. */
-function isManagedLinkPath(relative: string): boolean {
-  return REMOVABLE_FOLDERS.includes(relative) || REMOVABLE_FOLDERS.includes(path.posix.dirname(relative));
 }

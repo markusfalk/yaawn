@@ -12,7 +12,7 @@ metadata:
 
 Produce an implementation plan for a GitHub issue and write it to `.yaawn/plans/yaawn-<issue>-plan.md`. Do not implement anything and do not save the plan to the issue — the user runs `/yaawn-save-plan` in a new session once satisfied.
 
-**Step 0 — use the Developer persona. Read `.agents/personas/yaawn-developer.md` first, before any other work, and work in that persona for the whole session. This skill plans; it does not code.**
+**Step 0 — use the Developer persona. Read `.yaawn/personas/yaawn-developer.md` first, before any other work, and work in that persona for the whole session. This skill plans; it does not code.**
 
 **Hard rule: plan only, no code.** Write only under `.yaawn/plans/` — the decision log, the plan file, exploration briefs. Never touch a source file, config, or doc outside `.yaawn/plans/`. Never run builds, tests, or lint. Code is `/yaawn-implement-plan`'s job.
 

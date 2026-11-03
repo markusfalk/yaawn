@@ -40,7 +40,11 @@ export function parseArgs(args: readonly string[]): Options {
 }
 
 /** Applies one argument and reports whether it consumed the next one as its value. */
-function applyArg(options: MutableOptions, arg: string, next: string | undefined): boolean {
+function applyArg(
+  options: MutableOptions,
+  arg: string,
+  next: string | undefined,
+): boolean {
   switch (arg) {
     case "-h":
     case "--help":

@@ -10,7 +10,7 @@ metadata:
 
 Write an other-change issue: work that matches none of the four types — not a story (new user-visible behavior), not a refactor (an inside improvement users do not see), not a spike (an open question), not a bug report (a defect). It has no persona, no "As a … I want … so that …", and no Given/When/Then criteria. It states what changes, why now, and what done means.
 
-`/yaawn-prepare-plan` is the contact point: it routes other changes here and owns the session. Work in the product owner persona (`.agents/personas/yaawn-product-owner.md`) — the what and why, never the how.
+`/yaawn-prepare-plan` is the contact point: it routes other changes here and owns the session. Work in the product owner persona (`.yaawn/personas/yaawn-product-owner.md`) — the what and why, never the how.
 
 ## Hard Rule: No Code, Ever
 
@@ -40,7 +40,7 @@ For an existing issue, read it with `gh issue view <issue> --comments`, summariz
 
 ### 2. Light grill
 
-Grill **only** the three fields above — nothing else. Follow `.agents/yaawn-grilling.md` for how to ask (rounds, ask tool, recommendations, facts versus decisions). Keep it proportionate: one or two rounds, typically:
+Grill **only** the three fields above — nothing else. Follow `.yaawn/yaawn-grilling.md` for how to ask (rounds, ask tool, recommendations, facts versus decisions). Keep it proportionate: one or two rounds, typically:
 
 - Is the goal one change, in plain words, or several changes bundled together?
 - Does "why now" name a real trigger, or could this wait?
@@ -88,4 +88,5 @@ Nothing is saved to GitHub without the user's explicit approval.
    - Pass the title only as one single-quoted argument through a variable, so no shell character in it (`$`, backticks, `;`, `|`, `&`, `>`) is ever expanded or executed.
    - Always remove the temporary file, also when `gh` fails.
    - If `gh` is not authenticated, stop and report — do not work around it.
+
 5. Leave the `Yaawn: To Be Refined` label in place — `/yaawn-save-plan` removes it. Report the issue number or URL.

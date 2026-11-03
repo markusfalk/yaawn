@@ -1,6 +1,8 @@
 ---
-applyTo: '**/*.css'
-description: 'Write vanilla CSS only, with class names following the OOCSS or BEM pattern. See https://www.frontendmentor.io/articles/understanding-css-naming-conventions-bem-oocss-smacss-and-suit-css-V6ZZUYs1xz'
+applyTo: "**/*.css"
+paths:
+  - "**/*.css"
+description: "Write vanilla CSS only, with class names following the OOCSS or BEM pattern. See https://www.frontendmentor.io/articles/understanding-css-naming-conventions-bem-oocss-smacss-and-suit-css-V6ZZUYs1xz"
 ---
 
 ## Vanilla CSS with OOCSS or BEM naming

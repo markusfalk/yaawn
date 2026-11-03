@@ -13,6 +13,7 @@ import {
   CONFIG_DIR,
   DOCUMENT_FIELD,
   INSTALL_TASKS_FILE,
+  KIND_AGENTS_MULTISELECT,
   KIND_ROLES_LIST,
   KIND_SINGLE_SELECT,
   loadConfig,
@@ -46,17 +47,25 @@ interface Fixture {
 const tempDirs: string[] = [];
 
 async function makeTempDir(): Promise<string> {
-  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "yaawn-config-")));
+  const dir = await fs.realpath(
+    await fs.mkdtemp(path.join(os.tmpdir(), "yaawn-config-")),
+  );
   tempDirs.push(dir);
   return dir;
 }
 
 afterEach(async () => {
-  await Promise.all(tempDirs.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
+  await Promise.all(
+    tempDirs
+      .splice(0)
+      .map((dir) => fs.rm(dir, { recursive: true, force: true })),
+  );
 });
 
 async function readBundledJson(file: string): Promise<Json> {
-  return JSON.parse(await fs.readFile(path.join(packageRoot, CONFIG_DIR, file), "utf8")) as Json;
+  return JSON.parse(
+    await fs.readFile(path.join(packageRoot, CONFIG_DIR, file), "utf8"),
+  ) as Json;
 }
 
 async function loadFixture(): Promise<Fixture> {
@@ -73,9 +82,15 @@ async function writeFixture(fixture: Fixture): Promise<string> {
   const dir = path.join(root, CONFIG_DIR);
   await fs.mkdir(dir, { recursive: true });
   await Promise.all([
-    fs.writeFile(path.join(dir, SETTINGS_FILE), JSON.stringify(fixture.settings)),
+    fs.writeFile(
+      path.join(dir, SETTINGS_FILE),
+      JSON.stringify(fixture.settings),
+    ),
     fs.writeFile(path.join(dir, WIZARD_FILE), JSON.stringify(fixture.wizard)),
-    fs.writeFile(path.join(dir, INSTALL_TASKS_FILE), JSON.stringify(fixture.tasks)),
+    fs.writeFile(
+      path.join(dir, INSTALL_TASKS_FILE),
+      JSON.stringify(fixture.tasks),
+    ),
   ]);
   return root;
 }
@@ -85,16 +100,30 @@ function section(fixture: Fixture, index: number): Json {
 }
 
 function agentOption(fixture: Fixture, index: number): Json {
-  return (section(fixture, 0)["options"] as Json[])[index] as Json;
+  return (section(fixture, AGENT_INDEX)["options"] as Json[])[index] as Json;
 }
 
+function repoAgentOption(fixture: Fixture, index: number): Json {
+  return (section(fixture, REPO_AGENTS_INDEX)["options"] as Json[])[
+    index
+  ] as Json;
+}
+
+/** Index of the agents-multiselect section in the bundled wizard.json. */
+const REPO_AGENTS_INDEX = 0;
+/** Index of the overnight agent section in the bundled wizard.json. */
+const AGENT_INDEX = 1;
+/** Index of the first text-list section in the bundled wizard.json. */
+const TEXT_LIST_INDEX = 2;
 /** Index of the pull-request section in the bundled wizard.json. */
-const PULL_REQUEST_INDEX = 3;
+const PULL_REQUEST_INDEX = 4;
 /** Index of the roles-list section in the bundled wizard.json. */
-const ROLES_INDEX = 4;
+const ROLES_INDEX = 5;
 
 function pullRequestOption(fixture: Fixture, index: number): Json {
-  return (section(fixture, PULL_REQUEST_INDEX)["options"] as Json[])[index] as Json;
+  return (section(fixture, PULL_REQUEST_INDEX)["options"] as Json[])[
+    index
+  ] as Json;
 }
 
 function syncTarget(fixture: Fixture, index: number): Json {
@@ -114,7 +143,11 @@ function captureError(action: () => unknown): unknown {
   return undefined;
 }
 
-function expectValidationError(error: unknown, file: string, field: string): void {
+function expectValidationError(
+  error: unknown,
+  file: string,
+  field: string,
+): void {
   expect(error).toBeInstanceOf(ValidationError);
   const validation = error as ValidationError;
   expect(validation.file).toBe(file);
@@ -130,16 +163,22 @@ describe("loadConfig", () => {
     expect(config.wizard.sections.length).toBeGreaterThan(0);
     expect(config.tasks.syncTargets.length).toBeGreaterThan(0);
     expect(config.settings.languageRegExp).toBeInstanceOf(RegExp);
-    const first = config.wizard.sections[0];
-    expect(first?.kind).toBe(KIND_SINGLE_SELECT);
-    expect(first?.default).toBe(AGENT_COPILOT);
-    expect(first?.options).toHaveLength(agents().length);
+    const repoAgents = config.wizard.sections[REPO_AGENTS_INDEX];
+    expect(repoAgents?.kind).toBe(KIND_AGENTS_MULTISELECT);
+    expect(repoAgents?.options.map((option) => option.value)).toEqual(agents());
+    const agent = config.wizard.sections[AGENT_INDEX];
+    expect(agent?.kind).toBe(KIND_SINGLE_SELECT);
+    expect(agent?.default).toBe(AGENT_COPILOT);
+    expect(agent?.options).toHaveLength(agents().length);
     expect(config.settings.settingsFileName).toBe("yaawn-settings.json");
     expect(config.agentDefault()).toBe(AGENT_COPILOT);
     const pullRequest = config.wizard.sections[PULL_REQUEST_INDEX];
     expect(pullRequest?.id).toBe(PULL_REQUEST_SECTION_ID);
     expect(pullRequest?.kind).toBe(KIND_SINGLE_SELECT);
-    expect(pullRequest?.options.map((option) => option.value)).toEqual([CHOICE_YES, CHOICE_NO]);
+    expect(pullRequest?.options.map((option) => option.value)).toEqual([
+      CHOICE_YES,
+      CHOICE_NO,
+    ]);
     expect(pullRequest?.default).toBe(CHOICE_YES);
     expect(config.verificationOpensPullRequestDefault()).toBe(true);
   });
@@ -148,20 +187,30 @@ describe("loadConfig", () => {
     const fixture = await loadFixture();
     section(fixture, PULL_REQUEST_INDEX)["default"] = CHOICE_NO;
 
-    expect(loadConfig(await writeFixture(fixture)).verificationOpensPullRequestDefault()).toBe(false);
+    expect(
+      loadConfig(
+        await writeFixture(fixture),
+      ).verificationOpensPullRequestDefault(),
+    ).toBe(false);
   });
 
   it("defaults the pull-request choice to yes without the section", async () => {
     const fixture = await loadFixture();
     (fixture.wizard["sections"] as Json[]).splice(PULL_REQUEST_INDEX, 1);
 
-    expect(loadConfig(await writeFixture(fixture)).verificationOpensPullRequestDefault()).toBe(true);
+    expect(
+      loadConfig(
+        await writeFixture(fixture),
+      ).verificationOpensPullRequestDefault(),
+    ).toBe(true);
   });
 
   it("loads a valid fixture and resolves its output files", async () => {
     const config = loadConfig(await writeFixture(await loadFixture()));
 
-    expect(config.outputFile("definitionOfDone")?.displayPath()).toBe(".yaawn/yaawn-definition-of-done.md");
+    expect(config.outputFile("definitionOfDone")?.displayPath()).toBe(
+      ".yaawn/yaawn-definition-of-done.md",
+    );
   });
 
   it("resolves the user roles directory of the bundled config", () => {
@@ -175,9 +224,12 @@ describe("loadConfig", () => {
     expect(config.outputFile("userRoles")).toBeUndefined();
   });
 
-  it.each(["definitionOfDone", "constructor", "toString", ""])("finds no output directory for %j", (key) => {
-    expect(loadConfig(packageRoot).outputDir(key)).toBeUndefined();
-  });
+  it.each(["definitionOfDone", "constructor", "toString", ""])(
+    "finds no output directory for %j",
+    (key) => {
+      expect(loadConfig(packageRoot).outputDir(key)).toBeUndefined();
+    },
+  );
 
   it("protects the output files and directories from removal", () => {
     expect(loadConfig(packageRoot).userOwnedFiles()).toEqual([
@@ -207,14 +259,54 @@ describe("loadConfig", () => {
   });
 
   it.each<[string, (fixture: Fixture) => void, string, string]>([
-    ["unknown settings key", (f) => (f.settings["extra"] = true), SETTINGS_FILE, "extra"],
-    ["unknown section key", (f) => (section(f, 0)["extra"] = "x"), WIZARD_FILE, "sections[0].extra"],
-    ["missing brandColor", (f) => delete f.settings["brandColor"], SETTINGS_FILE, "brandColor"],
-    ["bad brandColor", (f) => (f.settings["brandColor"] = "blue"), SETTINGS_FILE, "brandColor"],
-    ["missing outputFileNames", (f) => delete f.settings["outputFileNames"], SETTINGS_FILE, "outputFileNames"],
-    ["pattern without group", (f) => (f.settings["languagePattern"] = "^yaawn-"), SETTINGS_FILE, "languagePattern"],
-    ["pattern with two groups", (f) => (f.settings["languagePattern"] = "(a)(b)"), SETTINGS_FILE, "languagePattern"],
-    ["wrong type", (f) => (f.settings["filePrefix"] = 3), SETTINGS_FILE, "filePrefix"],
+    [
+      "unknown settings key",
+      (f) => (f.settings["extra"] = true),
+      SETTINGS_FILE,
+      "extra",
+    ],
+    [
+      "unknown section key",
+      (f) => (section(f, 0)["extra"] = "x"),
+      WIZARD_FILE,
+      "sections[0].extra",
+    ],
+    [
+      "missing brandColor",
+      (f) => delete f.settings["brandColor"],
+      SETTINGS_FILE,
+      "brandColor",
+    ],
+    [
+      "bad brandColor",
+      (f) => (f.settings["brandColor"] = "blue"),
+      SETTINGS_FILE,
+      "brandColor",
+    ],
+    [
+      "missing outputFileNames",
+      (f) => delete f.settings["outputFileNames"],
+      SETTINGS_FILE,
+      "outputFileNames",
+    ],
+    [
+      "pattern without group",
+      (f) => (f.settings["languagePattern"] = "^yaawn-"),
+      SETTINGS_FILE,
+      "languagePattern",
+    ],
+    [
+      "pattern with two groups",
+      (f) => (f.settings["languagePattern"] = "(a)(b)"),
+      SETTINGS_FILE,
+      "languagePattern",
+    ],
+    [
+      "wrong type",
+      (f) => (f.settings["filePrefix"] = 3),
+      SETTINGS_FILE,
+      "filePrefix",
+    ],
     [
       "implication key not a tag",
       (f) => (f.settings["languageImplications"] = { "T S": ["js"] }),
@@ -245,46 +337,138 @@ describe("loadConfig", () => {
       SETTINGS_FILE,
       "languageImplications.ts",
     ],
-    ["implication not strings", (f) => (f.settings["languageImplications"] = { ts: [1] }), SETTINGS_FILE, ""],
-    ["missing sections", (f) => delete f.wizard["sections"], WIZARD_FILE, "sections"],
-    ["bad kind", (f) => (section(f, 0)["kind"] = "dropdown"), WIZARD_FILE, "sections[0].kind"],
-    ["missing title", (f) => delete section(f, 0)["title"], WIZARD_FILE, "sections[0].title"],
-    ["duplicate id", (f) => (section(f, 1)["id"] = section(f, 0)["id"]), WIZARD_FILE, "sections[1].id"],
-    ["unknown targetFile", (f) => (section(f, 1)["targetFile"] = "nope"), WIZARD_FILE, "sections[1].targetFile"],
-    ["missing settingsFileName", (f) => delete f.settings["settingsFileName"], SETTINGS_FILE, "settingsFileName"],
-    ["settingsFileName path", (f) => (f.settings["settingsFileName"] = "../x.json"), SETTINGS_FILE, "settingsFileName"],
+    [
+      "implication not strings",
+      (f) => (f.settings["languageImplications"] = { ts: [1] }),
+      SETTINGS_FILE,
+      "",
+    ],
+    [
+      "missing sections",
+      (f) => delete f.wizard["sections"],
+      WIZARD_FILE,
+      "sections",
+    ],
+    [
+      "bad kind",
+      (f) => (section(f, 0)["kind"] = "dropdown"),
+      WIZARD_FILE,
+      "sections[0].kind",
+    ],
+    [
+      "missing title",
+      (f) => delete section(f, 0)["title"],
+      WIZARD_FILE,
+      "sections[0].title",
+    ],
+    [
+      "duplicate id",
+      (f) => (section(f, 1)["id"] = section(f, 0)["id"]),
+      WIZARD_FILE,
+      "sections[1].id",
+    ],
+    [
+      "unknown targetFile",
+      (f) => (section(f, TEXT_LIST_INDEX)["targetFile"] = "nope"),
+      WIZARD_FILE,
+      `sections[${TEXT_LIST_INDEX}].targetFile`,
+    ],
+    [
+      "missing settingsFileName",
+      (f) => delete f.settings["settingsFileName"],
+      SETTINGS_FILE,
+      "settingsFileName",
+    ],
+    [
+      "settingsFileName path",
+      (f) => (f.settings["settingsFileName"] = "../x.json"),
+      SETTINGS_FILE,
+      "settingsFileName",
+    ],
     [
       "unknown agent option",
       (f) => (agentOption(f, 0)["value"] = "rm -rf"),
       WIZARD_FILE,
-      "sections[0].options[0].value",
+      `sections[${AGENT_INDEX}].options[0].value`,
     ],
     [
       "unknown agent option key",
       (f) => (agentOption(f, 0)["extra"] = "x"),
       WIZARD_FILE,
-      "sections[0].options[0].extra",
+      `sections[${AGENT_INDEX}].options[0].extra`,
     ],
     [
       "duplicate agent option",
       (f) => (agentOption(f, 1)["value"] = AGENT_COPILOT),
       WIZARD_FILE,
-      "sections[0].options[1].value",
+      `sections[${AGENT_INDEX}].options[1].value`,
     ],
-    ["empty agent label", (f) => (agentOption(f, 1)["label"] = ""), WIZARD_FILE, "sections[0].options[1].label"],
-    ["no agent options", (f) => (section(f, 0)["options"] = []), WIZARD_FILE, "sections[0].options"],
-    ["default not an option", (f) => (section(f, 0)["default"] = "vim"), WIZARD_FILE, "sections[0].default"],
+    [
+      "empty agent label",
+      (f) => (agentOption(f, 1)["label"] = ""),
+      WIZARD_FILE,
+      `sections[${AGENT_INDEX}].options[1].label`,
+    ],
+    [
+      "no agent options",
+      (f) => (section(f, AGENT_INDEX)["options"] = []),
+      WIZARD_FILE,
+      `sections[${AGENT_INDEX}].options`,
+    ],
+    [
+      "default not an option",
+      (f) => (section(f, AGENT_INDEX)["default"] = "vim"),
+      WIZARD_FILE,
+      `sections[${AGENT_INDEX}].default`,
+    ],
     [
       "single-select with targetFile",
-      (f) => (section(f, 0)["targetFile"] = "definitionOfDone"),
+      (f) => (section(f, AGENT_INDEX)["targetFile"] = "definitionOfDone"),
       WIZARD_FILE,
-      "sections[0].targetFile",
+      `sections[${AGENT_INDEX}].targetFile`,
+    ],
+    [
+      "unknown repo agent option",
+      (f) => (repoAgentOption(f, 2)["value"] = "vim"),
+      WIZARD_FILE,
+      `sections[${REPO_AGENTS_INDEX}].options[2].value`,
+    ],
+    [
+      "duplicate repo agent option",
+      (f) => (repoAgentOption(f, 1)["value"] = AGENT_COPILOT),
+      WIZARD_FILE,
+      `sections[${REPO_AGENTS_INDEX}].options[1].value`,
+    ],
+    [
+      "repo agents default not an option",
+      (f) => (section(f, REPO_AGENTS_INDEX)["default"] = ""),
+      WIZARD_FILE,
+      `sections[${REPO_AGENTS_INDEX}].default`,
+    ],
+    [
+      "agents-multiselect with targetFile",
+      (f) => (section(f, REPO_AGENTS_INDEX)["targetFile"] = "definitionOfDone"),
+      WIZARD_FILE,
+      `sections[${REPO_AGENTS_INDEX}].targetFile`,
+    ],
+    [
+      "second agents-multiselect section",
+      (f) =>
+        (f.wizard["sections"] as Json[]).push({
+          ...section(f, REPO_AGENTS_INDEX),
+          id: "more-agents",
+        }),
+      WIZARD_FILE,
+      "sections",
     ],
     [
       "options on text list",
-      (f) => (section(f, 1)["options"] = section(f, 0)["options"]),
+      (f) =>
+        (section(f, TEXT_LIST_INDEX)["options"] = section(f, AGENT_INDEX)[
+          "options"
+        ]),
       WIZARD_FILE,
-      "sections[1].options",
+      `sections[${TEXT_LIST_INDEX}].options`,
     ],
     [
       "pull-request option not yes or no",
@@ -314,12 +498,12 @@ describe("loadConfig", () => {
       "yes or no in the agent section",
       (f) => (agentOption(f, 0)["value"] = CHOICE_YES),
       WIZARD_FILE,
-      "sections[0].options[0].value",
+      `sections[${AGENT_INDEX}].options[0].value`,
     ],
     [
       "empty option of another single-select",
       (f) =>
-        Object.assign(section(f, 1), {
+        Object.assign(section(f, TEXT_LIST_INDEX), {
           id: "other-choice",
           kind: KIND_SINGLE_SELECT,
           targetFile: "",
@@ -327,20 +511,50 @@ describe("loadConfig", () => {
           default: "",
         }),
       WIZARD_FILE,
-      "sections[1].options[0].value",
+      `sections[${TEXT_LIST_INDEX}].options[0].value`,
     ],
-    ["missing invalidAgent message", (f) => delete messages(f)["invalidAgent"], WIZARD_FILE, "messages.invalidAgent"],
-    ["missing message", (f) => delete messages(f)["help"], WIZARD_FILE, "messages.help"],
+    [
+      "missing invalidAgent message",
+      (f) => delete messages(f)["invalidAgent"],
+      WIZARD_FILE,
+      "messages.invalidAgent",
+    ],
+    [
+      "missing message",
+      (f) => delete messages(f)["help"],
+      WIZARD_FILE,
+      "messages.help",
+    ],
     [
       "empty uninstall message",
       (f) => (messages(f)["uninstallNpmHint"] = ""),
       WIZARD_FILE,
       "messages.uninstallNpmHint",
     ],
-    ["empty syncTargets", (f) => (f.tasks["syncTargets"] = []), INSTALL_TASKS_FILE, "syncTargets"],
-    ["missing source", (f) => delete syncTarget(f, 0)["source"], INSTALL_TASKS_FILE, "syncTargets[0].source"],
-    ["escaping target", (f) => (syncTarget(f, 0)["target"] = "../outside"), INSTALL_TASKS_FILE, "syncTargets[0].target"],
-    ["absolute source", (f) => (syncTarget(f, 0)["source"] = "/etc"), INSTALL_TASKS_FILE, "syncTargets[0].source"],
+    [
+      "empty syncTargets",
+      (f) => (f.tasks["syncTargets"] = []),
+      INSTALL_TASKS_FILE,
+      "syncTargets",
+    ],
+    [
+      "missing source",
+      (f) => delete syncTarget(f, 0)["source"],
+      INSTALL_TASKS_FILE,
+      "syncTargets[0].source",
+    ],
+    [
+      "escaping target",
+      (f) => (syncTarget(f, 0)["target"] = "../outside"),
+      INSTALL_TASKS_FILE,
+      "syncTargets[0].target",
+    ],
+    [
+      "absolute source",
+      (f) => (syncTarget(f, 0)["source"] = "/etc"),
+      INSTALL_TASKS_FILE,
+      "syncTargets[0].source",
+    ],
     [
       "removeFirst without prefix",
       (f) => (syncTarget(f, 0)["removeFirst"] = ["skills/*"]),
@@ -359,7 +573,12 @@ describe("loadConfig", () => {
       INSTALL_TASKS_FILE,
       "syncTargets[0].removeFirst[0]",
     ],
-    ["seedOnly not strings", (f) => (syncTarget(f, 1)["seedOnly"] = [1]), INSTALL_TASKS_FILE, ""],
+    [
+      "seedOnly not strings",
+      (f) => (syncTarget(f, 1)["seedOnly"] = [1]),
+      INSTALL_TASKS_FILE,
+      "",
+    ],
     [
       "seedOnly path",
       (f) => (syncTarget(f, 0)["seedOnly"] = ["a/b.md"]),
@@ -396,7 +615,12 @@ describe("loadConfig", () => {
       SETTINGS_FILE,
       "outputDirNames",
     ],
-    ["outputDirNames not strings", (f) => (f.settings["outputDirNames"] = { userRoles: 1 }), SETTINGS_FILE, ""],
+    [
+      "outputDirNames not strings",
+      (f) => (f.settings["outputDirNames"] = { userRoles: 1 }),
+      SETTINGS_FILE,
+      "",
+    ],
     ...["", ".", "..", "../roles", "a/b", "a\\b", "/roles", "ro*les"].map(
       (name): [string, (fixture: Fixture) => void, string, string] => [
         `outputDirNames path ${JSON.stringify(name)}`,
@@ -407,13 +631,20 @@ describe("loadConfig", () => {
     ),
     [
       "outputDirNames reusing an outputFileNames key",
-      (f) => (f.settings["outputDirNames"] = { userRoles: "roles", definitionOfDone: "dod" }),
+      (f) =>
+        (f.settings["outputDirNames"] = {
+          userRoles: "roles",
+          definitionOfDone: "dod",
+        }),
       SETTINGS_FILE,
       "outputDirNames.definitionOfDone",
     ],
     [
       "outputDirNames reusing an outputFileNames name",
-      (f) => (f.settings["outputDirNames"] = { userRoles: "yaawn-definition-of-done.md" }),
+      (f) =>
+        (f.settings["outputDirNames"] = {
+          userRoles: "yaawn-definition-of-done.md",
+        }),
       SETTINGS_FILE,
       "outputDirNames.userRoles",
     ],
@@ -431,19 +662,26 @@ describe("loadConfig", () => {
     ],
     [
       "text-list targetFile naming an output directory",
-      (f) => (section(f, 1)["targetFile"] = "userRoles"),
+      (f) => (section(f, TEXT_LIST_INDEX)["targetFile"] = "userRoles"),
       WIZARD_FILE,
-      "sections[1].targetFile",
+      `sections[${TEXT_LIST_INDEX}].targetFile`,
     ],
     [
       "options on a roles-list",
-      (f) => (section(f, ROLES_INDEX)["options"] = section(f, 0)["options"]),
+      (f) =>
+        (section(f, ROLES_INDEX)["options"] = section(f, AGENT_INDEX)[
+          "options"
+        ]),
       WIZARD_FILE,
       `sections[${ROLES_INDEX}].options`,
     ],
     [
       "second roles-list section",
-      (f) => (f.wizard["sections"] as Json[]).push({ ...section(f, ROLES_INDEX), id: "more-roles" }),
+      (f) =>
+        (f.wizard["sections"] as Json[]).push({
+          ...section(f, ROLES_INDEX),
+          id: "more-roles",
+        }),
       WIZARD_FILE,
       "sections",
     ],
@@ -495,20 +733,21 @@ describe("Config agent setting", () => {
   });
 
   async function readSettingsFile(): Promise<string> {
-    return fs.readFile(path.join(project, PROJECT_DIR, "yaawn-settings.json"), "utf8");
+    return fs.readFile(
+      path.join(project, PROJECT_DIR, "yaawn-settings.json"),
+      "utf8",
+    );
   }
 
   it("round-trips the saved agent", async () => {
     const config = loadConfig(packageRoot);
 
     expect(config.previousAgent(project)).toBeUndefined();
-    expect(config.resolveAgent(project)).toBe(AGENT_COPILOT);
 
     config.saveAgent(project, AGENT_CLAUDE);
 
     expect(await readSettingsFile()).toBe('{"agent":"claude"}\n');
     expect(config.previousAgent(project)).toBe(AGENT_CLAUDE);
-    expect(config.resolveAgent(project, AGENT_COPILOT)).toBe(AGENT_COPILOT);
   });
 
   it("round-trips vibe as the saved agent", async () => {
@@ -518,14 +757,15 @@ describe("Config agent setting", () => {
 
     expect(await readSettingsFile()).toBe('{"agent":"vibe"}\n');
     expect(config.previousAgent(project)).toBe(AGENT_VIBE);
-    expect(config.resolveAgent(project)).toBe(AGENT_VIBE);
   });
 
   it("rejects an unknown agent without writing", async () => {
     const config = loadConfig(packageRoot);
 
     expect(() => config.saveAgent(project, "vim")).toThrow(UnknownAgentError);
-    await expect(fs.stat(path.join(project, PROJECT_DIR))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(
+      fs.stat(path.join(project, PROJECT_DIR)),
+    ).rejects.toMatchObject({ code: "ENOENT" });
   });
 });
 
@@ -535,7 +775,10 @@ describe("readAgentSetting", () => {
     ["unknown agent", '{"agent":"vim"}'],
     ["wrong type", '{"agent":1}'],
     ["empty object", "{}"],
-    ["oversized", `{"agent":"claude","pad":"${"x".repeat(MAX_SETTINGS_SIZE)}"}`],
+    [
+      "oversized",
+      `{"agent":"claude","pad":"${"x".repeat(MAX_SETTINGS_SIZE)}"}`,
+    ],
   ])("fails safe on a %s file", async (_name, content) => {
     const filePath = path.join(await makeTempDir(), "yaawn-settings.json");
     await fs.writeFile(filePath, content);
@@ -559,16 +802,25 @@ describe("Config pull request setting", () => {
     return fs.readFile(settingsPath(), "utf8");
   }
 
-  it.each([true, false])("round-trips %s as the saved choice", async (enabled) => {
-    const config = loadConfig(packageRoot);
+  it.each([true, false])(
+    "round-trips %s as the saved choice",
+    async (enabled) => {
+      const config = loadConfig(packageRoot);
 
-    expect(config.previousVerificationOpensPullRequest(project)).toBeUndefined();
+      expect(
+        config.previousVerificationOpensPullRequest(project),
+      ).toBeUndefined();
 
-    config.saveVerificationOpensPullRequest(project, enabled);
+      config.saveVerificationOpensPullRequest(project, enabled);
 
-    expect(await readSettingsFile()).toBe(`{"verificationOpensPullRequest":${enabled}}\n`);
-    expect(config.previousVerificationOpensPullRequest(project)).toBe(enabled);
-  });
+      expect(await readSettingsFile()).toBe(
+        `{"verificationOpensPullRequest":${enabled}}\n`,
+      );
+      expect(config.previousVerificationOpensPullRequest(project)).toBe(
+        enabled,
+      );
+    },
+  );
 
   it("keeps the saved agent when the pull-request choice is written", async () => {
     const config = loadConfig(packageRoot);
@@ -576,7 +828,9 @@ describe("Config pull request setting", () => {
 
     config.saveVerificationOpensPullRequest(project, false);
 
-    expect(await readSettingsFile()).toBe('{"agent":"claude","verificationOpensPullRequest":false}\n');
+    expect(await readSettingsFile()).toBe(
+      '{"agent":"claude","verificationOpensPullRequest":false}\n',
+    );
     expect(config.previousAgent(project)).toBe(AGENT_CLAUDE);
     expect(config.previousVerificationOpensPullRequest(project)).toBe(false);
   });
@@ -587,18 +841,25 @@ describe("Config pull request setting", () => {
 
     config.saveAgent(project, AGENT_VIBE);
 
-    expect(await readSettingsFile()).toBe('{"agent":"vibe","verificationOpensPullRequest":false}\n');
+    expect(await readSettingsFile()).toBe(
+      '{"agent":"vibe","verificationOpensPullRequest":false}\n',
+    );
     expect(config.previousVerificationOpensPullRequest(project)).toBe(false);
   });
 
   it("drops unknown keys and invalid values on the next write", async () => {
     const config = loadConfig(packageRoot);
     await fs.mkdir(path.join(project, PROJECT_DIR), { recursive: true });
-    await fs.writeFile(settingsPath(), '{"agent":"vim","verificationOpensPullRequest":"yes","extra":1}');
+    await fs.writeFile(
+      settingsPath(),
+      '{"agent":"vim","verificationOpensPullRequest":"yes","extra":1}',
+    );
 
     config.saveVerificationOpensPullRequest(project, true);
 
-    expect(await readSettingsFile()).toBe('{"verificationOpensPullRequest":true}\n');
+    expect(await readSettingsFile()).toBe(
+      '{"verificationOpensPullRequest":true}\n',
+    );
   });
 
   it("leaves no temp file behind", async () => {
@@ -607,14 +868,23 @@ describe("Config pull request setting", () => {
     config.saveAgent(project, AGENT_COPILOT);
     config.saveVerificationOpensPullRequest(project, true);
 
-    expect(await fs.readdir(path.join(project, PROJECT_DIR))).toEqual(["yaawn-settings.json"]);
+    expect(await fs.readdir(path.join(project, PROJECT_DIR))).toEqual([
+      "yaawn-settings.json",
+    ]);
   });
 
   it("rejects a non-boolean choice without writing", async () => {
     const filePath = settingsPath();
 
-    expect(() => writeVerificationOpensPullRequestSetting(filePath, "true" as unknown as boolean)).toThrow(TypeError);
-    await expect(fs.stat(path.join(project, PROJECT_DIR))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(() =>
+      writeVerificationOpensPullRequestSetting(
+        filePath,
+        "true" as unknown as boolean,
+      ),
+    ).toThrow(TypeError);
+    await expect(
+      fs.stat(path.join(project, PROJECT_DIR)),
+    ).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("writes both keys in a stable order", async () => {
@@ -623,7 +893,9 @@ describe("Config pull request setting", () => {
     writeVerificationOpensPullRequestSetting(filePath, true);
     writeAgentSetting(filePath, AGENT_CLAUDE);
 
-    expect(await readSettingsFile()).toBe('{"agent":"claude","verificationOpensPullRequest":true}\n');
+    expect(await readSettingsFile()).toBe(
+      '{"agent":"claude","verificationOpensPullRequest":true}\n',
+    );
   });
 });
 
@@ -636,7 +908,10 @@ describe("readVerificationOpensPullRequestSetting", () => {
     ["null value", '{"verificationOpensPullRequest":null}'],
     ["array document", "[true]"],
     ["inherited key", '{"__proto__":{"verificationOpensPullRequest":true}}'],
-    ["oversized", `{"verificationOpensPullRequest":true,"pad":"${"x".repeat(MAX_SETTINGS_SIZE)}"}`],
+    [
+      "oversized",
+      `{"verificationOpensPullRequest":true,"pad":"${"x".repeat(MAX_SETTINGS_SIZE)}"}`,
+    ],
   ])("fails safe on a %s file", async (_name, content) => {
     const filePath = path.join(await makeTempDir(), "yaawn-settings.json");
     await fs.writeFile(filePath, content);
@@ -645,18 +920,33 @@ describe("readVerificationOpensPullRequestSetting", () => {
   });
 
   it("fails safe on a missing file", async () => {
-    expect(readVerificationOpensPullRequestSetting(path.join(await makeTempDir(), "missing.json"))).toBeUndefined();
+    expect(
+      readVerificationOpensPullRequestSetting(
+        path.join(await makeTempDir(), "missing.json"),
+      ),
+    ).toBeUndefined();
   });
 
   it("fails safe on a directory", async () => {
-    expect(readVerificationOpensPullRequestSetting(await makeTempDir())).toBeUndefined();
+    expect(
+      readVerificationOpensPullRequestSetting(await makeTempDir()),
+    ).toBeUndefined();
   });
 
   it.each([true, false])("reads a plain %s", async (enabled) => {
     const filePath = path.join(await makeTempDir(), "yaawn-settings.json");
-    await fs.writeFile(filePath, JSON.stringify({ agent: "claude", verificationOpensPullRequest: enabled }));
+    await fs.writeFile(
+      filePath,
+      JSON.stringify({
+        agent: "claude",
+        verificationOpensPullRequest: enabled,
+      }),
+    );
 
-    expect(readProjectSettings(filePath)).toEqual({ agent: AGENT_CLAUDE, verificationOpensPullRequest: enabled });
+    expect(readProjectSettings(filePath)).toEqual({
+      agent: AGENT_CLAUDE,
+      verificationOpensPullRequest: enabled,
+    });
   });
 });
 
@@ -670,16 +960,27 @@ describe("OutputDir", () => {
 
   it("places the directory and its files in the project directory", () => {
     expect(dir.displayPath()).toBe(".yaawn/roles");
-    expect(dir.destinationPath(project)).toBe(path.join(project, PROJECT_DIR, "roles"));
-    expect(dir.filePath(project, "product-owner.role.md")).toBe(path.join(project, PROJECT_DIR, "roles", "product-owner.role.md"));
+    expect(dir.destinationPath(project)).toBe(
+      path.join(project, PROJECT_DIR, "roles"),
+    );
+    expect(dir.filePath(project, "product-owner.role.md")).toBe(
+      path.join(project, PROJECT_DIR, "roles", "product-owner.role.md"),
+    );
   });
 
-  it.each(["", ".", "..", "../x.role.md", "a/b.role.md", "a\\b.role.md", "*.role.md", "/etc/passwd", "x\u0000.role.md"])(
-    "rejects the file name %j",
-    (fileName) => {
-      expect(() => dir.filePath(project, fileName)).toThrow(PathEscapeError);
-    },
-  );
+  it.each([
+    "",
+    ".",
+    "..",
+    "../x.role.md",
+    "a/b.role.md",
+    "a\\b.role.md",
+    "*.role.md",
+    "/etc/passwd",
+    "x\u0000.role.md",
+  ])("rejects the file name %j", (fileName) => {
+    expect(() => dir.filePath(project, fileName)).toThrow(PathEscapeError);
+  });
 
   it("rejects a directory symlinked outside the project", async () => {
     const outside = await makeTempDir();
@@ -687,15 +988,24 @@ describe("OutputDir", () => {
     await fs.symlink(outside, path.join(project, PROJECT_DIR, "roles"));
 
     expect(() => dir.destinationPath(project)).toThrow(PathEscapeError);
-    expect(() => dir.filePath(project, "developer.role.md")).toThrow(PathEscapeError);
+    expect(() => dir.filePath(project, "developer.role.md")).toThrow(
+      PathEscapeError,
+    );
   });
 
   it("rejects a role file symlinked outside the project", async () => {
     const outside = await makeTempDir();
-    await fs.mkdir(path.join(project, PROJECT_DIR, "roles"), { recursive: true });
+    await fs.mkdir(path.join(project, PROJECT_DIR, "roles"), {
+      recursive: true,
+    });
     await fs.writeFile(path.join(outside, "target.md"), "outside");
-    await fs.symlink(path.join(outside, "target.md"), path.join(project, PROJECT_DIR, "roles", "developer.role.md"));
+    await fs.symlink(
+      path.join(outside, "target.md"),
+      path.join(project, PROJECT_DIR, "roles", "developer.role.md"),
+    );
 
-    expect(() => dir.filePath(project, "developer.role.md")).toThrow(PathEscapeError);
+    expect(() => dir.filePath(project, "developer.role.md")).toThrow(
+      PathEscapeError,
+    );
   });
 });

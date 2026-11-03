@@ -22,12 +22,6 @@ import {
   readAgent,
 } from "./agent.js";
 import {
-  detectKeepAwakeTool,
-  keepAwakeWhileRunning,
-  noKeepAwakeToolMessage,
-  printWalkAwayBanner,
-} from "./keep-awake.js";
-import {
   type ImplementationGroup,
   type LabelAction,
   type Lane,
@@ -46,6 +40,12 @@ import {
   lanePairs,
 } from "./groups.js";
 import {
+  detectKeepAwakeTool,
+  keepAwakeWhileRunning,
+  noKeepAwakeToolMessage,
+  printWalkAwayBanner,
+} from "./keep-awake.js";
+import {
   type LeftoverSession,
   drainOutput,
   findLeftoverAgentSessions,
@@ -56,8 +56,8 @@ import {
   type LaneOutcomeState,
   type StageLabel,
   laneStartedLabel,
-  parseStageMarker,
   runResultLine as outcomeResultLine,
+  parseStageMarker,
   runningResult,
   stoppedResult,
 } from "./stages.js";
@@ -149,7 +149,7 @@ interface LaneRun {
 }
 
 const overnightScript =
-  ".agents/skills/yaawn-implement-plan/scripts/overnight.ts";
+  ".yaawn/skills/yaawn-implement-plan/scripts/overnight.ts";
 
 // The lane must run the orchestrator code of its own worktree — never the
 // main copy's — so the script is resolved against the worktree and handed to
@@ -507,7 +507,7 @@ async function bareLayoutFailures(): Promise<string[]> {
   return layout.value
     ? []
     : [
-        "this repository does not use the bare-repo layout (project root = bare .git, main copy in <project>/main) — set it up as described in .agents/yaawn-worktrees.md, or stay on the previous @yaawn/workflow version",
+        "this repository does not use the bare-repo layout (project root = bare .git, main copy in <project>/main) — set it up as described in .yaawn/yaawn-worktrees.md, or stay on the previous @yaawn/workflow version",
       ];
 }
 
@@ -755,7 +755,9 @@ function printImplementationGroups(groups: ImplementationGroup[]): void {
 }
 
 function describeLane(lane: TitledLane): string[] {
-  const prototype = isPrototype(lane.labels) ? ` (${prototypeNote(lane.issue)})` : "";
+  const prototype = isPrototype(lane.labels)
+    ? ` (${prototypeNote(lane.issue)})`
+    : "";
   const { path: worktree, branch } = laneWorktreeAndBranchFor(lane);
   const header = `  #${lane.issue} — worktree ${worktree}, branch ${branch}${prototype}`;
   const targets = lane.targets.map((target, index) => {
@@ -1131,10 +1133,7 @@ function printSummary(runs: LaneRun[]): void {
 
 // Writes synchronously and exits without waiting for the lanes: one lane's
 // failed write never keeps the others, the summary, or the exit from happening.
-function stopLanesOnSignal(
-  runs: LaneRun[],
-  children: Set<ChildProcess>,
-): void {
+function stopLanesOnSignal(runs: LaneRun[], children: Set<ChildProcess>): void {
   let stopping = false;
   const stop = (): void => {
     if (stopping) return;

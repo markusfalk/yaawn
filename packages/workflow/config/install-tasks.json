@@ -2,7 +2,7 @@
   "syncTargets": [
     {
       "source": "agents",
-      "target": ".agents",
+      "target": ".yaawn",
       "seedOnly": [],
       "removeFirst": [
         "skills/yaawn-*",
@@ -21,13 +21,17 @@
         "yaawn-project-glossary.md"
       ],
       "removeFirst": [],
-      "renames": { "gitignore": ".gitignore" }
+      "renames": {
+        "gitignore": ".gitignore"
+      }
     },
     {
       "source": "github",
       "target": ".github",
       "seedOnly": [],
-      "removeFirst": ["ISSUE_TEMPLATE/yaawn-*"]
+      "removeFirst": [
+        "ISSUE_TEMPLATE/yaawn-*"
+      ]
     }
   ]
 }

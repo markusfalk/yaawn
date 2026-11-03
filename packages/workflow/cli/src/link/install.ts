@@ -1,22 +1,58 @@
 import path from "node:path";
-import { isAgent, UnknownAgentError } from "../config/index.js";
+import {
+  AGENT_VIBE,
+  agents,
+  isAgent,
+  UnknownAgentError,
+} from "../config/index.js";
+import { isContainedDirectory } from "./fs-utils.js";
 import { Linker } from "./linker.js";
-import { writeInstructionBlock } from "./memory.js";
 import type { LinkResult } from "./types.js";
+import {
+  addSkillPath,
+  removeSkillPathRecorded,
+  VIBE_SKILL_PATH,
+} from "./vibe.js";
 
 /**
- * Links the .agents payload for agent: relative symlinks into .agents
- * and, for agents without a linked instructions folder, the managed
- * instruction block in their memory file. A failure is recorded in its
- * result and the remaining links are still attempted; only an unknown
- * agent or an unusable project root rejects.
+ * Wires the .yaawn payload for exactly the selected agents: creates their
+ * links and removes the ones whose entry the payload no longer ships, and
+ * removes every yaawn link of the agents not selected. Vibe gets the
+ * ".yaawn/skills" entry in skill_paths instead of links. A failure is
+ * recorded in its result and the rest is still attempted; only an
+ * unknown agent or an unusable project root rejects.
  */
-export async function linkAgent(projectRoot: string, prefix: string, agent: string): Promise<LinkResult[]> {
-  if (!isAgent(agent)) {
-    throw new UnknownAgentError(agent);
+export async function linkAgents(
+  projectRoot: string,
+  prefix: string,
+  selected: readonly string[],
+): Promise<LinkResult[]> {
+  const unknown = selected.find((agent) => !isAgent(agent));
+  if (unknown !== undefined) {
+    throw new UnknownAgentError(unknown);
   }
   const root = path.resolve(projectRoot);
-  const results = await new Linker(root, prefix).linkAgentFolders(agent);
-  const block = await writeInstructionBlock(root, agent);
-  return block === undefined ? results : [...results, block];
+  const linker = new Linker(root, prefix);
+  const results: LinkResult[] = [];
+  for (const agent of agents()) {
+    const wanted = selected.includes(agent);
+    results.push(
+      ...(wanted ? await linker.link(agent) : await linker.unlink(agent)),
+    );
+    if (agent === AGENT_VIBE) {
+      const result = wanted
+        ? await vibeEntry(root)
+        : await removeSkillPathRecorded(root);
+      if (result !== undefined) {
+        results.push(result);
+      }
+    }
+  }
+  return results;
+}
+
+async function vibeEntry(root: string): Promise<LinkResult | undefined> {
+  return (await isContainedDirectory(root, VIBE_SKILL_PATH))
+    ? addSkillPath(root)
+    : undefined;
 }

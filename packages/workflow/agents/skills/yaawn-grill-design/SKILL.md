@@ -6,19 +6,19 @@ metadata:
   author: markusfalk
 ---
 
-Work in the developer persona (`.agents/personas/yaawn-developer.md`). Load the `yaawn-owasp-security` background lens and apply it silently to every recommended answer — bake mitigations in, and raise a security question only when a risk cannot be mitigated without the user's input.
+Work in the developer persona (`.yaawn/personas/yaawn-developer.md`). Load the `yaawn-owasp-security` background lens and apply it silently to every recommended answer — bake mitigations in, and raise a security question only when a risk cannot be mitigated without the user's input.
 
 Grill how the issue will be built. Treat the story as settled input. If the design exposes a flaw in the story, raise it as a question; never silently rewrite the story. To grill the story itself, use `/yaawn-grill-story`.
 
 Interview the user relentlessly until you reach a shared understanding. Map the design as a design tree — every decision branches into the decisions that depend on it — and walk every branch until no assumption stays unstated.
 
-Load [`.agents/yaawn-grilling.md`](../../yaawn-grilling.md) and follow it — scope check, rounds, bulk round, the ask tool, and ending the session. Load [references/design-checklist.md](./references/design-checklist.md). It lists the branches the design tree must cover.
+Load [`.yaawn/yaawn-grilling.md`](../../../.yaawn/yaawn-grilling.md) and follow it — scope check, rounds, bulk round, the ask tool, and ending the session. Load [references/design-checklist.md](./references/design-checklist.md). It lists the branches the design tree must cover.
 
-Load [`.agents/yaawn-adr.md`](../../yaawn-adr.md) and follow it for the design grill — infer the domain, read its Architecture Decision Records before the first round, surface the accepted ones a question touches, and ask whether one an answer contradicts should be reversed — updated in place.
+Load [`.yaawn/yaawn-adr.md`](../../../.yaawn/yaawn-adr.md) and follow it for the design grill — infer the domain, read its Architecture Decision Records before the first round, surface the accepted ones a question touches, and ask whether one an answer contradicts should be reversed — updated in place.
 
 ## Fact sources
 
-The codebase, the issue and its comments, linked issues, the project glossary `.yaawn/yaawn-project-glossary.md`, yaawn's glossary `.agents/yaawn-glossary.md`, and the ADRs in `.yaawn/adr/<domain>/`.
+The codebase, the issue and its comments, linked issues, the project glossary `.yaawn/yaawn-project-glossary.md`, yaawn's glossary `.yaawn/yaawn-glossary.md`, and the ADRs in `.yaawn/adr/<domain>/`.
 
 Read the issue with `gh issue view <number> --comments`. Standalone without an issue, the user's description of what is being built is the story.
 
@@ -31,7 +31,7 @@ When the user states how something works, check whether the code agrees and surf
 
 ## Keep the project glossary current
 
-The project glossary `.yaawn/yaawn-project-glossary.md` holds the project's domain vocabulary. It is separate from `.agents/yaawn-glossary.md`, which is yaawn's own glossary and is overwritten on install — never write project terms there.
+The project glossary `.yaawn/yaawn-project-glossary.md` holds the project's domain vocabulary. It is separate from `.yaawn/yaawn-glossary.md`, which is yaawn's own glossary and is overwritten on install — never write project terms there.
 
 - Add each project term to the glossary the moment it settles — create the file if it does not exist yet.
 - Write each entry as `- **Term** — definition` and keep the list in alphabetical order.
@@ -40,7 +40,7 @@ The project glossary `.yaawn/yaawn-project-glossary.md` holds the project's doma
 
 ## Record architecture decisions
 
-When a decision passes all three ADR gates — or is an `[ADR]` candidate from a concept grill that still passes them — propose writing an ADR and wait for the user's answer. On yes, write `.yaawn/adr/<domain>/yaawn-<number>-<title>.adr.md` with the MADR 4.x template from `.agents/yaawn-adr.md`. When the user agrees to reverse an ADR, update the existing ADR in place — same file and number, fresh date, `accepted` status — as `.agents/yaawn-adr.md` describes under Reversing. Never overwrite an existing ADR for a new topic — a new topic always gets the next number.
+When a decision passes all three ADR gates — or is an `[ADR]` candidate from a concept grill that still passes them — propose writing an ADR and wait for the user's answer. On yes, write `.yaawn/adr/<domain>/yaawn-<number>-<title>.adr.md` with the MADR 4.x template from `.yaawn/yaawn-adr.md`. When the user agrees to reverse an ADR, update the existing ADR in place — same file and number, fresh date, `accepted` status — as `.yaawn/yaawn-adr.md` describes under Reversing. Never overwrite an existing ADR for a new topic — a new topic always gets the next number.
 
 ## Result
 

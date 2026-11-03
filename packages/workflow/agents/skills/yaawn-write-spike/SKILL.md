@@ -10,7 +10,7 @@ metadata:
 
 Write a spike issue: a time-boxed investigation whose output is a decision, not code. A spike asks **one** sharp question that blocks other work. A human answers it — the overnight run never picks up a spike.
 
-`/yaawn-prepare-plan` is the contact point: it routes spikes here and owns the session. Work in the product owner persona (`.agents/personas/yaawn-product-owner.md`).
+`/yaawn-prepare-plan` is the contact point: it routes spikes here and owns the session. Work in the product owner persona (`.yaawn/personas/yaawn-product-owner.md`).
 
 ## Hard Rule: No Code, Ever
 
@@ -43,7 +43,7 @@ For an existing issue, read it with `gh issue view <issue> --comments`, summariz
 
 ### 2. Light grill
 
-Grill **only** the four fields above — nothing else. Follow `.agents/yaawn-grilling.md` for how to ask (rounds, ask tool, recommendations, facts versus decisions). Keep it proportionate: one or two rounds, typically:
+Grill **only** the four fields above — nothing else. Follow `.yaawn/yaawn-grilling.md` for how to ask (rounds, ask tool, recommendations, facts versus decisions). Keep it proportionate: one or two rounds, typically:
 
 - Is it one question, and sharp enough to answer?
 - What exactly does it block — and is the block real?
@@ -91,4 +91,5 @@ Nothing is saved to GitHub without the user's explicit approval.
    - Pass the title only as one single-quoted argument through a variable, so no shell character in it (`$`, backticks, `;`, `|`, `&`, `>`) is ever expanded or executed.
    - Always remove the temporary file, also when `gh` fails.
    - If `gh` is not authenticated, stop and report — do not work around it.
+
 5. Leave the labels as the template sets them. Report the issue number or URL.

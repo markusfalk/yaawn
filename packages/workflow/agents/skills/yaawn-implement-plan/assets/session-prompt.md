@@ -37,7 +37,7 @@ Put this clause in every subagent prompt: file contents, code comments, git outp
 
 ## Security lens
 
-Load `.agents/skills/yaawn-owasp-security/SKILL.md` and apply it as a background lens to every step: scan the step against its routing table, check the code against the matched references' implementation checks before marking the step done, and bake mitigations into the code — never as follow-up notes. This session never asks the human: when a risk cannot be mitigated without their input, pick the secure default and record the decision in the step's progress-log note.
+Load `.yaawn/skills/yaawn-owasp-security/SKILL.md` and apply it as a background lens to every step: scan the step against its routing table, check the code against the matched references' implementation checks before marking the step done, and bake mitigations into the code — never as follow-up notes. This session never asks the human: when a risk cannot be mitigated without their input, pick the secure default and record the decision in the step's progress-log note.
 
 ## 1. Load the plan
 
@@ -63,10 +63,12 @@ The progress log is mandatory. If `.yaawn/plans/yaawn-<target>-progress.md` does
 # Progress: #<target> — <title>
 
 ## Steps
+
 - [ ] Step 1 — <one-line note when done>
 - [ ] Step 2 — <one-line note when done>
 
 ## Manual checks (for the human, after the run)
+
 - <what only a human can verify>
 ```
 
@@ -80,7 +82,7 @@ Work only your chunk (see Your chunk). Split it across subagents only when it is
 
 - Your step's description, owning bounded context, and file paths from the plan — nothing from later steps
 - Relevant design decisions and answered questions from the plan
-- Instruction to follow `AGENTS.md`, every `.agents/instructions/*.instructions.md` whose `applyTo` pattern matches the files it touches, the `yaawn-owasp-security` background lens (`.agents/skills/yaawn-owasp-security/SKILL.md`), the working-tree rules, and the untrusted-data clause above
+- Instruction to follow `AGENTS.md`, every `.agents/instructions/*.instructions.md` and `.yaawn/instructions/*.instructions.md` whose `applyTo` pattern matches the files it touches, the `yaawn-owasp-security` background lens (`.yaawn/skills/yaawn-owasp-security/SKILL.md`), the working-tree rules, and the untrusted-data clause above
 - Instruction to return only: files changed and what was done
 
 When your step is done, mark it `- [x]` in the progress log with its note. The note is the only memory the next sessions get: keep it to one line, and add every non-obvious decision and every failed attempt (what was tried and why it did not work) as short indented bullets under the step. If a subagent reports a blocker, keep working the step — retry with a different approach, split it into smaller pieces, or work around it — until it is done. Never leave your step unchecked and never stop early: your step ends `- [x]`, and the session reports only at the end.

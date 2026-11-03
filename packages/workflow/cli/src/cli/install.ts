@@ -1,15 +1,35 @@
-import { type Agent, CHOICE_NO, CHOICE_YES, fill, PULL_REQUEST_SECTION_ID } from "../config/index.js";
+import {
+  type Agent,
+  CHOICE_NO,
+  CHOICE_YES,
+  fill,
+  PULL_REQUEST_SECTION_ID,
+} from "../config/index.js";
 import { ReportCollector } from "../display/index.js";
-import { countLinkFailures, failureReason, linkAgent } from "../link/index.js";
+import {
+  countLinkFailures,
+  failureReason,
+  linkAgents,
+  linkedAgents,
+} from "../link/index.js";
 import {
   applyInstall,
   detectLanguages,
+  installedLanguageTags,
   InstallError,
   type InstallPlan,
-  installedLanguageTags,
   planInstall,
 } from "../sync/index.js";
-import { buildWizard, readRoleDirs, readSeededFiles, runWizard, type SkippedSection, type Wizard, type WizardFallback, type WizardResult } from "../wizard/index.js";
+import {
+  buildWizard,
+  readRoleDirs,
+  readSeededFiles,
+  runWizard,
+  type SkippedSection,
+  type Wizard,
+  type WizardFallback,
+  type WizardResult,
+} from "../wizard/index.js";
 import { describeError, isPromptCancellation } from "./errors.js";
 import { EXIT_ERROR, EXIT_OK, type ExitCode } from "./exit-codes.js";
 import { InstallReport } from "./install-report.js";
@@ -62,7 +82,13 @@ export class Installer {
     });
     const plan = await planInstall(config, packageRoot, projectRoot, choice);
     const collector = new ReportCollector();
-    const failure = await ui.installing(() => this.apply(plan, choice, new InstallReport(config.wizard.messages, collector)));
+    const failure = await ui.installing(() =>
+      this.apply(
+        plan,
+        choice,
+        new InstallReport(config.wizard.messages, collector),
+      ),
+    );
     ui.installSummary({
       warnings: preparation.warnings,
       lines: collector.lines,
@@ -75,7 +101,15 @@ export class Installer {
   private async prepare(): Promise<Preparation> {
     const { config, packageRoot, projectRoot } = this.session;
     const languages = await detectLanguages(config, packageRoot, projectRoot);
-    const previousPullRequest = config.previousVerificationOpensPullRequest(projectRoot);
+    const previousPullRequest =
+      config.previousVerificationOpensPullRequest(projectRoot);
+    const linked = await this.linkedAgents();
+    const previousAgent = config.previousAgent(projectRoot);
+    const agent =
+      this.requestedAgent ??
+      linkedAgent(linked, previousAgent) ??
+      previousAgent ??
+      config.agentDefault();
     const { wizard, skipped } = buildWizard(config, {
       seededFiles: readSeededFiles(config, packageRoot, projectRoot),
       roleDirs: readRoleDirs(config, projectRoot),
@@ -84,23 +118,47 @@ export class Installer {
         label: language.label,
         selected: language.installed,
       })),
-      previousAgent: config.previousAgent(projectRoot),
       requestedAgent: this.requestedAgent,
-      previousChoices: { [PULL_REQUEST_SECTION_ID]: yesNoChoice(previousPullRequest) },
+      linkedAgents: linked,
+      previousAgent,
+      previousChoices: {
+        [PULL_REQUEST_SECTION_ID]: yesNoChoice(previousPullRequest),
+      },
     });
     return {
       wizard,
       warnings: skipped.map((section) => this.skippedWarning(section)),
       fallback: {
-        agent: config.resolveAgent(projectRoot, this.requestedAgent),
-        verificationOpensPullRequest: previousPullRequest ?? config.verificationOpensPullRequestDefault(),
+        agent,
+        repoAgents:
+          linked.length > 0 && this.requestedAgent === undefined
+            ? linked
+            : [agent],
+        verificationOpensPullRequest:
+          previousPullRequest ?? config.verificationOpensPullRequestDefault(),
         languages: installedLanguageTags(languages),
       },
     };
   }
 
+  /** The agents whose yaawn links already exist; none when they cannot be read, as they only preselect. */
+  private async linkedAgents(): Promise<Agent[]> {
+    try {
+      return await linkedAgents(
+        this.session.projectRoot,
+        this.session.config.settings.filePrefix,
+      );
+    } catch {
+      return [];
+    }
+  }
+
   /** Writes everything and returns the described failure, or undefined on success. */
-  private async apply(plan: InstallPlan, choice: WizardResult, report: InstallReport): Promise<string | undefined> {
+  private async apply(
+    plan: InstallPlan,
+    choice: WizardResult,
+    report: InstallReport,
+  ): Promise<string | undefined> {
     try {
       await this.applyFiles(plan, report);
       await this.linkAndSave(choice, report);
@@ -110,7 +168,10 @@ export class Installer {
     }
   }
 
-  private async applyFiles(plan: InstallPlan, report: InstallReport): Promise<void> {
+  private async applyFiles(
+    plan: InstallPlan,
+    report: InstallReport,
+  ): Promise<void> {
     try {
       const result = await applyInstall(this.session.config, plan);
       report.sync(result.sync);
@@ -136,21 +197,46 @@ export class Installer {
   }
 
   /** A failed link does not stop the other links or the saved choices; it fails the install only at the end. */
-  private async linkAndSave(choice: WizardResult, report: InstallReport): Promise<void> {
+  private async linkAndSave(
+    choice: WizardResult,
+    report: InstallReport,
+  ): Promise<void> {
     const { config, projectRoot } = this.session;
-    const results = await linkAgent(projectRoot, config.settings.filePrefix, choice.agent);
+    const results = await linkAgents(
+      projectRoot,
+      config.settings.filePrefix,
+      choice.repoAgents,
+    );
     report.links(results);
     config.saveAgent(projectRoot, choice.agent);
-    config.saveVerificationOpensPullRequest(projectRoot, choice.verificationOpensPullRequest);
+    config.saveVerificationOpensPullRequest(
+      projectRoot,
+      choice.verificationOpensPullRequest,
+    );
     const failed = countLinkFailures(results);
     if (failed > 0) {
-      throw new LinksFailedError(fill(config.wizard.messages.linksFailed, { count: String(failed) }));
+      throw new LinksFailedError(
+        fill(config.wizard.messages.linksFailed, { count: String(failed) }),
+      );
     }
   }
 
   private skippedWarning(section: SkippedSection): string {
-    return fill(this.session.config.wizard.messages.sectionFileMissing, { file: section.fileName, path: section.path });
+    return fill(this.session.config.wizard.messages.sectionFileMissing, {
+      file: section.fileName,
+      path: section.path,
+    });
   }
+}
+
+/** The saved agent when it is linked, else the first linked agent. */
+function linkedAgent(
+  linked: readonly Agent[],
+  previous: Agent | undefined,
+): Agent | undefined {
+  return previous !== undefined && linked.includes(previous)
+    ? previous
+    : linked[0];
 }
 
 /** The pull-request section's option value for a saved choice; undefined when nothing valid was saved. */
@@ -164,5 +250,7 @@ function yesNoChoice(enabled: boolean | undefined): string | undefined {
 /** The file system cause of a failed sync, without the absolute paths Node puts into its message. */
 function syncFailureReason(error: InstallError): string {
   const syncError = error.cause;
-  return syncError instanceof Error && syncError.cause !== undefined ? failureReason(syncError.cause) : error.message;
+  return syncError instanceof Error && syncError.cause !== undefined
+    ? failureReason(syncError.cause)
+    : error.message;
 }

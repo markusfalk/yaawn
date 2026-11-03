@@ -1,4 +1,8 @@
-import { type JsonLocation, readStrictObject, readString } from "./strict-json.js";
+import {
+  type JsonLocation,
+  readStrictObject,
+  readString,
+} from "./strict-json.js";
 
 const MESSAGE_KEYS = [
   "help",
@@ -38,6 +42,7 @@ const MESSAGE_KEYS = [
   "roleEmptySubmit",
   "roleNameUnusable",
   "duplicateRole",
+  "onlyOption",
   "selectedCount",
   "noneSelected",
   "modeTitle",
@@ -63,12 +68,14 @@ const MESSAGE_KEYS = [
   "linkExisted",
   "linkSkipped",
   "linkFailed",
-  "importsCreated",
-  "importsExisted",
-  "importsSkipped",
-  "importsFailed",
+  "linkRemoved",
+  "configCreated",
+  "configExisted",
+  "configSkipped",
+  "configFailed",
+  "configRemoved",
   "linksFailed",
-  "uninstallImportsEntry",
+  "uninstallConfigEntry",
   "projectsUpdated",
   "projectsSkipped",
 ] as const;
@@ -98,7 +105,10 @@ function readMessage(value: unknown, at: JsonLocation): string {
 const PLACEHOLDER = /\{([^{}]+)\}/g;
 
 /** Replaces every {name} placeholder in template with its value in one pass; unknown placeholders stay. */
-export function fill(template: string, values: Readonly<Record<string, string>>): string {
+export function fill(
+  template: string,
+  values: Readonly<Record<string, string>>,
+): string {
   return template.replace(PLACEHOLDER, (placeholder, name: string) =>
     Object.hasOwn(values, name) ? (values[name] ?? placeholder) : placeholder,
   );

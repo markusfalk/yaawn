@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   answerOpenQuestions,
   buildBody,
@@ -82,7 +82,7 @@ const content = new Map<string, string>([
   ],
   [
     "Files to Change",
-    "- `.agents/skills/yaawn-implement-plan/scripts/worktrees.ts`",
+    "- `.yaawn/skills/yaawn-implement-plan/scripts/worktrees.ts`",
   ],
   ["LLM Plan", "1. **[worktrees.ts]** Add the main-copy sync helpers"],
 ]);
@@ -136,7 +136,9 @@ describe("demoteHeadings", () => {
 
   it("keeps the content's own heading hierarchy", () => {
     const markdown = "## What changes\n\n### Details\n";
-    expect(demoteHeadings(markdown, 4)).toBe("#### What changes\n\n##### Details\n");
+    expect(demoteHeadings(markdown, 4)).toBe(
+      "#### What changes\n\n##### Details\n",
+    );
   });
 
   it("ignores headings inside fenced code blocks", () => {
@@ -150,9 +152,15 @@ describe("demoteHeadings", () => {
       "",
     ].join("\n");
     expect(demoteHeadings(markdown, 4)).toBe(
-      ["#### Real", "", "```sh", "# a comment, not a heading", "echo hi", "```", ""].join(
-        "\n",
-      ),
+      [
+        "#### Real",
+        "",
+        "```sh",
+        "# a comment, not a heading",
+        "echo hi",
+        "```",
+        "",
+      ].join("\n"),
     );
   });
 
@@ -172,7 +180,9 @@ describe("buildBody", () => {
   });
 
   it("lets the implementer's extraction see the whole plan", () => {
-    const extracted = implementationPlanSection(buildBody(templateBody, content));
+    const extracted = implementationPlanSection(
+      buildBody(templateBody, content),
+    );
     issueSubsections.forEach((title) => {
       expect(extracted).toContain(`### ${title}`);
     });

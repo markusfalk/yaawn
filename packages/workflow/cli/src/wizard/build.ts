@@ -1,13 +1,14 @@
 import fs from "node:fs";
 
 import {
+  AGENT_SECTION_ID,
   type Config,
+  KIND_AGENTS_MULTISELECT,
   KIND_MULTISELECT,
   KIND_PROJECTS_LIST,
   KIND_ROLES_LIST,
   KIND_SINGLE_SELECT,
   KIND_TEXT_LIST,
-  AGENT_SECTION_ID,
   type Section as SectionSpec,
 } from "../config/index.js";
 import { formatFor, parseItems } from "./items.js";
@@ -43,12 +44,15 @@ export interface BuildInput {
   readonly roleDirs?: ReadonlyMap<string, RoleDir> | undefined;
   /** The language options, with the detected or installed ones selected. */
   readonly languages: readonly Option[];
-  /** The agent saved in the project's settings file. */
-  readonly previousAgent?: string | undefined;
-  /** The agent given with --agent; it wins over the previous choice. */
+  /** The agent given with --agent; it wins over every other preselection and is the only agent checked. */
   readonly requestedAgent?: string | undefined;
+  /** The agents whose yaawn links exist in the project; committed, so they survive a teammate's re-run. */
+  readonly linkedAgents?: readonly string[] | undefined;
+  /** The overnight agent saved in the project's settings file. */
+  readonly previousAgent?: string | undefined;
   /** The saved value of each other single-select section, keyed by section id. */
-  readonly previousChoices?: Readonly<Record<string, string | undefined>> | undefined;
+  readonly previousChoices?:
+    Readonly<Record<string, string | undefined>> | undefined;
 }
 
 export interface BuildOutput {
@@ -59,11 +63,14 @@ export interface BuildOutput {
 /**
  * Creates the wizard from the configured sections in wizard.json order.
  * The multiselect section is left out when there are no options; a
- * text-list section is left out when its file is missing. The agent
- * section preselects the requested agent, else the previous choice, else
- * its configured default; every other single-select section preselects
- * its previous choice, else its default. The projects-list section is
- * bound to no file; the roles-list section is bound to its directory.
+ * text-list section is left out when its file is missing. The
+ * agents-multiselect section checks only the requested agent, else the
+ * linked agents, else the saved agent, else its configured default.
+ * The agent section preselects the requested agent, else a linked agent
+ * (the saved one when it is linked), else the saved agent, else its
+ * configured default; every other single-select section preselects its
+ * previous choice, else its default. The projects-list section is bound
+ * to no file; the roles-list section is bound to its directory.
  */
 export function buildWizard(config: Config, input: BuildInput): BuildOutput {
   const sections: Section[] = [];
@@ -72,6 +79,9 @@ export function buildWizard(config: Config, input: BuildInput): BuildOutput {
     switch (spec.kind) {
       case KIND_SINGLE_SELECT:
         sections.push(newSingleSelect(spec, previousSelections(spec, input)));
+        break;
+      case KIND_AGENTS_MULTISELECT:
+        sections.push(newAgentsMultiselect(spec, input));
         break;
       case KIND_PROJECTS_LIST:
         sections.push(new Section(spec));
@@ -84,7 +94,12 @@ export function buildWizard(config: Config, input: BuildInput): BuildOutput {
       case KIND_ROLES_LIST: {
         const dir = input.roleDirs?.get(spec.targetFile);
         if (dir === undefined) {
-          skipped.push({ id: spec.id, fileName: config.outputDir(spec.targetFile)?.name ?? spec.targetFile, path: "" });
+          skipped.push({
+            id: spec.id,
+            fileName:
+              config.outputDir(spec.targetFile)?.name ?? spec.targetFile,
+            path: "",
+          });
         } else {
           sections.push(new Section(spec, { existing: dir.existing, dir }));
         }
@@ -93,9 +108,15 @@ export function buildWizard(config: Config, input: BuildInput): BuildOutput {
       case KIND_TEXT_LIST: {
         const file = seededFileFor(config, spec, input.seededFiles);
         if (file.content === undefined) {
-          skipped.push({ id: spec.id, fileName: file.fileName, path: file.path });
+          skipped.push({
+            id: spec.id,
+            fileName: file.fileName,
+            path: file.path,
+          });
         } else {
-          sections.push(newTextList(spec, file.fileName, file.path, file.content));
+          sections.push(
+            newTextList(spec, file.fileName, file.path, file.content),
+          );
         }
         break;
       }
@@ -105,22 +126,63 @@ export function buildWizard(config: Config, input: BuildInput): BuildOutput {
 }
 
 /** The values to try before the default, in priority order. */
-function previousSelections(spec: SectionSpec, input: BuildInput): (string | undefined)[] {
+function previousSelections(
+  spec: SectionSpec,
+  input: BuildInput,
+): (string | undefined)[] {
   if (spec.id === AGENT_SECTION_ID) {
-    return [input.requestedAgent, input.previousAgent];
+    const linked = input.linkedAgents ?? [];
+    const previous = input.previousAgent;
+    const linkedFirst =
+      previous !== undefined && linked.includes(previous) ? [previous] : linked;
+    return [input.requestedAgent, ...linkedFirst, previous];
   }
   const choices = input.previousChoices ?? {};
   return [Object.hasOwn(choices, spec.id) ? choices[spec.id] : undefined];
 }
 
-function newSingleSelect(spec: SectionSpec, previous: readonly (string | undefined)[]): Section {
-  const options = spec.options.map((option) => ({ value: option.value, label: option.label, selected: false }));
+function newSingleSelect(
+  spec: SectionSpec,
+  previous: readonly (string | undefined)[],
+): Section {
+  const options = spec.options.map((option) => ({
+    value: option.value,
+    label: option.label,
+    selected: false,
+  }));
   const section = new Section(spec, { options });
   section.setSelected([...previous, spec.default]);
   return section;
 }
 
-function newTextList(spec: SectionSpec, fileName: string, path: string, content: string): Section {
+function newAgentsMultiselect(spec: SectionSpec, input: BuildInput): Section {
+  const options = spec.options.map((option) => ({
+    value: option.value,
+    label: option.label,
+    selected: false,
+  }));
+  const section = new Section(spec, { options });
+  section.setSelected(repoAgentsPreselection(input));
+  if (section.selectedValues().length === 0) {
+    section.setSelected([spec.default]);
+  }
+  return section;
+}
+
+function repoAgentsPreselection(input: BuildInput): (string | undefined)[] {
+  if (input.requestedAgent !== undefined) {
+    return [input.requestedAgent];
+  }
+  const linked = input.linkedAgents ?? [];
+  return linked.length > 0 ? [...linked] : [input.previousAgent];
+}
+
+function newTextList(
+  spec: SectionSpec,
+  fileName: string,
+  path: string,
+  content: string,
+): Section {
   const format = formatFor(spec.targetFile);
   return new Section(spec, {
     existing: parseItems(content, format),
@@ -128,8 +190,16 @@ function newTextList(spec: SectionSpec, fileName: string, path: string, content:
   });
 }
 
-function seededFileFor(config: Config, spec: SectionSpec, seededFiles: ReadonlyMap<string, SeededFile>): SeededFile {
-  const missing = { fileName: config.outputFile(spec.targetFile)?.name ?? spec.targetFile, path: "", content: undefined };
+function seededFileFor(
+  config: Config,
+  spec: SectionSpec,
+  seededFiles: ReadonlyMap<string, SeededFile>,
+): SeededFile {
+  const missing = {
+    fileName: config.outputFile(spec.targetFile)?.name ?? spec.targetFile,
+    path: "",
+    content: undefined,
+  };
   return seededFiles.get(spec.targetFile) ?? missing;
 }
 
@@ -139,16 +209,27 @@ function seededFileFor(config: Config, spec: SectionSpec, seededFiles: ReadonlyM
  * are contained in their roots; read errors other than a missing file
  * are thrown so the install fails closed.
  */
-export function readSeededFiles(config: Config, packageRoot: string, projectRoot: string): Map<string, SeededFile> {
+export function readSeededFiles(
+  config: Config,
+  packageRoot: string,
+  projectRoot: string,
+): Map<string, SeededFile> {
   const files = new Map<string, SeededFile>();
-  for (const spec of config.wizard.sections.filter((section) => section.kind === KIND_TEXT_LIST)) {
+  for (const spec of config.wizard.sections.filter(
+    (section) => section.kind === KIND_TEXT_LIST,
+  )) {
     const output = config.outputFile(spec.targetFile);
     if (output === undefined) {
       continue;
     }
     const destination = output.destinationPath(projectRoot);
-    const content = readOptional(destination) ?? readOptional(output.sourcePath(packageRoot));
-    files.set(spec.targetFile, { fileName: output.name, path: destination, content });
+    const content =
+      readOptional(destination) ?? readOptional(output.sourcePath(packageRoot));
+    files.set(spec.targetFile, {
+      fileName: output.name,
+      path: destination,
+      content,
+    });
   }
   return files;
 }
@@ -159,9 +240,14 @@ export function readSeededFiles(config: Config, packageRoot: string, projectRoot
  * created here. Paths are contained in the project; other read errors
  * are thrown so the install fails closed.
  */
-export function readRoleDirs(config: Config, projectRoot: string): Map<string, RoleDir> {
+export function readRoleDirs(
+  config: Config,
+  projectRoot: string,
+): Map<string, RoleDir> {
   const dirs = new Map<string, RoleDir>();
-  for (const spec of config.wizard.sections.filter((section) => section.kind === KIND_ROLES_LIST)) {
+  for (const spec of config.wizard.sections.filter(
+    (section) => section.kind === KIND_ROLES_LIST,
+  )) {
     const output = config.outputDir(spec.targetFile);
     if (output === undefined) {
       continue;
@@ -184,7 +270,11 @@ function readRoleFileNames(dirPath: string): string[] {
       .map((name) => name.toLowerCase())
       .filter((name) => name.endsWith(ROLE_FILE_SUFFIX));
   } catch (error) {
-    if (error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR")) {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      (error.code === "ENOENT" || error.code === "ENOTDIR")
+    ) {
       return [];
     }
     throw error;

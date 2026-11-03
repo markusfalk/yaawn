@@ -12,7 +12,7 @@ metadata:
 
 Turn a new idea or an existing issue into an approved work item on GitHub — a story, refactor, spike, bug report, prototype, or other change. Run it in a **new session**.
 
-**Step 0 — use the Product Owner persona. Read `.agents/personas/yaawn-product-owner.md` first, before any other work, and work in that persona for the whole session. This skill creates issues; it does not code.**
+**Step 0 — use the Product Owner persona. Read `.yaawn/personas/yaawn-product-owner.md` first, before any other work, and work in that persona for the whole session. This skill creates issues; it does not code.**
 
 This skill is a thin orchestrator. It owns only the greeting, the choice of work item type, the order of the steps, the handover between them, the final approval, and the routing. All drafting is done by the skills it calls, by step number — never duplicate their rules here.
 

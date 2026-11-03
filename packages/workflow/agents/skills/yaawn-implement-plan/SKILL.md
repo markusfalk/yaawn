@@ -10,7 +10,7 @@ metadata:
 
 Start this skill in a new session. It works only from the issue and the files under `.yaawn/plans/`, never from an earlier conversation.
 
-**Step 0 — use the Developer persona. Read `.agents/personas/yaawn-developer.md` first, before any other work, and work in that persona for this skill and every session it launches.**
+**Step 0 — use the Developer persona. Read `.yaawn/personas/yaawn-developer.md` first, before any other work, and work in that persona for this skill and every session it launches.**
 
 ## What this produces
 
@@ -22,7 +22,7 @@ The terminal stays quiet: the walk-away banner, one line `<ISO> #<issue> <state>
 
 Every launch runs its issues as **lanes** — one lane per issue, a single issue included:
 
-- **Worktrees** — each lane runs in its own git worktree `<project>/yaawn-<issue>-<slug>` (inside the project, next to the main copy `<project>/main`; `<slug>` is the issue title, lowercased, only `a-z`, `0-9`, and `-`, at most 40 characters) on branch `yaawn/<issue>`. An issue labelled `Yaawn: Prototype` runs in `<project>/prototype/yaawn-<issue>-<slug>` on branch `prototype/yaawn-<issue>-<slug>` instead (`<slug>` falls back to `prototype` when the title has none) — that branch is never merged to main and no pull request is opened from it. This needs the bare-repo layout — the project root holds a bare `.git` and the main copy is checked out at `<project>/main`; set it up once as described in [`.agents/yaawn-worktrees.md`](../../yaawn-worktrees.md). The worktree is created when its lane starts and reused on relaunch, so relaunching resumes. When the local branch does not exist yet, the lane looks it up on the remote of the main copy's upstream: found there (for example after its worktree was removed), the new local branch tracks the pushed one; not there, it starts from HEAD; remote unreachable, the lane fails with the reason. `/yaawn-verify-executed-plan` later opens the issue's pull request from that branch; for a prototype, `/yaawn-extract-learnings` reads the branch instead. The lane's progress logs, summaries, review reports, and transcripts live under `.yaawn/plans/` **in its worktree**. Uncommitted changes in the main copy are not in the worktrees.
+- **Worktrees** — each lane runs in its own git worktree `<project>/yaawn-<issue>-<slug>` (inside the project, next to the main copy `<project>/main`; `<slug>` is the issue title, lowercased, only `a-z`, `0-9`, and `-`, at most 40 characters) on branch `yaawn/<issue>`. An issue labelled `Yaawn: Prototype` runs in `<project>/prototype/yaawn-<issue>-<slug>` on branch `prototype/yaawn-<issue>-<slug>` instead (`<slug>` falls back to `prototype` when the title has none) — that branch is never merged to main and no pull request is opened from it. This needs the bare-repo layout — the project root holds a bare `.git` and the main copy is checked out at `<project>/main`; set it up once as described in [`.yaawn/yaawn-worktrees.md`](../../../.yaawn/yaawn-worktrees.md). The worktree is created when its lane starts and reused on relaunch, so relaunching resumes. When the local branch does not exist yet, the lane looks it up on the remote of the main copy's upstream: found there (for example after its worktree was removed), the new local branch tracks the pushed one; not there, it starts from HEAD; remote unreachable, the lane fails with the reason. `/yaawn-verify-executed-plan` later opens the issue's pull request from that branch; for a prototype, `/yaawn-extract-learnings` reads the branch instead. The lane's progress logs, summaries, review reports, and transcripts live under `.yaawn/plans/` **in its worktree**. Uncommitted changes in the main copy are not in the worktrees.
 - **Lanes** — the issue numbers given, or with `--ready` the open issues labelled `Yaawn: Ready To Implement`. Every issue is its own lane — its only target is the issue itself.
 - **Parallel** — at most `--max-parallel N` lanes run at once (default: all); a waiting lane starts as soon as a running one ends. Lanes run independently, so pre-flight refuses lanes that change the same file (per `### Files to Change`) or depend on each other.
 - **Result per lane** — `.yaawn/plans/yaawn-<issue>-overnight-result.md` **in the main copy**: the lane's **final block** from its worktree — each target's state, ELI5 summary, and (only in a `--debug` run) its token usage, its review report (prototypes skip the review, so their result has none), the last 20 output lines of every failed target, one `run result:` line, and (only in a `--debug` run) a `run tokens:` list with the lane's total — plus `worktree:` and `branch:` lines. Token usage shows input tokens (cached ones included and also shown on their own) and output tokens, the main agent and the subagents on separate lines. A target's `tokens:` list has one entry per session, named as it ran and in run order — `overnight-session-<i>`, `summarize`, `review-<i>`, `fix-session-blocking`, `fix-session-non-blocking` — followed by a summed `total:` entry:
@@ -75,7 +75,7 @@ Run all commands from the repo root. If the human gave no issue number and no `-
 The overnight sessions cannot ask, so every open question is settled before launch. List them right away — this only fetches the issues, without the slower pre-flight checks:
 
 ```sh
-npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts questions <args>
+npx tsx .yaawn/skills/yaawn-implement-plan/scripts/overnight.ts questions <args>
 ```
 
 It prints one line `#<target> <id> <question>` per unanswered question of every lane target — the question's ID (when set) and its text — or `no unanswered questions`. It writes nothing. If an issue cannot be fetched, it names the issue and exits non-zero: report it and stop.
@@ -101,7 +101,7 @@ Do not create a progress log — the session would treat it as an interrupted ru
 Pass the same arguments the launch will get:
 
 ```sh
-npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts preflight <args>
+npx tsx .yaawn/skills/yaawn-implement-plan/scripts/overnight.ts preflight <args>
 ```
 
 It prints `mode: parallel lanes`, every lane with its worktree path, branch, and targets in run order, the `FAIL` lines, and the main copy's uncommitted changes. Per target it checks whether a plan is saved, which open questions have no answer in the issue's "Questions" table, and whether it depends on an open issue outside the run — for example a spike that is not answered and closed yet. Any `FAIL` blocks the whole launch — nothing is created, no worktree, no branch:
@@ -110,7 +110,7 @@ It prints `mode: parallel lanes`, every lane with its worktree path, branch, and
 - **Conflicts** — two lanes change the same file, an issue is part of two lanes, or a target has a `**Depends on:**` on another lane's issue. Report it; the human drops one of the issues from this launch or runs them one after another. When conflicts exist, pre-flight also prints every group of issues that **can** be implemented together (no shared files within a group), each as a copyable `/yaawn-implement-plan <issues>` command — run one of them to launch a conflict-free set of lanes.
 - **Implementation groups** — at the start of every `--ready` or multi-issue run, pre-flight (with or without `FAIL`) resets the implementation-group labels: it removes every `Yaawn: implementation-group-<n>` label from every open issue (closed issues keep theirs), then recalculates the groups from scratch over all open issues labelled `Yaawn: Ready To Implement` — not only this run's lanes — labels each of them with its group, and prints every group as a numbered, copyable command (`  1. /yaawn-implement-plan 24 25`). Each ready lane issue joins the largest conflict-free group containing it; groups are numbered by size, largest first. The labels are created automatically if missing. No state file is kept: the fresh recalculation at every run start replaces it. Single-issue runs leave the labels untouched and print no implementation groups. A failed label write or reset only warns — labeling never blocks a launch. Runs without ready lane issues print the conflict groups exactly as described above.
 - **Nothing to implement** — `--ready` found no open issue labelled `Yaawn: Ready To Implement`. Report it and stop.
-- **Not the bare-repo layout** — the project root is not a bare `.git` with the main copy at `<project>/main`. Report it and stop; the developer converts the project as described in [`.agents/yaawn-worktrees.md`](../../yaawn-worktrees.md) or stays on the previous `@yaawn/workflow` version.
+- **Not the bare-repo layout** — the project root is not a bare `.git` with the main copy at `<project>/main`. Report it and stop; the developer converts the project as described in [`.yaawn/yaawn-worktrees.md`](../../../.yaawn/yaawn-worktrees.md) or stays on the previous `@yaawn/workflow` version.
 - An active run for one of the issues, or a worktree path that exists but is not a worktree of this repo: report it and stop.
 - **Uncommitted changes in the main copy** are listed but do not fail: they are **not** in the worktrees, which branch from HEAD. Show them and ask whether to continue anyway (or commit them first).
 
@@ -130,7 +130,7 @@ Check whether the label exists with `gh label list --search "Yaawn: Ready To Imp
 With the same arguments as pre-flight:
 
 ```sh
-NO_COLOR=1 npx tsx .agents/skills/yaawn-implement-plan/scripts/overnight.ts run <args>
+NO_COLOR=1 npx tsx .yaawn/skills/yaawn-implement-plan/scripts/overnight.ts run <args>
 ```
 
 Run it in an **async**/background terminal so it keeps running in the editor. Always set `NO_COLOR=1`: you relay the banner into the chat, where color codes show as junk, and some harnesses run background commands in a pseudo-terminal. Launch it exactly once.
@@ -143,7 +143,7 @@ Pass `--debug` in `<args>` to have the results report token usage — each targe
 
 ### Coding agent
 
-The sessions run with the coding agent chosen during setup, saved in `.yaawn/yaawn-settings.json` (`{"agent":"copilot"}`, `{"agent":"claude"}`, or `{"agent":"vibe"}`). No file means `copilot`, exactly as before. Unparsable JSON or an unknown agent makes pre-flight print a `FAIL` line naming the file; a missing agent binary fails pre-flight naming the agent. `--agent copilot|claude|vibe` on `preflight` and `run` overrides the file. The agent is read once in the main copy and passed as `--agent <name>` to every lane, because a lane's worktree may lack an uncommitted settings file. Only `copilot`, `claude`, and `vibe` are accepted; the command is spawned with an argument list, never through a shell.
+The sessions run with the coding agent chosen during setup, saved as `agent` in `.yaawn/yaawn-settings.json` (`{"agent":"copilot"}`, `{"agent":"claude"}`, or `{"agent":"vibe"}`) — the only agent checked, or, when the team checked several, the one picked to run the sessions. No file means `copilot`, exactly as before. Unparsable JSON or an unknown agent makes pre-flight print a `FAIL` line naming the file; a missing agent binary fails pre-flight naming the agent. `--agent copilot|claude|vibe` on `preflight` and `run` overrides the file. The agent is read once in the main copy and passed as `--agent <name>` to every lane, because a lane's worktree may lack an uncommitted settings file. Only `copilot`, `claude`, and `vibe` are accepted; the command is spawned with an argument list, never through a shell.
 
 Claude sessions run as `claude -p <prompt> --model <opus|sonnet> --dangerously-skip-permissions --output-format stream-json --verbose`: `opus` for implement, summarize, and fix sessions, `sonnet` for the review sessions, so the reviewer differs from the implementer. Claude has no `--share`: its stream-json output is written to the transcript instead, so Claude transcripts end in `.jsonl` (`.yaawn/plans/yaawn-<target>-overnight-session-<i>.jsonl`, `-summarize-session.jsonl`, `-review-session-<i>.jsonl`, `-fix-session-blocking.jsonl`, `-fix-session-non-blocking.jsonl`). Claude's token usage comes from the last stream-json `result` event: its `usage` covers the main agent, its `modelUsage` the subagents too. The console still shows only start and end lines.
 
@@ -151,16 +151,16 @@ Vibe sessions run as `vibe -p <prompt> --trust --auto-approve --disabled-tools a
 
 Session flag rationale (edit flags in `agentCli` in [scripts/agent.ts](./scripts/agent.ts) only; Copilot flags below; implement, summarize, review, and fix sessions share them except where noted):
 
-| Flag                                         | Why                                                                                                                                            |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--yolo`                                     | All tools, paths, and URLs without confirmation                                                                                                |
-| `--no-ask-user`                              | Removes the ask tool — the run never blocks on input                                                                                           |
-| `--experimental`                             | All features, not the default subset                                                                                                           |
-| `--model claude-opus-5.5`, `--effort medium` | Requested model and reasoning effort — implement, summarize, and fix sessions                                                                  |
-| `--model gpt-5.3-codex`, `--effort medium`   | Review sessions — a different model family, so the review is independent                                                                       |
-| `--name <target>-<short-title>`              | Recognisable session name, e.g. `1234-add-export-button` (issue title slugified, max 50 chars) plus a per-session suffix: `-<i>` (implement), `-summarize`, `-review-<i>`, `-fix-blocking` / `-fix-non-blocking` |
-| _(no context flag)_                          | 827k context is the model default                                                                                                              |
-| `--share`                                    | Full transcript for review in the morning, one file per session                                                                                |
+| Flag                                         | Why                                                                                                                                                                                                                                          |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--yolo`                                     | All tools, paths, and URLs without confirmation                                                                                                                                                                                              |
+| `--no-ask-user`                              | Removes the ask tool — the run never blocks on input                                                                                                                                                                                         |
+| `--experimental`                             | All features, not the default subset                                                                                                                                                                                                         |
+| `--model claude-opus-5.5`, `--effort medium` | Requested model and reasoning effort — implement, summarize, and fix sessions                                                                                                                                                                |
+| `--model gpt-5.3-codex`, `--effort medium`   | Review sessions — a different model family, so the review is independent                                                                                                                                                                     |
+| `--name <target>-<short-title>`              | Recognisable session name, e.g. `1234-add-export-button` (issue title slugified, max 50 chars) plus a per-session suffix: `-<i>` (implement), `-summarize`, `-review-<i>`, `-fix-blocking` / `-fix-non-blocking`                             |
+| _(no context flag)_                          | 827k context is the model default                                                                                                                                                                                                            |
+| `--share`                                    | Full transcript for review in the morning, one file per session                                                                                                                                                                              |
 | `--usage-output-file`                        | Token usage per agent as JSON (`.yaawn/plans/yaawn-<target>-overnight-session-<i>-usage.json`, `-summarize-usage.json`, `-review-<i>-usage.json`, `-fix-session-blocking-usage.json`, `-fix-session-non-blocking-usage.json`) for the result |
 
 Gotchas:

@@ -14,7 +14,7 @@ When the issue already has content for the subject — story text or an implemen
 
 ### Load the ADRs
 
-Load [`.agents/yaawn-adr.md`](./yaawn-adr.md). Infer the domain from the plan, the session, the request, and the files, then detect and read its Architecture Decision Records before the first round. Without ADRs, never mention them.
+Load [`.yaawn/yaawn-adr.md`](./yaawn-adr.md). Infer the domain from the plan, the session, the request, and the files, then detect and read its Architecture Decision Records before the first round. Without ADRs, never mention them.
 
 ## Ask in rounds
 

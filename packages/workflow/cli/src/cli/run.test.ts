@@ -12,15 +12,16 @@ import {
   CONFIG_DIR,
   fill,
   INSTALL_TASKS_FILE,
+  isAgent,
   loadConfig,
   type Messages,
   SETTINGS_FILE,
   WIZARD_FILE,
 } from "../config/index.js";
 import {
+  type Mode,
   MODE_INSTALL,
   MODE_UNINSTALL,
-  type Mode,
   type Output,
   type OwlInput,
   Renderer,
@@ -41,13 +42,18 @@ const realPackageRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const FIXTURE_VERSION = "9.8.7";
 const SETTINGS_PATH = ".yaawn/yaawn-settings.json";
 
+/** The shipped entries uninstall removes. */
 const shippedEntries = [
-  ".agents/skills/yaawn-a",
-  ".agents/instructions/yaawn-x.ts.instructions.md",
-  ".agents/instructions/yaawn-y.css.instructions.md",
+  ".yaawn/skills/yaawn-a",
+  ".yaawn/instructions/yaawn-x.ts.instructions.md",
+  ".yaawn/instructions/yaawn-y.css.instructions.md",
+  ".github/ISSUE_TEMPLATE/yaawn-bug.md",
+];
+
+/** The seed-only files: installed once, kept by uninstall. */
+const seededEntries = [
   ".yaawn/yaawn-definition-of-done.md",
   ".yaawn/yaawn-verification-commands.md",
-  ".github/ISSUE_TEMPLATE/yaawn-bug.md",
 ];
 
 const ownFiles = [
@@ -55,6 +61,8 @@ const ownFiles = [
   ".agents/instructions/my.instructions.md",
   ".github/ISSUE_TEMPLATE/bug.md",
   ".yaawn/plans/42/plan.md",
+  "AGENTS.md",
+  ".claude/CLAUDE.md",
 ];
 
 const CANCEL = "cancel";
@@ -153,7 +161,10 @@ const acceptingPrompts: Prompts = {
   input: async () => "",
   checkbox: async <Value>(config: {
     choices: readonly CheckboxChoice<Value>[];
-  }) => config.choices.map((choice) => choice.value),
+  }) =>
+    config.choices
+      .filter((choice) => choice.checked || !isAgent(choice.value))
+      .map((choice) => choice.value),
 };
 
 const cancellingPrompts: Prompts = {
@@ -214,11 +225,10 @@ class Harness {
     }
   }
 
-  async savedAgent(): Promise<string> {
-    const settings = JSON.parse(
+  async savedSettings(): Promise<{ agent: string }> {
+    return JSON.parse(
       await fs.readFile(this.project(SETTINGS_PATH), "utf8"),
     ) as { agent: string };
-    return settings.agent;
   }
 
   async savedSettingsText(): Promise<string> {
@@ -245,6 +255,10 @@ class Harness {
 
   async expectLink(relative: string, target: string): Promise<void> {
     expect(await fs.readlink(this.project(relative))).toBe(target);
+  }
+
+  async readProjectFile(relative: string): Promise<string> {
+    return fs.readFile(this.project(relative), "utf8");
   }
 }
 
@@ -526,15 +540,13 @@ describe("run: agent selection", () => {
     ["default copilot", undefined, [], AGENT_COPILOT],
     ["flag claude", undefined, ["--agent", "claude"], AGENT_CLAUDE],
     ["flag with equals", undefined, ["--agent=claude"], AGENT_CLAUDE],
-    ["previous choice kept", '{"agent":"claude"}', [], AGENT_CLAUDE],
+    ["previous kept", '{"agent":"vibe"}', [], AGENT_VIBE],
     [
       "flag overrides previous",
       '{"agent":"claude"}',
       ["--agent", "copilot"],
       AGENT_COPILOT,
     ],
-    ["flag vibe", undefined, ["--agent", "vibe"], AGENT_VIBE],
-    ["previous vibe kept", '{"agent":"vibe"}', [], AGENT_VIBE],
     ["broken previous falls back", '{"agent":"vim"}', [], AGENT_COPILOT],
   ])("saves the agent: %s", async (_name, previous, args, expected) => {
     if (previous !== undefined) {
@@ -544,13 +556,79 @@ describe("run: agent selection", () => {
     const outcome = await harness.run(args, { mode: MODE_INSTALL });
 
     expect(outcome.code).toBe(EXIT_OK);
-    expect(await harness.savedAgent()).toBe(expected);
+    expect((await harness.savedSettings()).agent).toBe(expected);
+  });
+
+  it("preselects the linked agent over the saved one", async () => {
+    expect((await harness.run(["--agent", "claude"])).code).toBe(EXIT_OK);
+    await harness.writeProjectFile(SETTINGS_PATH, '{"agent":"vibe"}');
+
+    const outcome = await harness.run([], { mode: MODE_INSTALL });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(await harness.savedSettings()).toEqual({
+      agent: AGENT_CLAUDE,
+      verificationOpensPullRequest: true,
+    });
+  });
+
+  it("links every checked agent and saves the overnight one", async () => {
+    const prompts: Prompts = {
+      ...acceptingPrompts,
+      select: async <Value>(config: {
+        choices: readonly SelectChoice<Value>[];
+        default?: Value;
+      }) =>
+        config.choices.find((choice) => choice.value === AGENT_CLAUDE)?.value ??
+        (config.default as Value),
+      checkbox: async <Value>(config: {
+        choices: readonly CheckboxChoice<Value>[];
+      }) =>
+        config.choices
+          .filter((choice) => choice.value !== AGENT_VIBE)
+          .map((choice) => choice.value),
+    };
+
+    const outcome = await harness.run([], { prompts });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    await harness.expectLink(".github/skills", "../.yaawn/skills");
+    await harness.expectLink(
+      ".claude/rules/yaawn",
+      "../../.yaawn/instructions",
+    );
+    await harness.expectRemoved([".vibe"]);
+    expect((await harness.savedSettings()).agent).toBe(AGENT_CLAUDE);
+  });
+
+  it("keeps the links of every agent still linked on a re-run", async () => {
+    const checkAll: Prompts = {
+      ...acceptingPrompts,
+      checkbox: async <Value>(config: {
+        choices: readonly CheckboxChoice<Value>[];
+      }) => config.choices.map((choice) => choice.value),
+    };
+    expect((await harness.run([], { prompts: checkAll })).code).toBe(EXIT_OK);
+
+    const outcome = await harness.run([], { mode: MODE_INSTALL });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    await harness.expectLink(".github/skills", "../.yaawn/skills");
+    await harness.expectLink(
+      ".claude/rules/yaawn",
+      "../../.yaawn/instructions",
+    );
+    expect(await harness.readProjectFile(".vibe/config.toml")).toContain(
+      ".yaawn/skills",
+    );
+    expect((await harness.savedSettings()).agent).toBe(AGENT_COPILOT);
   });
 
   it.each([
     [["--agent", "vim"]],
     [["--agent=Claude"]],
     [["--agent"]],
+    [["--agent", "copilot,claude"]],
     [["--agent", "vim", "--agent", "claude"]],
   ])(
     "rejects the unknown agent in %j without echoing it or writing",
@@ -570,7 +648,7 @@ describe("run: agent selection", () => {
 });
 
 describe("parseArgs", () => {
-  it("reads a valid --agent", () => {
+  it("reads a valid --agent value", () => {
     expect(parseArgs(["--agent", "claude"])).toMatchObject({
       agent: AGENT_CLAUDE,
       invalidAgent: false,
@@ -600,20 +678,33 @@ describe("parseArgs", () => {
 });
 
 describe("run: install", () => {
-  it("installs the payload and links the chosen agent", async () => {
+  it("installs the payload to .yaawn and links only the chosen agent", async () => {
     const copilot = await harness.run([]);
 
     expect(copilot.code).toBe(EXIT_OK);
     expect(copilot.asked).toEqual([]);
-    await harness.expectExists(shippedEntries);
-    await harness.expectLink(".github/skills", "../.agents/skills");
-    await harness.expectLink(".github/instructions", "../.agents/instructions");
+    await harness.expectExists([...shippedEntries, ...seededEntries]);
+    await harness.expectRemoved([".agents", ".claude", ".vibe"]);
+    await harness.expectLink(".github/skills", "../.yaawn/skills");
+    await harness.expectLink(
+      ".github/instructions/yaawn",
+      "../../.yaawn/instructions",
+    );
     expect(copilot.stdout).toContain(
       fill(harness.messages().linkCreated, {
         path: ".github/skills",
-        target: "../.agents/skills",
+        target: "../.yaawn/skills",
       }),
     );
+    expect(
+      copilot.stdout.split(
+        fill(harness.messages().synced, { target: ".yaawn" }),
+      ).length - 1,
+    ).toBe(1);
+    expect(copilot.stdout).toContain(
+      fill(harness.messages().synced, { target: ".github" }),
+    );
+    expect(copilot.stdout).not.toMatch(/Synced (agents|yaawn|github)\//);
 
     const claude = await harness.run(["--agent", "claude"], {
       mode: MODE_INSTALL,
@@ -621,11 +712,74 @@ describe("run: install", () => {
 
     expect(claude.code).toBe(EXIT_OK);
     expect(claude.asked).toEqual(["mode"]);
-    await harness.expectLink(".claude/skills", "../.agents/skills");
-    await harness.expectLink(".github/skills", "../.agents/skills");
-    expect(
-      await fs.readFile(harness.project(".claude/CLAUDE.md"), "utf8"),
-    ).toContain("@../.agents/instructions/yaawn-x.ts.instructions.md");
+    await harness.expectLink(
+      ".claude/rules/yaawn",
+      "../../.yaawn/instructions",
+    );
+    await harness.expectLink(
+      ".claude/skills/yaawn-a",
+      "../../.yaawn/skills/yaawn-a",
+    );
+    await harness.expectRemoved([
+      ".github/skills",
+      ".github/instructions",
+      ".vibe",
+    ]);
+  });
+
+  it("leaves the project's own files byte-identical", async () => {
+    const own: Record<string, string> = {
+      "AGENTS.md": "# Team rules\n",
+      ".claude/CLAUDE.md": "@../AGENTS.md\n",
+      ".vscode/settings.json": "{}\n",
+      ".agents/skills/my-skill/SKILL.md": "mine",
+      ".agents/instructions/my.instructions.md": "mine",
+    };
+    for (const [relative, content] of Object.entries(own)) {
+      await harness.writeProjectFile(relative, content);
+    }
+
+    for (const [index, agent] of [
+      AGENT_COPILOT,
+      AGENT_CLAUDE,
+      AGENT_VIBE,
+    ].entries()) {
+      const outcome = await harness.run(
+        ["--agent", agent],
+        index === 0 ? {} : { mode: MODE_INSTALL },
+      );
+
+      expect(outcome.code).toBe(EXIT_OK);
+      for (const [relative, content] of Object.entries(own)) {
+        expect(await harness.readProjectFile(relative)).toBe(content);
+      }
+    }
+    expect(await fs.readdir(harness.project(".agents"))).toEqual([
+      "instructions",
+      "skills",
+    ]);
+  });
+
+  it("removes the links of the previously chosen agent", async () => {
+    expect((await harness.run(["--agent", "claude"])).code).toBe(EXIT_OK);
+
+    const outcome = await harness.run(["--agent", "copilot"], {
+      mode: MODE_INSTALL,
+    });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    await harness.expectRemoved([".claude"]);
+    await harness.expectLink(".github/skills", "../.yaawn/skills");
+  });
+
+  it("changes nothing on a second run with the same answers", async () => {
+    expect((await harness.run(["--agent", "claude"])).code).toBe(EXIT_OK);
+    const before = await snapshot(harness.projectRoot);
+
+    const outcome = await harness.run([], { mode: MODE_INSTALL });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(await snapshot(harness.projectRoot)).toEqual(before);
   });
 
   it("finishes the install and then fails after reporting a failed link", async () => {
@@ -634,11 +788,34 @@ describe("run: install", () => {
     const outcome = await harness.run(["--agent", "claude"]);
 
     expect(outcome.code).toBe(EXIT_ERROR);
-    expect(outcome.stdout).toContain("ln -s ../.agents/skills .claude/skills");
+    expect(outcome.stdout).toContain(
+      "ln -s ../../.yaawn/instructions .claude/rules/yaawn",
+    );
     expect(outcome.stdout + outcome.stderr).toContain(
       fill(harness.messages().linksFailed, { count: "" }).trim(),
     );
-    expect(await harness.savedAgent()).toBe(AGENT_CLAUDE);
+    expect((await harness.savedSettings()).agent).toBe(AGENT_CLAUDE);
+  });
+
+  it("fails after reporting a taken link path with its ln -s command", async () => {
+    await harness.writeProjectFile(
+      ".claude/skills/yaawn-a",
+      "the project's own file",
+    );
+
+    const outcome = await harness.run(["--agent", "claude"]);
+
+    expect(outcome.code).toBe(EXIT_ERROR);
+    expect(outcome.stdout).toContain(
+      "ln -s ../../.yaawn/skills/yaawn-a .claude/skills/yaawn-a",
+    );
+    await harness.expectLink(
+      ".claude/rules/yaawn",
+      "../../.yaawn/instructions",
+    );
+    expect(await harness.readProjectFile(".claude/skills/yaawn-a")).toBe(
+      "the project's own file",
+    );
   });
 
   it("shows the shocked owl at the summary of a failed install", async () => {
@@ -674,21 +851,21 @@ describe("run: install", () => {
     expect(outcome.stdout).toContain("All done. Happy coding!");
   });
 
-  it("writes the Vibe block into AGENTS.md without skill links", async () => {
+  it("adds the Vibe skill path without touching AGENTS.md", async () => {
     await harness.writeProjectFile("AGENTS.md", "# Team rules\n");
 
     const outcome = await harness.run(["--agent", "vibe"]);
 
     expect(outcome.code).toBe(EXIT_OK);
-    const memory = await fs.readFile(harness.project("AGENTS.md"), "utf8");
-    expect(memory.startsWith("# Team rules\n\n")).toBe(true);
-    expect(memory).toContain(
-      "- .agents/instructions/yaawn-x.ts.instructions.md\n",
+    expect(await harness.readProjectFile("AGENTS.md")).toBe("# Team rules\n");
+    expect(await harness.readProjectFile(".vibe/config.toml")).toBe(
+      'skill_paths = [".yaawn/skills"]\n',
     );
     await harness.expectRemoved([
       ".github/skills",
       ".github/instructions",
       ".claude",
+      ".vibe/skills",
     ]);
   });
 
@@ -711,11 +888,11 @@ describe("run: uninstall", () => {
 
     expect(outcome.code).toBe(EXIT_OK);
     await harness.expectRemoved(shippedEntries);
-    await harness.expectExists(ownFiles);
+    await harness.expectExists([...ownFiles, ...seededEntries]);
     const messages = harness.messages();
     for (const expected of [
       messages.uninstallRemoved,
-      ".agents/skills/yaawn-a",
+      ".yaawn/skills/yaawn-a",
       messages.uninstallKeptPlans,
       "npm uninstall @yaawn/workflow",
     ]) {
@@ -768,7 +945,10 @@ describe("run: uninstall", () => {
   it("shows the unsure speech bubble when uninstall is chosen in the mode menu", async () => {
     await harness.installWithOwnFiles();
 
-    const outcome = await harness.run([], { mode: MODE_UNINSTALL, confirm: true });
+    const outcome = await harness.run([], {
+      mode: MODE_UNINSTALL,
+      confirm: true,
+    });
 
     expect(outcome.stdout).toContain("Are you really sure?");
   });
@@ -814,28 +994,32 @@ describe("run: uninstall", () => {
     await harness.expectExists(shippedEntries);
   });
 
-  it("removes the links of every agent and the settings file", async () => {
+  it.each([AGENT_COPILOT, AGENT_CLAUDE, AGENT_VIBE])(
+    "removes the %s links and the settings file",
+    async (agent) => {
+      await harness.installWithOwnFiles();
+      expect(
+        (await harness.run(["--agent", agent], { mode: MODE_INSTALL })).code,
+      ).toBe(EXIT_OK);
+
+      const outcome = await harness.run(["--uninstall"], { confirm: true });
+
+      expect(outcome.code).toBe(EXIT_OK);
+      await harness.expectRemoved([
+        ".github/skills",
+        ".github/instructions",
+        ".claude/rules",
+        ".claude/skills",
+        ".vibe",
+        SETTINGS_PATH,
+      ]);
+      await harness.expectExists([...ownFiles, ...seededEntries]);
+    },
+  );
+
+  it("removes only the Vibe skill path and keeps the other keys", async () => {
     await harness.installWithOwnFiles();
-    expect(
-      (await harness.run(["--agent", "claude"], { mode: MODE_INSTALL })).code,
-    ).toBe(EXIT_OK);
-
-    const outcome = await harness.run(["--uninstall"], { confirm: true });
-
-    expect(outcome.code).toBe(EXIT_OK);
-    await harness.expectRemoved([
-      ".github/skills",
-      ".github/instructions",
-      ".claude/skills",
-      ".claude/CLAUDE.md",
-      SETTINGS_PATH,
-    ]);
-    await harness.expectExists(ownFiles);
-  });
-
-  it("removes the Vibe block and keeps the user's AGENTS.md text", async () => {
-    await harness.installWithOwnFiles();
-    await harness.writeProjectFile("AGENTS.md", "# Team rules\n");
+    await harness.writeProjectFile(".vibe/config.toml", 'model = "x"\n');
     expect(
       (await harness.run(["--agent", "vibe"], { mode: MODE_INSTALL })).code,
     ).toBe(EXIT_OK);
@@ -849,8 +1033,29 @@ describe("run: uninstall", () => {
       SETTINGS_PATH,
     ]);
     await harness.expectExists(ownFiles);
-    expect(await fs.readFile(harness.project("AGENTS.md"), "utf8")).toBe(
-      "# Team rules\n",
+    expect(await harness.readProjectFile(".vibe/config.toml")).toBe(
+      'model = "x"\n',
     );
   });
 });
+
+/** Every path below root with its link target or file content, to compare two runs. */
+async function snapshot(root: string): Promise<Record<string, string>> {
+  const entries: Record<string, string> = {};
+  const walk = async (dir: string): Promise<void> => {
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      const relative = path.relative(root, full);
+      if (entry.isSymbolicLink()) {
+        entries[relative] = `-> ${await fs.readlink(full)}`;
+      } else if (entry.isDirectory()) {
+        entries[relative] = "dir";
+        await walk(full);
+      } else {
+        entries[relative] = await fs.readFile(full, "utf8");
+      }
+    }
+  };
+  await walk(root);
+  return entries;
+}

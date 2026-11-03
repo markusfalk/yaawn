@@ -6,7 +6,7 @@ Agents must never run `git commit`, `git push`, `git rebase`, or any other comma
 
 ## Architecture decisions
 
-Settled architecture decisions are recorded as ADRs in `.yaawn/adr/<domain>/` — format, gates, and workflow in [`.agents/yaawn-adr.md`](.agents/yaawn-adr.md). Migrated out of this file:
+Settled architecture decisions are recorded as ADRs in `.yaawn/adr/<domain>/` — format, gates, and workflow in [`.yaawn/yaawn-adr.md`](.yaawn/yaawn-adr.md). Migrated out of this file:
 
 - [The agent payload is maintained in two copies](.yaawn/adr/package/yaawn-0001-agent-payload-is-maintained-in-two-copies.adr.md)
 - [Create-plan keeps the website in sync](.yaawn/adr/website/yaawn-0002-create-plan-keeps-the-website-in-sync.adr.md)

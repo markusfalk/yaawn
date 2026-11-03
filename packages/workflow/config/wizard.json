@@ -1,9 +1,32 @@
 {
   "sections": [
     {
+      "id": "agents",
+      "title": "Coding Agents",
+      "description": "What coding agents does your team use in this project? yaawn is linked for each one you check.",
+      "kind": "agents-multiselect",
+      "targetFile": "",
+      "placeholder": "",
+      "options": [
+        {
+          "value": "copilot",
+          "label": "GitHub Copilot"
+        },
+        {
+          "value": "claude",
+          "label": "Claude Code"
+        },
+        {
+          "value": "vibe",
+          "label": "Mistral Vibe"
+        }
+      ],
+      "default": "copilot"
+    },
+    {
       "id": "agent",
-      "title": "Coding Agent",
-      "description": "What coding agent should yaawn use?",
+      "title": "Overnight Agent",
+      "description": "What coding agent should run the overnight sessions? Overnight runs use only one.",
       "kind": "single-select",
       "targetFile": "",
       "placeholder": "",
@@ -84,14 +107,14 @@
     }
   ],
   "messages": {
-    "help": "@yaawn/workflow v{version} — installs .agents/ skills, .yaawn/ config and .github/ issue templates\n\nUsage:\n  npx @yaawn/workflow [options]\n\nOptions:\n  --agent <name>   Coding agent to set up: copilot, claude or vibe\n                   (default: the previous choice, else copilot)\n  --uninstall      Remove the yaawn files after listing them and asking\n  -v, --version    Print the version\n  -h, --help       Show this help\n\nThe setup asks, one question after another, for your coding agent, your\nteam's definition of done, your verification commands, whether a\npassing verification opens a pull request (default yes; saved in\n.yaawn/yaawn-settings.json), the user roles your stories are written for\n(one file per role in .yaawn/roles/; none listed means Developer), the GitHub\nprojects new issues are added to (written to the projects line of the\n.github/ issue templates), and which languages your project uses. Only\nthe matching language-tagged instructions (yaawn-*.<lang>.instructions.md)\nare installed. Nothing is written until the setup is complete; ctrl+c\ncancels without writing anything. The installer needs a terminal and\nstops with an error without one.\n\nThen .agents/ is linked where the chosen agent looks for it: Copilot\ngets .github/skills and .github/instructions, Claude gets\n.claude/skills and @-imports in .claude/CLAUDE.md. Vibe reads\n.agents/skills natively and gets a yaawn instruction block in\nAGENTS.md. A link that cannot be created is reported with the ln -s\ncommand to run by hand, and the installer exits with an error.\n\nWhen yaawn is already installed, the installer first asks whether to\ninstall / update or uninstall. Uninstall removes only the files and\nagent links yaawn installed, keeps .yaawn/plans/, and is cancelled\nunless you confirm.",
+    "help": "@yaawn/workflow v{version} — installs .yaawn/ skills, instructions and config and .github/ issue templates\n\nUsage:\n  npx @yaawn/workflow [options]\n\nOptions:\n  --agent <name>   Coding agent to preselect: copilot, claude or vibe;\n                   it is the only agent checked for the project and\n                   preselected for overnight runs (default: the agents\n                   already linked, else the previous choice, else\n                   copilot)\n  --uninstall      Remove the yaawn files after listing them and asking\n  -v, --version    Print the version\n  -h, --help       Show this help\n\nThe setup asks, one question after another, for the coding agents your\nteam uses in the project (check one or more), the one of them that runs\novernight sessions (only one, as overnight runs can only use one; saved\nin .yaawn/yaawn-settings.json), your team's definition of done,\nyour verification commands, whether a\npassing verification opens a pull request (default yes; saved in\n.yaawn/yaawn-settings.json), the user roles your stories are written for\n(one file per role in .yaawn/roles/; none listed means Developer), the GitHub\nprojects new issues are added to (written to the projects line of the\n.github/ issue templates), and which languages your project uses. Only\nthe matching language-tagged instructions (yaawn-*.<lang>.instructions.md)\nare installed. Nothing is written until the setup is complete; ctrl+c\ncancels without writing anything. The installer needs a terminal and\nstops with an error without one.\n\nThen .yaawn/ is linked for every checked agent, and only for them:\nCopilot gets .github/instructions/yaawn and .github/skills, Claude Code\ngets .claude/rules/yaawn and one link per skill and output style in\n.claude/skills/ and .claude/output-styles/, and Vibe gets \".yaawn/skills\"\nin skill_paths of .vibe/config.toml. The links of the unchecked agents\nare removed. yaawn never edits AGENTS.md, CLAUDE.md, .agents/ or any other\nfile of your own. A link that cannot be created is reported with the\nln -s command to run by hand, and the installer exits with an error.\n\nWhen yaawn is already installed, the installer first asks whether to\ninstall / update or uninstall. Uninstall removes only the files and\nagent links yaawn installed, keeps .yaawn/plans/, .yaawn/roles/,\n.yaawn/adr/ and your answers, and is cancelled unless you confirm.",
     "version": "@yaawn/workflow v{version}",
     "headerTitle": "yaawn setup",
     "introTitle": "yaawn",
     "introSubtitle": "@yaawn/workflow v{version}",
     "intro": "Installing skills, instructions, output styles and issue templates...",
     "outroTitle": "All set — yaawn is installed.",
-    "outro": "Next steps:\n  1. Review .yaawn/{definitionOfDone}, .yaawn/{verificationCommands} and .yaawn/{userRoles}/\n  2. Commit .agents/, .yaawn/ and .github/ — they're meant to be tracked\n  3. Start your first plan: /yaawn-prepare-plan",
+    "outro": "Next steps:\n  1. Review .yaawn/{definitionOfDone}, .yaawn/{verificationCommands} and .yaawn/{userRoles}/\n  2. Commit .yaawn/, .github/ and the agent links listed above — they're meant to be tracked\n  3. Start your first plan: /yaawn-prepare-plan",
     "noTerminal": "No terminal detected. The installer is interactive and needs a terminal.",
     "configLoadFailed": "Could not load {file}: {error}",
     "invalidConfig": "Invalid {file}: {field} {problem}",
@@ -100,10 +123,10 @@
     "pathOutsideRoot": "Path {path} escapes {root}",
     "installing": "Installing…",
     "fileKept": "Kept as-is: .yaawn/{file}",
-    "syncSourceMissing": "Source directory not found, skipping: {path}",
-    "syncFailed": "Failed to sync {source}/ files: {error}",
-    "synced": "Synced {source}/ to {target}",
-    "syncedReplaced": "Synced {source}/ to {target} (replaced {count} yaawn entries)",
+    "syncSourceMissing": "Package files for {target}/ not found, skipped them.",
+    "syncFailed": "Failed to sync {target}/: {error}",
+    "synced": "Synced {target}/",
+    "syncedReplaced": "Synced {target}/ (replaced {count} yaawn entries)",
     "languagesInstalled": "Installed language-specific instructions: {languages}",
     "languagesNone": "No language-specific instructions installed.",
     "languagesFailed": "Failed to install language-specific instructions: {error}",
@@ -121,6 +144,7 @@
     "roleEmptySubmit": "Type a role name and press enter; press enter on an empty name to finish.",
     "roleNameUnusable": "Use at least one letter or digit in the role name (device names like CON or NUL are reserved).",
     "duplicateRole": "Already exists: .yaawn/{file}",
+    "onlyOption": "{option} is the only choice, so it is selected.",
     "selectedCount": "{count} selected",
     "noneSelected": "none selected",
     "modeTitle": "yaawn is already installed in this project. What do you want to do?",
@@ -143,14 +167,16 @@
     "invalidAgent": "Unknown --agent value. Use one of: {agents}.",
     "linkCreated": "Linked {path} → {target}",
     "linkExisted": "Already linked: {path} → {target}",
-    "linkSkipped": "Skipped {path}: something else is already there and was left untouched.",
-    "linkFailed": "Could not link {path}: {error}\n  Create it by hand from the project root: ln -s {target} {path}",
-    "importsCreated": "Added the yaawn instruction block to {path}",
-    "importsExisted": "The yaawn instruction block in {path} is up to date",
-    "importsSkipped": "Skipped {path}: it is a symlink or not a regular file and was left untouched.",
-    "importsFailed": "Could not update the yaawn instruction block in {path}: {error}\n  Add a line per file in {target}/ by hand.",
+    "linkSkipped": "Skipped {path}: it or a folder on its way is taken by something yaawn does not own and was left untouched.\n  Free it, then run from the project root: {command}",
+    "linkFailed": "Could not link {path}: {error}\n  Run from the project root: {command}",
+    "linkRemoved": "Removed {path} → {target}",
+    "configCreated": "Added \"{target}\" to skill_paths in {path}",
+    "configExisted": "skill_paths in {path} already lists \"{target}\"",
+    "configSkipped": "Skipped {path}: it is a symlink, not a regular file, or its skill_paths is not a plain list of strings, and was left untouched.\n  Add \"{target}\" to skill_paths by hand.",
+    "configFailed": "Could not update skill_paths in {path}: {error}\n  Add \"{target}\" to skill_paths by hand.",
+    "configRemoved": "Removed \"{target}\" from skill_paths in {path}",
     "linksFailed": "{count} agent link(s) could not be set up — finish them by hand as shown above.",
-    "uninstallImportsEntry": "{path} (only the yaawn instruction block)",
+    "uninstallConfigEntry": "{path} (only the \".yaawn/skills\" entry in skill_paths)",
     "projectsUpdated": "Added the GitHub projects to {path}",
     "projectsSkipped": "Skipped {path}: it has no projects line or is a symlink and was left untouched.",
     "uninstallNoTerminal": "No terminal detected. Uninstall needs a terminal to confirm."

@@ -1,6 +1,8 @@
 ---
-applyTo: '**/*.{html,tsx,jsx}'
-description: 'Write accessible markup following the A11Y Project checklist: alt text, one h1, labelled inputs, table headers, captions, lang. See https://www.a11yproject.com/checklist/'
+applyTo: "**/*.{html,tsx,jsx}"
+paths:
+  - "**/*.{html,tsx,jsx}"
+description: "Write accessible markup following the A11Y Project checklist: alt text, one h1, labelled inputs, table headers, captions, lang. See https://www.a11yproject.com/checklist/"
 ---
 
 ## Accessible HTML

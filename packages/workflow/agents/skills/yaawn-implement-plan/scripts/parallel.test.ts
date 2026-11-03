@@ -9,7 +9,7 @@ import {
 describe("laneScriptPath", () => {
   it("resolves the lane's orchestrator script inside its own worktree", () => {
     expect(laneScriptPath("/repo/yaawn-96-lane")).toBe(
-      "/repo/yaawn-96-lane/.agents/skills/yaawn-implement-plan/scripts/overnight.ts",
+      "/repo/yaawn-96-lane/.yaawn/skills/yaawn-implement-plan/scripts/overnight.ts",
     );
   });
 
@@ -19,7 +19,7 @@ describe("laneScriptPath", () => {
     expect(path.isAbsolute(resolved)).toBe(true);
     expect(resolved).toBe(
       path.resolve(
-        "yaawn-96-lane/.agents/skills/yaawn-implement-plan/scripts/overnight.ts",
+        "yaawn-96-lane/.yaawn/skills/yaawn-implement-plan/scripts/overnight.ts",
       ),
     );
   });

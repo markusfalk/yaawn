@@ -14,7 +14,7 @@ const plansDir = ".yaawn/plans";
 const dependenciesHeading = "## Dependencies";
 const implementationPlanHeading = "## Implementation Plan";
 const usage =
-  "Usage: npx tsx .agents/skills/yaawn-split-story/scripts/create-issue.ts <original> --template <file> --title <title> --body-file <path> [--depends-on <n>[,<n>...]]";
+  "Usage: npx tsx .yaawn/skills/yaawn-split-story/scripts/create-issue.ts <original> --template <file> --title <title> --body-file <path> [--depends-on <n>[,<n>...]]";
 
 const issueBodyPath = (original: number): string =>
   `${plansDir}/yaawn-${original}-split-issue-body.md`;
