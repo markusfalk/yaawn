@@ -1841,7 +1841,7 @@
         <div class="container">
           <div class="section-head">
             <h2 id="prereq-title">Prerequisites</h2>
-            <p>What you need before running the first skill.</p>
+            <p>What you need before running the workflow.</p>
           </div>
 
           <div class="prereq-grid">
@@ -1850,13 +1850,11 @@
 
               <p class="prereq-desc"><strong>Node.js</strong></p>
               <p class="prereq-desc">
-                Install
                 <a href="https://nodejs.org/" target="_blank" rel="noopener"
                   >Node.js</a
                 >
-                (includes npm). The skills are installed with
-                <code>npm</code> and the overnight orchestrator runs on Node.js
-                via <code>tsx</code>.
+                20.17+, 22.13+, or 23.5+ (includes npm). The installer ships
+                compiled JS; skill scripts run via <code>npx tsx</code>.
               </p>
               <button
                 class="command"
@@ -1890,25 +1888,28 @@
               </button>
 
               <p class="prereq-desc">
-                <strong>caffeinate or systemd-inhibit</strong>
+                <strong>caffeinate or systemd-inhibit</strong> (overnight only)
               </p>
               <p class="prereq-desc">
-                The overnight skill (<code>/yaawn-implement-plan</code>) keeps
-                your computer awake until the run finishes with
-                <code>caffeinate</code> or <code>systemd-inhibit</code>. Both
-                usually come preinstalled — no installation needed. yaawn uses
-                whichever is installed, <code>caffeinate</code> first, and stops
-                with a warning when neither is found.
+                <code>/yaawn-implement-plan</code> keeps your computer awake
+                with whichever is installed — <code>caffeinate</code> first,
+                then <code>systemd-inhibit</code>. Preflight refuses to launch
+                when neither is found.
               </p>
             </article>
 
             <article class="prereq-card reveal">
               <h3 class="prereq-title">Sign in to your agent</h3>
 
+              <p class="prereq-desc">
+                Setup asks which agents your team uses and which one runs the
+                overnight sessions. Install and sign in to at least one:
+              </p>
+
               <p class="prereq-desc"><strong>GitHub CLI</strong></p>
               <p class="prereq-desc">
-                Your agent uses it to read and edit issues; the overnight
-                sessions use it to read them.
+                Skills read and write issues through <code>gh</code> —
+                authenticate once.
               </p>
               <button
                 class="command"
@@ -1942,10 +1943,6 @@
               </button>
 
               <p class="prereq-desc"><strong>GitHub Copilot CLI</strong></p>
-              <p class="prereq-desc">
-                One of three coding agents the overnight sessions can run on —
-                you pick during setup. Must be on your PATH.
-              </p>
               <button
                 class="command"
                 type="button"
@@ -2008,10 +2005,6 @@
               </button>
 
               <p class="prereq-desc"><strong>Mistral Vibe</strong></p>
-              <p class="prereq-desc">
-                One of three coding agents the overnight sessions can run on —
-                you pick during setup.
-              </p>
               <button
                 class="command"
                 type="button"
@@ -2075,8 +2068,7 @@
 
               <p class="prereq-desc"><strong>Claude Code</strong></p>
               <p class="prereq-desc">
-                One of three coding agents the overnight sessions can run on —
-                you pick during setup. Run <code>claude</code> once to sign in.
+                Run <code>claude</code> once to sign in.
               </p>
               <button
                 class="command"
@@ -2141,70 +2133,66 @@
             </article>
 
             <article class="prereq-card reveal">
-              <h3 class="prereq-title">Required labels</h3>
+              <h3 class="prereq-title">Repository labels</h3>
               <p class="prereq-desc">
-                Create these labels in your repository. The issue templates and
-                skills rely on them.
+                Missing labels are created automatically when an issue is
+                created from a template or a skill adds one. Create them upfront
+                only for consistent colors and descriptions.
               </p>
               <table class="label-table">
                 <thead>
                   <tr>
                     <th scope="col">Label</th>
                     <th scope="col">Description</th>
+                    <th scope="col">Created by</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
                     <td><code class="label-chip">Yaawn: Story</code></td>
                     <td>New features delivering user value</td>
+                    <td>Issue templates</td>
                   </tr>
                   <tr>
                     <td><code class="label-chip">Yaawn: Bug</code></td>
                     <td>Defects or incorrect behavior</td>
+                    <td>Issue templates</td>
                   </tr>
                   <tr>
                     <td><code class="label-chip">Yaawn: Refactor</code></td>
                     <td>Technical improvements without behavior change</td>
+                    <td>Issue templates</td>
                   </tr>
                   <tr>
                     <td><code class="label-chip">Yaawn: Spike</code></td>
                     <td>Research or investigation before implementation</td>
+                    <td>Issue templates</td>
                   </tr>
                   <tr>
                     <td><code class="label-chip">Yaawn: Prototype</code></td>
                     <td>
                       Throwaway experiments to test feature ideas with customers
                     </td>
+                    <td>Issue templates</td>
                   </tr>
                   <tr>
                     <td><code class="label-chip">Yaawn: Other</code></td>
                     <td>Work that matches none of the other types</td>
+                    <td>Issue templates</td>
                   </tr>
                   <tr>
                     <td>
                       <code class="label-chip">Yaawn: To Be Refined</code>
                     </td>
                     <td>Applied to new issues by the templates</td>
+                    <td>Issue templates</td>
                   </tr>
-                </tbody>
-              </table>
-              <p class="prereq-desc">
-                The skills create these labels automatically when they need
-                them:
-              </p>
-              <table class="label-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Label</th>
-                    <th scope="col">Description</th>
-                  </tr>
-                </thead>
-                <tbody>
                   <tr>
                     <td>
                       <code class="label-chip">Yaawn: Ready To Implement</code>
                     </td>
                     <td>Plan saved and every open question answered</td>
+                    <td>/yaawn-save-plan</td>
                   </tr>
                   <tr>
                     <td>
@@ -2213,176 +2201,19 @@
                       >
                     </td>
                     <td>Ready issues that can be implemented together</td>
+                    <td>/yaawn-implement-plan</td>
                   </tr>
                 </tbody>
               </table>
             </article>
             <article class="prereq-card reveal">
-              <h3 class="prereq-title">
-                One layout for Copilot, Claude Code and Vibe
-              </h3>
+              <h3 class="prereq-title">Bare Git Repository and LLM Setup</h3>
               <p class="prereq-desc">
-                The install command copies the skills, personas, instructions,
-                output styles, and shared docs into <code>.yaawn/</code> — next
-                to your Definition of Done, verification commands, and one file
-                per user role in <code>.yaawn/roles/</code> — and adds yaawn
-                issue templates to <code>.github/ISSUE_TEMPLATE/</code>. yaawn
-                owns <code>.yaawn/</code> and never writes into
-                <code>.agents/</code>.
+                The project root holds a bare <code>.git</code> with
+                <code>main/</code> worktree.
               </p>
               <p class="prereq-desc">
-                Setup asks for every coding agent your team uses — or
-                <code>--agent copilot</code>, <code>claude</code> or
-                <code>vibe</code> to preselect just one — and links
-                <code>.yaawn/</code> for each checked agent: one-hop relative
-                symlinks for Copilot and Claude Code, one
-                <code>skill_paths</code> entry in
-                <code>.vibe/config.toml</code> for Vibe. Unchecking an agent
-                removes its links. A path that is already taken is skipped and
-                reported with the <code>ln -s</code> command to run by hand.
-                yaawn never edits <code>AGENTS.md</code>,
-                <code>.claude/CLAUDE.md</code>,
-                <code>.vscode/settings.json</code> or anything in
-                <code>.agents/</code>.
-              </p>
-              <p class="prereq-desc">
-                Setup then asks which of the checked agents runs the
-                <code>/yaawn-implement-plan</code> and
-                <code>/yaawn-verify-executed-plan</code> sessions — overnight
-                runs can only use one agent. The choice is saved to
-                <code>.yaawn/yaawn-settings.json</code>, which is private to
-                each developer; on a re-run, the committed links preselect the
-                team's agents.
-              </p>
-              <pre class="agent-tree">your-project/
-├── <span class="t-root">.yaawn/</span>                <span class="t-link">real files only</span>
-│   ├── skills/yaawn-*/
-│   ├── instructions/yaawn-*.instructions.md
-│   ├── output-styles/yaawn-*.instructions.md
-│   ├── personas/yaawn-*.md
-│   ├── yaawn-adr.md, yaawn-glossary.md, …
-│   ├── yaawn-definition-of-done.md <span class="t-link">seeded once</span>
-│   ├── yaawn-verification-commands.md <span class="t-link">seeded once</span>
-│   ├── yaawn-project-glossary.md <span class="t-link">seeded once</span>
-│   ├── yaawn-settings.json <span class="t-link">local only</span>
-│   └── roles/  adr/  plans/ <span class="t-link">team-owned</span>
-├── .github/
-│   ├── ISSUE_TEMPLATE/yaawn-*
-│   ├── instructions/yaawn <span class="t-link">-> ../../.yaawn/instructions</span>
-│   └── skills <span class="t-link">-> ../.yaawn/skills</span>
-├── .claude/
-│   ├── rules/yaawn <span class="t-link">-> ../../.yaawn/instructions</span>
-│   └── skills/yaawn-&lt;n&gt; <span class="t-link">-> ../../.yaawn/skills/yaawn-&lt;n&gt;</span>
-└── .vibe/
-    └── config.toml <span class="t-link">skill_paths = [".yaawn/skills"]</span></pre>
-            </article>
-            <article class="prereq-card reveal" id="requirements">
-              <h3 class="prereq-title">Wire your own files next to yaawn's</h3>
-              <p class="prereq-desc">
-                By default, your project's own skills and instructions live in
-                <code>.agents/</code> — the one home every agent is wired to.
-                yaawn does not replace it: <code>.yaawn/</code> is wired as an
-                additional source next to it. The installer links only yaawn's
-                files; your project wires <code>.agents/</code> itself:
-              </p>
-              <pre class="agent-tree">your-project/
-├── AGENTS.md <span class="t-link">project rules, read by every agent</span>
-├── <span class="t-root">.agents/</span>               <span class="t-link">your files, the default source</span>
-│   ├── skills/&lt;n&gt;/
-│   └── instructions/*.instructions.md
-├── <span class="t-root">.yaawn/</span>                <span class="t-link">yaawn's files, an additional source</span>
-├── .github/
-│   ├── instructions/agents <span class="t-link">-> ../../.agents/instructions</span>
-│   ├── instructions/yaawn <span class="t-link">-> ../../.yaawn/instructions</span>
-│   └── skills <span class="t-link">-> ../.yaawn/skills</span>
-├── .claude/
-│   ├── CLAUDE.md <span class="t-link">@../AGENTS.md</span>
-│   ├── rules/agents <span class="t-link">-> ../../.agents/instructions</span>
-│   ├── rules/yaawn <span class="t-link">-> ../../.yaawn/instructions</span>
-│   ├── skills/&lt;n&gt; <span class="t-link">-> ../../.agents/skills/&lt;n&gt;</span>
-│   └── skills/yaawn-&lt;n&gt; <span class="t-link">-> ../../.yaawn/skills/yaawn-&lt;n&gt;</span>
-└── .vibe/
-    └── config.toml <span class="t-link">skill_paths = [".yaawn/skills"]</span></pre>
-              <ul class="prereq-desc">
-                <li>
-                  <strong>Project instructions</strong> live in
-                  <code>.agents/instructions/*.instructions.md</code> with
-                  <code>applyTo:</code> and, for Claude Code, a matching
-                  <code>paths:</code> list. yaawn's session prompts and the Vibe
-                  bridge skill read them from there.
-                </li>
-                <li>
-                  <strong>Project skills</strong> live in
-                  <code>.agents/skills/&lt;n&gt;/</code>. Copilot and Vibe read
-                  that folder natively.
-                </li>
-                <li>
-                  <strong>Keep tool folders real.</strong>
-                  <code>.github/instructions/</code>,
-                  <code>.claude/rules/</code> and
-                  <code>.claude/skills/</code> must be real folders (or absent),
-                  not whole-folder links, so both <code>.agents/</code> and
-                  yaawn can add their links inside them.
-                </li>
-                <li>
-                  <strong>Copilot:</strong>
-                  <code
-                    >.github/instructions/agents ->
-                    ../../.agents/instructions</code
-                  >.
-                </li>
-                <li>
-                  <strong>Claude Code:</strong>
-                  <code>.claude/rules/agents -> ../../.agents/instructions</code
-                  >; one
-                  <code
-                    >.claude/skills/&lt;n&gt; ->
-                    ../../.agents/skills/&lt;n&gt;</code
-                  >
-                  per project skill; one link per project agent and output
-                  style; <code>.claude/CLAUDE.md</code> imports
-                  <code>@../AGENTS.md</code>.
-                </li>
-                <li>
-                  <strong>Vibe:</strong> nothing beyond
-                  <code>AGENTS.md</code> and <code>.agents/skills/</code>, which
-                  it reads natively.
-                </li>
-              </ul>
-              <p class="prereq-desc">
-                <strong
-                  >VS Code with Copilot and Claude Code both checked:</strong
-                >
-                VS Code also reads <code>.claude/rules/</code>,
-                <code>.agents/instructions/</code> and
-                <code>.claude/agents/</code> natively, so rules and agents load
-                twice. Turn those off in <code>.vscode/settings.json</code>:
-              </p>
-              <pre class="agent-tree">
-"chat.instructionsFilesLocations": {
-  ".claude/rules": false,
-  ".agents/instructions": false
-},
-"chat.agentFilesLocations": { ".claude/agents": false }</pre>
-              <p class="prereq-desc">
-                Known limits: GitHub's API surfaces — Copilot code review and
-                chat on github.com — do not follow symlinks and see no yaawn
-                file; Windows clones without symlink support lose the links for
-                Copilot and Claude Code; Vibe scopes instructions only as well
-                as the model follows the bridge skill.
-              </p>
-            </article>
-            <article class="prereq-card reveal">
-              <h3 class="prereq-title">Switch to a bare-repo layout</h3>
-              <p class="prereq-desc">
-                Pre-flight refuses to launch until the project uses this layout.
-                Set it up once from a clean clone of the remote — run both
-                commands from the folder where <code>your-project/</code>
-                should live. Projects that do not convert stay on the previous
-                <code>@yaawn/workflow</code> version.
-              </p>
-              <p class="prereq-desc">
-                <strong>1. Clone the repository bare into the project</strong>
+                <strong>1. Clone bare into the project root</strong>
               </p>
               <button
                 class="command"
@@ -2415,7 +2246,7 @@
                 git clone --bare &lt;repo-url&gt; your-project/.git
               </button>
               <p class="prereq-desc">
-                <strong>2. Check out the main copy</strong>
+                <strong>2. Check out <code>main/</code></strong>
               </p>
               <button
                 class="command"
@@ -2448,15 +2279,42 @@
                 git -C your-project worktree add main main
               </button>
               <p class="prereq-desc">
-                Use your default branch name in step 2 if it is not
-                <code>main</code>, and start your sessions in
-                <code>main/</code>. <code>/yaawn-implement-plan</code> creates
-                each issue's worktree itself — nothing else to set up.
+                Start your sessions in <code>main/</code>.
+                <code>/yaawn-implement-plan</code> creates each issue's worktree
+                itself.
+              </p>
+              <p class="prereq-desc">
+                Every agent loads from two folders in the working copy:
+                <code>.agents/</code> — your skills and instructions, symlinked
+                from here into each agent's tool folders — and
+                <code>.yaawn/</code> — yaawn's files, wired by the installer.
               </p>
               <pre class="agent-tree">your-project/
 ├── <span class="t-root">.git/</span>                 <span class="t-link">bare repository</span>
-├── <span class="t-root">main/</span>                 <span class="t-link">main working copy</span>
-└── yaawn-&lt;issue&gt;-&lt;slug&gt;/ <span class="t-link">one worktree per issue</span></pre>
+├── <span class="t-root">main/</span>                 <span class="t-link">working copy — agent files live here</span>
+│   ├── AGENTS.md <span class="t-link">project rules, read by every agent</span>
+│   ├── <span class="t-root">.agents/</span>           <span class="t-link">your own skills &amp; instructions</span>
+│   │   ├── skills/&lt;n&gt;/
+│   │   └── instructions/*.instructions.md
+│   ├── <span class="t-root">.yaawn/</span>            <span class="t-link">yaawn's files — installed &amp; linked by setup</span>
+│   │   ├── skills/yaawn-*/  instructions/  personas/  output-styles/
+│   │   ├── yaawn-definition-of-done.md, yaawn-verification-commands.md, …
+│   │   ├── yaawn-settings.json <span class="t-link">local only, gitignored</span>
+│   │   └── roles/  adr/  plans/
+│   ├── .github/
+│   │   ├── ISSUE_TEMPLATE/yaawn-*
+│   │   ├── instructions/agents <span class="t-link">-> ../../.agents/instructions</span>
+│   │   ├── instructions/yaawn <span class="t-link">-> ../../.yaawn/instructions</span>
+│   │   └── skills <span class="t-link">-> ../.yaawn/skills</span>
+│   ├── .claude/
+│   │   ├── CLAUDE.md <span class="t-link">@../AGENTS.md</span>
+│   │   ├── rules/agents <span class="t-link">-> ../../.agents/instructions</span>
+│   │   ├── rules/yaawn <span class="t-link">-> ../../.yaawn/instructions</span>
+│   │   ├── skills/&lt;n&gt; <span class="t-link">-> ../../.agents/skills/&lt;n&gt;</span>
+│   │   └── skills/yaawn-&lt;n&gt; <span class="t-link">-> ../../.yaawn/skills/yaawn-&lt;n&gt;</span>
+│   └── .vibe/
+│       └── config.toml <span class="t-link">skill_paths = [".yaawn/skills"]</span>
+└── yaawn-&lt;issue&gt;-&lt;slug&gt;/ <span class="t-link">one worktree per issue (overnight)</span></pre>
             </article>
           </div>
         </div>
@@ -2517,8 +2375,9 @@
                     <code>.github/instructions/yaawn</code> and
                     <code>.github/skills</code>, Claude Code gets
                     <code>.claude/rules/yaawn</code> plus one link per skill and
-                    output style, and Vibe gets <code>.yaawn/skills</code> in the
-                    <code>skill_paths</code> of <code>.vibe/config.toml</code>.
+                    output style, and Vibe gets <code>.yaawn/skills</code> in
+                    the <code>skill_paths</code> of
+                    <code>.vibe/config.toml</code>.
                   </li>
                   <li>
                     The setup now asks which coding agents your team uses —
@@ -2526,7 +2385,8 @@
                     overnight sessions, since overnight runs can only use one.
                   </li>
                   <li>
-                    yaawn no longer edits your own files: instead of writing into
+                    yaawn no longer edits your own files: instead of writing
+                    into
                     <code>AGENTS.md</code> or <code>CLAUDE.md</code>, it only
                     creates links for the checked agents and removes the links
                     of the unchecked ones.
@@ -2571,9 +2431,9 @@
                       <code>.yaawn/yaawn-user-roles.md</code>.
                     </li>
                     <li>
-                      A contradicted ADR is now reversed in place — same file and
-                      number, fresh date — instead of being superseded by a new
-                      ADR.
+                      A contradicted ADR is now reversed in place — same file
+                      and number, fresh date — instead of being superseded by a
+                      new ADR.
                     </li>
                   </ul>
                 </div>

@@ -83,7 +83,7 @@ Linking rules:
 - On every run, links are created for new skills and output styles, and `yaawn-*` links whose target no longer exists are removed. Unchecking an agent removes its yaawn links (and, for Vibe, the `".yaawn/skills"` entry).
 - yaawn never creates, edits or deletes `AGENTS.md`, `.claude/CLAUDE.md`, `.vscode/settings.json`, `.claude/settings*.json`, anything in `.agents/`, or any link to a file that is not yaawn's.
 
-Wiring your project's own skills, instructions and settings next to yaawn's is up to the project — see [the project requirements on the website](https://markusfalk.github.io/yaawn/#requirements).
+Wiring your project's own skills, instructions and settings next to yaawn's is up to the project — your files live in `.agents/`, which every agent reads natively.
 
 The setup is linear: in the list steps, `enter` adds the typed item, and `enter` on an empty line moves on to the next step. In the coding agents and language steps, `space` toggles an entry and `enter` confirms. `ctrl+c` cancels at any point without writing anything (exit code 130). The files are written only after the last question is answered.
 
