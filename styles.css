@@ -706,8 +706,8 @@ body:has(.hero[hidden]) #workflow .section-head {
   transform: translateY(-2px);
 }
 
-/* The optional product owner step gets a dashed outline */
-.stage-card-po {
+/* The optional first step gets a dashed outline */
+.stage-card-optional {
   border-style: dashed;
   border-color: rgba(143, 214, 255, 0.55);
 }
@@ -1046,12 +1046,8 @@ body:has(.hero[hidden]) #workflow .section-head {
   color: var(--faint);
 }
 
-.tree-role-po {
-  grid-column: 1;
-}
-
-.tree-role-dev {
-  grid-column: 2 / -1;
+.tree-role-team {
+  grid-column: 1 / -1;
 }
 
 .tree-columns {
