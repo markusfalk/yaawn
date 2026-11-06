@@ -11,6 +11,7 @@ import {
   type OwlInput,
   Renderer,
 } from "../display/index.js";
+import { type MetricsConfig, runMetrics } from "../metrics/index.js";
 import { clackPrompts, type Prompts } from "../wizard/index.js";
 import { type Options, parseArgs } from "./args.js";
 import {
@@ -82,7 +83,10 @@ async function runChecked(options: Options, deps: RunDeps): Promise<ExitCode> {
   if (version === undefined) {
     return EXIT_ERROR;
   }
-  const early = earlyExit(options, messages, version, deps);
+  const early = await earlyExit(options, messages, version, deps, {
+    settingsPathOf: (projectRoot) => config.agentSettingsPath(projectRoot),
+    brandColor: config.settings.brandColor,
+  });
   if (early !== undefined) {
     return early;
   }
@@ -131,13 +135,18 @@ function readVersion(
   }
 }
 
-/** Handles the runs that end before any flow starts: a removed flag, invalid --agent, help, version and the missing terminal. */
-function earlyExit(
+/** Handles the runs that end before any flow starts: extra metrics arguments, a removed flag, invalid --agent, help, version, metrics and the missing terminal. */
+async function earlyExit(
   options: Options,
   messages: Messages,
   version: string,
   deps: RunDeps,
-): ExitCode | undefined {
+  metricsConfig: MetricsConfig,
+): Promise<ExitCode | undefined> {
+  if (options.metricsExtraArgs) {
+    printError(deps.stderr, messages.metricsUsage);
+    return EXIT_ERROR;
+  }
   if (options.removedFlag !== undefined) {
     printError(deps.stderr, removedFlagMessage(options.removedFlag));
     return EXIT_ERROR;
@@ -156,6 +165,9 @@ function earlyExit(
   if (options.version) {
     deps.stdout.write(`${versionText(messages, version)}\n`);
     return EXIT_OK;
+  }
+  if (options.metrics) {
+    return runMetrics(messages, deps, metricsConfig);
   }
   if (!deps.isTTY()) {
     printError(

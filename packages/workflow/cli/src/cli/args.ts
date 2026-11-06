@@ -2,12 +2,17 @@ import { isAgent, type Agent } from "../config/index.js";
 
 export const packageRootFlag = "--package-root";
 export const agentFlag = "--agent";
+export const metricsCommand = "metrics";
 
 /** The parsed command-line arguments; unknown arguments are ignored, the removed --yes is recorded. */
 export interface Options {
   readonly help: boolean;
   readonly version: boolean;
   readonly uninstall: boolean;
+  /** True when the first argument besides --package-root is the metrics command. */
+  readonly metrics: boolean;
+  /** True when metrics is followed by any argument besides --package-root. */
+  readonly metricsExtraArgs: boolean;
   /** The --package-root value, undefined when omitted and "" when given without a value. */
   readonly packageRoot: string | undefined;
   /** The --agent value, undefined when omitted or invalid. */
@@ -21,10 +26,14 @@ export interface Options {
 type MutableOptions = { -readonly [K in keyof Options]: Options[K] };
 
 export function parseArgs(args: readonly string[]): Options {
+  const [command, ...extraArgs] = withoutPackageRoot(args);
+  const metrics = command === metricsCommand;
   const options: MutableOptions = {
     help: false,
     version: false,
     uninstall: false,
+    metrics,
+    metricsExtraArgs: metrics && extraArgs.length > 0,
     packageRoot: undefined,
     agent: undefined,
     invalidAgent: false,
@@ -37,6 +46,20 @@ export function parseArgs(args: readonly string[]): Options {
     }
   }
   return options;
+}
+
+/** The arguments without --package-root and its value. */
+function withoutPackageRoot(args: readonly string[]): string[] {
+  const remaining: string[] = [];
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index] ?? "";
+    if (arg === packageRootFlag) {
+      index++;
+    } else if (!arg.startsWith(`${packageRootFlag}=`)) {
+      remaining.push(arg);
+    }
+  }
+  return remaining;
 }
 
 /** Applies one argument and reports whether it consumed the next one as its value. */

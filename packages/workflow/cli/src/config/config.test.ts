@@ -11,6 +11,7 @@ import {
   CHOICE_NO,
   CHOICE_YES,
   CONFIG_DIR,
+  DEFAULT_CONTEXT_LIMIT_TOKENS,
   DOCUMENT_FIELD,
   INSTALL_TASKS_FILE,
   isSeedOnly,
@@ -25,8 +26,10 @@ import {
   PROJECT_DIR,
   PULL_REQUEST_SECTION_ID,
   readAgentSetting,
+  readContextLimitSetting,
   readProjectSettings,
   readVerificationOpensPullRequestSetting,
+  SETTING_CONTEXT_LIMIT_TOKENS,
   SETTINGS_FILE,
   UnknownAgentError,
   ValidationError,
@@ -965,6 +968,92 @@ describe("readVerificationOpensPullRequestSetting", () => {
       agent: AGENT_CLAUDE,
       verificationOpensPullRequest: enabled,
     });
+  });
+});
+
+describe("readContextLimitSetting", () => {
+  async function settingsFileWith(content: string): Promise<string> {
+    const filePath = path.join(await makeTempDir(), "yaawn-settings.json");
+    await fs.writeFile(filePath, content);
+    return filePath;
+  }
+
+  it("defaults to 120,000 tokens without a settings file", async () => {
+    const filePath = path.join(await makeTempDir(), "yaawn-settings.json");
+
+    expect(readContextLimitSetting(filePath)).toBe(120_000);
+    expect(DEFAULT_CONTEXT_LIMIT_TOKENS).toBe(120_000);
+  });
+
+  it("defaults to 120,000 tokens without the key", async () => {
+    const filePath = await settingsFileWith('{"agent":"claude"}');
+
+    expect(readContextLimitSetting(filePath)).toBe(120_000);
+  });
+
+  it("reads a positive whole number of tokens", async () => {
+    const filePath = await settingsFileWith('{"contextLimitTokens":200000}');
+
+    expect(readContextLimitSetting(filePath)).toBe(200_000);
+  });
+
+  it.each([
+    ["a string", '"200000"'],
+    ["zero", "0"],
+    ["a negative number", "-1"],
+    ["a decimal", "1.5"],
+    ["a boolean", "true"],
+    ["null", "null"],
+    ["an unsafe integer", "9007199254740993"],
+  ])("rejects %s as the limit, naming the key", async (_name, value) => {
+    const filePath = await settingsFileWith(`{"contextLimitTokens":${value}}`);
+
+    expect(() => readContextLimitSetting(filePath)).toThrow(ValidationError);
+    expect(() => readContextLimitSetting(filePath)).toThrow(
+      SETTING_CONTEXT_LIMIT_TOKENS,
+    );
+  });
+
+  it.each([
+    ["invalid JSON", "{contextLimitTokens: 200000"],
+    ["an array", "[200000]"],
+    [
+      "an oversized file",
+      `{"contextLimitTokens":200000,"pad":"${"x".repeat(MAX_SETTINGS_SIZE)}"}`,
+    ],
+  ])("rejects %s, naming the file", async (_name, content) => {
+    const filePath = await settingsFileWith(content);
+
+    expect(() => readContextLimitSetting(filePath)).toThrow(LoadError);
+    expect(() => readContextLimitSetting(filePath)).toThrow(filePath);
+  });
+
+  it("rejects a settings path that is not a regular file, naming it", async () => {
+    const filePath = await makeTempDir();
+
+    expect(() => readContextLimitSetting(filePath)).toThrow(LoadError);
+    expect(() => readContextLimitSetting(filePath)).toThrow(filePath);
+  });
+
+  it("keeps the limit when the agent is saved again on a re-install", async () => {
+    const filePath = await settingsFileWith(
+      '{"agent":"copilot","verificationOpensPullRequest":true,"contextLimitTokens":200000}',
+    );
+
+    writeAgentSetting(filePath, AGENT_CLAUDE);
+
+    expect(await fs.readFile(filePath, "utf8")).toBe(
+      '{"agent":"claude","verificationOpensPullRequest":true,"contextLimitTokens":200000}\n',
+    );
+    expect(readContextLimitSetting(filePath)).toBe(200_000);
+  });
+
+  it("drops an invalid limit on the next write", async () => {
+    const filePath = await settingsFileWith('{"contextLimitTokens":0}');
+
+    writeAgentSetting(filePath, AGENT_CLAUDE);
+
+    expect(await fs.readFile(filePath, "utf8")).toBe('{"agent":"claude"}\n');
   });
 });
 

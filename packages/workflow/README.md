@@ -115,6 +115,20 @@ When yaawn files are found, the command first asks whether to **Install / update
 - **Without a terminal.** `--uninstall` exits with code 1 and removes nothing.
 - **Package removal.** The summary ends with the command that removes the package itself: `npm uninstall @yaawn/workflow`.
 
+## Metrics report
+
+```bash
+npx @yaawn/workflow metrics
+```
+
+Prints a one-shot report of the `/yaawn-implement-plan` runs logged in `./.yaawn/metrics/yaawn-runs.jsonl` and exits. Run it from the project root. It needs no terminal, so it also runs in scripts and CI. It takes no arguments; any extra argument stops it with a how-to-run hint and exit code 1.
+
+- **Run statistics** — runs by state (done, failed, stopped), runs with token data, runs with peaks, and the line numbers of unreadable lines, which are skipped.
+- **Token trend** — one row per finished issue, merging its resumed runs, in time order as stacked bars (fresh, cached, output tokens), on two lines: total per run and total per plan step. Each line gets a verdict for the latest row against the average of all earlier rows: `▲ up` or `▼ down` beyond ±10 %, else `→ flat`.
+- **Peak context vs. limit** — each session's recorded peak context, grouped by run, against the context limit, marked "over limit" or "≥ 90 %". Vibe sessions show "last turn, not peak"; sessions without a peak show "not recorded".
+
+The limit is 120,000 tokens. Set `contextLimitTokens` in `.yaawn/yaawn-settings.json` to change it, e.g. `{ "contextLimitTokens": 200000 }`; a re-install keeps it. A value that is not a positive whole number stops the report with an error and exit code 1. Without a log or token data, the report prints a hint to run `/yaawn-implement-plan` first. The log format is documented in `.yaawn/metrics/README.md`.
+
 ## Behavior
 
 - **Always overwrites, except your answers.** The package is the source of truth — after `npm update @yaawn/workflow`, re-run `npx @yaawn/workflow` to sync the latest versions into your project. The exceptions are `.yaawn/yaawn-definition-of-done.md`, `.yaawn/yaawn-verification-commands.md`, and `.yaawn/yaawn-project-glossary.md`: they are only written when missing, so your team's answers survive updates. User role files in `.yaawn/roles/` are only ever created, never overwritten.
@@ -125,7 +139,7 @@ When yaawn files are found, the command first asks whether to **Install / update
 - **Idempotent.** Running the install command again with the same answers changes no file and no link.
 - **No migration.** Installs of `0.8.0` and older are not migrated: remove `.agents/yaawn-*`, the yaawn blocks in `.claude/CLAUDE.md` and `AGENTS.md`, and the old whole-folder links (`.github/skills`, `.github/instructions`, `.claude/skills` → `.agents/…`) by hand, then re-run the installer.
 - **Non-blocking.** If the sync fails for any reason, the command reports the error but does not fail.
-- **Interactive only.** Without a terminal, the command exits with code 1 and an error, and writes nothing.
+- **Interactive only.** Without a terminal, the command exits with code 1 and an error, and writes nothing. `--help`, `--version` and [`metrics`](#metrics-report) run without one.
 - **Plain Node.js.** The installer is written in TypeScript and ships compiled in the package; `npx @yaawn/workflow` runs it directly. See [Supported platforms](#supported-platforms).
 
 ## Known limitations

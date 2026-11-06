@@ -1,0 +1,91 @@
+# Progress: #109 — Metrics report: token trend and peak context limit check
+
+## Steps
+- [x] Step 1 — `metrics` tracer bullet: args.ts `metrics` option, run.ts async `earlyExit` → `runMetrics` (after help/version, before TTY check), new `metrics/{index,log-reader,report,render}.ts`, 8 `metrics*` message keys in messages.ts + wizard.json
+  - red confirmed: run.test.ts#prints the trend of a single done run without a terminal failed with the "No terminal detected" error (no `metrics` dispatch yet)
+  - worktree had no `packages/workflow/node_modules`; ran `npm ci` in `packages/workflow` (lockfile unchanged) to fix the `@clack/prompts` import error
+  - "first argument" = first arg that is not `--package-root`/its value (`firstCommand` in args.ts), because the test harness always prepends `--package-root <dir>`; step 2 must allow `--package-root` next to `metrics`
+  - compact numbers: <1000 integer, else `<n>k`/`<n>M` one decimal, `.0` dropped (59452 → `59.5k`), no Intl/toLocaleString
+  - verdict ▲/▼/→ (latest vs average of earlier, ±10 %) already implemented in report.ts with messages `metricsUp/Down/Flat` ("▲ up {change} vs. the average of earlier runs"); step 4 adds its tests and the per-step line
+  - reader so far: fs.readFile + split, missing file = no runs (no hint yet), counts must be non-negative safe integers; fresh clamps to 0 when cached > input (step 3 makes such usage invalid); width fixed 80 (`REPORT_WIDTH` in metrics/index.ts)
+  - `tsc --noEmit` not run cleanly by subagent (TS2688 node types missing in worktree) — left for verification
+  - security lens: A05/A10 — log treated as `unknown` with type guards, printed strings via `sanitize`, read errors → one sanitized stderr line, exit 1
+- [x] Step 2 — strict args: `metricsExtraArgs` in args.ts (any arg after `metrics` besides `--package-root`/its value), checked first in `earlyExit` → `metricsUsage` on stderr, exit 1; help lists `npx @yaawn/workflow metrics` under new "Commands:" block
+  - red confirmed: run.test.ts#rejects the extra argument in [...] with a how-to-run hint failed with exit 0 / help printed / "-y" removed-flag error (no extra-argument check yet); #lists the metrics command in the help failed with help lacking "npx @yaawn/workflow metrics"
+  - extra-args check runs before removed-flag/help/version so `metrics -y` / `metrics --help` get the metrics hint; `--help metrics` keeps today's help (metrics not first)
+  - security (A05): the offending argument is never echoed, the hint is a fixed message
+  - `firstCommand` replaced by `withoutPackageRoot` (args minus `--package-root`, its value and `--package-root=`)
+  - tests run with `../main/node_modules/.bin/vitest` (no vitest bin in this worktree's root node_modules)
+- [x] Step 3 — tolerant, safe log reader: `readMetricsLog` → `{ runs, unreadableLines }` (1-based, blank lines numbered but ignored); open O_RDONLY|O_NOFOLLOW|O_NONBLOCK + fstat isFile, 64 KiB chunks via `LineSplitter` (line > 1 MiB dropped while reading → unreadable); `UnsafeLogError` → `metricsLogNotRegular` (stderr, exit 1); no run with token data → `metricsNoData` hint on stdout, exit 0
+  - red confirmed: run.test.ts#run: metrics log reader (12 tests) failed with the trend printed instead of the `metricsNoData` hint, symlink/folder read with exit 0 or without "not a regular file", and the >1 MiB line #204 still shown (no safe reader yet)
+  - usage is valid only as the writer's shapes: `allAgents` present → only it; else both `mainAgent` and `subagents` must be valid; any invalid count or `cachedTokens > inputTokens` → whole session usage missing
+  - ELOOP/EMLINK/EISDIR on open → unsafe; Windows (no O_NOFOLLOW) falls back to an lstat check; O_NONBLOCK so a FIFO at the log path cannot hang the open
+  - `unreadableLines` is returned but not printed yet — step 4 renders it in the statistics block
+  - "log without token data" = no run of any state has a session with valid usage
+  - green run not done in this session (rule: only the red run); first attempt of the symlink test failed on setup (metrics dir missing) — fixed with mkdir before symlink
+  - security lens A05/A10: log bytes stay `unknown` until type-guarded, memory per line bounded, handle closed in `finally`, error text sanitized to one line
+- [x] Step 4 — statistics block (runs by state, token data, peaks, unreadable lines ≤10 "and N more") + "Total per plan step" line + "partial, X of Y sessions without usage" marker column; `buildReport(log: MetricsLog)`; `hasTokenData` moved to report.ts
+  - red confirmed: run.test.ts#run: metrics statistics and trend (9 tests) + #skips unreadable lines… failed with no statistics block, no "Total per plan step:" line and no "partial" marker in the output (ordering test first passed at once, so it now also asserts the per-plan-step order)
+  - reader: `LoggedSession` gained `label` (string|undefined) and `hasPeakContext` (key present, any value); step 6 parses the peak itself
+  - "runs with peaks" = runs where some session has a `peakContext` key (even `null`), matching Decision 10's pre-peak rule for step 6
+  - trend = done runs with token data, stable sort by time; per-step row = run row with split/total ÷ count of `/^overnight-session-\d+$/` labels, partial counts kept
+  - rows `trimEnd()`ed; marker column only when some row is partial; bar width = width − label − total − marker column − gaps (min 1, narrow widths are step 7)
+  - new keys: metricsStatsTitle/Runs/TokenData/Peaks/NoUnreadable/Unreadable, metricsAndMore, metricsTotalPerPlanStep, metricsPartial
+  - green run not done (session rule: only the red run); security (A05): only numbers and sanitized labels printed, label regex anchored/linear
+- [x] Step 5 — `readContextLimitSetting(filePath)` + `DEFAULT_CONTEXT_LIMIT_TOKENS` (120,000) + `SETTING_CONTEXT_LIMIT_TOKENS` in agents.ts, exported via config/index.ts; key in `ProjectSettings`/`allowListed`/`orderedSettings` (last in key order) so `writeAgentSetting` keeps a valid limit and drops an invalid one
+  - red confirmed: config.test.ts#readContextLimitSetting (13 tests) failed with the stub always returning 120,000 (no value read, nothing rejected) and `writeAgentSetting` dropping `contextLimitTokens`
+  - errors reuse existing classes, no new one: file problems (symlink, not a regular file, >64 KiB `MAX_SETTINGS_SIZE`, unreadable, invalid JSON, not an object) → `LoadError(filePath, …)`; bad key value → `ValidationError(filePath, "contextLimitTokens", "must be a positive whole number of tokens")`; step 6 maps them to wizard.json messages (stderr, exit 1)
+  - strict read opens O_RDONLY|O_NOFOLLOW|O_NONBLOCK and fstat-checks the descriptor (no TOCTOU, FIFO cannot hang); ENOENT → default; Windows (no O_NOFOLLOW) falls back to lstat; a symlinked settings file is rejected by this reader although the lenient `readProjectSettings` still follows it (secure default, A05/A10)
+  - `readAtMost` split into `readDescriptorAtMost` (shared), lenient readers unchanged
+  - AC numbers of the limit-setting criteria not mapped here (issue ACs not in the plan file); step 6 should add `config.test.ts#readContextLimitSetting` tests to the limit AC lines
+  - green run not done (session rule: only the red run)
+- [x] Step 6 — limit check view: `LoggedSession.peak` (`parsePeak`: record with count `tokens` + kind peak/lastTurn, else undefined), `MetricsReport.limitCheck` (`buildReport(log, limit)`), `renderLimitCheck` after the trend; `runMetrics(messages, deps, settingsPathOf)` reads the limit first via `config.agentSettingsPath` passed from `run.ts` `earlyExit`
+  - red confirmed: run.test.ts#run: metrics limit check (7 tests) failed with no "Peak context vs. limit" section / no session rows in the output and exit 0 for a bad `contextLimitTokens` setting (no limit check yet)
+  - limit is read before the log (fail closed): a bad setting errors even when the log is missing; ValidationError → `metricsLimitInvalid` (names `contextLimitTokens` + file), LoadError/PathEscapeError → `metricsLimitReadFailed` (file + cause), sanitized one line
+  - limit runs = all states with some `peakContext` key, sorted by time like the trend (stable); a session without a valid peak (null, malformed, unknown kind, key missing) → no bar/number, only "not recorded"; usage never used for peaks
+  - one shared layout for all limit rows (label/total/marker widths, scale = max(limit, largest peak)), tick `│` inserted between bar cells at round(limit/scale·barWidth), so ticks align; markers joined ", " ("last turn, not peak" can combine with "over limit"/"≥ 90 %"); ≥ 90 % = tokens·100 ≥ limit·90
+  - layout: title, legend, "Runs without recorded peaks left out: N", then per run a blank line + "<date> #<issue> (<state>)" + indented session rows; no run with peaks → `metricsLimitNone`
+  - narrowed the existing ordering test's `not.toContain("#404")`: a failed run now appears once, in the limit check (Decision 10)
+  - labels/run header pass through a local `oneLine` (sanitize + collapse whitespace) in render.ts; step 7 still owns width/color hardening
+  - new keys: metricsLimitTitle/Legend/Skipped/None/Run, metricsOverLimit, metricsNearLimit, metricsLastTurn, metricsNotRecorded, metricsLimitInvalid, metricsLimitReadFailed
+  - green run not done (session rule: only the red run)
+- [x] Step 7 — output hardening: `reportWidth(stdout.columns)` (unknown/0/non-integer → 80, min 40, max 1000), `renderReport(report, messages, { width, palette })` with display `Palette` (now exported with `ColorTarget` from display/index.ts, class unchanged), session/trend labels via `oneLine` + cut to ≤ width/2 with "…"; `runMetrics(messages, deps, { settingsPathOf, brandColor })` (`MetricsConfig` replaces the bare `SettingsPathOf` arg in run.ts `earlyExit`)
+  - red confirmed: run.test.ts#run: metrics output (4 of 9 tests) failed with rows fixed at 80 columns for a 120/20-column stdout, no escape codes on a colour terminal, and a 219-column row for a 200-char session label (no width/colour/label bound yet); the 80-default, NO_COLOR/non-TTY and no-terminal cases pass at once as regression guards
+  - colours: titles `palette.title`, legends `muted`, bars `brand`, markers `warning` ("not recorded" `muted`); widths measured on plain text, colour added after layout (`padPainted`), so columns never shift; text markers unchanged without colour
+  - test harness: `Script` gained `columns`/`colors`/`env`; `TextSink` exposes `columns`, `isTTY`, `hasColors()` from the script (unset → today's plain stream)
+  - security (A05/A10): every log string (labels, issue, state) through `sanitize` + whitespace collapse; label length bounded so a crafted label cannot blow the row; width capped at 1000 so a bogus `columns` cannot allocate huge bars (secure default, not in plan)
+  - tests `run.test.ts#run: metrics output` (fits the bars into %s; colours the report only for %s and keeps the text markers; prints a session label with escape sequences sanitized and shortened to fit the width) prove the width/colour/sanitize criteria — their AC numbers are not in the plan file, map them in verification
+  - green run not done (session rule: only the red run)
+- [x] Step 8 — docs: "Metrics report" section in both metrics READMEs (byte-identical, replaces the "no built-in report" sentence, jq examples kept), `packages/workflow/README.md` (new section before Behavior) and `index.html` (new `#metrics` section after Installation, nav link "Metrics")
+  - package README "Interactive only." bullet now notes that `--help`, `--version` and `metrics` run without a terminal (tightly coupled to step 1's dispatch before the TTY check)
+  - website reuses existing `stages-2`/`stage-card`/`stage-list`/`command` markup and the copy button; no CSS changed
+  - no test (docs only); security: docs mention that log strings are sanitized, no secrets or paths beyond the project-relative log/settings files
+
+## AC → tests
+<!-- AC-n = the n-th "then" of the issue's Acceptance Criteria, in order (AC-1…AC-21) -->
+- AC-1 ← run.test.ts#prints the trend of a single done run without a terminal; run.test.ts#checks each recorded peak against the default limit of 120k tokens
+- AC-2 ← run.test.ts#prints the trend of a single done run without a terminal; run.test.ts#marks a run with sessions without usage as partial and keeps rows within 80 columns
+- AC-3 ← run.test.ts#summarizes the runs by state, token data, peaks and unreadable lines
+- AC-4 ← run.test.ts#skips unreadable lines and reports the readable runs; run.test.ts#summarizes the runs by state, token data, peaks and unreadable lines; run.test.ts#lists at most 10 unreadable line numbers
+- AC-5 ← run.test.ts#fits the bars into %s
+- AC-6 ← run.test.ts#orders the done runs by time and keeps the file order on ties; run.test.ts#divides the run total by its plan steps and leaves runs without steps out of that line
+- AC-7 ← run.test.ts#orders the done runs by time and keeps the file order on ties; run.test.ts#summarizes the runs by state, token data, peaks and unreadable lines
+- AC-8 ← run.test.ts#compares a latest run of %i tokens with the earlier average on both lines
+- AC-9 ← run.test.ts#prints the trend of a single done run without a terminal; run.test.ts#divides the run total by its plan steps and leaves runs without steps out of that line
+- AC-10 ← run.test.ts#checks each recorded peak against the default limit of 120k tokens; run.test.ts#scales the bars to the largest peak and ticks the limit at the same column
+- AC-11 ← run.test.ts#checks each recorded peak against the default limit of 120k tokens; run.test.ts#checks the peaks against the contextLimitTokens of the project settings; config.test.ts#defaults to 120,000 tokens without a settings file; config.test.ts#reads a positive whole number of tokens; config.test.ts#keeps the limit when the agent is saved again on a re-install
+- AC-12 ← run.test.ts#checks each recorded peak against the default limit of 120k tokens
+- AC-13 ← run.test.ts#checks each recorded peak against the default limit of 120k tokens
+- AC-14 ← run.test.ts#checks each recorded peak against the default limit of 120k tokens
+- AC-15 ← run.test.ts#stops with an error naming the bad setting for %s; config.test.ts#readContextLimitSetting
+- AC-16 ← run.test.ts#rejects the extra argument in %j with a how-to-run hint
+- AC-17 ← run.test.ts#lists the metrics command in the help
+- AC-18 ← run.test.ts#hints to run /yaawn-implement-plan first for %s; run.test.ts#counts usage with %s as missing
+- AC-19 ← run.test.ts#colours the report only for %s and keeps the text markers
+
+## Manual checks (for the human, after the run)
+- manual ui test (Definition of Done) — no app UI; run `npx @yaawn/workflow metrics` in a project with a metrics log and eyeball the terminal report, and check the website `index.html` "Metrics report" section renders
+- Step 8: open `index.html` and check the new "Metrics report" section (after Installation) and the "Metrics" nav link render and fit on mobile widths; the copy button copies `npx @yaawn/workflow metrics`
+- Step 7: run `npx @yaawn/workflow metrics` in a colour terminal, with `NO_COLOR=1` and piped to `cat`, and eyeball that colours appear only in the first case, the bars fit the window width, and the markers read the same in all three
+- AC-20: open the metrics log README (`.yaawn/metrics/README.md`), `index.html` ("Metrics report" section) and `packages/workflow/README.md`, and check each explains how to run `npx @yaawn/workflow metrics` and what the trend and limit check views show
+- AC-21: check the metrics log README no longer says there is no built-in report

@@ -66,6 +66,7 @@
           <nav class="site-nav" aria-label="Sections">
             <a href="#workflow">Workflow</a>
             <a href="#installation">Installation</a>
+            <a href="#metrics">Metrics</a>
             <a href="#skills">Skills</a>
             <a href="#prerequisites">Prerequisites</a>
             <a href="#known-issues">Known Issues</a>
@@ -1125,6 +1126,100 @@
                   </svg>
                   npx @yaawn/workflow
                 </button>
+              </article>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section" id="metrics" aria-labelledby="metrics-title">
+        <div class="container">
+          <div class="section-head">
+            <h2 id="metrics-title">Metrics report</h2>
+            <p>
+              Every <code>/yaawn-implement-plan</code> run logs its tokens to
+              <code>.yaawn/metrics/yaawn-runs.jsonl</code>. One command reads
+              the log back and prints a report in the terminal — no terminal
+              session needed, so it runs in CI too.
+            </p>
+          </div>
+
+          <ol class="stages stages-2">
+            <li class="stage reveal">
+              <article class="stage-card">
+                <div class="stage-top">
+                  <span class="stage-number" aria-hidden="true">01</span>
+                  <h3 class="stage-title">Token trend</h3>
+                </div>
+                <ul class="stage-list">
+                  <li>
+                    Run statistics: runs by state, runs with token data and
+                    peaks, unreadable lines.
+                  </li>
+                  <li>
+                    Finished issues in time order, one row each with resumed
+                    runs merged, as fresh, cached and output bars — total per
+                    run and per plan step.
+                  </li>
+                  <li>
+                    <strong>Verdict:</strong> ▲ up, ▼ down or → flat for the
+                    latest run against the average of earlier runs (±10 %).
+                  </li>
+                </ul>
+                <button
+                  class="command"
+                  type="button"
+                  data-copy="npx @yaawn/workflow metrics"
+                  title="Click to copy"
+                >
+                  <svg
+                    class="copy-icon"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <rect
+                      x="5.5"
+                      y="5.5"
+                      width="8"
+                      height="8"
+                      rx="1.5"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                    />
+                    <path
+                      d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  npx @yaawn/workflow metrics
+                </button>
+              </article>
+            </li>
+
+            <li class="stage reveal">
+              <article class="stage-card">
+                <div class="stage-top">
+                  <span class="stage-number" aria-hidden="true">02</span>
+                  <h3 class="stage-title">Peak context vs. limit</h3>
+                </div>
+                <ul class="stage-list">
+                  <li>
+                    Each session's recorded peak context, grouped by run,
+                    against the context limit.
+                  </li>
+                  <li>
+                    Marked “over limit” or “≥ 90 %”; Vibe sessions show “last
+                    turn, not peak”.
+                  </li>
+                  <li>
+                    <strong>Limit:</strong> 120,000 tokens, or
+                    <code>contextLimitTokens</code> in
+                    <code>.yaawn/yaawn-settings.json</code>.
+                  </li>
+                </ul>
               </article>
             </li>
           </ol>
