@@ -41,7 +41,7 @@ Load `.yaawn/skills/yaawn-owasp-security/SKILL.md` and apply it as a background 
 
 ## 1. Load the plan
 
-Run all commands from the repo root. The overnight run wrote the issue's "Implementation Plan" section — answers included — to `.yaawn/plans/yaawn-<target>-llm-plan.md` right before this session started. Work from that file. Do not read the issue with `gh` and do not copy the plan anywhere else.
+Run all commands from the repo root. The overnight run wrote the issue's "Implementation Plan" section — answers included — to `.yaawn/plans/yaawn-<target>-llm-plan.md` right before this session started, followed by the issue's `## Acceptance Criteria`, each criterion already labelled `**AC-<n>**`. Work from that file. Do not read the issue with `gh` and do not copy the plan anywhere else.
 
 If its "### LLM Plan" section has no content of its own — no content besides HTML comments — stop and report: the plan was never saved.
 
@@ -82,7 +82,9 @@ The progress log is mandatory. If `.yaawn/plans/yaawn-<target>-progress.md` does
 - **Verify-only** — the item asks for something to be checked or reviewed: add it as a plain bullet under "Manual checks", keeping its wording and condition.
 - If an item's condition does not apply to this plan (e.g. "if the UI changed" and no UI changed), add it under "Manual checks" with the reason, so the human can confirm it.
 
-**AC → tests** maps each acceptance criterion of the issue — numbered `AC-1`, `AC-2`, … in the order the issue lists them — to the tests that prove it, one line per criterion, e.g. `- AC-1 ← basket.test.ts#adds an item to an empty basket`. When your step writes or changes a test that proves a criterion, add or extend that criterion's line. A criterion only a human can verify goes under "Manual checks" instead, prefixed with its number (`AC-3: …`). If the plan's `Test seams` row reads `n/a`, the section holds the single line `- n/a — <reason from the row>`. `/yaawn-verify-executed-plan` blocks the pull request on any criterion that has neither a test nor a manual check.
+**AC → tests** maps each acceptance criterion of the issue to the tests that prove it, one line per criterion, e.g. `- AC-1 ← basket.test.ts#adds an item to an empty basket`. Use the `**AC-<n>**` labels from the plan file's `## Acceptance Criteria` section — never number the criteria yourself. When your step writes or changes a test that proves a criterion, add or extend that criterion's line. A criterion only a human can verify — for example one about documentation or how output looks — goes under "Manual checks" instead, prefixed with its number (`AC-3: …`). If the plan's `Test seams` row reads `n/a`, the section holds the single line `- n/a — <reason from the row>`. If the plan file has no `## Acceptance Criteria` section, the issue has none: the section holds the single line `- n/a — the issue has no acceptance criteria`. `/yaawn-verify-executed-plan` blocks the pull request on any criterion that has neither a test nor a manual check.
+
+When your step is the last unchecked step of the progress log, check every `AC-<n>` of the plan file before you mark it done: each needs an `AC → tests` line or an `AC-<n>:` manual check. Add the missing ones — map a criterion to a test an earlier step wrote when it proves it, otherwise record it as a manual check.
 
 Work only your chunk (see Your chunk). Split it across subagents only when it is large, and run them one after another, never in parallel. Give each subagent that can read and write files a self-contained prompt containing:
 

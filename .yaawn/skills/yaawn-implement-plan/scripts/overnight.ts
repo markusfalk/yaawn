@@ -139,6 +139,10 @@ const summarizePromptPath =
 const fixPromptPath =
   ".yaawn/skills/yaawn-implement-plan/assets/fix-prompt.md";
 const implementationPlanHeading = "## Implementation Plan";
+const acceptanceCriteriaHeading = "## Acceptance Criteria";
+const fencePattern = /^ {0,3}(```|~~~)/;
+const listItemPattern = /^(\s*[-*+] (?:\[[ xX]\] )?)(\S.*)$/;
+const thenCriterionPattern = /^\s*[-*+] (?:\[[ xX]\] )?\*\*then\*\*/i;
 const maxSessionTitleLength = 50;
 const exitCodeTerminated = 143;
 const failureTailLines = 20;
@@ -239,15 +243,13 @@ export const usageReportPath = (
 ): string =>
   `${plansDir}/yaawn-${issue}-${session}-usage${usageExtension(agent)}`;
 
-function implementationPlanSection(body: string): string {
+function bodySection(body: string, heading: string): string {
   const lines = body.replace(/\r\n/g, "\n").split("\n");
-  const start = lines.findIndex(
-    (line) => line.trim() === implementationPlanHeading,
-  );
+  const start = lines.findIndex((line) => line.trim() === heading);
   if (start === -1) return "";
   let inFence = false;
   const end = lines.findIndex((line, index) => {
-    if (/^ {0,3}(```|~~~)/.test(line)) inFence = !inFence;
+    if (fencePattern.test(line)) inFence = !inFence;
     return index > start && !inFence && /^## /.test(line);
   });
   return lines
@@ -256,13 +258,50 @@ function implementationPlanSection(body: string): string {
     .trim();
 }
 
+// Each **then** line is one criterion; a section without any counts each
+// list item instead. /yaawn-verify-executed-plan numbers them the same way,
+// so the AC-<n> labels the sessions map match the ones the gate checks.
+export function numberedAcceptanceCriteria(body: string): string {
+  const lines = bodySection(body, acceptanceCriteriaHeading)
+    .split("\n")
+    .slice(1);
+  let inFence = false;
+  const listItems = lines.map((line) => {
+    if (fencePattern.test(line)) inFence = !inFence;
+    return !inFence && listItemPattern.test(line);
+  });
+  const hasThen = lines.some(
+    (line, index) => listItems[index] && thenCriterionPattern.test(line),
+  );
+  let count = 0;
+  const numbered = lines.map((line, index) => {
+    if (!listItems[index]) return line;
+    if (hasThen && !thenCriterionPattern.test(line)) return line;
+    count += 1;
+    return line.replace(listItemPattern, `$1**AC-${count}** $2`);
+  });
+  if (count === 0) return "";
+  return [
+    acceptanceCriteriaHeading,
+    "",
+    `Numbered by the overnight run: AC-1 to AC-${count}, in issue order. Map every one in the progress log.`,
+    ...numbered,
+  ]
+    .join("\n")
+    .trim();
+}
+
 // Fetched fresh right before the session starts, so answers written after
 // the pre-flight are included.
 function writeLlmPlan(issue: number): void {
   const { title, body } = fetchIssue(issue);
+  const sections = [
+    bodySection(body, implementationPlanHeading),
+    numberedAcceptanceCriteria(body),
+  ].filter((section) => section !== "");
   writeFileSync(
     llmPlanPath(issue),
-    `# #${issue} — ${title}\n\n${implementationPlanSection(body)}\n`,
+    `# #${issue} — ${title}\n\n${sections.join("\n\n")}\n`,
   );
 }
 
