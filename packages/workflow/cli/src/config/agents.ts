@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import { UnknownAgentError } from "./errors.js";
+import { LoadError, UnknownAgentError, ValidationError } from "./errors.js";
 
 /**
  * Coding agents the installer can set up. They are the only values
@@ -41,11 +41,16 @@ export function isAgent(value: unknown): value is Agent {
 export const SETTING_AGENT = "agent";
 export const SETTING_VERIFICATION_OPENS_PULL_REQUEST =
   "verificationOpensPullRequest";
+export const SETTING_CONTEXT_LIMIT_TOKENS = "contextLimitTokens";
+
+/** The context limit the metrics report checks peaks against when the settings file sets none. */
+export const DEFAULT_CONTEXT_LIMIT_TOKENS = 120_000;
 
 /** The allow-listed choices the settings file holds; a key is absent when no valid choice is saved. */
 export interface ProjectSettings {
   readonly agent?: Agent;
   readonly verificationOpensPullRequest?: boolean;
+  readonly contextLimitTokens?: number;
 }
 
 /**
@@ -69,6 +74,42 @@ export function readVerificationOpensPullRequestSetting(
 }
 
 /**
+ * Returns the context limit saved in the settings file at filePath, or
+ * DEFAULT_CONTEXT_LIMIT_TOKENS when the file or the key is missing. Unlike
+ * the other readers it fails closed, so a typo in the limit is never
+ * silently replaced: it throws a LoadError naming the file when the file
+ * is a symlink, not a regular file, oversized, unreadable or not a JSON
+ * object, and a ValidationError naming the key when the value is not a
+ * positive safe integer.
+ */
+export function readContextLimitSetting(filePath: string): number {
+  const text = readStrictText(filePath);
+  if (text === undefined) {
+    return DEFAULT_CONTEXT_LIMIT_TOKENS;
+  }
+  const document = parseObject(text);
+  if (document === undefined) {
+    throw new LoadError(filePath, "not a JSON object");
+  }
+  if (!Object.hasOwn(document, SETTING_CONTEXT_LIMIT_TOKENS)) {
+    return DEFAULT_CONTEXT_LIMIT_TOKENS;
+  }
+  const limit = ownValue(document, SETTING_CONTEXT_LIMIT_TOKENS);
+  if (!isContextLimit(limit)) {
+    throw new ValidationError(
+      filePath,
+      SETTING_CONTEXT_LIMIT_TOKENS,
+      "must be a positive whole number of tokens",
+    );
+  }
+  return limit;
+}
+
+function isContextLimit(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) > 0;
+}
+
+/**
  * Returns the allow-listed choices of the settings file at filePath. A
  * missing, irregular, oversized or unparsable file yields no choices, and
  * each key with a value outside its allow-list is left out.
@@ -87,11 +128,13 @@ function allowListed(document: object | undefined): ProjectSettings {
     document,
     SETTING_VERIFICATION_OPENS_PULL_REQUEST,
   );
+  const contextLimitTokens = ownValue(document, SETTING_CONTEXT_LIMIT_TOKENS);
   return {
     ...(isAgent(agent) ? { agent } : {}),
     ...(typeof verificationOpensPullRequest === "boolean"
       ? { verificationOpensPullRequest }
       : {}),
+    ...(isContextLimit(contextLimitTokens) ? { contextLimitTokens } : {}),
   };
 }
 
@@ -116,19 +159,80 @@ function readBoundedText(filePath: string): string | undefined {
 }
 
 function readAtMost(filePath: string, limit: number): Buffer {
-  const buffer = Buffer.alloc(limit);
   const descriptor = fs.openSync(filePath, "r");
   try {
-    let total = 0;
-    let bytesRead = -1;
-    while (total < limit && bytesRead !== 0) {
-      bytesRead = fs.readSync(descriptor, buffer, total, limit - total, null);
-      total += bytesRead;
-    }
-    return buffer.subarray(0, total);
+    return readDescriptorAtMost(descriptor, limit);
   } finally {
     fs.closeSync(descriptor);
   }
+}
+
+function readDescriptorAtMost(descriptor: number, limit: number): Buffer {
+  const buffer = Buffer.alloc(limit);
+  let total = 0;
+  let bytesRead = -1;
+  while (total < limit && bytesRead !== 0) {
+    bytesRead = fs.readSync(descriptor, buffer, total, limit - total, null);
+    total += bytesRead;
+  }
+  return buffer.subarray(0, total);
+}
+
+/**
+ * Returns the text of the settings file at filePath, or undefined when it
+ * does not exist. The file is opened without following a symlink and
+ * checked on the open descriptor, so it cannot be swapped between check
+ * and read; O_NONBLOCK keeps a FIFO from hanging the open.
+ */
+function readStrictText(filePath: string): string | undefined {
+  let descriptor: number;
+  try {
+    descriptor = openWithoutFollowing(filePath);
+  } catch (error) {
+    if (isErrorCode(error, "ENOENT")) {
+      return undefined;
+    }
+    throw new LoadError(
+      filePath,
+      isErrorCode(error, "ELOOP") || isErrorCode(error, "EISDIR")
+        ? NOT_A_REGULAR_FILE
+        : error,
+    );
+  }
+  try {
+    if (!fs.fstatSync(descriptor).isFile()) {
+      throw new LoadError(filePath, NOT_A_REGULAR_FILE);
+    }
+    const buffer = readDescriptorAtMost(descriptor, MAX_SETTINGS_SIZE + 1);
+    if (buffer.length > MAX_SETTINGS_SIZE) {
+      throw new LoadError(
+        filePath,
+        `larger than ${MAX_SETTINGS_SIZE} bytes`,
+      );
+    }
+    return buffer.toString("utf8");
+  } catch (error) {
+    throw error instanceof LoadError ? error : new LoadError(filePath, error);
+  } finally {
+    fs.closeSync(descriptor);
+  }
+}
+
+const NOT_A_REGULAR_FILE = "not a regular file";
+
+function openWithoutFollowing(filePath: string): number {
+  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
+  if (O_NOFOLLOW === undefined) {
+    if (fs.lstatSync(filePath).isSymbolicLink()) {
+      throw Object.assign(new Error(NOT_A_REGULAR_FILE), { code: "ELOOP" });
+    }
+    return fs.openSync(filePath, O_RDONLY);
+  }
+  return fs.openSync(filePath, O_RDONLY | O_NOFOLLOW | (O_NONBLOCK ?? 0));
+}
+
+function isErrorCode(error: unknown, code: string): boolean {
+  return (error as NodeJS.ErrnoException | undefined)?.code === code;
 }
 
 function parseObject(text: string): object | undefined {
@@ -201,6 +305,9 @@ function orderedSettings(settings: ProjectSettings): ProjectSettings {
       : {
           verificationOpensPullRequest: settings.verificationOpensPullRequest,
         }),
+    ...(settings.contextLimitTokens === undefined
+      ? {}
+      : { contextLimitTokens: settings.contextLimitTokens }),
   };
 }
 

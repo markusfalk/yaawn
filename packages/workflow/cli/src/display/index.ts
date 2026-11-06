@@ -11,4 +11,5 @@ export {
   type UninstallReport,
   type UninstallSummary,
 } from "./report.js";
+export { type ColorTarget, Palette } from "./palette.js";
 export { sanitize } from "./sanitize.js";

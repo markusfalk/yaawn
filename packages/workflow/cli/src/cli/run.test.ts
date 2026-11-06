@@ -80,6 +80,11 @@ interface Script {
   readonly mode?: Mode | typeof CANCEL;
   readonly confirm?: boolean | typeof CANCEL;
   readonly terminal?: boolean;
+  /** The width stdout reports; unknown when omitted. */
+  readonly columns?: number;
+  /** Whether stdout is a terminal that supports colours. */
+  readonly colors?: boolean;
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 interface RunOutcome {
@@ -91,6 +96,20 @@ interface RunOutcome {
 
 class TextSink extends Writable {
   text = "";
+  readonly columns: number | undefined;
+  readonly isTTY: boolean | undefined;
+  private readonly colors: boolean;
+
+  constructor(script: Script = {}) {
+    super();
+    this.columns = script.columns;
+    this.isTTY = script.colors;
+    this.colors = script.colors === true;
+  }
+
+  hasColors(): boolean {
+    return this.colors;
+  }
 
   override _write(
     chunk: unknown,
@@ -180,7 +199,7 @@ class Harness {
   ) {}
 
   async run(args: readonly string[], script: Script = {}): Promise<RunOutcome> {
-    const stdout = new TextSink();
+    const stdout = new TextSink(script);
     const stderr = new TextSink();
     const asked: string[] = [];
     const code = await run(["--package-root", this.packageRoot, ...args], {
@@ -188,7 +207,7 @@ class Harness {
       stdout: stdout as unknown as Output,
       stderr,
       // ACCESSIBLE keeps the owl static, so the output is deterministic.
-      env: { INIT_CWD: this.projectRoot, ACCESSIBLE: "1" },
+      env: { INIT_CWD: this.projectRoot, ACCESSIBLE: "1", ...script.env },
       cwd: () => path.join(this.projectRoot, "unused"),
       isTTY: () => script.terminal ?? true,
       prompts: script.prompts ?? acceptingPrompts,
@@ -1036,6 +1055,685 @@ describe("run: uninstall", () => {
     expect(await harness.readProjectFile(".vibe/config.toml")).toBe(
       'model = "x"\n',
     );
+  });
+});
+
+const METRICS_LOG = ".yaawn/metrics/yaawn-runs.jsonl";
+
+/** One logged implement-plan run with the given sessions. */
+function runLine(fields: Readonly<Record<string, unknown>>): string {
+  return JSON.stringify({
+    timestamp: "2026-11-06T08:12:44.123Z",
+    issue: 106,
+    state: "done",
+    agent: "copilot",
+    worktree: "/path/yaawn-106-slug",
+    branch: "yaawn/106",
+    sessions: [],
+    ...fields,
+  });
+}
+
+describe("run: metrics", () => {
+  it("prints the trend of a single done run without a terminal", async () => {
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      `${runLine({
+        sessions: [
+          {
+            session: "overnight-session-1",
+            usage: {
+              mainAgent: {
+                inputTokens: 54763,
+                cachedTokens: 44642,
+                outputTokens: 155,
+              },
+              subagents: {
+                inputTokens: 4529,
+                cachedTokens: 0,
+                outputTokens: 5,
+              },
+            },
+            peakContext: { tokens: 31200, kind: "peak" },
+          },
+        ],
+      })}\n`,
+    );
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    expect(outcome.stderr).toBe("");
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(outcome.stdout).toContain("#106");
+    expect(outcome.stdout).toContain("59.5k");
+    expect(outcome.stdout).toContain("nothing to compare yet");
+  });
+
+  it.each([
+    [["metrics", "--help"]],
+    [["metrics", "extra"]],
+    [["metrics", "-y"]],
+    [["metrics", "metrics"]],
+  ])(
+    "rejects the extra argument in %j with a how-to-run hint",
+    async (args) => {
+      const outcome = await harness.run(args, { terminal: false });
+
+      expect(outcome.code).toBe(EXIT_ERROR);
+      expect(outcome.stdout).toBe("");
+      expect(outcome.stderr).toBe(`${harness.messages().metricsUsage}\n`);
+      expect(outcome.stderr).toContain("npx @yaawn/workflow metrics");
+      await harness.expectProjectEmpty();
+    },
+  );
+
+  it("keeps today's behavior when metrics is not the first argument", async () => {
+    const outcome = await harness.run(["--help", "metrics"]);
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(outcome.stdout).toBe(
+      `${helpText(harness.messages(), FIXTURE_VERSION)}\n`,
+    );
+  });
+
+  it("lists the metrics command in the help", async () => {
+    const outcome = await harness.run(["--help"]);
+
+    expect(outcome.stdout).toContain("npx @yaawn/workflow metrics");
+  });
+});
+
+/** A done run of the given issue with one session of valid token usage. */
+function usageRunLine(issue: number, fields: Readonly<Record<string, unknown>> = {}): string {
+  return runLine({
+    issue,
+    sessions: [
+      {
+        session: "overnight-session-1",
+        usage: { allAgents: { inputTokens: 2000, cachedTokens: 500, outputTokens: 100 } },
+        peakContext: null,
+      },
+    ],
+    ...fields,
+  });
+}
+
+describe("run: metrics log reader", () => {
+  it.each([
+    ["a missing log", undefined],
+    ["an empty log", "\n  \n"],
+  ])("hints to run /yaawn-implement-plan first for %s", async (_name, content) => {
+    if (content !== undefined) {
+      await harness.writeProjectFile(METRICS_LOG, content);
+    }
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(outcome.stderr).toBe("");
+    expect(outcome.stdout).toBe(`${harness.messages().metricsNoData}\n`);
+    expect(outcome.stdout).toContain("/yaawn-implement-plan");
+  });
+
+  it("refuses a symlinked log with an error and prints nothing", async () => {
+    await harness.writeProjectFile("elsewhere.jsonl", `${usageRunLine(106)}\n`);
+    await fs.mkdir(path.join(harness.projectRoot, path.dirname(METRICS_LOG)), { recursive: true });
+    await fs.symlink(
+      path.join(harness.projectRoot, "elsewhere.jsonl"),
+      path.join(harness.projectRoot, METRICS_LOG),
+    );
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    expect(outcome.code).toBe(EXIT_ERROR);
+    expect(outcome.stdout).toBe("");
+    expect(outcome.stderr).toContain(".yaawn/metrics/yaawn-runs.jsonl");
+    expect(outcome.stderr).toContain("not a regular file");
+  });
+
+  it("refuses a log that is a folder with an error and prints nothing", async () => {
+    await fs.mkdir(path.join(harness.projectRoot, METRICS_LOG), { recursive: true });
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    expect(outcome.code).toBe(EXIT_ERROR);
+    expect(outcome.stdout).toBe("");
+    expect(outcome.stderr).toContain("not a regular file");
+  });
+
+  it("skips unreadable lines and reports the readable runs", async () => {
+    const lines = [
+      "not json",
+      "[1,2,3]",
+      usageRunLine(201, { timestamp: "yesterday" }),
+      usageRunLine(202, { state: "running" }),
+      usageRunLine(203, { sessions: "none" }),
+      usageRunLine(204, { worktree: "x".repeat(1024 * 1024) }),
+      "",
+      usageRunLine(106),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(outcome.stderr).toBe("");
+    expect(outcome.stdout).toContain("#106");
+    expect(outcome.stdout).toContain("2.1k");
+    expect(outcome.stdout).toContain("Unreadable lines: 6 (line numbers: 1, 2, 3, 4, 5, 6)");
+    for (const issue of [201, 202, 203, 204]) {
+      expect(outcome.stdout).not.toContain(`#${issue}`);
+    }
+  });
+
+  it.each([
+    ["a negative count", { allAgents: { inputTokens: -1, cachedTokens: 0, outputTokens: 1 } }],
+    ["a decimal count", { allAgents: { inputTokens: 1.5, cachedTokens: 0, outputTokens: 1 } }],
+    ["a string count", { allAgents: { inputTokens: "10", cachedTokens: 0, outputTokens: 1 } }],
+    ["an infinite count", { allAgents: { inputTokens: 1e999, cachedTokens: 0, outputTokens: 1 } }],
+    ["more cached than input", { allAgents: { inputTokens: 10, cachedTokens: 11, outputTokens: 1 } }],
+    [
+      "a main agent without subagents",
+      { mainAgent: { inputTokens: 10, cachedTokens: 0, outputTokens: 1 } },
+    ],
+    [
+      "an invalid subagent count",
+      {
+        mainAgent: { inputTokens: 10, cachedTokens: 0, outputTokens: 1 },
+        subagents: { inputTokens: 10, cachedTokens: 20, outputTokens: 1 },
+      },
+    ],
+  ])("counts usage with %s as missing", async (_name, usage) => {
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      `${runLine({ sessions: [{ session: "overnight-session-1", usage, peakContext: null }] })}\n`,
+    );
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(outcome.stderr).toBe("");
+    expect(outcome.stdout).toBe(`${harness.messages().metricsNoData}\n`);
+  });
+});
+
+/** A logged session with the given label and token usage for all agents together. */
+function usageSession(
+  label: string,
+  inputTokens: number,
+  cachedTokens = 0,
+  outputTokens = 0,
+): Readonly<Record<string, unknown>> {
+  return {
+    session: label,
+    usage: { allAgents: { inputTokens, cachedTokens, outputTokens } },
+  };
+}
+
+/** The lines of the report from the heading that starts with title up to the next blank line. */
+function reportSection(stdout: string, title: string): readonly string[] {
+  const lines = stdout.split("\n");
+  const start = lines.findIndex((line) => line.startsWith(title));
+  expect(start).toBeGreaterThanOrEqual(0);
+  const end = lines.findIndex((line, index) => index > start && line === "");
+  return lines.slice(start, end === -1 ? undefined : end);
+}
+
+describe("run: metrics statistics and trend", () => {
+  it("summarizes the runs by state, token data, peaks and unreadable lines", async () => {
+    const lines = [
+      "garbage",
+      runLine({
+        issue: 301,
+        sessions: [{ ...usageSession("overnight-session-1", 2000, 500, 100), peakContext: null }],
+      }),
+      runLine({ issue: 302, state: "failed", sessions: [{ session: "overnight-session-1" }] }),
+      runLine({
+        issue: 303,
+        state: "stopped",
+        sessions: [usageSession("overnight-session-1", 1000)],
+      }),
+      runLine({ issue: 304, sessions: [{ session: "overnight-session-1" }] }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(outcome.stderr).toBe("");
+    expect(outcome.stdout).toContain("Runs: 4 (2 done, 1 failed, 1 stopped)");
+    expect(outcome.stdout).toContain("Runs with token data: 2");
+    expect(outcome.stdout).toContain("Runs with peaks: 1");
+    expect(outcome.stdout).toContain("Unreadable lines: 1 (line numbers: 1)");
+    expect(outcome.stdout).toContain("#301");
+    for (const issue of [302, 303, 304]) {
+      expect(outcome.stdout).not.toContain(`#${issue}`);
+    }
+  });
+
+  it("lists at most 10 unreadable line numbers", async () => {
+    const lines = [...Array.from({ length: 12 }, () => "garbage"), usageRunLine(106)];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    expect(outcome.stdout).toContain(
+      "Unreadable lines: 12 (line numbers: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 2 more)",
+    );
+  });
+
+  it("orders the done runs by time and keeps the file order on ties", async () => {
+    const lines = [
+      usageRunLine(402, { timestamp: "2026-11-03T08:00:00.000Z" }),
+      usageRunLine(401, { timestamp: "2026-11-01T08:00:00.000Z" }),
+      usageRunLine(403, { timestamp: "2026-11-03T08:00:00.000Z" }),
+      usageRunLine(404, { timestamp: "2026-11-02T08:00:00.000Z", state: "failed" }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    for (const title of ["Total per run:", "Total per plan step:"]) {
+      const rows = reportSection(outcome.stdout, title).slice(1);
+      expect(rows.map((row) => row.slice(0, "2026-11-01 #401".length))).toEqual([
+        "2026-11-01 #401",
+        "2026-11-03 #402",
+        "2026-11-03 #403",
+      ]);
+    }
+    // A failed run stays out of the trend but is still checked against the limit.
+    expect(outcome.stdout.split("#404")).toHaveLength(2);
+    expect(outcome.stdout).toContain("2026-11-02 #404 (failed)");
+  });
+
+  it.each([
+    [1500, "▲ up +50% vs. the average of earlier runs"],
+    [500, "▼ down -50% vs. the average of earlier runs"],
+    [1050, "→ flat +5% vs. the average of earlier runs"],
+    [1100, "→ flat +10% vs. the average of earlier runs"],
+  ])("compares a latest run of %i tokens with the earlier average on both lines", async (latest, verdict) => {
+    const lines = [1000, 1000, latest].map((tokens, index) =>
+      runLine({
+        issue: 500 + index,
+        timestamp: `2026-11-0${index + 1}T08:00:00.000Z`,
+        sessions: [usageSession("overnight-session-1", tokens)],
+      }),
+    );
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    expect(outcome.stdout).toContain(`Total per run: ${verdict}`);
+    expect(outcome.stdout).toContain(`Total per plan step: ${verdict}`);
+  });
+
+  it("divides the run total by its plan steps and leaves runs without steps out of that line", async () => {
+    const lines = [
+      runLine({
+        issue: 501,
+        timestamp: "2026-11-01T08:00:00.000Z",
+        sessions: [
+          usageSession("overnight-session-1", 1000),
+          usageSession("overnight-session-2", 1000),
+          usageSession("overnight-review", 1000),
+        ],
+      }),
+      runLine({
+        issue: 502,
+        timestamp: "2026-11-02T08:00:00.000Z",
+        sessions: [usageSession("run", 4000)],
+      }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    const perRun = reportSection(outcome.stdout, "Total per run:");
+    expect(perRun[0]).toBe("Total per run: ▲ up +33% vs. the average of earlier runs");
+    expect(perRun[1]).toMatch(/#501 .* 3k$/);
+    expect(perRun[2]).toMatch(/#502 .* 4k$/);
+    const perStep = reportSection(outcome.stdout, "Total per plan step:");
+    expect(perStep).toHaveLength(2);
+    expect(perStep[0]).toBe("Total per plan step: nothing to compare yet");
+    expect(perStep[1]).toMatch(/#501 .* 1\.5k$/);
+  });
+
+  it("marks a run with sessions without usage as partial and keeps rows within 80 columns", async () => {
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      `${runLine({
+        issue: 601,
+        sessions: [
+          usageSession("overnight-session-1", 2000, 1000, 1000),
+          { session: "overnight-session-2" },
+          { session: "overnight-review" },
+        ],
+      })}\n`,
+    );
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    const row = reportSection(outcome.stdout, "Total per run:")[1] ?? "";
+    expect(row).toContain("#601");
+    expect(row).toMatch(/█+▓+░+/);
+    expect(row).toContain("3k");
+    expect(row).toContain("partial, 2 of 3 sessions without usage");
+    expect(row.length).toBeLessThanOrEqual(80);
+    const stepRow = reportSection(outcome.stdout, "Total per plan step:")[1] ?? "";
+    expect(stepRow).toContain("1.5k");
+    expect(stepRow).toContain("partial, 2 of 3 sessions without usage");
+  });
+
+  it("merges a resumed run into one row of its issue dated by the latest run", async () => {
+    const lines = [
+      runLine({
+        issue: 107,
+        branch: "yaawn/107",
+        timestamp: "2026-11-01T08:00:00.000Z",
+        sessions: [usageSession("overnight-session-1", 1000)],
+      }),
+      runLine({
+        issue: 108,
+        branch: "yaawn/108",
+        timestamp: "2026-11-02T08:00:00.000Z",
+        sessions: [usageSession("overnight-session-1", 1000), usageSession("overnight-session-2", 1000)],
+      }),
+      runLine({
+        issue: 108,
+        branch: "yaawn/108",
+        timestamp: "2026-11-03T08:00:00.000Z",
+        sessions: [usageSession("overnight-session-3", 1000)],
+      }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    const perRun = reportSection(outcome.stdout, "Total per run:");
+    expect(perRun).toHaveLength(3);
+    expect(perRun[0]).toBe("Total per run: ▲ up +200% vs. the average of earlier runs");
+    expect(perRun[1]).toMatch(/^2026-11-01 #107 .* 1k$/);
+    expect(perRun[2]).toMatch(/^2026-11-03 #108 .* 3k$/);
+    const perStep = reportSection(outcome.stdout, "Total per plan step:");
+    expect(perStep[0]).toBe("Total per plan step: → flat 0% vs. the average of earlier runs");
+    expect(perStep[2]).toMatch(/^2026-11-03 #108 .* 1k$/);
+    expect(outcome.stdout).toContain("Runs: 3 (3 done, 0 failed, 0 stopped)");
+  });
+
+  it("counts a plan step retried in a resumed run once", async () => {
+    const lines = [
+      runLine({
+        issue: 108,
+        branch: "yaawn/108",
+        timestamp: "2026-11-02T08:00:00.000Z",
+        sessions: [usageSession("overnight-session-1", 1500), usageSession("overnight-session-2", 1500)],
+      }),
+      runLine({
+        issue: 108,
+        branch: "yaawn/108",
+        timestamp: "2026-11-03T08:00:00.000Z",
+        sessions: [usageSession("overnight-session-2", 1500), usageSession("overnight-session-3", 1500)],
+      }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    const perRun = reportSection(outcome.stdout, "Total per run:");
+    expect(perRun).toHaveLength(2);
+    expect(perRun[1]).toMatch(/#108 .* 6k$/);
+    const perStep = reportSection(outcome.stdout, "Total per plan step:");
+    expect(perStep).toHaveLength(2);
+    expect(perStep[1]).toMatch(/#108 .* 2k$/);
+  });
+
+  it("adds the failed and stopped runs before a done run to its issue's row", async () => {
+    const lines = [
+      runLine({
+        issue: 108,
+        branch: "yaawn/108",
+        state: "failed",
+        timestamp: "2026-11-01T08:00:00.000Z",
+        sessions: [usageSession("overnight-session-1", 2000), { session: "overnight-session-2" }],
+      }),
+      runLine({
+        issue: 108,
+        branch: "yaawn/108",
+        state: "stopped",
+        timestamp: "2026-11-02T08:00:00.000Z",
+        sessions: [usageSession("overnight-session-2", 500)],
+      }),
+      runLine({
+        issue: 108,
+        branch: "yaawn/108",
+        timestamp: "2026-11-03T08:00:00.000Z",
+        sessions: [usageSession("overnight-session-2", 1000)],
+      }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    const perRun = reportSection(outcome.stdout, "Total per run:");
+    expect(perRun).toHaveLength(2);
+    expect(perRun[1]).toMatch(/^2026-11-03 #108 .* 3\.5k/);
+    expect(perRun[1]).toContain("partial, 1 of 4 sessions without usage");
+    expect(reportSection(outcome.stdout, "Total per plan step:")[1]).toMatch(/#108 .* 1\.8k/);
+    expect(outcome.stdout).toContain("Runs: 3 (1 done, 1 failed, 1 stopped)");
+  });
+});
+
+const PROJECT_SETTINGS = ".yaawn/yaawn-settings.json";
+
+/** A logged session with the given label and peak context, without token usage. */
+function peakSession(label: string, peakContext: unknown): Readonly<Record<string, unknown>> {
+  return { session: label, peakContext };
+}
+
+/** The only line of stdout that contains text. */
+function lineWith(stdout: string, text: string): string {
+  const lines = stdout.split("\n").filter((line) => line.includes(text));
+  expect(lines).toHaveLength(1);
+  return lines[0] ?? "";
+}
+
+describe("run: metrics limit check", () => {
+  it("checks each recorded peak against the default limit of 120k tokens", async () => {
+    const lines = [
+      runLine({
+        issue: 701,
+        timestamp: "2026-11-01T08:00:00.000Z",
+        sessions: [
+          peakSession("session-over", { tokens: 130000, kind: "peak" }),
+          peakSession("session-near", { tokens: 110000, kind: "peak" }),
+          peakSession("session-last", { tokens: 30000, kind: "lastTurn" }),
+          { ...usageSession("session-null", 500000), peakContext: null },
+          peakSession("session-malformed", { tokens: "a lot", kind: "peak" }),
+          peakSession("session-kind", { tokens: 50000, kind: "guess" }),
+          usageSession("session-missing", 400000),
+        ],
+      }),
+      runLine({
+        issue: 702,
+        state: "stopped",
+        timestamp: "2026-11-02T08:00:00.000Z",
+        sessions: [peakSession("session-stopped", { tokens: 60000, kind: "peak" })],
+      }),
+      runLine({
+        issue: 703,
+        state: "failed",
+        timestamp: "2026-11-03T08:00:00.000Z",
+        sessions: [usageSession("session-pre-peak", 900000)],
+      }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(outcome.stderr).toBe("");
+    expect(outcome.stdout).toContain("Peak context vs. limit of 120k tokens");
+    expect(outcome.stdout).toContain("Runs without recorded peaks left out: 1");
+    expect(outcome.stdout.split("\n")).toContain("2026-11-01 #701 (done)");
+    expect(outcome.stdout.split("\n")).toContain("2026-11-02 #702 (stopped)");
+    expect(outcome.stdout).not.toContain("#703");
+    expect(outcome.stdout).not.toContain("session-pre-peak");
+    const over = lineWith(outcome.stdout, "session-over");
+    expect(over).toContain("130k");
+    expect(over).toContain("over limit");
+    const near = lineWith(outcome.stdout, "session-near");
+    expect(near).toContain("110k");
+    expect(near).toContain("≥ 90 %");
+    expect(near).not.toContain("over limit");
+    const last = lineWith(outcome.stdout, "session-last");
+    expect(last).toContain("30k");
+    expect(last).toContain("last turn, not peak");
+    expect(last).not.toContain("≥ 90 %");
+    for (const label of ["session-null", "session-malformed", "session-kind", "session-missing"]) {
+      const row = lineWith(outcome.stdout, label);
+      expect(row).toContain("not recorded");
+      expect(row).not.toMatch(/\d+k/);
+    }
+    const stopped = lineWith(outcome.stdout, "session-stopped");
+    expect(stopped).toContain("60k");
+    expect(stopped).not.toContain("over limit");
+    expect(stopped).not.toContain("≥ 90 %");
+    for (const row of outcome.stdout.split("\n")) {
+      expect(row.length).toBeLessThanOrEqual(80);
+    }
+  });
+
+  it("scales the bars to the largest peak and ticks the limit at the same column", async () => {
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      `${runLine({
+        issue: 711,
+        sessions: [
+          { ...usageSession("session-double", 1000), peakContext: { tokens: 240000, kind: "peak" } },
+          peakSession("session-at-limit", { tokens: 120000, kind: "peak" }),
+        ],
+      })}\n`,
+    );
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    const double = lineWith(outcome.stdout, "session-double");
+    const atLimit = lineWith(outcome.stdout, "session-at-limit");
+    const tick = atLimit.indexOf("│");
+    expect(tick).toBeGreaterThan(0);
+    expect(double.indexOf("│")).toBe(tick);
+    expect(atLimit).toMatch(/█│/);
+    const filled = (row: string): number => [...row].filter((char) => char === "█").length;
+    expect(Math.abs(filled(double) - 2 * filled(atLimit))).toBeLessThanOrEqual(1);
+  });
+
+  it("checks the peaks against the contextLimitTokens of the project settings", async () => {
+    await harness.writeProjectFile(PROJECT_SETTINGS, JSON.stringify({ contextLimitTokens: 50000 }));
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      `${runLine({
+        issue: 721,
+        sessions: [
+          { ...usageSession("session-near", 1000), peakContext: { tokens: 48000, kind: "peak" } },
+          peakSession("session-over", { tokens: 60000, kind: "peak" }),
+        ],
+      })}\n`,
+    );
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(outcome.stdout).toContain("Peak context vs. limit of 50k tokens");
+    expect(lineWith(outcome.stdout, "session-near")).toContain("≥ 90 %");
+    expect(lineWith(outcome.stdout, "session-over")).toContain("over limit");
+  });
+
+  it.each([
+    ["a string limit", JSON.stringify({ contextLimitTokens: "120000" }), "contextLimitTokens"],
+    ["a zero limit", JSON.stringify({ contextLimitTokens: 0 }), "contextLimitTokens"],
+    ["a decimal limit", JSON.stringify({ contextLimitTokens: 1.5 }), "contextLimitTokens"],
+    ["invalid JSON", "{ contextLimitTokens: ", "yaawn-settings.json"],
+  ])("stops with an error naming the bad setting for %s", async (_name, settings, named) => {
+    await harness.writeProjectFile(PROJECT_SETTINGS, settings);
+    await harness.writeProjectFile(METRICS_LOG, `${usageRunLine(731)}\n`);
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    expect(outcome.code).toBe(EXIT_ERROR);
+    expect(outcome.stdout).toBe("");
+    expect(outcome.stderr).toContain(named);
+    expect(outcome.stderr.trimEnd().split("\n")).toHaveLength(1);
+  });
+});
+
+/** Two done runs with token usage and peaks, so every section of the report has rows. */
+async function writeTwoPeakRuns(label = "overnight-session-1"): Promise<void> {
+  const lines = [
+    runLine({
+      issue: 801,
+      timestamp: "2026-11-01T08:00:00.000Z",
+      sessions: [{ ...usageSession(label, 2000, 1000, 500), peakContext: { tokens: 30000, kind: "peak" } }],
+    }),
+    runLine({
+      issue: 802,
+      timestamp: "2026-11-02T08:00:00.000Z",
+      sessions: [
+        { ...usageSession("overnight-session-1", 4000, 1000, 500), peakContext: { tokens: 130000, kind: "peak" } },
+      ],
+    }),
+  ];
+  await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+}
+
+describe("run: metrics output", () => {
+  it.each([
+    ["an unknown width", undefined, 80],
+    ["a wide terminal", 120, 120],
+    ["a narrow terminal", 20, 40],
+    ["a zero width", 0, 80],
+  ])("fits the bars into %s", async (_name, columns, expected) => {
+    await writeTwoPeakRuns();
+
+    const outcome = await harness.run(["metrics"], { terminal: false, ...(columns === undefined ? {} : { columns }) });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    const trendRows = reportSection(outcome.stdout, "Total per run:").slice(1);
+    expect(Math.max(...trendRows.map((row) => row.length))).toBe(expected);
+    const sessionRows = outcome.stdout.split("\n").filter((line) => line.startsWith("  overnight-session-1"));
+    expect(sessionRows).toHaveLength(2);
+    for (const row of [...trendRows, ...sessionRows]) {
+      expect(row.length).toBeLessThanOrEqual(expected);
+    }
+  });
+
+  it.each([
+    ["a colour terminal", { colors: true }, true],
+    ["NO_COLOR", { colors: true, env: { NO_COLOR: "1" } }, false],
+    ["a terminal without colours", { colors: false }, false],
+    ["no terminal", {}, false],
+  ])("colours the report only for %s and keeps the text markers", async (_name, script, colored) => {
+    await writeTwoPeakRuns();
+
+    const outcome = await harness.run(["metrics"], { terminal: false, ...script });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(outcome.stdout.includes("\u001b")).toBe(colored);
+    expect(outcome.stdout).toContain("over limit");
+    expect(outcome.stdout).toContain("Peak context vs. limit of 120k tokens");
+  });
+
+  it("prints a session label with escape sequences sanitized and shortened to fit the width", async () => {
+    await writeTwoPeakRuns(`evil\u001b]0;pwned\u0007\u001b[31m${"x".repeat(200)}\nnext`);
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    // eslint-disable-next-line no-control-regex -- the report must contain no control characters
+    expect(outcome.stdout).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/);
+    const row = lineWith(outcome.stdout, "evilxxx");
+    expect(row).toContain("30k");
+    expect(row.length).toBeLessThanOrEqual(80);
   });
 });
 
