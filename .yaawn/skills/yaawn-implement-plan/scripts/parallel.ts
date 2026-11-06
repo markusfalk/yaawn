@@ -19,6 +19,9 @@ import {
   type AgentChoice,
   type AgentName,
   agentNames,
+  claudeVersionArgs,
+  claudeVersionFailure,
+  claudeVersionTimeoutMs,
   readAgent,
 } from "./agent.js";
 import {
@@ -368,7 +371,25 @@ async function toolFailure(
 // Async counterpart of agent.ts's agentToolCheck; choice.agent comes from its allow-list.
 async function agentToolFailure(choice: AgentChoice): Promise<string | null> {
   if (!choice.ok) return choice.failure;
-  return toolFailure(`${choice.agent} not installed`, "which", [choice.agent]);
+  const notInstalled = await toolFailure(
+    `${choice.agent} not installed`,
+    "which",
+    [choice.agent],
+  );
+  if (notInstalled !== null || choice.agent !== "claude") return notInstalled;
+  return claudeVersionProbeFailure();
+}
+
+async function claudeVersionProbeFailure(): Promise<string | null> {
+  try {
+    const { stdout } = await execFileAsync("claude", claudeVersionArgs, {
+      encoding: "utf-8",
+      timeout: claudeVersionTimeoutMs,
+    });
+    return claudeVersionFailure(stdout);
+  } catch {
+    return "unreadable claude version";
+  }
 }
 
 async function toolFailures(choice: AgentChoice): Promise<string[]> {
@@ -1170,20 +1191,55 @@ function printSummary(runs: LaneRun[]): void {
   }
 }
 
-// Writes synchronously and exits without waiting for the lanes: one lane's
-// failed write never keeps the others, the summary, or the exit from happening.
+// Set once a shutdown signal arrives: from then on the stop path owns every
+// unfinished lane, so no lane starts and none finishes as done or failed.
+interface Shutdown {
+  stopping: boolean;
+}
+
+const laneExitWaitMs = 5000;
+
+function laneExited(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => child.once("exit", () => resolve()));
+}
+
+// Lanes get up to laneExitWaitMs in total to record their in-flight session
+// and exit; a second signal cuts the wait short and records what is on disk.
+// Then writes synchronously and exits: one lane's failed write never keeps
+// the others, the summary, or the exit from happening.
 function stopLanesOnSignal(
   runs: LaneRun[],
   children: Set<ChildProcess>,
+  shutdown: Shutdown,
 ): void {
-  let stopping = false;
+  let endWait = (): void => {};
   const stop = (): void => {
-    if (stopping) return;
-    stopping = true;
-    children.forEach(terminateChild);
-    runs.filter(isUnfinished).forEach(stopLane);
-    printSummary(runs);
-    process.exit(exitCodeTerminated);
+    if (shutdown.stopping) {
+      endWait();
+      return;
+    }
+    shutdown.stopping = true;
+    const lanes = [...children];
+    lanes.forEach(terminateChild);
+    let timer: NodeJS.Timeout | undefined;
+    const waits = [
+      Promise.all(lanes.map(laneExited)),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, laneExitWaitMs);
+      }),
+      new Promise<void>((resolve) => {
+        endWait = resolve;
+      }),
+    ];
+    void Promise.race(waits).then(() => {
+      clearTimeout(timer);
+      runs.filter(isUnfinished).forEach(stopLane);
+      printSummary(runs);
+      process.exit(exitCodeTerminated);
+    });
   };
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
@@ -1299,7 +1355,9 @@ function finishLane(run: LaneRun, code: number | null): void {
 async function runLane(
   run: LaneRun,
   children: Set<ChildProcess>,
+  shutdown: Shutdown,
 ): Promise<void> {
+  if (shutdown.stopping) return;
   setState(run, "started");
   saveRunningResult(run);
   try {
@@ -1311,7 +1369,9 @@ async function runLane(
     finishLane(run, null);
     return;
   }
-  finishLane(run, await runLaneProcess(run, children));
+  const code = await runLaneProcess(run, children);
+  if (shutdown.stopping) return;
+  finishLane(run, code);
 }
 
 // A waiting lane starts as soon as a running one ends.
@@ -1389,10 +1449,13 @@ export async function runMany(
   await keepAwakeWhileRunning();
   printWalkAwayBanner(agent);
   const children = new Set<ChildProcess>();
-  stopLanesOnSignal(runs, children);
+  const shutdown: Shutdown = { stopping: false };
+  stopLanesOnSignal(runs, children, shutdown);
   await runPool(runs, request.maxParallel ?? runs.length, (run) =>
-    runLane(run, children),
+    runLane(run, children, shutdown),
   );
+  // The stop path prints the summary and exits.
+  if (shutdown.stopping) return false;
   console.log(`\n${combinedResult(runs)}`);
   return runs.every((run) => run.state === "done");
 }

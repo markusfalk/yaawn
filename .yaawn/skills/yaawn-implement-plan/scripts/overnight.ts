@@ -1,5 +1,5 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   type Stats,
   closeSync,
@@ -33,7 +33,12 @@ import {
   usageExtension,
 } from "./agent.js";
 import { keepAwakeWhileRunning, printWalkAwayBanner } from "./keep-awake.js";
-import { laneMetricsPath } from "./metrics.js";
+import {
+  type LaneSession,
+  type RunMetricState,
+  laneMetricsPath,
+  writeLaneMetric,
+} from "./metrics.js";
 import {
   type LaunchRequest,
   parseLaunchRequest,
@@ -42,6 +47,13 @@ import {
   runMany,
   splitDebugFlag,
 } from "./parallel.js";
+import {
+  type PeakContext,
+  copilotEventsPath,
+  copilotPeak,
+  vibeLastTurn,
+  watchClaudePeak,
+} from "./peak.js";
 import { drainOutput, killProcessGroup } from "./processes.js";
 import { type Stage, stageMarker } from "./stages.js";
 import {
@@ -76,15 +88,23 @@ export type RunState = "pending" | "running" | "done" | "failed" | "skipped";
 export interface RunOutcome {
   states: Map<number, RunState>;
   tails: Map<number, string[]>;
-  usage: Map<number, NamedSessionUsage[]>;
+  usage: Map<number, LaneSession[]>;
+}
+
+// The running session and how to read its peak, so the stop path can
+// record it too.
+interface InFlightSession {
+  readonly spec: SessionSpec;
+  readonly claudePeak: () => PeakContext | null;
 }
 
 interface SessionHandle {
   readonly agent: AgentName;
   readonly laneIssue: number;
   // Per target, one entry per session that ran.
-  readonly usage: Map<number, NamedSessionUsage[]>;
+  readonly usage: Map<number, LaneSession[]>;
   current: ChildProcess | null;
+  inFlight: InFlightSession | null;
 }
 
 interface SessionSpec {
@@ -93,6 +113,8 @@ interface SessionSpec {
   promptPath: string;
   kind: SessionKind;
   nameSuffix: string;
+  // Chosen by the lane, so it knows where Copilot writes its event log.
+  sessionId: string;
   // Names the session in the per-target tokens: list and its usage file.
   label: string;
   transcriptPath: string;
@@ -369,6 +391,7 @@ function implementSession(
     promptPath: sessionPromptPath,
     kind: "implement",
     nameSuffix: `-${chunk.index}`,
+    sessionId: randomUUID(),
     label: implementSessionLabel(chunk.index),
     transcriptPath: implementTranscriptPath(target.number, chunk.index, agent),
     usagePath: usageReportPath(
@@ -387,6 +410,7 @@ function summarizeSession(target: Issue, agent: AgentName): SessionSpec {
     promptPath: summarizePromptPath,
     kind: "summarize",
     nameSuffix: "-summarize",
+    sessionId: randomUUID(),
     label: "summarize",
     transcriptPath: summarizeTranscriptPath(target.number, agent),
     usagePath: usageReportPath(target.number, "summarize", agent),
@@ -424,6 +448,7 @@ function reviewSession(
     promptPath: reviewPromptPath,
     kind: "review",
     nameSuffix: `-${reviewSessionLabel(chunk.index)}`,
+    sessionId: randomUUID(),
     label: reviewSessionLabel(chunk.index),
     transcriptPath: reviewTranscriptPath(target.number, chunk.index, agent),
     usagePath: usageReportPath(
@@ -446,6 +471,7 @@ function fixSession(
     promptPath: fixPromptPath,
     kind: "fix",
     nameSuffix: `-fix-${pass}`,
+    sessionId: randomUUID(),
     label: fixSessionLabel(pass),
     transcriptPath: fixTranscriptPath(target.number, pass, agent),
     usagePath: usageReportPath(target.number, fixSessionLabel(pass), agent),
@@ -490,6 +516,7 @@ function startSession(spec: SessionSpec, tail: string[]): ChildProcess {
     name: `${sessionName(spec.target)}${spec.nameSuffix}`,
     transcriptPath: spec.transcriptPath,
     usagePath: spec.usagePath,
+    sessionId: spec.sessionId,
   });
   const session = spawn(command.binary, command.args, {
     stdio: ["ignore", "pipe", "pipe"],
@@ -514,12 +541,17 @@ function runSession(
     const resultEvent = watchResultEvent(
       spec.agent === "claude" ? session.stdout : null,
     );
+    const claudePeak = watchClaudePeak(
+      spec.agent === "claude" ? session.stdout : null,
+    );
     handle.current = session;
+    handle.inFlight = { spec, claudePeak };
     let settled = false;
     const settle = (code: number | null): void => {
       if (settled) return;
       settled = true;
       handle.current = null;
+      handle.inFlight = null;
       resolve(code);
     };
     session.on("error", (error) => {
@@ -529,7 +561,8 @@ function runSession(
     session.on("exit", (code) => {
       killLeftovers(session, tail);
       void drainOutput(session).then(() => {
-        recordUsage(spec, resultEvent(), tail, handle);
+        recordUsage(spec, resultEvent(), claudePeak, tail, handle);
+        writeLaneProgress(handle, tail);
         settle(code);
       });
     });
@@ -548,19 +581,79 @@ function clearUsageReport(spec: SessionSpec, tail: string[]): void {
 function recordUsage(
   spec: SessionSpec,
   resultEvent: unknown,
+  claudePeak: () => PeakContext | null,
   tail: string[],
   handle: SessionHandle,
 ): void {
   const sessions = handle.usage.get(spec.target.number) ?? [];
   handle.usage.set(spec.target.number, sessions);
+  const peakContext = readPeakContext(spec, claudePeak, tail);
   try {
     sessions.push({
       session: spec.label,
       usage: readSessionUsage(spec.agent, spec.usagePath, resultEvent),
+      peakContext,
     });
   } catch (error) {
-    sessions.push({ session: spec.label, usage: null });
+    sessions.push({ session: spec.label, usage: null, peakContext });
     tail.push(`no usage from the ${spec.label} session: ${errorMessage(error)}`);
+  }
+}
+
+function sessionPeak(
+  spec: SessionSpec,
+  claudePeak: () => PeakContext | null,
+): PeakContext {
+  switch (spec.agent) {
+    case "copilot":
+      return copilotPeak(copilotEventsPath(spec.sessionId));
+    case "claude": {
+      const peak = claudePeak();
+      if (!peak) throw new Error("no model call seen on stdout");
+      return peak;
+    }
+    case "vibe":
+      return vibeLastTurn(spec.usagePath);
+  }
+}
+
+// A peak is informational like usage: any failure means "not recorded",
+// never a failed target, and never the session total in its place.
+function readPeakContext(
+  spec: SessionSpec,
+  claudePeak: () => PeakContext | null,
+  tail: string[],
+): PeakContext | null {
+  try {
+    return sessionPeak(spec, claudePeak);
+  } catch (error) {
+    tail.push(`no peak from the ${spec.label} session: ${errorMessage(error)}`);
+    return null;
+  }
+}
+
+function writeLaneFile(
+  handle: SessionHandle,
+  state: RunMetricState,
+): void {
+  writeLaneMetric(laneMetricsPath(handle.laneIssue), {
+    issue: handle.laneIssue,
+    state,
+    agent: handle.agent,
+    sessions: handle.usage.get(handle.laneIssue) ?? [],
+  });
+}
+
+// Written after every session, so a lane that ends early still leaves its
+// sessions behind. Until the lane's final write replaces it, a lane that
+// dies mid-run counts as failed.
+function writeLaneProgress(handle: SessionHandle, tail: string[]): void {
+  try {
+    writeLaneFile(handle, "failed");
+  } catch (error) {
+    tail.push(
+      `could not write ${laneMetricsPath(handle.laneIssue)}: ${errorMessage(error)}`,
+    );
   }
 }
 
@@ -583,6 +676,32 @@ function stopCurrentSession(handle: SessionHandle): void {
   }
 }
 
+// The killed session gets no usage report, but its peak so far is still
+// readable. Synchronous and never throws, so it cannot block the exit.
+function recordStoppedLane(handle: SessionHandle): void {
+  const tail: string[] = [];
+  try {
+    const inFlight = handle.inFlight;
+    if (inFlight) {
+      const { spec, claudePeak } = inFlight;
+      const sessions = handle.usage.get(spec.target.number) ?? [];
+      handle.usage.set(spec.target.number, sessions);
+      sessions.push({
+        session: spec.label,
+        usage: null,
+        peakContext: readPeakContext(spec, claudePeak, tail),
+      });
+      handle.inFlight = null;
+    }
+    writeLaneFile(handle, "stopped");
+  } catch (error) {
+    tail.push(
+      `could not write ${laneMetricsPath(handle.laneIssue)}: ${errorMessage(error)}`,
+    );
+  }
+  tail.forEach((line) => console.error(line));
+}
+
 const shutdownSignals: NodeJS.Signals[] = ["SIGTERM", "SIGINT", "SIGHUP"];
 
 // The parent holds the write end of stdin: when it closes, the parent is
@@ -595,6 +714,7 @@ function stopSessionOnShutdown(handle: SessionHandle): () => void {
     if (stopping) return;
     stopping = true;
     stopCurrentSession(handle);
+    recordStoppedLane(handle);
     process.exit(exitCodeTerminated);
   };
   shutdownSignals.forEach((signal) => process.on(signal, stop));
@@ -1517,13 +1637,12 @@ function reportLaneMetric(
   agent: AgentName,
 ): void {
   const state = outcome.states.get(parent) === "done" ? "done" : "failed";
-  const record = {
+  writeLaneMetric(laneMetricsPath(parent), {
     issue: parent,
     state,
     agent,
     sessions: outcome.usage.get(parent) ?? [],
-  };
-  writeFileSync(laneMetricsPath(parent), `${JSON.stringify(record)}\n`);
+  });
 }
 
 function reportFinalResult(
@@ -1554,6 +1673,7 @@ async function run(
     laneIssue: parent,
     usage: new Map(),
     current: null,
+    inFlight: null,
   };
   const releaseShutdownWatch = stopSessionOnShutdown(handle);
   let outcome: RunOutcome;
