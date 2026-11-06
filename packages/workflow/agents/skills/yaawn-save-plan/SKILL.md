@@ -55,7 +55,32 @@ The script fills the Answer cells in the plan file (escaping `|` inside an answe
 
 Read the plan file and write a **short** "Human Readable" version of it to the summary path step 1 printed — `.yaawn/plans/yaawn-<issue>-human-readable.md` next to the plan file, in the same worktree — following `.yaawn/output-styles/yaawn-eli5.instructions.md`. Write only the content — no `### Human Readable` heading; the script adds the content under the existing one. Inside the summary, use only `####` or deeper headings — never `#`, `##`, or `###`. The content lands inside the issue's `## Implementation Plan` section, and a shallower heading would restructure the template and truncate the plan `/yaawn-implement-plan` later extracts. The script demotes any heading that is too shallow, so the issue's heading structure never changes.
 
-Explain the **implementation only**, at the **concept level**. Do not explain the feature; what the user gets is already in the issue's story and acceptance criteria. Base the summary on the plan's `### LLM Plan`: walk through the flow of the implementation steps — how the pieces fit together and how behaviour changes from today to the new state. If applicable, add a mermaid diagram showing the architecture of the plan. Keep the diagram on a conceptual, high level — it is meant to give an overview.
+Explain the **implementation only**, at the **concept level**. Do not explain the feature; what the user gets is already in the issue's story and acceptance criteria. Base the summary on the plan's `### LLM Plan`: walk through the flow of the implementation steps — how the pieces fit together and how behaviour changes from today to the new state.
+
+Keep it **concise**:
+
+- Write one short paragraph per aspect of the plan — for example what changes, how the pieces fit together, from today to the new state, verification. Skip an aspect the plan does not have.
+- Say each thing once. No paragraph, sentence, or diagram repeats what another already explains — a diagram replaces prose about the same structure; it never restates it.
+- Keep the plain-language ELI5 style of `.yaawn/output-styles/yaawn-eli5.instructions.md`. Shorter never means jargon: being clear outranks being brief.
+
+Add **one high-level Mermaid diagram for each visible structure** of the implementation — a flow with branches, an architecture of connected parts, a sequence of interactions, or states with transitions. Pick the chart type from this table, drawn from the [official Mermaid diagram types](https://mermaid.js.org/intro/#diagram-types):
+
+| Visible structure in the plan                              | Mermaid chart type |
+| ---------------------------------------------------------- | ------------------ |
+| Process or data flow with branches or parallel paths       | `flowchart`        |
+| Architecture — components or services and how they connect | `flowchart` with `subgraph` groups |
+| Interactions between actors or systems over time           | `sequenceDiagram`  |
+| States and the transitions between them                    | `stateDiagram-v2`  |
+| Data model — entities and their relations                  | `erDiagram`        |
+| Types or modules and their relationships                   | `classDiagram`     |
+| Phases or milestones in time order                         | `timeline`         |
+| Hierarchy or breakdown of one concept                      | `mindmap`          |
+| Branching and merging of git branches                      | `gitGraph`         |
+
+- Draw each structure once, with the single best-fitting type. Two different structures — say an architecture and a state machine — get two diagrams; one structure never gets two.
+- A purely linear flow — steps that simply run one after another — is no visible structure. Keep it prose; never force a diagram in.
+- Keep every diagram high-level: concepts and components, a handful of nodes, no file lists, code, file contents, or secrets.
+- Write valid Mermaid that renders on GitHub: a fenced `` ```mermaid `` block, the chart type keyword on its first line, and labels that need special characters in quotes.
 
 ## 4. Preview
 
