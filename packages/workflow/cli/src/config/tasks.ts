@@ -1,4 +1,4 @@
-import { isFileName, isRelativeDir, isRemovePattern } from "./names.js";
+import { isFileName, isRelativeDir, isRelativePath, isRemovePattern } from "./names.js";
 import {
   JsonLocation,
   optional,
@@ -79,9 +79,9 @@ function validateSyncTarget(target: SyncTarget, at: JsonLocation, ownedPrefix: s
 }
 
 function validateSeedOnly(seedOnly: readonly string[], at: JsonLocation): void {
-  const position = seedOnly.findIndex((name) => !isFileName(name));
+  const position = seedOnly.findIndex((entry) => !isRelativePath(entry));
   if (position !== -1) {
-    throw at.index(position).error("must be a plain file name");
+    throw at.index(position).error("must be a relative path inside the target");
   }
 }
 
@@ -100,9 +100,9 @@ function validateRenames(renames: Readonly<Record<string, string>>, at: JsonLoca
   }
 }
 
-/** Reports whether a file with this name is only copied when it is missing in the project. */
-export function isSeedOnly(target: SyncTarget, name: string): boolean {
-  return target.seedOnly.includes(name);
+/** Reports whether the source-relative path is only copied when it is missing in the project. */
+export function isSeedOnly(target: SyncTarget, relative: string): boolean {
+  return target.seedOnly.includes(relative);
 }
 
 /** Returns the name a file directly inside the source is installed under. */

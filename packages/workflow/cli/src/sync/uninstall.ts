@@ -228,7 +228,7 @@ class UninstallPlanner {
       }
       return;
     }
-    if (relative === entry.name && isSeedOnly(target, entry.name)) {
+    if (isSeedOnly(target, relative)) {
       return;
     }
     if (entry.isDirectory() || entry.isFile()) {

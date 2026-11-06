@@ -1,0 +1,163 @@
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  writeSync,
+} from "node:fs";
+import path from "node:path";
+import type { AgentName } from "./agent.js";
+import type { LaneOutcomeState, StageLabel } from "./stages.js";
+import { plansDir } from "./targets.js";
+import {
+  type NamedSessionUsage,
+  type SessionUsage,
+  type TokenCount,
+  type Usage,
+} from "./usage.js";
+
+// Long-term storage for run outcomes and token usage. Everything under
+// .yaawn/plans/ is gitignored and may be deleted at any time, so the per-run
+// record is appended to a JSONL log that is meant to be committed: token
+// usage and failures can then be observed over time. The log is plain JSONL
+// with no built-in reader — read it with any tool, e.g. jq.
+
+export const metricsDir = ".yaawn/metrics";
+export const metricsLogPath = `${metricsDir}/yaawn-runs.jsonl`;
+
+// The lane writes this into its worktree's plans dir when it ends; the main
+// copy appends the record to the metrics log.
+export const laneMetricsPath = (issue: number): string =>
+  `${plansDir}/yaawn-${issue}-overnight-metrics.json`;
+
+export type RunMetricState = Exclude<LaneOutcomeState, "started">;
+
+// One line of the metrics log: one lane of one run, at the moment it ended.
+export interface RunMetric {
+  timestamp: string;
+  issue: number;
+  state: RunMetricState;
+  // Only for stopped lanes: the stage the lane was stopped in.
+  stage?: StageLabel;
+  agent: AgentName;
+  debug: boolean;
+  prototype: boolean;
+  worktree: string;
+  branch: string;
+  sessions: NamedSessionUsage[];
+}
+
+// The lane's sessions ran with all tools allowed, so its metrics file is
+// untrusted: never follow a symlink, never read unbounded, never accept a
+// file that did not parse and validate.
+const maxLaneMetricBytes = 1024 * 1024;
+const sessionLabelPattern = /^[A-Za-z0-9._-]{1,100}$/;
+
+type Fields = Record<string, unknown>;
+
+function fieldsOf(value: unknown, label: string): Fields {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`metrics field ${label} is not an object`);
+  }
+  return value as Fields;
+}
+
+function nonNegative(value: unknown, label: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    throw new Error(`metrics field ${label} is not a non-negative number`);
+  }
+  return value;
+}
+
+function tokenCountOf(value: unknown, label: string): TokenCount {
+  const fields = fieldsOf(value, label);
+  return {
+    inputTokens: nonNegative(fields.inputTokens, `${label}.inputTokens`),
+    cachedTokens: nonNegative(fields.cachedTokens, `${label}.cachedTokens`),
+    outputTokens: nonNegative(fields.outputTokens, `${label}.outputTokens`),
+  };
+}
+
+function usageOf(value: unknown, label: string): Usage {
+  const fields = fieldsOf(value, label);
+  if ("allAgents" in fields) {
+    return { allAgents: tokenCountOf(fields.allAgents, `${label}.allAgents`) };
+  }
+  return {
+    mainAgent: tokenCountOf(fields.mainAgent, `${label}.mainAgent`),
+    subagents: tokenCountOf(fields.subagents, `${label}.subagents`),
+  };
+}
+
+function sessionOf(value: unknown, label: string): NamedSessionUsage {
+  const fields = fieldsOf(value, label);
+  if (typeof fields.session !== "string" || !sessionLabelPattern.test(fields.session)) {
+    throw new Error(`metrics field ${label}.session is not a session label`);
+  }
+  const usage: SessionUsage =
+    fields.usage === null ? null : usageOf(fields.usage, `${label}.usage`);
+  return { session: fields.session, usage };
+}
+
+// The lane's own metrics file, written at its end into its worktree: the
+// sessions that ran, under the names they ran as. Throws on anything else.
+export function parseLaneSessions(value: unknown, issue: number): NamedSessionUsage[] {
+  const fields = fieldsOf(value, "lane metric");
+  if (fields.issue !== issue) {
+    throw new Error(`lane metric names #${String(fields.issue)}, expected #${issue}`);
+  }
+  if (!Array.isArray(fields.sessions)) {
+    throw new Error("lane metric field sessions is not an array");
+  }
+  return fields.sessions.map((session, index) =>
+    sessionOf(session, `sessions[${index}]`),
+  );
+}
+
+// Appends one line. O_NOFOLLOW: never append through a symlink planted at
+// the log path; the whole line goes out in one write.
+export function appendRunMetric(
+  record: RunMetric,
+  logPath: string = metricsLogPath,
+): void {
+  mkdirSync(path.dirname(logPath), { recursive: true });
+  const descriptor = openSync(
+    logPath,
+    constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | constants.O_NOFOLLOW,
+  );
+  try {
+    writeSync(descriptor, `${JSON.stringify(record)}\n`);
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+function readBoundedJson(file: string, maxBytes: number): unknown {
+  const descriptor = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const stats = fstatSync(descriptor);
+    if (!stats.isFile()) throw new Error(`${file} is not a regular file`);
+    if (stats.size > maxBytes) {
+      throw new Error(`${file} is ${stats.size} bytes (limit ${maxBytes})`);
+    }
+    return JSON.parse(readFileSync(descriptor, "utf-8"));
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+// Reads the lane's metrics file from its worktree. Anything unreadable or
+// malformed yields no sessions, never a failure: the log records the run
+// either way.
+export function readLaneSessions(
+  file: string,
+  issue: number,
+): NamedSessionUsage[] {
+  try {
+    return parseLaneSessions(readBoundedJson(file, maxLaneMetricBytes), issue);
+  } catch {
+    return [];
+  }
+}

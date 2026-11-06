@@ -22,6 +22,12 @@ import {
   readAgent,
 } from "./agent.js";
 import {
+  detectKeepAwakeTool,
+  keepAwakeWhileRunning,
+  noKeepAwakeToolMessage,
+  printWalkAwayBanner,
+} from "./keep-awake.js";
+import {
   type ImplementationGroup,
   type LabelAction,
   type Lane,
@@ -40,11 +46,11 @@ import {
   lanePairs,
 } from "./groups.js";
 import {
-  detectKeepAwakeTool,
-  keepAwakeWhileRunning,
-  noKeepAwakeToolMessage,
-  printWalkAwayBanner,
-} from "./keep-awake.js";
+  appendRunMetric,
+  laneMetricsPath,
+  readLaneSessions,
+  type RunMetricState,
+} from "./metrics.js";
 import {
   type LeftoverSession,
   drainOutput,
@@ -56,8 +62,8 @@ import {
   type LaneOutcomeState,
   type StageLabel,
   laneStartedLabel,
-  runResultLine as outcomeResultLine,
   parseStageMarker,
+  runResultLine as outcomeResultLine,
   runningResult,
   stoppedResult,
 } from "./stages.js";
@@ -755,9 +761,7 @@ function printImplementationGroups(groups: ImplementationGroup[]): void {
 }
 
 function describeLane(lane: TitledLane): string[] {
-  const prototype = isPrototype(lane.labels)
-    ? ` (${prototypeNote(lane.issue)})`
-    : "";
+  const prototype = isPrototype(lane.labels) ? ` (${prototypeNote(lane.issue)})` : "";
   const { path: worktree, branch } = laneWorktreeAndBranchFor(lane);
   const header = `  #${lane.issue} — worktree ${worktree}, branch ${branch}${prototype}`;
   const targets = lane.targets.map((target, index) => {
@@ -1114,6 +1118,40 @@ function terminateChild(child: ChildProcess): void {
 const isUnfinished = (run: LaneRun): boolean =>
   run.state !== "done" && run.state !== "failed";
 
+// Appends the lane's run metric to the committed log in the main copy — the
+// plans under .yaawn/plans/ are gitignored, this log is meant to be committed,
+// so token usage and failures stay observable over time. A failed append
+// never fails the lane.
+function recordRunMetric(run: LaneRun): void {
+  try {
+    const state: RunMetricState =
+      run.state === "done"
+        ? "done"
+        : run.state === "stopped"
+          ? "stopped"
+          : "failed";
+    appendRunMetric({
+      timestamp: new Date().toISOString(),
+      issue: run.lane.issue,
+      state,
+      ...(run.state === "stopped" ? { stage: run.stage } : {}),
+      agent: run.agent,
+      debug: run.debug,
+      prototype: isPrototype(run.lane.labels),
+      worktree: run.worktree,
+      branch: run.branch,
+      sessions: readLaneSessions(
+        path.join(run.worktree, laneMetricsPath(run.lane.issue)),
+        run.lane.issue,
+      ),
+    });
+  } catch (error) {
+    console.error(
+      `could not append the run metric for #${run.lane.issue}: ${errorMessage(error)}`,
+    );
+  }
+}
+
 function stopLane(run: LaneRun): void {
   run.state = "stopped";
   run.result = laneReport(
@@ -1121,6 +1159,7 @@ function stopLane(run: LaneRun): void {
     `${stoppedResult(run.lane.issue, run.stage)}\n${failureLines(run.tail)}`,
   );
   writeLiveResult(run);
+  recordRunMetric(run);
 }
 
 function printSummary(runs: LaneRun[]): void {
@@ -1133,7 +1172,10 @@ function printSummary(runs: LaneRun[]): void {
 
 // Writes synchronously and exits without waiting for the lanes: one lane's
 // failed write never keeps the others, the summary, or the exit from happening.
-function stopLanesOnSignal(runs: LaneRun[], children: Set<ChildProcess>): void {
+function stopLanesOnSignal(
+  runs: LaneRun[],
+  children: Set<ChildProcess>,
+): void {
   let stopping = false;
   const stop = (): void => {
     if (stopping) return;
@@ -1250,6 +1292,7 @@ function finishLane(run: LaneRun, code: number | null): void {
   run.result = laneResult(run, worktreeResult);
   saveLaneResult(run);
   setState(run, run.state);
+  recordRunMetric(run);
 }
 
 // A lane that cannot get its worktree fails alone; the other lanes go on.

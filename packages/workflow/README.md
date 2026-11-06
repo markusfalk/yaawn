@@ -33,6 +33,7 @@ your-project/
 │   ├── yaawn-definition-of-done.md          seeded once
 │   ├── yaawn-verification-commands.md       seeded once
 │   ├── yaawn-project-glossary.md            seeded once
+│   ├── metrics/README.md                    seeded once, documents the committed yaawn-runs.jsonl log
 │   ├── yaawn-settings.json                  per developer, gitignored
 │   └── roles/  adr/  plans/                 team-owned
 ├── .github/

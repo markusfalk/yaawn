@@ -70,7 +70,7 @@ interface Fixture {
 
 /** Uses the shipped install-tasks.json, so the tests follow its real layout: agents/ and yaawn/ both sync to .yaawn. */
 async function newFixture(
-  options: { readonly gitignoreRename?: boolean } = {},
+  options: { readonly gitignoreRename?: boolean; readonly metricsSeed?: boolean } = {},
 ): Promise<Fixture> {
   const config = loadConfig(packageConfigRoot);
   const [packageRoot, projectRoot] = await Promise.all([
@@ -85,6 +85,11 @@ async function newFixture(
     "yaawn/yaawn-definition-of-done.md": "seed dod",
     "yaawn/yaawn-verification-commands.md": "seed commands",
   });
+  if (options.metricsSeed === true) {
+    await writeFiles(packageRoot, {
+      "yaawn/metrics/README.md": "seed metrics",
+    });
+  }
   await writeFiles(projectRoot, {
     ".yaawn/skills/yaawn-old/SKILL.md": "old",
     ".yaawn/skills/my-skill/SKILL.md": "mine",
@@ -233,6 +238,41 @@ describe("planSync", () => {
     ).toBe(true);
   });
 
+  it("plans the nested metrics seed as a copy when missing and as kept when present", async () => {
+    const fixture = await newFixture({ metricsSeed: true });
+
+    const missing = await planSync(
+      fixture.config,
+      fixture.packageRoot,
+      fixture.projectRoot,
+      ["ts"],
+    );
+    const yaawnMissing = missing.targets[1];
+    expect(yaawnMissing?.dirs).toContain(".yaawn/metrics");
+    expect(copyDestinations(yaawnMissing)).toContain(
+      ".yaawn/metrics/README.md",
+    );
+    expect(yaawnMissing?.seedKept).toEqual([".yaawn/yaawn-definition-of-done.md"]);
+
+    await writeFiles(fixture.projectRoot, {
+      ".yaawn/metrics/README.md": "custom metrics",
+    });
+    const present = await planSync(
+      fixture.config,
+      fixture.packageRoot,
+      fixture.projectRoot,
+      ["ts"],
+    );
+    const yaawnPresent = present.targets[1];
+    expect(sorted(yaawnPresent?.seedKept)).toEqual([
+      ".yaawn/metrics/README.md",
+      ".yaawn/yaawn-definition-of-done.md",
+    ]);
+    expect(copyDestinations(yaawnPresent)).not.toContain(
+      ".yaawn/metrics/README.md",
+    );
+  });
+
   it.each<[string, string[], string[]]>([
     [
       "ts implies js and javascript",
@@ -355,6 +395,39 @@ describe("applySync", () => {
       "yaawn-settings.json\n",
     );
     await expectMissing(fixture.project(".yaawn/gitignore"));
+  });
+
+  it("seeds the nested metrics README once and never overwrites it on a later sync", async () => {
+    const fixture = await newFixture({ metricsSeed: true });
+
+    await applySync(
+      await planSync(
+        fixture.config,
+        fixture.packageRoot,
+        fixture.projectRoot,
+        ["ts"],
+      ),
+    );
+
+    expect(await readText(fixture.project(".yaawn/metrics/README.md"))).toBe(
+      "seed metrics",
+    );
+
+    await writeFiles(fixture.projectRoot, {
+      ".yaawn/metrics/README.md": "custom metrics",
+    });
+    await applySync(
+      await planSync(
+        fixture.config,
+        fixture.packageRoot,
+        fixture.projectRoot,
+        ["ts"],
+      ),
+    );
+
+    expect(await readText(fixture.project(".yaawn/metrics/README.md"))).toBe(
+      "custom metrics",
+    );
   });
 
   it("syncs the payload and the seeds into .yaawn without touching the settings file", async () => {

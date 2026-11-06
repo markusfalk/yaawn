@@ -33,6 +33,7 @@ import {
   usageExtension,
 } from "./agent.js";
 import { keepAwakeWhileRunning, printWalkAwayBanner } from "./keep-awake.js";
+import { laneMetricsPath } from "./metrics.js";
 import {
   type LaunchRequest,
   parseLaunchRequest,
@@ -1507,14 +1508,34 @@ function finalResult(outcome: RunOutcome, debug: boolean): string {
   return ["--- summary", ...targets, runLines(outcome, debug)].join("\n\n");
 }
 
+// The lane's own machine-readable record, read by the main copy when the
+// lane ends and appended to the committed metrics log there. Usage is always
+// recorded here, not only in a --debug run.
+function reportLaneMetric(
+  parent: number,
+  outcome: RunOutcome,
+  agent: AgentName,
+): void {
+  const state = outcome.states.get(parent) === "done" ? "done" : "failed";
+  const record = {
+    issue: parent,
+    state,
+    agent,
+    sessions: outcome.usage.get(parent) ?? [],
+  };
+  writeFileSync(laneMetricsPath(parent), `${JSON.stringify(record)}\n`);
+}
+
 function reportFinalResult(
   parent: number,
   outcome: RunOutcome,
+  agent: AgentName,
   debug: boolean,
 ): void {
   const result = finalResult(outcome, debug);
   console.log(`\n${result}`);
   writeFileSync(resultPath(parent), `${result}\n`);
+  reportLaneMetric(parent, outcome, agent);
 }
 
 async function run(
@@ -1523,6 +1544,8 @@ async function run(
   debug: boolean,
 ): Promise<boolean> {
   rmSync(resultPath(parent), { force: true });
+  // A resumed run must not report an earlier run's usage.
+  rmSync(laneMetricsPath(parent), { force: true });
   const ordered = executionOrder(resolveTargets(parent));
   await keepAwakeWhileRunning();
   printWalkAwayBanner(agent);
@@ -1539,7 +1562,7 @@ async function run(
   } finally {
     releaseShutdownWatch();
   }
-  reportFinalResult(parent, outcome, debug);
+  reportFinalResult(parent, outcome, agent, debug);
   return [...outcome.states.values()].every((state) => state === "done");
 }
 

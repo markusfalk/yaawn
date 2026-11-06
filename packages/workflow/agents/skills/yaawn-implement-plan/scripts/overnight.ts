@@ -17,10 +17,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import path from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import path from "node:path";
 import {
   type AgentArguments,
   type AgentChoice,
@@ -33,6 +33,7 @@ import {
   usageExtension,
 } from "./agent.js";
 import { keepAwakeWhileRunning, printWalkAwayBanner } from "./keep-awake.js";
+import { laneMetricsPath } from "./metrics.js";
 import {
   type LaunchRequest,
   parseLaunchRequest,
@@ -56,6 +57,12 @@ import {
   unansweredQuestionTexts,
 } from "./targets.js";
 import {
+  currentToplevel,
+  isPrototype,
+  runsInOwnWorktree,
+  worktreePath,
+} from "./worktrees.js";
+import {
   type NamedSessionUsage,
   readSessionUsage,
   removeUsageReport,
@@ -63,12 +70,6 @@ import {
   usageBlock,
   watchResultEvent,
 } from "./usage.js";
-import {
-  currentToplevel,
-  isPrototype,
-  runsInOwnWorktree,
-  worktreePath,
-} from "./worktrees.js";
 
 export type RunState = "pending" | "running" | "done" | "failed" | "skipped";
 
@@ -113,7 +114,8 @@ const reviewPromptPath =
   ".yaawn/skills/yaawn-implement-plan/assets/review-prompt.md";
 const summarizePromptPath =
   ".yaawn/skills/yaawn-implement-plan/assets/summarize-prompt.md";
-const fixPromptPath = ".yaawn/skills/yaawn-implement-plan/assets/fix-prompt.md";
+const fixPromptPath =
+  ".yaawn/skills/yaawn-implement-plan/assets/fix-prompt.md";
 const implementationPlanHeading = "## Implementation Plan";
 const maxSessionTitleLength = 50;
 const exitCodeTerminated = 143;
@@ -140,8 +142,7 @@ const uncheckedBlockingFixPattern = /^\s*- \[ \] Fix \d+ — blocking —/m;
 const safePathPattern = /^[A-Za-z0-9._@+/-]+$/;
 const numstatPattern = /^(-|\d+)\t(-|\d+)\t(.*)$/s;
 const findingHeadingPattern = /^### \d+\.[ \t]+(.*)$/;
-const severityPattern =
-  /^- \*\*Severity:\*\*[ \t]*(blocking|non-blocking)[ \t]*$/m;
+const severityPattern = /^- \*\*Severity:\*\*[ \t]*(blocking|non-blocking)[ \t]*$/m;
 const sectionEndPattern = /^#{1,2} /;
 const gitOutputMaxBuffer = 512 * 1024 * 1024;
 const outsidePlansDir = ["--", ".", `:!${plansDir}`];
@@ -559,9 +560,7 @@ function recordUsage(
     });
   } catch (error) {
     sessions.push({ session: spec.label, usage: null });
-    tail.push(
-      `no usage from the ${spec.label} session: ${errorMessage(error)}`,
-    );
+    tail.push(`no usage from the ${spec.label} session: ${errorMessage(error)}`);
   }
 }
 
@@ -793,8 +792,7 @@ export function parseStatusEntries(output: string): StatusEntry[] {
   for (let index = 0; index < fields.length; index++) {
     const field = fields[index];
     if (field === "") continue;
-    if (field.length < 4 || field[2] !== " ")
-      throw unparseable("status", field);
+    if (field.length < 4 || field[2] !== " ") throw unparseable("status", field);
     const code = field.slice(0, 2);
     entries.push({ path: field.slice(3), untracked: code === "??" });
     if (/[RC]/.test(code)) index++;
@@ -1206,7 +1204,9 @@ async function runFixPass(
 
 function hasUncheckedBlockingFix(issue: number): boolean {
   const progressLog = readProgressLog(issue);
-  return progressLog !== null && uncheckedBlockingFixPattern.test(progressLog);
+  return (
+    progressLog !== null && uncheckedBlockingFixPattern.test(progressLog)
+  );
 }
 
 // Blocking pass first, in a session of its own, so its fixes land even if
@@ -1255,10 +1255,7 @@ export function nextChunk(progressLog: string | null): ImplementChunk | null {
   };
 }
 
-export function madeProgress(
-  before: string | null,
-  after: string | null,
-): boolean {
+export function madeProgress(before: string | null, after: string | null): boolean {
   if (after === null) return false;
   return checkedStepCount(after) > checkedStepCount(before ?? "");
 }
@@ -1454,9 +1451,7 @@ export function targetResult(
     parts.push(readSessionFile(summaryPath(issue), maxSessionFileBytes).trim());
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      parts.push(
-        `could not read ${summaryPath(issue)}: ${errorMessage(error)}`,
-      );
+      parts.push(`could not read ${summaryPath(issue)}: ${errorMessage(error)}`);
     }
   }
   const review = reviewResult(issue);
@@ -1513,14 +1508,34 @@ function finalResult(outcome: RunOutcome, debug: boolean): string {
   return ["--- summary", ...targets, runLines(outcome, debug)].join("\n\n");
 }
 
+// The lane's own machine-readable record, read by the main copy when the
+// lane ends and appended to the committed metrics log there. Usage is always
+// recorded here, not only in a --debug run.
+function reportLaneMetric(
+  parent: number,
+  outcome: RunOutcome,
+  agent: AgentName,
+): void {
+  const state = outcome.states.get(parent) === "done" ? "done" : "failed";
+  const record = {
+    issue: parent,
+    state,
+    agent,
+    sessions: outcome.usage.get(parent) ?? [],
+  };
+  writeFileSync(laneMetricsPath(parent), `${JSON.stringify(record)}\n`);
+}
+
 function reportFinalResult(
   parent: number,
   outcome: RunOutcome,
+  agent: AgentName,
   debug: boolean,
 ): void {
   const result = finalResult(outcome, debug);
   console.log(`\n${result}`);
   writeFileSync(resultPath(parent), `${result}\n`);
+  reportLaneMetric(parent, outcome, agent);
 }
 
 async function run(
@@ -1529,6 +1544,8 @@ async function run(
   debug: boolean,
 ): Promise<boolean> {
   rmSync(resultPath(parent), { force: true });
+  // A resumed run must not report an earlier run's usage.
+  rmSync(laneMetricsPath(parent), { force: true });
   const ordered = executionOrder(resolveTargets(parent));
   await keepAwakeWhileRunning();
   printWalkAwayBanner(agent);
@@ -1545,7 +1562,7 @@ async function run(
   } finally {
     releaseShutdownWatch();
   }
-  reportFinalResult(parent, outcome, debug);
+  reportFinalResult(parent, outcome, agent, debug);
   return [...outcome.states.values()].every((state) => state === "done");
 }
 

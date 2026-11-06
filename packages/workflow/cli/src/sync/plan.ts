@@ -136,15 +136,15 @@ class SyncPlanner {
         plan.dirs.push(this.destination(plan.target, relative));
         await this.planCopies(plan, sourceDir, relative);
       } else if (entry.isFile() && !this.isExcludedLanguageFile(plan.target, relative)) {
-        await this.planFile(plan, path.join(sourceDir, ...relative.split("/")), relative, entry);
+        await this.planFile(plan, path.join(sourceDir, ...relative.split("/")), relative);
       }
     }
   }
 
-  private async planFile(plan: MutableTargetPlan, source: string, relative: string, entry: Dirent): Promise<void> {
+  private async planFile(plan: MutableTargetPlan, source: string, relative: string): Promise<void> {
     const installed = path.posix.dirname(relative) === "." ? installedName(plan.target, relative) : relative;
     const destination = this.destination(plan.target, installed);
-    if (isSeedOnly(plan.target, entry.name) && (await pathExists(contain(this.projectRoot, destination)))) {
+    if (isSeedOnly(plan.target, relative) && (await pathExists(contain(this.projectRoot, destination)))) {
       plan.seedKept.push(destination);
       return;
     }

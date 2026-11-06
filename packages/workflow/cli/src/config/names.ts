@@ -15,14 +15,22 @@ export function isAbsolutePath(candidate: string): boolean {
 }
 
 /**
+ * Reports whether candidate is a non-empty slash-separated relative path
+ * without empty, "." or ".." segments, so it can only point inside its root.
+ */
+export function isRelativePath(candidate: string): boolean {
+  if (candidate === "" || isAbsolutePath(candidate)) {
+    return false;
+  }
+  return candidate.split("/").every(isFileName);
+}
+
+/**
  * Reports whether dir is a slash-separated relative path without empty,
  * "." or ".." segments, so it can only point inside its root.
  */
 export function isRelativeDir(dir: string): boolean {
-  if (dir === "" || isAbsolutePath(dir)) {
-    return false;
-  }
-  return dir.split("/").every(isFileName);
+  return isRelativePath(dir);
 }
 
 /**

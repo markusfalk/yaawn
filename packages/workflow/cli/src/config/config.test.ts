@@ -13,6 +13,7 @@ import {
   CONFIG_DIR,
   DOCUMENT_FIELD,
   INSTALL_TASKS_FILE,
+  isSeedOnly,
   KIND_AGENTS_MULTISELECT,
   KIND_ROLES_LIST,
   KIND_SINGLE_SELECT,
@@ -211,6 +212,17 @@ describe("loadConfig", () => {
     expect(config.outputFile("definitionOfDone")?.displayPath()).toBe(
       ".yaawn/yaawn-definition-of-done.md",
     );
+  });
+
+  it("resolves nested seedOnly entries by their target-relative path", () => {
+    const config = loadConfig(packageRoot);
+    const yaawn = config.tasks.syncTargets.find((target) => target.source === "yaawn");
+
+    expect(yaawn?.seedOnly).toContain("metrics/README.md");
+    expect(yaawn !== undefined && isSeedOnly(yaawn, "metrics/README.md")).toBe(true);
+    expect(yaawn !== undefined && isSeedOnly(yaawn, "README.md")).toBe(false);
+    expect(yaawn !== undefined && isSeedOnly(yaawn, "yaawn-definition-of-done.md")).toBe(true);
+    expect(yaawn !== undefined && isSeedOnly(yaawn, "metrics/yaawn-runs.jsonl")).toBe(false);
   });
 
   it("resolves the user roles directory of the bundled config", () => {
@@ -580,8 +592,14 @@ describe("loadConfig", () => {
       "",
     ],
     [
-      "seedOnly path",
-      (f) => (syncTarget(f, 0)["seedOnly"] = ["a/b.md"]),
+      "seedOnly escaping",
+      (f) => (syncTarget(f, 0)["seedOnly"] = ["../a.md"]),
+      INSTALL_TASKS_FILE,
+      "syncTargets[0].seedOnly[0]",
+    ],
+    [
+      "seedOnly absolute",
+      (f) => (syncTarget(f, 0)["seedOnly"] = ["/a.md"]),
       INSTALL_TASKS_FILE,
       "syncTargets[0].seedOnly[0]",
     ],

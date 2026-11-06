@@ -18,7 +18,8 @@
       "seedOnly": [
         "yaawn-definition-of-done.md",
         "yaawn-verification-commands.md",
-        "yaawn-project-glossary.md"
+        "yaawn-project-glossary.md",
+        "metrics/README.md"
       ],
       "removeFirst": [],
       "renames": {
