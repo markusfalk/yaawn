@@ -41,9 +41,14 @@ Check every file in the chunk against each axis. Acceptance criteria are deliber
 2. **Clean code** — `.yaawn/skills/yaawn-clean-code/SKILL.md`, plus every `.agents/instructions/*.instructions.md` and `.yaawn/instructions/*.instructions.md` whose `applyTo` pattern matches a changed file.
 3. **Security** — `.yaawn/skills/yaawn-owasp-security/SKILL.md`. Scan the changes against its routing table, load the matching references, and check the code against their implementation checks.
 
+Two plan-axis checks apply to every chunk:
+
+- **Test seams** — the plan's `Test seams` row in the "Design Decisions" table lists where tests may live. Every changed or new test file in the chunk that sits outside an agreed `Test seams` entry is a **blocking** finding, even if the test passes and looks useful. Suggest moving the test to an agreed seam. The check is vacuous when the plan has no `Test seams` row or the row reads `n/a`.
+- **Refactoring debt** — the red-green loop does not refactor. Report duplication, poor names, long functions, and other clean-code debt the changes add or leave behind as findings, with the severity the clean-code axis gives them — never demand the refactor inside the loop, and never treat its absence from a step as a plan deviation. The fix session works these findings.
+
 Classify each finding:
 
-- **blocking** — the change is wrong, insecure, violates a plan step or design decision, or breaks a rule the project enforces. It must be fixed before the human merges.
+- **blocking** — the change is wrong, insecure, violates a plan step or design decision, changes a test outside the agreed `Test seams`, or breaks a rule the project enforces. It must be fixed before the human merges.
 - **non-blocking** — a style nit, a readability improvement, or a suggestion the human may take or leave.
 
 Only report what you can point to in the diff. When unsure whether a finding is blocking, explain the doubt in the finding and choose the severity that matches the risk.

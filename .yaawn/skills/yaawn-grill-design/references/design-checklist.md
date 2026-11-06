@@ -34,3 +34,4 @@ A calling skill may add topics the session must resolve — raise them as questi
 ## Verification
 
 - How will each acceptance criterion be proven, and at which test level?
+- Which test seams — existing public boundaries such as a module's public API, a route, or a CLI command — should the tests live at? Propose the candidates and ask the human to confirm each one explicitly; only confirmed seams go into the plan's `Test seams` row, and a plan that adds no tests records `n/a — <reason>`.

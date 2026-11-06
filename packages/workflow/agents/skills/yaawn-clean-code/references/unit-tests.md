@@ -87,6 +87,27 @@ it('should return empty array when no users exist', () => {});
 it('should throw AuthError when password is invalid', () => {});
 ```
 
+### Take expected values from an independent source
+
+Expected values come from a literal, a worked example, or an acceptance criterion — never recomputed the way the implementation computes them. A test that repeats the implementation's logic passes whenever the code runs, right or wrong.
+
+```typescript
+// Bad — expected value recomputed with the implementation's own formula
+it('should add VAT to the net price', () => {
+  const net = 100;
+  expect(grossPrice(net)).toBe(net * (1 + VAT_RATE));
+});
+
+// Good — expected value is a literal from a worked example
+it('should add 19 % VAT to the net price', () => {
+  expect(grossPrice(100)).toBe(119);
+});
+```
+
+### Mock only at system boundaries
+
+Mock only at system boundaries — external services, clock, randomness, storage — never the project's own modules. Mocking your own modules couples the test to the implementation's structure and hides integration bugs between them.
+
 ### Follow the F.I.R.S.T. principles
 
 | Principle           | Rule                                                                                                                         |
