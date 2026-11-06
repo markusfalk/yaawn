@@ -12,6 +12,7 @@ The project's own settled terms. Technical grilling (`/yaawn-grill-design`) adds
 - **Main copy** — the registered git worktree on the default branch in the bare-repo layout (`<project>/main`); the working copy where plan, grill, and launch sessions run, and the HEAD from which issue worktrees branch.
 - **Main copy sync** — the one fast-forward of the main copy from its upstream at launch, before any lane's worktree is created, so every lane starts from the latest main. A diverged or unreachable upstream, or uncommitted changes while the main copy is behind, stops the launch.
 - **Owl mascot** — the yaawn brand mascot, a small ASCII-art owl; the installer terminal shows it at five moments and the website uses it as its logo
+- **Peak context** — the input of a session's largest single model call, cached tokens included, from the main agent or a subagent. Where an agent exposes no per-call data, the last turn's context stands in and is marked as such.
 - **Projects field** — the `projects` key of an issue template's frontmatter; a list of GitHub project names.
 - **Prototype** — a throwaway build of a feature idea to test with customers and learn what works, before committing to a full implementation. Runs on a `prototype/` branch that is never merged; learnings are extracted into a story.
 - **Role file** — one file per user role in `.yaawn/roles/`, named `<slug>.role.md`, with the role name as its `#` heading, a description paragraph, and a `## Goals` section. Story skills read these files; with none, they write for the Developer.
