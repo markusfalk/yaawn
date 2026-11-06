@@ -10,13 +10,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  type LaneSession,
   type RunMetric,
   appendRunMetric,
   laneMetricsPath,
   parseLaneSessions,
   readLaneSessions,
+  writeLaneMetric,
 } from "./metrics.js";
-import type { NamedSessionUsage } from "./usage.js";
 
 let dir: string;
 let logPath: string;
@@ -30,15 +31,16 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const sessions: NamedSessionUsage[] = [
+const sessions: LaneSession[] = [
   {
     session: "overnight-session-1",
     usage: {
       mainAgent: { inputTokens: 54_763, cachedTokens: 44_642, outputTokens: 155 },
       subagents: { inputTokens: 4_529, cachedTokens: 0, outputTokens: 5 },
     },
+    peakContext: { tokens: 31_204, kind: "peak" },
   },
-  { session: "review-1", usage: null },
+  { session: "review-1", usage: null, peakContext: null },
 ];
 
 const record = (overrides: Partial<RunMetric> = {}): RunMetric => ({
@@ -79,6 +81,28 @@ describe("appendRunMetric", () => {
     expect(readLines(nested)).toHaveLength(2);
   });
 
+  it("leaves an older line without peakContext unchanged", () => {
+    const olderLine = JSON.stringify({
+      ...record({ issue: 90 }),
+      sessions: [{ session: "overnight-session-1", usage: null }],
+    });
+    writeFileSync(logPath, `${olderLine}\n`);
+    appendRunMetric(record(), logPath);
+    const [first, second] = readFileSync(logPath, "utf-8").trim().split("\n");
+    expect(first).toBe(olderLine);
+    expect(second).toContain('"peakContext"');
+  });
+
+  it("writes peakContext into every session of the line", () => {
+    appendRunMetric(record(), logPath);
+    const [line] = readFileSync(logPath, "utf-8").trim().split("\n");
+    const parsed = JSON.parse(line) as { sessions: Record<string, unknown>[] };
+    expect(parsed.sessions.map((session) => session.peakContext)).toEqual([
+      { tokens: 31_204, kind: "peak" },
+      null,
+    ]);
+  });
+
   it("refuses to append through a symlink at the log path", () => {
     const target = path.join(dir, "elsewhere.jsonl");
     writeFileSync(target, "");
@@ -100,9 +124,60 @@ describe("parseLaneSessions", () => {
         usage: {
           allAgents: { inputTokens: 10, cachedTokens: 2, outputTokens: 3 },
         },
+        peakContext: { tokens: 9_870, kind: "lastTurn" },
       },
     ];
     expect(parseLaneSessions({ issue: 106, sessions: vibe }, 106)).toEqual(vibe);
+  });
+
+  it("turns a malformed peak context into null and keeps usage", () => {
+    const usage = sessions[0].usage;
+    const malformed: unknown[] = [
+      { tokens: -1, kind: "peak" },
+      { tokens: 1.5, kind: "peak" },
+      { tokens: "100", kind: "peak" },
+      { tokens: Infinity, kind: "peak" },
+      { tokens: Number.NaN, kind: "peak" },
+      { tokens: 100, kind: "total" },
+      { tokens: 100 },
+      [100, "peak"],
+      "peak",
+      100,
+    ];
+    const parsed = parseLaneSessions(
+      {
+        issue: 106,
+        sessions: malformed.map((peakContext) => ({
+          session: "review-1",
+          usage,
+          peakContext,
+        })),
+      },
+      106,
+    );
+    expect(parsed).toEqual(
+      malformed.map(() => ({ session: "review-1", usage, peakContext: null })),
+    );
+  });
+
+  it("gives a session without peakContext a null peak", () => {
+    const old = [{ session: "review-1", usage: null }];
+    expect(parseLaneSessions({ issue: 106, sessions: old }, 106)).toEqual([
+      { session: "review-1", usage: null, peakContext: null },
+    ]);
+  });
+
+  it("keeps only the peak context's own fields", () => {
+    const extra = [
+      {
+        session: "review-1",
+        usage: null,
+        peakContext: { tokens: 5, kind: "peak", note: "x".repeat(10) },
+      },
+    ];
+    expect(parseLaneSessions({ issue: 106, sessions: extra }, 106)).toEqual([
+      { session: "review-1", usage: null, peakContext: { tokens: 5, kind: "peak" } },
+    ]);
   });
 
   it("rejects a record for another issue", () => {
@@ -146,5 +221,44 @@ describe("readLaneSessions", () => {
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, JSON.stringify({ issue: 106, sessions }));
     expect(readLaneSessions(file, 106)).toEqual(sessions);
+  });
+
+  it("reads a malformed peak as null and keeps the session", () => {
+    const file = path.join(dir, "lane.json");
+    writeFileSync(
+      file,
+      JSON.stringify({
+        issue: 106,
+        sessions: [
+          { session: "review-1", usage: null, peakContext: { tokens: -3, kind: "peak" } },
+        ],
+      }),
+    );
+    expect(readLaneSessions(file, 106)).toEqual([
+      { session: "review-1", usage: null, peakContext: null },
+    ]);
+  });
+});
+
+describe("writeLaneMetric", () => {
+  const lane = { issue: 106, state: "done" as const, agent: "copilot" as const, sessions };
+
+  it("replaces the file with one JSON line that reads back", () => {
+    const file = path.join(dir, "lane.json");
+    writeFileSync(file, "x".repeat(4096));
+    writeLaneMetric(file, lane);
+    const text = readFileSync(file, "utf-8");
+    expect(text.endsWith("\n")).toBe(true);
+    expect(text.trim().split("\n")).toHaveLength(1);
+    expect(readLaneSessions(file, 106)).toEqual(sessions);
+  });
+
+  it("refuses to write through a symlink", () => {
+    const target = path.join(dir, "elsewhere.json");
+    writeFileSync(target, "");
+    const file = path.join(dir, "lane.json");
+    symlinkSync(target, file);
+    expect(() => writeLaneMetric(file, lane)).toThrow();
+    expect(readFileSync(target, "utf-8")).toBe("");
   });
 });

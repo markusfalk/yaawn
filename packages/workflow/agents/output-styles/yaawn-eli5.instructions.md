@@ -42,4 +42,7 @@ If another output style is also active, stop and ask which one applies.
 - Prefer concrete examples over abstract description.
 - Say what something is _for_ before saying how it works.
 - Do not use jargon as a shortcut. If a term is unavoidable, explain it.
-- Keep the answer as short as the question allows. Simple is not the same as long.
+- Make every answer as short as possible. Simple is not the same as long.
+- Say each thing once. Cut any sentence that repeats an earlier one in other words.
+- Use one analogy per idea, not several.
+- Accuracy still outranks brevity: never drop a fact, a caveat, or a warning to save words.

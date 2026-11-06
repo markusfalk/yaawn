@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import type { AgentName } from "./agent.js";
+import type { PeakContext } from "./peak.js";
 import type { LaneOutcomeState, StageLabel } from "./stages.js";
 import { plansDir } from "./targets.js";
 import {
@@ -34,6 +35,21 @@ export const laneMetricsPath = (issue: number): string =>
 
 export type RunMetricState = Exclude<LaneOutcomeState, "started">;
 
+// One session as logged: its token totals plus its peak context. A null
+// peakContext means "not recorded"; log lines written before peaks existed
+// have no peakContext key at all.
+export interface LaneSession extends NamedSessionUsage {
+  peakContext: PeakContext | null;
+}
+
+// What the lane writes into its own metrics file.
+export interface LaneMetric {
+  issue: number;
+  state: RunMetricState;
+  agent: AgentName;
+  sessions: LaneSession[];
+}
+
 // One line of the metrics log: one lane of one run, at the moment it ended.
 export interface RunMetric {
   timestamp: string;
@@ -46,7 +62,7 @@ export interface RunMetric {
   prototype: boolean;
   worktree: string;
   branch: string;
-  sessions: NamedSessionUsage[];
+  sessions: LaneSession[];
 }
 
 // The lane's sessions ran with all tools allowed, so its metrics file is
@@ -91,19 +107,38 @@ function usageOf(value: unknown, label: string): Usage {
   };
 }
 
-function sessionOf(value: unknown, label: string): NamedSessionUsage {
+const peakKinds: readonly PeakContext["kind"][] = ["peak", "lastTurn"];
+
+// A malformed or missing peak only loses the peak, never the session's usage.
+function peakContextOf(value: unknown): PeakContext | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const { tokens, kind } = value as Fields;
+  if (typeof tokens !== "number" || !Number.isSafeInteger(tokens) || tokens < 0) {
+    return null;
+  }
+  const knownKind = peakKinds.find((peakKind) => peakKind === kind);
+  return knownKind === undefined ? null : { tokens, kind: knownKind };
+}
+
+function sessionOf(value: unknown, label: string): LaneSession {
   const fields = fieldsOf(value, label);
   if (typeof fields.session !== "string" || !sessionLabelPattern.test(fields.session)) {
     throw new Error(`metrics field ${label}.session is not a session label`);
   }
   const usage: SessionUsage =
     fields.usage === null ? null : usageOf(fields.usage, `${label}.usage`);
-  return { session: fields.session, usage };
+  return {
+    session: fields.session,
+    usage,
+    peakContext: peakContextOf(fields.peakContext),
+  };
 }
 
 // The lane's own metrics file, written at its end into its worktree: the
 // sessions that ran, under the names they ran as. Throws on anything else.
-export function parseLaneSessions(value: unknown, issue: number): NamedSessionUsage[] {
+export function parseLaneSessions(value: unknown, issue: number): LaneSession[] {
   const fields = fieldsOf(value, "lane metric");
   if (fields.issue !== issue) {
     throw new Error(`lane metric names #${String(fields.issue)}, expected #${issue}`);
@@ -134,6 +169,20 @@ export function appendRunMetric(
   }
 }
 
+// Replaces the lane's metrics file with one JSON line, after every session
+// and at the lane's end. O_NOFOLLOW: never write through a planted symlink.
+export function writeLaneMetric(file: string, record: LaneMetric): void {
+  const descriptor = openSync(
+    file,
+    constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW,
+  );
+  try {
+    writeSync(descriptor, `${JSON.stringify(record)}\n`);
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
 function readBoundedJson(file: string, maxBytes: number): unknown {
   const descriptor = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
@@ -154,10 +203,11 @@ function readBoundedJson(file: string, maxBytes: number): unknown {
 export function readLaneSessions(
   file: string,
   issue: number,
-): NamedSessionUsage[] {
+): LaneSession[] {
   try {
     return parseLaneSessions(readBoundedJson(file, maxLaneMetricBytes), issue);
   } catch {
     return [];
   }
 }
+

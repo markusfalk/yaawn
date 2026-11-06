@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { succeeds } from "./targets.js";
 
@@ -21,6 +22,8 @@ export interface AgentSession {
   transcriptPath: string;
   // Copilot writes a usage JSON file here, Vibe an output directory.
   usagePath: string;
+  // A UUID chosen by the lane; Copilot writes its per-call event log under it.
+  sessionId: string;
 }
 
 export interface AgentCommand {
@@ -148,9 +151,46 @@ export function agentArguments(args: string[]): AgentArguments {
   return { agentOption: value, rest };
 }
 
+const claudeMinimumVersion = [2, 1, 211] as const;
+const versionPattern = /(\d+)\.(\d+)\.(\d+)/;
+
+// The output comes from a binary on the PATH: only the first x.y.z is trusted.
+export function claudeVersionFailure(versionOutput: string): string | null {
+  const match = versionPattern.exec(versionOutput.slice(0, 1024));
+  if (match === null) return "unreadable claude version";
+  const found = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const shown = found.join(".");
+  if (!found.every(Number.isSafeInteger))
+    return `unreadable claude version (${shown})`;
+  const needed = `claude ${claudeMinimumVersion.join(".")}+ needed (found ${shown})`;
+  for (const [index, minimum] of claudeMinimumVersion.entries()) {
+    if (found[index] > minimum) return null;
+    if (found[index] < minimum) return needed;
+  }
+  return null;
+}
+
+export const claudeVersionArgs = ["--version"];
+export const claudeVersionTimeoutMs = 10_000;
+
+function claudeVersionProbeFailure(): string | null {
+  const result = spawnSync("claude", claudeVersionArgs, {
+    encoding: "utf-8",
+    timeout: claudeVersionTimeoutMs,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  if (result.status !== 0 || typeof result.stdout !== "string")
+    return "unreadable claude version";
+  return claudeVersionFailure(result.stdout);
+}
+
 export function agentToolCheck(choice: AgentChoice): [string, boolean] {
   if (!choice.ok) return [choice.failure, false];
-  return [`${choice.agent} not installed`, succeeds("which", [choice.agent])];
+  const notInstalled = `${choice.agent} not installed`;
+  if (!succeeds("which", [choice.agent])) return [notInstalled, false];
+  if (choice.agent !== "claude") return [notInstalled, true];
+  const failure = claudeVersionProbeFailure();
+  return failure === null ? [notInstalled, true] : [failure, false];
 }
 
 export function transcriptExtension(agent: AgentName): string {
@@ -178,6 +218,8 @@ function copilotArgs(session: AgentSession): string[] {
     session.transcriptPath,
     "--usage-output-file",
     session.usagePath,
+    "--session-id",
+    session.sessionId,
   ];
 }
 
@@ -191,6 +233,7 @@ function claudeArgs(session: AgentSession): string[] {
     "--output-format",
     "stream-json",
     "--verbose",
+    "--forward-subagent-text",
   ];
 }
 

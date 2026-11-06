@@ -1,6 +1,7 @@
 --- summary
 
 #108 done
+
 # Summary: #108 — Record peak context per session in implement-plan runs
 
 ## The idea in one picture
@@ -87,6 +88,7 @@ Per the overnight rules, most tests were not run (only each step's first failing
 2. **Stopped lane** — start a parallel run and press Ctrl-C mid-session. The run should exit within about 5 s, print the summary once, and the stopped lane's metrics line should list its sessions, including the in-flight one (usage `null`, `peakContext` set or `null`). A second Ctrl-C during the wait should exit at once.
 3. **AC-3** — run a lane where a peak cannot be read (for example a Copilot run with `COPILOT_HOME` pointing to an empty folder). The metrics line should show that session with `"peakContext": null`, its usage totals unchanged (not copied into the peak), the run line still appended, and the tail showing "no peak from the <label> session: <reason>".
 4. **AC-5** — read `.yaawn/metrics/README.md` (and `packages/workflow/yaawn/metrics/README.md`, which is identical). It should explain what peak context is (largest single model call, cached included, main or subagent), why it differs from session totals (summed over all turns), and the Vibe "last turn, not peak" caveat (kind `lastTurn`).
+
 ### Review
 
 # Review: #108

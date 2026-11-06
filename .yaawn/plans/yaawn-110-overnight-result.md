@@ -1,6 +1,7 @@
 --- summary
 
 #110 done
+
 # Summary: #110 — Save-plan: concise Human Readable summary with fitting Mermaid chart types
 
 ## What this was for
@@ -42,6 +43,7 @@ The untracked files under `.yaawn/plans/` are the plan, the progress log, and th
 - Step 7: run `/yaawn-save-plan` on one existing plan and check the written summary against AC-1…AC-4
 - Step 7: `diff -r packages/workflow/agents .yaawn` shows 24 pre-existing frontmatter quote-style diffs (not from #110) — decide whether they are expected
 - manual ui test (Definition of Done) — no app UI changes; check the website `index.html` save-plan descriptions render correctly
+
 ### Review
 
 # Review: #110
