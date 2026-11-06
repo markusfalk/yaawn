@@ -3,28 +3,27 @@ status: accepted
 date: 2026-11-06
 ---
 
-# Terminal input only from the interactive install script, TTY allowed
+# Terminal input only from the interactive install script, TTY required for every command
 
 ## Context and Problem Statement
 
-`npx @yaawn/workflow` installs and uninstalls yaawn in consumer projects, and with `npx @yaawn/workflow metrics` it also prints a read-only report of the project's run-metrics log. The installer could accept terminal input in several ways: interactive prompts in a TTY, CLI flags evaluated headlessly, or piped stdin. The question is which of these install and uninstall support, and whether a read-only subcommand that takes no input is bound by the same rule.
+`npx @yaawn/workflow` installs and uninstalls yaawn in consumer projects, and with `npx @yaawn/workflow metrics` it also prints a report of the project's run-metrics log, followed by a picker to open one run's token details. The CLI could accept terminal input in several ways: interactive prompts in a TTY, CLI flags evaluated headlessly, or piped stdin. The question is which of these the commands support, and whether the metrics report, which now asks the user to pick a run, is bound by the same rule.
 
 ## Considered Options
 
 - Interactive-only for every command, `metrics` included: every run requires a TTY (stdin and stdout both being terminals)
-- Interactive-only for install and uninstall; read-only subcommands such as `metrics` take no terminal input and run without a TTY
-- Headless mode: CLI flags and piped stdin drive the install without prompts
+- Interactive-only for install and uninstall; `metrics` runs without a TTY and only prints
+- Headless mode: CLI flags and piped stdin drive the commands without prompts
 - Config-file driven: a settings file answers the wizard's questions upfront
 
 ## Decision Outcome
 
-Chosen option: "Interactive-only for install and uninstall; read-only subcommands such as `metrics` take no terminal input and run without a TTY", because the wizard's prompts stay the single source of user input for anything that changes the project, while a read-only report has no input to take and must also work when its output is piped or not a terminal. Install and uninstall still require a TTY — non-interactive runs and removed flags fail with an error instead of falling back to headless behavior.
+Chosen option: "Interactive-only for every command, `metrics` included", because the metrics report now ends in an interactive run picker, and picking a run beats naming it on the command line. Every command — install, uninstall and metrics — requires a TTY; a non-interactive run fails with an error before anything prints, instead of falling back to headless behavior.
 
 ### Consequences
 
-- Good, because install and uninstall keep exactly one code path to test and document, and no flag surface that must be kept compatible.
+- Good, because every command has exactly one interactive code path to test and document, and no flag surface that must be kept compatible.
 - Good, because ambiguous piped input cannot silently install the wrong agent or settings.
-- Good, because `metrics` works in a pipe or a non-TTY shell, printing without colors there.
-- Bad, because install and uninstall cannot run in CI, scripts, or pipes; automation must be solved another way.
+- Good, because the CLI has one kind of command, so a new subcommand needs no decision about terminal support.
+- Bad, because no command runs in CI, scripts, or pipes: the metrics report can no longer be piped, saved to a file, or printed in a CI log — the raw JSONL log stays readable with tools such as `jq`.
 - Bad, because removed flags must keep erroring with a hint instead of being repurposed for non-interactive input.
-- Bad, because the CLI now has two kinds of commands — interactive ones that need a TTY and read-only ones that do not — and each new subcommand must say which kind it is.
