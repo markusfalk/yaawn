@@ -54,8 +54,11 @@ description: "This document outlines the clean code principles and best practice
 - Write tests first (TDD)
   - Write a failing test that defines the desired behavior
   - Write the minimum code needed to make the test pass
-  - Refactor while keeping tests green
   - No new code without corresponding tests
+  - Refactoring is not a step of the loop — refactoring debt is raised as review findings
+- Take expected values from an independent source
+  - Expected values come from a literal, a worked example, or an acceptance criterion
+  - Never recompute an expected value the way the implementation computes it
 - Make tests readable
   - Use descriptive test names that explain the behavior being tested
   - Follow the AAA pattern (Arrange, Act, Assert)
@@ -67,7 +70,7 @@ description: "This document outlines the clean code principles and best practice
 - Keep tests fast and independent
   - No dependencies between tests
   - Clean up test data after each test
-  - Mock external dependencies appropriately
+  - Mock only at system boundaries — external services, clock, randomness, storage — never the project's own modules
   - Tests should be able to run in any order
 - Test Coverage
   - Aim for high test coverage in business logic

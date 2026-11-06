@@ -95,7 +95,10 @@ Terms, principles, and recommendations extracted from the yaawn skills. Use this
 | **AAA — Arrange, Act, Assert**    | The three-phase structure for every test: set up data (Arrange/Given), execute the behavior (Act/When), verify the outcome (Assert/Then).           | `yaawn-clean-code` |
 | **One assert per test**           | Each test should verify one specific behavior. Multiple asserts testing different behaviors hide failures.                                          | `yaawn-clean-code` |
 | **Single concept per test**       | Don't combine multiple scenarios in one test function. Split boundary conditions, happy paths, and error cases into separate tests.                 | `yaawn-clean-code` |
-| **TDD — Test-Driven Development** | Write a failing test that defines the desired behavior, write the minimum code to make it pass, then refactor while keeping tests green.            | `yaawn-clean-code` |
+| **TDD — Test-Driven Development** | Write a failing test that defines the desired behavior, confirm it fails for the expected reason, then write the minimum code to make it pass. Refactoring is not part of the loop — refactoring debt is raised as review findings. | `yaawn-clean-code` |
+| **Test seam** | A place where tests are allowed to live — an existing public boundary of the code (a module's public API, a route, a CLI command). The plan's `Test seams` row in Design Decisions lists the agreed seams; the agent proposes them in the design grill and the human approves them before the plan is ready. A test change outside the agreed seams is a blocking review finding. | `yaawn-create-plan` |
+| **Tracer bullet** | The first implementation step of a plan: one working happy-path behavior end to end, proven by a single test at an agreed test seam, green before any further test is written. `n/a` for plans without tests and for prototypes. | `yaawn-create-plan` |
+| **Red-first confirmation** | Proof that a new test failed for the expected reason before the code that makes it pass was written, recorded in the step's progress-log note as `red confirmed: <test> failed with <reason>`. | `yaawn-implement-plan` |
 
 ## Code Smells & Simple Design
 

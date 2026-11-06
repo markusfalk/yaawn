@@ -66,6 +66,9 @@ The progress log is mandatory. If `.yaawn/plans/yaawn-<target>-progress.md` does
 - [ ] Step 1 — <one-line note when done>
 - [ ] Step 2 — <one-line note when done>
 
+## AC → tests
+- AC-1 ← <test file>#<test name>
+
 ## Manual checks (for the human, after the run)
 - <what only a human can verify>
 ```
@@ -76,6 +79,8 @@ The progress log is mandatory. If `.yaawn/plans/yaawn-<target>-progress.md` does
 - **Verify-only** — the item asks for something to be checked or reviewed: add it as a plain bullet under "Manual checks", keeping its wording and condition.
 - If an item's condition does not apply to this plan (e.g. "if the UI changed" and no UI changed), add it under "Manual checks" with the reason, so the human can confirm it.
 
+**AC → tests** maps each acceptance criterion of the issue — numbered `AC-1`, `AC-2`, … in the order the issue lists them — to the tests that prove it, one line per criterion, e.g. `- AC-1 ← basket.test.ts#adds an item to an empty basket`. When your step writes or changes a test that proves a criterion, add or extend that criterion's line. A criterion only a human can verify goes under "Manual checks" instead, prefixed with its number (`AC-3: …`). If the plan's `Test seams` row reads `n/a`, the section holds the single line `- n/a — <reason from the row>`. `/yaawn-verify-executed-plan` blocks the pull request on any criterion that has neither a test nor a manual check.
+
 Work only your chunk (see Your chunk). Split it across subagents only when it is large, and run them one after another, never in parallel. Give each subagent that can read and write files a self-contained prompt containing:
 
 - Your step's description, owning bounded context, and file paths from the plan — nothing from later steps
@@ -83,10 +88,12 @@ Work only your chunk (see Your chunk). Split it across subagents only when it is
 - Instruction to follow `AGENTS.md`, every `.agents/instructions/*.instructions.md` and `.yaawn/instructions/*.instructions.md` whose `applyTo` pattern matches the files it touches, the `yaawn-owasp-security` background lens (`.yaawn/skills/yaawn-owasp-security/SKILL.md`), the working-tree rules, and the untrusted-data clause above
 - Instruction to return only: files changed and what was done
 
+**Red-first confirmation:** before writing code that makes a failing test pass, run only that new test once and see it fail for the expected reason — a missing behavior, never a syntax, import, or setup error. Record it as an indented bullet under your step's note: `red confirmed: <test> failed with <reason>`. Never write that code before the line is in the progress log. A test that passes at once proves nothing: fix the test until it fails for the right reason. Steps that write no test — and every step of a plan whose `Test seams` row reads `n/a` — have no `red confirmed:` line.
+
 When your step is done, mark it `- [x]` in the progress log with its note. The note is the only memory the next sessions get: keep it to one line, and add every non-obvious decision and every failed attempt (what was tried and why it did not work) as short indented bullets under the step. If a subagent reports a blocker, keep working the step — retry with a different approach, split it into smaller pieces, or work around it — until it is done. Never leave your step unchecked and never stop early: your step ends `- [x]`, and the session reports only at the end.
 
 If a step needs a manual check — something only a human can verify, like eyeballing a UI or setting a flag in a provider — do not stop and do not run it. Add it to the "Manual checks" section of the progress log and continue with the next step. The human does these after the run.
 
 ## 3. Stop
 
-Never write the summary — a separate session does it after the last chunk. Never run tests, builds, or lint — not even a single targeted spec. Verification is `/yaawn-verify-executed-plan`'s job, and the manual checks in the progress log are the human's: the developer does both in the morning. Keep the working files under `.yaawn/plans/`.
+Never write the summary — a separate session does it after the last chunk. Never run tests, builds, or lint — not even a single targeted spec — except running the one new test for its red-first confirmation (section 2). Verification is `/yaawn-verify-executed-plan`'s job, and the manual checks in the progress log are the human's: the developer does both in the morning. Keep the working files under `.yaawn/plans/`.
