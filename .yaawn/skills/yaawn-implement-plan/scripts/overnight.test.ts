@@ -11,7 +11,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it, expect } from "vitest";
 import type { Issue } from "./targets.js";
-import { type NamedSessionUsage, type TokenCount } from "./usage.js";
+import type { LaneSession } from "./metrics.js";
+import { type TokenCount } from "./usage.js";
 import {
   type DiffFile,
   type ImplementChunk,
@@ -872,13 +873,14 @@ describe("token reporting in the result", () => {
     outputTokens: number,
   ): TokenCount => ({ inputTokens, cachedTokens, outputTokens });
 
-  const sessions: NamedSessionUsage[] = [
+  const sessions: LaneSession[] = [
     {
       session: "overnight-session-1",
       usage: {
         mainAgent: tokens(1_000, 500, 100),
         subagents: tokens(58_000, 0, 60),
       },
+      peakContext: null,
     },
   ];
 
