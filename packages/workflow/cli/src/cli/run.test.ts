@@ -1230,7 +1230,10 @@ describe("run: metrics log reader", () => {
     ["a negative count", { allAgents: { inputTokens: -1, cachedTokens: 0, outputTokens: 1 } }],
     ["a decimal count", { allAgents: { inputTokens: 1.5, cachedTokens: 0, outputTokens: 1 } }],
     ["a string count", { allAgents: { inputTokens: "10", cachedTokens: 0, outputTokens: 1 } }],
-    ["an infinite count", { allAgents: { inputTokens: 1e999, cachedTokens: 0, outputTokens: 1 } }],
+    [
+      "a count beyond the safe integers",
+      { allAgents: { inputTokens: Number.MAX_SAFE_INTEGER + 1, cachedTokens: 0, outputTokens: 1 } },
+    ],
     ["more cached than input", { allAgents: { inputTokens: 10, cachedTokens: 11, outputTokens: 1 } }],
     [
       "a main agent without subagents",
@@ -1248,6 +1251,26 @@ describe("run: metrics log reader", () => {
       METRICS_LOG,
       `${runLine({ sessions: [{ session: "overnight-session-1", usage, peakContext: null }] })}\n`,
     );
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(outcome.stderr).toBe("");
+    expect(outcome.stdout).toBe(`${harness.messages().metricsNoData}\n`);
+  });
+
+  it("counts usage with an infinite count as missing", async () => {
+    // JSON.stringify writes Infinity as null, so the overflowing literal goes into the raw line.
+    const line = runLine({
+      sessions: [
+        {
+          session: "overnight-session-1",
+          usage: { allAgents: { inputTokens: 0, cachedTokens: 0, outputTokens: 1 } },
+          peakContext: null,
+        },
+      ],
+    }).replace('"inputTokens":0', '"inputTokens":1e999');
+    await harness.writeProjectFile(METRICS_LOG, `${line}\n`);
 
     const outcome = await harness.run(["metrics"], { terminal: false });
 
