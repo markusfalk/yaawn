@@ -81,6 +81,18 @@ describe("appendRunMetric", () => {
     expect(readLines(nested)).toHaveLength(2);
   });
 
+  it("leaves an older line without peakContext unchanged", () => {
+    const olderLine = JSON.stringify({
+      ...record({ issue: 90 }),
+      sessions: [{ session: "overnight-session-1", usage: null }],
+    });
+    writeFileSync(logPath, `${olderLine}\n`);
+    appendRunMetric(record(), logPath);
+    const [first, second] = readFileSync(logPath, "utf-8").trim().split("\n");
+    expect(first).toBe(olderLine);
+    expect(second).toContain('"peakContext"');
+  });
+
   it("writes peakContext into every session of the line", () => {
     appendRunMetric(record(), logPath);
     const [line] = readFileSync(logPath, "utf-8").trim().split("\n");

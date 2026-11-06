@@ -1,14 +1,14 @@
 # Copilot CLI Session
 
 > [!NOTE]
-> - **Session ID:** `7d4fa886-5a8f-4e40-a961-0bb2f5177474`  
-> - **Started:** 6.11.2026, 15:44:22  
-> - **Duration:** 36s  
-> - **Exported:** 6.11.2026, 15:44:59  
+> - **Session ID:** `42bef236-8606-492b-b16f-63ea91cf42c0`  
+> - **Started:** 6.11.2026, 19:17:48  
+> - **Duration:** 39s  
+> - **Exported:** 6.11.2026, 19:18:27  
 
 ---
 
-<sub>4s</sub>
+<sub>5s</sub>
 
 ### User
 
@@ -62,7 +62,7 @@ Never run tests, builds, or lint. Verification is `/yaawn-verify-executed-plan`'
 <summary>9 lines</summary>
 
 ```
-Output too large to read at once (37.2 KB). Saved to: /var/folders/pz/4tlnktrd2plc3v563d5rm0940000gn/T/1793976269922-copilot-tool-output-47652-40c841c0-cd85-499a-ad5e-b114d0f80d7f.txt
+Output too large to read at once (37.6 KB). Saved to: /var/folders/pz/4tlnktrd2plc3v563d5rm0940000gn/T/1793989075528-copilot-tool-output-62674-426c6a12-49df-4b71-b142-7ac95eb4608c.txt
 Consider using tools like grep (for searching), head/tail (for viewing start/end), view with view_range (for specific sections), or jq (for JSON) to examine portions of the output.
 
 Preview (first 500 chars):
@@ -84,12 +84,12 @@ Preview (first 500 chars):
 
 ### `view`
 
-**view the file at /var/folders/pz/4tlnktrd2plc3v563d5rm0940000gn/T/1793976269922-copilot-tool-output-47652-40c841c0-cd85-499a-ad5e-b114d0f80d7f.txt.**
+**view the file at /var/folders/pz/4tlnktrd2plc3v563d5rm0940000gn/T/1793989075528-copilot-tool-output-62674-426c6a12-49df-4b71-b142-7ac95eb4608c.txt.**
 
-`/var/folders/pz/4tlnktrd2plc3v563d5rm0940000gn/T/1793976269922-copilot-tool-output-47652-40c841c0-cd85-499a-ad5e-b114d0f80d7f.txt`
+`/var/folders/pz/4tlnktrd2plc3v563d5rm0940000gn/T/1793989075528-copilot-tool-output-62674-426c6a12-49df-4b71-b142-7ac95eb4608c.txt`
 
 <details>
-<summary>258 lines</summary>
+<summary>222 lines</summary>
 
 ````
 # Progress: #108 — Record peak context per session in implement-plan runs
@@ -148,17 +148,25 @@ Preview (first 500 chars):
   - SKILL.md flag-table padding already differed between copies; the new row is padded to the `--usage-output-file` row (identical in both), so diff shows only the pre-existing 10 lines
   - the "a stopped lane has no token lists" sentence in Results was left as is: it is about the --debug result file's `tokens:` lists, which Step 9 did not change; the stopped-lane change is documented in the Run metrics bullet instead
   - docs only, no test → no red line
+- [x] Fix 1 — Test seam violation in `.yaawn` overnight test — not applied — the edit only retypes the existing token-reporting fixture to LaneSession (peakContext: null) because RunOutcome.usage is now Map<number, LaneSession[]>; reverting it breaks tsc, and it adds no test outside the seams
+- [x] Fix 2 — Test seam violation in package mirror overnight test — not applied — same as Fix 1: required type adaptation of an existing fixture, no new test; removing it breaks compilation
+- [x] Fix 3 — SKILL mirror copies are not byte-identical — copied packages/workflow/agents/skills/yaawn-implement-plan/SKILL.md over .yaawn/skills/yaawn-implement-plan/SKILL.md (only the flag-table padding at lines 156–165 differed); cmp confirms identical
+- [x] Fix 4 — AC → tests: AC-2 remapped to vibeLastTurn tests; AC-3 mapped to existing null/throw tests at peak.ts + metrics.ts seams plus a manual check for the overnight.ts wiring; AC-4 gets new metrics.test.ts#leaves an older line without peakContext unchanged (appendRunMetric seam, mirrored, diff -r scripts/ identical); AC-5 is a manual check (docs)
+  - AC-4 test characterizes existing O_APPEND behavior (no code change) → no red phase, not run per the no-tests rule (same as Step 2)
+  - AC-3's "failure → null + totals unchanged" conversion lives in overnight.ts recordUsage, which is not an agreed test seam → covered by seam tests + manual check, no new overnight test (Fix 1/2 rejected tests outside the seams)
 
 ## AC → tests
 - AC-1 ← peak.test.ts#returns the largest inputTokens of main and sub-agent records, peak.test.ts#returns the largest call of main and subagent events, cache included, agent.test.ts#passes the session id to copilot, agent.test.ts#forwards subagent text from claude, agent.test.ts#fails a claude older than 2.1.211, agent.test.ts#passes claude 2.1.211, metrics.test.ts#writes peakContext into every session of the line, metrics.test.ts#reads what the lane wrote, metrics.test.ts#turns a malformed peak context into null and keeps usage
-- AC-2 ← peak.test.ts#returns the largest inputTokens of main and sub-agent records
-- AC-3 ← 
-- AC-4 ← 
-- AC-5 ← 
+- AC-2 ← peak.test.ts#returns the largest last turn of the root and subagent metas, peak.test.ts#uses the root meta alone when there are no subagents, peak.test.ts#ignores non-numeric, negative and non-finite last turns, peak.test.ts#skips unreadable or malformed subagent metas, metrics.test.ts#accepts a vibe-style all-agents usage
+- AC-3 ← peak.test.ts#throws when the events log is missing, peak.test.ts#throws when the events log has no usage records, peak.test.ts#throws when the root meta is missing, peak.test.ts#throws when no meta has a valid last turn, peak.test.ts#returns null when no assistant call was seen, peak.test.ts#returns null for a null stream, metrics.test.ts#writes peakContext into every session of the line, metrics.test.ts#turns a malformed peak context into null and keeps usage, metrics.test.ts#reads a malformed peak as null and keeps the session
+- AC-4 ← metrics.test.ts#leaves an older line without peakContext unchanged, metrics.test.ts#appends one JSON line per record, oldest first, metrics.test.ts#gives a session without peakContext a null peak
+- AC-5 ← manual check (see "Manual checks")
 
 ## Manual checks (for the human, after the run)
 - manual ui test — condition likely does not apply: this plan changes CLI scripts, metrics log and docs only, no UI; confirm.
 - Stopped lane: start a parallel run, press Ctrl-C mid-session; the run exits within ~5 s, the summary prints once, and the stopped lane's metrics line lists its sessions including the in-flight one (usage null, peakContext set or null); a second Ctrl-C during the wait exits at once.
+- AC-3: run a lane where a peak cannot be read (e.g. a Copilot run with COPILOT_HOME pointing to an empty dir); the metrics line shows that session with "peakContext": null, its usage totals unchanged (not copied into the peak), the run line is still appended, and the tail shows "no peak from the <label> session: <reason>".
+- AC-5: read .yaawn/metrics/README.md (and packages/workflow/yaawn/metrics/README.md, identical): it explains what peak context is (largest single model call, cached included, main or subagent), why it differs from session totals (summed over all turns), and the Vibe "last turn, not peak" caveat (kind "lastTurn").
 ======
 # #108 — Record peak context per session in implement-plan runs
 
@@ -274,67 +282,23 @@ All script and SKILL.md changes are made in the mirror `packages/workflow/agents
 9. **[implement-plan workflow]** In-flight session on stop. In `overnight.ts` `stopSessionOnShutdown`, after `stopCurrentSession`, record the in-flight session synchronously (`usage: null`, peak read as in step 8, failures give null), write the lane metrics file through `writeLaneMetric` in a try/catch that never blocks the exit, then `process.exit`. In `parallel.ts` `stopLanesOnSignal`, after SIGTERMing the lane children, wait for their `exit` events with a 5 s total limit, then run `stopLane` for unfinished lanes, `printSummary`, and exit. A second signal during the wait skips the rest of the wait and records with what is on disk. Done and failed lanes are unchanged — `packages/workflow/agents/skills/yaawn-implement-plan/scripts/overnight.ts`, `packages/workflow/agents/skills/yaawn-implement-plan/scripts/parallel.ts`
 10. **[implement-plan workflow]** Docs. In `.yaawn/metrics/README.md` and `packages/workflow/yaawn/metrics/README.md`: add `peakContext` to the line example and format, explain peak context (largest single model call, cached included, main or subagent) vs session totals (summed over all turns), `kind` "peak" vs "lastTurn" (the Vibe "last turn, not peak" caveat), `null` = not recorded vs missing key = logged before this change, and that stopped lanes now list their sessions including the in-flight one. In `SKILL.md` (both copies): Copilot flag table row `--session-id <uuid>`, Claude `--forward-subagent-text` with the Claude Code 2.1.211 minimum checked in pre-flight, and the Run metrics bullet (peaks recorded; a stopped lane now has token lists) — `.yaawn/metrics/README.md`, `packages/workflow/yaawn/metrics/README.md`, `packages/workflow/agents/skills/yaawn-implement-plan/SKILL.md`, `.yaawn/skills/yaawn-implement-plan/SKILL.md`
 ======
- .yaawn/metrics/README.md                           |  14 ++-
- .yaawn/skills/yaawn-implement-plan/SKILL.md        |   7 +-
- .../skills/yaawn-implement-plan/scripts/agent.ts   |  45 ++++++-
- .../yaawn-implement-plan/scripts/metrics.test.ts   | 108 +++++++++++++++-
- .../skills/yaawn-implement-plan/scripts/metrics.ts |  60 ++++++++-
- .../yaawn-implement-plan/scripts/overnight.test.ts |   6 +-
- .../yaawn-implement-plan/scripts/overnight.ts      | 138 +++++++++++++++++++--
- .../yaawn-implement-plan/scripts/parallel.ts       |  89 +++++++++++--
- .../agents/skills/yaawn-implement-plan/SKILL.md    |   7 +-
- .../skills/yaawn-implement-plan/scripts/agent.ts   |  45 ++++++-
- .../yaawn-implement-plan/scripts/metrics.test.ts   | 108 +++++++++++++++-
- .../skills/yaawn-implement-plan/scripts/metrics.ts |  60 ++++++++-
- .../yaawn-implement-plan/scripts/overnight.test.ts |   6 +-
- .../yaawn-implement-plan/scripts/overnight.ts      | 138 +++++++++++++++++++--
- .../yaawn-implement-plan/scripts/parallel.ts       |  89 +++++++++++--
- packages/workflow/yaawn/metrics/README.md          |  14 ++-
- 16 files changed, 860 insertions(+), 74 deletions(-)
- M .yaawn/metrics/README.md
- M .yaawn/skills/yaawn-implement-plan/SKILL.md
- M .yaawn/skills/yaawn-implement-plan/scripts/agent.ts
+ .yaawn/plans/yaawn-108-overnight-metrics.json      |   2 +-
+ .yaawn/plans/yaawn-108-overnight-result.md         | 132 -------------------
+ .yaawn/plans/yaawn-108-progress.md                 |  13 +-
+ .yaawn/plans/yaawn-108-summarize-usage.json        | 139 ---------------------
+ .yaawn/plans/yaawn-108-summary.md                  |  88 -------------
+ .../yaawn-implement-plan/scripts/metrics.test.ts   |  12 ++
+ .../yaawn-implement-plan/scripts/metrics.test.ts   |  12 ++
+ 7 files changed, 34 insertions(+), 364 deletions(-)
+ M .yaawn/plans/yaawn-108-overnight-metrics.json
+ D .yaawn/plans/yaawn-108-overnight-result.md
+ M .yaawn/plans/yaawn-108-progress.md
+ D .yaawn/plans/yaawn-108-summarize-usage.json
+ D .yaawn/plans/yaawn-108-summary.md
  M .yaawn/skills/yaawn-implement-plan/scripts/metrics.test.ts
- M .yaawn/skills/yaawn-implement-plan/scripts/metrics.ts
- M .yaawn/skills/yaawn-implement-plan/scripts/overnight.test.ts
- M .yaawn/skills/yaawn-implement-plan/scripts/overnight.ts
- M .yaawn/skills/yaawn-implement-plan/scripts/parallel.ts
- M packages/workflow/agents/skills/yaawn-implement-plan/SKILL.md
- M packages/workflow/agents/skills/yaawn-implement-plan/scripts/agent.ts
  M packages/workflow/agents/skills/yaawn-implement-plan/scripts/metrics.test.ts
- M packages/workflow/agents/skills/yaawn-implement-plan/scripts/metrics.ts
- M packages/workflow/agents/skills/yaawn-implement-plan/scripts/overnight.test.ts
- M packages/workflow/agents/skills/yaawn-implement-plan/scripts/overnight.ts
- M packages/workflow/agents/skills/yaawn-implement-plan/scripts/parallel.ts
- M packages/workflow/yaawn/metrics/README.md
-?? .yaawn/plans/yaawn-108-llm-plan.md
-?? .yaawn/plans/yaawn-108-overnight-session-1-usage.json
-?? .yaawn/plans/yaawn-108-overnight-session-1.md
-?? .yaawn/plans/yaawn-108-overnight-session-10-usage.json
-?? .yaawn/plans/yaawn-108-overnight-session-10.md
-?? .yaawn/plans/yaawn-108-overnight-session-2-usage.json
-?? .yaawn/plans/yaawn-108-overnight-session-2.md
-?? .yaawn/plans/yaawn-108-overnight-session-3-usage.json
-?? .yaawn/plans/yaawn-108-overnight-session-3.md
-?? .yaawn/plans/yaawn-108-overnight-session-4-usage.json
-?? .yaawn/plans/yaawn-108-overnight-session-4.md
-?? .yaawn/plans/yaawn-108-overnight-session-5-usage.json
-?? .yaawn/plans/yaawn-108-overnight-session-5.md
-?? .yaawn/plans/yaawn-108-overnight-session-6-usage.json
-?? .yaawn/plans/yaawn-108-overnight-session-6.md
-?? .yaawn/plans/yaawn-108-overnight-session-7-usage.json
-?? .yaawn/plans/yaawn-108-overnight-session-7.md
-?? .yaawn/plans/yaawn-108-overnight-session-8-usage.json
-?? .yaawn/plans/yaawn-108-overnight-session-8.md
-?? .yaawn/plans/yaawn-108-overnight-session-9-usage.json
-?? .yaawn/plans/yaawn-108-overnight-session-9.md
-?? .yaawn/plans/yaawn-108-progress.md
-?? .yaawn/skills/yaawn-implement-plan/scripts/agent.test.ts
-?? .yaawn/skills/yaawn-implement-plan/scripts/peak.test.ts
-?? .yaawn/skills/yaawn-implement-plan/scripts/peak.ts
-?? packages/workflow/agents/skills/yaawn-implement-plan/scripts/agent.test.ts
-?? packages/workflow/agents/skills/yaawn-implement-plan/scripts/peak.test.ts
-?? packages/workflow/agents/skills/yaawn-implement-plan/scripts/peak.ts
+?? .yaawn/plans/yaawn-108-overnight-session-14-usage.json
+?? .yaawn/plans/yaawn-108-overnight-session-14.md
 =====
 ---
 name: ELI5
@@ -388,7 +352,7 @@ If another output style is also active, stop and ask which one applies.
 
 ---
 
-<sub>32s</sub>
+<sub>35s</sub>
 
 ### Copilot
 
@@ -396,7 +360,7 @@ Writing the summary now.
 
 ---
 
-<sub>32s</sub>
+<sub>35s</sub>
 
 ### `bash`
 
@@ -406,92 +370,90 @@ Writing the summary now.
 $ cat > .yaawn/plans/yaawn-108-summary.md <<'EOF'
 # Summary: #108 — Record peak context per session in implement-plan runs
 
-## The short version
+## The idea in one picture
 
 Think of a car trip log. Until now, the log only said "you drove 900 km in total". It could not tell you whether one stretch was too long without a break.
 
-This change adds that missing number. For each agent session, the metrics log now records the **largest single model call**. That is how full the context window got at its fullest moment. The plan calls it the "peak context".
+This change adds that missing number. For each agent session, the metrics log now records the **largest single model call**. That is how full the context window got at its fullest moment. The plan calls it the **peak context**.
 
-Why? The maintainer suspects quality drops once a session gets past about 120k tokens. Session totals cannot answer that, because they add up every turn. Only a per-call peak can. This change collects the data. It does not answer the question itself.
-
-All 10 plan steps are marked done in the progress log.
+Why it matters: a session can have a huge total but small calls, or a modest total with one call that is nearly full. Only the peak tells you if a session got close to the point where answer quality may drop.
 
 ## What changed
 
-### A new reader: `peak.ts`
+### A new reader file: `peak.ts`
 
-Each agent tool shows its per-call data in a different place. `peak.ts` turns each one into one number per session.
+Each agent tool keeps its per-call numbers in a different place. `peak.ts` knows where to look for each one and turns them into one number per session:
 
-- **Copilot** (`copilotPeak`, `copilotEventsPath`). The lane picks a random session id before it starts. A lane is one worker per issue. It starts Copilot with `--session-id <uuid>`. After the session, the reader opens `$COPILOT_HOME` (or `~/.copilot`) `/session-state/<uuid>/events.jsonl`. It keeps the largest `inputTokens` from `session.usage_record` lines. Sub-agent calls are in the same file. The id must be a real UUID before it is put into a path. That stops a path trick like `..`.
-- **Claude Code** (`watchClaudePeak`). Claude already prints per-call usage to its output stream. A small listener watches that stream while the session runs. It keeps a running maximum of `input_tokens + cache_read_input_tokens + cache_creation_input_tokens`. Claude now also gets `--forward-subagent-text`, so subagent calls are counted too.
-- **Vibe** (`vibeLastTurn`). Vibe has no per-call data. The reader takes the "last turn" size from the session's own `meta.json` files (main and subagents). It labels the result `lastTurn`, not `peak`, so nobody mistakes it for a true peak.
+- **Copilot.** The lane (one worker per issue) now picks a random session id before the session starts. It passes it with `--session-id <uuid>`. Afterwards, `copilotPeak` opens `session-state/<uuid>/events.jsonl` in Copilot's home folder (`$COPILOT_HOME` or `~/.copilot`). It keeps the largest `inputTokens` of all `session.usage_record` lines, main agent and sub-agents alike. `copilotEventsPath` refuses anything that is not a real UUID, so nobody can sneak a path like `..` in.
+- **Claude Code.** Claude already prints per-call usage on its output stream. `watchClaudePeak` listens to that stream while the session runs. It keeps a running maximum of `input_tokens + cache_read_input_tokens + cache_creation_input_tokens`. The flag `--forward-subagent-text` is added so subagent calls count too.
+- **Vibe.** Vibe has no per-call data. `vibeLastTurn` reads the "last turn" size from the session's own `meta.json` files (main and subagents). It labels the result `lastTurn`, not `peak`, so nobody mistakes it for a true peak.
 
-### Session files are treated as untrusted
+### Treating these files as untrusted
 
-Agents run with all tools. A session could plant odd files. So the readers:
+Agents run with all tools, so a session could leave odd files behind. The readers are careful:
 
-- never follow symlinks (`O_NOFOLLOW`) and accept only regular files
-- don't hang on a planted named pipe (FIFO) (`O_NONBLOCK`)
-- skip lines over 1 MiB, and read each Vibe `meta.json` up to 8 MiB at most
-- accept only finite, non-negative numbers
-- check subagent folder names against a strict pattern
+- They never follow symlinks and accept only regular files. A planted named pipe cannot make them hang.
+- They read in small pieces and skip lines over 1 MiB, so a giant line cannot eat memory. Vibe `meta.json` files are capped at 8 MiB.
+- They accept only finite, non-negative numbers.
+- Vibe subagent folder names must be plain names (no `.`, `..`, or hidden names).
 
-The Claude listener reads the stream in pieces with a shared line splitter, not `readline`. `readline` would hold a whole giant line in memory before it could skip it.
+### Claude Code minimum version
 
-### Launch flags and a version check: `agent.ts`, `parallel.ts`
+The pre-flight check (the check before any work starts) now runs `claude --version` when the agent is Claude. It refuses anything older than 2.1.211, or a version it cannot read. This happens in both `agentToolCheck` (`agent.ts`) and `agentToolFailure` (`parallel.ts`). It fails closed: when in doubt, it says no.
 
-- `AgentSession` gets a required `sessionId`. Copilot gets `--session-id`. Claude gets `--forward-subagent-text`. Vibe is unchanged.
-- Claude Code older than 2.1.211 does not know that flag. So the pre-flight check now runs `claude --version`, with no shell and a 10 s timeout. It fails if the version is too old or cannot be read. This runs before any worktree is created.
+### Collecting the peaks: `overnight.ts`
 
-### Collecting the peak: `overnight.ts`
+After every session — implement, summarize, review, and fix — `overnight.ts` asks the right reader for the peak. It stores it next to the existing token totals.
 
-- Every session (implement, summarize, review, fix) gets its own `randomUUID()` session id.
-- After each session, the lane asks the right reader for the peak and stores it next to the existing token totals.
-- If reading fails, the peak becomes `null` ("not recorded"). The tail output shows "no peak from the <label> session: <reason>". A failed peak never fails a target and never changes the totals.
-- The lane metrics file is now written after **every** session, not only at the end.
+If reading fails, the peak becomes `null`, which means "not recorded". A short line appears in the tail output: "no peak from the <label> session: <reason>". A failed peak never fails a target and never changes the totals. The totals are also never copied into the peak, because that would overstate the context many times over.
 
 ### Checking and saving: `metrics.ts`
 
-- Each session in `.yaawn/metrics/yaawn-runs.jsonl` gets a new field: `"peakContext": {"tokens": n, "kind": "peak" | "lastTurn"}` or `null`.
-- The lane file is checked again as untrusted input. Bad tokens or an unknown kind turn the peak into `null`, and the usage is kept.
-- New helper `writeLaneMetric` writes the file and refuses to follow a planted symlink.
-- Older log lines are not changed. A missing key means "logged before this change". `null` means "not recorded".
+`metrics.ts` checks the lane's file again before the line goes into `.yaawn/metrics/yaawn-runs.jsonl`. Each session gets a new field `peakContext`: either `{tokens, kind}` (kind is `peak` or `lastTurn`) or `null`. Anything malformed becomes `null`, and the session's usage is kept.
+
+Older lines without the field stay exactly as they are. So a **missing** key means "logged before this change", and `null` means "not recorded".
+
+A new helper `writeLaneMetric` writes the lane file and refuses to follow a planted symlink.
 
 ### Stopped lanes keep their data
 
 Before, a lane stopped with Ctrl-C lost its token lists. Now:
 
-- On stop, the lane records the session that was still running. Its usage is `null`, and its peak is whatever was seen so far. Then it writes its file with state `"stopped"`.
-- The parent (`parallel.ts`) waits up to 5 s in total for lanes to finish writing. A second Ctrl-C ends the wait at once.
-- A new shared "stopping" flag makes sure no waiting lane starts during that wait. It also makes sure a stopped lane is not counted as "failed" or logged twice.
+- The lane writes its metrics file after every finished session.
+- On stop, it also records the session that was still running (usage `null`, peak so far or `null`), and marks the lane `stopped`.
+- The parent (`parallel.ts`) waits up to 5 seconds in total for lanes to finish writing, then prints the summary once and exits. A second Ctrl-C skips the wait.
+- While stopping, no waiting lanes are started, and a stopped lane is not recorded twice as "failed".
 
 ### Docs
 
-- Both copies of the metrics README explain peak vs. totals, `peak` vs. `lastTurn` (the Vibe "last turn, not peak" caveat), `null` vs. a missing key, and stopped lanes. They also add a `jq` example for per-session peaks.
-- Both copies of `SKILL.md` list `--session-id <uuid>`, `--forward-subagent-text`, the Claude 2.1.211 minimum, the Vibe `meta.json` source, and the new Run metrics behavior.
+- The metrics README (both copies) explains peak vs. totals, `peak` vs. `lastTurn` (the Vibe "last turn, not peak" caveat), `null` vs. missing key, and that stopped lanes now list their sessions. It also has a `jq` example for per-session peaks.
+- `SKILL.md` (both copies) lists `--session-id <uuid>`, `--forward-subagent-text`, the 2.1.211 minimum, where Vibe's number comes from, and the new Run metrics behavior.
 
-### Files
+### Tests
 
-Every script and doc change was made in `packages/workflow/agents/skills/yaawn-implement-plan/` and copied to `.yaawn/skills/yaawn-implement-plan/` (ADR package/0001). The progress log says `diff -r` of `scripts/` is identical after every step. Some older differences in `SKILL.md` table padding and `assets/session-prompt.md` blank lines were already there and were left alone.
+New and changed tests live at the agreed seams: `peak.test.ts` (Copilot, Vibe, and Claude readers, plus the hardening cases), the new `agent.test.ts` (launch flags and the Claude version check), and `metrics.test.ts` (peak validation, and older lines left unchanged). `overnight.test.ts` only had a fixture retyped so it still compiles. Every script change was mirrored byte-identically between `packages/workflow/agents/skills/yaawn-implement-plan/` and `.yaawn/skills/yaawn-implement-plan/`.
 
-- New: `peak.ts`, `peak.test.ts`, `agent.test.ts` (both copies)
-- Changed: `agent.ts`, `metrics.ts`, `metrics.test.ts`, `overnight.ts`, `parallel.ts`, `SKILL.md` (both copies), both metrics `README.md` files
-- Also changed, not in the plan's file list: `overnight.test.ts` (both copies). Its test fixture was retyped to `LaneSession` with `peakContext: null`, so the code still compiles. There is no behavior change.
+Per the overnight rules, most tests were not run (only each step's first failing test). `/yaawn-verify-executed-plan` runs them.
 
-## Notes for the morning
+## Review fixes
 
-- **Most tests were never run.** The overnight sessions ran only each step's first failing ("red") test. The other tests and `tsc` were left for `/yaawn-verify-executed-plan`. Steps 8 and 9 (`overnight.ts` and `parallel.ts`) have no tests of their own.
-- The FIFO test uses `mkfifo`, so it needs a POSIX host.
-- AC → tests: AC-1 and AC-2 have tests. **AC-3, AC-4 and AC-5 have no linked tests** in the progress log.
+- Fix 1 and Fix 2 (test outside the seams in `overnight.test.ts`, both copies): **not applied**. The change only retypes an existing fixture so it compiles; removing it breaks `tsc`.
+- Fix 3 (SKILL.md copies not byte-identical): applied; both copies are now identical.
+- Fix 4 (acceptance criteria → tests): AC-2 now maps to the `vibeLastTurn` tests. AC-3 maps to existing seam tests plus a manual check. AC-4 gets a new test, `metrics.test.ts#leaves an older line without peakContext unchanged`. AC-5 is a manual check.
 
-## Manual checks
+## Files changed in this working tree
 
-- **Manual UI test.** The condition likely does not apply. This plan changes only CLI scripts, the metrics log and docs, with no UI. Please confirm.
-- **Stopped lane.** Start a parallel run and press Ctrl-C in the middle of a session. Check that:
-  - the run exits within about 5 s
-  - the summary prints once
-  - the stopped lane's metrics line lists its sessions, including the in-flight one (usage `null`, peakContext set or `null`)
-  - a second Ctrl-C during the wait exits at once
+`git diff --stat` and `git status` show only the last bits of work (earlier steps are no longer in the uncommitted diff):
+
+- `packages/workflow/agents/skills/yaawn-implement-plan/scripts/metrics.test.ts` and `.yaawn/skills/yaawn-implement-plan/scripts/metrics.test.ts` — the new AC-4 test.
+- `.yaawn/plans/` working files: progress log, metrics, session logs; old result, usage, and summary files removed or replaced.
+
+## Manual checks (for you, by hand)
+
+1. **Manual UI test** — likely does not apply: this plan changes only CLI scripts, the metrics log, and docs, no UI. Please confirm.
+2. **Stopped lane** — start a parallel run and press Ctrl-C mid-session. The run should exit within about 5 s, print the summary once, and the stopped lane's metrics line should list its sessions, including the in-flight one (usage `null`, `peakContext` set or `null`). A second Ctrl-C during the wait should exit at once.
+3. **AC-3** — run a lane where a peak cannot be read (for example a Copilot run with `COPILOT_HOME` pointing to an empty folder). The metrics line should show that session with `"peakContext": null`, its usage totals unchanged (not copied into the peak), the run line still appended, and the tail showing "no peak from the <label> session: <reason>".
+4. **AC-5** — read `.yaawn/metrics/README.md` (and `packages/workflow/yaawn/metrics/README.md`, which is identical). It should explain what peak context is (largest single model call, cached included, main or subagent), why it differs from session totals (summed over all turns), and the Vibe "last turn, not peak" caveat (kind `lastTurn`).
 EOF
 ```
 
@@ -503,20 +465,26 @@ EOF
 
 ---
 
-<sub>36s</sub>
+<sub>39s</sub>
 
 ### Copilot
 
-I wrote the plain-language (ELI5) summary of #108 to `.yaawn/plans/yaawn-108-summary.md`. The progress log marks all 10 steps done. As instructed, I ran no tests, builds or lint, and changed no other file.
+I wrote the plain-language summary for #108 to `.yaawn/plans/yaawn-108-summary.md`, replacing the old one. As instructed, I ran no tests, builds or lint.
 
-**Morning attention points:**
-- **Tests mostly not run:** each step ran only its first failing test, and `tsc` never ran. Steps 8–9 (`overnight.ts`, `parallel.ts`) have no tests of their own.
-- **Missing test links:** the progress log links no tests to AC-3, AC-4 and AC-5.
-- **Outside the plan's file list:** `overnight.test.ts` (both copies) also changed. Only a test fixture type was updated, with no behavior change.
+It covers what changed and why:
+- **New reader:** `peak.ts` finds the largest single model call per session for Copilot, Claude Code and Vibe. It treats the agents' files as untrusted.
+- **Claude version check:** pre-flight now refuses Claude Code older than 2.1.211.
+- **Metrics log:** every session gets a new `peakContext` field. It is `null` when the peak can't be read, and older log lines stay unchanged.
+- **Stopped lanes:** when you press Ctrl-C, a lane now keeps its session data instead of losing it.
+- **Docs and review fixes:** the docs updates, and which review fixes were applied or rejected.
 
-**Manual checks (listed in the summary):**
-1. Confirm no UI test is needed.
-2. Press Ctrl-C mid-session in a parallel run. The run should exit within about 5 s, and the stopped lane's metrics line should include the session that was still running.
+Most of the new tests were never run, so `/yaawn-verify-executed-plan` still needs to run them.
+
+The summary ends with four manual checks for you:
+1. Confirm the UI check doesn't apply.
+2. Press Ctrl-C during a parallel run and check what the stopped lane records.
+3. Check that an unreadable peak shows as `null`.
+4. Read the metrics README.
 
 ---
 

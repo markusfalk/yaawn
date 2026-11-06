@@ -1,26 +1,26 @@
 {
   "totalPremiumRequestCost": 1,
   "totalUserRequests": 1,
-  "totalNanoAiu": 54906915000,
+  "totalNanoAiu": 20367410000,
   "aiCreditsStatus": "complete",
   "tokenDetails": {
     "input": {
-      "tokenCount": 73789
+      "tokenCount": 37182
     },
     "cache_read": {
-      "tokenCount": 1470848
+      "tokenCount": 502912
     },
     "cache_write": {
       "tokenCount": 0
     },
     "output": {
-      "tokenCount": 11610
+      "tokenCount": 3614
     }
   },
-  "totalApiDurationMs": 209902,
-  "sessionStartTime": "2026-11-06T14:45:00.823Z",
+  "totalApiDurationMs": 61554,
+  "sessionStartTime": "2026-11-06T18:18:30.805Z",
   "codeChanges": {
-    "linesAdded": 31,
+    "linesAdded": 12,
     "linesRemoved": 0,
     "filesModifiedCount": 1,
     "filesModified": [
@@ -30,65 +30,65 @@
   "modelMetrics": {
     "gpt-5.3-codex": {
       "requests": {
-        "count": 18,
+        "count": 8,
         "cost": 1
       },
       "usage": {
-        "inputTokens": 1544637,
-        "outputTokens": 11610,
-        "cacheReadTokens": 1470848,
+        "inputTokens": 540094,
+        "outputTokens": 3614,
+        "cacheReadTokens": 502912,
         "cacheWriteTokens": 0,
-        "reasoningTokens": 6849
+        "reasoningTokens": 2134
       },
-      "cacheExpiresAt": "2026-11-06T15:18:34.442Z",
-      "totalNanoAiu": 54906915000,
+      "cacheExpiresAt": "2026-11-06T18:49:42.867Z",
+      "totalNanoAiu": 20367410000,
       "aiCreditsStatus": "complete",
       "tokenDetails": {
         "input": {
-          "tokenCount": 73789
+          "tokenCount": 37182
         },
         "cache_read": {
-          "tokenCount": 1470848
+          "tokenCount": 502912
         },
         "cache_write": {
           "tokenCount": 0
         },
         "output": {
-          "tokenCount": 11610
+          "tokenCount": 3614
         }
       }
     }
   },
   "agentMetrics": {
     "main": {
-      "totalApiDurationMs": 209902,
-      "totalNanoAiu": 54906915000,
+      "totalApiDurationMs": 61554,
+      "totalNanoAiu": 20367410000,
       "modelMetrics": {
         "gpt-5.3-codex": {
           "requests": {
-            "count": 18,
+            "count": 8,
             "cost": 1
           },
           "usage": {
-            "inputTokens": 1544637,
-            "outputTokens": 11610,
-            "cacheReadTokens": 1470848,
+            "inputTokens": 540094,
+            "outputTokens": 3614,
+            "cacheReadTokens": 502912,
             "cacheWriteTokens": 0,
-            "reasoningTokens": 6849
+            "reasoningTokens": 2134
           },
-          "totalNanoAiu": 54906915000,
+          "totalNanoAiu": 20367410000,
           "tokenDetails": {
             "input": {
-              "tokenCount": 73789
+              "tokenCount": 37182
             },
             "cache_read": {
-              "tokenCount": 1470848
+              "tokenCount": 502912
             },
             "cache_write": {
               "tokenCount": 0
             },
             "output": {
-              "tokenCount": 11610
+              "tokenCount": 3614
             }
           }
         }
@@ -105,30 +105,30 @@
       "modelId": "gpt-5.3-codex",
       "metrics": {
         "requests": {
-          "count": 18,
+          "count": 8,
           "cost": 1
         },
         "usage": {
-          "inputTokens": 1544637,
-          "outputTokens": 11610,
-          "cacheReadTokens": 1470848,
+          "inputTokens": 540094,
+          "outputTokens": 3614,
+          "cacheReadTokens": 502912,
           "cacheWriteTokens": 0,
-          "reasoningTokens": 6849
+          "reasoningTokens": 2134
         },
-        "totalNanoAiu": 54906915000,
+        "totalNanoAiu": 20367410000,
         "aiCreditsStatus": "complete",
         "tokenDetails": {
           "input": {
-            "tokenCount": 73789
+            "tokenCount": 37182
           },
           "cache_read": {
-            "tokenCount": 1470848
+            "tokenCount": 502912
           },
           "cache_write": {
             "tokenCount": 0
           },
           "output": {
-            "tokenCount": 11610
+            "tokenCount": 3614
           }
         }
       },
@@ -136,6 +136,6 @@
     }
   ],
   "currentModel": "gpt-5.3-codex",
-  "lastCallInputTokens": 114334,
-  "lastCallOutputTokens": 70
+  "lastCallInputTokens": 78810,
+  "lastCallOutputTokens": 66
 }

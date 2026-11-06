@@ -57,14 +57,19 @@
 - [x] Fix 1 — Test seam violation in `.yaawn` overnight test — not applied — the edit only retypes the existing token-reporting fixture to LaneSession (peakContext: null) because RunOutcome.usage is now Map<number, LaneSession[]>; reverting it breaks tsc, and it adds no test outside the seams
 - [x] Fix 2 — Test seam violation in package mirror overnight test — not applied — same as Fix 1: required type adaptation of an existing fixture, no new test; removing it breaks compilation
 - [x] Fix 3 — SKILL mirror copies are not byte-identical — copied packages/workflow/agents/skills/yaawn-implement-plan/SKILL.md over .yaawn/skills/yaawn-implement-plan/SKILL.md (only the flag-table padding at lines 156–165 differed); cmp confirms identical
+- [x] Fix 4 — AC → tests: AC-2 remapped to vibeLastTurn tests; AC-3 mapped to existing null/throw tests at peak.ts + metrics.ts seams plus a manual check for the overnight.ts wiring; AC-4 gets new metrics.test.ts#leaves an older line without peakContext unchanged (appendRunMetric seam, mirrored, diff -r scripts/ identical); AC-5 is a manual check (docs)
+  - AC-4 test characterizes existing O_APPEND behavior (no code change) → no red phase, not run per the no-tests rule (same as Step 2)
+  - AC-3's "failure → null + totals unchanged" conversion lives in overnight.ts recordUsage, which is not an agreed test seam → covered by seam tests + manual check, no new overnight test (Fix 1/2 rejected tests outside the seams)
 
 ## AC → tests
 - AC-1 ← peak.test.ts#returns the largest inputTokens of main and sub-agent records, peak.test.ts#returns the largest call of main and subagent events, cache included, agent.test.ts#passes the session id to copilot, agent.test.ts#forwards subagent text from claude, agent.test.ts#fails a claude older than 2.1.211, agent.test.ts#passes claude 2.1.211, metrics.test.ts#writes peakContext into every session of the line, metrics.test.ts#reads what the lane wrote, metrics.test.ts#turns a malformed peak context into null and keeps usage
-- AC-2 ← peak.test.ts#returns the largest inputTokens of main and sub-agent records
-- AC-3 ← 
-- AC-4 ← 
-- AC-5 ← 
+- AC-2 ← peak.test.ts#returns the largest last turn of the root and subagent metas, peak.test.ts#uses the root meta alone when there are no subagents, peak.test.ts#ignores non-numeric, negative and non-finite last turns, peak.test.ts#skips unreadable or malformed subagent metas, metrics.test.ts#accepts a vibe-style all-agents usage
+- AC-3 ← peak.test.ts#throws when the events log is missing, peak.test.ts#throws when the events log has no usage records, peak.test.ts#throws when the root meta is missing, peak.test.ts#throws when no meta has a valid last turn, peak.test.ts#returns null when no assistant call was seen, peak.test.ts#returns null for a null stream, metrics.test.ts#writes peakContext into every session of the line, metrics.test.ts#turns a malformed peak context into null and keeps usage, metrics.test.ts#reads a malformed peak as null and keeps the session
+- AC-4 ← metrics.test.ts#leaves an older line without peakContext unchanged, metrics.test.ts#appends one JSON line per record, oldest first, metrics.test.ts#gives a session without peakContext a null peak
+- AC-5 ← manual check (see "Manual checks")
 
 ## Manual checks (for the human, after the run)
 - manual ui test — condition likely does not apply: this plan changes CLI scripts, metrics log and docs only, no UI; confirm.
 - Stopped lane: start a parallel run, press Ctrl-C mid-session; the run exits within ~5 s, the summary prints once, and the stopped lane's metrics line lists its sessions including the in-flight one (usage null, peakContext set or null); a second Ctrl-C during the wait exits at once.
+- AC-3: run a lane where a peak cannot be read (e.g. a Copilot run with COPILOT_HOME pointing to an empty dir); the metrics line shows that session with "peakContext": null, its usage totals unchanged (not copied into the peak), the run line is still appended, and the tail shows "no peak from the <label> session: <reason>".
+- AC-5: read .yaawn/metrics/README.md (and packages/workflow/yaawn/metrics/README.md, identical): it explains what peak context is (largest single model call, cached included, main or subagent), why it differs from session totals (summed over all turns), and the Vibe "last turn, not peak" caveat (kind "lastTurn").
