@@ -2,9 +2,9 @@
 
 | #   | Questions | Owner | Answer |
 | --- | --------- | ----- | ------ |
-| 1   | Has #114 been re-planned so its picker lists issues instead of implement-plan runs, with the implement step merging all runs of the issue? | Maintainer (/yaawn-prepare-plan 114) |        |
+| 1   | Has #114 been re-planned so its picker lists issues instead of implement-plan runs, with the implement step merging all runs of the issue? | Maintainer (/yaawn-prepare-plan 114) | Yes — #114 re-planned as an issue picker; its implement step merges all runs of the issue |
 | 2   | How can each supported agent report a step's token usage at the moment the step finishes its job in an interactive session? | /yaawn-grill-design | Each skill runs the step-usage recorder at its start and at each finish point. The recorder reads the running session's own agent log through `COPILOT_AGENT_SESSION_ID` (Copilot `events.jsonl`) or `CLAUDE_CODE_SESSION_ID` (Claude transcript). Vibe has no session id, so it logs "no data". |
-| 3   | Does #114's re-plan keep the issue details in `packages/workflow/cli/src/metrics/run-details.ts`, or must #115's Files to Change follow its new file names? | Maintainer |        |
+| 3   | Does #114's re-plan keep the issue details in `packages/workflow/cli/src/metrics/run-details.ts`, or must #115's Files to Change follow its new file names? | Maintainer | Follow #114's new name: #114 renames run-details.ts to packages/workflow/cli/src/metrics/issue-details.ts, so #115 changes issue-details.ts instead of run-details.ts |
 
 ### Design Decisions
 
