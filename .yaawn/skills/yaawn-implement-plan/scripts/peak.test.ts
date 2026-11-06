@@ -366,7 +366,7 @@ describe("watchClaudePeak", () => {
         JSON.stringify({ type: "user", message: { usage: { input_tokens: 9e9 } } }),
         assistantEvent({ input_tokens: -5, cache_read_input_tokens: 900_000 }),
         assistantEvent({ input_tokens: "900000" }),
-        assistantEvent({ input_tokens: 1, cache_read_input_tokens: 1e400 }),
+        assistantEvent({ input_tokens: 1, cache_read_input_tokens: Infinity }),
         assistantEvent({ input_tokens: 20_000 }),
       ].join("\n") + "\n",
     ]);
