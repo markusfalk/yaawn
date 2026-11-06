@@ -67,6 +67,7 @@
 - AC-2 ← run.test.ts#prints the trend of a single done run without a terminal; run.test.ts#marks a run with sessions without usage as partial and keeps rows within 80 columns
 - AC-3 ← run.test.ts#summarizes the runs by state, token data, peaks and unreadable lines
 - AC-4 ← run.test.ts#skips unreadable lines and reports the readable runs; run.test.ts#summarizes the runs by state, token data, peaks and unreadable lines; run.test.ts#lists at most 10 unreadable line numbers
+- AC-5 ← run.test.ts#fits the bars into %s
 - AC-6 ← run.test.ts#orders the done runs by time and keeps the file order on ties; run.test.ts#divides the run total by its plan steps and leaves runs without steps out of that line
 - AC-7 ← run.test.ts#orders the done runs by time and keeps the file order on ties; run.test.ts#summarizes the runs by state, token data, peaks and unreadable lines
 - AC-8 ← run.test.ts#compares a latest run of %i tokens with the earlier average on both lines
@@ -80,8 +81,11 @@
 - AC-16 ← run.test.ts#rejects the extra argument in %j with a how-to-run hint
 - AC-17 ← run.test.ts#lists the metrics command in the help
 - AC-18 ← run.test.ts#hints to run /yaawn-implement-plan first for %s; run.test.ts#counts usage with %s as missing
+- AC-19 ← run.test.ts#colours the report only for %s and keeps the text markers
 
 ## Manual checks (for the human, after the run)
 - manual ui test (Definition of Done) — no app UI; run `npx @yaawn/workflow metrics` in a project with a metrics log and eyeball the terminal report, and check the website `index.html` "Metrics report" section renders
 - Step 8: open `index.html` and check the new "Metrics report" section (after Installation) and the "Metrics" nav link render and fit on mobile widths; the copy button copies `npx @yaawn/workflow metrics`
 - Step 7: run `npx @yaawn/workflow metrics` in a colour terminal, with `NO_COLOR=1` and piped to `cat`, and eyeball that colours appear only in the first case, the bars fit the window width, and the markers read the same in all three
+- AC-20: open the metrics log README (`.yaawn/metrics/README.md`), `index.html` ("Metrics report" section) and `packages/workflow/README.md`, and check each explains how to run `npx @yaawn/workflow metrics` and what the trend and limit check views show
+- AC-21: check the metrics log README no longer says there is no built-in report
