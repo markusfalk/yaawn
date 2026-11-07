@@ -37,9 +37,11 @@ export type RunMetricState = Exclude<LaneOutcomeState, "started">;
 
 // One session as logged: its token totals plus its peak context. A null
 // peakContext means "not recorded"; log lines written before peaks existed
-// have no peakContext key at all.
+// have no peakContext key at all. durationMs is the session's wall-clock
+// time; it is absent when not recorded, as on lines written before it existed.
 export interface LaneSession extends NamedSessionUsage {
   peakContext: PeakContext | null;
+  durationMs?: number;
 }
 
 // What the lane writes into its own metrics file.
@@ -62,6 +64,8 @@ export interface RunMetric {
   prototype: boolean;
   worktree: string;
   branch: string;
+  // The lane's wall-clock time from start to end, whatever its state.
+  durationMs?: number;
   sessions: LaneSession[];
 }
 
@@ -122,6 +126,12 @@ function peakContextOf(value: unknown): PeakContext | null {
   return knownKind === undefined ? null : { tokens, kind: knownKind };
 }
 
+// A malformed duration is dropped, never trusted, and never loses the session.
+function durationOf(value: unknown): { durationMs?: number } {
+  const valid = typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  return valid ? { durationMs: value } : {};
+}
+
 function sessionOf(value: unknown, label: string): LaneSession {
   const fields = fieldsOf(value, label);
   if (typeof fields.session !== "string" || !sessionLabelPattern.test(fields.session)) {
@@ -133,6 +143,7 @@ function sessionOf(value: unknown, label: string): LaneSession {
     session: fields.session,
     usage,
     peakContext: peakContextOf(fields.peakContext),
+    ...durationOf(fields.durationMs),
   };
 }
 

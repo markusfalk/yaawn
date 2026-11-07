@@ -1,12 +1,13 @@
 import { fill, type Messages } from "../config/index.js";
 import { type Palette, sanitize } from "../display/index.js";
 import type { RecordedPeak } from "./log-reader.js";
-import { issueName, localMinute, sessionNameOf, sessionNameText } from "./names.js";
+import { issueName, localMinute, sessionNameOf, sessionNameText, two } from "./names.js";
 import {
   type FlaggedSession,
   type LimitCheck,
   type MetricsReport,
   peakLevel,
+  type RunEntry,
   type RunStatistics,
   type TokenSplit,
   type TrendLine,
@@ -31,6 +32,12 @@ const MIN_WIDTH = 40;
 // Bounds the bar length a bogus terminal width could ask for.
 const MAX_WIDTH = 1_000;
 const ELLIPSIS = "…";
+const NO_DURATION = "-";
+const SECOND_MS = 1_000;
+const MINUTE_MS = 60 * SECOND_MS;
+const HOUR_MS = 60 * MINUTE_MS;
+// Caps a bogus huge duration from the log at 9999h 59m, so it cannot widen a column without bound.
+const MAX_DURATION_MS = 10_000 * HOUR_MS - MINUTE_MS;
 const THOUSAND = 1_000;
 const UNITS = [
   { size: 1_000_000, suffix: "M" },
@@ -258,7 +265,69 @@ function renderStatistics(
     fill(messages.metricsStatsTokenData, { count: String(statistics.withTokenData) }),
     fill(messages.metricsStatsPeaks, { count: String(statistics.withPeaks) }),
     unreadableText(statistics.unreadableLines, messages),
+    ...runRows(statistics.runList, messages),
   ];
+}
+
+/**
+ * The per-run list of the run statistics under its header, nothing without runs: one aligned row per run, in the
+ * given order, with its local date and time, issue, state word and duration, right-aligned.
+ */
+function runRows(runs: readonly RunEntry[], messages: Messages): readonly string[] {
+  if (runs.length === 0) {
+    return [];
+  }
+  const cells = runs.map((run) => [
+    localMinute(run.time),
+    issueName(run.issue, messages),
+    stateWord(run.state, messages),
+    formatDuration(run.durationMs),
+  ]);
+  const widthOf = (column: number): number =>
+    Math.max(0, ...cells.map((row) => Array.from(row[column] ?? "").length));
+  const [timeWidth, issueWidth, stateWidth, durationWidth] = [0, 1, 2, 3].map(widthOf);
+  return [
+    messages.metricsStatsRunList,
+    ...cells.map(([time = "", issue = "", state = "", duration = ""]) =>
+      [
+        padText(time, timeWidth ?? 0),
+        padText(issue, issueWidth ?? 0),
+        padText(state, stateWidth ?? 0),
+        duration.padStart(durationWidth ?? 0),
+      ].join(COLUMN_GAP),
+    ),
+  ];
+}
+
+/** A run's state word, taken from the run count messages ("{count} done") without the count, on one line. */
+function stateWord(state: RunEntry["state"], messages: Messages): string {
+  const templates = {
+    done: messages.metricsRunsDone,
+    failed: messages.metricsRunsFailed,
+    stopped: messages.metricsRunsStopped,
+  };
+  return sanitize(fill(templates[state], { count: "" })).replace(/\s+/g, " ").trim();
+}
+
+/**
+ * A duration in compact form: "42s" under a minute ("0s" under a second), "12m" under an hour, else "1h 05m" with
+ * hours past a day ("26h 05m"). It is "-" when there is none or it is not a non-negative number, and capped at
+ * 9999h 59m.
+ */
+export function formatDuration(durationMs: number | undefined): string {
+  if (durationMs === undefined || !Number.isFinite(durationMs) || durationMs < 0) {
+    return NO_DURATION;
+  }
+  const capped = Math.min(durationMs, MAX_DURATION_MS);
+  if (capped < MINUTE_MS) {
+    return `${String(Math.floor(capped / SECOND_MS))}s`;
+  }
+  if (capped < HOUR_MS) {
+    return `${String(Math.floor(capped / MINUTE_MS))}m`;
+  }
+  const hours = Math.floor(capped / HOUR_MS);
+  const minutes = Math.floor((capped % HOUR_MS) / MINUTE_MS);
+  return `${String(hours)}h ${two(minutes)}m`;
 }
 
 /** The unreadable lines with up to 10 line numbers, then how many more there are. */
@@ -284,14 +353,16 @@ function renderTrendLine(
   const maxLabelWidth = maxLabelWidthOf(width);
   const labels = line.rows.map((row) => rowLabel(row, maxLabelWidth));
   const totals = line.rows.map((row) => compactCount(row.total));
+  const durations = line.rows.map((row) => formatDuration(row.durationMs));
   const markers = line.rows.map((row) => partialMarker(row, messages));
   const labelWidth = Math.max(0, ...labels.map((label) => label.length));
   const totalWidth = Math.max(0, ...totals.map((total) => total.length));
+  const durationWidth = Math.max(0, ...durations.map((duration) => duration.length));
   const markerWidth = Math.max(0, ...markers.map((marker) => marker.length));
   const markerColumn = markerWidth === 0 ? 0 : markerWidth + COLUMN_GAP.length;
   const barWidth = Math.max(
     MIN_BAR_WIDTH,
-    width - labelWidth - totalWidth - markerColumn - 2 * COLUMN_GAP.length,
+    width - labelWidth - totalWidth - durationWidth - markerColumn - 3 * COLUMN_GAP.length,
   );
   const largest = Math.max(0, ...line.rows.map((row) => row.total));
   const rows = line.rows.map((row, index) =>
@@ -299,6 +370,7 @@ function renderTrendLine(
       (labels[index] ?? "").padEnd(labelWidth),
       padPainted(bar(row.split, largest, barWidth), barWidth, palette.brand),
       (totals[index] ?? "").padStart(totalWidth),
+      (durations[index] ?? "").padStart(durationWidth),
       palette.warning(markers[index] ?? ""),
     ]
       .join(COLUMN_GAP)

@@ -14,7 +14,10 @@ export interface TokenSplit {
   readonly output: number;
 }
 
-/** One issue of a trend line: the UTC date of its latest run, its token split and its sessions without usage. */
+/**
+ * One issue of a trend line: the UTC date of its latest run, its token split, its sessions without usage and the
+ * summed duration of its runs, undefined when none of them logged one.
+ */
 export interface TrendRow {
   readonly date: string;
   readonly issue: number | undefined;
@@ -22,6 +25,7 @@ export interface TrendRow {
   readonly total: number;
   readonly sessions: number;
   readonly sessionsWithoutUsage: number;
+  readonly durationMs: number | undefined;
 }
 
 /** How the latest row compares to the average of the earlier ones; change is a signed whole percent. */
@@ -35,13 +39,25 @@ export interface TrendLine {
   readonly verdict: Verdict;
 }
 
-/** How many runs the log holds by state, with token data and with peaks, and its unreadable line numbers. */
+/** One run of the run statistics: its time, issue, state and duration, undefined when it logged none. */
+export interface RunEntry {
+  readonly time: number;
+  readonly issue: number | undefined;
+  readonly state: RunState;
+  readonly durationMs: number | undefined;
+}
+
+/**
+ * How many runs the log holds by state, with token data and with peaks, its unreadable line numbers, and every
+ * run, the newest first.
+ */
 export interface RunStatistics {
   readonly runs: number;
   readonly byState: Readonly<Record<RunState, number>>;
   readonly withTokenData: number;
   readonly withPeaks: number;
   readonly unreadableLines: readonly number[];
+  readonly runList: readonly RunEntry[];
 }
 
 /** How close a peak is to the limit: over it, at or above NEAR_LIMIT_PERCENT of it, or below. */
@@ -188,6 +204,9 @@ function statisticsOf(log: MetricsLog): RunStatistics {
     withTokenData: log.runs.filter(hasTokenData).length,
     withPeaks: log.runs.filter(hasPeaks).length,
     unreadableLines: log.unreadableLines,
+    runList: [...log.runs]
+      .sort((a, b) => b.time - a.time)
+      .map(({ time, issue, state, durationMs }) => ({ time, issue, state, durationMs })),
   };
 }
 
@@ -204,6 +223,7 @@ function perStepRow(row: TrendRow, steps: number): TrendRow {
       output: row.split.output / steps,
     },
     total: row.total / steps,
+    durationMs: row.durationMs === undefined ? undefined : row.durationMs / steps,
   };
 }
 
@@ -221,7 +241,17 @@ function totalRow(issue: IssueRuns): TrendRow {
     total: split.fresh + split.cached + split.output,
     sessions: sessions.length,
     sessionsWithoutUsage: sessions.filter((session) => session.usage === undefined).length,
+    durationMs: totalDurationOf(issue.runs),
   };
+}
+
+/**
+ * The summed duration of runs of every state, or of sessions; items without one add nothing, none at all is
+ * undefined.
+ */
+export function totalDurationOf(items: readonly { readonly durationMs: number | undefined }[]): number | undefined {
+  const durations = items.flatMap((item) => (item.durationMs === undefined ? [] : [item.durationMs]));
+  return durations.length === 0 ? undefined : durations.reduce((sum, durationMs) => sum + durationMs, 0);
 }
 
 /** The fresh, cached and output tokens of a session, main agent and subagents added; zero without usage. */

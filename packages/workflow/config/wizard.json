@@ -213,7 +213,7 @@
     "metricsPickIssue": "Pick an issue to see its token details",
     "metricsQuit": "Quit",
     "metricsNoIssue": "no issue",
-    "metricsPickerRow": "{issue}  {time}  {runs}  {total}",
+    "metricsPickerRow": "{issue}  {time}  {runs}  {total}  {duration}",
     "metricsRunsDone": "{count} done",
     "metricsRunsFailed": "{count} failed",
     "metricsRunsStopped": "{count} stopped",
@@ -243,6 +243,8 @@
     "metricsColumnCached": "cached",
     "metricsColumnOutput": "output",
     "metricsColumnTotal": "total",
-    "metricsColumnShare": "share"
+    "metricsColumnShare": "share",
+    "metricsColumnDuration": "duration",
+    "metricsStatsRunList": "Every run, newest first"
   }
 }

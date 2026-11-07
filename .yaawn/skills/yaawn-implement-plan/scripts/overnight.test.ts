@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import type { Issue } from "./targets.js";
 import type { LaneSession } from "./metrics.js";
 import { type TokenCount } from "./usage.js";
@@ -39,6 +39,7 @@ import {
   reviewTranscriptPath,
   runLines,
   sanitizeStepText,
+  startStopwatch,
   targetResult,
   usageReportPath,
   writeReportFile,
@@ -927,6 +928,33 @@ describe("alreadyDone", () => {
     writeProgress(false);
 
     expect(alreadyDone(issue())).toBe(false);
+  });
+});
+
+describe("startStopwatch", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-07T01:00:00Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("measures the session's wall-clock time in whole milliseconds", () => {
+    const elapsed = startStopwatch();
+    vi.advanceTimersByTime(12 * 60_000 + 345);
+    expect(elapsed()).toBe(12 * 60_000 + 345);
+    vi.advanceTimersByTime(1_000);
+    expect(elapsed()).toBe(12 * 60_000 + 1_345);
+  });
+
+  it("reads 0 when the system clock jumps back during the session", () => {
+    const elapsed = startStopwatch();
+    vi.advanceTimersByTime(5_000);
+    expect(elapsed()).toBe(5_000);
+    vi.setSystemTime(new Date("2026-11-07T00:00:00Z"));
+    expect(elapsed()).toBe(0);
   });
 });
 

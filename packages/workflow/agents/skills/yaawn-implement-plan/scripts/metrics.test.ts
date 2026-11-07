@@ -180,6 +180,44 @@ describe("parseLaneSessions", () => {
     ]);
   });
 
+  it("keeps a session's durationMs", () => {
+    const timed = [{ session: "review-1", usage: null, durationMs: 725_000 }];
+    expect(parseLaneSessions({ issue: 106, sessions: timed }, 106)).toEqual([
+      { session: "review-1", usage: null, peakContext: null, durationMs: 725_000 },
+    ]);
+  });
+
+  it("drops a malformed durationMs and keeps the session", () => {
+    const malformed: unknown[] = [
+      -1,
+      1.5,
+      "725000",
+      Infinity,
+      Number.NaN,
+      Number.MAX_SAFE_INTEGER + 1,
+      1e300,
+      null,
+      true,
+      { ms: 1 },
+      [1],
+    ];
+    const parsed = parseLaneSessions(
+      {
+        issue: 106,
+        sessions: malformed.map((durationMs) => ({
+          session: "review-1",
+          usage: null,
+          durationMs,
+        })),
+      },
+      106,
+    );
+    expect(parsed).toHaveLength(malformed.length);
+    for (const session of parsed) {
+      expect(session).not.toHaveProperty("durationMs");
+    }
+  });
+
   it("rejects a record for another issue", () => {
     expect(() => parseLaneSessions({ issue: 107, sessions }, 106)).toThrow(
       "expected #106",

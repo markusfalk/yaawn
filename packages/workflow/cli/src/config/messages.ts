@@ -142,6 +142,8 @@ const MESSAGE_KEYS = [
   "metricsColumnOutput",
   "metricsColumnTotal",
   "metricsColumnShare",
+  "metricsColumnDuration",
+  "metricsStatsRunList",
 ] as const;
 
 export type MessageKey = (typeof MESSAGE_KEYS)[number];

@@ -21,7 +21,8 @@ export function localDate(time: number): string {
   return `${String(date.getFullYear())}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
-function two(value: number): string {
+/** A number as at least two digits, zero-padded. */
+export function two(value: number): string {
   return String(value).padStart(2, "0");
 }
 

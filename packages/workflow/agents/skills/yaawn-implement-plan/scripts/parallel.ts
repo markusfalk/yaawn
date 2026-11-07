@@ -155,6 +155,8 @@ interface LaneRun {
   stage: StageLabel;
   tail: string[];
   result: string;
+  // Epoch ms when the lane started; null while it waits in the pool.
+  startedAt: number | null;
 }
 
 const overnightScript =
@@ -1136,6 +1138,15 @@ function terminateChild(child: ChildProcess): void {
   }
 }
 
+// Wall-clock, whatever the lane's outcome. A lane stopped before it started
+// has no duration; a clock that jumps back reads 0, never a negative one.
+export function laneDurationOf(startedAt: number | null): {
+  durationMs?: number;
+} {
+  if (startedAt === null) return {};
+  return { durationMs: Math.max(0, Date.now() - startedAt) };
+}
+
 const isUnfinished = (run: LaneRun): boolean =>
   run.state !== "done" && run.state !== "failed";
 
@@ -1161,6 +1172,7 @@ function recordRunMetric(run: LaneRun): void {
       prototype: isPrototype(run.lane.labels),
       worktree: run.worktree,
       branch: run.branch,
+      ...laneDurationOf(run.startedAt),
       sessions: readLaneSessions(
         path.join(run.worktree, laneMetricsPath(run.lane.issue)),
         run.lane.issue,
@@ -1356,6 +1368,7 @@ async function runLane(
   shutdown: Shutdown,
 ): Promise<void> {
   if (shutdown.stopping) return;
+  run.startedAt = Date.now();
   setState(run, "started");
   saveRunningResult(run);
   try {
@@ -1423,6 +1436,7 @@ function newLaneRun(
     stage: laneStartedLabel,
     tail: [],
     result: "",
+    startedAt: null,
   };
 }
 
