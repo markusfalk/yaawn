@@ -100,8 +100,9 @@ const maxMarkerBytes = 4 * 1024;
 const maxSettingsBytes = 64 * 1024;
 const usageRecordMarker = '"session.usage_record"';
 const jsonlExtension = ".jsonl";
-// Plain names only: no separators, no leading dot, so never "..".
-const plainNamePattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+// Plain names only: no leading dot, so never "." or ".."; a leading "-" is
+// a Claude project dir name (the absolute path with "/" replaced by "-").
+const plainNamePattern = /^-?[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 function fieldsOf(value: unknown): Fields | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
