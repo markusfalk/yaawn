@@ -2,10 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  defaultBranches,
-  listPorcelain,
-} from "../../yaawn-implement-plan/scripts/worktrees.js";
+import { defaultBranches, listPorcelain } from "../../../lib/yaawn-worktrees.js";
 import {
   maxSettingsBytes,
   pullRequestEnabledIn,
@@ -15,11 +12,19 @@ import {
   verificationOpensPullRequest,
 } from "./settings.js";
 
-vi.mock("../../yaawn-implement-plan/scripts/worktrees.js", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  listPorcelain: vi.fn(() => ""),
-  defaultBranches: vi.fn(() => ["main", "master"]),
-}));
+// mainCopy reads the mocked porcelain and default branches.
+vi.mock("../../../lib/yaawn-worktrees.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../lib/yaawn-worktrees.js")>();
+  const { mainCopyFromPorcelain } = await import("../../../lib/yaawn-porcelain.js");
+  const listPorcelain = vi.fn(() => "");
+  const defaultBranches = vi.fn(() => ["main", "master"]);
+  return {
+    ...actual,
+    listPorcelain,
+    defaultBranches,
+    mainCopy: () => mainCopyFromPorcelain(listPorcelain(), defaultBranches()),
+  };
+});
 
 let projectRoot: string;
 let mainCopy: string;

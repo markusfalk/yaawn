@@ -855,7 +855,7 @@ describe("planFileChanges and writeFileChanges", () => {
 });
 
 describe("install with role files", () => {
-  it("writes the role files and leaves the legacy user roles file and existing roles untouched", async () => {
+  it("writes the role files and leaves existing roles untouched", async () => {
     const config = loadConfig(packageConfigRoot);
     const [packageRoot, projectRoot] = await Promise.all([
       makeTempDir(),
@@ -865,7 +865,6 @@ describe("install with role files", () => {
       "yaawn/yaawn-definition-of-done.md": "seed dod",
     });
     await writeFiles(projectRoot, {
-      ".yaawn/yaawn-user-roles.md": "# User Roles\n- Legacy\n",
       ".yaawn/roles/tester.role.md": "# Tester\n",
     });
     const changes: FileChangeInput[] = [
@@ -889,9 +888,6 @@ describe("install with role files", () => {
     expect(result.changes).toEqual([
       { fileName: "roles/developer.role.md", added: 1 },
     ]);
-    expect(
-      await readText(path.join(projectRoot, ".yaawn", "yaawn-user-roles.md")),
-    ).toBe("# User Roles\n- Legacy\n");
     expect(
       await readText(
         path.join(projectRoot, ".yaawn", "roles", "tester.role.md"),

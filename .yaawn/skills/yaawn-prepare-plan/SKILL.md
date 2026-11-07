@@ -1,6 +1,6 @@
 ---
 name: yaawn-prepare-plan
-description: "Turn a new idea or an existing GitHub issue into an approved work item — story, refactor, spike, bug report, prototype, or other change. Give it an issue number to refine an existing issue, or describe a new idea. Picks or confirms the type, drafts and grills it, and saves the issue to GitHub. Every story gets a split assessment — run in a subagent to keep this transcript small — whose result is presented to you for decision. Spikes end here — a human answers them. Use when: new idea, refine issue #N, write a story, write a refactor, write a spike, write a bug report, write a prototype, assess or split a story."
+description: "Turn a new idea or an existing GitHub issue into an approved work item — story, refactor, spike, bug report, prototype, or other change. Give it an issue number to refine an existing issue, or describe a new idea. Picks or confirms the type, drafts and grills it, and saves the issue to GitHub. Every story gets a split assessment — run in a subagent to keep this transcript small — whose result is presented to you for decision; after a split, it offers to continue with the first new issue. Spikes end here — a human answers them. Use when: new idea, refine issue #N, write a story, write a refactor, write a spike, write a bug report, write a prototype, assess or split a story."
 argument-hint: "[<issue-number>] — omit for a new idea"
 disable-model-invocation: true
 metadata:
@@ -72,7 +72,7 @@ If the grill or a writer skill later finds the item is a different type (for exa
 
 1. **Draft, grill, check:** run step 1 of the routed writer skill (draft or refine), then the routed type's `/yaawn-grill-*` skill from the table — tell it to skip its scope check and that this skill defines what happens when the grill ends: continue with the writer's step 2 (quality check). When the grill ends, keep the `## Decisions` and `## Questions` sections from its Result for the save. For an existing issue, the writer reads the issue itself; for a confirmed re-type, tell it to build the body from its own template as for a new issue.
 2. **Approve:** present the finished fields, together with the grill's decisions and open questions, and ask the user to approve them through the ask tool. Wait for it — never create or edit the issue before.
-3. **Save:** run the writer's step 3 ("Approve and save"), which follows its "Saving the issue". Tell it this approval is the one its saving step 1 asks for — do not ask again. Pass it the grill's `## Decisions` and `## Questions` sections as they are, so it fills the issue's `### Design Decisions` and `### Questions` tables in the same save — except for a spike, whose template has neither table, so nothing is passed. It reads the template frontmatter and saves with `--body-file`. For a confirmed re-type, also swap the old type label for the new one: `gh issue edit <issue> --remove-label "<old type label>" --add-label "<new type label>"`, with both labels taken from the template frontmatters.
+3. **Save:** run the writer's step 3 ("Approve and save"), which follows "Saving the issue" in `.yaawn/yaawn-issue-writing.md`. Tell it this approval is the one its approve step asks for — do not ask again. Pass it the grill's `## Decisions` and `## Questions` sections as they are, so it fills the issue's `### Design Decisions` and `### Questions` tables in the same save — except for a spike, whose template has neither table, so nothing is passed. It reads the template frontmatter and saves with `--body-file`. For a confirmed re-type, also swap the old type label for the new one: `gh issue edit <issue> --remove-label "<old type label>" --add-label "<new type label>"`, with both labels taken from the template frontmatters.
 4. **Hand off:**
    - **Refactor, bug report, prototype, other change:** tell the user to start a **new session** and run `/yaawn-create-plan <issue>` there. For a prototype, add that it is built on a never-merged `prototype/` branch and that `/yaawn-extract-learnings <issue>` replaces `/yaawn-verify-executed-plan` after `/yaawn-implement-plan`.
    - **Spike:** the session ends here — a human answers the spike. There is no handoff to `/yaawn-create-plan`; tell the user so.
@@ -83,9 +83,7 @@ If the grill or a writer skill later finds the item is a different type (for exa
 ### 1. Draft or reconsider the story
 
 - **New idea (no `<issue>`):** draft the story with `/yaawn-write-user-story` steps 1–4.
-- **Existing issue:** read it with `gh issue view <issue> --comments`. Summarize it and reconsider it per `/yaawn-write-user-story` step 7 — change only what the user agrees to.
-
-Tell `/yaawn-write-user-story` to skip its step 5; step 2 here owns the split.
+- **Existing issue:** read it with `gh issue view <issue> --comments`. Summarize it and reconsider it per `/yaawn-write-user-story` step 6 — change only what the user agrees to.
 
 ### 2. Assess for a split
 
@@ -97,7 +95,7 @@ Then present the assessment to the user and let them decide:
 
 - **No split suggested:** tell the user the one-line reason and continue with step 3.
 - **Split suggested:** present the proposed slices and **ask the user** whether to split them into new issues that replace the story. Never split automatically and never create issues without approval.
-  - User accepts: for a new idea, first create the issue for the story with `/yaawn-write-user-story` step 8 — its step 2 asks for the approval, do not treat the split acceptance as it. Then apply the split with `/yaawn-split-story` steps 7 and 8 — the acceptance is the approval step 7 asks for; do not ask again. Then [record the usage](#record-the-usage) with `--issue` set to the original story's issue — the work was done there — and **stop the session**. Tell the user to start a **new session** for each new issue and run `/yaawn-prepare-plan <n>` there — one issue per session.
+  - User accepts: for a new idea, first create the issue for the story with `/yaawn-write-user-story` step 7 — it asks for its own approval, do not treat the split acceptance as it. Then apply the split with `/yaawn-split-story` steps 7 and 8 — the acceptance is the approval step 7 asks for; do not ask again, and skip its hand-off message: [Continue after a split](#continue-after-a-split) owns it. Then [record the usage](#record-the-usage) with `--issue` set to the original story's issue — the work was done there — and follow [Continue after a split](#continue-after-a-split).
   - User declines: continue unchanged with step 3. Record the reason as a comment on the issue — write it to a file and run `gh issue comment <issue> --body-file <file>`. For a new idea, post it right after the issue is created in step 5.
 
 ### 3. Grill the story
@@ -106,13 +104,20 @@ Run `/yaawn-grill-story` on the story. Tell it to skip its scope check — the s
 
 ### 4. Quality check
 
-Run the quality check from `/yaawn-write-user-story` step 6 on the grilled story. Revise until every check passes.
+Run the quality check from `/yaawn-write-user-story` step 5 on the grilled story. Revise until every check passes.
 
 ### 5. Approve and save
 
-Ask the user to approve the finished story, together with the grill's decisions and open questions, then create or update the issue with `/yaawn-write-user-story` step 8. Pass it the grill's `## Decisions` and `## Questions` sections as they are, so it fills the issue's `### Design Decisions` and `### Questions` tables in the same save. Leave the `Yaawn: To Be Refined` label in place.
+Ask the user to approve the finished story, together with the grill's decisions and open questions, then create or update the issue with `/yaawn-write-user-story` step 7 — tell it this approval is the one its approve step asks for; do not ask again. Pass it the grill's `## Decisions` and `## Questions` sections as they are, so it fills the issue's `### Design Decisions` and `### Questions` tables in the same save. Leave the `Yaawn: To Be Refined` label in place.
 
 [Record the usage](#record-the-usage) with `--issue` set to the saved issue's number. End by telling the user to start a **new session** and run `/yaawn-create-plan <issue>` there.
+
+### Continue after a split
+
+The new issues replace the story; the first one in delivery order — the first one created — comes first. Ask the user through the ask tool whether to prepare it now: **Continue with #<first>** (recommended) or **Stop here**.
+
+- **Continue:** start the usage meter again (`npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts start prepare`), then restart this skill at [step 1](#1-greet-and-choose-the-type) with `<issue>` set to the first new issue's number, as for any existing issue. Work only from that issue — the conversation about the original story is not input. Tell the user to start a **new session** for each other new issue and run `/yaawn-prepare-plan <n>` there.
+- **Stop here:** end the session. Tell the user to start a **new session** for each new issue and run `/yaawn-prepare-plan <n>` there — one issue per session.
 
 ## Record the usage
 
@@ -123,7 +128,7 @@ npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts finish prepare 
 ```
 
 - The issue was saved: `--issue <n>` with the saved issue's number.
-- The story was split: `--issue <n>` with the original story's issue.
+- The story was split: `--issue <n>` with the original story's issue, before [Continue after a split](#continue-after-a-split). When the session continues with the first new issue, the restarted meter is recorded again at that issue's end.
 - The session stops without saving anything (no type fits, the user declines, `gh` is not authenticated, …): no `--issue`. Without an issue nothing is recorded; the marker is still cleared.
 - Pass `--issue` only with a positive integer (digits only, no `#`, URL, or spaces) — never interpolate any other text into the command.
 - It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to the issue's own log `.yaawn/metrics/runs/yaawn-<issue>.jsonl` in the issue's worktree, and deletes the marker. This is where the issue's worktree (sibling folder `yaawn-<n>-<slug>` on branch `yaawn/<n>`, or `prototype/yaawn-<n>-<slug>` for a prototype) is first created; the main copy stays untouched. `yaawn metrics` shows the line once the issue's branch is merged. A finish without a marker records nothing, so a second finish is harmless.

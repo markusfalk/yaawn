@@ -9,8 +9,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { TokenCount } from "../../../lib/yaawn-tokens.js";
 import {
-  type TokenCount,
   claudeUsage,
   copilotUsage,
   readSessionUsage,

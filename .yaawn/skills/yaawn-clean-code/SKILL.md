@@ -56,6 +56,6 @@ Identify which topic(s) are relevant to the user's question, then load **only** 
 
 ## Gotchas
 
-- **Repo conventions override book conventions**: Where the book's advice conflicts with this codebase's explicit conventions (e.g. `AGENTS.md`, `*.instructions.md`), prefer the repo convention and flag the discrepancy. For example: the book has no rule against `$` suffixes on Observables, but this repo explicitly forbids them.
-- **Constants**: Clean Code does not mandate ALL_CAPS for constants. This repo explicitly uses camelCase for constants (e.g. `const maxRetries = 3`, not `const MAX_RETRIES = 3`).
-- **Comments**: The default is no comment. See the Comments section of `AGENTS.md` before adding one — the tagging convention there applies only to comments that have already earned their place, and is never a reason to write one.
+- **Project conventions override book conventions**: Where the book's advice conflicts with the project's explicit conventions (its agent instructions, `*.instructions.md` files, linter config), follow the project and flag the discrepancy.
+- **Constants**: Clean Code does not mandate ALL_CAPS for constants. Name them by the project's convention — never rename constants to match the book.
+- **Comments**: The default is no comment. A project convention for comments (tags, format) applies only to comments that have already earned their place, and is never a reason to write one.

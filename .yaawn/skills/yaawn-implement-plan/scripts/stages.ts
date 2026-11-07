@@ -1,4 +1,4 @@
-import { issueRefs } from "./targets.js";
+import { issueRefs } from "../../../lib/yaawn-issues.js";
 
 export const STAGES = ["implement", "summarize", "review", "fix"] as const;
 

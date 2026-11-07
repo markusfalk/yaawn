@@ -8,11 +8,8 @@ import {
 import { isContainedDirectory } from "./fs-utils.js";
 import { Linker } from "./linker.js";
 import type { LinkResult } from "./types.js";
-import {
-  addSkillPath,
-  removeSkillPathRecorded,
-  VIBE_SKILL_PATH,
-} from "./vibe.js";
+import { VIBE_SKILL_PATH } from "./vibe-skill-paths.js";
+import { addSkillPath, removeSkillPathRecorded } from "./vibe.js";
 
 /**
  * Wires the .yaawn payload for exactly the selected agents: creates their

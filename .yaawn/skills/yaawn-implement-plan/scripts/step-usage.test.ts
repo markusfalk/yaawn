@@ -79,11 +79,11 @@ const context = (now: Date, issueWorktree: string | null = worktree): StepContex
   claudeHome,
   vibeHome,
   now,
-  issueWorktree: () => issueWorktree,
+  issueWorktree: () => Promise.resolve(issueWorktree),
 });
 
 describe("step usage", () => {
-  it("logs a Copilot step's usage from its start marker to its finish, main agent and subagents together", () => {
+  it("logs a Copilot step's usage from its start marker to its finish, main agent and subagents together", async () => {
     startStep("create", context(startedAt));
     writeFileSync(
       eventsPath,
@@ -95,13 +95,13 @@ describe("step usage", () => {
       ].join("\n") + "\n",
     );
 
-    finishStep("create", 115, context(finishedAt));
+    await finishStep("create", 115, context(finishedAt));
 
     const log = readFileSync(
       path.join(worktree, ".yaawn", "metrics", "runs", "yaawn-115.jsonl"),
       "utf-8",
     );
-    expect(existsSync(path.join(mainCopy, ".yaawn", "metrics", "yaawn-runs.jsonl"))).toBe(false);
+    expect(existsSync(path.join(mainCopy, ".yaawn", "metrics", "runs", "yaawn-115.jsonl"))).toBe(false);
     expect(log.trim().split("\n").map((line) => JSON.parse(line))).toEqual([
       {
         timestamp: finishedAt.toISOString(),
@@ -147,25 +147,25 @@ const oneRecordInWindow = (): void =>
   );
 
 describe("step usage hardening", () => {
-  it("records nothing when the step has no start marker", () => {
+  it("records nothing when the step has no start marker", async () => {
     oneRecordInWindow();
 
-    expect(finishStep("save", 115, context(finishedAt))).toBeNull();
+    expect(await finishStep("save", 115, context(finishedAt))).toBeNull();
 
     expect(loggedLines()).toEqual([]);
   });
 
-  it("records nothing on a second finish without a new start", () => {
+  it("records nothing on a second finish without a new start", async () => {
     startStep("save", context(startedAt));
     oneRecordInWindow();
-    finishStep("save", 115, context(finishedAt));
+    await finishStep("save", 115, context(finishedAt));
 
-    expect(finishStep("save", 115, context(finishedAt))).toBeNull();
+    expect(await finishStep("save", 115, context(finishedAt))).toBeNull();
 
     expect(loggedLines()).toHaveLength(1);
   });
 
-  it("counts from the newest start when a stale marker is left behind", () => {
+  it("counts from the newest start when a stale marker is left behind", async () => {
     startStep("verify", context(new Date("2026-11-06T08:00:00.000Z")));
     startStep("verify", context(startedAt));
     writeFileSync(
@@ -176,7 +176,7 @@ describe("step usage hardening", () => {
       ].join("\n") + "\n",
     );
 
-    const record = finishStep("verify", 115, context(finishedAt));
+    const record = await finishStep("verify", 115, context(finishedAt));
 
     expect(record?.durationMs).toBe(300_000);
     expect(record?.sessions[0]?.usage).toEqual({
@@ -184,7 +184,7 @@ describe("step usage hardening", () => {
     });
   });
 
-  it("logs no data and skips malformed lines when the window holds no usable record", () => {
+  it("logs no data and skips malformed lines when the window holds no usable record", async () => {
     startStep("prepare", context(startedAt));
     writeFileSync(
       eventsPath,
@@ -195,47 +195,67 @@ describe("step usage hardening", () => {
       ].join("\n") + "\n",
     );
 
-    const record = finishStep("prepare", 115, context(finishedAt));
+    const record = await finishStep("prepare", 115, context(finishedAt));
 
     expect(record?.sessions[0]).toMatchObject({ usage: null, peakContext: null });
     expect(loggedLines()).toHaveLength(1);
   });
 
-  it("records nothing without an issue and still clears the marker", () => {
+  it("records nothing without an issue and still clears the marker", async () => {
     startStep("prepare", context(startedAt));
     oneRecordInWindow();
 
-    expect(finishStep("prepare", undefined, context(finishedAt))).toBeNull();
+    expect(await finishStep("prepare", undefined, context(finishedAt))).toBeNull();
 
     expect(loggedLines()).toEqual([]);
     expect(markers()).toEqual([]);
   });
 
-  it("records nothing when the issue has no worktree and still clears the marker", () => {
+  it("records nothing when the issue has no worktree and still clears the marker", async () => {
     startStep("verify", context(startedAt));
     oneRecordInWindow();
 
-    expect(finishStep("verify", 115, context(finishedAt, null))).toBeNull();
+    expect(await finishStep("verify", 115, context(finishedAt, null))).toBeNull();
 
     expect(loggedLines()).toEqual([]);
     expect(markers()).toEqual([]);
   });
 
   it.skipIf(process.getuid?.() === 0)(
-    "logs no data when the session log cannot be read",
-    () => {
+    "logs no data and warns when the session log cannot be read",
+    async () => {
+      const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
       startStep("create", context(startedAt));
       oneRecordInWindow();
       chmodSync(eventsPath, 0o000);
 
-      const record = finishStep("create", 115, context(finishedAt));
+      const record = await finishStep("create", 115, context(finishedAt));
 
       expect(record?.sessions[0]).toMatchObject({ usage: null, peakContext: null });
       expect(loggedLines()).toHaveLength(1);
+      expect(stderr).toHaveBeenCalledWith(
+        expect.stringMatching(/^step-usage: could not read the Copilot usage .*no data$/),
+      );
+      stderr.mockRestore();
     },
   );
 
-  it("ignores session directories that are not UUIDs", () => {
+  it("logs no data and warns when no session log is found", async () => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    rmSync(copilotHome, { recursive: true });
+    startStep("create", context(startedAt));
+
+    const record = await finishStep("create", 115, context(finishedAt));
+
+    expect(record?.sessions[0]).toMatchObject({ usage: null, peakContext: null });
+    expect(stderr).toHaveBeenCalledWith(
+      "step-usage: no Copilot, Claude or Vibe session log found; recorded as no data",
+    );
+    stderr.mockRestore();
+  },
+  );
+
+  it("ignores session directories that are not UUIDs", async () => {
     const planted = path.join(copilotHome, "session-state", "..evil");
     mkdirSync(planted);
     writeFileSync(path.join(planted, "events.jsonl"), "");
@@ -244,7 +264,7 @@ describe("step usage hardening", () => {
     expect(newestCopilotSession(copilotHome)?.sessionId).toBe(sessionId);
   });
 
-  it("ignores a session whose events log is a symlink", () => {
+  it("ignores a session whose events log is a symlink", async () => {
     const target = path.join(dir, "elsewhere.jsonl");
     writeFileSync(target, "");
     rmSync(eventsPath);
@@ -253,7 +273,7 @@ describe("step usage hardening", () => {
     expect(newestCopilotSession(copilotHome)).toBeNull();
   });
 
-  it("refuses to write a marker through a symlinked marker file", () => {
+  it("refuses to write a marker through a symlinked marker file", async () => {
     const outside = path.join(dir, "outside.json");
     writeFileSync(outside, "keep");
     const markers = path.join(mainCopy, ".yaawn", "metrics", "step-markers");
@@ -265,7 +285,7 @@ describe("step usage hardening", () => {
     expect(readFileSync(outside, "utf-8")).toBe("keep");
   });
 
-  it("refuses to write a marker into a symlinked marker folder", () => {
+  it("refuses to write a marker into a symlinked marker folder", async () => {
     const outside = path.join(dir, "outside");
     mkdirSync(outside);
     mkdirSync(path.join(mainCopy, ".yaawn", "metrics"), { recursive: true });
@@ -276,7 +296,7 @@ describe("step usage hardening", () => {
     expect(readdirSync(outside)).toEqual([]);
   });
 
-  it("refuses to append through a symlinked log and still clears the marker", () => {
+  it("refuses to append through a symlinked log and still clears the marker", async () => {
     const outside = path.join(dir, "outside.jsonl");
     writeFileSync(outside, "");
     startStep("save", context(startedAt));
@@ -284,10 +304,10 @@ describe("step usage hardening", () => {
     mkdirSync(path.dirname(logPath()), { recursive: true });
     symlinkSync(outside, logPath());
 
-    expect(() => finishStep("save", 115, context(finishedAt))).toThrow();
+    await expect(finishStep("save", 115, context(finishedAt))).rejects.toThrow();
 
     expect(readFileSync(outside, "utf-8")).toBe("");
-    expect(finishStep("save", 115, context(finishedAt))).toBeNull();
+    expect(await finishStep("save", 115, context(finishedAt))).toBeNull();
   });
 
   it.each([
@@ -304,7 +324,7 @@ describe("step usage hardening", () => {
     expect(() => parseStepCommand(args)).toThrow();
   });
 
-  it("parses a finish with an issue", () => {
+  it("parses a finish with an issue", async () => {
     expect(parseStepCommand(["finish", "verify", "--issue", "115"])).toEqual({
       command: "finish",
       step: "verify",
@@ -312,14 +332,14 @@ describe("step usage hardening", () => {
     });
   });
 
-  it("never throws from the command line, even on invalid input or a failing write", () => {
+  it("never throws from the command line, even on invalid input or a failing write", async () => {
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
     startStep("save", context(startedAt));
     mkdirSync(path.dirname(logPath()), { recursive: true });
     symlinkSync(path.join(dir, "outside.jsonl"), logPath());
 
-    expect(() => runStepUsage(["finish", "save", "--issue", "x"], () => context(finishedAt))).not.toThrow();
-    expect(() => runStepUsage(["finish", "save", "--issue", "115"], () => context(finishedAt))).not.toThrow();
+    await expect(runStepUsage(["finish", "save", "--issue", "x"], () => context(finishedAt))).resolves.toBeUndefined();
+    await expect(runStepUsage(["finish", "save", "--issue", "115"], () => context(finishedAt))).resolves.toBeUndefined();
 
     expect(stderr).toHaveBeenCalledTimes(2);
     expect(existsSync(path.join(dir, "outside.jsonl"))).toBe(false);
@@ -372,7 +392,7 @@ describe("step usage for Claude and Vibe", () => {
     utimesSync(eventsPath, new Date(0), new Date(0));
   });
 
-  it("logs a Claude step's usage over the window, each message once, subagent transcripts included", () => {
+  it("logs a Claude step's usage over the window, each message once, subagent transcripts included", async () => {
     const project = claudeProject();
     const transcript = path.join(project, `${claudeSessionId}.jsonl`);
     writeFileSync(transcript, "");
@@ -398,7 +418,7 @@ describe("step usage for Claude and Vibe", () => {
       ].join("\n") + "\n",
     );
 
-    const record = finishStep("create", 115, context(finishedAt));
+    const record = await finishStep("create", 115, context(finishedAt));
 
     expect(record).toMatchObject({ agent: "claude", step: "create", issue: 115 });
     expect(record?.sessions[0]).toEqual({
@@ -412,12 +432,12 @@ describe("step usage for Claude and Vibe", () => {
     expect(readFileSync(logPath(), "utf-8")).not.toContain("never logged");
   });
 
-  it("logs a Vibe step with no usage and the peak from the session meta", () => {
+  it("logs a Vibe step with no usage and the peak from the session meta", async () => {
     vibeSession({ last_turn_prompt_tokens: 12_345 });
     startStep("verify", context(startedAt));
     expect(markerNames()).toEqual(["vibe-verify.json"]);
 
-    const record = finishStep("verify", 115, context(finishedAt));
+    const record = await finishStep("verify", 115, context(finishedAt));
 
     expect(record).toMatchObject({ agent: "vibe", durationMs: 300_000 });
     expect(record?.sessions[0]).toMatchObject({
@@ -426,7 +446,7 @@ describe("step usage for Claude and Vibe", () => {
     });
   });
 
-  it("detects the agent from the newest session, then the settings, then unknown", () => {
+  it("detects the agent from the newest session, then the settings, then unknown", async () => {
     writeFileSync(path.join(claudeProject(), `${claudeSessionId}.jsonl`), "");
     expect(detectAgent(context(finishedAt))).toBe("claude");
 
@@ -441,7 +461,7 @@ describe("step usage for Claude and Vibe", () => {
     expect(detectAgent(context(finishedAt))).toBe("unknown");
   });
 
-  it("ignores a symlinked or non-UUID Claude transcript", () => {
+  it("ignores a symlinked or non-UUID Claude transcript", async () => {
     const project = claudeProject();
     const outside = path.join(dir, "outside.jsonl");
     writeFileSync(outside, "");

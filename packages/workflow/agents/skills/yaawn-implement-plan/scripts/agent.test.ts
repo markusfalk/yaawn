@@ -1,16 +1,17 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { type AgentSession, agentCli, agentToolCheck } from "./agent.js";
+import { type AgentSession, agentCli, agentToolFailure } from "./agent.js";
 
-const { execFileSyncMock, spawnSyncMock } = vi.hoisted(() => ({
-  execFileSyncMock: vi.fn(),
-  spawnSyncMock: vi.fn(),
+const { execFileMock, succeedsMock } = vi.hoisted(() => ({
+  execFileMock: vi.fn(),
+  succeedsMock: vi.fn(),
 }));
 
 vi.mock("node:child_process", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:child_process")>()),
-  execFileSync: execFileSyncMock,
-  spawnSync: spawnSyncMock,
+  execFile: execFileMock,
 }));
+
+vi.mock("../../../lib/yaawn-gh.js", () => ({ succeeds: succeedsMock }));
 
 const sessionId = "0f8c2a4e-3b1d-4c5e-9a7f-1e2d3c4b5a69";
 
@@ -50,47 +51,62 @@ describe("agentCli", () => {
   });
 });
 
-describe("agentToolCheck", () => {
+describe("agentToolFailure", () => {
   afterEach(() => {
-    execFileSyncMock.mockReset();
-    spawnSyncMock.mockReset();
+    execFileMock.mockReset();
+    succeedsMock.mockReset();
   });
 
-  const claudeVersion = (stdout: string) =>
-    spawnSyncMock.mockReturnValue({ status: 0, stdout });
+  const installed = () => succeedsMock.mockResolvedValue(true);
 
-  it("fails a claude older than 2.1.211", () => {
+  const claudeVersion = (stdout: string) => {
+    installed();
+    execFileMock.mockImplementation(
+      (_command: string, _args: string[], _options: unknown, callback: (error: Error | null, result: { stdout: string; stderr: string }) => void) =>
+        callback(null, { stdout, stderr: "" }),
+    );
+  };
+
+  it("fails a claude older than 2.1.211", async () => {
     claudeVersion("2.1.210 (Claude Code)\n");
 
-    expect(agentToolCheck({ ok: true, agent: "claude" })).toEqual([
+    expect(await agentToolFailure({ ok: true, agent: "claude" })).toBe(
       "claude 2.1.211+ needed (found 2.1.210)",
-      false,
-    ]);
-    expect(spawnSyncMock).toHaveBeenCalledWith(
+    );
+    expect(execFileMock).toHaveBeenCalledWith(
       "claude",
       ["--version"],
       expect.not.objectContaining({ shell: true }),
+      expect.any(Function),
     );
   });
 
-  it("passes claude 2.1.211", () => {
+  it("passes claude 2.1.211", async () => {
     claudeVersion("2.1.211 (Claude Code)\n");
 
-    expect(agentToolCheck({ ok: true, agent: "claude" })[1]).toBe(true);
+    expect(await agentToolFailure({ ok: true, agent: "claude" })).toBeNull();
   });
 
-  it("fails an unparsable claude version", () => {
+  it("fails an unparsable claude version", async () => {
     claudeVersion("Claude Code nightly\n");
 
-    const [failure, ok] = agentToolCheck({ ok: true, agent: "claude" });
-
-    expect(ok).toBe(false);
-    expect(failure).toMatch(/unreadable claude version/);
+    expect(await agentToolFailure({ ok: true, agent: "claude" })).toMatch(
+      /unreadable claude version/,
+    );
   });
 
-  it("never probes the version of copilot or vibe", () => {
-    expect(agentToolCheck({ ok: true, agent: "copilot" })[1]).toBe(true);
-    expect(agentToolCheck({ ok: true, agent: "vibe" })[1]).toBe(true);
-    expect(spawnSyncMock).not.toHaveBeenCalled();
+  it("fails an agent that is not installed", async () => {
+    succeedsMock.mockResolvedValue(false);
+
+    expect(await agentToolFailure({ ok: true, agent: "vibe" })).toBe("vibe not installed");
+    expect(succeedsMock).toHaveBeenCalledWith("which", ["vibe"]);
+  });
+
+  it("never probes the version of copilot or vibe", async () => {
+    installed();
+
+    expect(await agentToolFailure({ ok: true, agent: "copilot" })).toBeNull();
+    expect(await agentToolFailure({ ok: true, agent: "vibe" })).toBeNull();
+    expect(execFileMock).not.toHaveBeenCalled();
   });
 });

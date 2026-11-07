@@ -1,7 +1,16 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
+import path from "node:path";
+import { errorMessage } from "../../../lib/yaawn-errors.js";
+import { gh } from "../../../lib/yaawn-gh.js";
+import { plansDir } from "../../../lib/yaawn-paths.js";
 
-interface Options {
+export interface Options {
   original: number;
   template: string;
   title: string;
@@ -10,7 +19,7 @@ interface Options {
 }
 
 const templatesDir = ".github/ISSUE_TEMPLATE";
-const plansDir = ".yaawn/plans";
+const knownFlags = ["template", "title", "body-file", "depends-on"];
 const dependenciesHeading = "## Dependencies";
 const implementationPlanHeading = "## Implementation Plan";
 const usage =
@@ -19,17 +28,15 @@ const usage =
 const issueBodyPath = (original: number): string =>
   `${plansDir}/yaawn-${original}-split-issue-body.md`;
 
-function gh(args: string[]): string {
-  return execFileSync("gh", args, { encoding: "utf-8" }).trim();
-}
-
 function parseFlags(args: string[]): Map<string, string> {
   if (args.length % 2 !== 0) throw new Error(usage);
   const flags = new Map<string, string>();
   for (let index = 0; index < args.length; index += 2) {
     const [flag, value] = args.slice(index, index + 2);
     if (!flag.startsWith("--")) throw new Error(usage);
-    flags.set(flag.slice(2), value);
+    const name = flag.slice(2);
+    if (!knownFlags.includes(name)) throw new Error(`unknown flag ${flag}\n${usage}`);
+    flags.set(name, value);
   }
   return flags;
 }
@@ -40,7 +47,7 @@ function parseDependsOn(value: string | undefined): number[] {
   return value.split(",").map((issue) => Number(issue.trim().replace("#", "")));
 }
 
-function parseOptions(argv: string[]): Options {
+export function parseOptions(argv: string[]): Options {
   const [originalArg, ...rest] = argv;
   if (!/^\d+$/.test(originalArg ?? "")) throw new Error(usage);
   const flags = parseFlags(rest);
@@ -79,9 +86,9 @@ function listValue(value: string): string[] {
 }
 
 function readTemplate(name: string): { labels: string[]; projects: string[] } {
-  const path = `${templatesDir}/${name}`;
-  if (!existsSync(path)) throw new Error(`template not found: ${path}`);
-  const template = readFileSync(path, "utf-8");
+  const templatePath = `${templatesDir}/${name}`;
+  if (!existsSync(templatePath)) throw new Error(`template not found: ${templatePath}`);
+  const template = readFileSync(templatePath, "utf-8");
   return {
     labels: listValue(frontmatterValue(template, "labels")),
     projects: listValue(frontmatterValue(template, "projects")),
@@ -109,9 +116,9 @@ function withDependencies(body: string, dependsOn: number[]): string {
   return `${body.slice(0, planStart).trimEnd()}\n\n${section}\n${body.slice(planStart)}`;
 }
 
-function createIssue(options: Options, bodyPath: string): number {
+async function createIssue(options: Options, bodyPath: string): Promise<number> {
   const { labels, projects } = readTemplate(options.template);
-  const url = gh([
+  const url = (await gh([
     "issue",
     "create",
     "--title",
@@ -120,15 +127,15 @@ function createIssue(options: Options, bodyPath: string): number {
     bodyPath,
     ...labels.flatMap((label) => ["--label", label]),
     ...projects.flatMap((project) => ["--project", project]),
-  ]);
+  ])).trim();
   const number = /\/issues\/(\d+)\s*$/.exec(url)?.[1];
   if (!number) throw new Error(`could not read the issue number from: ${url}`);
   console.log(`created #${number} ${url}`);
   return Number(number);
 }
 
-function commentOrigin(original: number, issue: number): void {
-  gh([
+async function commentOrigin(original: number, issue: number): Promise<void> {
+  await gh([
     "issue",
     "comment",
     String(issue),
@@ -138,25 +145,30 @@ function commentOrigin(original: number, issue: number): void {
   console.log(`commented the origin #${original} on #${issue}`);
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const options = parseOptions(process.argv.slice(2));
   const body = readFileSync(options.bodyFile, "utf-8");
   mkdirSync(plansDir, { recursive: true });
   const bodyPath = issueBodyPath(options.original);
   writeFileSync(bodyPath, withDependencies(body, options.dependsOn));
-  const issue = createIssue(options, bodyPath);
+  const issue = await createIssue(options, bodyPath);
   try {
-    commentOrigin(options.original, issue);
+    await commentOrigin(options.original, issue);
   } catch (error) {
     throw new Error(
-      `#${issue} was created but the origin comment failed — add it by hand, do not create the issue again: ${error instanceof Error ? error.message : String(error)}`,
+      `#${issue} was created but the origin comment failed — add it by hand, do not create the issue again: ${errorMessage(error)}`,
     );
   }
 }
 
-try {
-  main();
-} catch (error: unknown) {
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
+const runsAsScript =
+  process.argv[1] !== undefined &&
+  existsSync(process.argv[1]) &&
+  path.basename(realpathSync(process.argv[1])) === "create-issue.ts";
+
+if (runsAsScript) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
 }

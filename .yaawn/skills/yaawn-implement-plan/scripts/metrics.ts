@@ -9,14 +9,14 @@ import {
   writeSync,
 } from "node:fs";
 import path from "node:path";
-import type { AgentName } from "./agent.js";
+import type { AgentName } from "../../../lib/yaawn-agents.js";
 import type { PeakContext } from "./peak.js";
 import type { LaneOutcomeState, StageLabel } from "./stages.js";
-import { plansDir } from "./targets.js";
+import { plansDir } from "../../../lib/yaawn-paths.js";
+import type { TokenCount } from "../../../lib/yaawn-tokens.js";
 import {
   type NamedSessionUsage,
   type SessionUsage,
-  type TokenCount,
   type Usage,
 } from "./usage.js";
 
@@ -27,9 +27,6 @@ import {
 // the logs with `yaawn metrics` or any tool, e.g. jq.
 
 export const metricsDir = ".yaawn/metrics";
-// The shared log of earlier versions: still read by `yaawn metrics`, never
-// written any more.
-export const metricsLogPath = `${metricsDir}/yaawn-runs.jsonl`;
 export const issueMetricsDir = `${metricsDir}/runs`;
 
 // One log per issue, written in the issue's own worktree and committed on its
@@ -44,8 +41,7 @@ export const laneMetricsPath = (issue: number): string =>
 
 export type RunMetricState = Exclude<LaneOutcomeState, "started">;
 
-// The plan workflow step a log line belongs to. Lines written before steps
-// existed have no step and are implement runs.
+// The plan workflow step a log line belongs to.
 export const runSteps = ["prepare", "create", "save", "implement", "verify"] as const;
 export type RunStep = (typeof runSteps)[number];
 
@@ -72,7 +68,7 @@ export interface RunMetric {
   // Absent for a step that ended without an issue, e.g. a prepare that
   // stopped without saving one.
   issue?: number;
-  step?: RunStep;
+  step: "implement";
   state: RunMetricState;
   // Only for stopped lanes: the stage the lane was stopped in.
   stage?: StageLabel;
@@ -195,7 +191,7 @@ export function parseLaneSessions(value: unknown, issue: number): LaneSession[] 
 // the log path; the whole line goes out in one write.
 export function appendRunMetric(
   record: RunMetric | StepMetric,
-  logPath: string = metricsLogPath,
+  logPath: string,
 ): void {
   mkdirSync(path.dirname(logPath), { recursive: true });
   const descriptor = openSync(

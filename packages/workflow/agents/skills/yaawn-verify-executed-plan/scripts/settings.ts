@@ -1,11 +1,7 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import path from "node:path";
-import { settingsPath } from "../../yaawn-implement-plan/scripts/agent.js";
-import {
-  defaultBranches,
-  listPorcelain,
-  mainCopyFromPorcelain,
-} from "../../yaawn-implement-plan/scripts/worktrees.js";
+import { settingsPath } from "../../../lib/yaawn-paths.js";
+import { mainCopy } from "../../../lib/yaawn-worktrees.js";
 
 // The installer writes the pull request choice into the gitignored settings
 // file of the main copy. Reading it fails closed: only an explicit boolean
@@ -56,9 +52,7 @@ export function readPullRequestSetting(mainCopy: string): boolean {
 // choice is read from the main copy.
 export function verificationOpensPullRequest(): boolean {
   try {
-    return readPullRequestSetting(
-      mainCopyFromPorcelain(listPorcelain(), defaultBranches()),
-    );
+    return readPullRequestSetting(mainCopy());
   } catch {
     return false;
   }

@@ -8,37 +8,47 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { errorMessage } from "../../../lib/yaawn-errors.js";
+import { gh } from "../../../lib/yaawn-gh.js";
+import { dependsOnLine } from "../../../lib/yaawn-issues.js";
 import {
-  dependsOnLine,
+  addLabel,
+  ensureLabel,
+  issueLabels,
+  readyLabel,
   removeGroupLabels,
-} from "../../yaawn-implement-plan/scripts/targets.js";
-import {
-  anyIssueWorktreeFromPorcelain,
-  currentToplevel,
-  defaultBranches,
-  entriesFromPorcelain,
-  listPorcelain,
-  mainCopyFromPorcelain,
-} from "../../yaawn-implement-plan/scripts/worktrees.js";
+  removeLabel,
+} from "../../../lib/yaawn-labels.js";
 import {
   type Section,
+  findSection,
+  openQuestions,
+  toLines,
+} from "../../../lib/yaawn-markdown.js";
+import { plansDir } from "../../../lib/yaawn-paths.js";
+import {
+  anyIssueWorktreeFromPorcelain,
+  entriesFromPorcelain,
+  mainCopyFromPorcelain,
+} from "../../../lib/yaawn-porcelain.js";
+import {
+  currentToplevel,
+  defaultBranches,
+  listPorcelain,
+} from "../../../lib/yaawn-worktrees.js";
+import {
   answerOpenQuestions,
   buildBody,
   filesToChangeContent,
-  findSection,
   headingList,
   humanReadableTitle,
-  openQuestions,
   openQuestionsTitle,
   ownLlmPlanContent,
   planSubsections,
   readyBlocker,
-  toLines,
 } from "./plan-body.js";
 
-const plansDir = ".yaawn/plans";
 const refinementLabel = "Yaawn: To Be Refined";
-const readyLabel = "Yaawn: Ready To Implement";
 const readyLabelColor = "0E8A16";
 const readyLabelDescription =
   "Plan saved, no open questions — ready for /yaawn-implement-plan";
@@ -244,10 +254,6 @@ function findIssue(search: WorktreeSearch | null): number {
   return unwrap(inferIssue(candidates, planFilesOf));
 }
 
-function gh(args: string[]): string {
-  return execFileSync("gh", args, { encoding: "utf-8" });
-}
-
 function readRequiredFile(file: string, hint: string): string {
   if (!existsSync(file)) throw new Error(`${file} not found — ${hint}`);
   const content = readFileSync(file, "utf-8").trim();
@@ -323,8 +329,8 @@ function readNewContent(files: PlanFiles): Map<string, string> {
   return content;
 }
 
-function fetchBody(issue: number): string {
-  return gh(["issue", "view", String(issue), "--json", "body", "--jq", ".body"])
+async function fetchBody(issue: number): Promise<string> {
+  return (await gh(["issue", "view", String(issue), "--json", "body", "--jq", ".body"]))
     .replace(/\r\n/g, "\n")
     .trimEnd();
 }
@@ -341,9 +347,9 @@ function diffOf(currentPath: string, newPath: string): string {
   }
 }
 
-function preview(issue: number, files: PlanFiles): void {
+async function preview(issue: number, files: PlanFiles): Promise<void> {
   const content = readNewContent(files);
-  const body = fetchBody(issue);
+  const body = await fetchBody(issue);
   writeFileSync(currentBodyPath(files, issue), `${body}\n`);
   writeFileSync(newBodyPath(files, issue), buildBody(body, content));
   console.log(`existing plan: ${ownLlmPlanContent(body) ? "yes" : "no"}`);
@@ -351,50 +357,29 @@ function preview(issue: number, files: PlanFiles): void {
   console.log(diffOf(currentBodyPath(files, issue), newBodyPath(files, issue)));
 }
 
-function issueLabels(issue: number): string[] {
-  return gh([
-    "issue",
-    "view",
-    String(issue),
-    "--json",
-    "labels",
-    "--jq",
-    ".labels[].name",
-  ])
-    .split("\n")
-    .filter((label) => label !== "");
-}
-
-function hasLabel(issue: number, label: string): boolean {
-  return issueLabels(issue).includes(label);
-}
-
-function removeRefinementLabel(issue: number): void {
-  if (!hasLabel(issue, refinementLabel)) {
+async function removeRefinementLabel(issue: number): Promise<void> {
+  if (!(await issueLabels(issue)).includes(refinementLabel)) {
     console.log(`label "${refinementLabel}" not present`);
     return;
   }
-  gh(["issue", "edit", String(issue), "--remove-label", refinementLabel]);
+  await removeLabel(issue, refinementLabel);
   console.log(`removed label "${refinementLabel}"`);
 }
 
-const errorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message.trim() : String(error);
-
 // Runs after the body is saved: a label failure must not fail the save.
-function markReady(issue: number, content: Map<string, string>): void {
+async function markReady(issue: number, content: Map<string, string>): Promise<void> {
   const blocker = readyBlocker(content);
   if (blocker) {
     console.log(`not marked ready: ${blocker}`);
     return;
   }
   try {
-    ensureReadyLabelExists();
-    gh(["issue", "edit", String(issue), "--add-label", readyLabel]);
+    await ensureLabel(readyLabel, readyLabelColor, readyLabelDescription);
+    await addLabel(issue, readyLabel);
     console.log(`added label "${readyLabel}"`);
   } catch (error) {
     console.warn(
-      `warning: could not add label "${readyLabel}" — add it manually: ${errorMessage(error)}`,
+      `warning: could not add label "${readyLabel}" — add it manually: ${errorMessage(error).trim()}`,
     );
   }
 }
@@ -408,52 +393,16 @@ function groupingInputsChanged(oldBody: string, newBody: string): boolean {
   );
 }
 
-function labelExists(label: string): boolean {
-  return gh([
-    "label",
-    "list",
-    "--search",
-    label,
-    "--limit",
-    "100",
-    "--json",
-    "name",
-    "--jq",
-    ".[].name",
-  ])
-    .split("\n")
-    .includes(label);
-}
-
-function ensureReadyLabelExists(): void {
-  if (labelExists(readyLabel)) return;
-  try {
-    gh([
-      "label",
-      "create",
-      readyLabel,
-      "--color",
-      readyLabelColor,
-      "--description",
-      readyLabelDescription,
-    ]);
-    console.log(`created label "${readyLabel}"`);
-  } catch (error) {
-    // Another run may have created it in the meantime ("already exists").
-    if (!labelExists(readyLabel)) throw error;
-  }
-}
-
-function save(issue: number, files: PlanFiles): void {
+async function save(issue: number, files: PlanFiles): Promise<void> {
   const content = readNewContent(files);
-  const oldBody = fetchBody(issue);
+  const oldBody = await fetchBody(issue);
   const newBody = buildBody(oldBody, content);
   writeFileSync(newBodyPath(files, issue), newBody);
-  gh(["issue", "edit", String(issue), "--body-file", newBodyPath(files, issue)]);
+  await gh(["issue", "edit", String(issue), "--body-file", newBodyPath(files, issue)]);
   console.log(`saved the plan to #${issue}`);
-  removeRefinementLabel(issue);
-  if (groupingInputsChanged(oldBody, newBody)) removeGroupLabels(issue);
-  markReady(issue, content);
+  await removeRefinementLabel(issue);
+  if (groupingInputsChanged(oldBody, newBody)) await removeGroupLabels(issue);
+  await markReady(issue, content);
 }
 
 function find(issueArgument: string | undefined): void {
@@ -524,21 +473,24 @@ function answerCommand(issueArgument: string | undefined): void {
   );
 }
 
-function saveCommand(command: string, issueArgument: string | undefined): void {
+async function saveCommand(
+  command: string,
+  issueArgument: string | undefined,
+): Promise<void> {
   const issue = parseIssue(issueArgument);
   if (issue === null) throw new Error(usage);
   const files = findPlanFiles(issue, worktreeSearch());
-  if (command === "preview") preview(issue, files);
-  else save(issue, files);
+  if (command === "preview") await preview(issue, files);
+  else await save(issue, files);
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const [command, issueArgument] = process.argv.slice(2);
   if (command === "find") find(issueArgument);
   else if (command === "open-questions") openQuestionsCommand(issueArgument);
   else if (command === "answer") answerCommand(issueArgument);
   else if (command === "preview" || command === "save")
-    saveCommand(command, issueArgument);
+    await saveCommand(command, issueArgument);
   else throw new Error(usage);
 }
 
@@ -548,10 +500,8 @@ const runsAsScript =
   path.basename(realpathSync(process.argv[1])) === "save-plan.ts";
 
 if (runsAsScript) {
-  try {
-    main();
-  } catch (error: unknown) {
+  main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);
-  }
+  });
 }

@@ -1,14 +1,14 @@
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { succeeds } from "./targets.js";
+import { promisify } from "node:util";
+import { type AgentName, agentNames } from "../../../lib/yaawn-agents.js";
+import { errorMessage } from "../../../lib/yaawn-errors.js";
+import { succeeds } from "../../../lib/yaawn-gh.js";
+import { settingsPath } from "../../../lib/yaawn-paths.js";
 
 // The coding agent CLI that runs the sessions. The binary only ever comes
 // from this fixed allow-list — never from the settings file or a flag as
 // free text — and is spawned with an argument array, never through a shell.
-
-export const agentNames = ["copilot", "claude", "vibe"] as const;
-
-export type AgentName = (typeof agentNames)[number];
 
 export type AgentChoice =
   { ok: true; agent: AgentName } | { ok: false; failure: string };
@@ -39,7 +39,7 @@ export interface AgentArguments {
   rest: string[];
 }
 
-export const settingsPath = ".yaawn/yaawn-settings.json";
+const execFileAsync = promisify(execFile);
 const defaultAgent: AgentName = "copilot";
 const agentFlag = "--agent";
 const maxShownValueLength = 40;
@@ -89,10 +89,6 @@ function agentFrom(value: unknown, source: string): AgentChoice {
     ok: false,
     failure: `${source}: unknown agent ${shownValue(value)} (expected one of: ${agentNames.join(", ")})`,
   };
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function readSettingsText(): string | null {
@@ -170,27 +166,26 @@ export function claudeVersionFailure(versionOutput: string): string | null {
   return null;
 }
 
-export const claudeVersionArgs = ["--version"];
-export const claudeVersionTimeoutMs = 10_000;
+const claudeVersionArgs = ["--version"];
+const claudeVersionTimeoutMs = 10_000;
 
-function claudeVersionProbeFailure(): string | null {
-  const result = spawnSync("claude", claudeVersionArgs, {
-    encoding: "utf-8",
-    timeout: claudeVersionTimeoutMs,
-    stdio: ["ignore", "pipe", "ignore"],
-  });
-  if (result.status !== 0 || typeof result.stdout !== "string")
+async function claudeVersionProbeFailure(): Promise<string | null> {
+  try {
+    const { stdout } = await execFileAsync("claude", claudeVersionArgs, {
+      encoding: "utf-8",
+      timeout: claudeVersionTimeoutMs,
+    });
+    return claudeVersionFailure(stdout);
+  } catch {
     return "unreadable claude version";
-  return claudeVersionFailure(result.stdout);
+  }
 }
 
-export function agentToolCheck(choice: AgentChoice): [string, boolean] {
-  if (!choice.ok) return [choice.failure, false];
-  const notInstalled = `${choice.agent} not installed`;
-  if (!succeeds("which", [choice.agent])) return [notInstalled, false];
-  if (choice.agent !== "claude") return [notInstalled, true];
-  const failure = claudeVersionProbeFailure();
-  return failure === null ? [notInstalled, true] : [failure, false];
+// choice.agent comes from the allow-list, so `which` never gets free text.
+export async function agentToolFailure(choice: AgentChoice): Promise<string | null> {
+  if (!choice.ok) return choice.failure;
+  if (!(await succeeds("which", [choice.agent]))) return `${choice.agent} not installed`;
+  return choice.agent === "claude" ? claudeVersionProbeFailure() : null;
 }
 
 export function transcriptExtension(agent: AgentName): string {

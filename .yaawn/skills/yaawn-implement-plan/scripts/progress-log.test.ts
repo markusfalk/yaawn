@@ -1,0 +1,220 @@
+import { describe, expect, it } from "vitest";
+import {
+  type ImplementChunk,
+  checkedStepCount,
+  madeProgress,
+  nextChunk,
+  parseUncheckedSteps,
+  sanitizeStepText,
+} from "./progress-log.js";
+
+const progressLog = [
+  "# Progress: #96",
+  "",
+  "- [x] Step 1 — parse the log",
+  "  - note: kept the regex simple",
+  "- [ ] Step 2 — pack the diff",
+  "  - [ ] Step 2a — nested sub-step",
+  "- [ ]   ",
+  "- [ ] Step 3 — merge the reports",
+  "",
+].join("\n");
+
+describe("parseUncheckedSteps", () => {
+  it("lists the unchecked steps in log order, nested ones included", () => {
+    expect(parseUncheckedSteps(progressLog)).toEqual([
+      "Step 2 — pack the diff",
+      "Step 2a — nested sub-step",
+      "Step 3 — merge the reports",
+    ]);
+  });
+
+  it("reads a log with Windows line endings", () => {
+    expect(parseUncheckedSteps("- [ ] Step 1\r\n- [ ] Step 2\r\n")).toEqual([
+      "Step 1",
+      "Step 2",
+    ]);
+  });
+
+  it("returns nothing when every step is checked", () => {
+    expect(parseUncheckedSteps("- [x] Step 1\n- [x] Step 2\n")).toEqual([]);
+  });
+
+  it("returns nothing for an empty log", () => {
+    expect(parseUncheckedSteps("")).toEqual([]);
+  });
+});
+
+describe("checkedStepCount", () => {
+  it("counts the checked steps only", () => {
+    expect(checkedStepCount(progressLog)).toBe(1);
+  });
+
+  it("counts nested checked steps", () => {
+    expect(checkedStepCount("- [x] Step 1\n  - [x] Step 1a\n- [ ] Step 2")).toBe(
+      2,
+    );
+  });
+
+  it("is zero for an empty log", () => {
+    expect(checkedStepCount("")).toBe(0);
+  });
+});
+
+describe("sanitizeStepText", () => {
+  it("keeps plain step text unchanged", () => {
+    expect(sanitizeStepText("Step 2 — pack the diff")).toBe(
+      "Step 2 — pack the diff",
+    );
+  });
+
+  it("replaces control characters with single spaces", () => {
+    expect(sanitizeStepText("Step\t2\u0000done\u009bnow")).toBe(
+      "Step 2 done now",
+    );
+  });
+
+  it("removes zero-width and bidi characters", () => {
+    expect(sanitizeStepText("St\u200bep\u202e 2\u2066\ufeff")).toBe("Step 2");
+  });
+
+  it("replaces backticks so the step cannot close the prompt's fence", () => {
+    expect(sanitizeStepText("run ```rm -rf``` now")).toBe(
+      "run '''rm -rf''' now",
+    );
+  });
+
+  it("collapses whitespace and trims", () => {
+    expect(sanitizeStepText("  Step   2  ")).toBe("Step 2");
+  });
+
+  it("caps the step at 500 characters", () => {
+    expect(sanitizeStepText("a".repeat(600))).toBe(`${"a".repeat(500)}…`);
+  });
+
+  it("keeps a step of exactly 500 characters whole", () => {
+    expect(sanitizeStepText("a".repeat(500))).toBe("a".repeat(500));
+  });
+});
+
+describe("nextChunk", () => {
+  it("starts with chunk 1 when no progress log exists yet", () => {
+    const chunk = nextChunk(null);
+
+    expect(chunk?.index).toBe(1);
+    expect(chunk?.step).toContain("No progress log exists yet");
+  });
+
+  it("works only the first unchecked step (K=1)", () => {
+    expect(nextChunk(progressLog)).toEqual({
+      index: 2,
+      step: "Step 2 — pack the diff",
+    });
+  });
+
+  it("numbers the chunk by the steps already checked, so a resumed run never reuses a number", () => {
+    const resumed = "- [x] Step 1\n- [x] Step 2\n- [x] Step 3\n- [ ] Step 4\n";
+
+    expect(nextChunk(resumed)?.index).toBe(4);
+  });
+
+  it("sanitizes the step before it reaches the prompt", () => {
+    expect(nextChunk("- [ ] Step 1 `whoami`\u202e")?.step).toBe(
+      "Step 1 'whoami'",
+    );
+  });
+
+  it("is null when no unchecked step is left", () => {
+    expect(nextChunk("- [x] Step 1\n- [x] Step 2\n")).toBeNull();
+  });
+});
+
+describe("madeProgress", () => {
+  const oneChecked = "- [x] Step 1\n- [ ] Step 2\n";
+  const twoChecked = "- [x] Step 1\n- [x] Step 2\n";
+
+  it("is true when the chunk created the log with a checked step", () => {
+    expect(madeProgress(null, oneChecked)).toBe(true);
+  });
+
+  it("is true when the chunk checked a new step", () => {
+    expect(madeProgress(oneChecked, twoChecked)).toBe(true);
+  });
+
+  it("is false when the chunk checked no new step", () => {
+    expect(madeProgress(oneChecked, oneChecked)).toBe(false);
+  });
+
+  it("is false when the chunk only created an unchecked log", () => {
+    expect(madeProgress(null, "- [ ] Step 1\n")).toBe(false);
+  });
+
+  it("is false when the progress log is missing after the chunk", () => {
+    expect(madeProgress(oneChecked, null)).toBe(false);
+    expect(madeProgress(null, null)).toBe(false);
+  });
+
+  it("is false when the chunk unchecked steps", () => {
+    expect(madeProgress(twoChecked, oneChecked)).toBe(false);
+  });
+});
+
+// Mirrors the orchestrator's chunk loop: logsAfterChunk[i] is the progress
+// log a chunk session leaves behind, starting from no log at all.
+function runChunkLoop(logsAfterChunk: (string | null)[]): {
+  launched: ImplementChunk[];
+  outcome: "finished" | "stuck";
+} {
+  const launched: ImplementChunk[] = [];
+  let before: string | null = null;
+  for (;;) {
+    const chunk = nextChunk(before);
+    if (chunk === null) return { launched, outcome: "finished" };
+    const after = logsAfterChunk[launched.length] ?? null;
+    launched.push(chunk);
+    if (!madeProgress(before, after)) return { launched, outcome: "stuck" };
+    before = after;
+  }
+}
+
+describe("implement chunk loop", () => {
+  it("launches one session per step until no unchecked step is left", () => {
+    const { launched, outcome } = runChunkLoop([
+      "- [x] Step 1\n- [ ] Step 2\n- [ ] Step 3\n",
+      "- [x] Step 1\n- [x] Step 2\n- [ ] Step 3\n",
+      "- [x] Step 1\n- [x] Step 2\n- [x] Step 3\n",
+    ]);
+
+    expect(outcome).toBe("finished");
+    expect(launched.map((chunk) => chunk.index)).toEqual([1, 2, 3]);
+    expect(launched.slice(1).map((chunk) => chunk.step)).toEqual([
+      "Step 2",
+      "Step 3",
+    ]);
+  });
+
+  it("fails closed when a chunk checks no new step", () => {
+    const stuckLog = "- [x] Step 1\n- [ ] Step 2\n";
+    const { launched, outcome } = runChunkLoop([stuckLog, stuckLog]);
+
+    expect(outcome).toBe("stuck");
+    expect(launched.map((chunk) => chunk.index)).toEqual([1, 2]);
+  });
+
+  it("fails closed when the first chunk writes no progress log", () => {
+    const { launched, outcome } = runChunkLoop([null]);
+
+    expect(outcome).toBe("stuck");
+    expect(launched).toHaveLength(1);
+  });
+
+  it("moves on when a chunk checks more than its own step", () => {
+    const { launched, outcome } = runChunkLoop([
+      "- [x] Step 1\n- [x] Step 2\n- [ ] Step 3\n",
+      "- [x] Step 1\n- [x] Step 2\n- [x] Step 3\n",
+    ]);
+
+    expect(outcome).toBe("finished");
+    expect(launched.map((chunk) => chunk.index)).toEqual([1, 3]);
+  });
+});

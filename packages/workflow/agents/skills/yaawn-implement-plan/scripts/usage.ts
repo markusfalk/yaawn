@@ -9,18 +9,23 @@ import {
 import path from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
-import type { AgentName } from "./agent.js";
+import type { AgentName } from "../../../lib/yaawn-agents.js";
+import {
+  type Fields,
+  type TokenCount,
+  addTokens,
+  claudeTokens,
+  copilotTokens,
+  fieldsOf,
+  nonNegative,
+  optionalCount,
+  subtractTokens,
+  sumTokens,
+} from "../../../lib/yaawn-tokens.js";
 
 // Token usage per agent session. Copilot writes it to --usage-output-file,
 // Vibe to export.json in --output-dir, Claude only to stdout as the last
 // stream-json "result" event.
-
-export interface TokenCount {
-  // Including cached tokens.
-  inputTokens: number;
-  cachedTokens: number;
-  outputTokens: number;
-}
 
 // Vibe reports one total for the session, without a subagent split.
 export type Usage =
@@ -36,39 +41,14 @@ export interface NamedSessionUsage {
   usage: SessionUsage;
 }
 
-type Fields = Record<string, unknown>;
-
 const maxUsageFileBytes = 1024 * 1024;
 const vibeExportFile = "export.json";
 const copilotMainAgent = "main";
 const claudeResultMarker = '"type":"result"';
-const noTokens: TokenCount = {
-  inputTokens: 0,
-  cachedTokens: 0,
-  outputTokens: 0,
-};
 const compactNumber = new Intl.NumberFormat("en", {
   notation: "compact",
   maximumFractionDigits: 1,
 });
-
-function fieldsOf(value: unknown, label: string): Fields {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error(`usage field ${label} is not an object`);
-  }
-  return value as Fields;
-}
-
-function nonNegative(value: unknown, label: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    throw new Error(`usage field ${label} is not a non-negative number`);
-  }
-  return value;
-}
-
-function optionalCount(value: unknown, label: string): number {
-  return value === undefined ? 0 : nonNegative(value, label);
-}
 
 function sumOf(
   entries: Fields[],
@@ -84,37 +64,13 @@ function perModel(value: unknown, label: string): Fields[] {
   );
 }
 
-function addTokens(total: TokenCount, tokens: TokenCount): TokenCount {
-  return {
-    inputTokens: total.inputTokens + tokens.inputTokens,
-    cachedTokens: total.cachedTokens + tokens.cachedTokens,
-    outputTokens: total.outputTokens + tokens.outputTokens,
-  };
-}
-
-function sumTokens(counts: TokenCount[]): TokenCount {
-  return counts.reduce(addTokens, noTokens);
-}
-
-function subtractTokens(total: TokenCount, part: TokenCount): TokenCount {
-  return {
-    inputTokens: Math.max(0, total.inputTokens - part.inputTokens),
-    cachedTokens: Math.max(0, total.cachedTokens - part.cachedTokens),
-    outputTokens: Math.max(0, total.outputTokens - part.outputTokens),
-  };
-}
-
 // Per-model inputTokens already include cache reads and writes.
 function copilotAgentTokens(metrics: unknown, agent: string): TokenCount {
-  const models = perModel(
-    fieldsOf(metrics, agent).modelMetrics,
-    `${agent}.modelMetrics`,
-  ).map((model) => fieldsOf(model.usage, "usage"));
-  return {
-    inputTokens: sumOf(models, "inputTokens"),
-    cachedTokens: sumOf(models, "cacheReadTokens", optionalCount),
-    outputTokens: sumOf(models, "outputTokens"),
-  };
+  return sumTokens(
+    perModel(fieldsOf(metrics, agent).modelMetrics, `${agent}.modelMetrics`).map(
+      (model) => copilotTokens(model.usage),
+    ),
+  );
 }
 
 // agentMetrics holds "main" and one entry per subagent.
@@ -136,24 +92,6 @@ export function copilotUsage(report: unknown): Usage {
 
 // The event's usage covers only the main agent loop; modelUsage covers the
 // subagents too. Neither counts cache reads and writes as input tokens.
-function claudeMainAgentTokens(usage: Fields): TokenCount {
-  const cachedTokens = optionalCount(
-    usage.cache_read_input_tokens,
-    "cache_read_input_tokens",
-  );
-  return {
-    inputTokens:
-      nonNegative(usage.input_tokens, "input_tokens") +
-      cachedTokens +
-      optionalCount(
-        usage.cache_creation_input_tokens,
-        "cache_creation_input_tokens",
-      ),
-    cachedTokens,
-    outputTokens: nonNegative(usage.output_tokens, "output_tokens"),
-  };
-}
-
 function claudeAllAgentsTokens(models: Fields[]): TokenCount {
   const cachedTokens = sumOf(models, "cacheReadInputTokens", optionalCount);
   return {
@@ -168,7 +106,7 @@ function claudeAllAgentsTokens(models: Fields[]): TokenCount {
 
 export function claudeUsage(resultEvent: unknown): Usage {
   const fields = fieldsOf(resultEvent, "result event");
-  const mainAgent = claudeMainAgentTokens(fieldsOf(fields.usage, "usage"));
+  const mainAgent = claudeTokens(fields.usage);
   const allAgents = claudeAllAgentsTokens(
     perModel(fields.modelUsage, "modelUsage"),
   );

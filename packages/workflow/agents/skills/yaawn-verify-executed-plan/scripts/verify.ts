@@ -12,35 +12,39 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { agentNames } from "../../yaawn-implement-plan/scripts/agent.js";
-import {
-  type LeftoverSession,
-  findLeftoverAgentSessions,
-} from "../../yaawn-implement-plan/scripts/processes.js";
+import { agentNames } from "../../../lib/yaawn-agents.js";
+import { errorMessage, firstLine } from "../../../lib/yaawn-errors.js";
+import { succeeds } from "../../../lib/yaawn-gh.js";
+import { git } from "../../../lib/yaawn-git.js";
 import {
   type Issue,
   isDone,
   issueRefs,
-  plansDir,
-  progressPath,
-  removeGroupLabels,
   resolveTargets,
-  succeeds,
-  uncommittedChanges,
-} from "../../yaawn-implement-plan/scripts/targets.js";
+} from "../../../lib/yaawn-issues.js";
+import { removeGroupLabels } from "../../../lib/yaawn-labels.js";
+import { plansDir, progressPath } from "../../../lib/yaawn-paths.js";
 import {
+  type LeftoverSession,
+  findLeftoverAgentSessions,
+} from "../../../lib/yaawn-processes.js";
+import {
+  checkWorktree,
+  type WorktreeCheck,
+} from "../../../lib/yaawn-worktree-check.js";
+import {
+  classifyRemoval,
+  readRemovalFacts,
   type RemovableWorktree,
   type RemovalEligibility,
   type RemovalFacts,
-  type WorktreeCheck,
-  type WorktreeRemoval,
-  checkWorktree,
-  classifyRemoval,
-  currentToplevel,
-  git,
-  readRemovalFacts,
   removeIssueWorktree,
-} from "../../yaawn-implement-plan/scripts/worktrees.js";
+  type WorktreeRemoval,
+} from "../../../lib/yaawn-worktree-removal.js";
+import {
+  currentToplevel,
+  uncommittedChanges,
+} from "../../../lib/yaawn-worktrees.js";
 import {
   createPullRequest,
   currentBranch,
@@ -92,7 +96,7 @@ export interface RemovalProbe {
 }
 
 export interface WorktreeRemover extends RemovalProbe {
-  isRunActive: (issue: number) => boolean;
+  isRunActive: (issue: number) => Promise<boolean>;
   agentSessions: (worktree: string) => Promise<LeftoverSession[]>;
   remove: (issue: number, worktree: RemovableWorktree) => WorktreeRemoval;
 }
@@ -127,7 +131,7 @@ export const stepStatesPath = (issue: number): string =>
 export const runActivePattern = (issue: number): string =>
   `yaawn-verify-executed-plan/scripts/verify.ts step ${issue} `;
 
-function isRunActive(issue: number): boolean {
+function isRunActive(issue: number): Promise<boolean> {
   return succeeds("pgrep", ["-f", runActivePattern(issue)]);
 }
 
@@ -140,10 +144,14 @@ const gitWorktreeRemover: WorktreeRemover = {
   remove: (issue, worktree) => removeIssueWorktree(issue, worktree, git),
 };
 
-function toolFailures(issue: number): string[] {
+async function toolFailures(issue: number): Promise<string[]> {
+  const [authenticated, runActive] = await Promise.all([
+    succeeds("gh", ["auth", "status"]),
+    isRunActive(issue),
+  ]);
   const checks: [string, boolean][] = [
-    ["gh not authenticated", succeeds("gh", ["auth", "status"])],
-    [`verification run already active for #${issue}`, !isRunActive(issue)],
+    ["gh not authenticated", authenticated],
+    [`verification run already active for #${issue}`, !runActive],
   ];
   return checks.filter(([, ok]) => !ok).map(([failure]) => failure);
 }
@@ -207,9 +215,10 @@ function printFailures(failures: string[]): void {
   failures.forEach((failure) => console.log(`FAIL ${failure}`));
 }
 
-function printUncommittedChanges(): void {
+async function printUncommittedChanges(): Promise<void> {
+  const changes = await uncommittedChanges();
   console.log(`--- uncommitted changes (without ${plansDir}/)`);
-  console.log(uncommittedChanges());
+  console.log(changes);
 }
 
 // Moves into the issue's worktree, wherever the session runs. Returns false
@@ -232,20 +241,20 @@ export function worktreeCheckPasses(
   return true;
 }
 
-export function preflight(parent: number): boolean {
-  const tools = toolFailures(parent);
+export async function preflight(parent: number): Promise<boolean> {
+  const tools = await toolFailures(parent);
   if (tools.length > 0) {
     printFailures(tools);
     return false;
   }
 
-  const targets = resolveTargets(parent);
+  const targets = await resolveTargets(parent);
   if (!worktreeCheckPasses(targets[0])) return false;
   const failures = targets.flatMap(executionFailures);
   printTargets(targets);
   printSuites(loadSuites());
   printFailures(failures);
-  printUncommittedChanges();
+  await printUncommittedChanges();
   return failures.length === 0;
 }
 
@@ -387,7 +396,7 @@ export async function step(
   stepNumber: number,
   worktreeSwitch: WorktreeSwitch = gitWorktreeSwitch,
 ): Promise<boolean> {
-  if (!worktreeCheckPasses(resolveTargets(issue)[0], worktreeSwitch))
+  if (!worktreeCheckPasses((await resolveTargets(issue))[0], worktreeSwitch))
     return false;
   mkdirSync(plansDir, { recursive: true });
   const suites = loadSuites();
@@ -461,11 +470,11 @@ function printSummary(issue: number, results: SuiteResult[]): void {
 }
 
 // Every command without a recorded state is skipped; only an all-passed run passes.
-export function summary(
+export async function summary(
   issue: number,
   worktreeSwitch: WorktreeSwitch = gitWorktreeSwitch,
-): boolean {
-  const targets = resolveTargets(issue);
+): Promise<boolean> {
+  const targets = await resolveTargets(issue);
   if (!worktreeCheckPasses(targets[0], worktreeSwitch)) return false;
   const suites = loadSuites();
   if (suites.length === 0) {
@@ -490,28 +499,28 @@ function summaryGuardFailures(issue: number): string[] {
       ];
 }
 
-function branchFailures(): string[] {
-  const failure = defaultBranchFailure(currentBranch(), defaultBranch());
+async function branchFailures(): Promise<string[]> {
+  const failure = defaultBranchFailure(currentBranch(), await defaultBranch());
   if (failure) return [failure];
-  return pushedStateFailures(readPushedState(uncommittedChanges()));
+  return pushedStateFailures(readPushedState(await uncommittedChanges()));
 }
 
-function openOrFindPullRequest(issue: number): void {
+async function openOrFindPullRequest(issue: number): Promise<void> {
   const branch = currentBranch();
-  const existing = openPullRequestUrl(branch);
-  const url = existing ?? createPullRequest(issue, branch, defaultBranch());
+  const existing = await openPullRequestUrl(branch);
+  const url =
+    existing ?? (await createPullRequest(issue, branch, await defaultBranch()));
   console.log(
     `${existing ? "pull request already open" : "pull request opened"}: ${url}`,
   );
 }
 
-function removeWorkflowLabels(issue: number): void {
-  removeReadyLabel(issue);
-  removeGroupLabels(issue);
+async function removeWorkflowLabels(issue: number): Promise<void> {
+  await removeReadyLabel(issue);
+  await removeGroupLabels(issue);
 }
 
-const errorReason = (error: unknown): string =>
-  (error instanceof Error ? error.message : String(error)).split("\n")[0];
+const errorReason = (error: unknown): string => firstLine(errorMessage(error));
 
 const staysBecause = (reason: string): RemovalEligibility => ({
   kind: "stays",
@@ -561,23 +570,23 @@ function printRemovalOffer(eligibility: RemovalEligibility): void {
 // Opens a pull request for the issue's branch only when setup enabled it;
 // never commits or pushes. The session's folder is read before the worktree
 // check moves into the worktree.
-export function finish(
+export async function finish(
   issue: number,
   worktreeSwitch: WorktreeSwitch = gitWorktreeSwitch,
   probe: RemovalProbe = gitWorktreeRemover,
   opensPullRequest: () => boolean = verificationOpensPullRequest,
-): boolean {
+): Promise<boolean> {
   const toplevel = sessionToplevel(probe);
-  const targets = resolveTargets(issue);
+  const targets = await resolveTargets(issue);
   if (!worktreeCheckPasses(targets[0], worktreeSwitch)) return false;
-  const failures = [...summaryGuardFailures(issue), ...branchFailures()];
+  const failures = [...summaryGuardFailures(issue), ...(await branchFailures())];
   if (failures.length > 0) {
     printFailures(failures);
     return false;
   }
-  if (opensPullRequest()) openOrFindPullRequest(issue);
+  if (opensPullRequest()) await openOrFindPullRequest(issue);
   else console.log(pullRequestNotEnabledNotice);
-  removeWorkflowLabels(issue);
+  await removeWorkflowLabels(issue);
   printRemovalOffer(removalEligibility(issue, toplevel, probe));
   return true;
 }
@@ -598,12 +607,12 @@ async function agentSessionBlocker(
   }
 }
 
-function runActiveBlocker(
+async function runActiveBlocker(
   issue: number,
   worktree: string,
   remover: WorktreeRemover,
-): string | null {
-  return remover.isRunActive(issue)
+): Promise<string | null> {
+  return (await remover.isRunActive(issue))
     ? `a verification run is still active for #${issue} — the worktree ${worktree} stays`
     : null;
 }
@@ -647,7 +656,7 @@ export async function removeWorktree(
   }
   const { worktree } = eligibility;
   const blocker =
-    runActiveBlocker(issue, worktree.path, remover) ??
+    (await runActiveBlocker(issue, worktree.path, remover)) ??
     (await agentSessionBlocker(worktree.path, remover));
   if (blocker !== null) {
     printFailures([blocker]);
@@ -688,12 +697,12 @@ export function parseInvocation(args: string[]): Invocation {
 async function main(): Promise<void> {
   const { command, issue, stepNumber } = parseInvocation(process.argv.slice(2));
 
-  if (command === "preflight") process.exitCode = preflight(issue) ? 0 : 1;
+  if (command === "preflight") process.exitCode = (await preflight(issue)) ? 0 : 1;
   else if (command === "step" && stepNumber !== null)
     process.exitCode = (await step(issue, stepNumber)) ? 0 : 1;
-  else if (command === "summary") process.exitCode = summary(issue) ? 0 : 1;
-  else if (command === "finish") process.exitCode = finish(issue) ? 0 : 1;
-  else if (command === "reset-group-labels") removeGroupLabels(issue);
+  else if (command === "summary") process.exitCode = (await summary(issue)) ? 0 : 1;
+  else if (command === "finish") process.exitCode = (await finish(issue)) ? 0 : 1;
+  else if (command === "reset-group-labels") await removeGroupLabels(issue);
   else if (command === "remove-worktree")
     process.exitCode = (await removeWorktree(issue)) ? 0 : 1;
   else throw new Error(usage);

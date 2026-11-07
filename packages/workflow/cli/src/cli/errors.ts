@@ -1,10 +1,7 @@
 import process from "node:process";
 
 import { fill, LoadError, PathEscapeError, ValidationError, type Messages } from "../config/index.js";
-import { packageRootFlag } from "./args.js";
 import { EXIT_ERROR, EXIT_INTERRUPTED, type ExitCode } from "./exit-codes.js";
-
-export const fallbackMissingPackageRoot = `workflow: missing ${packageRootFlag} <dir>`;
 
 /** The message templates used to describe an error. */
 export interface ErrorTemplates {

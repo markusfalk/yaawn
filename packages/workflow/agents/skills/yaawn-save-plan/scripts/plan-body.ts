@@ -3,22 +3,18 @@
 // subsections. No I/O — save-plan.ts reads files and calls gh, this module
 // only computes.
 
-export interface Heading {
-  level: number;
-  title: string;
-  line: number;
-}
-
-export interface LineRange {
-  start: number;
-  end: number;
-}
-
-export interface Section {
-  headingLine: number;
-  contentStart: number;
-  contentEnd: number;
-}
+import {
+  type LineRange,
+  type Section,
+  columnIndex,
+  findSection,
+  headingsOf,
+  isSeparatorRow,
+  openQuestions,
+  tableCells,
+  toLines,
+  withoutHtmlComments,
+} from "../../../lib/yaawn-markdown.js";
 
 export const implementationPlanTitle = "Implementation Plan";
 export const humanReadableTitle = "Human Readable";
@@ -37,66 +33,6 @@ const subsectionLevel = 3;
 
 export const headingList = (titles: string[]): string =>
   titles.map((title) => `### ${title}`).join(", ");
-
-export function toLines(markdown: string): string[] {
-  return markdown.split(/\r?\n/);
-}
-
-function fenceOpening(line: string): string | null {
-  return /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1] ?? null;
-}
-
-function closesFence(line: string, fence: string): boolean {
-  const closing = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line)?.[1];
-  return (
-    closing !== undefined &&
-    closing[0] === fence[0] &&
-    closing.length >= fence.length
-  );
-}
-
-// Headings inside fenced code blocks (e.g. a "# comment" in a shell snippet)
-// are not section boundaries.
-export function headingsOf(lines: string[]): Heading[] {
-  const headings: Heading[] = [];
-  let fence: string | null = null;
-  lines.forEach((line, index) => {
-    if (fence !== null) {
-      if (closesFence(line, fence)) fence = null;
-      return;
-    }
-    fence = fenceOpening(line);
-    if (fence !== null) return;
-    const match = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
-    if (match) {
-      headings.push({ level: match[1].length, title: match[2], line: index });
-    }
-  });
-  return headings;
-}
-
-export function findSection(
-  lines: string[],
-  level: number,
-  title: string,
-  within: LineRange = { start: 0, end: lines.length },
-): Section | null {
-  const inRange = headingsOf(lines).filter(
-    (heading) => heading.line >= within.start && heading.line < within.end,
-  );
-  const heading = inRange.find(
-    (candidate) => candidate.level === level && candidate.title === title,
-  );
-  if (!heading) return null;
-  const next = inRange.find(
-    (candidate) => candidate.line > heading.line && candidate.level <= level,
-  );
-  return {
-    headingLine: heading.line,
-    contentStart: heading.line + 1,
-    contentEnd: next?.line ?? within.end,
-  };
-}
 
 function contentRange(section: Section): LineRange {
   return { start: section.contentStart, end: section.contentEnd };
@@ -252,11 +188,11 @@ export function ownLlmPlanContent(body: string): string {
     (heading) =>
       heading.line > llmPlan.headingLine && heading.line < llmPlan.contentEnd,
   );
-  return healed
-    .slice(llmPlan.contentStart, firstSubheading?.line ?? llmPlan.contentEnd)
-    .join("\n")
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .trim();
+  return withoutHtmlComments(
+    healed
+      .slice(llmPlan.contentStart, firstSubheading?.line ?? llmPlan.contentEnd)
+      .join("\n"),
+  ).trim();
 }
 
 export function filesToChangeContent(body: string): string {
@@ -277,56 +213,6 @@ export function filesToChangeContent(body: string): string {
     .slice(filesToChange.contentStart, filesToChange.contentEnd)
     .join("\n")
     .trim();
-}
-
-const withoutHtmlComments = (markdown: string): string =>
-  markdown.replace(/<!--[\s\S]*?-->/g, "");
-
-function tableCells(row: string): string[] {
-  return row
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/\|$/, "")
-    .split(/(?<!\\)\|/)
-    .map((cell) => cell.trim());
-}
-
-function columnIndex(header: string[], name: string, fallback: number): number {
-  const index = header.indexOf(name);
-  return index < 0 ? fallback : index;
-}
-
-export interface OpenQuestion {
-  number: string;
-  question: string;
-  owner: string;
-}
-
-// The Questions rows whose Answer cell is empty — the questions
-// /yaawn-create-plan left for the user to answer.
-export function openQuestions(section: string): OpenQuestion[] {
-  const rows = toLines(withoutHtmlComments(section)).filter((line) =>
-    line.trim().startsWith("|"),
-  );
-  const [header, ...body] = rows.map(tableCells);
-  if (!header) return [];
-  // Fall back to the template's column layout so an unknown header fails closed.
-  const numberColumn = columnIndex(header, "#", 0);
-  const questionColumn = columnIndex(header, "Questions", 1);
-  const ownerColumn = columnIndex(header, "Owner", 2);
-  const answerColumn = columnIndex(header, "Answer", 3);
-  return body
-    .filter(
-      (cells) =>
-        !cells.every((cell) => /^:?-+:?$/.test(cell)) &&
-        (cells[questionColumn] ?? "") !== "" &&
-        (cells[answerColumn] ?? "") === "",
-    )
-    .map((cells) => ({
-      number: cells[numberColumn] ?? "",
-      question: cells[questionColumn] ?? "",
-      owner: cells[ownerColumn] ?? "",
-    }));
 }
 
 function countUnansweredQuestions(section: string): number {
@@ -359,7 +245,7 @@ export function answerOpenQuestions(
   rowLines.slice(1).forEach((rowLine) => {
     const raw = lines[rowLine] ?? "";
     const cells = tableCells(raw);
-    if (cells.every((cell) => /^:?-+:?$/.test(cell))) return;
+    if (isSeparatorRow(cells)) return;
     const number = cells[numberColumn] ?? "";
     const answer = answers.get(number);
     if (number === "" || answer === undefined) return;

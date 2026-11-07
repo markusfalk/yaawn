@@ -323,12 +323,7 @@ describe("buildWizard", () => {
     ).toThrow(DuplicateItemError);
   });
 
-  it("writes one file per role into a new roles directory and leaves the legacy file untouched", async () => {
-    await writeFile(
-      projectRoot,
-      ".yaawn/yaawn-user-roles.md",
-      "# User Roles\n- Legacy\n",
-    );
+  it("writes one file per role into a new roles directory", async () => {
     const { wizard } = build();
     const section = rolesSection(wizard);
     section.addRole({
@@ -372,9 +367,6 @@ describe("buildWizard", () => {
         "utf8",
       ),
     ).toBe(changes[0]?.content);
-    expect(
-      await fs.readFile(projectPath(".yaawn/yaawn-user-roles.md"), "utf8"),
-    ).toBe("# User Roles\n- Legacy\n");
   });
 
   it("writes no role file and no roles directory without roles", async () => {

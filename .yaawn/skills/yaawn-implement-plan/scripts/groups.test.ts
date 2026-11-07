@@ -5,13 +5,10 @@ import {
   assignGroups,
   conflictGraph,
   filesToChange,
-  groupLabel,
-  groupLabelRemovals,
   groupsOf,
-  isGroupLabel,
   labelActions,
 } from "./groups.js";
-import type { Issue } from "./targets.js";
+import type { Issue } from "../../../lib/yaawn-issues.js";
 
 function planIssue(number: number, files: string[], externalDependsOn: number[] = []): Issue {
   const bullets = files.map((file) => `- \`${file}\``).join("\n");
@@ -150,20 +147,6 @@ describe("assignGroups", () => {
   });
 });
 
-describe("group labels", () => {
-  it("builds the label for a group number", () => {
-    expect(groupLabel(3)).toBe("Yaawn: implementation-group-3");
-  });
-
-  it("recognizes group labels by their prefix", () => {
-    expect(isGroupLabel("Yaawn: implementation-group-2")).toBe(true);
-  });
-
-  it("ignores unrelated labels", () => {
-    expect(isGroupLabel("bug")).toBe(false);
-  });
-});
-
 describe("labelActions", () => {
   it("removes wrong group labels and adds the correct one", () => {
     const labels = new Map([[1, ["bug", "Yaawn: implementation-group-1", "Yaawn: implementation-group-3"]]]);
@@ -193,25 +176,6 @@ describe("labelActions", () => {
     expect(labelActions(new Map([[7, 1]]), new Map())).toEqual([
       { issue: 7, label: "Yaawn: implementation-group-1", kind: "add" },
     ]);
-  });
-});
-
-describe("groupLabelRemovals", () => {
-  it("removes every group label of the issue", () => {
-    const labels = ["bug", "Yaawn: implementation-group-1", "Yaawn: implementation-group-12"];
-
-    expect(groupLabelRemovals(4, labels)).toEqual([
-      { issue: 4, label: "Yaawn: implementation-group-1", kind: "remove" },
-      { issue: 4, label: "Yaawn: implementation-group-12", kind: "remove" },
-    ]);
-  });
-
-  it("does nothing when the issue carries no group label", () => {
-    expect(groupLabelRemovals(4, ["bug", "Yaawn: Ready To Implement"])).toEqual([]);
-  });
-
-  it("leaves labels with a leading zero alone", () => {
-    expect(groupLabelRemovals(4, ["Yaawn: implementation-group-01"])).toEqual([]);
   });
 });
 

@@ -8,7 +8,8 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run packages/workflow/agents packages/workflow/cli",
+    "test": "vitest run packages/workflow/agents packages/workflow/cli packages/workflow/issue-templates scripts/sync-self",
+    "sync:self": "node scripts/sync-self.mjs",
     "build:workflow": "tsc -p packages/workflow/cli/tsconfig.json"
   },
   "devDependencies": {

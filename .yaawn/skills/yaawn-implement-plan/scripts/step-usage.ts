@@ -21,7 +21,8 @@ import {
   metricsDir,
 } from "./metrics.js";
 import { ensureIssueWorktree } from "./issue-worktree.js";
-import { type AgentName, agentNames, settingsPath } from "./agent.js";
+import { type AgentName, agentNames } from "../../../lib/yaawn-agents.js";
+import { settingsPath } from "../../../lib/yaawn-paths.js";
 import {
   type PeakContext,
   claudeWindowPeak,
@@ -32,13 +33,15 @@ import {
   readBoundedRegularFile,
   vibeSessionLastTurn,
 } from "./peak.js";
-import type { TokenCount } from "./usage.js";
+import { anyIssueWorktreeFromPorcelain } from "../../../lib/yaawn-porcelain.js";
 import {
-  anyIssueWorktreeFromPorcelain,
-  defaultBranches,
-  listPorcelain,
-  mainCopyFromPorcelain,
-} from "./worktrees.js";
+  type TokenCount,
+  addTokens,
+  claudeTokens,
+  copilotTokens,
+  noTokens,
+} from "../../../lib/yaawn-tokens.js";
+import { listPorcelain, mainCopy } from "../../../lib/yaawn-worktrees.js";
 
 // Records the token usage of one prepare, create, save, or verify step, run
 // interactively in the developer's own agent session. `start` drops a marker
@@ -63,7 +66,7 @@ export const recordedSteps: readonly RecordedStep[] = [
 export interface StepContext {
   mainCopy: string;
   // The issue's worktree the step's line goes to; null records nothing.
-  issueWorktree: (issue: number, step: RecordedStep) => string | null;
+  issueWorktree: (issue: number, step: RecordedStep) => Promise<string | null>;
   copilotHome: string;
   claudeHome: string;
   vibeHome: string;
@@ -112,12 +115,6 @@ const plainNamePattern = /^-?[A-Za-z0-9][A-Za-z0-9._-]*$/;
 function fieldsOf(value: unknown): Fields | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Fields)
-    : null;
-}
-
-function tokenCount(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0
-    ? value
     : null;
 }
 
@@ -205,22 +202,29 @@ export function newestVibeSession(vibeHome: string): VibeSession | null {
   return newestOf(sessions);
 }
 
-function orNull<T>(find: () => T | null): T | null {
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+// A failed read never blocks the step, but it is reported, so "no data" in
+// the log is never a silent surprise.
+function orWarn<T>(what: string, find: () => T | null): T | null {
   try {
     return find();
-  } catch {
+  } catch (error) {
+    console.error(`step-usage: could not read ${what} (${messageOf(error)}); recorded as no data`);
     return null;
   }
 }
 
 // The running session is the newest one across all agents; an agent whose
-// session folders cannot be listed simply has none.
+// session folders cannot be listed has none, with a warning.
 function newestSession(context: StepContext): RunningSession | null {
   return newestOf<RunningSession>(
     [
-      orNull(() => newestCopilotSession(context.copilotHome)),
-      orNull(() => newestClaudeSession(context.claudeHome)),
-      orNull(() => newestVibeSession(context.vibeHome)),
+      orWarn("the Copilot sessions", () => newestCopilotSession(context.copilotHome)),
+      orWarn("the Claude sessions", () => newestClaudeSession(context.claudeHome)),
+      orWarn("the Vibe sessions", () => newestVibeSession(context.vibeHome)),
     ].filter((session): session is RunningSession => session !== null),
   );
 }
@@ -314,14 +318,6 @@ function readMarker(file: string): StepMarker | null {
   }
 }
 
-function addTokens(total: TokenCount | null, call: TokenCount): TokenCount {
-  return {
-    inputTokens: (total?.inputTokens ?? 0) + call.inputTokens,
-    cachedTokens: (total?.cachedTokens ?? 0) + call.cachedTokens,
-    outputTokens: (total?.outputTokens ?? 0) + call.outputTokens,
-  };
-}
-
 // One call's tokens, or null when the line is no usage record in the window.
 function recordInWindow(line: string, from: Date, to: Date): TokenCount | null {
   if (!line.includes(usageRecordMarker)) return null;
@@ -329,14 +325,7 @@ function recordInWindow(line: string, from: Date, to: Date): TokenCount | null {
     const event = fieldsOf(JSON.parse(line));
     if (event?.type !== "session.usage_record") return null;
     if (!isInWindow(event.timestamp, from, to)) return null;
-    const usage = fieldsOf(fieldsOf(event.data)?.usage);
-    const inputTokens = tokenCount(usage?.inputTokens);
-    const cachedTokens = tokenCount(usage?.cacheReadTokens ?? 0);
-    const outputTokens = tokenCount(usage?.outputTokens);
-    if (inputTokens === null || cachedTokens === null || outputTokens === null) {
-      return null;
-    }
-    return { inputTokens, cachedTokens, outputTokens };
+    return copilotTokens(fieldsOf(event.data)?.usage);
   } catch {
     return null;
   }
@@ -352,7 +341,7 @@ export function copilotWindowUsage(
   let total: TokenCount | null = null;
   forEachSafeLine(eventsPath, (line) => {
     const call = recordInWindow(line, from, to);
-    if (call) total = addTokens(total, call);
+    if (call) total = addTokens(total ?? noTokens, call);
   });
   return total;
 }
@@ -362,7 +351,7 @@ interface ClaudeMessage {
   tokens: TokenCount;
 }
 
-// Mapped like usage.ts maps Claude usage: input includes cache reads and
+// Mapped with the shared Claude usage parser: input includes cache reads and
 // writes, cached counts the reads.
 function claudeMessageInWindow(
   line: string,
@@ -376,21 +365,7 @@ function claudeMessageInWindow(
     const message = fieldsOf(event.message);
     const usage = fieldsOf(message?.usage);
     if (typeof message?.id !== "string" || !usage) return null;
-    const input = tokenCount(usage.input_tokens);
-    const cacheRead = tokenCount(usage.cache_read_input_tokens ?? 0);
-    const cacheCreation = tokenCount(usage.cache_creation_input_tokens ?? 0);
-    const outputTokens = tokenCount(usage.output_tokens);
-    if (input === null || cacheRead === null || cacheCreation === null || outputTokens === null) {
-      return null;
-    }
-    return {
-      id: message.id,
-      tokens: {
-        inputTokens: input + cacheRead + cacheCreation,
-        cachedTokens: cacheRead,
-        outputTokens,
-      },
-    };
+    return { id: message.id, tokens: claudeTokens(usage) };
   } catch {
     return null;
   }
@@ -430,7 +405,7 @@ export function claudeWindowUsage(
     });
   }
   let total: TokenCount | null = null;
-  for (const tokens of messages.values()) total = addTokens(total, tokens);
+  for (const tokens of messages.values()) total = addTokens(total ?? noTokens, tokens);
   return total;
 }
 
@@ -448,17 +423,17 @@ function windowRecord(
   if (session?.agent === "copilot") {
     const { eventsPath } = session;
     return {
-      usage: orNull(() => copilotWindowUsage(eventsPath, from, to)),
-      peakContext: orNull(() => copilotWindowPeak(eventsPath, from, to)),
+      usage: orWarn("the Copilot usage", () => copilotWindowUsage(eventsPath, from, to)),
+      peakContext: orWarn("the Copilot peak context", () => copilotWindowPeak(eventsPath, from, to)),
     };
   }
   if (session?.agent === "claude") {
     const claude = session;
-    const transcripts = orNull(() => claudeTranscripts(claude));
+    const transcripts = orWarn("the Claude transcripts", () => claudeTranscripts(claude));
     if (!transcripts) return { usage: null, peakContext: null };
     return {
-      usage: orNull(() => claudeWindowUsage(transcripts, from, to)),
-      peakContext: orNull(() => claudeWindowPeak(transcripts, from, to)),
+      usage: orWarn("the Claude usage", () => claudeWindowUsage(transcripts, from, to)),
+      peakContext: orWarn("the Claude peak context", () => claudeWindowPeak(transcripts, from, to)),
     };
   }
   // Vibe exposes no per-call usage; its last turn's context is the peak.
@@ -466,9 +441,10 @@ function windowRecord(
     const { sessionDir } = session;
     return {
       usage: null,
-      peakContext: orNull(() => vibeSessionLastTurn(sessionDir)),
+      peakContext: orWarn("the Vibe last turn", () => vibeSessionLastTurn(sessionDir)),
     };
   }
+  console.error("step-usage: no Copilot, Claude or Vibe session log found; recorded as no data");
   return { usage: null, peakContext: null };
 }
 
@@ -499,11 +475,11 @@ export function startStep(step: RecordedStep, context: StepContext): void {
 // session, or it was already finished. Without an issue, or without the
 // issue's worktree, the marker goes and nothing is recorded: the main copy
 // is never written.
-export function finishStep(
+export async function finishStep(
   step: RecordedStep,
   issue: number | undefined,
   context: StepContext,
-): StepMetric | null {
+): Promise<StepMetric | null> {
   const session = newestSession(context);
   const agent = session?.agent ?? fallbackAgent(context);
   const marker = markerPath(context.mainCopy, markerName(session, agent, step));
@@ -526,7 +502,7 @@ export function finishStep(
   };
   try {
     if (issue === undefined) return null;
-    const worktree = context.issueWorktree(issue, step);
+    const worktree = await context.issueWorktree(issue, step);
     if (worktree === null) return null;
     appendIssueRunMetric(worktree, issue, record);
   } finally {
@@ -570,14 +546,17 @@ export function parseStepCommand(args: readonly string[]): StepCommand {
 
 // Verify works on an issue that was implemented already: it never creates a
 // worktree. Every earlier step creates the issue's worktree on first use.
-function liveIssueWorktree(issue: number, step: RecordedStep): string | null {
+async function liveIssueWorktree(
+  issue: number,
+  step: RecordedStep,
+): Promise<string | null> {
   if (step !== "verify") return ensureIssueWorktree(issue);
   return anyIssueWorktreeFromPorcelain(listPorcelain(), issue);
 }
 
 function liveContext(): StepContext {
   return {
-    mainCopy: mainCopyFromPorcelain(listPorcelain(), defaultBranches()),
+    mainCopy: mainCopy(),
     issueWorktree: liveIssueWorktree,
     copilotHome: process.env.COPILOT_HOME || path.join(homedir(), ".copilot"),
     claudeHome: path.join(homedir(), ".claude"),
@@ -587,14 +566,14 @@ function liveContext(): StepContext {
 }
 
 // Recording must never block a workflow step: report and return cleanly.
-export function runStepUsage(
+export async function runStepUsage(
   args: readonly string[],
   contextOf: () => StepContext = liveContext,
-): void {
+): Promise<void> {
   try {
     const { command, step, issue } = parseStepCommand(args);
     if (command === "start") startStep(step, contextOf());
-    else finishStep(step, issue, contextOf());
+    else await finishStep(step, issue, contextOf());
   } catch (error) {
     console.error(
       `step-usage: not recorded (${error instanceof Error ? error.message : "unknown error"})`,
@@ -613,4 +592,4 @@ function isEntryPoint(): boolean {
   }
 }
 
-if (isEntryPoint()) runStepUsage(process.argv.slice(2));
+if (isEntryPoint()) void runStepUsage(process.argv.slice(2));

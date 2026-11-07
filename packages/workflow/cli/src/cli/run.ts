@@ -18,7 +18,6 @@ import {
   describeError,
   detailTemplates,
   type ErrorTemplates,
-  fallbackMissingPackageRoot,
   isPromptCancellation,
   printError,
   runWithSafetyNet,
@@ -56,7 +55,7 @@ export interface RunDeps {
     input: OwlInput,
     env: NodeJS.ProcessEnv,
   ) => Ui;
-  /** The URL of the entry module; locates the package root when --package-root is omitted. */
+  /** The URL of the entry module; locates the package root. */
   readonly entryUrl?: string;
 }
 
@@ -71,11 +70,7 @@ export function run(args: readonly string[], deps: RunDeps): Promise<ExitCode> {
 }
 
 async function runChecked(options: Options, deps: RunDeps): Promise<ExitCode> {
-  const packageRoot = resolvePackageRoot(options.packageRoot, deps.entryUrl);
-  if (packageRoot === undefined) {
-    printError(deps.stderr, fallbackMissingPackageRoot);
-    return EXIT_ERROR;
-  }
+  const packageRoot = resolvePackageRoot(deps.entryUrl);
   const config = loadConfig(packageRoot);
   const messages = config.wizard.messages;
   const templates = templatesFrom(messages);
@@ -135,7 +130,7 @@ function readVersion(
   }
 }
 
-/** Handles the runs that end before any flow starts: extra metrics arguments, a removed flag, invalid --agent, help, version, metrics and the missing terminal. */
+/** Handles the runs that end before any flow starts: extra metrics arguments, invalid --agent, help, version, metrics and the missing terminal. */
 async function earlyExit(
   options: Options,
   messages: Messages,
@@ -145,10 +140,6 @@ async function earlyExit(
 ): Promise<ExitCode | undefined> {
   if (options.metricsExtraArgs) {
     printError(deps.stderr, messages.metricsUsage);
-    return EXIT_ERROR;
-  }
-  if (options.removedFlag !== undefined) {
-    printError(deps.stderr, removedFlagMessage(options.removedFlag));
     return EXIT_ERROR;
   }
   if (options.invalidAgent) {
@@ -177,10 +168,6 @@ async function earlyExit(
     return EXIT_ERROR;
   }
   return undefined;
-}
-
-function removedFlagMessage(flag: string): string {
-  return `workflow: unknown option ${flag} — the installer is interactive only and needs a terminal`;
 }
 
 /**

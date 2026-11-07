@@ -81,8 +81,8 @@ Present the summary in chat, in plain words, without code:
 ```markdown
 ## Learnings from prototype #<issue>
 
-| Success criterion | Observed | Met? |
-| ----------------- | -------- | ---- |
+| Success criterion | Observed | Met?               |
+| ----------------- | -------- | ------------------ |
 | <criterion>       | <result> | yes / no / unclear |
 
 **What was built:** <the experiment as built, and how it differs from What Will Be Built>
@@ -98,7 +98,7 @@ Base every verdict on the observed results from step 4, never on the diff alone.
 
 Ask through the ask tool whether to turn the learnings into a story:
 
-- **Create a story:** write it with `/yaawn-write-user-story` steps 1–4 and 6, using the confirmed learnings as the input — what customers showed they need, not what the prototype's code does. The story is words only: never copy code, file names, or implementation details from the diff. Then save it with `/yaawn-write-user-story` step 8 and the template `.github/ISSUE_TEMPLATE/yaawn-story.md` — its approval is the only one; the frontmatter `labels` give `Yaawn: Story` and `Yaawn: To Be Refined`.
+- **Create a story:** write it with `/yaawn-write-user-story` steps 1–5, using the confirmed learnings as the input — what customers showed they need, not what the prototype's code does. The story is words only: never copy code, file names, or implementation details from the diff. Then save it with `/yaawn-write-user-story` step 7 and the template `.github/ISSUE_TEMPLATE/yaawn-story.md` — its approval is the only one; the frontmatter `labels` give `Yaawn: Story` and `Yaawn: To Be Refined`.
 - **No story** — for example, the results refuted the idea and it is dropped: the prototype is rejected — skip to step 7; step 8 then closes the issue after your approval.
 
 ## 7. Record the learnings

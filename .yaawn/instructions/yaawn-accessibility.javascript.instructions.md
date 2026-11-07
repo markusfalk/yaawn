@@ -1,8 +1,8 @@
 ---
-applyTo: '**/*.{js,jsx,ts,tsx,mts}'
+applyTo: "**/*.{js,jsx,ts,tsx,mts}"
 paths:
-  - '**/*.{js,jsx,ts,tsx,mts}'
-description: 'Write accessible JavaScript following the A11Y Project checklist: keyboard-operable controls, focus management, live regions, reduced motion, safe rendering. See https://www.a11yproject.com/checklist/'
+  - "**/*.{js,jsx,ts,tsx,mts}"
+description: "Write accessible JavaScript following the A11Y Project checklist: keyboard-operable controls, focus management, live regions, reduced motion, safe rendering. See https://www.a11yproject.com/checklist/"
 ---
 
 ## Accessible JavaScript

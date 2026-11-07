@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  findSection,
+  headingsOf,
+  openQuestions,
+  sectionWithHeading,
+  toLines,
+} from "../../../lib/yaawn-markdown.js";
+import {
   answerOpenQuestions,
   buildBody,
   demoteHeadings,
-  findSection,
-  headingsOf,
   implementationPlanTitle,
   issueSubsections,
-  openQuestions,
-  toLines,
 } from "./plan-body.js";
 
 // The "Implementation Plan" section of .github/ISSUE_TEMPLATE/yaawn-story.md.
@@ -87,25 +90,10 @@ const content = new Map<string, string>([
   ["LLM Plan", "1. **[worktrees.ts]** Add the main-copy sync helpers"],
 ]);
 
-// Mirrors implementationPlanSection in
-// yaawn-implement-plan/scripts/overnight.ts — the consumer of the contract:
-// what it extracts here is what the implementer session works from.
-function implementationPlanSection(body: string): string {
-  const lines = body.replace(/\r\n/g, "\n").split("\n");
-  const start = lines.findIndex(
-    (line) => line.trim() === "## Implementation Plan",
-  );
-  if (start === -1) return "";
-  let inFence = false;
-  const end = lines.findIndex((line, index) => {
-    if (/^ {0,3}(```|~~~)/.test(line)) inFence = !inFence;
-    return index > start && !inFence && /^## /.test(line);
-  });
-  return lines
-    .slice(start, end === -1 ? lines.length : end)
-    .join("\n")
-    .trim();
-}
+// What /yaawn-implement-plan's overnight run extracts for the implementer
+// session — the consumer of the contract.
+const implementationPlanSection = (body: string): string =>
+  sectionWithHeading(body, 2, implementationPlanTitle);
 
 const levelTwoHeadingsAfterPlan = (body: string) => {
   const lines = toLines(body);
@@ -285,39 +273,6 @@ describe("buildBody", () => {
     issueSubsections.forEach((title) => {
       expect(findSection(lines, 3, title, within)).not.toBeNull();
     });
-  });
-});
-
-describe("openQuestions", () => {
-  const section = [
-    "| #   | Questions                                               | Owner   | Answer |",
-    "| --- | ------------------------------------------------------- | ------- | ------ |",
-    "| 1   | Has feature flag `x` been created in the flag provider? | @markus |        |",
-    "| 2   | Which cache?                                            | Dev     | Redis  |",
-    "|     |                                                         |         |        |",
-  ].join("\n");
-
-  it("lists the rows whose Answer cell is empty", () => {
-    expect(openQuestions(section)).toEqual([
-      {
-        number: "1",
-        question: "Has feature flag `x` been created in the flag provider?",
-        owner: "@markus",
-      },
-    ]);
-  });
-
-  it("returns nothing when every question is answered", () => {
-    const answered = [
-      "| #   | Questions    | Owner | Answer |",
-      "| --- | ------------ | ----- | ------ |",
-      "| 1   | Which cache? | Dev   | Redis  |",
-    ].join("\n");
-    expect(openQuestions(answered)).toEqual([]);
-  });
-
-  it("returns nothing for a section without a table", () => {
-    expect(openQuestions("No questions left.")).toEqual([]);
   });
 });
 

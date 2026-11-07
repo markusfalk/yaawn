@@ -1,13 +1,11 @@
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { gh } from "./targets.js";
+import { fetchIssue } from "../../../lib/yaawn-issues.js";
 import {
-  defaultBranches,
   ensureWorktree,
   laneWorktreeAndBranch,
-  listPorcelain,
-  mainCopyFromPorcelain,
-} from "./worktrees.js";
+  mainCopy,
+} from "../../../lib/yaawn-worktrees.js";
 
 // Everything a plan workflow step writes for an issue — plans, decision log,
 // body snapshots, results, metrics — lands in the issue's own worktree, never
@@ -30,28 +28,20 @@ export function parseIssueArgument(argument: string | undefined): number | null 
     : null;
 }
 
-export function readIssueFacts(issue: number): IssueFacts {
-  const parsed = JSON.parse(
-    gh(["issue", "view", String(issue), "--json", "title,labels"]),
-  ) as { title?: unknown; labels?: { name?: unknown }[] | null };
-  return {
-    title: typeof parsed.title === "string" ? parsed.title : "",
-    labels: (parsed.labels ?? [])
-      .map((label) => label.name)
-      .filter((name): name is string => typeof name === "string"),
-  };
+export async function readIssueFacts(issue: number): Promise<IssueFacts> {
+  const { title, labels } = await fetchIssue(issue);
+  return { title: typeof title === "string" ? title : "", labels };
 }
 
 // Git runs in the main copy, so a new branch starts from the main copy's
 // HEAD and tracks its upstream's remote — wherever the session runs.
-export function ensureIssueWorktree(
+export async function ensureIssueWorktree(
   issue: number,
-  factsOf: (issue: number) => IssueFacts = readIssueFacts,
-): string {
-  const { title, labels } = factsOf(issue);
-  const mainCopy = mainCopyFromPorcelain(listPorcelain(), defaultBranches());
+  factsOf: (issue: number) => Promise<IssueFacts> = readIssueFacts,
+): Promise<string> {
+  const { title, labels } = await factsOf(issue);
   const previous = process.cwd();
-  process.chdir(mainCopy);
+  process.chdir(mainCopy());
   try {
     const { path: worktree, branch } = laneWorktreeAndBranch(issue, title, labels);
     ensureWorktree(worktree, branch);
@@ -77,10 +67,11 @@ if (isEntryPoint()) {
     console.error("usage: issue-worktree.ts <issue>");
     process.exit(1);
   }
-  try {
-    console.log(`worktree: ${ensureIssueWorktree(issue)}`);
-  } catch (error) {
-    console.log(`FAIL ${error instanceof Error ? error.message.trim() : String(error)}`);
-    process.exit(1);
-  }
+  ensureIssueWorktree(issue).then(
+    (worktree) => console.log(`worktree: ${worktree}`),
+    (error: unknown) => {
+      console.log(`FAIL ${error instanceof Error ? error.message.trim() : String(error)}`);
+      process.exit(1);
+    },
+  );
 }

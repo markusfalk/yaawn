@@ -2,9 +2,6 @@ import { constants as fsConstants } from "node:fs";
 import fs, { type FileHandle } from "node:fs/promises";
 import path from "node:path";
 
-/** The shared run-metrics log of earlier versions, relative to the project root; read, never written. */
-export const METRICS_LOG_SEGMENTS = [".yaawn", "metrics", "yaawn-runs.jsonl"] as const;
-
 /** The folder of the per-issue logs, relative to the project root: one `yaawn-<issue>.jsonl` per issue. */
 export const ISSUE_LOGS_SEGMENTS = [".yaawn", "metrics", "runs"] as const;
 
@@ -47,9 +44,8 @@ export interface LoggedSession {
 }
 
 /**
- * One logged run of a workflow step; step is implement when the line has none (lines written before steps were
- * recorded). issue is undefined when it is not a number, branch and agent when not a string, durationMs when it is
- * not a non-negative whole number of milliseconds.
+ * One logged run of a workflow step. issue is undefined when it is not a number, branch and agent when not a string,
+ * durationMs when it is not a non-negative whole number of milliseconds.
  */
 export interface LoggedRun {
   readonly time: number;
@@ -62,12 +58,8 @@ export interface LoggedRun {
   readonly sessions: readonly LoggedSession[];
 }
 
-export function metricsLogPath(projectRoot: string): string {
-  return path.join(projectRoot, ...METRICS_LOG_SEGMENTS);
-}
-
 /**
- * An unreadable line: its 1-based number in the shared log, or `<file>:<number>` in an issue's own log.
+ * An unreadable line: its 1-based number in the log read, or `<file>:<number>` once the issue logs are merged.
  */
 export type UnreadableLine = number | string;
 
@@ -82,7 +74,7 @@ export function issueLogsDir(projectRoot: string): string {
 }
 
 /**
- * The project's metrics logs: the shared log of earlier versions first, then every issue's own log in issue order.
+ * The project's metrics logs: every issue's own log in issue order.
  * A missing folder has none; a folder that is a symbolic link or no directory throws UnsafeLogError.
  */
 export async function metricsLogPaths(projectRoot: string): Promise<string[]> {
@@ -95,29 +87,23 @@ export async function metricsLogPaths(projectRoot: string): Promise<string[]> {
     names = await fs.readdir(dir);
   } catch (error) {
     if (hasCode(error, ["ENOENT"])) {
-      return [metricsLogPath(projectRoot)];
+      return [];
     }
     throw error;
   }
-  const issueLogs = names
+  return names
     .map((name) => ({ name, issue: ISSUE_LOG_NAME.exec(name)?.[1] }))
     .filter((log): log is { name: string; issue: string } => log.issue !== undefined)
     .sort((a, b) => Number(a.issue) - Number(b.issue))
     .map(({ name }) => path.join(dir, name));
-  return [metricsLogPath(projectRoot), ...issueLogs];
 }
 
-/** Merges the logs read in order; an issue log's unreadable lines are named `<file>:<number>`. */
-export function mergeMetricsLogs(
-  logs: readonly { readonly path: string; readonly log: MetricsLog }[],
-  sharedLogPath: string,
-): MetricsLog {
+/** Merges the logs read in order; their unreadable lines are named `<file>:<number>`. */
+export function mergeMetricsLogs(logs: readonly { readonly path: string; readonly log: MetricsLog }[]): MetricsLog {
   return {
     runs: logs.flatMap(({ log }) => log.runs),
     unreadableLines: logs.flatMap(({ path: logPath, log }) =>
-      logPath === sharedLogPath
-        ? log.unreadableLines
-        : log.unreadableLines.map((line) => `${path.basename(logPath)}:${line}`),
+      log.unreadableLines.map((line) => `${path.basename(logPath)}:${String(line)}`),
     ),
   };
 }
@@ -257,8 +243,8 @@ function parseRun(line: string): LoggedRun | undefined {
   if (!isRecord(value)) {
     return undefined;
   }
-  const { timestamp, issue, step = "implement", branch, agent, state, durationMs, sessions } = value;
-  // An unknown step makes the line unreadable rather than counting its tokens under another step.
+  const { timestamp, issue, step, branch, agent, state, durationMs, sessions } = value;
+  // A missing or unknown step makes the line unreadable rather than counting its tokens under another step.
   if (typeof timestamp !== "string" || !isRunStep(step) || !isRunState(state) || !Array.isArray(sessions)) {
     return undefined;
   }

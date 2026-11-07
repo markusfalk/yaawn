@@ -1,5 +1,11 @@
 import path from "node:path";
-import { type Issue, sectionContent } from "./targets.js";
+import type { Issue } from "../../../lib/yaawn-issues.js";
+import {
+  type LabelAction,
+  groupLabel,
+  isGroupLabel,
+} from "../../../lib/yaawn-labels.js";
+import { sectionContent } from "../../../lib/yaawn-markdown.js";
 
 // Lane and conflict planning: which lanes conflict, which can run together,
 // and which Yaawn: implementation-group label each ready lane issue carries. Pure —
@@ -20,16 +26,8 @@ export interface ImplementationGroup {
   issues: number[];
 }
 
-export interface LabelAction {
-  issue: number;
-  label: string;
-  kind: "add" | "remove";
-}
-
 export const filesToChangeHeading = "Files to Change";
 const bulletPattern = /^[-*+]\s+(.*)$/;
-const groupLabelPrefix = "Yaawn: implementation-group-";
-const groupLabelPattern = /^Yaawn: implementation-group-([1-9]\d*)$/;
 
 // --- lanes
 
@@ -197,10 +195,6 @@ export function groupsOf(assignment: Map<number, number>): ImplementationGroup[]
 
 // --- labels
 
-export const groupLabel = (group: number): string => `${groupLabelPrefix}${group}`;
-
-export const isGroupLabel = (label: string): boolean => label.startsWith(groupLabelPrefix);
-
 function groupLabelsOf(labels: string[]): string[] {
   return labels.filter(isGroupLabel);
 }
@@ -221,13 +215,4 @@ export function labelActions(
       : [{ issue, label: wanted, kind: "add" }];
     return [...removals, ...additions];
   });
-}
-
-// --- label reset
-
-// Only well-formed group labels count: "Yaawn: implementation-group-01" is not one.
-export function groupLabelRemovals(issue: number, labels: string[]): LabelAction[] {
-  return labels
-    .filter((label) => groupLabelPattern.test(label))
-    .map((label): LabelAction => ({ issue, label, kind: "remove" }));
 }

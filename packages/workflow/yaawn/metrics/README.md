@@ -2,7 +2,7 @@
 
 The run logs are the long-term record of the token usage of all five plan workflow steps — `/yaawn-prepare-plan`, `/yaawn-create-plan`, `/yaawn-save-plan`, `/yaawn-implement-plan` and `/yaawn-verify-executed-plan`. Unlike `.yaawn/plans/` (gitignored, deletable at any time), they are meant to be committed, so token usage and failures can be observed over time.
 
-Each issue has its own log, `runs/yaawn-<issue>.jsonl`, written in the issue's worktree — never in the main copy — and committed with the issue's branch. A step's finish creates the worktree when it is missing (verify only uses an existing one); a step finished without an issue records nothing. `yaawn-runs.jsonl` is the shared log of earlier versions: still read, never written.
+Each issue has its own log, `runs/yaawn-<issue>.jsonl`, written in the issue's worktree — never in the main copy — and committed with the issue's branch. A step's finish creates the worktree when it is missing (verify only uses an existing one); a step finished without an issue records nothing.
 
 One JSON object per line. There are two kinds of lines, told apart by `step`.
 
@@ -24,7 +24,7 @@ Appended by `/yaawn-implement-plan` when a lane ends (`done`, `failed`, or `stop
   - `null` means **not recorded** — the per-call data was missing or unreadable. The session total is never used in its place. A missing `peakContext` key means the line was logged before peaks were recorded; older lines stay unchanged.
 - A `stopped` lane lists its sessions too, including the one still running when it was stopped: its `usage` is `null` and its `peakContext` covers the calls made until then (or is `null`).
 - Token usage is recorded on every run, not only `--debug` runs.
-- `step` is `"implement"`. Lines logged before steps were recorded have no `step` and are read as implement lines; older lines stay unchanged.
+- `step` is `"implement"`. A line without a known `step` is unreadable.
 
 ### Step lines
 
@@ -65,11 +65,11 @@ Run the report from the project root:
 npx @yaawn/workflow metrics
 ```
 
-It reads `./.yaawn/metrics/yaawn-runs.jsonl` and every `./.yaawn/metrics/runs/yaawn-<issue>.jsonl`, prints the report, then shows the issue picker. It takes no arguments — any extra argument stops it with a how-to-run hint (exit 1).
+It reads every `./.yaawn/metrics/runs/yaawn-<issue>.jsonl`, prints the report, then shows the issue picker. It takes no arguments — any extra argument stops it with a how-to-run hint (exit 1).
 
 The metrics report is interactive and needs a terminal: it no longer runs in pipes, scripts or CI. Without a terminal it prints a hint to read the raw log with `jq` (see below) and exits with code 1, before it reads the settings or the log.
 
-- **Run statistics** — the runs by state (done, failed, stopped), the runs with token data, the runs with peaks, and the unreadable lines — a line number in `yaawn-runs.jsonl`, `yaawn-<issue>.jsonl:<line>` in an issue's log (up to 10, then "and N more"). Unreadable lines are skipped, never fatal. Below them, "Every run, newest first" lists every run — every state, no cap — with its local date and time (`YYYY-MM-DD HH:MM`), issue (or "no issue"), state and duration.
+- **Run statistics** — the runs by state (done, failed, stopped), the runs with token data, the runs with peaks, and the unreadable lines — `yaawn-<issue>.jsonl:<line>` in an issue's log (up to 10, then "and N more"). Unreadable lines are skipped, never fatal. Below them, "Every run, newest first" lists every run — every state, no cap — with its local date and time (`YYYY-MM-DD HH:MM`), issue (or "no issue"), state and duration.
 - **Token trend** — the issues with a `done` implement run in time order, one row per issue (date of its latest run and issue) that merges every run of the issue on its branch — resumed, failed and stopped runs included, and the issue's prepare, create, save and verify lines, so the row shows the total over all five steps — with a stacked bar of fresh (`inputTokens − cachedTokens`), cached and output tokens, the total, and the duration at the end — the sum of `durationMs` over every run of the issue (every state). Two lines: **total per run**, and **total per plan step** (the issue's implement total ÷ number of distinct `overnight-session-<i>` sessions — the other four steps are left out of this line — so a retried step counts once; issues without them are left out of this line only; the duration is divided by the same count). Each line ends with a verdict for the latest row against the average of all earlier rows: `▲ up` or `▼ down` beyond ±10 %, else `→ flat`, with the change in %; a line with one row says "nothing to compare yet". A row with sessions without `usage` is marked "partial".
 - **Peak context vs. limit** — only the sessions whose recorded `peakContext` is at or above 90 % of the limit or over it, from runs of every state (`done`, `failed` and `stopped`), newest run first and each run's sessions in their order. Each line stands on its own: `#<issue>` (or "no issue"), the local date and time of the run (`YYYY-MM-DD HH:MM`), the session name as in the issue details (e.g. "plan step 6", "review 1"), the peak as a bar with a tick at the limit, the peak, and the markers "over limit" or "≥ 90 %", plus "last turn, not peak" for `kind` `"lastTurn"`. On a narrow terminal the name is cut, never the issue or the date. Sessions below 90 % and sessions without a recorded peak (`null`, malformed or missing) are left out; when none is left, one line says "All sessions stayed below 90 % of the limit.", or "No run has recorded peaks yet." when no run has any. Session totals never stand in for a peak; runs logged before peaks were recorded are left out and counted.
 
@@ -103,17 +103,17 @@ Bars and tables fit the terminal width (80 columns when unknown). Colour is used
 The report sees an issue's runs once its branch is merged into the main copy. The logs are plain JSONL, so any tool reads them too — also without a terminal, in pipes, scripts and CI — e.g.:
 
 ```sh
-jq -r '[.timestamp, .issue, (.step // "implement"), .state, .sessions[].usage] | @tsv' .yaawn/metrics/yaawn-runs.jsonl .yaawn/metrics/runs/*.jsonl
+jq -r '[.timestamp, .issue, (.step // "implement"), .state, .sessions[].usage] | @tsv' .yaawn/metrics/runs/*.jsonl
 ```
 
 Durations per run, in minutes (empty for runs logged before durations were recorded):
 
 ```sh
-jq -r '[.timestamp, .issue, .state, (if .durationMs then (.durationMs / 60000 | floor) else "" end)] | @tsv' .yaawn/metrics/yaawn-runs.jsonl .yaawn/metrics/runs/*.jsonl
+jq -r '[.timestamp, .issue, .state, (if .durationMs then (.durationMs / 60000 | floor) else "" end)] | @tsv' .yaawn/metrics/runs/*.jsonl
 ```
 
 Peaks per session:
 
 ```sh
-jq -r '.issue as $i | .sessions[] | [$i, .session, .peakContext.tokens, .peakContext.kind] | @tsv' .yaawn/metrics/yaawn-runs.jsonl .yaawn/metrics/runs/*.jsonl
+jq -r '.issue as $i | .sessions[] | [$i, .session, .peakContext.tokens, .peakContext.kind] | @tsv' .yaawn/metrics/runs/*.jsonl
 ```

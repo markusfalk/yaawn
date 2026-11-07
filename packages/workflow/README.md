@@ -11,12 +11,12 @@ npx @yaawn/workflow
 
 ### Options
 
-| Flag              | Effect                                                                                                                                                                                                                                                           |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--agent <name>`  | Coding agent to preselect: `copilot`, `claude` or `vibe` — the only agent checked for the project and the preselected overnight agent. Omitted: the agents whose yaawn links already exist, else the saved choice, else `copilot`. Other values exit with code 1 |
-| `--uninstall`     | Remove the yaawn files from your project instead of installing                                                                                                                                                                                                   |
-| `-v`, `--version` | Print the version                                                                                                                                                                                                                                                |
-| `-h`, `--help`    | Show help                                                                                                                                                                                                                                                        |
+| Flag              | Effect                                                                                                                                                                                                                                                          |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--agent <name>`  | Coding agent to preselect: `copilot`, `claude` or `vibe`; the only agent checked for the project and the preselected overnight agent. Omitted: the agents whose yaawn links already exist, else the saved choice, else `copilot`. Other values exit with code 1 |
+| `--uninstall`     | Remove the yaawn files from your project instead of installing                                                                                                                                                                                                  |
+| `-v`, `--version` | Print the version                                                                                                                                                                                                                                               |
+| `-h`, `--help`    | Show help                                                                                                                                                                                                                                                       |
 
 The install command syncs the bundled payload to your project root and links it for every checked agent. Entries marked with an agent exist only when that agent is checked:
 
@@ -25,15 +25,17 @@ your-project/
 ├── .yaawn/                                  yaawn payload + team state, real files only
 │   ├── .gitignore                           keeps yaawn-settings.json out of git
 │   ├── skills/yaawn-*/                      skills, incl. the Vibe bridge skill yaawn-instructions
+│   ├── lib/yaawn-*.ts                       helpers shared by the skill scripts, never linked
 │   ├── instructions/yaawn-*.instructions.md
 │   ├── output-styles/yaawn-*.instructions.md
 │   ├── personas/yaawn-*.md                  read by path, never linked
 │   ├── yaawn-adr.md, yaawn-glossary.md,
-│   │   yaawn-grilling.md, yaawn-worktrees.md  read by path, never linked
+│   │   yaawn-grilling.md, yaawn-issue-writing.md,
+│   │   yaawn-worktrees.md                   read by path, never linked
 │   ├── yaawn-definition-of-done.md          seeded once
 │   ├── yaawn-verification-commands.md       seeded once
 │   ├── yaawn-project-glossary.md            seeded once
-│   ├── metrics/README.md                    seeded once, documents the committed yaawn-runs.jsonl log
+│   ├── metrics/README.md                    seeded once, documents the committed runs/yaawn-<issue>.jsonl logs
 │   ├── yaawn-settings.json                  per developer, gitignored
 │   └── roles/  adr/  plans/                 team-owned
 ├── .github/
@@ -58,6 +60,7 @@ Who reads what:
 | `.yaawn/output-styles/*`          | attach by hand                                          | `.claude/output-styles/yaawn-*` links          | not read                                         |
 | `yaawn-eli5.instructions.md`      | by path from skills                                     | same, never linked                             | same                                             |
 | `.yaawn/personas/*`, `yaawn-*.md` | by path from skills and instructions                    | same                                           | same                                             |
+| `.yaawn/lib/*`                    | imported by skill scripts                               | same                                           | same                                             |
 
 In a terminal, the sync prints colored output with one line per synced directory. Before anything is written, the command asks a short setup, one question at a time:
 
@@ -66,7 +69,7 @@ In a terminal, the sync prints colored output with one line per synced directory
 1. **Definition of done** — type the tasks your team requires before work counts as done. They are added as a checklist to `.yaawn/yaawn-definition-of-done.md`.
 1. **Verification commands** — type the commands to run, in order. They are added in run order as a list to `.yaawn/yaawn-verification-commands.md`. `/yaawn-verify-executed-plan` runs exactly these commands and stops at the first failure, so list the cheap ones first.
 1. **Pull request after verification** — pick yes (the default) or no. The choice is saved as `verificationOpensPullRequest` to `.yaawn/yaawn-settings.json` and preselected on the next run. `/yaawn-verify-executed-plan` opens a pull request — or reports the one already open — only when it is `true`; otherwise it prints that pull request creation is not enabled. Projects set up before this question existed have no saved choice, so no pull request is opened until you re-run `npx @yaawn/workflow`.
-1. **User roles** — add the roles your product's users have, the "As a …" of a user story, one role at a time: its name (for example `Account Owner`), a short description, and its goals. Each role is written to its own file, `.yaawn/roles/<role-name>.role.md` — the name slugified (for example `account-owner.role.md`), with a `#` heading holding the name, the description, and a `## Goals` section. A role whose file already exists is never overwritten; enter no roles and nothing is written. The story skills read every `.yaawn/roles/*.role.md` and write stories from these roles; when the folder is missing or empty, stories are written for the Developer. An older `.yaawn/yaawn-user-roles.md` is left untouched and no longer read.
+1. **User roles** — add the roles your product's users have, the "As a …" of a user story, one role at a time: its name (for example `Account Owner`), a short description, and its goals. Each role is written to its own file, `.yaawn/roles/<role-name>.role.md` — the name slugified (for example `account-owner.role.md`), with a `#` heading holding the name, the description, and a `## Goals` section. A role whose file already exists is never overwritten; enter no roles and nothing is written. The story skills read every `.yaawn/roles/*.role.md` and write stories from these roles; when the folder is missing or empty, stories are written for the Developer.
 1. **GitHub projects** — type the names of the GitHub projects your team uses (for example `Team Board`). After the sync, they are written into the `projects:` line of every `yaawn-*` issue template in `.github/ISSUE_TEMPLATE/`, so new issues land on those project boards. Names already in the templates are kept and merged with the new ones (case-insensitive, no duplicates); with no names entered, the templates stay unchanged.
 1. **Languages** — check the languages your project uses. Only the matching language-tagged instructions — `yaawn-*.<lang>.instructions.md` files in `.yaawn/instructions/` — are installed; instructions without a language tag always install. Every agent drops the others through the same folder links.
 
@@ -107,8 +110,8 @@ npm uninstall @yaawn/workflow
 When yaawn files are found, the command first asks whether to **Install / update** or **Uninstall**; fresh projects skip this question. `--uninstall` skips the question and goes straight to uninstalling.
 
 - **List, then confirm.** The command lists every file it will remove and asks before deleting anything. The answer defaults to "No"; declining or `ctrl+c` prints "Uninstall cancelled. Nothing was removed." and exits with code 130.
-- **What is removed.** Every `yaawn-*` entry the current package ships that exists in your project — in `.yaawn/skills/`, `.yaawn/instructions/`, `.yaawn/output-styles/`, `.yaawn/personas/`, `.github/ISSUE_TEMPLATE/`, plus `.yaawn/yaawn-glossary.md`, `.yaawn/yaawn-grilling.md`, `.yaawn/yaawn-adr.md`, `.yaawn/yaawn-worktrees.md`, `.yaawn/yaawn-settings.json`, and `.yaawn/.gitignore`. Every yaawn link of every agent is removed too — `.github/instructions/yaawn`, `.github/skills` (or the `yaawn-*` links inside it), `.claude/rules/yaawn`, the `yaawn-*` links in `.claude/skills/` and `.claude/output-styles/` — and the `".yaawn/skills"` entry in `skill_paths` of `.vibe/config.toml`. A config file or folder is deleted only when nothing else is left in it.
-- **What is kept.** `.yaawn/roles/`, `.yaawn/adr/`, `.yaawn/plans/`, the seed-only files `.yaawn/yaawn-definition-of-done.md`, `.yaawn/yaawn-verification-commands.md` and `.yaawn/yaawn-project-glossary.md`, every file of your own, and stale `yaawn-*` entries from older versions that the current package no longer ships.
+- **What is removed.** Every `yaawn-*` entry the current package ships that exists in your project, except the seed-only files — in `.yaawn/skills/`, `.yaawn/lib/`, `.yaawn/instructions/`, `.yaawn/output-styles/`, `.yaawn/personas/`, `.github/ISSUE_TEMPLATE/`, plus `.yaawn/yaawn-adr.md`, `.yaawn/yaawn-glossary.md`, `.yaawn/yaawn-grilling.md`, `.yaawn/yaawn-issue-writing.md` and `.yaawn/yaawn-worktrees.md` — together with `.yaawn/yaawn-settings.json` and `.yaawn/.gitignore`. Every yaawn link of every agent is removed too — `.github/instructions/yaawn`, `.github/skills` (or the `yaawn-*` links inside it), `.claude/rules/yaawn`, the `yaawn-*` links in `.claude/skills/` and `.claude/output-styles/` — and the `".yaawn/skills"` entry in `skill_paths` of `.vibe/config.toml`. A config file or folder is deleted only when nothing else is left in it.
+- **What is kept.** `.yaawn/roles/`, `.yaawn/adr/`, `.yaawn/plans/`, `.yaawn/metrics/` (the run logs, step markers and the seed-only `metrics/README.md`), the seed-only files `.yaawn/yaawn-definition-of-done.md`, `.yaawn/yaawn-verification-commands.md` and `.yaawn/yaawn-project-glossary.md`, every file of your own, and stale `yaawn-*` entries from older versions that the current package no longer ships.
 - **Stays inside your project.** Symlinks are removed, never the files they point to. If a target folder points outside the project, the command stops before removing anything.
 - **Stops at the first error.** Agent links are removed first, and every link is tried even if one fails. If a file cannot be removed, the command stops, shows what was already removed and the error, and exits with code 1. Nothing is restored.
 - **Nothing to remove.** Without yaawn files the command says so and exits with code 0.
@@ -121,7 +124,7 @@ When yaawn files are found, the command first asks whether to **Install / update
 npx @yaawn/workflow metrics
 ```
 
-Prints a report of the token usage logged in `./.yaawn/metrics/yaawn-runs.jsonl`, then lets you pick an issue to see its token details over all its runs. All five plan workflow steps record their usage there: `/yaawn-implement-plan` per lane, and `/yaawn-prepare-plan`, `/yaawn-create-plan`, `/yaawn-save-plan` and `/yaawn-verify-executed-plan` each once per run, from their start to the end of their job — main agent and subagents added together, with the issue, the step (`step` field), the date and time, the agent and the duration. Chat after a step finished its job is not counted; a session closed before it finished logs nothing. A step's start is kept as a git-ignored marker in `.yaawn/metrics/step-markers/`. Run it from the project root. It needs a terminal: it no longer runs in pipes, scripts or CI, and without a terminal it stops with exit code 1 — read the raw log with `jq` there instead. It takes no arguments; any extra argument stops it with a how-to-run hint and exit code 1.
+Prints a report of the token usage logged in `./.yaawn/metrics/runs/yaawn-<issue>.jsonl` (one log per issue), then lets you pick an issue to see its token details over all its runs. All five plan workflow steps record their usage there: `/yaawn-implement-plan` per lane, and `/yaawn-prepare-plan`, `/yaawn-create-plan`, `/yaawn-save-plan` and `/yaawn-verify-executed-plan` each once per run, from their start to the end of their job — main agent and subagents added together, with the issue, the step (`step` field), the date and time, the agent and the duration. Chat after a step finished its job is not counted; a session closed before it finished logs nothing. A step's start is kept as a git-ignored marker in `.yaawn/metrics/step-markers/`. Run it from the project root. It needs a terminal: it no longer runs in pipes, scripts or CI, and without a terminal it stops with exit code 1 — read the raw log with `jq` there instead. It takes no arguments; any extra argument stops it with a how-to-run hint and exit code 1.
 
 - **Run statistics** — runs by state (done, failed, stopped), runs with token data, runs with peaks, and the line numbers of unreadable lines, which are skipped.
 - **Token trend** — one row per issue with a finished implement run, merging its resumed runs and its other four steps, in time order as stacked bars (fresh, cached, output tokens), on two lines: total per run (all five steps) and total per plan step (implement only). Each line gets a verdict for the latest row against the average of all earlier rows: `▲ up` or `▼ down` beyond ±10 %, else `→ flat`.
@@ -137,12 +140,11 @@ The limit is 120,000 tokens. Set `contextLimitTokens` in `.yaawn/yaawn-settings.
 ## Behavior
 
 - **Always overwrites, except your answers.** The package is the source of truth — after `npm update @yaawn/workflow`, re-run `npx @yaawn/workflow` to sync the latest versions into your project. The exceptions are `.yaawn/yaawn-definition-of-done.md`, `.yaawn/yaawn-verification-commands.md`, and `.yaawn/yaawn-project-glossary.md`: they are only written when missing, so your team's answers survive updates. User role files in `.yaawn/roles/` are only ever created, never overwritten.
-- **Deletes yaawn files first.** Before copying, the command deletes the `yaawn-*` entries in `.yaawn/skills/`, `.yaawn/instructions/`, `.yaawn/output-styles/`, `.yaawn/personas/`, and `.github/ISSUE_TEMPLATE/`, so skills and templates the package no longer ships disappear. Do not put your own changes into `yaawn-*` files — they are replaced on every sync. Everything else (your own templates and workflows, and in `.yaawn/` your answers, roles, ADRs and plans) is left alone.
+- **Deletes yaawn files first.** Before copying, the command deletes the `yaawn-*` entries in `.yaawn/skills/`, `.yaawn/lib/`, `.yaawn/instructions/`, `.yaawn/output-styles/`, `.yaawn/personas/`, and `.github/ISSUE_TEMPLATE/`, so skills and templates the package no longer ships disappear. Do not put your own changes into `yaawn-*` files — they are replaced on every sync. Everything else (your own templates and workflows, and in `.yaawn/` your answers, roles, ADRs and plans) is left alone.
 - **Language-tagged instructions.** Instruction files named `yaawn-*.<lang>.instructions.md` (for example `yaawn-clean-code.typescript.instructions.md`) install only for the languages selected in the setup. Unchecking a language on a later run removes its instructions again.
 - **Tracked by git.** The command never touches your root `.gitignore` — `.yaawn/` is meant to be committed, so plans, logs, your definition of done, and your verification commands are shared with the team. The exception is `yaawn-settings.json`: the command writes `.yaawn/.gitignore` (replaced on every sync) to keep each developer's coding-agent choice out of git.
 - **Non-destructive.** Existing `.yaawn/` and `.github/` folders are kept — only the shipped `yaawn-*` files are replaced in them, and missing folders are created.
 - **Idempotent.** Running the install command again with the same answers changes no file and no link.
-- **No migration.** Installs of `0.8.0` and older are not migrated: remove `.agents/yaawn-*`, the yaawn blocks in `.claude/CLAUDE.md` and `AGENTS.md`, and the old whole-folder links (`.github/skills`, `.github/instructions`, `.claude/skills` → `.agents/…`) by hand, then re-run the installer.
 - **Non-blocking.** If the sync fails for any reason, the command reports the error but does not fail.
 - **Interactive only.** Without a terminal, the command exits with code 1 and an error, and writes nothing. `--help`, `--version` and [`metrics`](#metrics-report) run without one.
 - **Plain Node.js.** The installer is written in TypeScript and ships compiled in the package; `npx @yaawn/workflow` runs it directly. See [Supported platforms](#supported-platforms).
@@ -189,10 +191,12 @@ npm ci
 npm ci --prefix packages/workflow
 npm test
 npm run build:workflow
-node packages/workflow/dist/cli/main.js --package-root packages/workflow
+node packages/workflow/dist/cli/main.js
 ```
 
-`npm run build:workflow` compiles `cli/src/` into `dist/`, which the `bin` entry points at. The compiled installer finds `config/` and the payload relative to its own location; `--package-root` overrides that. The local run syncs into the current directory (or `INIT_CWD` when set), so run it from a scratch project, not from this repository.
+`npm run build:workflow` compiles `cli/src/` into `dist/`, which the `bin` entry points at. The compiled installer finds `config/` and the payload relative to its own location. The local run syncs into the current directory (or `INIT_CWD` when set), so run it from a scratch project, not from this repository.
+
+The agent payload is edited only in `agents/`. This repository uses its own copy in `.yaawn/`: run `npm run sync:self` from the repository root after changing the payload — `npm test` fails while the two copies differ.
 
 ## Releasing
 

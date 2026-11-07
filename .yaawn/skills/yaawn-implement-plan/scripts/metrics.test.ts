@@ -27,7 +27,7 @@ let logPath: string;
 
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "yaawn-metrics-"));
-  logPath = path.join(dir, "yaawn-runs.jsonl");
+  logPath = path.join(dir, "yaawn-106.jsonl");
 });
 
 afterEach(() => {
@@ -49,6 +49,7 @@ const sessions: LaneSession[] = [
 const record = (overrides: Partial<RunMetric> = {}): RunMetric => ({
   timestamp: "2026-11-06T08:12:44.123Z",
   issue: 106,
+  step: "implement",
   state: "done",
   agent: "copilot",
   debug: false,
@@ -78,7 +79,7 @@ describe("appendRunMetric", () => {
   });
 
   it("creates the log directory and appends without truncating", () => {
-    const nested = path.join(dir, "metrics", "yaawn-runs.jsonl");
+    const nested = path.join(dir, "metrics", "yaawn-106.jsonl");
     appendRunMetric(record(), nested);
     appendRunMetric(record({ issue: 108 }), nested);
     expect(readLines(nested)).toHaveLength(2);

@@ -114,7 +114,7 @@ class Part {
 }
 ```
 
-> **Note (project convention):** This codebase uses **camelCase** for all variables and constants — never snake_case or UPPER_SNAKE_CASE. See `AGENTS.md` for details.
+> **Note (project convention):** The casing of variables and constants follows the project's own convention, not the book — see SKILL.md "Gotchas".
 
 ### Don't prefix interfaces with "I"
 

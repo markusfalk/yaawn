@@ -7,14 +7,14 @@ description: "Personas for the workflow skills. Each pipeline skill forces its o
 
 The plan pipeline skills each force their persona in **Step 0** — the skill reads the persona file before any other work:
 
-| Skill                        | Persona       | File                                     |
-| ---------------------------- | ------------- | ---------------------------------------- |
-| `/yaawn-prepare-plan`        | Product Owner | `.yaawn/personas/yaawn-product-owner.md` |
-| `/yaawn-create-plan`         | Developer     | `.yaawn/personas/yaawn-developer.md`     |
-| `/yaawn-save-plan`           | Developer     | `.yaawn/personas/yaawn-developer.md`     |
-| `/yaawn-implement-plan`      | Developer     | `.yaawn/personas/yaawn-developer.md`     |
+| Skill                         | Persona       | File                                     |
+| ----------------------------- | ------------- | ---------------------------------------- |
+| `/yaawn-prepare-plan`         | Product Owner | `.yaawn/personas/yaawn-product-owner.md` |
+| `/yaawn-create-plan`          | Developer     | `.yaawn/personas/yaawn-developer.md`     |
+| `/yaawn-save-plan`            | Developer     | `.yaawn/personas/yaawn-developer.md`     |
+| `/yaawn-implement-plan`       | Developer     | `.yaawn/personas/yaawn-developer.md`     |
 | `/yaawn-verify-executed-plan` | Reviewer      | `.yaawn/personas/yaawn-reviewer.md`      |
-| `/yaawn-extract-learnings`   | Product Owner | `.yaawn/personas/yaawn-product-owner.md` |
+| `/yaawn-extract-learnings`    | Product Owner | `.yaawn/personas/yaawn-product-owner.md` |
 
 Outside the pipeline, pick the persona that fits the task, read its file, and work in that persona until the task is done. Pick it yourself — never ask the user to choose a persona, and never mention the switch unless asked.
 

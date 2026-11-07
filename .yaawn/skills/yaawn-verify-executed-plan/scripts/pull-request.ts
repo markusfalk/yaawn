@@ -1,6 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { git, titleSlug } from "../../yaawn-implement-plan/scripts/worktrees.js";
+import { gh } from "../../../lib/yaawn-gh.js";
+import { git } from "../../../lib/yaawn-git.js";
+import { readyLabel, removeLabel } from "../../../lib/yaawn-labels.js";
+import { titleSlug } from "../../../lib/yaawn-worktree-names.js";
 
 // Decisions and gh/git wiring for `verify.ts finish <issue>`: it opens a
 // pull request for the issue's branch — it never commits or pushes.
@@ -13,7 +15,6 @@ export interface PushedState {
   aheadCount: number;
 }
 
-const readyLabel = "Yaawn: Ready To Implement";
 const resultPattern = /^Result:\s*(passed|failed)\s*$/m;
 
 export function pushedStateFailures(state: PushedState): string[] {
@@ -50,13 +51,6 @@ export function readVerifyResult(summaryPath: string): VerifyResult {
 
 // --- gh/git wiring
 
-function ghOutput(args: string[]): string {
-  return execFileSync("gh", args, {
-    encoding: "utf-8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-}
-
 function stderrOf(error: unknown): string {
   const stderr = (error as { stderr?: unknown }).stderr;
   return typeof stderr === "string" ? stderr : String(stderr ?? "");
@@ -64,8 +58,8 @@ function stderrOf(error: unknown): string {
 
 export const currentBranch = (): string => git(["branch", "--show-current"]).trim();
 
-export const defaultBranch = (): string =>
-  ghOutput(["repo", "view", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name"]).trim();
+export const defaultBranch = async (): Promise<string> =>
+  (await gh(["repo", "view", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name"])).trim();
 
 function hasUpstream(): boolean {
   try {
@@ -91,18 +85,18 @@ export function readPushedState(uncommittedChanges: string): PushedState {
   };
 }
 
-export function openPullRequestUrl(branch: string): string | null {
-  const urls = ghOutput([
+export async function openPullRequestUrl(branch: string): Promise<string | null> {
+  const urls = (await gh([
     "pr", "list", "--head", branch, "--state", "open", "--json", "url", "--jq", ".[].url",
-  ])
+  ]))
     .split("\n")
     .map((url) => url.trim())
     .filter(Boolean);
   return urls[0] ?? null;
 }
 
-function issueTitle(issue: number): string {
-  return ghOutput(["issue", "view", String(issue), "--json", "title", "--jq", ".title"]).trim();
+async function issueTitle(issue: number): Promise<string> {
+  return (await gh(["issue", "view", String(issue), "--json", "title", "--jq", ".title"])).trim();
 }
 
 export function pullRequestTitle(issue: number, title: string): string {
@@ -110,10 +104,14 @@ export function pullRequestTitle(issue: number, title: string): string {
   return slug ? `yaawn/${issue}-${slug}` : `yaawn/${issue}`;
 }
 
-export function createPullRequest(issue: number, branch: string, base: string): string {
-  const output = ghOutput([
+export async function createPullRequest(
+  issue: number,
+  branch: string,
+  base: string,
+): Promise<string> {
+  const output = await gh([
     "pr", "create",
-    "--title", pullRequestTitle(issue, issueTitle(issue)),
+    "--title", pullRequestTitle(issue, await issueTitle(issue)),
     "--body", `Closes #${issue}`,
     "--assignee", "@me",
     "--base", base,
@@ -125,9 +123,9 @@ export function createPullRequest(issue: number, branch: string, base: string): 
 }
 
 // A label that is already gone (or never existed) is not an error.
-export function removeReadyLabel(issue: number): void {
+export async function removeReadyLabel(issue: number): Promise<void> {
   try {
-    ghOutput(["issue", "edit", String(issue), "--remove-label", readyLabel]);
+    await removeLabel(issue, readyLabel);
   } catch (error) {
     if (!/not found/i.test(stderrOf(error))) {
       throw new Error(`could not remove label "${readyLabel}" from #${issue}`);

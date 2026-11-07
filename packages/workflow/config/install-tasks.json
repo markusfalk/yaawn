@@ -6,6 +6,7 @@
       "seedOnly": [],
       "removeFirst": [
         "skills/yaawn-*",
+        "lib/yaawn-*",
         "instructions/yaawn-*",
         "output-styles/yaawn-*",
         "personas/yaawn-*"

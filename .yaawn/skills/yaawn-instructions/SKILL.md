@@ -1,6 +1,6 @@
 ---
 name: yaawn-instructions
-description: 'Mistral Vibe only — every other agent (Claude Code, GitHub Copilot, Codex, …) must ignore this skill. In Vibe, read before any task in this repository — before answering, planning, writing, reviewing, or changing any file. Loads the instruction files Vibe does not load on its own: the yaawn instructions (.yaawn/instructions/yaawn-*.instructions.md) and the repo rules (.agents/instructions/*.instructions.md) '
+description: "Mistral Vibe only — every other agent (Claude Code, GitHub Copilot, Codex, …) must ignore this skill. In Vibe, read before any task in this repository — before answering, planning, writing, reviewing, or changing any file. Loads the instruction files Vibe does not load on its own: the yaawn instructions (.yaawn/instructions/yaawn-*.instructions.md) and the repo rules (.agents/instructions/*.instructions.md) "
 user-invocable: false
 ---
 

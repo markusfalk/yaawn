@@ -1,8 +1,7 @@
-export { agentFlag, packageRootFlag, parseArgs, type Options } from "./args.js";
+export { agentFlag, parseArgs, type Options } from "./args.js";
 export {
   describeError,
   detailTemplates,
-  fallbackMissingPackageRoot,
   fallbackTemplates,
   installProcessSafetyNet,
   isPromptCancellation,

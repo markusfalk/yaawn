@@ -9,17 +9,15 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LeftoverSession } from "../../yaawn-implement-plan/scripts/processes.js";
-import {
-  type Issue,
-  removeGroupLabels,
-  succeeds,
-} from "../../yaawn-implement-plan/scripts/targets.js";
+import { succeeds } from "../../../lib/yaawn-gh.js";
+import type { Issue } from "../../../lib/yaawn-issues.js";
+import { removeGroupLabels } from "../../../lib/yaawn-labels.js";
+import type { LeftoverSession } from "../../../lib/yaawn-processes.js";
+import type { WorktreeCheck } from "../../../lib/yaawn-worktree-check.js";
 import type {
   RemovalFacts,
-  WorktreeCheck,
   WorktreeRemoval,
-} from "../../yaawn-implement-plan/scripts/worktrees.js";
+} from "../../../lib/yaawn-worktree-removal.js";
 import {
   createPullRequest,
   defaultBranchFailure,
@@ -48,41 +46,47 @@ const { unresolvedMessage } = vi.hoisted(() => ({
   unresolvedMessage: "could not resolve the worktree for #80",
 }));
 
-vi.mock(
-  "../../yaawn-implement-plan/scripts/targets.js",
-  async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    succeeds: vi.fn((command: string) => command !== "pgrep"),
-    resolveTargets: vi.fn(() => [issue]),
-    removeGroupLabels: vi.fn(),
-    uncommittedChanges: vi.fn(() => ""),
-  }),
-);
+vi.mock("../../../lib/yaawn-gh.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  succeeds: vi.fn(async (command: string) => command !== "pgrep"),
+}));
+
+vi.mock("../../../lib/yaawn-issues.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  resolveTargets: vi.fn(async () => [issue]),
+}));
+
+vi.mock("../../../lib/yaawn-labels.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  removeGroupLabels: vi.fn(async () => undefined),
+}));
 
 vi.mock("./pull-request.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   currentBranch: vi.fn(() => "yaawn/80"),
-  defaultBranch: vi.fn(() => "main"),
+  defaultBranch: vi.fn(async () => "main"),
   defaultBranchFailure: vi.fn(() => null),
   readPushedState: vi.fn(() => ({})),
   pushedStateFailures: vi.fn(() => []),
   readVerifyResult: vi.fn(() => "passed"),
-  openPullRequestUrl: vi.fn(() => null),
-  createPullRequest: vi.fn(() => "https://github.com/owner/repo/pull/81"),
-  removeReadyLabel: vi.fn(),
+  openPullRequestUrl: vi.fn(async () => null),
+  createPullRequest: vi.fn(async () => "https://github.com/owner/repo/pull/81"),
+  removeReadyLabel: vi.fn(async () => undefined),
 }));
 
-vi.mock(
-  "../../yaawn-implement-plan/scripts/worktrees.js",
-  async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    checkWorktree: vi.fn(() => ({
-      status: "fail",
-      path: null,
-      message: unresolvedMessage,
-    })),
-  }),
-);
+vi.mock("../../../lib/yaawn-worktrees.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  uncommittedChanges: vi.fn(async () => ""),
+}));
+
+vi.mock("../../../lib/yaawn-worktree-check.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  checkWorktree: vi.fn(() => ({
+    status: "fail",
+    path: null,
+    message: unresolvedMessage,
+  })),
+}));
 
 const issue: Issue = {
   number: 80,
@@ -115,7 +119,7 @@ afterEach(() => {
 });
 
 describe("worktreeCheckPasses", () => {
-  it("moves into the resolved worktree when the check is ok", () => {
+  it("moves into the resolved worktree when the check is ok", async () => {
     const worktreeSwitch = switchReturning({
       status: "ok",
       path: worktreePath,
@@ -132,7 +136,7 @@ describe("worktreeCheckPasses", () => {
     expect(printed(log)).toContain(`worktree: using ${worktreePath}`);
   });
 
-  it("moves into the resolved worktree and prints the warning when the check warns", () => {
+  it("moves into the resolved worktree and prints the warning when the check warns", async () => {
     const worktreeSwitch = switchReturning({
       status: "warn",
       path: worktreePath,
@@ -144,7 +148,7 @@ describe("worktreeCheckPasses", () => {
     expect(printed(log)).toContain("WARN main copy is behind");
   });
 
-  it("fails without moving when the check fails", () => {
+  it("fails without moving when the check fails", async () => {
     const worktreeSwitch = switchReturning({
       status: "fail",
       path: worktreePath,
@@ -156,7 +160,7 @@ describe("worktreeCheckPasses", () => {
     expect(printed(log)).toContain(`FAIL ${unresolvedMessage}`);
   });
 
-  it("fails without moving when no worktree path is resolved", () => {
+  it("fails without moving when no worktree path is resolved", async () => {
     const worktreeSwitch = switchReturning({
       status: "ok",
       path: null,
@@ -170,18 +174,18 @@ describe("worktreeCheckPasses", () => {
 });
 
 describe("preflight", () => {
-  it("fails with a clear message when the issue's worktree cannot be resolved", () => {
+  it("fails with a clear message when the issue's worktree cannot be resolved", async () => {
     const cwd = process.cwd();
 
-    expect(preflight(issue.number)).toBe(false);
+    expect(await preflight(issue.number)).toBe(false);
     expect(printed(log)).toContain(`FAIL ${unresolvedMessage}`);
     expect(process.cwd()).toBe(cwd);
   });
 
-  it("looks for an active run by the issue's verify steps", () => {
+  it("looks for an active run by the issue's verify steps", async () => {
     vi.mocked(succeeds).mockClear();
 
-    preflight(issue.number);
+    await preflight(issue.number);
 
     expect(succeeds).toHaveBeenCalledWith("pgrep", [
       "-f",
@@ -189,10 +193,10 @@ describe("preflight", () => {
     ]);
   });
 
-  it("does not check for a keep-awake tool", () => {
+  it("does not check for a keep-awake tool", async () => {
     vi.mocked(succeeds).mockClear();
 
-    preflight(issue.number);
+    await preflight(issue.number);
 
     expect(vi.mocked(succeeds).mock.calls.map(([command]) => command)).toEqual([
       "gh",
@@ -202,7 +206,7 @@ describe("preflight", () => {
 });
 
 describe("runActivePattern", () => {
-  it("matches a step of the issue", () => {
+  it("matches a step of the issue", async () => {
     const pattern = new RegExp(runActivePattern(94));
 
     expect(
@@ -212,7 +216,7 @@ describe("runActivePattern", () => {
     ).toBe(true);
   });
 
-  it("does not match a step of an issue whose number starts the same", () => {
+  it("does not match a step of an issue whose number starts the same", async () => {
     const pattern = new RegExp(runActivePattern(9));
 
     expect(
@@ -224,7 +228,7 @@ describe("runActivePattern", () => {
 });
 
 describe("parseInvocation", () => {
-  it("reads the issue and the step number for step", () => {
+  it("reads the issue and the step number for step", async () => {
     expect(parseInvocation(["step", "94", "2"])).toEqual({
       command: "step",
       issue: 94,
@@ -232,29 +236,29 @@ describe("parseInvocation", () => {
     });
   });
 
-  it("rejects step without a step number", () => {
+  it("rejects step without a step number", async () => {
     expect(() => parseInvocation(["step", "94"])).toThrow("Usage:");
   });
 
-  it("rejects a step number that is not a positive integer", () => {
+  it("rejects a step number that is not a positive integer", async () => {
     expect(() => parseInvocation(["step", "94", "0"])).toThrow("Usage:");
   });
 
-  it("rejects a command passed in place of the step number", () => {
+  it("rejects a command passed in place of the step number", async () => {
     expect(() => parseInvocation(["step", "94", "rm -rf /"])).toThrow("Usage:");
   });
 
-  it("rejects an extra argument for the other commands", () => {
+  it("rejects an extra argument for the other commands", async () => {
     expect(() => parseInvocation(["summary", "94", "1"])).toThrow("Usage:");
   });
 
-  it("rejects an issue that is not a positive integer", () => {
+  it("rejects an issue that is not a positive integer", async () => {
     expect(() => parseInvocation(["summary", "-1"])).toThrow("Usage:");
   });
 });
 
 describe("parseStepStates", () => {
-  it("lets a later line win and ignores anything else", () => {
+  it("lets a later line win and ignores anything else", async () => {
     const states = parseStepStates(
       "step-1 failed\nstep-1 passed\ngarbage\nstep-2 skipped\n",
     );
@@ -264,31 +268,31 @@ describe("parseStepStates", () => {
 });
 
 describe("stepRefusal", () => {
-  it("refuses a step beyond the configured commands", () => {
+  it("refuses a step beyond the configured commands", async () => {
     expect(stepRefusal(3, 2, new Map())).toMatch(/^step 3 is out of range/);
   });
 
-  it("refuses step 0", () => {
+  it("refuses step 0", async () => {
     expect(stepRefusal(0, 2, new Map())).toMatch(/^step 0 is out of range/);
   });
 
-  it("refuses when an earlier step is missing", () => {
+  it("refuses when an earlier step is missing", async () => {
     expect(stepRefusal(3, 3, new Map([[1, "passed"]]))).toBe(
       "step 3 refused — step-2 has not passed",
     );
   });
 
-  it("refuses when an earlier step failed", () => {
+  it("refuses when an earlier step failed", async () => {
     expect(stepRefusal(2, 2, new Map([[1, "failed"]]))).toBe(
       "step 2 refused — step-1 has not passed",
     );
   });
 
-  it("allows step 1 without any recorded state", () => {
+  it("allows step 1 without any recorded state", async () => {
     expect(stepRefusal(1, 2, new Map())).toBeNull();
   });
 
-  it("allows a step once every earlier step passed", () => {
+  it("allows a step once every earlier step passed", async () => {
     expect(
       stepRefusal(
         3,
@@ -421,46 +425,46 @@ describe("verification steps", () => {
   });
 
   describe("summary", () => {
-    it("passes when every command passed", () => {
+    it("passes when every command passed", async () => {
       configure("true", "true");
       writeFileSync(statesFile, "step-1 passed\nstep-2 passed\n");
 
-      expect(summary(issue.number, okSwitch())).toBe(true);
+      expect(await summary(issue.number, okSwitch())).toBe(true);
       expect(read(summaryFile)).toContain("Result: passed");
     });
 
-    it("fails with the failing step's log tail", () => {
+    it("fails with the failing step's log tail", async () => {
       configure("true", "false");
       writeFileSync(statesFile, "step-1 passed\nstep-2 failed\n");
       writeFileSync(stepLog(2), "assertion went wrong\n");
 
-      expect(summary(issue.number, okSwitch())).toBe(false);
+      expect(await summary(issue.number, okSwitch())).toBe(false);
       expect(read(summaryFile)).toContain(
         "## step-2 — failing output (last 40 lines)\n\n```\nassertion went wrong\n```",
       );
     });
 
-    it("marks the commands after a failure as skipped", () => {
+    it("marks the commands after a failure as skipped", async () => {
       configure("false", "true");
       writeFileSync(statesFile, "step-1 failed\n");
 
-      summary(issue.number, okSwitch());
+      await summary(issue.number, okSwitch());
 
       expect(read(summaryFile)).toContain(`| true | skipped | ${stepLog(2)} |`);
     });
 
-    it("fails when the state file is missing", () => {
+    it("fails when the state file is missing", async () => {
       configure("true");
 
-      expect(summary(issue.number, okSwitch())).toBe(false);
+      expect(await summary(issue.number, okSwitch())).toBe(false);
       expect(read(summaryFile)).toContain("Result: failed");
     });
 
-    it("prints one line per command and the result", () => {
+    it("prints one line per command and the result", async () => {
       configure("true", "false");
       writeFileSync(statesFile, "step-1 passed\nstep-2 failed\n");
 
-      summary(issue.number, okSwitch());
+      await summary(issue.number, okSwitch());
 
       expect(printed(log)).toContain(
         [
@@ -494,7 +498,7 @@ const removerWith = (
   overrides: Partial<WorktreeRemover> = {},
 ): WorktreeRemover => ({
   ...probeWith(),
-  isRunActive: vi.fn(() => false),
+  isRunActive: vi.fn(async () => false),
   agentSessions: vi.fn(async () => []),
   remove: vi.fn((): WorktreeRemoval => ({
     kind: "removed",
@@ -522,15 +526,15 @@ const agentSession: LeftoverSession = {
 };
 
 describe("finish", () => {
-  it("offers the removal after the pull request is opened", () => {
-    finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+  it("offers the removal after the pull request is opened", async () => {
+    await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
 
     expect(printed(log)).toContain(
       `worktree removal: removable — ${worktreePath} (local branch ${branch})`,
     );
   });
 
-  it("classifies with the session folder read before moving into the worktree", () => {
+  it("classifies with the session folder read before moving into the worktree", async () => {
     const order: string[] = [];
     const worktreeSwitch: WorktreeSwitch = {
       check: vi.fn(() => ({
@@ -546,12 +550,12 @@ describe("finish", () => {
     });
     const probe = probeWith({ toplevel });
 
-    finish(issue.number, worktreeSwitch, probe, pullRequestOn);
+    await finish(issue.number, worktreeSwitch, probe, pullRequestOn);
 
     expect(order).toEqual(["toplevel", "chdir"]);
   });
 
-  it("names the untracked files that keep the worktree", () => {
+  it("names the untracked files that keep the worktree", async () => {
     const facts: RemovalFacts = {
       ...cleanFacts,
       state: {
@@ -562,7 +566,7 @@ describe("finish", () => {
       },
     };
 
-    finish(
+    await finish(
       issue.number,
       okSwitch(),
       probeWith({ facts: vi.fn(() => facts) }),
@@ -574,8 +578,8 @@ describe("finish", () => {
     );
   });
 
-  it("tells a session inside the worktree to run from the main copy", () => {
-    finish(
+  it("tells a session inside the worktree to run from the main copy", async () => {
+    await finish(
       issue.number,
       okSwitch(),
       probeWith({ toplevel: vi.fn(() => worktreePath) }),
@@ -587,14 +591,14 @@ describe("finish", () => {
     );
   });
 
-  it("keeps the main copy when the issue has no worktree of its own", () => {
+  it("keeps the main copy when the issue has no worktree of its own", async () => {
     const facts: RemovalFacts = {
       ...cleanFacts,
       check: { status: "warn", path: mainCopy, message: "no worktree" },
       state: null,
     };
 
-    finish(
+    await finish(
       issue.number,
       okSwitch(),
       probeWith({ facts: vi.fn(() => facts) }),
@@ -606,36 +610,36 @@ describe("finish", () => {
     );
   });
 
-  it("keeps the worktree when git cannot inspect it", () => {
+  it("keeps the worktree when git cannot inspect it", async () => {
     const facts = vi.fn((): RemovalFacts => {
       throw new Error("git exploded");
     });
 
-    finish(issue.number, okSwitch(), probeWith({ facts }), pullRequestOn);
+    await finish(issue.number, okSwitch(), probeWith({ facts }), pullRequestOn);
 
     expect(printed(log)).toContain(
       "worktree removal: stays — could not inspect #80's worktree: git exploded",
     );
   });
 
-  it("prints nothing about removal when the branch blocks the pull request", () => {
+  it("prints nothing about removal when the branch blocks the pull request", async () => {
     vi.mocked(defaultBranchFailure).mockReturnValueOnce(
       "on the default branch",
     );
 
-    finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+    await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
 
     expect(printed(log)).not.toContain("worktree removal:");
   });
 
-  it("prints nothing about removal when the pull request cannot be opened", () => {
-    vi.mocked(createPullRequest).mockImplementationOnce(() => {
-      throw new Error("gh pr create failed");
-    });
+  it("prints nothing about removal when the pull request cannot be opened", async () => {
+    vi.mocked(createPullRequest).mockRejectedValueOnce(
+      new Error("gh pr create failed"),
+    );
 
-    expect(() =>
+    await expect(
       finish(issue.number, okSwitch(), probeWith(), pullRequestOn),
-    ).toThrow("gh pr create failed");
+    ).rejects.toThrow("gh pr create failed");
     expect(printed(log)).not.toContain("worktree removal:");
   });
 });
@@ -677,8 +681,8 @@ describe("finish: pull request setting", () => {
     );
   };
 
-  it("opens the pull request when the setting is on", () => {
-    expect(finish(issue.number, okSwitch(), probeWith(), pullRequestOn)).toBe(
+  it("opens the pull request when the setting is on", async () => {
+    expect(await finish(issue.number, okSwitch(), probeWith(), pullRequestOn)).toBe(
       true,
     );
 
@@ -693,12 +697,12 @@ describe("finish: pull request setting", () => {
     expect(printed(log)).not.toContain(pullRequestNotEnabledNotice);
   });
 
-  it("reports the already-open pull request instead of creating a duplicate", () => {
-    vi.mocked(openPullRequestUrl).mockReturnValueOnce(
+  it("reports the already-open pull request instead of creating a duplicate", async () => {
+    vi.mocked(openPullRequestUrl).mockResolvedValueOnce(
       "https://github.com/owner/repo/pull/90",
     );
 
-    finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+    await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
 
     expect(createPullRequest).not.toHaveBeenCalled();
     expect(printed(log)).toContain(
@@ -706,8 +710,8 @@ describe("finish: pull request setting", () => {
     );
   });
 
-  it("removes the labels and offers the removal after opening the pull request", () => {
-    finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+  it("removes the labels and offers the removal after opening the pull request", async () => {
+    await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
 
     expect(removeReadyLabel).toHaveBeenCalledWith(issue.number);
     expect(removeGroupLabels).toHaveBeenCalledWith(issue.number);
@@ -716,65 +720,65 @@ describe("finish: pull request setting", () => {
     );
   });
 
-  it("skips the pull request and prints the notice when the setting is off", () => {
-    expect(finish(issue.number, okSwitch(), probeWith(), pullRequestOff)).toBe(
+  it("skips the pull request and prints the notice when the setting is off", async () => {
+    expect(await finish(issue.number, okSwitch(), probeWith(), pullRequestOff)).toBe(
       true,
     );
 
     expectFinishedWithoutPullRequest();
   });
 
-  it("prints the notice with how to enable pull request creation", () => {
-    finish(issue.number, okSwitch(), probeWith(), pullRequestOff);
+  it("prints the notice with how to enable pull request creation", async () => {
+    await finish(issue.number, okSwitch(), probeWith(), pullRequestOff);
 
     expect(printed(log)).toContain(
       "pull request creation is not enabled — enable it by re-running `npx @yaawn/workflow`",
     );
   });
 
-  it("opens the pull request when the main copy settings enable it", () => {
+  it("opens the pull request when the main copy settings enable it", async () => {
     writeSettings(
       JSON.stringify({ agent: "copilot", verificationOpensPullRequest: true }),
     );
 
-    finish(issue.number, okSwitch(), probeWith(), settingFromMainCopy);
+    await finish(issue.number, okSwitch(), probeWith(), settingFromMainCopy);
 
     expect(createPullRequest).toHaveBeenCalledOnce();
     expect(printed(log)).not.toContain(pullRequestNotEnabledNotice);
   });
 
-  it("skips the pull request when the main copy settings disable it", () => {
+  it("skips the pull request when the main copy settings disable it", async () => {
     writeSettings(
       JSON.stringify({ agent: "copilot", verificationOpensPullRequest: false }),
     );
 
-    finish(issue.number, okSwitch(), probeWith(), settingFromMainCopy);
+    await finish(issue.number, okSwitch(), probeWith(), settingFromMainCopy);
 
     expectFinishedWithoutPullRequest();
   });
 
-  it("skips the pull request when the main copy has no settings file", () => {
-    finish(issue.number, okSwitch(), probeWith(), settingFromMainCopy);
+  it("skips the pull request when the main copy has no settings file", async () => {
+    await finish(issue.number, okSwitch(), probeWith(), settingFromMainCopy);
 
     expectFinishedWithoutPullRequest();
   });
 
-  it("skips the pull request when the setting is missing from the file", () => {
+  it("skips the pull request when the setting is missing from the file", async () => {
     writeSettings(JSON.stringify({ agent: "copilot" }));
 
-    finish(issue.number, okSwitch(), probeWith(), settingFromMainCopy);
+    await finish(issue.number, okSwitch(), probeWith(), settingFromMainCopy);
 
     expectFinishedWithoutPullRequest();
   });
 
-  it("reads the setting only after the guards pass", () => {
+  it("reads the setting only after the guards pass", async () => {
     vi.mocked(defaultBranchFailure).mockReturnValueOnce(
       "on the default branch",
     );
     const opensPullRequest = vi.fn(pullRequestOn);
 
     expect(
-      finish(issue.number, okSwitch(), probeWith(), opensPullRequest),
+      await finish(issue.number, okSwitch(), probeWith(), opensPullRequest),
     ).toBe(false);
 
     expect(opensPullRequest).not.toHaveBeenCalled();
@@ -837,7 +841,7 @@ describe("removeWorktree", () => {
   });
 
   it("refuses while a verification run is active for the issue", async () => {
-    const remover = removerWith({ isRunActive: vi.fn(() => true) });
+    const remover = removerWith({ isRunActive: vi.fn(async () => true) });
 
     expect(await removeWorktree(issue.number, remover)).toBe(false);
     expect(remover.remove).not.toHaveBeenCalled();

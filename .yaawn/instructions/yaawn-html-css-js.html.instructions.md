@@ -1,8 +1,8 @@
 ---
-applyTo: '**/*.{html,css,ts,tsx,js,jsx}'
+applyTo: "**/*.{html,css,ts,tsx,js,jsx}"
 paths:
-  - '**/*.{html,css,ts,tsx,js,jsx}'
-description: 'When creating new features, resolve the needed logic in this order: HTML first, then HTML & CSS, and only then JavaScript/TypeScript.'
+  - "**/*.{html,css,ts,tsx,js,jsx}"
+description: "When creating new features, resolve the needed logic in this order: HTML first, then HTML & CSS, and only then JavaScript/TypeScript."
 ---
 
 ## HTML > CSS > JS

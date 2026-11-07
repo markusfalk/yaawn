@@ -25,4 +25,5 @@ export {
   type LinkRemovalFailure,
   type LinkRemovalResult,
 } from "./uninstall.js";
-export { VIBE_CONFIG, VIBE_SKILL_PATH } from "./vibe.js";
+export { VIBE_SKILL_PATH } from "./vibe-skill-paths.js";
+export { VIBE_CONFIG } from "./vibe.js";

@@ -17,12 +17,12 @@ import {
   type Prompts,
   type SelectChoice,
 } from "../wizard/index.js";
-import { type IssueRuns, issuesOf, pickerLabel, renderIssueDetails } from "./issue-details.js";
+import { renderIssueDetails } from "./issue-details-render.js";
+import { type IssueRuns, issuesOf, pickerLabel } from "./issue-picker.js";
 import {
   issueLogsDir,
   type MetricsLog,
   mergeMetricsLogs,
-  metricsLogPath,
   metricsLogPaths,
   readMetricsLog,
   UnsafeLogError,
@@ -172,7 +172,7 @@ function readLimitOrReport(
   }
 }
 
-/** Reads the shared log and every issue's own log; the first failing one is reported. */
+/** Reads every issue's own log; the first failing one is reported. */
 async function readLogsOrReport(
   projectRoot: string,
   messages: Messages,
@@ -185,7 +185,7 @@ async function readLogsOrReport(
       logPath = nextPath;
       logs.push({ path: nextPath, log: await readMetricsLog(nextPath) });
     }
-    return mergeMetricsLogs(logs, metricsLogPath(projectRoot));
+    return mergeMetricsLogs(logs);
   } catch (error) {
     if (error instanceof UnsafeLogError) {
       printError(stderr, fill(messages.metricsLogNotRegular, { path: oneLine(logPath) }));

@@ -1,8 +1,8 @@
 ---
-applyTo: '**/*.css'
+applyTo: "**/*.css"
 paths:
-  - '**/*.css'
-description: 'Write accessible CSS following the A11Y Project checklist: color contrast, visible focus, reduced motion, zoom and reflow, touch targets. See https://www.a11yproject.com/checklist/'
+  - "**/*.css"
+description: "Write accessible CSS following the A11Y Project checklist: color contrast, visible focus, reduced motion, zoom and reflow, touch targets. See https://www.a11yproject.com/checklist/"
 ---
 
 ## Accessible CSS

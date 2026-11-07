@@ -225,7 +225,7 @@ describe("loadConfig", () => {
     expect(yaawn !== undefined && isSeedOnly(yaawn, "metrics/README.md")).toBe(true);
     expect(yaawn !== undefined && isSeedOnly(yaawn, "README.md")).toBe(false);
     expect(yaawn !== undefined && isSeedOnly(yaawn, "yaawn-definition-of-done.md")).toBe(true);
-    expect(yaawn !== undefined && isSeedOnly(yaawn, "metrics/yaawn-runs.jsonl")).toBe(false);
+    expect(yaawn !== undefined && isSeedOnly(yaawn, "metrics/runs/yaawn-106.jsonl")).toBe(false);
   });
 
   it("resolves the user roles directory of the bundled config", () => {

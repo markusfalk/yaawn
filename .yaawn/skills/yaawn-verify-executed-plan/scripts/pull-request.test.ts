@@ -8,14 +8,11 @@ import {
   pushedStateFailures,
 } from "./pull-request.js";
 
-const { execFileSyncMock } = vi.hoisted(() => ({
-  execFileSyncMock: vi.fn(),
+const { ghMock } = vi.hoisted(() => ({
+  ghMock: vi.fn(),
 }));
 
-vi.mock("node:child_process", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  execFileSync: execFileSyncMock,
-}));
+vi.mock("../../../lib/yaawn-gh.js", () => ({ gh: ghMock }));
 
 const pushed = (overrides: Partial<PushedState>): PushedState => ({
   uncommittedChanges: "",
@@ -25,7 +22,7 @@ const pushed = (overrides: Partial<PushedState>): PushedState => ({
 });
 
 afterEach(() => {
-  execFileSyncMock.mockReset();
+  ghMock.mockReset();
 });
 
 describe("pushedStateFailures", () => {
@@ -95,21 +92,17 @@ describe("pullRequestTitle", () => {
 });
 
 describe("createPullRequest", () => {
-  it("assigns the pull request to the current GitHub user", () => {
-    execFileSyncMock.mockImplementation(
-      (command: string, args?: readonly string[]) => {
-        if (command === "gh" && args?.[0] === "issue") {
-          return "Verify executed plan works\n";
-        }
-        return "https://github.com/markusfalk/yaawn/pull/25\n";
-      },
+  it("assigns the pull request to the current GitHub user", async () => {
+    ghMock.mockImplementation(async (args: readonly string[]) =>
+      args[0] === "issue"
+        ? "Verify executed plan works\n"
+        : "https://github.com/markusfalk/yaawn/pull/25\n",
     );
 
-    const url = createPullRequest(25, "yaawn/25", "main");
+    const url = await createPullRequest(25, "yaawn/25", "main");
 
     expect(url).toBe("https://github.com/markusfalk/yaawn/pull/25");
-    expect(execFileSyncMock).toHaveBeenCalledWith(
-      "gh",
+    expect(ghMock).toHaveBeenCalledWith(
       [
         "pr",
         "create",
@@ -124,7 +117,6 @@ describe("createPullRequest", () => {
         "--head",
         "yaawn/25",
       ],
-      { encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] },
     );
   });
 });

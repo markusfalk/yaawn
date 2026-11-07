@@ -13,7 +13,7 @@ import { localMinute } from "./names.js";
 import { formatDuration } from "./render.js";
 
 const realPackageRoot = fileURLToPath(new URL("../../..", import.meta.url));
-const METRICS_LOG = path.join(".yaawn", "metrics", "yaawn-runs.jsonl");
+const METRICS_LOG = path.join(".yaawn", "metrics", "runs", "yaawn-1.jsonl");
 
 class TextSink extends Writable {
   text = "";
@@ -75,6 +75,7 @@ function runLine(
   return JSON.stringify({
     timestamp,
     issue,
+    step: "implement",
     state,
     agent,
     worktree: `/path/yaawn-${String(issue)}-slug`,
@@ -401,7 +402,7 @@ describe("readMetricsLog: durationMs", () => {
     ]);
   });
 
-  it("reads legacy lines without durationMs as runs and sessions with no duration", async () => {
+  it("reads lines without durationMs as runs and sessions with no duration", async () => {
     const log = await runsOf([runLine(141, "failed", "2026-11-06T12:00:00.000Z", [session("review-1", 100, 0, 0)])]);
 
     expect(log.unreadableLines).toEqual([]);
@@ -455,15 +456,8 @@ describe("readMetricsLog: step", () => {
     expect(log.runs[5]).toMatchObject({ issue: undefined, branch: undefined, agent: "claude", durationMs: 60_000 });
   });
 
-  it("reads a legacy line without a step as an implement run", async () => {
-    const log = await runsOf([runLine(151, "done", "2026-11-06T12:00:00.000Z", [session("review-1", 100, 0, 0)])]);
-
-    expect(log.unreadableLines).toEqual([]);
-    expect(log.runs).toMatchObject([{ issue: 151, step: "implement" }]);
-  });
-
-  it("marks a line with an unknown or non-text step unreadable, never counting it as another step", async () => {
-    const malformed: readonly unknown[] = ["Prepare", "deploy", "", null, 1, true, {}, []];
+  it("marks a line with a missing, unknown or non-text step unreadable, never counting it as another step", async () => {
+    const malformed: readonly unknown[] = [undefined, "Prepare", "deploy", "", null, 1, true, {}, []];
 
     const log = await runsOf([...malformed.map((step) => stepLine(step)), stepLine("save")]);
 
