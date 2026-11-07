@@ -35,6 +35,11 @@ export const laneMetricsPath = (issue: number): string =>
 
 export type RunMetricState = Exclude<LaneOutcomeState, "started">;
 
+// The plan workflow step a log line belongs to. Lines written before steps
+// existed have no step and are implement runs.
+export const runSteps = ["prepare", "create", "save", "implement", "verify"] as const;
+export type RunStep = (typeof runSteps)[number];
+
 // One session as logged: its token totals plus its peak context. A null
 // peakContext means "not recorded"; log lines written before peaks existed
 // have no peakContext key at all. durationMs is the session's wall-clock
@@ -55,7 +60,10 @@ export interface LaneMetric {
 // One line of the metrics log: one lane of one run, at the moment it ended.
 export interface RunMetric {
   timestamp: string;
-  issue: number;
+  // Absent for a step that ended without an issue, e.g. a prepare that
+  // stopped without saving one.
+  issue?: number;
+  step?: RunStep;
   state: RunMetricState;
   // Only for stopped lanes: the stage the lane was stopped in.
   stage?: StageLabel;
@@ -65,6 +73,18 @@ export interface RunMetric {
   worktree: string;
   branch: string;
   // The lane's wall-clock time from start to end, whatever its state.
+  durationMs?: number;
+  sessions: LaneSession[];
+}
+
+// One line of a prepare, create, save, or verify step: no worktree, branch,
+// debug, or prototype, since the step runs in the developer's own session.
+export interface StepMetric {
+  timestamp: string;
+  issue?: number;
+  step: Exclude<RunStep, "implement">;
+  state: "done";
+  agent: AgentName | "unknown";
   durationMs?: number;
   sessions: LaneSession[];
 }
@@ -165,7 +185,7 @@ export function parseLaneSessions(value: unknown, issue: number): LaneSession[] 
 // Appends one line. O_NOFOLLOW: never append through a symlink planted at
 // the log path; the whole line goes out in one write.
 export function appendRunMetric(
-  record: RunMetric,
+  record: RunMetric | StepMetric,
   logPath: string = metricsLogPath,
 ): void {
   mkdirSync(path.dirname(logPath), { recursive: true });

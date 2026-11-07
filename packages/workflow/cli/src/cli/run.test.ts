@@ -2024,6 +2024,32 @@ describe("run: metrics issue picker", () => {
     expect(calls.map((call) => call.cursor)).toEqual([names[0], names[1], names[3]]);
   });
 
+  it("totals all five steps of an issue on its picker row and lists step lines without an issue under no issue", async () => {
+    const stepLine = (step: string, issue: number | undefined, timestamp: string, inputTokens: number): string =>
+      runLine({ issue, step, timestamp, worktree: undefined, branch: undefined, sessions: [usageSession(step, inputTokens)] });
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      [
+        stepLine("prepare", 190, "2026-11-01T08:00:00.000Z", 1000),
+        stepLine("prepare", undefined, "2026-11-02T08:00:00.000Z", 300),
+        runLine({ issue: 190, timestamp: "2026-11-04T08:00:00.000Z", sessions: [usageSession("overnight-session-1", 2000)] }),
+        stepLine("verify", 190, "2026-11-05T08:00:00.000Z", 500),
+      ].join("\n") + "\n",
+    );
+    const messages = harness.messages();
+    const calls: PickerCall[] = [];
+
+    const outcome = await harness.run(["metrics"], { prompts: scriptedPicker([messages.metricsQuit], calls) });
+
+    expect(outcome.stderr).toBe("");
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(calls[0]?.names).toEqual([
+      `  #190  ${localMinute("2026-11-05T08:00:00.000Z")}  3 done  3.5k  -`,
+      `  ${messages.metricsNoIssue}  ${localMinute("2026-11-02T08:00:00.000Z")}  1 done  300  -`,
+      messages.metricsQuit,
+    ]);
+  });
+
   it.each([
     ["a red or orange dot on a colour terminal", { colors: true }, "●", "●", "\u001b[31m●\u001b[39m", "\u001b[38;2;255;135;0m●\u001b[39m"],
     ["a plain ! or ~ without colours", { colors: true, env: { NO_COLOR: "1" } }, "!", "~", "!", "~"],

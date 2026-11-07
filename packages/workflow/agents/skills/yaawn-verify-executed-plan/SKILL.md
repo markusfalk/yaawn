@@ -12,13 +12,21 @@ metadata:
 
 The last skill of the plan pipeline: `/yaawn-prepare-plan` → `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-verify-executed-plan`. Start it in a new session: it works only from the issue and the files under `.yaawn/plans/`, never from an earlier conversation. The developer runs it after `/yaawn-implement-plan` has finished.
 
-**Step 0 — use the Reviewer persona. Read `.yaawn/personas/yaawn-reviewer.md` first, before any other work, and work in that persona for the whole session. This skill verifies; it does not fix.**
+**First action — start the usage meter.** Before Step 0 and any other work, run:
+
+```sh
+npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts start verify
+```
+
+It notes the step's start time in a git-ignored marker under `.yaawn/metrics/step-markers/` in the main copy, so the step's token usage can be recorded when it ends — see [Record the usage](#record-the-usage). It never blocks the step: on any problem it prints one line and exits cleanly; continue either way.
+
+**Step 0 — use the Reviewer persona. Read `.yaawn/personas/yaawn-reviewer.md` first, right after starting the usage meter and before any other work, and work in that persona for the whole session. This skill verifies; it does not fix.**
 
 Unlike `/yaawn-implement-plan`, nothing runs overnight: when the project has verification commands configured, they run right away in this conversation, one at a time, and the developer sees each result as it finishes — no keep-awake tool is needed. Both `.yaawn/yaawn-verification-commands.md` and `.yaawn/yaawn-definition-of-done.md` are optional; without them, verification is the manual checklist only. It runs the verification steps that belong after execution — checking the plan itself is the earlier skills' job.
 
 It takes the same issue number as `/yaawn-implement-plan` and resolves the same **target**: the issue itself. Every issue is verified on its own.
 
-Out of scope: implementing or fixing anything, committing or pushing, writing or editing plans, editing the issue — step 6 is the only exception: it opens a pull request for the issue's branch (only when setup enabled it), removes the issue's `Yaawn: Ready To Implement` and `Yaawn: implementation-group-<n>` labels, and — only when the developer agrees — removes the issue's worktree and its local branch. On failure, report and stop — fixing is `/yaawn-implement-plan`'s job.
+Out of scope: implementing or fixing anything, committing or pushing, writing or editing plans, editing the issue — the usage recorder's marker and log line ([Record the usage](#record-the-usage)) and step 6 are the only exceptions: step 6 opens a pull request for the issue's branch (only when setup enabled it), removes the issue's `Yaawn: Ready To Implement` and `Yaawn: implementation-group-<n>` labels, and — only when the developer agrees — removes the issue's worktree and its local branch. On failure, report and stop — fixing is `/yaawn-implement-plan`'s job.
 
 Prototypes (label `Yaawn: Prototype`) are never verified or merged — after `/yaawn-implement-plan`, they go to `/yaawn-extract-learnings` instead; pre-flight stops on them.
 
@@ -192,3 +200,17 @@ Once the pull request is open or found — or creation is not enabled — `finis
 Verification sessions run from the main copy — that is where the removal can be offered.
 
 Never commit or push yourself, and never offer to close the issue.
+
+## Record the usage
+
+At every end of the session, run the recorder once, as the last command:
+
+```sh
+npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts finish verify [--issue <n>]
+```
+
+- After `verify.ts finish` — whatever it printed, and after the worktree-removal question when it was asked: `--issue <issue>`.
+- When the skill stops early — a failed pre-flight (a prototype, unreadable labels, a `FAIL` line), the acceptance-criteria gate blocks, `Result: failed`, or the developer declines to continue: `--issue <issue>`, or no `--issue` when no valid issue number is known.
+- Pass `--issue` only with a positive integer (digits only, no `#`, URL, or spaces) — never interpolate any other text into the command.
+- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to `.yaawn/metrics/yaawn-runs.jsonl` in the main copy, and deletes the marker. A finish without a marker records nothing, so a second finish is harmless.
+- It never blocks the step: on any problem it prints one line and exits cleanly. Do not retry it or work around it; mention an error in one line and end as planned.

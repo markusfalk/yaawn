@@ -272,6 +272,82 @@ describe("runMetrics: token trend", () => {
     expect(perPlanStep).toMatch(/#140\b.*\s30m$/m);
     expect(perPlanStep).toMatch(/#141\b.*\s-$/m);
   });
+
+  it("totals all five steps of an issue with a done implement run, per plan step implement only, step-only issues left out", async () => {
+    const stepLine = (step: string, issue: number | undefined, timestamp: string, durationMs: number): string =>
+      JSON.stringify({
+        timestamp,
+        ...(issue === undefined ? {} : { issue }),
+        step,
+        state: "done",
+        agent: "claude",
+        durationMs,
+        sessions: [{ ...(session(step, 100, 0, 10) as object), durationMs }],
+      });
+    const implement = JSON.stringify({
+      ...(JSON.parse(
+        runLine(160, "done", "2026-11-04T12:00:00.000Z", [
+          session("overnight-session-1", 100, 0, 0),
+          session("overnight-session-2", 100, 0, 0),
+        ]),
+      ) as object),
+      durationMs: 2_400_000,
+    });
+    await fs.writeFile(
+      path.join(projectRoot, METRICS_LOG),
+      `${[
+        stepLine("prepare", 160, "2026-11-01T12:00:00.000Z", 600_000),
+        stepLine("create", 160, "2026-11-02T12:00:00.000Z", 300_000),
+        stepLine("save", 160, "2026-11-03T12:00:00.000Z", 60_000),
+        implement,
+        stepLine("verify", 160, "2026-11-05T12:00:00.000Z", 1_200_000),
+        stepLine("prepare", 161, "2026-11-05T13:00:00.000Z", 600_000),
+        stepLine("verify", 161, "2026-11-05T14:00:00.000Z", 600_000),
+        stepLine("prepare", undefined, "2026-11-05T15:00:00.000Z", 600_000),
+      ].join("\n")}\n`,
+    );
+
+    const stdout = await stdoutPicking([]);
+
+    const trend = stdout.split("Peak context vs. limit")[0]?.split("Total per run:")[1] ?? "";
+    const [perRun = "", perPlanStep = ""] = trend.split("Total per plan step:");
+    const rowsOf = (line: string): string[] => line.split("\n").filter((row) => /^\d{4}-\d{2}-\d{2} #/.test(row));
+    expect(rowsOf(perRun)).toHaveLength(1);
+    expect(rowsOf(perRun)[0]).toMatch(/^2026-11-05 #160\b.*\s1h 16m$/);
+    expect(rowsOf(perPlanStep)).toHaveLength(1);
+    expect(rowsOf(perPlanStep)[0]).toMatch(/#160\b.*\s20m$/);
+  });
+
+  it("keeps an implement run whose branch is followed by a step line and another branch of the same issue", async () => {
+    const implementOn = (branch: string, timestamp: string, durationMs: number): string =>
+      JSON.stringify({
+        ...(JSON.parse(runLine(170, "done", timestamp, [session("overnight-session-1", 100, 0, 0)])) as object),
+        branch,
+        durationMs,
+      });
+    const verify = JSON.stringify({
+      timestamp: "2026-11-02T12:00:00.000Z",
+      issue: 170,
+      step: "verify",
+      state: "done",
+      agent: "claude",
+      durationMs: 60_000,
+      sessions: [session("verify", 100, 0, 10)],
+    });
+    await fs.writeFile(
+      path.join(projectRoot, METRICS_LOG),
+      `${[
+        implementOn("yaawn/170-a", "2026-11-01T12:00:00.000Z", 600_000),
+        verify,
+        implementOn("yaawn/170-b", "2026-11-03T12:00:00.000Z", 1_200_000),
+      ].join("\n")}\n`,
+    );
+
+    const stdout = await stdoutPicking([]);
+
+    const perRun = stdout.split("Total per run:")[1]?.split("Total per plan step:")[0] ?? "";
+    expect(perRun).toMatch(/#170\b.*\s11m$/m);
+  });
 });
 
 describe("formatDuration", () => {
@@ -346,6 +422,53 @@ describe("readMetricsLog: durationMs", () => {
       expect(run.sessions).toMatchObject([{ label: "overnight-session-1", durationMs: undefined }]);
       expect(run.sessions[0]?.usage).toBeDefined();
     }
+  });
+});
+
+describe("readMetricsLog: step", () => {
+  /** One logged step line of issue 150 without worktree and branch, or of no issue when withIssue is false. */
+  function stepLine(step: unknown, withIssue = true): string {
+    return JSON.stringify({
+      timestamp: "2026-11-06T12:00:00.000Z",
+      ...(withIssue ? { issue: 150 } : {}),
+      step,
+      state: "done",
+      agent: "claude",
+      durationMs: 60_000,
+      sessions: [{ ...(session(step, 100, 0, 10) as object), durationMs: 60_000 }],
+    });
+  }
+
+  async function runsOf(lines: readonly string[]): Promise<Awaited<ReturnType<typeof readMetricsLog>>> {
+    const logPath = path.join(projectRoot, METRICS_LOG);
+    await fs.writeFile(logPath, `${lines.join("\n")}\n`);
+    return readMetricsLog(logPath);
+  }
+
+  it("reads the step of each of the five steps and a step line without an issue", async () => {
+    const steps = ["prepare", "create", "save", "implement", "verify"] as const;
+
+    const log = await runsOf([...steps.map((step) => stepLine(step)), stepLine("prepare", false)]);
+
+    expect(log.unreadableLines).toEqual([]);
+    expect(log.runs.map((run) => run.step)).toEqual([...steps, "prepare"]);
+    expect(log.runs[5]).toMatchObject({ issue: undefined, branch: undefined, agent: "claude", durationMs: 60_000 });
+  });
+
+  it("reads a legacy line without a step as an implement run", async () => {
+    const log = await runsOf([runLine(151, "done", "2026-11-06T12:00:00.000Z", [session("review-1", 100, 0, 0)])]);
+
+    expect(log.unreadableLines).toEqual([]);
+    expect(log.runs).toMatchObject([{ issue: 151, step: "implement" }]);
+  });
+
+  it("marks a line with an unknown or non-text step unreadable, never counting it as another step", async () => {
+    const malformed: readonly unknown[] = ["Prepare", "deploy", "", null, 1, true, {}, []];
+
+    const log = await runsOf([...malformed.map((step) => stepLine(step)), stepLine("save")]);
+
+    expect(log.unreadableLines).toEqual(malformed.map((_step, index) => index + 1));
+    expect(log.runs).toMatchObject([{ step: "save" }]);
   });
 });
 
@@ -424,13 +547,13 @@ describe("runMetrics: issue details", () => {
   it("lists the non-empty stages in order with their subtotals and shares", async () => {
     const { cells: lines } = await detailsOf("#106");
 
-    expect(lines.filter((line) => !line.startsWith(" "))).toEqual([
-      expect.stringMatching(/^implement\s+2\.1k\s+1\.6k\s+300\s+4k\s+80%\s+-$/),
-      expect.stringMatching(/^summarize\s+no data\s+-$/),
-      expect.stringMatching(/^review\s+450\s+0\s+50\s+500\s+10%\s+-$/),
-      expect.stringMatching(/^fix\s+450\s+0\s+50\s+500\s+10%\s+-$/),
-      expect.stringMatching(/^total\s+3k\s+1\.6k\s+400\s+5k\b/),
+    expect(lines.filter((line) => /^ {2}\S/.test(line))).toEqual([
+      expect.stringMatching(/^ {2}implement\s+2\.1k\s+1\.6k\s+300\s+4k\s+80%\s+-$/),
+      expect.stringMatching(/^ {2}summarize\s+no data\s+-$/),
+      expect.stringMatching(/^ {2}review\s+450\s+0\s+50\s+500\s+10%\s+-$/),
+      expect.stringMatching(/^ {2}fix\s+450\s+0\s+50\s+500\s+10%\s+-$/),
     ]);
+    expect(lines.at(-1)).toMatch(/^total\s+3k\s+1\.6k\s+400\s+5k\b/);
   });
 
   it("marks a label partial when only some runs holding it have usage", async () => {
@@ -442,9 +565,9 @@ describe("runMetrics: issue details", () => {
   it("shows no data for labels without usage in any run and keeps them as rows", async () => {
     const { cells: lines } = await detailsOf("#106");
 
-    expect(lines.filter((line) => /^\s+\S.*no data\s+-$/.test(line))).toEqual([
-      expect.stringMatching(/^\s+plan step 2\s+no data\s+-$/),
-      expect.stringMatching(/^\s+summary\s+no data\s+-$/),
+    expect(lines.filter((line) => /^ {4}\S.*no data\s+-$/.test(line))).toEqual([
+      expect.stringMatching(/^ {4}plan step 2\s+no data\s+-$/),
+      expect.stringMatching(/^ {4}summary\s+no data\s+-$/),
     ]);
   });
 
@@ -459,9 +582,14 @@ describe("runMetrics: issue details", () => {
 
     expect(stdout.replaceAll(CLEAR_SCREEN, "")).not.toContain("\u001b");
     expect(lines).toEqual([
-      expect.stringMatching(/^other\s+150\s+0\s+50\s+200\s+100%\s+-$/),
-      expect.stringMatching(/^\s+my red label\s+100\s+0\s+0\s+100\s+50%\s+-$/),
-      expect.stringMatching(/^\s+unnamed\s+50\s+0\s+50\s+100\s+50%\s+-$/),
+      expect.stringMatching(/^prepare\s+no data\s+-$/),
+      expect.stringMatching(/^create\s+no data\s+-$/),
+      expect.stringMatching(/^save\s+no data\s+-$/),
+      expect.stringMatching(/^implement\s+150\s+0\s+50\s+200\s+100%\s+-$/),
+      expect.stringMatching(/^ {2}other\s+150\s+0\s+50\s+200\s+100%\s+-$/),
+      expect.stringMatching(/^ {4}my red label\s+100\s+0\s+0\s+100\s+50%\s+-$/),
+      expect.stringMatching(/^ {4}unnamed\s+50\s+0\s+50\s+100\s+50%\s+-$/),
+      expect.stringMatching(/^verify\s+no data\s+-$/),
       expect.stringMatching(/^total\s+150\s+0\s+50\s+200\b/),
     ]);
   });
@@ -488,24 +616,26 @@ describe("runMetrics: issue details", () => {
     for (const line of [...header, ...lines]) {
       expect(Array.from(line).length).toBeLessThanOrEqual(40);
     }
-    expect(lines).toContainEqual(expect.stringMatching(/^\s+a-ve.*…\s+100\s+0%\s+-$/));
-    // The duration column narrows the name column, so "plan step 1" is cut to "plan …" here.
-    expect(lines).toContainEqual(expect.stringMatching(/^\s+plan.*…\s+█+▓+░+\s+1\.3M\s+100%\s+-$/));
+    expect(lines).toContainEqual(expect.stringMatching(/^ {4}a-v…\s+100\s+0%\s+-$/));
+    // The duration column and the session indent narrow the name, so "plan step 1" is cut to "pla…" here.
+    expect(lines).toContainEqual(expect.stringMatching(/^ {4}pla…\s+█+▓+░+\s+1\.3M\s+100%\s+-$/));
   });
 
   it("draws a stacked fresh, cached and output bar on every stage and session row with usage, the largest filling the bar", async () => {
     const { lines } = await detailsOf("#106");
 
     const barOf = (name: string): string => {
-      const line = lines.find((row) => row.trimStart().startsWith(`${name} `)) ?? "";
+      const line = lines.find((row) => row.startsWith(`${name} `)) ?? "";
       return line.match(/[█▓░]+/)?.[0] ?? "";
     };
     expect(barOf("implement")).toMatch(/^█+▓+░+$/);
-    expect(barOf("plan step 1")).toBe(barOf("implement"));
-    expect(barOf("review")).toMatch(/^█+░*$/);
-    expect(barOf("review").length).toBeLessThan(barOf("implement").length);
-    expect(barOf("fix blocking findings")).toBe(barOf("review"));
-    for (const name of ["summarize", "summary", "plan step 2", "total"]) {
+    expect(barOf("  implement")).toMatch(/^█+▓+░+$/);
+    expect(barOf("  implement").length).toBeLessThan(barOf("implement").length);
+    expect(barOf("    plan step 1")).toBe(barOf("  implement"));
+    expect(barOf("  review")).toMatch(/^█+░*$/);
+    expect(barOf("  review").length).toBeLessThan(barOf("  implement").length);
+    expect(barOf("    fix blocking findings")).toBe(barOf("  review"));
+    for (const name of ["prepare", "create", "save", "verify", "  summarize", "    summary", "    plan step 2", "total"]) {
       expect(barOf(name)).toBe("");
     }
   });
@@ -571,20 +701,25 @@ describe("runMetrics: issue details", () => {
     const { cells: lines } = await detailsOf("#160");
 
     expect(lines).toEqual([
-      expect.stringMatching(/^implement\s+4k\s+0\s+0\s+4k\s+80%\s+1h 05m$/),
-      expect.stringMatching(/^\s+plan step 1\s+3k\s+0\s+0\s+3k\s+60%\s+1h 05m$/),
-      expect.stringMatching(/^\s+plan step 2\s+1k\s+0\s+0\s+1k\s+20%\s+-$/),
-      expect.stringMatching(/^summarize\s+no data\s+42s$/),
-      expect.stringMatching(/^\s+summary\s+no data\s+42s$/),
-      expect.stringMatching(/^review\s+1k\s+0\s+0\s+1k\s+20%\s+2m$/),
-      expect.stringMatching(/^\s+review 1\s+1k\s+0\s+0\s+1k\s+20%\s+2m$/),
+      expect.stringMatching(/^prepare\s+no data\s+-$/),
+      expect.stringMatching(/^create\s+no data\s+-$/),
+      expect.stringMatching(/^save\s+no data\s+-$/),
+      expect.stringMatching(/^implement\s+5k\s+0\s+0\s+5k\s+100%\s+1h 07m$/),
+      expect.stringMatching(/^ {2}implement\s+4k\s+0\s+0\s+4k\s+80%\s+1h 05m$/),
+      expect.stringMatching(/^ {4}plan step 1\s+3k\s+0\s+0\s+3k\s+60%\s+1h 05m$/),
+      expect.stringMatching(/^ {4}plan step 2\s+1k\s+0\s+0\s+1k\s+20%\s+-$/),
+      expect.stringMatching(/^ {2}summarize\s+no data\s+42s$/),
+      expect.stringMatching(/^ {4}summary\s+no data\s+42s$/),
+      expect.stringMatching(/^ {2}review\s+1k\s+0\s+0\s+1k\s+20%\s+2m$/),
+      expect.stringMatching(/^ {4}review 1\s+1k\s+0\s+0\s+1k\s+20%\s+2m$/),
+      expect.stringMatching(/^verify\s+no data\s+-$/),
       expect.stringMatching(/^total\s+5k\s+0\s+0\s+5k\s+1h 07m$/),
     ]);
     const narrow = await detailsOf("#160", 40);
     for (const line of [...narrow.header, ...narrow.lines]) {
       expect(Array.from(line).length).toBeLessThanOrEqual(40);
     }
-    expect(narrow.lines).toContainEqual(expect.stringMatching(/^\s+plan.*…\s+█+\s+3k\s+60%\s+1h 05m$/));
+    expect(narrow.lines).toContainEqual(expect.stringMatching(/^ {4}pla…\s+█+\s+3k\s+60%\s+1h 05m$/));
     expect(narrow.lines.at(-1)).toMatch(/^total\s+5k\s+1h 07m$/);
   });
 
@@ -594,5 +729,123 @@ describe("runMetrics: issue details", () => {
     const screen = stdout.split(CLEAR_SCREEN).at(-1) ?? "";
     expect(screen).toMatch(/█/);
     expect(screen).not.toContain("\u001b");
+  });
+});
+
+describe("runMetrics: issue details steps", () => {
+  /** One logged step line of the issue with one session of the given usage, none when usage is undefined. */
+  function stepLine(
+    step: string,
+    issue: number,
+    timestamp: string,
+    usage: readonly [fresh: number, cached: number, output: number] | undefined,
+    durationMs: number,
+  ): string {
+    const stepSession =
+      usage === undefined ? sessionWithoutUsage(step) : session(step, usage[0] + usage[1], usage[1], usage[2]);
+    return JSON.stringify({
+      timestamp,
+      issue,
+      step,
+      state: "done",
+      agent: "claude",
+      durationMs,
+      sessions: [{ ...(stepSession as object), durationMs }],
+    });
+  }
+
+  function timed(loggedSession: unknown, durationMs: number): unknown {
+    return { ...(loggedSession as object), durationMs };
+  }
+
+  /** The table row of a run of the step at the ISO timestamp: its name, then the given cells pattern. */
+  function runRow(step: string, timestamp: string, cells: string): RegExp {
+    return new RegExp(`^ {2}${step} ${localMinute(Date.parse(timestamp))}\\s+${cells}$`);
+  }
+
+  async function writeLog(lines: readonly string[]): Promise<void> {
+    await fs.writeFile(path.join(projectRoot, METRICS_LOG), `${lines.join("\n")}\n`);
+  }
+
+  it("lists the five steps in workflow order, implement's stages and sessions underneath, and the total over all five steps", async () => {
+    await writeLog([
+      stepLine("verify", 170, "2026-11-05T12:00:00.000Z", [400, 0, 100], 120_000),
+      stepLine("create", 170, "2026-11-02T12:00:00.000Z", [500, 0, 0], 60_000),
+      runLine(170, "done", "2026-11-04T12:00:00.000Z", [
+        timed(session("overnight-session-1", 1000, 0, 0), 600_000),
+        timed(session("overnight-session-2", 1000, 0, 0), 600_000),
+      ]),
+    ]);
+
+    const { cells: lines } = await detailsOf("#170");
+
+    expect(lines).toEqual([
+      expect.stringMatching(/^prepare\s+no data\s+-$/),
+      expect.stringMatching(/^create\s+500\s+0\s+0\s+500\s+17%\s+1m$/),
+      expect.stringMatching(runRow("create", "2026-11-02T12:00:00.000Z", "500\\s+0\\s+0\\s+500\\s+17%\\s+1m")),
+      expect.stringMatching(/^save\s+no data\s+-$/),
+      expect.stringMatching(/^implement\s+2k\s+0\s+0\s+2k\s+67%\s+20m$/),
+      expect.stringMatching(/^ {2}implement\s+2k\s+0\s+0\s+2k\s+67%\s+20m$/),
+      expect.stringMatching(/^ {4}plan step 1\s+1k\s+0\s+0\s+1k\s+33%\s+10m$/),
+      expect.stringMatching(/^ {4}plan step 2\s+1k\s+0\s+0\s+1k\s+33%\s+10m$/),
+      expect.stringMatching(/^verify\s+400\s+0\s+100\s+500\s+17%\s+2m$/),
+      expect.stringMatching(runRow("verify", "2026-11-05T12:00:00.000Z", "400\\s+0\\s+100\\s+500\\s+17%\\s+2m")),
+      expect.stringMatching(/^total\s+2\.9k\s+0\s+100\s+3k\s+23m$/),
+    ]);
+  });
+
+  it("lists each run of a step that ran more than once with its date and time, added to the step's subtotal", async () => {
+    await writeLog([
+      stepLine("create", 171, "2026-11-03T12:00:00.000Z", [300, 0, 30], 120_000),
+      stepLine("create", 171, "2026-11-02T12:00:00.000Z", [100, 0, 10], 60_000),
+      runLine(171, "done", "2026-11-04T12:00:00.000Z", [session("overnight-session-1", 560, 0, 0)]),
+    ]);
+
+    const { cells: lines } = await detailsOf("#171");
+
+    const create = lines.findIndex((line) => /^create\s/.test(line));
+    expect(lines.slice(create, create + 4)).toEqual([
+      expect.stringMatching(/^create\s+400\s+0\s+40\s+440\s+44%\s+3m$/),
+      expect.stringMatching(runRow("create", "2026-11-02T12:00:00.000Z", "100\\s+0\\s+10\\s+110\\s+11%\\s+1m")),
+      expect.stringMatching(runRow("create", "2026-11-03T12:00:00.000Z", "300\\s+0\\s+30\\s+330\\s+33%\\s+2m")),
+      expect.stringMatching(/^save\s+no data\s+-$/),
+    ]);
+  });
+
+  it("shows no data for a step without records and a run without usage, leaving them out of totals and shares", async () => {
+    await writeLog([
+      stepLine("create", 172, "2026-11-02T12:00:00.000Z", [500, 0, 0], 60_000),
+      runLine(172, "done", "2026-11-04T12:00:00.000Z", [session("overnight-session-1", 500, 0, 0)]),
+      stepLine("verify", 172, "2026-11-05T12:00:00.000Z", undefined, 60_000),
+    ]);
+
+    const { cells: lines } = await detailsOf("#172");
+
+    expect(lines.filter((line) => !/^ {4}/.test(line))).toEqual([
+      expect.stringMatching(/^prepare\s+no data\s+-$/),
+      expect.stringMatching(/^create\s+500\s+0\s+0\s+500\s+50%\s+1m$/),
+      expect.stringMatching(runRow("create", "2026-11-02T12:00:00.000Z", "500\\s+0\\s+0\\s+500\\s+50%\\s+1m")),
+      expect.stringMatching(/^save\s+no data\s+-$/),
+      expect.stringMatching(/^implement\s+500\s+0\s+0\s+500\s+50%\s+-$/),
+      expect.stringMatching(/^ {2}implement\s+500\s+0\s+0\s+500\s+50%\s+-$/),
+      expect.stringMatching(/^verify\s+no data\s+1m$/),
+      expect.stringMatching(runRow("verify", "2026-11-05T12:00:00.000Z", "no data\\s+1m")),
+      expect.stringMatching(/^total\s+1k\s+0\s+0\s+1k\s/),
+    ]);
+  });
+
+  it("shows a legacy issue's implement usage and no data for the other four steps", async () => {
+    await writeLog([runLine(173, "done", "2026-11-04T12:00:00.000Z", [session("overnight-session-1", 1000, 0, 0)])]);
+
+    const { cells: lines } = await detailsOf("#173");
+
+    expect(lines.filter((line) => !line.startsWith(" "))).toEqual([
+      expect.stringMatching(/^prepare\s+no data\s+-$/),
+      expect.stringMatching(/^create\s+no data\s+-$/),
+      expect.stringMatching(/^save\s+no data\s+-$/),
+      expect.stringMatching(/^implement\s+1k\s+0\s+0\s+1k\s+100%\s+-$/),
+      expect.stringMatching(/^verify\s+no data\s+-$/),
+      expect.stringMatching(/^total\s+1k\s+0\s+0\s+1k\s+-$/),
+    ]);
   });
 });

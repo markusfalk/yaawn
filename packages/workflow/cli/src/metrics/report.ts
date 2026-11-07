@@ -105,43 +105,63 @@ interface IssueRuns {
 }
 
 /**
- * Builds the report from the log. The trend holds one row per issue with a done run and token data,
- * merging the sessions of all its runs, ordered by its latest run, ties in file order (the sort is
- * stable); the per-plan-step line leaves out issues without plan-step sessions. The limit check holds
- * the sessions of runs of every state whose recorded peak is near or over limit, the newest run first.
+ * Builds the report from the log. The trend holds one row per issue with a done implement run and token data,
+ * merging the sessions of all its runs of all five steps, ordered by its latest run, ties in file order (the sort
+ * is stable); the per-plan-step line counts only the implement runs and leaves out issues without plan-step
+ * sessions. The limit check holds the sessions of runs of every state whose recorded peak is near or over limit,
+ * the newest run first.
  */
 export function buildReport(log: MetricsLog, limit: number): MetricsReport {
   const byTime = [...log.runs].sort((a, b) => a.time - b.time);
   const trendIssues = issueRunsOf(byTime).filter(isTrendIssue);
-  const totals = trendIssues.map(totalRow);
-  const perPlanStep = trendIssues.flatMap((issue, index) => {
-    const steps = planStepsOf(issue);
-    const row = totals[index];
-    return steps === 0 || row === undefined ? [] : [perStepRow(row, steps)];
+  const perPlanStep = trendIssues.flatMap((issue) => {
+    const implement = implementRunsOf(issue);
+    const steps = planStepsOf(implement);
+    return steps === 0 ? [] : [perStepRow(totalRow(implement), steps)];
   });
   return {
     statistics: statisticsOf(log),
-    totalPerRun: trendLine(totals),
+    totalPerRun: trendLine(trendIssues.map(totalRow)),
     totalPerPlanStep: trendLine(perPlanStep),
     limitCheck: limitCheckOf(byTime, limit),
   };
 }
 
-/** Groups the runs by issue and branch, ordered by each issue's latest run; a run without issue stands alone. */
+/**
+ * Groups the runs by issue and branch, ordered by each group's latest run, ties in file order; a run without issue
+ * stands alone. Every run lands in at least one group.
+ */
 function issueRunsOf(byTime: readonly LoggedRun[]): readonly IssueRuns[] {
-  return byTime
-    .filter((run, index) => !byTime.slice(index + 1).some((later) => isSameIssue(run, later)))
-    .map((latest) => ({ latest, runs: byTime.filter((run) => isSameIssue(run, latest)) }));
+  const loneRuns = byTime.filter((run) => run.issue === undefined).map((run) => [run]);
+  const issues = new Set(byTime.flatMap((run) => (run.issue === undefined ? [] : [run.issue])));
+  const issueGroups = [...issues].flatMap((issue) => branchGroupsOf(byTime.filter((run) => run.issue === issue)));
+  return [...loneRuns, ...issueGroups]
+    .map((runs) => ({ latest: runs[runs.length - 1], runs }))
+    .sort((a, b) => byTime.indexOf(a.latest) - byTime.indexOf(b.latest));
 }
 
-/** A relaunch resumes the same issue on the same branch; without a branch the issue alone decides. */
-function isSameIssue(a: LoggedRun, b: LoggedRun): boolean {
-  return a === b || (a.issue !== undefined && a.issue === b.issue && a.branch === b.branch);
+/**
+ * A relaunch resumes the same issue on the same branch, so each branch forms its own group; a step line has no
+ * branch, so it joins every branch group of its issue. An issue without any branch forms one group.
+ */
+function branchGroupsOf(issueRuns: readonly LoggedRun[]): readonly (readonly LoggedRun[])[] {
+  const branches = new Set(issueRuns.flatMap((run) => (run.branch === undefined ? [] : [run.branch])));
+  return branches.size === 0
+    ? [issueRuns]
+    : [...branches].map((branch) => issueRuns.filter((run) => run.branch === branch || run.branch === undefined));
 }
 
-/** Every run of a finished issue spent tokens on it, so its failed and stopped runs count as well. */
+/**
+ * An issue enters the trend only through a finished implement run; every run of it spent tokens on it, so its
+ * failed and stopped runs and its other steps count as well.
+ */
 function isTrendIssue({ runs }: IssueRuns): boolean {
-  return runs.some((run) => run.state === "done") && runs.some(hasTokenData);
+  return runs.some((run) => run.state === "done" && run.step === "implement") && runs.some(hasTokenData);
+}
+
+/** The issue's implement runs only, keeping its latest run's date. */
+function implementRunsOf(issue: IssueRuns): IssueRuns {
+  return { latest: issue.latest, runs: issue.runs.filter((run) => run.step === "implement") };
 }
 
 function sessionsOf({ runs }: IssueRuns): readonly LoggedSession[] {

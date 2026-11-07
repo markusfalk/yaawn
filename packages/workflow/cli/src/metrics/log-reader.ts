@@ -9,6 +9,11 @@ const RUN_STATES = ["done", "failed", "stopped"] as const;
 
 export type RunState = (typeof RUN_STATES)[number];
 
+/** The five workflow steps that record their usage, in workflow order. */
+export const RUN_STEPS = ["prepare", "create", "save", "implement", "verify"] as const;
+
+export type RunStep = (typeof RUN_STEPS)[number];
+
 /** The token counts of one agent, or of all agents together, in one session. */
 export interface AgentUsage {
   readonly inputTokens: number;
@@ -37,12 +42,14 @@ export interface LoggedSession {
 }
 
 /**
- * One logged implement-plan run; issue is undefined when it is not a number, branch and agent when not a string,
- * durationMs when it is not a non-negative whole number of milliseconds.
+ * One logged run of a workflow step; step is implement when the line has none (lines written before steps were
+ * recorded). issue is undefined when it is not a number, branch and agent when not a string, durationMs when it is
+ * not a non-negative whole number of milliseconds.
  */
 export interface LoggedRun {
   readonly time: number;
   readonly issue: number | undefined;
+  readonly step: RunStep;
   readonly branch: string | undefined;
   readonly agent: string | undefined;
   readonly state: RunState;
@@ -195,8 +202,9 @@ function parseRun(line: string): LoggedRun | undefined {
   if (!isRecord(value)) {
     return undefined;
   }
-  const { timestamp, issue, branch, agent, state, durationMs, sessions } = value;
-  if (typeof timestamp !== "string" || !isRunState(state) || !Array.isArray(sessions)) {
+  const { timestamp, issue, step = "implement", branch, agent, state, durationMs, sessions } = value;
+  // An unknown step makes the line unreadable rather than counting its tokens under another step.
+  if (typeof timestamp !== "string" || !isRunStep(step) || !isRunState(state) || !Array.isArray(sessions)) {
     return undefined;
   }
   const time = Date.parse(timestamp);
@@ -206,6 +214,7 @@ function parseRun(line: string): LoggedRun | undefined {
   return {
     time,
     issue: typeof issue === "number" && Number.isSafeInteger(issue) ? issue : undefined,
+    step,
     branch: typeof branch === "string" ? branch : undefined,
     agent: typeof agent === "string" ? agent : undefined,
     state,
@@ -278,6 +287,10 @@ function isCount(value: unknown): value is number {
 
 function isRunState(value: unknown): value is RunState {
   return RUN_STATES.some((state) => state === value);
+}
+
+function isRunStep(value: unknown): value is RunStep {
+  return RUN_STEPS.some((step) => step === value);
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
