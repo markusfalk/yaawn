@@ -8,11 +8,11 @@ metadata:
 
 Work in the product owner persona (`.yaawn/personas/yaawn-product-owner.md`).
 
-Grill the bug report itself — summary, steps to reproduce, current and expected behavior, environment. Never ask about code, files, suspected causes, or fixes. To grill how the fix will be built, use `/yaawn-grill-design`.
+Grill the bug report itself — summary, steps to reproduce, current and expected behavior, environment. Never settle code, files, suspected causes, or fixes: when the open grill reaches them, record them as open questions owned by `/yaawn-grill-design`, which grills how the fix will be built.
 
 Interview the user relentlessly until you reach a shared understanding. Map the bug report as a decision tree — every decision branches into the decisions that depend on it — and walk every branch until no assumption stays unstated.
 
-Load [`.yaawn/yaawn-grilling.md`](../../../.yaawn/yaawn-grilling.md) and follow it — scope check, rounds, bulk round, the ask tool, and ending the session. Load [references/bug-report-checklist.md](./references/bug-report-checklist.md). It lists the branches the decision tree must cover.
+Load [`.yaawn/yaawn-grilling.md`](../../../.yaawn/yaawn-grilling.md) and follow it — scope check, open grill, focused grill, rounds, bulk round, the ask tool, and ending the session. Load [references/bug-report-checklist.md](./references/bug-report-checklist.md) only for the focused grill, once the open grill's frontier is empty. It lists the branches the decision tree must cover.
 
 Load [`.yaawn/yaawn-adr.md`](../../../.yaawn/yaawn-adr.md) and follow it for a concept grill — infer the domain, read its Architecture Decision Records before the first round, surface the accepted ones a question touches, and ask whether one an answer contradicts should be reversed — updated in place. Never write ADR files.
 

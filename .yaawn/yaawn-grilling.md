@@ -16,6 +16,27 @@ When the issue already has content for the subject — story text or an implemen
 
 Load [`.yaawn/yaawn-adr.md`](./yaawn-adr.md). Infer the domain from the plan, the session, the request, and the files, then detect and read its Architecture Decision Records before the first round. Without ADRs, never mention them.
 
+## Open first, focus second
+
+A grill session runs in two phases: an **open grill** first, then a **focused grill** over the grill skill's checklist. A checklist makes the agent fill in fields. The open grill finds out what the user actually means: the real goal, what the words mean, the scope, the constraints, the alternatives, and what nobody knows yet. Reframed goals, splits into several issues, and terms that mean something else surface here, or never.
+
+### Phase 1: open grill
+
+Grill the subject with an open mind and without mercy, like the plain grill: interview the user relentlessly until you reach a shared understanding.
+
+- **No checklist yet.** Do not load the grill skill's checklist. Build the decision tree from the subject and the user's answers alone, and follow every branch the answers open, wherever it leads.
+- **Question everything.** Ask why this, why now, and for whom. Ask what each word means, what done looks like, what it is not, what it depends on, and what it rules out. Challenge every answer as it comes in, not only on the checklist's topics.
+- **No shortcuts.** No bulk round and no cap on questions or rounds. Ask every frontier in full until the open tree's frontier is empty.
+- **Open on any topic, settled in your layer.** Never drop a branch because it is outside the grill skill's fields. When a branch belongs to another grill, such as how it is built in a concept grill or what is built in a design grill, do not settle it. Record it as an open question owned by that grill (`/yaawn-grill-design`, or the issue type's concept grill) and continue.
+- **Settled stays settled.** Decisions a calling skill marks as settled are prerequisites, not questions. Build on them, and raise one only when an answer contradicts it.
+- **Re-routes apply.** If the open grill shows the work belongs to another issue type, re-route as the grill skill describes.
+
+The open grill ends when its frontier is empty. Say so in one line, list the decisions so far, and continue with phase 2 in the same turn.
+
+### Phase 2: focused grill
+
+Load the grill skill's checklist now. Every branch the open grill already settled counts as settled. Grill only the remaining branches, in the checklist's order, with the rules below. If a checklist branch contradicts an open-grill decision, reopen that decision as a question. Never overwrite it silently.
+
 ## Ask in rounds
 
 Each round asks the whole **frontier**: every open decision whose prerequisites are already settled, and nothing else.
@@ -27,7 +48,7 @@ Each round asks the whole **frontier**: every open decision whose prerequisites 
 
 ## Bulk round (optional)
 
-Once every must-ask topic is resolved, the frontier may still hold low-risk branches: decisions that are cheap to change later and where your recommendation is clear. Instead of asking them one by one, you may send them as one **bulk round** — a single multi-select question that lists each branch with its recommended answer, asking which ones the user wants to discuss.
+Bulk rounds belong to the focused grill only. Once every must-ask topic is resolved, the frontier may still hold low-risk branches: decisions that are cheap to change later and where your recommendation is clear. Instead of asking them one by one, you may send them as one **bulk round** — a single multi-select question that lists each branch with its recommended answer, asking which ones the user wants to discuss.
 
 - Put a default answer at the bottom of the list: **Accept all as recommended**. Ticking it accepts every branch with its recommended answer without further discussion; branches ticked alongside it still go into the next round.
 - **Ticked** branches go into the next round as normal questions.
@@ -73,7 +94,7 @@ If your agent has no interactive ask tool, fall back to plain text: number and t
 
 ## End the session
 
-The session ends when the frontier is empty: every branch is visited and nothing is left as an unstated assumption. Present the result your grill skill names and the open questions, listing the bulk-accepted decisions separately so the user can still reopen them.
+The session ends when the focused grill's frontier is empty: every branch of both phases is visited and nothing is left as an unstated assumption. Present the result your grill skill names and the open questions, listing the bulk-accepted decisions separately so the user can still reopen them.
 
 **A calling skill's ending wins.** If a calling skill defines what happens when the grill ends, follow it exactly — it replaces the default below, and you add no confirmation step of your own. `/yaawn-create-plan` does this: the plan file is the confirmation, so it writes the plan in the same turn as the last grill answer and never waits for the user.
 

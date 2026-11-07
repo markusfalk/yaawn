@@ -1,6 +1,6 @@
 ---
 name: yaawn-write-bug-report
-description: "Write a bug report — summary, steps to reproduce in words, current and expected behavior, and environment — light-grill those fields, quality-check them, and save the issue with the bug report template after approval. Invoked under the hood by /yaawn-prepare-plan when the work item is a bug. Use when: writing a bug report, defect, incorrect behavior, steps to reproduce, refine a bug issue."
+description: "Write a bug report — summary, steps to reproduce in words, current and expected behavior, and environment — quality-check them, and save the issue with the bug report template after approval. Invoked under the hood by /yaawn-prepare-plan when the work item is a bug. Use when: writing a bug report, defect, incorrect behavior, steps to reproduce, refine a bug issue."
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
   author: markusfalk
@@ -34,18 +34,7 @@ Leave `## Relevant logs and/or screenshots` as the user provides it — never in
 
 For an existing issue, read it with `gh issue view <issue> --comments`, summarize what is there, and refine it — change only what the user agrees to. Never touch `## Implementation Plan`, apart from the two tables filled when saving.
 
-### 2. Light grill
-
-Grill **only** the fields above — nothing else. Follow `.yaawn/yaawn-grilling.md` for how to ask (rounds, ask tool, recommendations, facts versus decisions). Keep it proportionate: one or two rounds, typically:
-
-- Is the summary one problem, or several bugs bundled together?
-- Do the steps start from a clear state and reproduce the bug every time — or only sometimes?
-- Are current and expected behavior both observable, and is "expected" a behavior rather than a fix?
-- Which environment details matter for reproducing it?
-
-If the "expected behavior" turns out to be new functionality, it is a story, not a bug — say so and let `/yaawn-prepare-plan` route it.
-
-### 3. Quality check
+### 2. Quality check
 
 - [ ] Summary states one problem, never a solution
 - [ ] Steps to reproduce are numbered user actions in words — no commands
@@ -56,7 +45,7 @@ If the "expected behavior" turns out to be new functionality, it is a story, not
 
 Revise until every check passes.
 
-### 4. Approve and save
+### 3. Approve and save
 
 Follow [Saving the issue](#saving-the-issue) with the template `.github/ISSUE_TEMPLATE/yaawn-bug-report.md`, filling only the sections in the table above. When `/yaawn-prepare-plan` passes decisions and open questions from the grill, save them in the same `gh` call — no extra round trip.
 

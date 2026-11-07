@@ -1,6 +1,6 @@
 ---
 name: yaawn-write-other
-description: "Write an other-change issue — work that matches none of story, refactor, spike, or bug report — with goal, why now, and done means; light-grill those fields, quality-check them, and save the issue with the other template after approval. Invoked under the hood by /yaawn-prepare-plan when the work item matches none of the four types. Use when: writing an other change, work that is not a story, refactor, spike, or bug, chore, refine an other-change issue."
+description: "Write an other-change issue — work that matches none of story, refactor, spike, or bug report — with goal, why now, and done means; quality-check them, and save the issue with the other template after approval. Invoked under the hood by /yaawn-prepare-plan when the work item matches none of the four types. Use when: writing an other change, work that is not a story, refactor, spike, or bug, chore, refine an other-change issue."
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
   author: markusfalk
@@ -38,17 +38,7 @@ Draft these three fields. They all go under the template's `## Goal` section:
 
 For an existing issue, read it with `gh issue view <issue> --comments`, summarize what is there, and refine it — change only what the user agrees to. Never touch `## Implementation Plan`, apart from the two tables filled when saving.
 
-### 2. Light grill
-
-Grill **only** the three fields above — nothing else. Follow `.yaawn/yaawn-grilling.md` for how to ask (rounds, ask tool, recommendations, facts versus decisions). Keep it proportionate: one or two rounds, typically:
-
-- Is the goal one change, in plain words, or several changes bundled together?
-- Does "why now" name a real trigger, or could this wait?
-- Can every "done means" condition be observed and checked?
-
-If an answer reveals that the work matches a story, a refactor, a spike, or a bug report, it is not an other change — say so and let `/yaawn-prepare-plan` route it.
-
-### 3. Quality check
+### 2. Quality check
 
 - [ ] Goal is a single change, in plain language
 - [ ] Why now names a concrete trigger
@@ -59,7 +49,7 @@ If an answer reveals that the work matches a story, a refactor, a spike, or a bu
 
 Revise until every check passes.
 
-### 4. Approve and save
+### 3. Approve and save
 
 Follow [Saving the issue](#saving-the-issue) with the template `.github/ISSUE_TEMPLATE/yaawn-other.md`, filling only `## Goal`. When `/yaawn-prepare-plan` passes decisions and open questions from the grill, save them in the same `gh` call — no extra round trip.
 

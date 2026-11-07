@@ -8,11 +8,11 @@ metadata:
 
 Work in the product owner persona (`.yaawn/personas/yaawn-product-owner.md`).
 
-Grill the spike itself — question, why it blocks, timebox, exit criteria. Never ask about code, files, or a proposed solution, and never answer the spike question yourself — the spike exists because the answer is not known yet.
+Grill the spike itself — question, why it blocks, timebox, exit criteria. Never settle code, files, or a proposed solution — when the open grill reaches them, record them as open questions owned by `/yaawn-grill-design` — and never answer the spike question yourself — the spike exists because the answer is not known yet.
 
 Interview the user relentlessly until you reach a shared understanding. Map the spike as a decision tree — every decision branches into the decisions that depend on it — and walk every branch until no assumption stays unstated.
 
-Load [`.yaawn/yaawn-grilling.md`](../../../.yaawn/yaawn-grilling.md) and follow it — scope check, rounds, bulk round, the ask tool, and ending the session. Load [references/spike-checklist.md](./references/spike-checklist.md). It lists the branches the decision tree must cover.
+Load [`.yaawn/yaawn-grilling.md`](../../../.yaawn/yaawn-grilling.md) and follow it — scope check, open grill, focused grill, rounds, bulk round, the ask tool, and ending the session. Load [references/spike-checklist.md](./references/spike-checklist.md) only for the focused grill, once the open grill's frontier is empty. It lists the branches the decision tree must cover.
 
 Load [`.yaawn/yaawn-adr.md`](../../../.yaawn/yaawn-adr.md) and follow it for a concept grill — infer the domain, read its Architecture Decision Records before the first round, surface the accepted ones a question touches, and ask whether one an answer contradicts should be reversed — updated in place. Never write ADR files.
 

@@ -1,6 +1,6 @@
 ---
 name: yaawn-write-refactor
-description: "Write a refactor issue — goal, why now, done means, and value type — light-grill those fields, quality-check them, and save the issue with the refactor template after approval. Invoked under the hood by /yaawn-prepare-plan when the work item is a refactor. Use when: writing a refactor issue, technical improvement without behavior change, refactor goal, refine a refactor issue."
+description: "Write a refactor issue — goal, why now, done means, and value type — quality-check them, and save the issue with the refactor template after approval. Invoked under the hood by /yaawn-prepare-plan when the work item is a refactor. Use when: writing a refactor issue, technical improvement without behavior change, refactor goal, refine a refactor issue."
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
   author: markusfalk
@@ -41,18 +41,7 @@ Draft these four fields. They all go under the template's `## Goal` section:
 
 For an existing issue, read it with `gh issue view <issue> --comments`, summarize what is there, and refine it — change only what the user agrees to. Never touch `## Implementation Plan`, apart from the two tables filled when saving.
 
-### 2. Light grill
-
-Grill **only** the four fields above — nothing else. Follow `.yaawn/yaawn-grilling.md` for how to ask (rounds, ask tool, recommendations, facts versus decisions). Keep it proportionate: one or two rounds, typically:
-
-- Is the goal one outcome, or several refactors bundled together?
-- Is "why now" a real trigger, or could this wait?
-- Can every "done means" condition be checked, and does it promise no behavior change?
-- Does the value type hold?
-
-If an answer reveals user-visible behavior change, it is a story, not a refactor — say so and let `/yaawn-prepare-plan` route it.
-
-### 3. Quality check
+### 2. Quality check
 
 - [ ] Goal is a single outcome, in plain language
 - [ ] Why now names a concrete trigger
@@ -63,7 +52,7 @@ If an answer reveals user-visible behavior change, it is a story, not a refactor
 
 Revise until every check passes.
 
-### 4. Approve and save
+### 3. Approve and save
 
 Follow [Saving the issue](#saving-the-issue) with the template `.github/ISSUE_TEMPLATE/yaawn-refactor.md`, filling only `## Goal`. When `/yaawn-prepare-plan` passes decisions and open questions from the grill, save them in the same `gh` call — no extra round trip.
 
@@ -92,4 +81,5 @@ Nothing is saved to GitHub without the user's explicit approval.
    - Pass the title only as one single-quoted argument through a variable, so no shell character in it (`$`, backticks, `;`, `|`, `&`, `>`) is ever expanded or executed.
    - Always remove the temporary file, also when `gh` fails.
    - If `gh` is not authenticated, stop and report — do not work around it.
+
 5. Leave the `Yaawn: To Be Refined` label in place — `/yaawn-save-plan` removes it. Report the issue number or URL.

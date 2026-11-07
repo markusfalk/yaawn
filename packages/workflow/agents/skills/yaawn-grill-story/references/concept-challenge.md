@@ -21,7 +21,7 @@ When the role has no stated goals, ask the same questions in generic terms.
 
 ## The gates, in order
 
-The gates look beyond the role — alternatives, wider cost, other perspectives. Walk them as the first branches of the decision tree, after the role's questions. A failed gate re-routes the story; it does not get reworded.
+The gates look beyond the role — alternatives, wider cost, other perspectives. Walk them as the first branches of the focused grill, after the role's questions. Gates the open grill already settled count as settled. A failed gate re-routes the story; it does not get reworded.
 
 ### 1. Problem validity
 

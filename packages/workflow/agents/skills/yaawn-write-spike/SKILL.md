@@ -1,6 +1,6 @@
 ---
 name: yaawn-write-spike
-description: "Write a spike issue — one sharp question, why it blocks, timebox, and exit criteria — light-grill those fields, quality-check them, and save the issue with the spike template after approval. Invoked under the hood by /yaawn-prepare-plan when the work item is a spike. Use when: writing a spike, research or investigation before implementation, time-boxed question, refine a spike issue."
+description: "Write a spike issue — one sharp question, why it blocks, timebox, and exit criteria — quality-check them, and save the issue with the spike template after approval. Invoked under the hood by /yaawn-prepare-plan when the work item is a spike. Use when: writing a spike, research or investigation before implementation, time-boxed question, refine a spike issue."
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
   author: markusfalk
@@ -41,16 +41,7 @@ Draft these four fields. They all go under the template's `## Question` section;
 
 For an existing issue, read it with `gh issue view <issue> --comments`, summarize what is there, and refine it — change only what the user agrees to. Never touch `## Answer` if a human already filled it in.
 
-### 2. Light grill
-
-Grill **only** the four fields above — nothing else. Follow `.yaawn/yaawn-grilling.md` for how to ask (rounds, ask tool, recommendations, facts versus decisions). Keep it proportionate: one or two rounds, typically:
-
-- Is it one question, and sharp enough to answer?
-- What exactly does it block — and is the block real?
-- Is the timebox realistic and fixed?
-- Would the exit criteria let anyone tell the spike is done?
-
-### 3. Quality check
+### 2. Quality check
 
 - [ ] Exactly one question, ending in a question mark
 - [ ] Why it blocks names the blocked work
@@ -61,7 +52,7 @@ Grill **only** the four fields above — nothing else. Follow `.yaawn/yaawn-gril
 
 Revise until every check passes.
 
-### 4. Approve and save
+### 3. Approve and save
 
 Follow [Saving the issue](#saving-the-issue) with the template `.github/ISSUE_TEMPLATE/yaawn-spike.md`, filling only `## Question`. The spike template has no `### Design Decisions` or `### Questions` table, so decisions and open questions passed by `/yaawn-prepare-plan` are not saved.
 

@@ -8,11 +8,11 @@ metadata:
 
 Work in the product owner persona (`.yaawn/personas/yaawn-product-owner.md`).
 
-Grill the change itself — goal, why now, done means. Never ask about code, files, or the technical approach. To grill how the issue will be built, use `/yaawn-grill-design`.
+Grill the change itself — goal, why now, done means. Never settle code, files, or the technical approach: when the open grill reaches them, record them as open questions owned by `/yaawn-grill-design`, which grills how the issue will be built.
 
 Interview the user relentlessly until you reach a shared understanding. Map the change as a decision tree — every decision branches into the decisions that depend on it — and walk every branch until no assumption stays unstated.
 
-Load [`.yaawn/yaawn-grilling.md`](../../../.yaawn/yaawn-grilling.md) and follow it — scope check, rounds, bulk round, the ask tool, and ending the session. Load [references/other-checklist.md](./references/other-checklist.md). It lists the branches the decision tree must cover.
+Load [`.yaawn/yaawn-grilling.md`](../../../.yaawn/yaawn-grilling.md) and follow it — scope check, open grill, focused grill, rounds, bulk round, the ask tool, and ending the session. Load [references/other-checklist.md](./references/other-checklist.md) only for the focused grill, once the open grill's frontier is empty. It lists the branches the decision tree must cover.
 
 Load [`.yaawn/yaawn-adr.md`](../../../.yaawn/yaawn-adr.md) and follow it for a concept grill — infer the domain, read its Architecture Decision Records before the first round, surface the accepted ones a question touches, and ask whether one an answer contradicts should be reversed — updated in place. Never write ADR files.
 

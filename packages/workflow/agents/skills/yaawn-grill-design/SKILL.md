@@ -8,11 +8,11 @@ metadata:
 
 Work in the developer persona (`.yaawn/personas/yaawn-developer.md`). Load the `yaawn-owasp-security` background lens and apply it silently to every recommended answer — bake mitigations in, and raise a security question only when a risk cannot be mitigated without the user's input.
 
-Grill how the issue will be built. Treat the story as settled input. If the design exposes a flaw in the story, raise it as a question; never silently rewrite the story. To grill the story itself, use `/yaawn-grill-story`.
+Grill how the issue will be built. Treat the story as settled input. If the design exposes a flaw in the story, raise it as a question; never silently rewrite the story. The open grill still questions everything about the design, not only the checklist's branches; story points it reaches are recorded as questions owned by the issue type's concept grill. To grill the story itself, use `/yaawn-grill-story`.
 
 Interview the user relentlessly until you reach a shared understanding. Map the design as a design tree — every decision branches into the decisions that depend on it — and walk every branch until no assumption stays unstated.
 
-Load [`.yaawn/yaawn-grilling.md`](../../../.yaawn/yaawn-grilling.md) and follow it — scope check, rounds, bulk round, the ask tool, and ending the session. Load [references/design-checklist.md](./references/design-checklist.md). It lists the branches the design tree must cover.
+Load [`.yaawn/yaawn-grilling.md`](../../../.yaawn/yaawn-grilling.md) and follow it — scope check, open grill, focused grill, rounds, bulk round, the ask tool, and ending the session. Load [references/design-checklist.md](./references/design-checklist.md) only for the focused grill, once the open grill's frontier is empty. It lists the branches the design tree must cover.
 
 Load [`.yaawn/yaawn-adr.md`](../../../.yaawn/yaawn-adr.md) and follow it for the design grill — infer the domain, read its Architecture Decision Records before the first round, surface the accepted ones a question touches, and ask whether one an answer contradicts should be reversed — updated in place.
 

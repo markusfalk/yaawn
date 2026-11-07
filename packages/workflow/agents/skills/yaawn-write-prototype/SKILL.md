@@ -1,6 +1,6 @@
 ---
 name: yaawn-write-prototype
-description: "Write a prototype issue — the experiment's goal and success criteria, and what will be built to test it — light-grill those fields, quality-check them, and save the issue with the prototype template after approval. Invoked under the hood by /yaawn-prepare-plan when the work item is a prototype. Use when: writing a prototype, throwaway build to test a feature idea with customers, experiment before a full implementation, refine a prototype issue."
+description: "Write a prototype issue — the experiment's goal and success criteria, and what will be built to test it — quality-check them, and save the issue with the prototype template after approval. Invoked under the hood by /yaawn-prepare-plan when the work item is a prototype. Use when: writing a prototype, throwaway build to test a feature idea with customers, experiment before a full implementation, refine a prototype issue."
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
   author: markusfalk
@@ -42,17 +42,7 @@ Draft these two fields. The goal and success criteria go under the template's `#
 
 For an existing issue, read it with `gh issue view <issue> --comments`, summarize what is there, and refine it — change only what the user agrees to. Never touch `## Implementation Plan`, apart from the two tables filled when saving.
 
-### 2. Light grill
-
-Grill **only** the two fields above — nothing else. Follow `.yaawn/yaawn-grilling.md` for how to ask (rounds, ask tool, recommendations, facts versus decisions). Keep it proportionate: one or two rounds, typically:
-
-- Is the goal one real learning goal, or a feature in disguise?
-- Are the success criteria measurable, and decided before the test?
-- Does what will be built actually run the experiment — and nothing more?
-
-If an answer reveals that the outcome is already known and the work is to build it for real, it is a story; if the question can be answered without building anything, it is a spike. Say so and let `/yaawn-prepare-plan` route it.
-
-### 3. Quality check
+### 2. Quality check
 
 - [ ] Goal is a single experiment, in plain language
 - [ ] Success criteria are measurable
@@ -62,7 +52,7 @@ If an answer reveals that the outcome is already known and the work is to build 
 
 Revise until every check passes.
 
-### 4. Approve and save
+### 3. Approve and save
 
 Follow [Saving the issue](#saving-the-issue) with the template `.github/ISSUE_TEMPLATE/yaawn-prototype.md`, filling only `## Goal` and `## What Will Be Built`. When `/yaawn-prepare-plan` passes decisions and open questions from the grill, save them in the same `gh` call — no extra round trip.
 
