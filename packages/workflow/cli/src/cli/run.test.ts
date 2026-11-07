@@ -1376,7 +1376,8 @@ describe("run: metrics statistics and trend", () => {
     expect(outcome.stdout).toContain("Unreadable lines: 1 (line numbers: 1)");
     expect(outcome.stdout).toContain("#301");
     for (const issue of [302, 303, 304]) {
-      expect(outcome.stdout).not.toContain(`#${issue}`);
+      // The run list names every run once; the trend and the limit check leave these out.
+      expect(outcome.stdout.split(`#${issue}`)).toHaveLength(2);
     }
   });
 
@@ -1414,9 +1415,10 @@ describe("run: metrics statistics and trend", () => {
         "2026-11-03 #403",
       ]);
     }
-    // A failed run stays out of the trend but is still checked against the limit.
-    expect(outcome.stdout.split("#404")).toHaveLength(2);
-    expect(lineWith(outcome.stdout, "#404")).toContain("over limit");
+    // A failed run stays out of the trend but is still checked against the limit: its only rows are
+    // the run list row and the limit check row.
+    expect(outcome.stdout.split("#404")).toHaveLength(3);
+    expect(lineWith(limitCheckLines(outcome.stdout).join("\n"), "#404")).toContain("over limit");
   });
 
   it.each([
@@ -1463,12 +1465,12 @@ describe("run: metrics statistics and trend", () => {
 
     const perRun = reportSection(outcome.stdout, "Total per run:");
     expect(perRun[0]).toBe("Total per run: ▲ up +33% vs. the average of earlier runs");
-    expect(perRun[1]).toMatch(/#501 .* 3k$/);
-    expect(perRun[2]).toMatch(/#502 .* 4k$/);
+    expect(perRun[1]).toMatch(/#501 .* 3k\s+-$/);
+    expect(perRun[2]).toMatch(/#502 .* 4k\s+-$/);
     const perStep = reportSection(outcome.stdout, "Total per plan step:");
     expect(perStep).toHaveLength(2);
     expect(perStep[0]).toBe("Total per plan step: nothing to compare yet");
-    expect(perStep[1]).toMatch(/#501 .* 1\.5k$/);
+    expect(perStep[1]).toMatch(/#501 .* 1\.5k\s+-$/);
   });
 
   it("marks a run with sessions without usage as partial and keeps rows within 80 columns", async () => {
@@ -1525,11 +1527,11 @@ describe("run: metrics statistics and trend", () => {
     const perRun = reportSection(outcome.stdout, "Total per run:");
     expect(perRun).toHaveLength(3);
     expect(perRun[0]).toBe("Total per run: ▲ up +200% vs. the average of earlier runs");
-    expect(perRun[1]).toMatch(/^2026-11-01 #107 .* 1k$/);
-    expect(perRun[2]).toMatch(/^2026-11-03 #108 .* 3k$/);
+    expect(perRun[1]).toMatch(/^2026-11-01 #107 .* 1k\s+-$/);
+    expect(perRun[2]).toMatch(/^2026-11-03 #108 .* 3k\s+-$/);
     const perStep = reportSection(outcome.stdout, "Total per plan step:");
     expect(perStep[0]).toBe("Total per plan step: → flat 0% vs. the average of earlier runs");
-    expect(perStep[2]).toMatch(/^2026-11-03 #108 .* 1k$/);
+    expect(perStep[2]).toMatch(/^2026-11-03 #108 .* 1k\s+-$/);
     expect(outcome.stdout).toContain("Runs: 3 (3 done, 0 failed, 0 stopped)");
   });
 
@@ -1554,10 +1556,10 @@ describe("run: metrics statistics and trend", () => {
 
     const perRun = reportSection(outcome.stdout, "Total per run:");
     expect(perRun).toHaveLength(2);
-    expect(perRun[1]).toMatch(/#108 .* 6k$/);
+    expect(perRun[1]).toMatch(/#108 .* 6k\s+-$/);
     const perStep = reportSection(outcome.stdout, "Total per plan step:");
     expect(perStep).toHaveLength(2);
-    expect(perStep[1]).toMatch(/#108 .* 2k$/);
+    expect(perStep[1]).toMatch(/#108 .* 2k\s+-$/);
   });
 
   it("adds the failed and stopped runs before a done run to its issue's row", async () => {
@@ -1663,8 +1665,12 @@ describe("run: metrics limit check", () => {
     expect(rows[0]).toMatch(new RegExp(`^${run} plan step 1 +█+│█+ +130k over limit$`));
     expect(rows[1]).toMatch(new RegExp(`^${run} review 1 +█+ *│ +110k ≥ 90 %$`));
     expect(rows[2]).toMatch(new RegExp(`^${run} fix blocking findings █+│█+ +125k last turn, not peak, over limit$`));
-    for (const left of ["#702", "#703", "plan step 2", "plan step 3", "summary", "session-", "not recorded"]) {
+    for (const left of ["plan step 2", "plan step 3", "summary", "session-", "not recorded"]) {
       expect(outcome.stdout).not.toContain(left);
+    }
+    // Runs without recorded peaks are named only in the run list of the statistics, never below it.
+    for (const issue of ["#702", "#703"]) {
+      expect(outcome.stdout.split(issue)).toHaveLength(2);
     }
     for (const row of outcome.stdout.split("\n")) {
       expect(row.length).toBeLessThanOrEqual(120);
@@ -2004,10 +2010,10 @@ describe("run: metrics issue picker", () => {
     expect(outcome.code).toBe(EXIT_OK);
     expect(calls).toHaveLength(3);
     expect(calls[0]?.names).toEqual([
-      `  #106  ${localMinute("2026-11-04T09:30:00.000Z")}  2 done, 1 failed, 1 stopped  8.4k`,
-      `  #107  ${localMinute("2026-11-03T08:00:00.000Z")}  1 failed  2.1k`,
-      `  #108  ${localMinute("2026-11-02T12:00:00.000Z")}  1 stopped  no data`,
-      `  ${messages.metricsNoIssue}  ${localMinute("2026-11-02T12:00:00.000Z")}  1 stopped  1k`,
+      `  #106  ${localMinute("2026-11-04T09:30:00.000Z")}  2 done, 1 failed, 1 stopped  8.4k  -`,
+      `  #107  ${localMinute("2026-11-03T08:00:00.000Z")}  1 failed  2.1k  -`,
+      `  #108  ${localMinute("2026-11-02T12:00:00.000Z")}  1 stopped  no data  -`,
+      `  ${messages.metricsNoIssue}  ${localMinute("2026-11-02T12:00:00.000Z")}  1 stopped  1k  -`,
       messages.metricsQuit,
     ]);
     for (const call of calls) {

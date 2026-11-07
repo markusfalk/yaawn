@@ -489,7 +489,8 @@ describe("runMetrics: issue details", () => {
       expect(Array.from(line).length).toBeLessThanOrEqual(40);
     }
     expect(lines).toContainEqual(expect.stringMatching(/^\s+a-ve.*…\s+100\s+0%\s+-$/));
-    expect(lines).toContainEqual(expect.stringMatching(/^\s+plan step 1\s+█+▓+░+\s+1\.3M\s+100%\s+-$/));
+    // The duration column narrows the name column, so "plan step 1" is cut to "plan …" here.
+    expect(lines).toContainEqual(expect.stringMatching(/^\s+plan.*…\s+█+▓+░+\s+1\.3M\s+100%\s+-$/));
   });
 
   it("draws a stacked fresh, cached and output bar on every stage and session row with usage, the largest filling the bar", async () => {
@@ -583,7 +584,7 @@ describe("runMetrics: issue details", () => {
     for (const line of [...narrow.header, ...narrow.lines]) {
       expect(Array.from(line).length).toBeLessThanOrEqual(40);
     }
-    expect(narrow.lines).toContainEqual(expect.stringMatching(/^\s+plan step 1\s+█+\s+3k\s+60%\s+1h 05m$/));
+    expect(narrow.lines).toContainEqual(expect.stringMatching(/^\s+plan.*…\s+█+\s+3k\s+60%\s+1h 05m$/));
     expect(narrow.lines.at(-1)).toMatch(/^total\s+5k\s+1h 07m$/);
   });
 
