@@ -2,6 +2,7 @@ import {
   closeSync,
   constants,
   fstatSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readFileSync,
@@ -19,17 +20,25 @@ import {
   type Usage,
 } from "./usage.js";
 
-// Long-term storage for run outcomes and token usage. Everything under
-// .yaawn/plans/ is gitignored and may be deleted at any time, so the per-run
-// record is appended to a JSONL log that is meant to be committed: token
-// usage and failures can then be observed over time. The log is plain JSONL
-// with no built-in reader — read it with any tool, e.g. jq.
+// Long-term storage for run outcomes and token usage. The working files under
+// .yaawn/plans/ may be deleted at any time, so every run and step record is
+// appended to the issue's own JSONL log in its worktree, which is meant to be
+// committed: token usage and failures can then be observed over time. Read
+// the logs with `yaawn metrics` or any tool, e.g. jq.
 
 export const metricsDir = ".yaawn/metrics";
+// The shared log of earlier versions: still read by `yaawn metrics`, never
+// written any more.
 export const metricsLogPath = `${metricsDir}/yaawn-runs.jsonl`;
+export const issueMetricsDir = `${metricsDir}/runs`;
 
-// The lane writes this into its worktree's plans dir when it ends; the main
-// copy appends the record to the metrics log.
+// One log per issue, written in the issue's own worktree and committed on its
+// branch, so parallel branches never conflict over one shared log.
+export const issueMetricsLogPath = (issue: number): string =>
+  `${issueMetricsDir}/yaawn-${issue}.jsonl`;
+
+// The lane writes this into its worktree's plans dir; the parent run appends
+// the record to the issue's metrics log in that worktree.
 export const laneMetricsPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-overnight-metrics.json`;
 
@@ -198,6 +207,34 @@ export function appendRunMetric(
   } finally {
     closeSync(descriptor);
   }
+}
+
+// Creates `relativeDir` below `root` one folder at a time and refuses any
+// folder that is a symlink or no directory: agent sessions with all tools
+// allowed write in the worktree, so a planted link must never redirect a
+// write out of it.
+export function realDirBelow(root: string, relativeDir: string): string {
+  let dir = root;
+  for (const segment of relativeDir.split("/")) {
+    dir = path.join(dir, segment);
+    mkdirSync(dir, { recursive: true });
+    if (!lstatSync(dir).isDirectory()) {
+      throw new Error(`${dir} is not a real directory`);
+    }
+  }
+  return dir;
+}
+
+// Appends the record to the issue's own log in its worktree.
+export function appendIssueRunMetric(
+  worktree: string,
+  issue: number,
+  record: RunMetric | StepMetric,
+): string {
+  realDirBelow(worktree, issueMetricsDir);
+  const logPath = path.join(worktree, issueMetricsLogPath(issue));
+  appendRunMetric(record, logPath);
+  return logPath;
 }
 
 // Replaces the lane's metrics file with one JSON line, after every session

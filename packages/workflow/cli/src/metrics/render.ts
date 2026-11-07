@@ -1,6 +1,6 @@
 import { fill, type Messages } from "../config/index.js";
 import { type Palette, sanitize } from "../display/index.js";
-import type { RecordedPeak } from "./log-reader.js";
+import type { RecordedPeak, UnreadableLine } from "./log-reader.js";
 import { issueName, localMinute, sessionNameOf, sessionNameText, two } from "./names.js";
 import {
   type FlaggedSession,
@@ -331,7 +331,7 @@ export function formatDuration(durationMs: number | undefined): string {
 }
 
 /** The unreadable lines with up to 10 line numbers, then how many more there are. */
-function unreadableText(lineNumbers: readonly number[], messages: Messages): string {
+function unreadableText(lineNumbers: readonly UnreadableLine[], messages: Messages): string {
   if (lineNumbers.length === 0) {
     return messages.metricsStatsNoUnreadable;
   }

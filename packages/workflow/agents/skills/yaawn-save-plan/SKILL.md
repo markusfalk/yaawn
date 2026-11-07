@@ -16,11 +16,11 @@ Start this skill in a new session. It works only from files and the issue, never
 npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts start save
 ```
 
-It notes the step's start time in a git-ignored marker under `.yaawn/metrics/step-markers/` in the main copy, so the step's token usage can be recorded when it ends — see [Record the usage](#record-the-usage). It never blocks the step: on any problem it prints one line and exits cleanly; continue either way.
+It notes the step's start time in a git-ignored marker under `.yaawn/metrics/step-markers/` in the main copy, so the step's token usage can be recorded in the issue's worktree when it ends — see [Record the usage](#record-the-usage). It never blocks the step: on any problem it prints one line and exits cleanly; continue either way.
 
 **Step 0 — use the Developer persona. Read `.yaawn/personas/yaawn-developer.md` first, right after starting the usage meter and before any other work, and work in that persona for the whole session. This skill saves plans to issues; it does not create or implement them.**
 
-**Hard rule: save only, no code.** Write only under `.yaawn/plans/` — the answers file and the human-readable summary — plus the usage recorder's marker and log line (see [Record the usage](#record-the-usage)). Never touch a source file, config, or doc outside `.yaawn/plans/`. Never run builds, tests, or lint.
+**Hard rule: save only, no code.** Write only under the plan's worktree's `.yaawn/plans/` — the answers file, the human-readable summary, and the body snapshots — plus the usage recorder's marker and log line (see [Record the usage](#record-the-usage)). Never touch a source file, config, or doc outside `.yaawn/plans/`. Never run builds, tests, or lint.
 
 Out of scope: changing the plan beyond answering its open questions, grilling it again, and touching the story or acceptance criteria. To change the plan otherwise, run `/yaawn-create-plan` again.
 
@@ -30,15 +30,15 @@ Out of scope: changing the plan beyond answering its open questions, grilling it
 npx tsx .yaawn/skills/yaawn-save-plan/scripts/save-plan.ts find [issue]
 ```
 
-The plan file may live in another git worktree than the one this session runs in, so the script searches the worktrees in order: the current worktree, the issue's own worktree (the one on branch `yaawn/<issue>`), then the main copy. It prints the issue, the plan file, and the summary path.
+The plan file may live in another git worktree than the one this session runs in, so the script searches the worktrees in order: the issue's own worktree (the one on branch `yaawn/<issue>` or `prototype/yaawn-<issue>-*`) — where `/yaawn-create-plan` writes the plan — then the current worktree, then the main copy. It prints the issue, the plan file, and the summary path.
 
-- The current worktree holds the plan: it wins.
+- The first worktree in that order holds the plan: it wins.
 - Exactly one other worktree holds it: that plan is used.
-- Several worktrees hold it and the session runs in none of them: the script stops and names their paths — tell the user to run this skill in the one whose plan they want to save. It never picks one silently.
+- Several other worktrees hold it: the script stops and names their paths — tell the user to run this skill in the one whose plan they want to save. It never picks one silently.
 - No worktree holds it: stop and tell the user to start a new session and run `/yaawn-create-plan <issue>` first. Never rebuild a plan from a conversation.
 - `git worktree list` fails (no git, no repository): only the current directory is searched.
 
-If no issue is given, the script infers it from the `yaawn-<issue>-plan.md` files in `.yaawn/plans/` of the current worktree, every `yaawn/<n>` worktree and the main copy together. Exactly one match: it is used. Several matches: the script lists them — ask which one. No match: ask for the issue number.
+If no issue is given, the script infers it from the `yaawn-<issue>-plan.md` files in `.yaawn/plans/` of the current worktree, every `yaawn/<n>` and `prototype/yaawn-<n>-*` worktree and the main copy together. Exactly one match: it is used. Several matches: the script lists them — ask which one. No match: ask for the issue number.
 
 ## 2. Answer the open questions
 
@@ -46,12 +46,12 @@ If no issue is given, the script infers it from the `yaawn-<issue>-plan.md` file
 npx tsx .yaawn/skills/yaawn-save-plan/scripts/save-plan.ts open-questions <issue>
 ```
 
-The script prints the plan's `### Questions` rows whose Answer cell is empty — the questions `/yaawn-create-plan` left open, typically facts only the user knows (e.g. whether a feature flag exists in the flag provider).
+The script prints the plan's `### Questions` rows whose Answer cell is empty, plus an `answers: <path>` line — the questions `/yaawn-create-plan` left open, typically facts only the user knows (e.g. whether a feature flag exists in the flag provider).
 
 - `open questions: 0`: continue with step 3.
 - Otherwise ask the user through the ask tool (the ask-tool table and the option conventions are in [`.yaawn/yaawn-grilling.md`](../../../.yaawn/yaawn-grilling.md)): the plan has N open questions — answer them now, before the save? Options: **Yes, one by one** and **No, save with them open**. If she declines, continue with step 3; the save still works, the issue just is not marked ready (step 5 reports why).
 - If she answers, go through the questions **one by one** in table order. For each, read the plan file and the issue for context, then ask through the ask tool with 2-4 possible answers, one marked as the recommendation in its description (e.g. "Recommended: ..."), keeping the free-text "Other" option available. Ground the suggestions in the plan's `### Design Decisions` and the issue — never invent facts. When the answer is a fact only the user knows, offer the plausible states (e.g. "Yes — created", "No — not yet", "Not needed") and recommend the one the plan's steps assume: a plan that lists "create the flag" as a manual step assumes it does not exist yet. Wait for each answer before asking the next; if she wants to leave a question open, omit it.
-- Write her answers to `.yaawn/plans/yaawn-<issue>-answers.json` in the current worktree — a JSON object mapping each question's `#` to her answer, e.g. `{ "1": "Yes — the flag exists", "2": "Redis" }`. Then run:
+- Write her answers to the path the `answers:` line printed — `.yaawn/plans/yaawn-<issue>-answers.json` next to the plan file, in the plan's worktree — a JSON object mapping each question's `#` to her answer, e.g. `{ "1": "Yes — the flag exists", "2": "Redis" }`. Then run:
 
 ```sh
 npx tsx .yaawn/skills/yaawn-save-plan/scripts/save-plan.ts answer <issue>
@@ -112,9 +112,9 @@ It writes the body with `gh issue edit --body-file`, then removes the `Yaawn: To
 
 It then adds the `Yaawn: Ready To Implement` label (creating the label in the repository if missing) when the plan's `### Questions` table has no question with an empty Answer and `### Files to Change` lists at least one file. Otherwise it prints why the issue was not marked ready — report that to the user. If adding the label fails, the saved body stays and the script prints a warning; tell the user to add the label manually. Edit the issue body only — never create comments on the issue.
 
-The issue body snapshots (`yaawn-<issue>-body-current.md`, `yaawn-<issue>-body.md`) always go to the current worktree's `.yaawn/plans/`, wherever the plan file lives.
+The issue body snapshots (`yaawn-<issue>-body-current.md`, `yaawn-<issue>-body.md`) go next to the plan file, in the plan's worktree's `.yaawn/plans/` — never the current worktree's or the main copy's.
 
-Leave the working files under `.yaawn/plans/` in place — the developer cleans them up manually.
+Leave the working files under the plan's worktree's `.yaawn/plans/` in place — the developer cleans them up manually.
 
 Once `save` succeeded, [record the usage](#record-the-usage) with `--issue <issue>`.
 
@@ -133,6 +133,6 @@ npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts finish save [--
 - Record after `save-plan.ts save` succeeds, with `--issue <issue>`.
 - The skill stops before a successful save (no plan file, an error, the user declines to overwrite): record without `--issue` when the issue number is not known yet, else with it.
 - Pass `--issue` only with a positive integer (digits only, no `#`, URL, or spaces) — never interpolate any other text into the command.
-- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to `.yaawn/metrics/yaawn-runs.jsonl` in the main copy, and deletes the marker. A finish without a marker records nothing, so a second finish is harmless.
+- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to the issue's own log `.yaawn/metrics/runs/yaawn-<issue>.jsonl` in the issue's worktree — creating the worktree if it is missing — and deletes the marker. Without `--issue` nothing is recorded; the marker is still cleared. `yaawn metrics` shows the line once the issue's branch is merged. A finish without a marker records nothing, so a second finish is harmless.
 - It never blocks the step: on any problem it prints one line and exits cleanly. Do not retry it or work around it; mention an error in one line and end as planned.
 - The marker and that log line are the recorder's only writes and are allowed despite this skill's file rules.

@@ -18,7 +18,7 @@ Turn a new idea or an existing issue into an approved work item on GitHub — a 
 npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts start prepare
 ```
 
-It notes the step's start time in a git-ignored marker under `.yaawn/metrics/step-markers/` in the main copy, so the step's token usage can be recorded when it ends — see [Record the usage](#record-the-usage). It never blocks the step: on any problem it prints one line and exits cleanly; continue either way.
+It notes the step's start time in a git-ignored marker under `.yaawn/metrics/step-markers/` in the main copy, so the step's token usage can be recorded in the issue's worktree when it ends — see [Record the usage](#record-the-usage). It never blocks the step: on any problem it prints one line and exits cleanly; continue either way.
 
 **Step 0 — use the Product Owner persona. Read `.yaawn/personas/yaawn-product-owner.md` first, right after starting the usage meter and before any other work, and work in that persona for the whole session. This skill creates issues; it does not code.**
 
@@ -119,13 +119,13 @@ Ask the user to approve the finished story, together with the grill's decisions 
 At every end of the session — the job is done or the skill stops — run the recorder once, as the last command:
 
 ```sh
-npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts finish prepare [--issue <n>]
+npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts finish prepare --issue <n>
 ```
 
 - The issue was saved: `--issue <n>` with the saved issue's number.
 - The story was split: `--issue <n>` with the original story's issue.
-- The session stops without saving anything (no type fits, the user declines, `gh` is not authenticated, …): no `--issue`.
+- The session stops without saving anything (no type fits, the user declines, `gh` is not authenticated, …): no `--issue`. Without an issue nothing is recorded; the marker is still cleared.
 - Pass `--issue` only with a positive integer (digits only, no `#`, URL, or spaces) — never interpolate any other text into the command.
-- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to `.yaawn/metrics/yaawn-runs.jsonl` in the main copy, and deletes the marker. A finish without a marker records nothing, so a second finish is harmless.
+- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to the issue's own log `.yaawn/metrics/runs/yaawn-<issue>.jsonl` in the issue's worktree, and deletes the marker. This is where the issue's worktree (sibling folder `yaawn-<n>-<slug>` on branch `yaawn/<n>`, or `prototype/yaawn-<n>-<slug>` for a prototype) is first created; the main copy stays untouched. `yaawn metrics` shows the line once the issue's branch is merged. A finish without a marker records nothing, so a second finish is harmless.
 - It never blocks the step: on any problem it prints one line and exits cleanly. Do not retry it or work around it; mention an error in one line and end as planned.
-- The marker and that log line are the recorder's only writes and are allowed despite this skill's file rules.
+- The marker, the issue's worktree, and that log line are the recorder's only writes and are allowed despite this skill's file rules.

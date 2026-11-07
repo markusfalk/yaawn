@@ -265,6 +265,24 @@ export function issueWorktreeAndBranchFromPorcelain(
   return { path: entry.path, branch: entry.branch };
 }
 
+// The issue's checkout on `yaawn/<issue>` or on any
+// `prototype/yaawn-<issue>-*` branch — found without the issue's labels or
+// title, so a script that knows only the number still finds a prototype's.
+export function anyIssueWorktreeFromPorcelain(
+  porcelain: string,
+  issue: number,
+): string | null {
+  const own = branchName(issue);
+  const prototypePrefix = prototypeBranchPrefix(issue);
+  const checkout = entriesFromPorcelain(porcelain).find(
+    (entry) =>
+      !entry.bare &&
+      entry.branch !== null &&
+      (entry.branch === own || entry.branch.startsWith(prototypePrefix)),
+  );
+  return checkout?.path ?? null;
+}
+
 export function worktreePathFor(
   projectRoot: string,
   issue: number,
@@ -968,4 +986,66 @@ export function fetchRemoteBranch(
   } catch (error) {
     throw new Error(`could not fetch ${branch} from ${remote}: ${gitErrorReason(error)}`);
   }
+}
+
+// --- issue worktree
+
+// Reused when registered: an existing worktree keeps the work of an earlier
+// run or planning session, and a branch pushed from another machine is
+// tracked instead of started over. Throws when the remote cannot be reached,
+// so the caller fails with the reason.
+export function ensureWorktree(worktree: string, branch: string): void {
+  if (registeredWorktrees().has(worktree) && existsSync(worktree)) return;
+  const start = resolveStartPoint(branch);
+  if (start.kind === "fail") throw new Error(start.reason);
+  if (start.kind === "track") fetchRemoteBranch(start.remote, branch);
+  git(worktreeAddArgs(worktree, branch, start));
+}
+
+// Planning files and metrics never block a fast-forward: they are the only
+// changes a worktree has before its lane implements anything.
+const planningPathspecs = [
+  ".",
+  ":(exclude).yaawn/plans",
+  ":(exclude).yaawn/metrics",
+];
+
+function isAncestor(commit: string, of: string, run: GitRunner): boolean {
+  try {
+    run(["merge-base", "--is-ancestor", commit, of]);
+    return true;
+  } catch (error) {
+    if (exitCodeOf(error) === 1) return false;
+    throw error;
+  }
+}
+
+// The issue's worktree is created when planning starts, so by the launch its
+// branch may lag the main copy. It is fast-forwarded to the main copy's HEAD
+// (the command's working directory) only when that is safe: no commits of
+// its own and no changes besides planning files and metrics. Otherwise it
+// stays on its base. Returns why it stayed behind, or null.
+export function fastForwardWorktree(
+  worktree: string,
+  run: GitRunner = git,
+): string | null {
+  const target = run(["rev-parse", "HEAD"]).trim();
+  const head = run(["-C", worktree, "rev-parse", "HEAD"]).trim();
+  if (head === target || isAncestor(target, head, run)) return null;
+  if (!isAncestor(head, target, run)) {
+    return "its branch has commits of its own — it stays on its base; merge the main copy into it by hand if it needs newer commits";
+  }
+  const changes = run([
+    "-C",
+    worktree,
+    "status",
+    "--porcelain",
+    "--",
+    ...planningPathspecs,
+  ]).trim();
+  if (changes) {
+    return "it has uncommitted changes — it stays on its base";
+  }
+  run(["-C", worktree, "merge", "--ff-only", "--quiet", target]);
+  return null;
 }

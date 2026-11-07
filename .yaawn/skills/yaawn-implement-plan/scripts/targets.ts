@@ -27,8 +27,15 @@ const groupLabelColor = "5319E7";
 const groupLabelDescription = "Issues with this label can be implemented together in parallel";
 const execFileAsync = promisify(execFile);
 
+// The reported result of a lane, written by the parent run into the lane's
+// worktree; the agent reads and posts it.
 export const resultPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-overnight-result.md`;
+
+// The lane's own final block, written by the lane process in its worktree and
+// read by the parent run, which reports it in resultPath.
+export const laneResultPath = (issue: number): string =>
+  `${plansDir}/yaawn-${issue}-lane-result.md`;
 
 export const progressPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-progress.md`;

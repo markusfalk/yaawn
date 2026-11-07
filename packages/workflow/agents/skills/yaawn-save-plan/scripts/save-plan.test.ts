@@ -67,10 +67,10 @@ describe("parseIssue", () => {
 });
 
 describe("planCandidates", () => {
-  it("orders the current worktree, the issue's own, then the main copy", () => {
+  it("orders the issue's own worktree, the current one, then the main copy", () => {
     expect(planCandidates(55, search(otherWorktree))).toEqual([
-      otherWorktree,
       ownWorktree,
+      otherWorktree,
       mainCopy,
     ]);
   });
@@ -85,21 +85,29 @@ describe("planCandidates", () => {
   it("skips the issue's own worktree when the issue has none", () => {
     expect(planCandidates(99, search(mainCopy))).toEqual([mainCopy]);
   });
+
+  it("finds a prototype's worktree first", () => {
+    const prototype = `${projectRoot}/prototype/yaawn-31-try-it`;
+    const withPrototype = `${porcelain}\nworktree ${prototype}\nHEAD 4444444444444444444444444444444444444444\nbranch refs/heads/prototype/yaawn-31-try-it\n`;
+    expect(
+      planCandidates(31, { ...search(mainCopy), porcelain: withPrototype }),
+    ).toEqual([prototype, mainCopy]);
+  });
 });
 
 describe("resolvePlanDir", () => {
   const candidates = planCandidates(55, search(otherWorktree));
 
-  it("uses the current worktree when it holds the plan", () => {
+  it("uses the issue's own worktree when it holds the plan", () => {
     expect(
       resolvePlanDir(55, candidates, holding(otherWorktree, ownWorktree, mainCopy)),
-    ).toEqual({ ok: true, value: otherWorktree });
+    ).toEqual({ ok: true, value: ownWorktree });
   });
 
-  it("finds the plan in the issue's own worktree", () => {
-    expect(resolvePlanDir(55, candidates, holding(ownWorktree))).toEqual({
+  it("finds the plan in the current worktree", () => {
+    expect(resolvePlanDir(55, candidates, holding(otherWorktree))).toEqual({
       ok: true,
-      value: ownWorktree,
+      value: otherWorktree,
     });
   });
 
@@ -121,10 +129,10 @@ describe("resolvePlanDir", () => {
     const resolution = resolvePlanDir(
       55,
       candidates,
-      holding(ownWorktree, mainCopy),
+      holding(otherWorktree, mainCopy),
     );
     expect(resolution.ok ? "" : resolution.reason).toMatch(
-      new RegExp(`${ownWorktree}[\\s\\S]*${mainCopy}`),
+      new RegExp(`${otherWorktree}[\\s\\S]*${mainCopy}`),
     );
   });
 

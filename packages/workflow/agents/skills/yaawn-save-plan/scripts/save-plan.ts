@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
-  mkdirSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -14,8 +13,7 @@ import {
   removeGroupLabels,
 } from "../../yaawn-implement-plan/scripts/targets.js";
 import {
-  branchName,
-  branchWorktreeFromPorcelain,
+  anyIssueWorktreeFromPorcelain,
   currentToplevel,
   defaultBranches,
   entriesFromPorcelain,
@@ -49,7 +47,7 @@ const usage =
 
 const issuePattern = /^[1-9]\d*$/;
 const planFilePattern = /^yaawn-([1-9]\d*)-plan\.md$/;
-const issueBranchPattern = /^yaawn\/[1-9]\d*$/;
+const issueBranchPattern = /^(yaawn\/[1-9]\d*|prototype\/yaawn-[1-9]\d*-.+)$/;
 
 export type Resolution<T> =
   { ok: true; value: T } | { ok: false; reason: string };
@@ -61,6 +59,8 @@ export interface WorktreeSearch {
 }
 
 export interface PlanFiles {
+  // The worktree holding the plan; every file this script writes goes there.
+  worktree: string;
   plan: string;
   humanReadable: string;
 }
@@ -76,18 +76,19 @@ export const planPath = (worktree: string, issue: number): string =>
 const humanReadablePath = (worktree: string, issue: number): string =>
   path.join(worktree, plansDir, `yaawn-${issue}-human-readable.md`);
 
-// The issue body snapshots always stay in the current worktree.
-const currentBodyPath = (issue: number): string =>
-  `${plansDir}/yaawn-${issue}-body-current.md`;
+// The issue body snapshots stay next to the plan, in the plan's worktree —
+// never in the main copy unless the plan itself lives there.
+const currentBodyPath = (files: PlanFiles, issue: number): string =>
+  path.join(files.worktree, plansDir, `yaawn-${issue}-body-current.md`);
 
-const newBodyPath = (issue: number): string =>
-  `${plansDir}/yaawn-${issue}-body.md`;
+const newBodyPath = (files: PlanFiles, issue: number): string =>
+  path.join(files.worktree, plansDir, `yaawn-${issue}-body.md`);
 
 // The user's answers to the plan's open questions — written by the agent,
 // consumed and deleted by the answer command. Like the body snapshots, it
-// lives in the current worktree.
-const answersPath = (issue: number): string =>
-  `${plansDir}/yaawn-${issue}-answers.json`;
+// lives next to the plan.
+const answersPath = (files: PlanFiles, issue: number): string =>
+  path.join(files.worktree, plansDir, `yaawn-${issue}-answers.json`);
 
 // The issue number ends up in file paths and branch names, so only a
 // positive integer is accepted.
@@ -107,15 +108,15 @@ const uniquePaths = (worktrees: (string | null)[]): string[] => [
 
 // --- plan file resolution
 
-// Order matters: the current worktree first, then the issue's own, then the
-// main copy.
+// Order matters: the issue's own worktree first — where /yaawn-create-plan
+// writes the plan — then the current worktree, then the main copy.
 export function planCandidates(
   issue: number,
   search: WorktreeSearch,
 ): string[] {
   return uniquePaths([
+    anyIssueWorktreeFromPorcelain(search.porcelain, issue),
     search.currentToplevel,
-    branchWorktreeFromPorcelain(search.porcelain, branchName(issue)),
     mainCopyFromPorcelain(search.porcelain, search.defaultBranches),
   ]);
 }
@@ -123,7 +124,7 @@ export function planCandidates(
 const listedWorktrees = (worktrees: string[]): string =>
   worktrees.map((worktree) => `  - ${worktree}`).join("\n");
 
-// The current worktree wins; elsewhere exactly one holder is required — a
+// The first candidate wins; elsewhere exactly one holder is required — a
 // guess between several could save the wrong plan.
 export function resolvePlanDir(
   issue: number,
@@ -232,6 +233,7 @@ function findPlanFiles(
   const candidates = search ? planCandidates(issue, search) : [process.cwd()];
   const worktree = unwrap(resolvePlanDir(issue, candidates, existsSync));
   return {
+    worktree,
     plan: planPath(worktree, issue),
     humanReadable: humanReadablePath(worktree, issue),
   };
@@ -342,11 +344,11 @@ function diffOf(currentPath: string, newPath: string): string {
 function preview(issue: number, files: PlanFiles): void {
   const content = readNewContent(files);
   const body = fetchBody(issue);
-  writeFileSync(currentBodyPath(issue), `${body}\n`);
-  writeFileSync(newBodyPath(issue), buildBody(body, content));
+  writeFileSync(currentBodyPath(files, issue), `${body}\n`);
+  writeFileSync(newBodyPath(files, issue), buildBody(body, content));
   console.log(`existing plan: ${ownLlmPlanContent(body) ? "yes" : "no"}`);
   console.log("--- diff of the issue body");
-  console.log(diffOf(currentBodyPath(issue), newBodyPath(issue)));
+  console.log(diffOf(currentBodyPath(files, issue), newBodyPath(files, issue)));
 }
 
 function issueLabels(issue: number): string[] {
@@ -446,8 +448,8 @@ function save(issue: number, files: PlanFiles): void {
   const content = readNewContent(files);
   const oldBody = fetchBody(issue);
   const newBody = buildBody(oldBody, content);
-  writeFileSync(newBodyPath(issue), newBody);
-  gh(["issue", "edit", String(issue), "--body-file", newBodyPath(issue)]);
+  writeFileSync(newBodyPath(files, issue), newBody);
+  gh(["issue", "edit", String(issue), "--body-file", newBodyPath(files, issue)]);
   console.log(`saved the plan to #${issue}`);
   removeRefinementLabel(issue);
   if (groupingInputsChanged(oldBody, newBody)) removeGroupLabels(issue);
@@ -471,9 +473,8 @@ function openQuestionsCommand(issueArgument: string | undefined): void {
   const files = findPlanFiles(issue, worktreeSearch());
   const content = readPlanSubsections(files.plan);
   const questions = openQuestions(content.get(openQuestionsTitle) ?? "");
-  // The answers file lands in the current worktree — make sure it exists.
-  mkdirSync(plansDir, { recursive: true });
   console.log(`plan: ${files.plan}`);
+  console.log(`answers: ${answersPath(files, issue)}`);
   console.log(`open questions: ${questions.length}`);
   questions.forEach(({ number, question, owner }) => {
     console.log(
@@ -486,7 +487,7 @@ function answerCommand(issueArgument: string | undefined): void {
   const issue = parseIssue(issueArgument);
   if (issue === null) throw new Error(usage);
   const files = findPlanFiles(issue, worktreeSearch());
-  const answers = readAnswers(answersPath(issue));
+  const answers = readAnswers(answersPath(files, issue));
   const plan = readRequiredFile(files.plan, "run /yaawn-create-plan first");
   const lines = toLines(plan);
   const section = findSection(lines, 3, openQuestionsTitle);
@@ -504,7 +505,7 @@ function answerCommand(issueArgument: string | undefined): void {
   }
   if (result.answered.length === 0) {
     throw new Error(
-      `no answers applied — ${answersPath(issue)} holds ${answers.size} answer(s), none matched an open question`,
+      `no answers applied — ${answersPath(files, issue)} holds ${answers.size} answer(s), none matched an open question`,
     );
   }
   writeFileSync(
@@ -517,7 +518,7 @@ function answerCommand(issueArgument: string | undefined): void {
       .join("\n")
       .trimEnd()}\n`,
   );
-  unlinkSync(answersPath(issue));
+  unlinkSync(answersPath(files, issue));
   console.log(
     `answered ${result.answered.length} open question(s) in ${files.plan}: ${result.answered.map((number) => `#${number}`).join(", ")}`,
   );
@@ -527,7 +528,6 @@ function saveCommand(command: string, issueArgument: string | undefined): void {
   const issue = parseIssue(issueArgument);
   if (issue === null) throw new Error(usage);
   const files = findPlanFiles(issue, worktreeSearch());
-  mkdirSync(plansDir, { recursive: true });
   if (command === "preview") preview(issue, files);
   else save(issue, files);
 }

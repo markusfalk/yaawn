@@ -189,7 +189,7 @@
     "metricsFlat": "→ flat {change} vs. the average of earlier runs",
     "metricsReadFailed": "Could not read the run metrics {path}: {error}",
     "metricsUsage": "workflow: metrics takes no arguments. Run it as: npx @yaawn/workflow metrics",
-    "metricsNoData": "No token data in .yaawn/metrics/yaawn-runs.jsonl yet. Run /yaawn-implement-plan first; every run adds a line to the log.",
+    "metricsNoData": "No token data in .yaawn/metrics/ yet. Run /yaawn-implement-plan first; every run adds a line to its issue's log in .yaawn/metrics/runs/, visible here once the issue branch is merged.",
     "metricsLogNotRegular": "Could not read the run metrics {path}: it is a symbolic link or not a regular file",
     "metricsStatsTitle": "Run statistics",
     "metricsStatsRuns": "Runs: {total} ({done} done, {failed} failed, {stopped} stopped)",

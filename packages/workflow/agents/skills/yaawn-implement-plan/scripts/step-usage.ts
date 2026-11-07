@@ -17,10 +17,10 @@ import { fileURLToPath } from "node:url";
 import {
   type LaneSession,
   type StepMetric,
-  appendRunMetric,
+  appendIssueRunMetric,
   metricsDir,
-  metricsLogPath,
 } from "./metrics.js";
+import { ensureIssueWorktree } from "./issue-worktree.js";
 import { type AgentName, agentNames, settingsPath } from "./agent.js";
 import {
   type PeakContext,
@@ -34,6 +34,7 @@ import {
 } from "./peak.js";
 import type { TokenCount } from "./usage.js";
 import {
+  anyIssueWorktreeFromPorcelain,
   defaultBranches,
   listPorcelain,
   mainCopyFromPorcelain,
@@ -42,8 +43,10 @@ import {
 // Records the token usage of one prepare, create, save, or verify step, run
 // interactively in the developer's own agent session. `start` drops a marker
 // with the step's start time; `finish` sums the session's usage from that
-// time to now, appends one line to the metrics log, and deletes the marker.
-// Both live in the main copy, even when the step runs inside a worktree.
+// time to now, appends one line to the issue's metrics log in the issue's
+// own worktree, and deletes the marker. The git-ignored markers live in the
+// main copy — at the start the issue may not exist yet; the log line never
+// does.
 //
 // Usage: step-usage.ts start <step>
 //        step-usage.ts finish <step> [--issue <n>]
@@ -59,6 +62,8 @@ export const recordedSteps: readonly RecordedStep[] = [
 
 export interface StepContext {
   mainCopy: string;
+  // The issue's worktree the step's line goes to; null records nothing.
+  issueWorktree: (issue: number, step: RecordedStep) => string | null;
   copilotHome: string;
   claudeHome: string;
   vibeHome: string;
@@ -491,7 +496,9 @@ export function startStep(step: RecordedStep, context: StepContext): void {
 }
 
 // Without a marker nothing is recorded: the step never started in this
-// session, or it was already finished.
+// session, or it was already finished. Without an issue, or without the
+// issue's worktree, the marker goes and nothing is recorded: the main copy
+// is never written.
 export function finishStep(
   step: RecordedStep,
   issue: number | undefined,
@@ -518,7 +525,10 @@ export function finishStep(
     ],
   };
   try {
-    appendRunMetric(record, path.join(context.mainCopy, metricsLogPath));
+    if (issue === undefined) return null;
+    const worktree = context.issueWorktree(issue, step);
+    if (worktree === null) return null;
+    appendIssueRunMetric(worktree, issue, record);
   } finally {
     rmSync(marker, { force: true });
   }
@@ -558,9 +568,17 @@ export function parseStepCommand(args: readonly string[]): StepCommand {
   return { command, step, issue: Number(issueArgument) };
 }
 
+// Verify works on an issue that was implemented already: it never creates a
+// worktree. Every earlier step creates the issue's worktree on first use.
+function liveIssueWorktree(issue: number, step: RecordedStep): string | null {
+  if (step !== "verify") return ensureIssueWorktree(issue);
+  return anyIssueWorktreeFromPorcelain(listPorcelain(), issue);
+}
+
 function liveContext(): StepContext {
   return {
     mainCopy: mainCopyFromPorcelain(listPorcelain(), defaultBranches()),
+    issueWorktree: liveIssueWorktree,
     copilotHome: process.env.COPILOT_HOME || path.join(homedir(), ".copilot"),
     claudeHome: path.join(homedir(), ".claude"),
     vibeHome: process.env.VIBE_HOME || path.join(homedir(), ".vibe"),

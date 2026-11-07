@@ -48,6 +48,7 @@ const usageRecord = (
 
 let dir: string;
 let mainCopy: string;
+let worktree: string;
 let copilotHome: string;
 let claudeHome: string;
 let vibeHome: string;
@@ -56,10 +57,12 @@ let eventsPath: string;
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "yaawn-step-usage-"));
   mainCopy = path.join(dir, "main");
+  worktree = path.join(dir, "yaawn-115-worktree");
   copilotHome = path.join(dir, "copilot");
   claudeHome = path.join(dir, "claude");
   vibeHome = path.join(dir, "vibe");
   mkdirSync(mainCopy);
+  mkdirSync(worktree);
   const sessionDir = path.join(copilotHome, "session-state", sessionId);
   mkdirSync(sessionDir, { recursive: true });
   eventsPath = path.join(sessionDir, "events.jsonl");
@@ -70,12 +73,13 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const context = (now: Date): StepContext => ({
+const context = (now: Date, issueWorktree: string | null = worktree): StepContext => ({
   mainCopy,
   copilotHome,
   claudeHome,
   vibeHome,
   now,
+  issueWorktree: () => issueWorktree,
 });
 
 describe("step usage", () => {
@@ -94,9 +98,10 @@ describe("step usage", () => {
     finishStep("create", 115, context(finishedAt));
 
     const log = readFileSync(
-      path.join(mainCopy, ".yaawn", "metrics", "yaawn-runs.jsonl"),
+      path.join(worktree, ".yaawn", "metrics", "runs", "yaawn-115.jsonl"),
       "utf-8",
     );
+    expect(existsSync(path.join(mainCopy, ".yaawn", "metrics", "yaawn-runs.jsonl"))).toBe(false);
     expect(log.trim().split("\n").map((line) => JSON.parse(line))).toEqual([
       {
         timestamp: finishedAt.toISOString(),
@@ -123,7 +128,12 @@ describe("step usage", () => {
 });
 
 const logPath = (): string =>
-  path.join(mainCopy, ".yaawn", "metrics", "yaawn-runs.jsonl");
+  path.join(worktree, ".yaawn", "metrics", "runs", "yaawn-115.jsonl");
+
+const markers = (): string[] => {
+  const markersDir = path.join(mainCopy, ".yaawn", "metrics", "step-markers");
+  return existsSync(markersDir) ? readdirSync(markersDir) : [];
+};
 
 const loggedLines = (): unknown[] =>
   existsSync(logPath())
@@ -166,7 +176,7 @@ describe("step usage hardening", () => {
       ].join("\n") + "\n",
     );
 
-    const record = finishStep("verify", undefined, context(finishedAt));
+    const record = finishStep("verify", 115, context(finishedAt));
 
     expect(record?.durationMs).toBe(300_000);
     expect(record?.sessions[0]?.usage).toEqual({
@@ -185,11 +195,30 @@ describe("step usage hardening", () => {
       ].join("\n") + "\n",
     );
 
-    const record = finishStep("prepare", undefined, context(finishedAt));
+    const record = finishStep("prepare", 115, context(finishedAt));
 
     expect(record?.sessions[0]).toMatchObject({ usage: null, peakContext: null });
-    expect(record).not.toHaveProperty("issue");
     expect(loggedLines()).toHaveLength(1);
+  });
+
+  it("records nothing without an issue and still clears the marker", () => {
+    startStep("prepare", context(startedAt));
+    oneRecordInWindow();
+
+    expect(finishStep("prepare", undefined, context(finishedAt))).toBeNull();
+
+    expect(loggedLines()).toEqual([]);
+    expect(markers()).toEqual([]);
+  });
+
+  it("records nothing when the issue has no worktree and still clears the marker", () => {
+    startStep("verify", context(startedAt));
+    oneRecordInWindow();
+
+    expect(finishStep("verify", 115, context(finishedAt, null))).toBeNull();
+
+    expect(loggedLines()).toEqual([]);
+    expect(markers()).toEqual([]);
   });
 
   it.skipIf(process.getuid?.() === 0)(
@@ -252,6 +281,7 @@ describe("step usage hardening", () => {
     writeFileSync(outside, "");
     startStep("save", context(startedAt));
     oneRecordInWindow();
+    mkdirSync(path.dirname(logPath()), { recursive: true });
     symlinkSync(outside, logPath());
 
     expect(() => finishStep("save", 115, context(finishedAt))).toThrow();
@@ -285,10 +315,11 @@ describe("step usage hardening", () => {
   it("never throws from the command line, even on invalid input or a failing write", () => {
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
     startStep("save", context(startedAt));
+    mkdirSync(path.dirname(logPath()), { recursive: true });
     symlinkSync(path.join(dir, "outside.jsonl"), logPath());
 
     expect(() => runStepUsage(["finish", "save", "--issue", "x"], () => context(finishedAt))).not.toThrow();
-    expect(() => runStepUsage(["finish", "save"], () => context(finishedAt))).not.toThrow();
+    expect(() => runStepUsage(["finish", "save", "--issue", "115"], () => context(finishedAt))).not.toThrow();
 
     expect(stderr).toHaveBeenCalledTimes(2);
     expect(existsSync(path.join(dir, "outside.jsonl"))).toBe(false);

@@ -1,6 +1,8 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -12,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   type LaneSession,
   type RunMetric,
+  appendIssueRunMetric,
   appendRunMetric,
   laneMetricsPath,
   parseLaneSessions,
@@ -109,6 +112,24 @@ describe("appendRunMetric", () => {
     symlinkSync(target, logPath);
     expect(() => appendRunMetric(record(), logPath)).toThrow();
     expect(readFileSync(target, "utf-8")).toBe("");
+  });
+});
+
+describe("appendIssueRunMetric", () => {
+  it("appends to the issue's own log in the worktree", () => {
+    const written = appendIssueRunMetric(dir, 106, record());
+    expect(written).toBe(path.join(dir, ".yaawn", "metrics", "runs", "yaawn-106.jsonl"));
+    expect(readLines(written)).toEqual([record()]);
+  });
+
+  it("refuses a symlinked folder on the way to the log", () => {
+    const outside = path.join(dir, "outside");
+    mkdirSync(outside);
+    mkdirSync(path.join(dir, ".yaawn", "metrics"), { recursive: true });
+    symlinkSync(outside, path.join(dir, ".yaawn", "metrics", "runs"));
+    expect(() => appendIssueRunMetric(dir, 106, record())).toThrow();
+    expect(readdirSync(outside)).toEqual([]);
+    expect(existsSync(logPath)).toBe(false);
   });
 });
 

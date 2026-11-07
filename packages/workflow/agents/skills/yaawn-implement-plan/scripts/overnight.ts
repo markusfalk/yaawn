@@ -62,10 +62,10 @@ import {
   fetchIssue,
   isDone,
   issueRefs,
+  laneResultPath,
   plansDir,
   progressPath,
   resolveTargets,
-  resultPath,
   unansweredQuestionTexts,
 } from "./targets.js";
 import {
@@ -1705,7 +1705,7 @@ function reportFinalResult(
 ): void {
   const result = finalResult(outcome, debug);
   console.log(`\n${result}`);
-  writeFileSync(resultPath(parent), `${result}\n`);
+  writeFileSync(laneResultPath(parent), `${result}\n`);
   reportLaneMetric(parent, outcome, agent);
 }
 
@@ -1714,7 +1714,7 @@ async function run(
   agent: AgentName,
   debug: boolean,
 ): Promise<boolean> {
-  rmSync(resultPath(parent), { force: true });
+  rmSync(laneResultPath(parent), { force: true });
   // A resumed run must not report an earlier run's usage.
   rmSync(laneMetricsPath(parent), { force: true });
   const ordered = executionOrder(resolveTargets(parent));

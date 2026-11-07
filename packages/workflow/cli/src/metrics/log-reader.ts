@@ -2,8 +2,13 @@ import { constants as fsConstants } from "node:fs";
 import fs, { type FileHandle } from "node:fs/promises";
 import path from "node:path";
 
-/** The run-metrics log of a project, relative to its root. */
+/** The shared run-metrics log of earlier versions, relative to the project root; read, never written. */
 export const METRICS_LOG_SEGMENTS = [".yaawn", "metrics", "yaawn-runs.jsonl"] as const;
+
+/** The folder of the per-issue logs, relative to the project root: one `yaawn-<issue>.jsonl` per issue. */
+export const ISSUE_LOGS_SEGMENTS = [".yaawn", "metrics", "runs"] as const;
+
+const ISSUE_LOG_NAME = /^yaawn-([1-9]\d{0,8})\.jsonl$/;
 
 const RUN_STATES = ["done", "failed", "stopped"] as const;
 
@@ -61,10 +66,60 @@ export function metricsLogPath(projectRoot: string): string {
   return path.join(projectRoot, ...METRICS_LOG_SEGMENTS);
 }
 
-/** The readable runs of the log in file order and the 1-based numbers of its unreadable lines. */
+/**
+ * An unreadable line: its 1-based number in the shared log, or `<file>:<number>` in an issue's own log.
+ */
+export type UnreadableLine = number | string;
+
+/** The readable runs of the logs in file order and their unreadable lines. */
 export interface MetricsLog {
   readonly runs: readonly LoggedRun[];
-  readonly unreadableLines: readonly number[];
+  readonly unreadableLines: readonly UnreadableLine[];
+}
+
+export function issueLogsDir(projectRoot: string): string {
+  return path.join(projectRoot, ...ISSUE_LOGS_SEGMENTS);
+}
+
+/**
+ * The project's metrics logs: the shared log of earlier versions first, then every issue's own log in issue order.
+ * A missing folder has none; a folder that is a symbolic link or no directory throws UnsafeLogError.
+ */
+export async function metricsLogPaths(projectRoot: string): Promise<string[]> {
+  const dir = issueLogsDir(projectRoot);
+  let names: string[];
+  try {
+    if (!(await fs.lstat(dir)).isDirectory()) {
+      throw new UnsafeLogError();
+    }
+    names = await fs.readdir(dir);
+  } catch (error) {
+    if (hasCode(error, ["ENOENT"])) {
+      return [metricsLogPath(projectRoot)];
+    }
+    throw error;
+  }
+  const issueLogs = names
+    .map((name) => ({ name, issue: ISSUE_LOG_NAME.exec(name)?.[1] }))
+    .filter((log): log is { name: string; issue: string } => log.issue !== undefined)
+    .sort((a, b) => Number(a.issue) - Number(b.issue))
+    .map(({ name }) => path.join(dir, name));
+  return [metricsLogPath(projectRoot), ...issueLogs];
+}
+
+/** Merges the logs read in order; an issue log's unreadable lines are named `<file>:<number>`. */
+export function mergeMetricsLogs(
+  logs: readonly { readonly path: string; readonly log: MetricsLog }[],
+  sharedLogPath: string,
+): MetricsLog {
+  return {
+    runs: logs.flatMap(({ log }) => log.runs),
+    unreadableLines: logs.flatMap(({ path: logPath, log }) =>
+      logPath === sharedLogPath
+        ? log.unreadableLines
+        : log.unreadableLines.map((line) => `${path.basename(logPath)}:${line}`),
+    ),
+  };
 }
 
 /** Thrown when the log is a symbolic link or not a regular file, so it is never read. */

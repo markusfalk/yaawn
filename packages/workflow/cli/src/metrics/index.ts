@@ -19,8 +19,11 @@ import {
 } from "../wizard/index.js";
 import { type IssueRuns, issuesOf, pickerLabel, renderIssueDetails } from "./issue-details.js";
 import {
+  issueLogsDir,
   type MetricsLog,
+  mergeMetricsLogs,
   metricsLogPath,
+  metricsLogPaths,
   readMetricsLog,
   UnsafeLogError,
 } from "./log-reader.js";
@@ -83,8 +86,7 @@ export async function runMetrics(
   if (limit === undefined) {
     return EXIT_ERROR;
   }
-  const logPath = metricsLogPath(projectRoot);
-  const log = await readLogOrReport(logPath, messages, deps.stderr);
+  const log = await readLogsOrReport(projectRoot, messages, deps.stderr);
   if (log === undefined) {
     return EXIT_ERROR;
   }
@@ -170,13 +172,20 @@ function readLimitOrReport(
   }
 }
 
-async function readLogOrReport(
-  logPath: string,
+/** Reads the shared log and every issue's own log; the first failing one is reported. */
+async function readLogsOrReport(
+  projectRoot: string,
   messages: Messages,
   stderr: NodeJS.WritableStream,
 ): Promise<MetricsLog | undefined> {
+  let logPath = issueLogsDir(projectRoot);
   try {
-    return await readMetricsLog(logPath);
+    const logs: { path: string; log: MetricsLog }[] = [];
+    for (const nextPath of await metricsLogPaths(projectRoot)) {
+      logPath = nextPath;
+      logs.push({ path: nextPath, log: await readMetricsLog(nextPath) });
+    }
+    return mergeMetricsLogs(logs, metricsLogPath(projectRoot));
   } catch (error) {
     if (error instanceof UnsafeLogError) {
       printError(stderr, fill(messages.metricsLogNotRegular, { path: oneLine(logPath) }));

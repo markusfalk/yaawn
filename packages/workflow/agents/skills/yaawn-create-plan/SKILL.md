@@ -10,7 +10,7 @@ metadata:
 
 # Create Plan
 
-Produce an implementation plan for a GitHub issue and write it to `.yaawn/plans/yaawn-<issue>-plan.md`. Do not implement anything and do not save the plan to the issue — the user runs `/yaawn-save-plan` in a new session once satisfied.
+Produce an implementation plan for a GitHub issue and write it to `.yaawn/plans/yaawn-<issue>-plan.md` in the issue's own worktree — never in the main copy. Do not implement anything and do not save the plan to the issue — the user runs `/yaawn-save-plan` in a new session once satisfied.
 
 **First action — start the usage meter.** Before Step 0 and any other work, run:
 
@@ -18,13 +18,13 @@ Produce an implementation plan for a GitHub issue and write it to `.yaawn/plans/
 npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts start create
 ```
 
-It notes the step's start time in a git-ignored marker under `.yaawn/metrics/step-markers/` in the main copy, so the step's token usage can be recorded when it ends — see [Record the usage](#record-the-usage). It never blocks the step: on any problem it prints one line and exits cleanly; continue either way.
+It notes the step's start time in a git-ignored marker under `.yaawn/metrics/step-markers/` in the main copy, so the step's token usage can be recorded in the issue's worktree when it ends — see [Record the usage](#record-the-usage). It never blocks the step: on any problem it prints one line and exits cleanly; continue either way.
 
 **Step 0 — use the Developer persona. Read `.yaawn/personas/yaawn-developer.md` first, right after starting the usage meter and before any other work, and work in that persona for the whole session. This skill plans; it does not code.**
 
-**Hard rule: plan only, no code.** Write only under `.yaawn/plans/` — the decision log, the plan file, exploration briefs — plus the usage recorder's marker and log line (see [Record the usage](#record-the-usage)). Never touch a source file, config, or doc outside `.yaawn/plans/`. Never run builds, tests, or lint. Code is `/yaawn-implement-plan`'s job.
+**Hard rule: plan only, no code.** Write only under `<worktree>/.yaawn/plans/` — the decision log, the plan file, exploration briefs — plus the issue's worktree that `issue-worktree.ts` creates and the usage recorder's marker and log line (see [Record the usage](#record-the-usage)). Never touch a source file, config, or doc outside `<worktree>/.yaawn/plans/`, and never write to the main copy's `.yaawn/plans/`. Never run builds, tests, or lint. Code is `/yaawn-implement-plan`'s job.
 
-**The plan file is the deliverable.** It is the only handover to `/yaawn-save-plan`, which reads nothing but that file. Once the grill (step 2) is done, never end the session — no final turn, no confirmation question, no waiting for the user — until `.yaawn/plans/yaawn-<issue>-plan.md` exists on disk and has been reviewed (step 4). A session that ends with only the decision log is a failed handover.
+**The plan file is the deliverable.** It is the only handover to `/yaawn-save-plan`, which reads nothing but that file. Once the grill (step 2) is done, never end the session — no final turn, no confirmation question, no waiting for the user — until `<worktree>/.yaawn/plans/yaawn-<issue>-plan.md` exists on disk and has been reviewed (step 4). A session that ends with only the decision log is a failed handover.
 
 Out of scope: writing code, editing the issue, creating the feature flag in the flag provider.
 
@@ -40,7 +40,7 @@ Use skills that serve planning — `/yaawn-grill-design`. Always load the `yaawn
 
 The transcript is re-sent on every turn, and a long grill grows it fast. Keep it small:
 
-- The **decision log** at `.yaawn/plans/yaawn-<issue>-decisions.md` is the full source of truth for every fact and every resolved question — not the conversation.
+- The **decision log** at `<worktree>/.yaawn/plans/yaawn-<issue>-decisions.md` is the full source of truth for every fact and every resolved question — not the conversation.
 - Append each decision to the log the moment it is resolved, before asking the next round. The one-line log entry is what persists; the Q&A exchange does not need to stay in context.
 - Explore just in time, not upfront: the grill starts from the issue, and an exploration subagent goes out only when the discussion first needs its facts (see "Just-in-time exploration" below). An exploration the discussion never needs never runs.
 - Delegate exploration to subagents. They write their facts to the log themselves and return one line.
@@ -49,7 +49,17 @@ The transcript is re-sent on every turn, and a long grill grows it fast. Keep it
 
 ## 1. Load the issue
 
-If no issue is given, ask for one. Read it with `gh issue view <number> --json title,body,labels` — title, story, acceptance criteria, labels, and any existing "Implementation Plan" section. If the labels include `Yaawn: Prototype`, the issue is a prototype: follow "Prototypes" below for the whole session. Ensure `.yaawn/plans/` exists (`mkdir -p .yaawn/plans`), then check for a previous session (see "Resume" below). If no decision log exists, create `.yaawn/plans/yaawn-<issue>-decisions.md` with a `# Decisions: #<issue> — <title>` heading and an empty `## Decisions` section, then seed it from the issue (see "Settled in the issue" below). Never recreate or overwrite an existing log.
+If no issue is given, ask for one. Read it with `gh issue view <number> --json title,body,labels` — title, story, acceptance criteria, labels, and any existing "Implementation Plan" section. If the labels include `Yaawn: Prototype`, the issue is a prototype: follow "Prototypes" below for the whole session.
+
+Once the issue number is known, before writing any file, open the issue's worktree:
+
+```sh
+npx tsx .yaawn/skills/yaawn-implement-plan/scripts/issue-worktree.ts <issue>
+```
+
+It creates the issue's worktree from the main copy — sibling folder `yaawn-<n>-<slug>` on branch `yaawn/<n>`, or branch `prototype/yaawn-<n>-<slug>` for a prototype — or reuses an existing one, and prints `worktree: <path>`. Use that path as `<worktree>` for the whole session. Every plan file goes to `<worktree>/.yaawn/plans/` — the decision log, the plan file, and the subagents' appends; never the main copy's `.yaawn/plans/`. The session itself may keep running in the main copy; only the file paths change. If it prints `FAIL <reason>`, stop and show the reason.
+
+Ensure `<worktree>/.yaawn/plans/` exists (`mkdir -p <worktree>/.yaawn/plans`), then check for a previous session (see "Resume" below). If no decision log exists, create `<worktree>/.yaawn/plans/yaawn-<issue>-decisions.md` with a `# Decisions: #<issue> — <title>` heading and an empty `## Decisions` section, then seed it from the issue (see "Settled in the issue" below). Never recreate or overwrite an existing log.
 
 If the issue already has an "Implementation Plan" section beyond the two tables `/yaawn-prepare-plan` fills, tell the user a plan exists and summarize it in one or two lines. The grill in step 2 will reconsider it — challenge each existing step against the current codebase and domain model, and refine it rather than starting from scratch. Do not silently discard the existing plan. If the user wants to start fresh instead, they must say so explicitly.
 
@@ -70,13 +80,13 @@ In chat, tell the user in one line how many decisions and open questions were ta
 
 ### Resume
 
-Check which files a previous session left behind in `.yaawn/plans/`:
+Check which files a previous session left behind in `<worktree>/.yaawn/plans/`:
 
 - **Neither the log nor the plan file:** fresh start. Continue with step 2.
 - **Only the decision log:** a previous session was interrupted before writing the plan. Read the log, tell the user in a few lines which decisions are already recorded, and resume:
   - Continue the grill (step 2) from the log. Do not re-ask anything the log already resolves, including `n/a` entries.
   - Run only missing explorations, and only once the discussion needs them (see "Just-in-time exploration" below). A brief is present if its end marker (`<!-- end Domain -->` or `<!-- end Seam -->`) is in the log; an exploration with an `n/a` entry was skipped on purpose and never runs again.
-- **Both, and the plan file is newer than the log** (`test .yaawn/plans/yaawn-<issue>-plan.md -nt .yaawn/plans/yaawn-<issue>-decisions.md`): a previous session wrote the plan. Ask **one** question: review the existing plan (go to step 4), continue grilling (resume as above, then rewrite the plan), or start fresh (delete both files, create a new log as in step 1, and continue with step 2).
+- **Both, and the plan file is newer than the log** (`test <worktree>/.yaawn/plans/yaawn-<issue>-plan.md -nt <worktree>/.yaawn/plans/yaawn-<issue>-decisions.md`): a previous session wrote the plan. Ask **one** question: review the existing plan (go to step 4), continue grilling (resume as above, then rewrite the plan), or start fresh (delete both files, create a new log as in step 1, and continue with step 2).
 - **Both, and the log is newer:** the session was interrupted after the plan was written but while the log was still being changed, for example during the review or a later change request. Resume as for "only the decision log"; step 3 rewrites the plan.
 - **Only the plan file:** there is no log to resume from. Tell the user and start fresh; step 3 overwrites the plan file.
 
@@ -84,7 +94,7 @@ When resuming, check whether the logged facts are stale — only for briefs that
 
 ## 2. Grill
 
-Run a `/yaawn-grill-design` session on the issue's implementation design. Start from the issue itself — no exploration runs before the first round. It appends every decision to this skill's decision log (`.yaawn/plans/yaawn-<issue>-decisions.md`, in the format defined in "Decision log" below). Follow that skill fully — question rounds, a recommended answer for each, code exploration over questions. Skip its scope check; the story is settled input and `/yaawn-prepare-plan` owns the split. The topics in "Domain boundaries" and "Rollout strategy" below are must-ask topics: never put them in a bulk round. They replace the design checklist's matching branches — "Domain boundaries" covers _Domain_, "Rollout strategy" asks the user to choose the rollout strategy, which answers the switch-off and rollback question in _Rollout_ (its migration question stays).
+Run a `/yaawn-grill-design` session on the issue's implementation design. Start from the issue itself — no exploration runs before the first round. It appends every decision to this skill's decision log (`<worktree>/.yaawn/plans/yaawn-<issue>-decisions.md`, in the format defined in "Decision log" below). Follow that skill fully — question rounds, a recommended answer for each, code exploration over questions. Skip its scope check; the story is settled input and `/yaawn-prepare-plan` owns the split. The topics in "Domain boundaries" and "Rollout strategy" below are must-ask topics: never put them in a bulk round. They replace the design checklist's matching branches — "Domain boundaries" covers _Domain_, "Rollout strategy" asks the user to choose the rollout strategy, which answers the switch-off and rollback question in _Rollout_ (its migration question stays).
 
 Tell `/yaawn-grill-design` that every `(from issue)` decision in the log is settled (see "Settled in the issue" above) — must-ask topics included; a settled rollout strategy that uses a feature flag still triggers the seam exploration.
 
@@ -106,7 +116,7 @@ Two read-only exploration subagents serve the grill. Each goes out only when its
 - **Domain exploration** goes out the first time the discussion needs domain facts — for example "which part of the codebase owns this?". If the grill ends without needing them, log `- Domain exploration: n/a — <reason>`.
 - **Seam exploration** goes out only after the user picks a rollout strategy that uses a feature flag (branch by abstraction + feature flag, or feature flag only). With ship directly, or another way to ship without a flag, it never runs: log `- Seam exploration: n/a — <rollout strategy> uses no flag`.
 
-Pass each subagent the issue number — it reads the issue with `gh issue view` itself. It appends its facts (at most ~40 lines — file paths and facts, no file dumps) to the end of the decision log under its own heading, `## Facts: Domain` or `## Facts: Seam`, ending the brief with an end-marker line, `<!-- end Domain -->` or `<!-- end Seam -->`, and returns one line. It must append through the shell (`cat >> .yaawn/plans/yaawn-<issue>-decisions.md <<'EOF'`) and never rewrite the file with an edit tool.
+Pass each subagent the issue number and the `<worktree>` path — it reads the issue with `gh issue view` itself. It appends its facts (at most ~40 lines — file paths and facts, no file dumps) to the end of the decision log under its own heading, `## Facts: Domain` or `## Facts: Seam`, ending the brief with an end-marker line, `<!-- end Domain -->` or `<!-- end Seam -->`, and returns one line. It must append through the shell (`cat >> <worktree>/.yaawn/plans/yaawn-<issue>-decisions.md <<'EOF'`) and never rewrite the file with an edit tool.
 
 A brief without its end marker was cut off by an interruption. It is incomplete: ignore it and use the newly appended brief instead.
 
@@ -119,7 +129,7 @@ The briefs inform the grill; they decide nothing. When a grill question needs mo
 
 ### Decision log
 
-The decision log at `.yaawn/plans/yaawn-<issue>-decisions.md` is the full source of truth (see "Token economy" above).
+The decision log at `<worktree>/.yaawn/plans/yaawn-<issue>-decisions.md` is the full source of truth (see "Token economy" above).
 
 - The log is append-only: every entry goes at its end. Briefs land wherever the discussion triggered them, as `## Facts: Domain` or `## Facts: Seam` blocks closed by their end marker. Before appending a decision after a brief's end marker, append a new `## Decisions` heading first, so every decision sits under a `## Decisions` heading.
 - Append every resolved grill question immediately, before asking the next round — one line each under `## Decisions`: `- <topic>: <decision> — <reason>`. Decisions accepted in a bulk round are logged the same way, marked `(bulk)`.
@@ -190,7 +200,7 @@ Follow what the user described. Log each part of it under `## Decisions` and ref
 
 ## 3. Write the plan
 
-Read the decision log and build the plan from it — not from the conversation. Write it to `.yaawn/plans/yaawn-<issue>-plan.md` using this template. Its headings and order match the "Implementation Plan" section of the issue templates in `.github/ISSUE_TEMPLATE/`; `/yaawn-save-plan` copies each subsection into the issue by its heading, so keep the headings exactly. The "Human Readable" subsection is `/yaawn-save-plan`'s — leave it out.
+Read the decision log and build the plan from it — not from the conversation. Write it to `<worktree>/.yaawn/plans/yaawn-<issue>-plan.md` using this template. Its headings and order match the "Implementation Plan" section of the issue templates in `.github/ISSUE_TEMPLATE/`; `/yaawn-save-plan` copies each subsection into the issue by its heading, so keep the headings exactly. The "Human Readable" subsection is `/yaawn-save-plan`'s — leave it out.
 
 Carry every open question from the log into `### Questions`, including those marked `(from issue)` with their owner and any answer. Keep each settled `(from issue)` decision that still shapes the implementation as a `### Design Decisions` row after the rows below.
 
@@ -236,7 +246,7 @@ Follow-up (separate issue): remove old implementation and `<flag-key>`.
 - Inside the subsections, use only `####` or deeper headings — never `#`, `##`, or `###`: `/yaawn-save-plan` copies each subsection by its `###` heading, and a heading at level 3 or shallower inside the content would end the subsection early and silently drop its tail.
 - The plan never carries Definition of Done steps — the standard steps live only in `.yaawn/yaawn-definition-of-done.md`, which `/yaawn-verify-executed-plan` reads directly. A need specific to this issue's done-ness (e.g. a bug's regression test) is grilled into a numbered `### LLM Plan` step instead.
 
-Verify the write before continuing: `test -f .yaawn/plans/yaawn-<issue>-plan.md` must succeed. The plan is not written until the file exists — a plan that exists only in chat is a failed session, because `/yaawn-save-plan` reads only the file. If the test fails, write the file again.
+Verify the write before continuing: `test -f <worktree>/.yaawn/plans/yaawn-<issue>-plan.md` must succeed. The plan is not written until the file exists — a plan that exists only in chat is a failed session, because `/yaawn-save-plan` reads only the file. If the test fails, write the file again.
 
 In chat, link the plan file and list the plan's steps one line each, plus the rollout strategy and — where used — the flag key. The user reviews the full plan in the file.
 
@@ -270,9 +280,9 @@ Append accepted corrections to the decision log first, then apply them to the pl
 
 ## 5. Hand off
 
-`.yaawn/plans/yaawn-<issue>-plan.md` is now the reviewed plan. Once the handover check below passes, [record the usage](#record-the-usage) with `--issue <issue>` before the hand-off message. If the user asks for changes, grill them, log them, and update the plan file — then review again (step 4).
+`<worktree>/.yaawn/plans/yaawn-<issue>-plan.md` is now the reviewed plan. Once the handover check below passes, [record the usage](#record-the-usage) with `--issue <issue>` before the hand-off message. If the user asks for changes, grill them, log them, and update the plan file — then review again (step 4).
 
-Before ending, check the handover artifact: `test -f .yaawn/plans/yaawn-<issue>-plan.md` must succeed. If it is missing, go back to step 3 and write it — never tell the user to run `/yaawn-save-plan` without the file on disk; `/yaawn-save-plan` stops with an error when the file is missing.
+Before ending, check the handover artifact: `test -f <worktree>/.yaawn/plans/yaawn-<issue>-plan.md` must succeed. If it is missing, go back to step 3 and write it — never tell the user to run `/yaawn-save-plan` without the file on disk; `/yaawn-save-plan` stops with an error when the file is missing.
 
 End by telling the user: start a new session and run `/yaawn-save-plan <issue>` once satisfied. For a prototype, add that after `/yaawn-implement-plan` the next step is `/yaawn-extract-learnings <issue>`, not `/yaawn-verify-executed-plan`.
 
@@ -281,11 +291,11 @@ End by telling the user: start a new session and run `/yaawn-save-plan <issue>` 
 At every end of the session — the job is done or the skill stops — run the recorder once, as the last command:
 
 ```sh
-npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts finish create [--issue <n>]
+npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts finish create --issue <n>
 ```
 
 - Record after step 4's review, before the hand-off, with `--issue <issue>`. Later changes and a second review record nothing more — the marker is gone.
 - Pass `--issue` only with a positive integer (digits only, no `#`, URL, or spaces) — never interpolate any other text into the command.
-- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to `.yaawn/metrics/yaawn-runs.jsonl` in the main copy, and deletes the marker. A finish without a marker records nothing, so a second finish is harmless.
+- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to the issue's own log `.yaawn/metrics/runs/yaawn-<issue>.jsonl` in the issue's worktree — creating the worktree if it is missing — and deletes the marker. Without `--issue` nothing is recorded; the marker is still cleared. `yaawn metrics` shows the line once the issue's branch is merged. A finish without a marker records nothing, so a second finish is harmless.
 - It never blocks the step: on any problem it prints one line and exits cleanly. Do not retry it or work around it; mention an error in one line and end as planned.
 - The marker and that log line are the recorder's only writes and are allowed despite this skill's file rules.

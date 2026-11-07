@@ -4,10 +4,11 @@ import {
   constants,
   existsSync,
   fstatSync,
+  lstatSync,
   openSync,
   readFileSync,
   rmSync,
-  writeFileSync,
+  writeSync,
 } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
@@ -49,9 +50,10 @@ import {
   lanePairs,
 } from "./groups.js";
 import {
-  appendRunMetric,
+  appendIssueRunMetric,
   laneMetricsPath,
   readLaneSessions,
+  realDirBelow,
   type RunMetricState,
 } from "./metrics.js";
 import {
@@ -79,6 +81,7 @@ import {
   ghAsync,
   issueFailuresAsync,
   issueRefs,
+  laneResultPath,
   plansDir,
   removeGroupLabels,
   removeLabel,
@@ -92,16 +95,14 @@ import {
   type MainCopyCheck,
   blockedUpdateReason,
   describeMainCopyState,
+  ensureWorktree,
+  fastForwardWorktree,
   fetchMainCopy,
-  fetchRemoteBranch,
-  git,
   isBareLayout,
   isPrototype,
   laneWorktreeAndBranch,
   registeredWorktrees,
-  resolveStartPoint,
   syncMainCopy,
-  worktreeAddArgs,
 } from "./worktrees.js";
 
 // Every launch: one lane per issue, each in its own git worktree, each
@@ -324,19 +325,6 @@ async function resolveLanes(
       ...lanes.flatMap(({ failures }) => failures),
     ],
   };
-}
-
-// --- worktrees
-
-// Reused on relaunch: an existing worktree keeps the work of an earlier run,
-// and a branch pushed from another machine is tracked instead of started over.
-// Throws when the remote cannot be reached, so the lane fails with the reason.
-function ensureWorktree(worktree: string, branch: string): void {
-  if (registeredWorktrees().has(worktree) && existsSync(worktree)) return;
-  const start = resolveStartPoint(branch);
-  if (start.kind === "fail") throw new Error(start.reason);
-  if (start.kind === "track") fetchRemoteBranch(start.remote, branch);
-  git(worktreeAddArgs(worktree, branch, start));
 }
 
 // --- pre-flight
@@ -1150,11 +1138,17 @@ export function laneDurationOf(startedAt: number | null): {
 const isUnfinished = (run: LaneRun): boolean =>
   run.state !== "done" && run.state !== "failed";
 
-// Appends the lane's run metric to the committed log in the main copy — the
-// plans under .yaawn/plans/ are gitignored, this log is meant to be committed,
-// so token usage and failures stay observable over time. A failed append
-// never fails the lane.
+// Appends the lane's run metric to the issue's log in the lane's worktree —
+// committed on the issue's branch, never written to the main copy. A lane
+// without a worktree has nowhere to record it. A failed append never fails
+// the lane.
 function recordRunMetric(run: LaneRun): void {
+  if (!existsSync(run.worktree)) {
+    console.error(
+      `run metric for #${run.lane.issue} not recorded: no worktree ${run.worktree}`,
+    );
+    return;
+  }
   try {
     const state: RunMetricState =
       run.state === "done"
@@ -1162,7 +1156,7 @@ function recordRunMetric(run: LaneRun): void {
         : run.state === "stopped"
           ? "stopped"
           : "failed";
-    appendRunMetric({
+    appendIssueRunMetric(run.worktree, run.lane.issue, {
       timestamp: new Date().toISOString(),
       issue: run.lane.issue,
       step: "implement",
@@ -1274,7 +1268,7 @@ function readBoundedFile(file: string): string {
 }
 
 function readWorktreeResult(run: LaneRun): string | null {
-  const file = path.join(run.worktree, resultPath(run.lane.issue));
+  const file = path.join(run.worktree, laneResultPath(run.lane.issue));
   try {
     return readBoundedFile(file).trim();
   } catch (error) {
@@ -1319,8 +1313,25 @@ function laneResult(run: LaneRun, worktreeResult: string | null): string {
   );
 }
 
+const resultFileOf = (run: LaneRun): string =>
+  path.join(run.worktree, resultPath(run.lane.issue));
+
+// The result goes into the lane's worktree, never the main copy. A lane whose
+// worktree could not be created has no file: its result is in the summary
+// printed at the end. O_NOFOLLOW and real folders only: the lane's sessions
+// run with all tools allowed and could plant a symlink there.
 function writeResultFile(run: LaneRun): void {
-  writeFileSync(resultPath(run.lane.issue), `${run.result}\n`);
+  if (!existsSync(run.worktree)) return;
+  realDirBelow(run.worktree, plansDir);
+  const descriptor = openSync(
+    resultFileOf(run),
+    constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW,
+  );
+  try {
+    writeSync(descriptor, `${run.result}\n`);
+  } finally {
+    closeSync(descriptor);
+  }
 }
 
 // A live result that cannot be written leaves the lane's state untouched.
@@ -1328,9 +1339,7 @@ function writeLiveResult(run: LaneRun): void {
   try {
     writeResultFile(run);
   } catch (error) {
-    console.error(
-      `could not write ${resultPath(run.lane.issue)}: ${errorMessage(error)}`,
-    );
+    console.error(`could not write ${resultFileOf(run)}: ${errorMessage(error)}`);
   }
 }
 
@@ -1344,7 +1353,7 @@ function saveLaneResult(run: LaneRun): void {
   try {
     writeResultFile(run);
   } catch (error) {
-    const failure = `could not write ${resultPath(run.lane.issue)}: ${errorMessage(error)}`;
+    const failure = `could not write ${resultFileOf(run)}: ${errorMessage(error)}`;
     console.error(failure);
     run.state = "failed";
     run.tail.push(failure);
@@ -1362,6 +1371,21 @@ function finishLane(run: LaneRun, code: number | null): void {
   recordRunMetric(run);
 }
 
+// A worktree created by planning may lag the freshly synced main copy. A lag
+// that cannot be fast-forwarded is reported, never fatal.
+function bringWorktreeUpToDate(run: LaneRun): void {
+  try {
+    const stays = fastForwardWorktree(run.worktree);
+    if (stays !== null) {
+      console.log(`#${run.lane.issue}: worktree not brought up to date — ${stays}`);
+    }
+  } catch (error) {
+    console.log(
+      `#${run.lane.issue}: worktree not brought up to date — ${errorMessage(error)}`,
+    );
+  }
+}
+
 // A lane that cannot get its worktree fails alone; the other lanes go on.
 async function runLane(
   run: LaneRun,
@@ -1371,7 +1395,6 @@ async function runLane(
   if (shutdown.stopping) return;
   run.startedAt = Date.now();
   setState(run, "started");
-  saveRunningResult(run);
   try {
     ensureWorktree(run.worktree, run.branch);
   } catch (error) {
@@ -1381,6 +1404,8 @@ async function runLane(
     finishLane(run, null);
     return;
   }
+  bringWorktreeUpToDate(run);
+  saveRunningResult(run);
   const code = await runLaneProcess(run, children);
   if (shutdown.stopping) return;
   finishLane(run, code);
@@ -1421,6 +1446,17 @@ function combinedResult(runs: LaneRun[]): string {
   ].join("\n\n");
 }
 
+// Only a regular file in a real plans folder: never follow a planted link.
+function removeEarlierResult(run: LaneRun): void {
+  try {
+    const plans = path.join(run.worktree, plansDir);
+    if (!lstatSync(plans).isDirectory()) return;
+    if (lstatSync(resultFileOf(run)).isFile()) rmSync(resultFileOf(run));
+  } catch {
+    // No worktree, no plans folder or no earlier result: nothing to remove.
+  }
+}
+
 function newLaneRun(
   lane: TitledLane,
   agent: AgentName,
@@ -1456,9 +1492,9 @@ export async function runMany(
   }
   if (sync.updated) console.log("main copy brought up to date");
   const { lanes } = checked;
-  lanes.forEach((lane) => rmSync(resultPath(lane.issue), { force: true }));
   const { agent } = choice;
   const runs = lanes.map((lane) => newLaneRun(lane, agent, request.debug));
+  runs.forEach(removeEarlierResult);
   await keepAwakeWhileRunning();
   printWalkAwayBanner(agent);
   const children = new Set<ChildProcess>();

@@ -1247,6 +1247,37 @@ describe("run: metrics log reader", () => {
     expect(outcome.stderr).toContain("not a regular file");
   });
 
+  it("reads every issue's own log next to the shared one and names their unreadable lines", async () => {
+    await harness.writeProjectFile(METRICS_LOG, `${usageRunLine(106)}\n`);
+    await harness.writeProjectFile(
+      ".yaawn/metrics/runs/yaawn-115.jsonl",
+      `${usageRunLine(115)}\nnot json\n`,
+    );
+    await harness.writeProjectFile(".yaawn/metrics/runs/notes.jsonl", `${usageRunLine(301)}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(outcome.stdout).toContain("#106");
+    expect(outcome.stdout).toContain("#115");
+    expect(outcome.stdout).not.toContain("#301");
+    expect(outcome.stdout).toContain("Unreadable lines: 1 (line numbers: yaawn-115.jsonl:2)");
+  });
+
+  it("refuses an issue-log folder that is a symbolic link", async () => {
+    const outside = path.join(harness.projectRoot, "outside");
+    await fs.mkdir(outside, { recursive: true });
+    await fs.writeFile(path.join(outside, "yaawn-115.jsonl"), `${usageRunLine(115)}\n`);
+    await fs.mkdir(path.join(harness.projectRoot, ".yaawn", "metrics"), { recursive: true });
+    await fs.symlink(outside, path.join(harness.projectRoot, ".yaawn", "metrics", "runs"));
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    expect(outcome.code).toBe(EXIT_ERROR);
+    expect(outcome.stdout).toBe("");
+    expect(outcome.stderr).toContain("not a regular file");
+  });
+
   it("skips unreadable lines and reports the readable runs", async () => {
     const lines = [
       "not json",

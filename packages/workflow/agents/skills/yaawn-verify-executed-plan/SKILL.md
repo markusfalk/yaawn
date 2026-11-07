@@ -18,7 +18,7 @@ The last skill of the plan pipeline: `/yaawn-prepare-plan` → `/yaawn-create-pl
 npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts start verify
 ```
 
-It notes the step's start time in a git-ignored marker under `.yaawn/metrics/step-markers/` in the main copy, so the step's token usage can be recorded when it ends — see [Record the usage](#record-the-usage). It never blocks the step: on any problem it prints one line and exits cleanly; continue either way.
+It notes the step's start time in a git-ignored marker under `.yaawn/metrics/step-markers/` in the main copy, so the step's token usage can be recorded in the issue's worktree when it ends — see [Record the usage](#record-the-usage). It never blocks the step: on any problem it prints one line and exits cleanly; continue either way.
 
 **Step 0 — use the Reviewer persona. Read `.yaawn/personas/yaawn-reviewer.md` first, right after starting the usage meter and before any other work, and work in that persona for the whole session. This skill verifies; it does not fix.**
 
@@ -169,7 +169,9 @@ When the acceptance-criteria gate (step 2) passed and every suite is green — o
 
 The plan is verified. Open the pull request — only when setup enabled it.
 
-Tell the developer to commit and push the issue's branch, then — once they confirm — run:
+First [record the usage](#record-the-usage) with `--issue <issue>`. Its line lands in the issue's worktree, so it goes into the developer's commit; a later write would leave an uncommitted change that blocks the worktree removal.
+
+Then tell the developer to commit and push the issue's branch, then — once they confirm — run:
 
 ```sh
 npx tsx .yaawn/skills/yaawn-verify-executed-plan/scripts/verify.ts finish <issue>
@@ -203,14 +205,14 @@ Never commit or push yourself, and never offer to close the issue.
 
 ## Record the usage
 
-At every end of the session, run the recorder once, as the last command:
+Run the recorder once per session — in step 6, just before the developer is asked to commit and push, or as the last command when the skill stops early:
 
 ```sh
 npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts finish verify [--issue <n>]
 ```
 
-- After `verify.ts finish` — whatever it printed, and after the worktree-removal question when it was asked: `--issue <issue>`.
+- Step 6, before the commit and push: `--issue <issue>`. Do not record again after `verify.ts finish` or the worktree-removal question.
 - When the skill stops early — a failed pre-flight (a prototype, unreadable labels, a `FAIL` line), the acceptance-criteria gate blocks, `Result: failed`, or the developer declines to continue: `--issue <issue>`, or no `--issue` when no valid issue number is known.
 - Pass `--issue` only with a positive integer (digits only, no `#`, URL, or spaces) — never interpolate any other text into the command.
-- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to `.yaawn/metrics/yaawn-runs.jsonl` in the main copy, and deletes the marker. A finish without a marker records nothing, so a second finish is harmless.
+- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to the issue's own log `.yaawn/metrics/runs/yaawn-<issue>.jsonl` in the issue's existing worktree, and deletes the marker. It never creates a worktree: with no worktree for the issue, or without `--issue`, nothing is recorded and the marker is still cleared. `yaawn metrics` shows the line once the issue's branch is merged. A finish without a marker records nothing, so a second finish is harmless.
 - It never blocks the step: on any problem it prints one line and exits cleanly. Do not retry it or work around it; mention an error in one line and end as planned.

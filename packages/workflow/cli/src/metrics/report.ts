@@ -5,6 +5,7 @@ import type {
   MetricsLog,
   RecordedPeak,
   RunState,
+  UnreadableLine,
 } from "./log-reader.js";
 
 /** The tokens of a run split into freshly read input, cached input and output. */
@@ -56,7 +57,7 @@ export interface RunStatistics {
   readonly byState: Readonly<Record<RunState, number>>;
   readonly withTokenData: number;
   readonly withPeaks: number;
-  readonly unreadableLines: readonly number[];
+  readonly unreadableLines: readonly UnreadableLine[];
   readonly runList: readonly RunEntry[];
 }
 
