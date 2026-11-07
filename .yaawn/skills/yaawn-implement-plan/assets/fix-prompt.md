@@ -65,4 +65,4 @@ Change nothing else in the report — never edit the `blocking:` or `findings:` 
 
 ## 4. Stop
 
-Never run tests, builds, or lint — not even a single targeted spec. Verification is `/yaawn-verify-executed-plan`'s job, and the developer does it in the morning. Keep the working files under `.yaawn/plans/`.
+Never run tests, builds, or lint — not even a single targeted spec. After the fix stage, the run's verify stage runs the project's verification commands on the final code and fixes their failures in its own sessions. Keep the working files under `.yaawn/plans/`.

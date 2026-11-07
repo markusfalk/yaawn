@@ -13,7 +13,7 @@ import {
 } from "./report.js";
 
 /** The stages of an issue's details in the order they show. */
-export const STAGE_ORDER = ["implement", "summarize", "review", "fix", "other"] as const;
+export const STAGE_ORDER = ["implement", "summarize", "review", "fix", "verify", "other"] as const;
 
 export type StageKind = (typeof STAGE_ORDER)[number];
 
@@ -193,6 +193,7 @@ const STAGE_OF: Readonly<Record<SessionName["kind"], StageKind>> = {
   review: "review",
   fixBlocking: "fix",
   fixNonBlocking: "fix",
+  verifyFix: "verify",
   other: "other",
   unnamed: "other",
 };

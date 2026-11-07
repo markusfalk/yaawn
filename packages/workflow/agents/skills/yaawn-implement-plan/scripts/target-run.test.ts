@@ -1,10 +1,113 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { type ChildProcess, execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Issue } from "../../../lib/yaawn-issues.js";
+import {
+  readStepStates,
+  suitesPath,
+} from "../../../lib/yaawn-verification.js";
 import { emptyReviewReport } from "./review-report.js";
-import { alreadyDone } from "./target-run.js";
+import { alreadyDone, run } from "./target-run.js";
+
+// Only the run's system boundaries are faked, at node:child_process: the
+// agent CLI (copilot), the gh CLI and the keep-awake tool. The project's
+// modules, git and the verification commands all run for real.
+const boundary = vi.hoisted(() => {
+  // Acts out one agent session from its prompt; returns its exit code.
+  const actOut: (prompt: string) => number = () => 0;
+  return {
+    actOut,
+    issueLabels: [] as string[],
+    agentPrompts: [] as string[],
+  };
+});
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  const { EventEmitter } = await import("node:events");
+  const { PassThrough } = await import("node:stream");
+  const { promisify } = await import("node:util");
+
+  const startedProcess = () =>
+    Object.assign(new EventEmitter(), {
+      pid: undefined,
+      stdout: new PassThrough(),
+      stderr: new PassThrough(),
+      unref: () => undefined,
+    });
+
+  // Stays up for the whole run, like caffeinate -w.
+  const keepAwakeProcess = (): ChildProcess => {
+    const child = startedProcess();
+    setImmediate(() => child.emit("spawn"));
+    return child as unknown as ChildProcess;
+  };
+
+  const agentProcess = (prompt: string): ChildProcess => {
+    const child = startedProcess();
+    setImmediate(() => {
+      child.emit("spawn");
+      const code = boundary.actOut(prompt);
+      child.stdout.end();
+      child.stderr.end();
+      child.emit("exit", code, null);
+    });
+    return child as unknown as ChildProcess;
+  };
+
+  // Fails loudly on any gh call the run is not expected to make.
+  const ghIssueView = (args: readonly string[]): string => {
+    if (args[0] !== "issue" || args[1] !== "view") {
+      throw new Error(`unexpected gh call: gh ${args.join(" ")}`);
+    }
+    return JSON.stringify({
+      number: Number(args[2]),
+      title: "t",
+      body: "",
+      labels: boundary.issueLabels.map((name) => ({ name })),
+    });
+  };
+
+  const execFileAsync = promisify(actual.execFile);
+  const fakeExecFileAsync = async (
+    file: string,
+    args: readonly string[],
+    options?: object,
+  ): Promise<unknown> =>
+    file === "gh"
+      ? { stdout: ghIssueView(args), stderr: "" }
+      : Reflect.apply(execFileAsync, undefined, [file, args, options]);
+
+  return {
+    ...actual,
+    execFile: Object.assign(actual.execFile.bind(undefined), {
+      [promisify.custom]: fakeExecFileAsync,
+    }),
+    spawn: (command: string, ...rest: unknown[]): ChildProcess => {
+      if (command === "caffeinate") return keepAwakeProcess();
+      if (command !== "copilot") {
+        return Reflect.apply(actual.spawn, undefined, [command, ...rest]);
+      }
+      const args = rest[0] as string[];
+      const prompt = args[args.indexOf("-p") + 1] ?? "";
+      boundary.agentPrompts.push(prompt);
+      return agentProcess(prompt);
+    },
+    spawnSync: (command: string, ...rest: unknown[]): unknown =>
+      command === "which"
+        ? { status: 0 }
+        : Reflect.apply(actual.spawnSync, undefined, [command, ...rest]),
+  };
+});
 
 describe("alreadyDone", () => {
   let dir: string;
@@ -73,5 +176,180 @@ describe("alreadyDone", () => {
     writeProgress(false);
 
     expect(alreadyDone(issue())).toBe(false);
+  });
+});
+
+describe("run", () => {
+  const commands = ["true", "echo passing", "exit 0"];
+  const recordPath = ".yaawn/plans/yaawn-97-verify-overnight.json";
+  const marker = ".yaawn/plans/command-ran";
+  const assetsDir = ".yaawn/skills/yaawn-implement-plan/assets";
+  // Each stub prompt names its session kind and the file the session writes.
+  const promptStubs: Record<string, string> = {
+    "session-prompt.md": "implement <target>",
+    "summarize-prompt.md": "summarize <target>",
+    "review-prompt.md": "review <chunk-report>",
+    "fix-prompt.md": "fix <fix-pass>",
+    "verify-fix-prompt.md": "verify-fix <verify-verdict>",
+  };
+  let dir: string;
+  let previousCwd: string;
+
+  const git = (args: string[]): void => {
+    execFileSync("git", args, { stdio: "ignore" });
+  };
+
+  // No hooks and no signing: the user's git config never runs in the test.
+  const commitAll = (): void => {
+    git(["add", "-A"]);
+    git([
+      "-c",
+      "user.name=yaawn test",
+      "-c",
+      "user.email=test@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-q",
+      "--no-verify",
+      "-m",
+      "base",
+    ]);
+  };
+
+  const writeCommands = (list: string[]): void => {
+    writeFileSync(
+      suitesPath,
+      `# Verification commands\n\n${list.map((command) => `- \`${command}\``).join("\n")}\n`,
+    );
+  };
+
+  const readRecord = (): { outcome: string } =>
+    JSON.parse(readFileSync(recordPath, "utf-8")) as { outcome: string };
+
+  // A clean review: the session writes an empty report where its prompt says.
+  const actLikeAgent = (prompt: string): number => {
+    const [kind, file] = prompt.trim().split(" ");
+    if (kind === "review") writeFileSync(file, emptyReviewReport(97));
+    return 0;
+  };
+
+  const sessionsOf = (kind: string): string[] =>
+    boundary.agentPrompts.filter((prompt) => prompt.startsWith(`${kind} `));
+
+  beforeEach(() => {
+    boundary.issueLabels = [];
+    boundary.agentPrompts = [];
+    boundary.actOut = actLikeAgent;
+    previousCwd = process.cwd();
+    dir = mkdtempSync(path.join(tmpdir(), "yaawn-run-"));
+    process.chdir(dir);
+    // Peak context is read from here, never from the user's own sessions.
+    vi.stubEnv("COPILOT_HOME", dir);
+    git(["init", "-q"]);
+    mkdirSync(assetsDir, { recursive: true });
+    Object.entries(promptStubs).forEach(([name, prompt]) =>
+      writeFileSync(`${assetsDir}/${name}`, prompt),
+    );
+    mkdirSync(".yaawn/plans", { recursive: true });
+    writeFileSync(".yaawn/plans/yaawn-97-progress.md", "- [x] Step 1\n");
+    commitAll();
+    // The implemented change the review covers.
+    writeFileSync("feature.txt", "implemented\n");
+    writeCommands(commands);
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    // stdin is the parent's pipe: the lane must not watch, drain, or close
+    // the test runner's own.
+    vi.spyOn(process.stdin, "on").mockReturnThis();
+    vi.spyOn(process.stdin, "off").mockReturnThis();
+    vi.spyOn(process.stdin, "resume").mockReturnThis();
+    vi.spyOn(process.stdin, "destroy").mockReturnThis();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    process.chdir(previousCwd);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("runs every verification command after review and records each as passed", async () => {
+    const succeeded = await run(97, "copilot", false);
+
+    const record = JSON.parse(
+      readFileSync(".yaawn/plans/yaawn-97-verify-overnight.json", "utf-8"),
+    ) as { outcome: string; fingerprint: string; commands: string[] };
+    expect(record.outcome).toBe("passed");
+    expect(record.fingerprint).toMatch(/^[0-9a-f]{40,64}$/);
+    expect(record.commands).toEqual(commands);
+    expect([...readStepStates(97).entries()]).toEqual([
+      [1, "passed"],
+      [2, "passed"],
+      [3, "passed"],
+    ]);
+    expect(succeeded).toBe(true);
+  });
+
+  it("relaunches a failed verification without implementing or reviewing again", async () => {
+    writeCommands([`touch ${marker}`]);
+    expect(await run(97, "copilot", false)).toBe(true);
+    writeFileSync(
+      recordPath,
+      JSON.stringify({ ...readRecord(), outcome: "failed" }),
+    );
+    rmSync(marker);
+    boundary.agentPrompts = [];
+
+    const succeeded = await run(97, "copilot", false);
+
+    expect(boundary.agentPrompts).toEqual([]);
+    expect(existsSync(marker)).toBe(true);
+    expect(readRecord().outcome).toBe("passed");
+    expect(succeeded).toBe(true);
+  });
+
+  it("relaunches no stage when a passed record still matches the code", async () => {
+    writeCommands([`touch ${marker}`]);
+    await run(97, "copilot", false);
+    rmSync(marker);
+
+    const succeeded = await run(97, "copilot", false);
+
+    expect(existsSync(marker)).toBe(false);
+    expect(succeeded).toBe(true);
+  });
+
+  it("verifies again on relaunch when the code changed after a pass", async () => {
+    writeCommands([`touch ${marker}`]);
+    await run(97, "copilot", false);
+    rmSync(marker);
+    writeFileSync("changed.txt", "edited after the pass\n");
+    boundary.agentPrompts = [];
+
+    await run(97, "copilot", false);
+
+    expect(boundary.agentPrompts).toEqual([]);
+    expect(existsSync(marker)).toBe(true);
+  });
+
+  it("runs no command and writes no record for a prototype", async () => {
+    boundary.issueLabels = ["Yaawn: Prototype"];
+    writeCommands([`touch ${marker}`]);
+
+    const succeeded = await run(97, "copilot", false);
+
+    expect(existsSync(marker)).toBe(false);
+    expect(existsSync(recordPath)).toBe(false);
+    expect(succeeded).toBe(true);
+  });
+
+  it("runs as before without the commands file", async () => {
+    rmSync(suitesPath);
+
+    const succeeded = await run(97, "copilot", false);
+
+    expect(sessionsOf("review")).toHaveLength(1);
+    expect(existsSync(recordPath)).toBe(false);
+    expect(succeeded).toBe(true);
   });
 });

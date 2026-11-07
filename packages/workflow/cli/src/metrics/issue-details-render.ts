@@ -354,6 +354,7 @@ export function stageNameOf(stage: StageKind, messages: Messages): string {
     summarize: messages.metricsStageSummarize,
     review: messages.metricsStageReview,
     fix: messages.metricsStageFix,
+    verify: messages.metricsStageVerify,
     other: messages.metricsStageOther,
   };
   return names[stage];

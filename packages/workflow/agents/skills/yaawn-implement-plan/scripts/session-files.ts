@@ -67,6 +67,19 @@ export const fixTranscriptPath = (
 ): string =>
   `${plansDir}/yaawn-${issue}-${fixSessionLabel(pass)}${transcriptExtension(agent)}`;
 
+export const verifyFixSessionLabel = (fix: number): string =>
+  `verify-fix-${fix}`;
+
+export const verifyFixTranscriptPath = (
+  issue: number,
+  fix: number,
+  agent: AgentName,
+): string =>
+  `${plansDir}/yaawn-${issue}-${verifyFixSessionLabel(fix)}${transcriptExtension(agent)}`;
+
+export const verifyFixVerdictPath = (issue: number, fix: number): string =>
+  `${plansDir}/yaawn-${issue}-${verifyFixSessionLabel(fix)}-verdict.md`;
+
 export const usageReportPath = (
   issue: number,
   session: string,

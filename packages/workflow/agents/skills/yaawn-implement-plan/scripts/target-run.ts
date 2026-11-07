@@ -17,6 +17,11 @@ import { reportFinalResult } from "./run-result.js";
 import type { SessionHandle } from "./session-specs.js";
 import { announceStage, stopSessionOnShutdown } from "./sessions.js";
 import { executionOrder, laneResultPath } from "./targets.js";
+import {
+  verificationConfigured,
+  verificationPending,
+  verifyTarget,
+} from "./verify-stage.js";
 
 // Runs a lane's targets one at a time, in dependency order, through their
 // stages.
@@ -42,6 +47,26 @@ async function runTarget(
   // Prototypes skip the review: throwaway code carries no code-quality
   // requirements, so a review would be wasted effort.
   if (isPrototype(target.labels)) return true;
+  if (!(await reviewAndFix(target, tail, handle))) return false;
+  // A project without verification commands skips the stage and its record.
+  if (!verificationConfigured()) return true;
+  return runVerify(target, tail, handle);
+}
+
+async function runVerify(
+  target: Issue,
+  tail: string[],
+  handle: SessionHandle,
+): Promise<boolean> {
+  announceStage(handle, "verify");
+  return verifyTarget(target, tail, handle);
+}
+
+async function reviewAndFix(
+  target: Issue,
+  tail: string[],
+  handle: SessionHandle,
+): Promise<boolean> {
   announceStage(handle, "review");
   const counts = await reviewTarget(target, tail, handle);
   if (counts === null) return false;
@@ -87,17 +112,30 @@ async function runInOrder(
     console.log(`${new Date().toISOString()} #${issue} ${state}`);
   };
 
+  const runTracked = async (
+    target: Issue,
+    stages: typeof runTarget,
+  ): Promise<void> => {
+    setState(target.number, "running");
+    const tail: string[] = [];
+    tails.set(target.number, tail);
+    const succeeded = await stages(target, tail, handle);
+    setState(target.number, succeeded ? "done" : "failed");
+  };
+
   for (const target of ordered) {
-    if (states.get(target.number) === "done") continue;
+    if (states.get(target.number) === "done") {
+      // Implemented and reviewed already: a failed, interrupted, or stale
+      // verification reruns only the verify stage, from command 1 with a
+      // fresh fix budget.
+      if (verificationPending(target)) await runTracked(target, runVerify);
+      continue;
+    }
     if (target.dependsOn.some((dep) => states.get(dep) !== "done")) {
       setState(target.number, "skipped");
       continue;
     }
-    setState(target.number, "running");
-    const tail: string[] = [];
-    tails.set(target.number, tail);
-    const succeeded = await runTarget(target, tail, handle);
-    setState(target.number, succeeded ? "done" : "failed");
+    await runTracked(target, runTarget);
   }
   return { states, tails, usage: handle.usage };
 }

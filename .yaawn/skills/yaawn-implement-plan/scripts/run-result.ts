@@ -2,6 +2,14 @@ import { writeFileSync } from "node:fs";
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import { issueRefs } from "../../../lib/yaawn-issues.js";
+import {
+  type SuiteState,
+  logPath,
+  readStepStates,
+  readVerifyOvernight,
+  stepName,
+  suiteResults,
+} from "../../../lib/yaawn-verification.js";
 import { failureLines } from "./lane-output.js";
 import { readReviewReport } from "./review-report.js";
 import {
@@ -30,6 +38,45 @@ function reviewResult(issue: number): string {
   }
 }
 
+// Record fields are shown on one line each, so a tampered record cannot
+// forge extra result lines.
+const oneLine = (text: string): string =>
+  text.replace(/[\u0000-\u001f\u007f]+/g, " ");
+
+const verificationLine = (
+  step: number,
+  state: SuiteState,
+  command: string,
+  issue: number,
+): string =>
+  `- ${stepName(step)} ${state} — ${oneLine(command)} — ${logPath(issue, stepName(step))}`;
+
+// One line per command of the overnight verification, from its record and
+// step states. No record (prototype, no commands, or never run): no block.
+function verificationResult(issue: number): string {
+  const record = readVerifyOvernight(issue);
+  if (record === null) return "";
+  const suites = record.commands.map((command, index) => ({
+    name: stepName(index + 1),
+    command,
+  }));
+  const lines = suiteResults(suites, readStepStates(issue)).map(
+    ({ suite, state }, index) =>
+      verificationLine(index + 1, state, suite.command, issue),
+  );
+  const { failure } = record;
+  if (failure) {
+    const cause =
+      failure.cause === "foreign" ? " — cause outside the issue" : "";
+    lines.push(
+      "",
+      `failed in verification: ${oneLine(failure.command)} — ${oneLine(failure.log)}${cause}`,
+    );
+  }
+  // The blank line ends the block, so the next part never joins its last line.
+  return `### Verification\n\n${lines.join("\n")}\n`;
+}
+
 export function targetResult(
   issue: number,
   state: RunState,
@@ -51,6 +98,8 @@ export function targetResult(
   }
   const review = reviewResult(issue);
   if (review) parts.push(review);
+  const verification = verificationResult(issue);
+  if (verification) parts.push(verification);
   if (state === "failed") parts.push(failureLines(tail));
   return parts.join("\n");
 }

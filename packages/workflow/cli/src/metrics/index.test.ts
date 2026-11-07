@@ -842,4 +842,30 @@ describe("runMetrics: issue details steps", () => {
       expect.stringMatching(/^total\s+1k\s+0\s+0\s+1k\s+-$/),
     ]);
   });
+
+  it("names each verification fix session and sorts them into a verify stage after the fix stage", async () => {
+    await writeLog([
+      runLine(174, "done", "2026-11-04T12:00:00.000Z", [
+        session("overnight-session-1", 1000, 0, 0),
+        session("verify-fix-1", 1000, 0, 0),
+        session("verify-fix-2", 500, 0, 0),
+        session("fix-session-blocking", 500, 0, 0),
+        session("some-other-label", 1000, 0, 0),
+      ]),
+    ]);
+
+    const { cells: lines } = await detailsOf("#174");
+
+    expect(lines.filter((line) => line.startsWith("  "))).toEqual([
+      expect.stringMatching(/^ {2}implement\s+1k\s+0\s+0\s+1k\s+25%\s+-$/),
+      expect.stringMatching(/^ {4}plan step 1\s+1k\s+0\s+0\s+1k\s+25%\s+-$/),
+      expect.stringMatching(/^ {2}fix\s+500\s+0\s+0\s+500\s+13%\s+-$/),
+      expect.stringMatching(/^ {4}fix blocking findings\s+500\s+0\s+0\s+500\s+13%\s+-$/),
+      expect.stringMatching(/^ {2}verify\s+1\.5k\s+0\s+0\s+1\.5k\s+38%\s+-$/),
+      expect.stringMatching(/^ {4}verification fix 1\s+1k\s+0\s+0\s+1k\s+25%\s+-$/),
+      expect.stringMatching(/^ {4}verification fix 2\s+500\s+0\s+0\s+500\s+13%\s+-$/),
+      expect.stringMatching(/^ {2}other\s+1k\s+0\s+0\s+1k\s+25%\s+-$/),
+      expect.stringMatching(/^ {4}some-other-label\s+1k\s+0\s+0\s+1k\s+25%\s+-$/),
+    ]);
+  });
 });

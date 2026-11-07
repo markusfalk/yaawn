@@ -1,6 +1,12 @@
 import { issueRefs } from "../../../lib/yaawn-issues.js";
 
-export const STAGES = ["implement", "summarize", "review", "fix"] as const;
+export const STAGES = [
+  "implement",
+  "summarize",
+  "review",
+  "fix",
+  "verify",
+] as const;
 
 export type Stage = (typeof STAGES)[number];
 

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -13,6 +14,11 @@ import { succeeds } from "../../../lib/yaawn-gh.js";
 import type { Issue } from "../../../lib/yaawn-issues.js";
 import { removeGroupLabels } from "../../../lib/yaawn-labels.js";
 import type { LeftoverSession } from "../../../lib/yaawn-processes.js";
+import {
+  verifyOvernightPath,
+  workingTreeFingerprint,
+  writeVerifyOvernight,
+} from "../../../lib/yaawn-verification.js";
 import type { WorktreeCheck } from "../../../lib/yaawn-worktree-check.js";
 import type {
   RemovalFacts,
@@ -473,6 +479,97 @@ describe("verification steps", () => {
           `Result: failed — ${summaryFile}`,
         ].join("\n"),
       );
+    });
+  });
+
+  describe("preflight: overnight verification", () => {
+    const record = verifyOvernightPath(issue.number);
+    const relaunch =
+      "FAIL overnight verification failed — relaunch /yaawn-implement-plan 80";
+
+    const recordOvernight = (outcome: "passed" | "failed"): void => {
+      writeFileSync(
+        statesFile,
+        outcome === "passed"
+          ? "step-1 passed\nstep-2 passed\n"
+          : "step-1 passed\nstep-2 failed\n",
+      );
+      writeVerifyOvernight(issue.number, {
+        outcome,
+        fingerprint: workingTreeFingerprint(),
+        commands: ["true", "echo two"],
+        finishedAt: "2026-11-07T03:00:00.000Z",
+        ...(outcome === "failed"
+          ? {
+              failure: {
+                step: 2,
+                command: "echo two",
+                log: stepLog(2),
+                cause: "own" as const,
+              },
+            }
+          : {}),
+      });
+    };
+
+    beforeEach(() => {
+      execFileSync("git", ["init", "--quiet"]);
+      writeFileSync(`${plans}/yaawn-80-progress.md`, "- [x] Step 1\n");
+      writeFileSync("app.txt", "code\n");
+      configure("true", "echo two");
+    });
+
+    it("skips the commands and prints the overnight results when the record passed on this code", async () => {
+      recordOvernight("passed");
+
+      expect(await preflight(issue.number, okSwitch())).toBe(true);
+      expect(printed(log)).toContain(
+        [
+          `step-1 passed — true — ${stepLog(1)}`,
+          `step-2 passed — echo two — ${stepLog(2)}`,
+          "overnight verification passed on this code — no command runs; go straight to the manual checks",
+        ].join("\n"),
+      );
+    });
+
+    it("stops with the relaunch hint when the record failed on this code", async () => {
+      recordOvernight("failed");
+
+      expect(await preflight(issue.number, okSwitch())).toBe(false);
+      expect(printed(log)).toContain(relaunch);
+    });
+
+    it("runs live after the code changed, and step 1 deletes the record", async () => {
+      recordOvernight("passed");
+      writeFileSync("app.txt", "changed\n");
+
+      expect(await preflight(issue.number, okSwitch())).toBe(true);
+      expect(printed(log)).toContain(
+        "overnight verification does not match this code — the commands run live",
+      );
+      expect(printed(log)).not.toContain("no command runs");
+
+      await step(issue.number, 1, okSwitch());
+
+      expect(existsSync(record)).toBe(false);
+    });
+
+    it("runs live when the commands changed since the overnight pass", async () => {
+      recordOvernight("passed");
+      configure("true", "echo three");
+
+      expect(await preflight(issue.number, okSwitch())).toBe(true);
+      expect(printed(log)).toContain(
+        "overnight verification does not match this code — the commands run live",
+      );
+    });
+
+    it("runs live when the step states do not show every command as passed", async () => {
+      recordOvernight("passed");
+      writeFileSync(statesFile, "step-1 passed\n");
+
+      expect(await preflight(issue.number, okSwitch())).toBe(true);
+      expect(printed(log)).not.toContain("no command runs");
     });
   });
 });
