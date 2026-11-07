@@ -5,17 +5,26 @@ import { clackPrompts } from "./prompts.js";
 class TextSink extends Writable {
   text = "";
 
-  override _write(chunk: unknown, _encoding: BufferEncoding, done: (error?: Error | null) => void): void {
+  override _write(
+    chunk: unknown,
+    _encoding: BufferEncoding,
+    done: (error?: Error | null) => void,
+  ): void {
     this.text += String(chunk);
     done();
   }
 }
 
 /** Runs the clack select with the choices, submits the first option and returns what it drew. */
-async function drawnSelect(choices: readonly { value: string; name: string; styled?: string }[]): Promise<string> {
+async function drawnSelect(
+  choices: readonly { value: string; name: string; styled?: string }[],
+): Promise<string> {
   const input = new PassThrough();
   const output = new TextSink();
-  const answer = clackPrompts.select({ message: "Pick", choices }, { input, output });
+  const answer = clackPrompts.select(
+    { message: "Pick", choices },
+    { input, output },
+  );
   setTimeout(() => input.write("\r"), 10);
   await answer;
   return output.text;

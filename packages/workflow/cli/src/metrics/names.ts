@@ -51,7 +51,9 @@ export function sessionNameOf(label: string | undefined): SessionName {
   if (label === undefined) {
     return { kind: "unnamed" };
   }
-  const fixed = Object.hasOwn(FIXED_LABELS, label) ? FIXED_LABELS[label] : undefined;
+  const fixed = Object.hasOwn(FIXED_LABELS, label)
+    ? FIXED_LABELS[label]
+    : undefined;
   const step = numberIn(label, PLAN_STEP_LABEL);
   const round = numberIn(label, REVIEW_LABEL);
   if (fixed !== undefined) {
@@ -64,7 +66,9 @@ export function sessionNameOf(label: string | undefined): SessionName {
     return { kind: "review", round };
   }
   const safeLabel = oneLine(label);
-  return safeLabel === "" ? { kind: "unnamed" } : { kind: "other", label: safeLabel };
+  return safeLabel === ""
+    ? { kind: "unnamed" }
+    : { kind: "other", label: safeLabel };
 }
 
 function numberIn(label: string, pattern: RegExp): number | undefined {
