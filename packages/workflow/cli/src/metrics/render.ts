@@ -1,16 +1,17 @@
 import { fill, type Messages } from "../config/index.js";
 import { type Palette, sanitize } from "../display/index.js";
 import type { RecordedPeak } from "./log-reader.js";
-import type {
-  LimitCheck,
-  LimitRun,
-  LimitSession,
-  MetricsReport,
-  RunStatistics,
-  TokenSplit,
-  TrendLine,
-  TrendRow,
-  Verdict,
+import { issueName, localMinute, sessionNameOf, sessionNameText } from "./names.js";
+import {
+  type FlaggedSession,
+  type LimitCheck,
+  type MetricsReport,
+  peakLevel,
+  type RunStatistics,
+  type TokenSplit,
+  type TrendLine,
+  type TrendRow,
+  type Verdict,
 } from "./report.js";
 
 const BAR_FRESH = "█";
@@ -19,12 +20,11 @@ const BAR_OUTPUT = "░";
 const BAR_PEAK = "█";
 const BAR_EMPTY = " ";
 const LIMIT_TICK = "│";
-const SESSION_INDENT = "  ";
 const MARKER_SEPARATOR = ", ";
-// A peak at 90 % of the limit or more is marked as near it.
-const NEAR_LIMIT_PERCENT = 90;
 const COLUMN_GAP = " ";
-const MIN_BAR_WIDTH = 1;
+export const MIN_BAR_WIDTH = 1;
+// Below this many cells a bar is too short to read.
+export const MIN_READABLE_BAR_WIDTH = 10;
 const MAX_LISTED_LINES = 10;
 const DEFAULT_WIDTH = 80;
 const MIN_WIDTH = 40;
@@ -75,17 +75,34 @@ export function renderReport(
   ];
 }
 
-/** The column widths and bar scale shared by every row of the limit check, so the limit ticks line up. */
+/** One line of the limit check before layout, plain text only. */
+interface LimitCells {
+  readonly issue: string;
+  readonly time: string;
+  readonly name: string;
+  readonly peak: RecordedPeak;
+  readonly total: string;
+  readonly markers: string;
+}
+
+/** The column widths and bar scale shared by every line of the limit check, so the limit ticks line up. */
 interface LimitLayout {
   readonly limit: number;
   readonly scale: number;
-  readonly labelWidth: number;
-  readonly maxLabelWidth: number;
+  readonly issueWidth: number;
+  readonly timeWidth: number;
+  readonly nameWidth: number;
   readonly barWidth: number;
   readonly totalWidth: number;
+  /** The room left for the markers; on a narrow terminal they are cut rather than the issue or the time. */
+  readonly markerWidth: number;
 }
 
-/** One row per session grouped by run, each run under a header with its state. */
+/**
+ * One self-contained line per session whose recorded peak is near or over the limit: its issue, its run's local
+ * date and time, its session name, the peak bar with the limit tick, the peak and the markers. Without such a
+ * session it is one line saying why: no run has recorded peaks, or every session stayed below.
+ */
 function renderLimitCheck(check: LimitCheck, messages: Messages, style: ReportStyle): readonly string[] {
   const { palette } = style;
   const header = [
@@ -93,90 +110,97 @@ function renderLimitCheck(check: LimitCheck, messages: Messages, style: ReportSt
     palette.muted(messages.metricsLimitLegend),
     fill(messages.metricsLimitSkipped, { count: String(check.runsWithoutPeaks) }),
   ];
-  if (check.runs.length === 0) {
+  if (check.runsWithPeaks === 0) {
     return [...header, messages.metricsLimitNone];
   }
-  const layout = limitLayout(check, messages, style.width);
-  return [
-    ...header,
-    ...check.runs.flatMap((run) => [
-      "",
-      limitRunHeader(run, messages),
-      ...run.sessions.map((session) => limitRow(session, layout, messages, palette)),
-    ]),
-  ];
+  if (check.flagged.length === 0) {
+    return [...header, palette.muted(messages.metricsLimitAllBelow)];
+  }
+  const rows = check.flagged.map((session) => limitCells(session, check.limit, messages));
+  const layout = limitLayout(rows, check.limit, style.width);
+  return [...header, "", ...rows.map((row) => limitRow(row, layout, palette))];
 }
 
-function limitLayout(check: LimitCheck, messages: Messages, width: number): LimitLayout {
-  const sessions = check.runs.flatMap((run) => run.sessions);
-  const maxLabelWidth = maxLabelWidthOf(width);
-  const labelWidth = Math.max(
-    0,
-    ...sessions.map((session) => sessionLabel(session, maxLabelWidth).length),
-  );
-  const totalWidth = Math.max(0, ...sessions.map((session) => peakTotal(session).length));
-  const markerWidth = Math.max(
-    0,
-    ...sessions.map((session) => peakMarkers(session.peak, check.limit, messages).length),
-  );
-  const barWidth = Math.max(
-    MIN_BAR_WIDTH,
-    width -
-      SESSION_INDENT.length -
-      labelWidth -
-      LIMIT_TICK.length -
-      totalWidth -
-      markerWidth -
-      3 * COLUMN_GAP.length,
-  );
-  const scale = Math.max(check.limit, ...sessions.map((session) => session.peak?.tokens ?? 0));
-  return { limit: check.limit, scale, labelWidth, maxLabelWidth, barWidth, totalWidth };
+function limitCells(session: FlaggedSession, limit: number, messages: Messages): LimitCells {
+  return {
+    issue: issueName(session.issue, messages),
+    time: localMinute(session.time),
+    name: oneLine(sessionNameText(sessionNameOf(session.label), messages)),
+    peak: session.peak,
+    total: compactCount(session.peak.tokens),
+    markers: peakMarkers(session.peak, limit, messages),
+  };
 }
 
-/** A session without a recorded peak gets no bar and no number, only its marker. */
-function limitRow(
-  session: LimitSession,
-  layout: LimitLayout,
-  messages: Messages,
-  palette: Palette,
-): string {
-  const bar =
-    session.peak === undefined
-      ? ""
-      : peakBar(session.peak.tokens, layout.limit, layout.scale, layout.barWidth);
-  const markers = peakMarkers(session.peak, layout.limit, messages);
+/**
+ * Issue, time and peak keep their full width; the name takes what is left beside the markers and a readable bar,
+ * at most half the width, and the bar takes the rest. When even that does not fit, the markers are cut.
+ */
+function limitLayout(rows: readonly LimitCells[], limit: number, width: number): LimitLayout {
+  const widest = (cell: (row: LimitCells) => string): number =>
+    Math.max(0, ...rows.map((row) => Array.from(cell(row)).length));
+  const issueWidth = widest((row) => row.issue);
+  const timeWidth = widest((row) => row.time);
+  const totalWidth = widest((row) => row.total);
+  // Issue, time, name, bar with tick, peak and markers: six columns with a gap between each two.
+  const fixedWidth = issueWidth + timeWidth + LIMIT_TICK.length + totalWidth + 5 * COLUMN_GAP.length;
+  const markersWidth = widest((row) => row.markers);
+  const nameWidth = Math.max(
+    1,
+    Math.min(
+      widest((row) => row.name),
+      maxLabelWidthOf(width),
+      width - fixedWidth - markersWidth - MIN_READABLE_BAR_WIDTH,
+    ),
+  );
+  const barWidth = Math.max(MIN_BAR_WIDTH, width - fixedWidth - markersWidth - nameWidth);
+  const markerWidth = width - fixedWidth - nameWidth - barWidth;
+  const scale = Math.max(limit, ...rows.map((row) => row.peak.tokens));
+  return { limit, scale, issueWidth, timeWidth, nameWidth, barWidth, totalWidth, markerWidth };
+}
+
+/**
+ * The colour of a session's bar by its peak context against the limit (peakLevel): red over it, orange near it,
+ * the brand colour below. Only a recorded peak is compared with the limit; token sums count every turn's input
+ * again and exceed it as a matter of course, so their bars stay in the brand colour.
+ */
+export function levelPaint(value: number, limit: number, palette: Palette): (text: string) => string {
+  switch (peakLevel(value, limit)) {
+    case "over":
+      return palette.danger;
+    case "near":
+      return palette.caution;
+    case "ok":
+      return palette.brand;
+  }
+}
+
+/** A line of the limit check; its bar is coloured by its peak level. */
+function limitRow(row: LimitCells, layout: LimitLayout, palette: Palette): string {
+  const bar = peakBar(row.peak.tokens, layout.limit, layout.scale, layout.barWidth);
   return [
-    SESSION_INDENT + sessionLabel(session, layout.maxLabelWidth).padEnd(layout.labelWidth),
-    padPainted(bar, layout.barWidth + LIMIT_TICK.length, palette.brand),
-    peakTotal(session).padStart(layout.totalWidth),
-    session.peak === undefined ? palette.muted(markers) : palette.warning(markers),
+    padText(row.issue, layout.issueWidth),
+    padText(row.time, layout.timeWidth),
+    padText(shorten(row.name, layout.nameWidth), layout.nameWidth),
+    padPainted(bar, layout.barWidth + LIMIT_TICK.length, levelPaint(row.peak.tokens, layout.limit, palette)),
+    row.total.padStart(layout.totalWidth),
+    palette.warning(shorten(row.markers, Math.max(ELLIPSIS.length, layout.markerWidth))),
   ]
     .join(COLUMN_GAP)
     .trimEnd();
 }
 
-function peakTotal(session: LimitSession): string {
-  return session.peak === undefined ? "" : compactCount(session.peak.tokens);
-}
-
-function limitRunHeader(run: LimitRun, messages: Messages): string {
-  return fill(messages.metricsLimitRun, {
-    run: oneLine(`${run.date} #${run.issue ?? "?"}`),
-    state: oneLine(run.state),
-  });
-}
-
-function sessionLabel(session: LimitSession, maxWidth: number): string {
-  return shorten(oneLine(session.label ?? "?"), maxWidth);
+function padText(text: string, width: number): string {
+  return text + BAR_EMPTY.repeat(Math.max(0, width - Array.from(text).length));
 }
 
 /** Labels take at most half the width, so a long label from the log cannot push the bar off the line. */
-function maxLabelWidthOf(width: number): number {
+export function maxLabelWidthOf(width: number): number {
   return Math.floor(width / 2);
 }
 
 /** Cuts text to at most maxWidth characters, marking the cut with an ellipsis. */
-function shorten(text: string, maxWidth: number): string {
+export function shorten(text: string, maxWidth: number): string {
   const characters = Array.from(text);
   if (characters.length <= maxWidth) {
     return text;
@@ -185,7 +209,7 @@ function shorten(text: string, maxWidth: number): string {
 }
 
 /** Paints text and pads it to width, measuring the plain text so colours do not shift the columns. */
-function padPainted(text: string, width: number, paint: (text: string) => string): string {
+export function padPainted(text: string, width: number, paint: (text: string) => string): string {
   return paint(text) + BAR_EMPTY.repeat(Math.max(0, width - text.length));
 }
 
@@ -198,18 +222,16 @@ function peakBar(tokens: number, limit: number, scale: number, width: number): s
   return bar.slice(0, tick) + LIMIT_TICK + bar.slice(tick);
 }
 
-/** The markers of a session's peak; a session without a recorded peak is only "not recorded". */
-function peakMarkers(peak: RecordedPeak | undefined, limit: number, messages: Messages): string {
-  if (peak === undefined) {
-    return messages.metricsNotRecorded;
-  }
+/** The markers of a session's peak: whether it is only the last turn's context, and over or near the limit. */
+function peakMarkers(peak: RecordedPeak, limit: number, messages: Messages): string {
   const markers: string[] = [];
   if (peak.kind === "lastTurn") {
     markers.push(messages.metricsLastTurn);
   }
-  if (peak.tokens > limit) {
+  const level = peakLevel(peak.tokens, limit);
+  if (level === "over") {
     markers.push(messages.metricsOverLimit);
-  } else if (peak.tokens * 100 >= limit * NEAR_LIMIT_PERCENT) {
+  } else if (level === "near") {
     markers.push(messages.metricsNearLimit);
   }
   return markers.join(MARKER_SEPARATOR);
@@ -301,7 +323,7 @@ function rowLabel(row: TrendRow, maxWidth: number): string {
 }
 
 /** A stacked bar of fresh, cached and output tokens, scaled so largest fills width. */
-function bar(split: TokenSplit, largest: number, width: number): string {
+export function bar(split: TokenSplit, largest: number, width: number): string {
   if (largest === 0) {
     return "";
   }

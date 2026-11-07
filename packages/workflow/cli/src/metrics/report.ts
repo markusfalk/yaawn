@@ -44,24 +44,26 @@ export interface RunStatistics {
   readonly unreadableLines: readonly number[];
 }
 
-/** One session of the limit check; peak is undefined when the session recorded none. */
-export interface LimitSession {
-  readonly label: string | undefined;
-  readonly peak: RecordedPeak | undefined;
-}
+/** How close a peak is to the limit: over it, at or above NEAR_LIMIT_PERCENT of it, or below. */
+export type PeakLevel = "over" | "near" | "ok";
 
-/** One run of the limit check with its UTC date, issue, state and sessions. */
-export interface LimitRun {
-  readonly date: string;
+/** A session whose recorded peak is near or over the limit, with the issue and time of its run. */
+export interface FlaggedSession {
   readonly issue: number | undefined;
-  readonly state: RunState;
-  readonly sessions: readonly LimitSession[];
+  readonly time: number;
+  readonly label: string | undefined;
+  readonly peak: RecordedPeak;
 }
 
-/** The runs with peaks checked against the context limit and how many runs predate recorded peaks. */
+/**
+ * The limit check: only the sessions whose recorded peak is near or over the limit, the newest run first and
+ * each run's sessions in their order; runsWithPeaks counts the runs checked, runsWithoutPeaks the runs that
+ * predate recorded peaks.
+ */
 export interface LimitCheck {
   readonly limit: number;
-  readonly runs: readonly LimitRun[];
+  readonly flagged: readonly FlaggedSession[];
+  readonly runsWithPeaks: number;
   readonly runsWithoutPeaks: number;
 }
 
@@ -73,6 +75,8 @@ export interface MetricsReport {
 }
 
 const FLAT_PERCENT = 10;
+// A peak at 90 % of the limit or more is marked as near it.
+const NEAR_LIMIT_PERCENT = 90;
 // The implement sessions of an overnight run, one per plan step.
 const PLAN_STEP_SESSION = /^overnight-session-\d+$/;
 const DATE_LENGTH = "YYYY-MM-DD".length;
@@ -88,7 +92,7 @@ interface IssueRuns {
  * Builds the report from the log. The trend holds one row per issue with a done run and token data,
  * merging the sessions of all its runs, ordered by its latest run, ties in file order (the sort is
  * stable); the per-plan-step line leaves out issues without plan-step sessions. The limit check holds
- * the runs of every state with peaks, in the same order, against limit.
+ * the sessions of runs of every state whose recorded peak is near or over limit, the newest run first.
  */
 export function buildReport(log: MetricsLog, limit: number): MetricsReport {
   const byTime = [...log.runs].sort((a, b) => a.time - b.time);
@@ -143,14 +147,27 @@ function limitCheckOf(runs: readonly LoggedRun[], limit: number): LimitCheck {
   const withPeaks = runs.filter(hasPeaks);
   return {
     limit,
-    runs: withPeaks.map((run) => ({
-      date: dateOf(run),
-      issue: run.issue,
-      state: run.state,
-      sessions: run.sessions.map((session) => ({ label: session.label, peak: session.peak })),
-    })),
+    flagged: [...withPeaks].reverse().flatMap((run) =>
+      run.sessions.flatMap(({ label, peak }) =>
+        peak === undefined || peakLevel(peak.tokens, limit) === "ok"
+          ? []
+          : [{ issue: run.issue, time: run.time, label, peak }],
+      ),
+    ),
+    runsWithPeaks: withPeaks.length,
     runsWithoutPeaks: runs.length - withPeaks.length,
   };
+}
+
+/** The one classification of a peak against the limit, shared by the limit check, the bar colours and the picker. */
+export function peakLevel(tokens: number, limit: number): PeakLevel {
+  if (tokens > limit) {
+    return "over";
+  }
+  if (tokens * 100 >= limit * NEAR_LIMIT_PERCENT) {
+    return "near";
+  }
+  return "ok";
 }
 
 function dateOf(run: LoggedRun): string {
@@ -207,7 +224,8 @@ function totalRow(issue: IssueRuns): TrendRow {
   };
 }
 
-function sessionSplit(session: LoggedSession): TokenSplit {
+/** The fresh, cached and output tokens of a session, main agent and subagents added; zero without usage. */
+export function sessionSplit(session: LoggedSession): TokenSplit {
   return (session.usage ?? []).map(agentSplit).reduce(addSplits, EMPTY_SPLIT);
 }
 
@@ -219,7 +237,7 @@ function agentSplit(usage: AgentUsage): TokenSplit {
   };
 }
 
-function addSplits(a: TokenSplit, b: TokenSplit): TokenSplit {
+export function addSplits(a: TokenSplit, b: TokenSplit): TokenSplit {
   return {
     fresh: a.fresh + b.fresh,
     cached: a.cached + b.cached,

@@ -24,6 +24,11 @@ export interface PromptContext {
 export interface SelectChoice<Value> {
   readonly value: Value;
   readonly name: string;
+  /**
+   * The name with colour codes added, shown instead of name; ignored unless it adds nothing but colour codes to
+   * the sanitized name, so no other escape sequence reaches the terminal.
+   */
+  readonly styled?: string;
 }
 
 export interface CheckboxChoice<Value> extends SelectChoice<Value> {
@@ -37,6 +42,8 @@ export interface Prompts {
       message: string;
       choices: readonly SelectChoice<Value>[];
       default?: Value;
+      /** How many options show at once; a longer list scrolls. */
+      maxItems?: number;
     },
     context?: PromptContext,
   ): Promise<Value>;
@@ -65,8 +72,18 @@ function toClackOptions<Value>(
 ): Option<Value>[] {
   return choices.map((choice) => ({
     value: choice.value,
-    label: sanitize(choice.name),
+    label: labelOf(choice),
   })) as Option<Value>[];
+}
+
+// eslint-disable-next-line no-control-regex -- matches the colour codes a styled name may add
+const COLOUR_CODE = /\u001b\[[\d;]*m/g;
+
+/** The styled name when it is the sanitized name with only colour codes added, else the sanitized name. */
+function labelOf<Value>(choice: SelectChoice<Value>): string {
+  const name = sanitize(choice.name);
+  const { styled } = choice;
+  return styled !== undefined && styled.replace(COLOUR_CODE, "") === name ? styled : name;
 }
 
 /** Adapts the wizard's boolean|string validator to clack's string|undefined validator. */
@@ -106,6 +123,7 @@ export const clackPrompts: Prompts = {
       message: string;
       choices: readonly SelectChoice<Value>[];
       default?: Value;
+      maxItems?: number;
     },
     context?: PromptContext,
   ): Promise<Value> {
@@ -113,6 +131,7 @@ export const clackPrompts: Prompts = {
       message: sanitize(config.message),
       options: toClackOptions(config.choices),
       initialValue: config.default,
+      maxItems: config.maxItems,
       ...streams(context),
     });
     if (isCancel(result)) {

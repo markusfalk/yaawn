@@ -5,6 +5,8 @@ const BOLD = "\u001b[1m";
 const RESET_BOLD_FAINT = "\u001b[22m";
 const FAINT = "\u001b[2m";
 const YELLOW = "\u001b[33m";
+const RED = "\u001b[31m";
+const ORANGE = "#ff8700";
 const TRUE_COLOR_DEPTH = 2 ** 24;
 const ANSI_256_DEPTH = 256;
 const HEX_COLOR = /^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/;
@@ -21,18 +23,26 @@ const plain: Paint = (text) => text;
 
 /** Styles for the installer output; every style degrades to plain text on terminals without colour. */
 export class Palette {
+  /** Whether the styles write colour codes; false for NO_COLOR and terminals without colour. */
+  readonly colors: boolean;
   readonly title: Paint;
   readonly brand: Paint;
   readonly muted: Paint;
   readonly warning: Paint;
+  readonly danger: Paint;
+  /** Orange on terminals with 256 colours or more, yellow on the 16 basic colours. */
+  readonly caution: Paint;
 
   constructor(brandColor: string, target: ColorTarget, env: NodeJS.ProcessEnv = process.env) {
     const colors = supportsColor(target, env);
+    this.colors = colors;
     const brandCode = colors ? foregroundCode(brandColor, target) : undefined;
     this.brand = brandCode === undefined ? plain : wrap(brandCode, RESET_FOREGROUND);
     this.title = colors ? (text) => wrap(BOLD, RESET_BOLD_FAINT)(this.brand(text)) : plain;
     this.muted = colors ? wrap(FAINT, RESET_BOLD_FAINT) : plain;
     this.warning = colors ? wrap(YELLOW, RESET_FOREGROUND) : plain;
+    this.danger = colors ? wrap(RED, RESET_FOREGROUND) : plain;
+    this.caution = colors ? wrap(foregroundCode(ORANGE, target) ?? YELLOW, RESET_FOREGROUND) : plain;
   }
 }
 

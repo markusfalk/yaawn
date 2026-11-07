@@ -1139,8 +1139,25 @@
             <p>
               Every <code>/yaawn-implement-plan</code> run logs its tokens to
               <code>.yaawn/metrics/yaawn-runs.jsonl</code>. One command reads
-              the log back and prints a report in the terminal — no terminal
-              session needed, so it runs in CI too.
+              the log back and prints a report in the terminal, then lets you
+              pick an issue to see its token details.
+            </p>
+            <p>
+              <strong>Issue picker:</strong> every logged issue with the date
+              of its latest run, its runs by state and its total tokens,
+              newest first; a red dot marks an issue with a session over the
+              limit, an orange dot one at or above 90 %; the list scrolls,
+              and Quit, Escape or Ctrl+C end the report. <strong>Issue details:</strong> picking an issue
+              clears the screen and shows only its details — its first and
+              latest run, its runs by state and agents, then its sessions
+              added up over all runs, grouped by stage — a stacked bar of
+              fresh, cached and output tokens, the token counts, share of the
+              issue total, and totals; “partial” and “no data” mark sessions
+              with usage in only some or no runs.
+            </p>
+            <p>
+              The report needs a terminal and no longer runs in pipes, scripts
+              or CI; the raw log stays readable with <code>jq</code>.
             </p>
           </div>
 
@@ -1207,17 +1224,27 @@
                 </div>
                 <ul class="stage-list">
                   <li>
-                    Each session's recorded peak context, grouped by run,
-                    against the context limit.
+                    Only the sessions whose recorded peak context is at or
+                    above 90 % of the limit or over it, newest run first, one
+                    line each with the issue, the run's date and time and the
+                    session name.
                   </li>
                   <li>
                     Marked “over limit” or “≥ 90 %”; Vibe sessions show “last
-                    turn, not peak”.
+                    turn, not peak”. When none is near, one line says all
+                    sessions stayed below 90 %.
                   </li>
                   <li>
                     <strong>Limit:</strong> 120,000 tokens, or
                     <code>contextLimitTokens</code> in
                     <code>.yaawn/yaawn-settings.json</code>.
+                  </li>
+                  <li>
+                    Session bars — peak context and the session rows of the
+                    issue details — are coloured by their peak context: red
+                    over the limit, orange at or above 90 % and in the brand
+                    colour below; totals and sessions without a recorded peak
+                    stay in the brand colour.
                   </li>
                 </ul>
               </article>
