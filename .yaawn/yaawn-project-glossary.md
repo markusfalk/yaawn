@@ -25,3 +25,4 @@ The project's own settled terms. Technical grilling (`/yaawn-grill-design`) adds
 - **Stopped lane** — a lane whose run was ended from outside (Ctrl+C, terminal closed, killed) before it reached done or failed.
 - **Timeline** — the series of events during a scrum sprint.
 - **Trend view** — the metrics report view that shows token usage per done run over time, as a total per run and a total per plan step, with a verdict on the latest run.
+- **Workflow step** — one of the five plan workflow skills run for an issue: prepare, create, save, implement, or verify. Each run of a step that finishes its job has its token usage recorded in the run-metrics log.
