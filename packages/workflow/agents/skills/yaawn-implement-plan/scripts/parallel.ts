@@ -1294,8 +1294,6 @@ function recordExitCode(code: number | null, tail: string[]): void {
 function laneReport(run: LaneRun, body: string): string {
   return [
     body,
-    `worktree: ${run.worktree}`,
-    `branch: ${run.branch}`,
     ...(isPrototype(run.lane.labels) ? [prototypeNote(run.lane.issue)] : []),
   ].join("\n\n");
 }
