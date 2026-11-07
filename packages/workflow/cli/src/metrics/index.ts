@@ -1,5 +1,5 @@
 import path from "node:path";
-import { printError } from "../cli/errors.js";
+import { isPromptCancellation, printError } from "../cli/errors.js";
 import { EXIT_ERROR, EXIT_OK, type ExitCode } from "../cli/exit-codes.js";
 import { resolveProjectRoot } from "../cli/project-root.js";
 import {
@@ -12,22 +12,39 @@ import {
 } from "../config/index.js";
 import { type ColorTarget, Palette, sanitize } from "../display/index.js";
 import {
+  clackPrompts,
+  type PromptContext,
+  type Prompts,
+  type SelectChoice,
+} from "../wizard/index.js";
+import { type IssueRuns, issuesOf, pickerLabel, renderIssueDetails } from "./issue-details.js";
+import {
   type MetricsLog,
   metricsLogPath,
   readMetricsLog,
   UnsafeLogError,
 } from "./log-reader.js";
 import { buildReport, hasTokenData } from "./report.js";
-import { renderReport, reportWidth } from "./render.js";
+import { renderReport, type ReportStyle, reportWidth } from "./render.js";
 
 /** The process dependencies of the metrics report. */
 export interface MetricsDeps {
+  /** Where the issue picker reads the keys from. */
+  readonly stdin: NodeJS.ReadableStream;
   /** Where the report goes; its columns set the width and its colour support the palette. */
-  readonly stdout: ColorTarget & { write(text: string): unknown; readonly columns?: number };
+  readonly stdout: ColorTarget & NodeJS.WritableStream & { readonly columns?: number };
   readonly stderr: NodeJS.WritableStream;
   readonly env: NodeJS.ProcessEnv;
   readonly cwd: () => string;
+  /** Reports whether stdin and stdout are both terminals. */
+  readonly isTTY: () => boolean;
+  /** The issue picker's prompt functions; @clack/prompts by default. */
+  readonly prompts?: Prompts;
 }
+
+const QUIT = Symbol("quit");
+/** How many picker options show at once. */
+const PICKER_ROWS = 10;
 
 /** Where the project's settings file lives; throws when the path would escape the project. */
 export type SettingsPathOf = (projectRoot: string) => string;
@@ -41,14 +58,21 @@ export interface MetricsConfig {
 
 /**
  * Prints the token trend of the project's finished implement-plan runs and the limit check of their
- * peak context; without token data it prints a hint to run /yaawn-implement-plan first. A bad limit
- * setting or a read error is one stderr line and exit 1, with nothing on stdout.
+ * peak context; without token data it prints a hint to run /yaawn-implement-plan first. An issue
+ * picker follows the report: each picked issue prints its details below, then the picker shows
+ * again until Quit. Escape or Ctrl+C at the picker ends with exit 0 like Quit. Without a terminal, a
+ * bad limit setting or a read error it is one stderr line and exit 1, with nothing on stdout; the
+ * terminal is checked before anything is read. Any other picker error is one stderr line and exit 1.
  */
 export async function runMetrics(
   messages: Messages,
   deps: MetricsDeps,
   config: MetricsConfig,
 ): Promise<ExitCode> {
+  if (!deps.isTTY()) {
+    printError(deps.stderr, messages.metricsNoTerminal);
+    return EXIT_ERROR;
+  }
   const projectRoot = resolveProjectRoot(deps.env, deps.cwd());
   const limit = readLimitOrReport(projectRoot, config.settingsPathOf, messages, deps.stderr);
   if (limit === undefined) {
@@ -63,12 +87,53 @@ export async function runMetrics(
     deps.stdout.write(`${messages.metricsNoData}\n`);
     return EXIT_OK;
   }
-  const lines = renderReport(buildReport(log, limit), messages, {
+  const style: ReportStyle = {
     width: reportWidth(deps.stdout.columns),
     palette: new Palette(config.brandColor, deps.stdout, deps.env),
-  });
+  };
+  const lines = renderReport(buildReport(log, limit), messages, style);
   deps.stdout.write(`${lines.join("\n")}\n`);
+  try {
+    await pickIssues(log, messages, deps, style);
+  } catch (error) {
+    if (isPromptCancellation(error)) {
+      return EXIT_OK;
+    }
+    printError(deps.stderr, fill(messages.metricsPickerFailed, { error: oneLine(messageOf(error)) }));
+    return EXIT_ERROR;
+  }
   return EXIT_OK;
+}
+
+/**
+ * Asks for an issue and prints its details below the earlier output, until Quit is picked. The cursor starts
+ * on the first issue and returns to the last picked one; more than PICKER_ROWS options scroll.
+ */
+async function pickIssues(
+  log: MetricsLog,
+  messages: Messages,
+  deps: MetricsDeps,
+  style: ReportStyle,
+): Promise<void> {
+  const prompts = deps.prompts ?? clackPrompts;
+  const context: PromptContext = { input: deps.stdin, output: deps.stdout };
+  const issues = issuesOf(log.runs);
+  const choices: SelectChoice<IssueRuns | typeof QUIT>[] = [
+    ...issues.map((issue) => ({ value: issue, name: pickerLabel(issue, messages) })),
+    { value: QUIT, name: sanitize(messages.metricsQuit) },
+  ];
+  let cursor: IssueRuns | typeof QUIT = issues[0] ?? QUIT;
+  for (;;) {
+    const picked: IssueRuns | typeof QUIT = await prompts.select<IssueRuns | typeof QUIT>(
+      { message: sanitize(messages.metricsPickIssue), choices, default: cursor, maxItems: PICKER_ROWS },
+      context,
+    );
+    if (picked === QUIT) {
+      return;
+    }
+    cursor = picked;
+    deps.stdout.write(`\n${renderIssueDetails(picked, messages, style).join("\n")}\n`);
+  }
 }
 
 /** The context limit, or undefined after one stderr line naming the bad setting file or key. */

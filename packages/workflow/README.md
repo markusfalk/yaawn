@@ -121,11 +121,14 @@ When yaawn files are found, the command first asks whether to **Install / update
 npx @yaawn/workflow metrics
 ```
 
-Prints a one-shot report of the `/yaawn-implement-plan` runs logged in `./.yaawn/metrics/yaawn-runs.jsonl` and exits. Run it from the project root. It needs no terminal, so it also runs in scripts and CI. It takes no arguments; any extra argument stops it with a how-to-run hint and exit code 1.
+Prints a report of the `/yaawn-implement-plan` runs logged in `./.yaawn/metrics/yaawn-runs.jsonl`, then lets you pick an issue to see its token details over all its runs. Run it from the project root. It needs a terminal: it no longer runs in pipes, scripts or CI, and without a terminal it stops with exit code 1 — read the raw log with `jq` there instead. It takes no arguments; any extra argument stops it with a how-to-run hint and exit code 1.
 
 - **Run statistics** — runs by state (done, failed, stopped), runs with token data, runs with peaks, and the line numbers of unreadable lines, which are skipped.
 - **Token trend** — one row per finished issue, merging its resumed runs, in time order as stacked bars (fresh, cached, output tokens), on two lines: total per run and total per plan step. Each line gets a verdict for the latest row against the average of all earlier rows: `▲ up` or `▼ down` beyond ±10 %, else `→ flat`.
 - **Peak context vs. limit** — each session's recorded peak context, grouped by run, against the context limit, marked "over limit" or "≥ 90 %". Vibe sessions show "last turn, not peak"; sessions without a peak show "not recorded".
+
+- **Issue picker** — below the report, every logged issue once, newest latest run first, as `#<issue>  <date and time of the latest run>  <runs by state>  <total tokens>`; runs without an issue form one "no issue" entry. The list scrolls after 10 rows. Pick an issue to print its details below; the picker then shows again. Quit, Escape or Ctrl+C end the report with exit code 0.
+- **Issue details** — a header with the issue, the dates of its first and latest run, its runs by state and the agents used, then a table of its sessions added up over all its runs (done, failed and stopped), grouped into the stages implement, summarize, review, fix and other: fresh, cached and output tokens, total and share of the issue total, with stage subtotals and the issue totals at the end. A session only some runs have usage for is marked "partial"; one without usage in any run shows "no data".
 
 The limit is 120,000 tokens. Set `contextLimitTokens` in `.yaawn/yaawn-settings.json` to change it, e.g. `{ "contextLimitTokens": 200000 }`; a re-install keeps it. A value that is not a positive whole number stops the report with an error and exit code 1. Without a log or token data, the report prints a hint to run `/yaawn-implement-plan` first. The log format is documented in `.yaawn/metrics/README.md`.
 

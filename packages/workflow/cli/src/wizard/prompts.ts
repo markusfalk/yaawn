@@ -37,6 +37,8 @@ export interface Prompts {
       message: string;
       choices: readonly SelectChoice<Value>[];
       default?: Value;
+      /** How many options show at once; a longer list scrolls. */
+      maxItems?: number;
     },
     context?: PromptContext,
   ): Promise<Value>;
@@ -106,6 +108,7 @@ export const clackPrompts: Prompts = {
       message: string;
       choices: readonly SelectChoice<Value>[];
       default?: Value;
+      maxItems?: number;
     },
     context?: PromptContext,
   ): Promise<Value> {
@@ -113,6 +116,7 @@ export const clackPrompts: Prompts = {
       message: sanitize(config.message),
       options: toClackOptions(config.choices),
       initialValue: config.default,
+      maxItems: config.maxItems,
       ...streams(context),
     });
     if (isCancel(result)) {

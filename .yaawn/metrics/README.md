@@ -26,7 +26,9 @@ Run the report from the project root:
 npx @yaawn/workflow metrics
 ```
 
-It reads `./.yaawn/metrics/yaawn-runs.jsonl`, prints a one-shot report and exits. It needs no terminal, so it also runs in scripts and CI, and it takes no arguments — any extra argument stops it with a how-to-run hint (exit 1).
+It reads `./.yaawn/metrics/yaawn-runs.jsonl`, prints the report, then shows the issue picker. It takes no arguments — any extra argument stops it with a how-to-run hint (exit 1).
+
+The metrics report is interactive and needs a terminal: it no longer runs in pipes, scripts or CI. Without a terminal it prints a hint to read the raw log with `jq` (see below) and exits with code 1, before it reads the settings or the log.
 
 - **Run statistics** — the runs by state (done, failed, stopped), the runs with token data, the runs with peaks, and the line numbers of unreadable lines (up to 10, then "and N more"). Unreadable lines are skipped, never fatal.
 - **Token trend** — the issues with a `done` run in time order, one row per issue (date of its latest run and issue) that merges every run of the issue on its branch — resumed, failed and stopped runs included — with a stacked bar of fresh (`inputTokens − cachedTokens`), cached and output tokens and the total at the end. Two lines: **total per run**, and **total per plan step** (issue total ÷ number of distinct `overnight-session-<i>` sessions, so a retried step counts once; issues without them are left out of this line only). Each line ends with a verdict for the latest row against the average of all earlier rows: `▲ up` or `▼ down` beyond ±10 %, else `→ flat`, with the change in %; a line with one row says "nothing to compare yet". A row with sessions without `usage` is marked "partial".
@@ -34,9 +36,25 @@ It reads `./.yaawn/metrics/yaawn-runs.jsonl`, prints a one-shot report and exits
 
 The limit is 120,000 tokens unless `contextLimitTokens` in `.yaawn/yaawn-settings.json` sets another positive whole number, e.g. `{ "contextLimitTokens": 200000 }`. A bad value or an unreadable settings file stops the report with an error (exit 1). A missing log, or a log without token data, prints a hint to run `/yaawn-implement-plan` first (exit 0).
 
-Bars fit the terminal width (80 columns when unknown). Colour is used only on a colour terminal without `NO_COLOR`; the text markers carry the meaning without it. Every string from the log is sanitized before it is printed.
+### Issue picker
 
-The log is plain JSONL, so any tool reads it too, e.g.:
+Below the report, a picker lists every logged issue once — runs of every state, runs without an issue as one "no issue" entry — newest latest run first. Each row reads `#<issue>  <YYYY-MM-DD HH:MM>  <runs by state>  <total>`: the local date and time of the issue's latest run, its runs per state (e.g. `2 done, 1 failed`, zero counts left out), and its total tokens (fresh + cached + output of every session with usage in every run, "no data" when none has usage). The list shows 10 rows at a time and scrolls with the arrow keys. "Quit" is the last option. Picking an issue prints its issue details below the earlier output and shows the picker again, with the cursor on the issue just picked. Quit, Escape and Ctrl+C end the report with exit 0.
+
+### Issue details
+
+The issue details add up every run of the picked issue — done, failed and stopped:
+
+- **Header** — the issue ("no issue" for the entry without one), the local date of its first and latest run, its runs by state, and the agents used in first-seen order ("unknown" for runs without one).
+- **Table** — columns stage / session, fresh, cached, output, total and share. Sessions are merged by their label over all runs (one row per label, usage added up) and sorted into stages, in this order, empty stages left out: implement (`overnight-session-<i>` → "plan step <i>"), summarize (`summarize` → "summary"), review (`review-<i>` → "review <i>"), fix (`fix-session-blocking` → "fix blocking findings", `fix-session-non-blocking` → "fix non-blocking findings") and other (any other label, sanitized, or "unnamed"). Each stage row shows its subtotal, with its sessions indented below.
+- **Share** — the whole percent of the issue total. The last row holds the issue totals, without a share.
+- **"no data"** — a session no run has usage for; it keeps its row but adds nothing. An issue without any usage shows "no data" totals.
+- **"partial"** — a session only some runs have usage for: its row is the sum of the runs with usage. Subtotals and totals sum only rows with usage, partial rows included.
+
+Counts are compact (e.g. `1.2M`), and long names are cut with "…" so every row fits the terminal width.
+
+Bars and tables fit the terminal width (80 columns when unknown). Colour is used only on a colour terminal without `NO_COLOR`; the text markers carry the meaning without it. Every string from the log is sanitized before it is printed.
+
+The log is plain JSONL, so any tool reads it too — also without a terminal, in pipes, scripts and CI — e.g.:
 
 ```sh
 jq -r '[.timestamp, .issue, .state, .sessions[].usage] | @tsv' .yaawn/metrics/yaawn-runs.jsonl

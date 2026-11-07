@@ -207,7 +207,8 @@ function totalRow(issue: IssueRuns): TrendRow {
   };
 }
 
-function sessionSplit(session: LoggedSession): TokenSplit {
+/** The fresh, cached and output tokens of a session, main agent and subagents added; zero without usage. */
+export function sessionSplit(session: LoggedSession): TokenSplit {
   return (session.usage ?? []).map(agentSplit).reduce(addSplits, EMPTY_SPLIT);
 }
 
@@ -219,7 +220,7 @@ function agentSplit(usage: AgentUsage): TokenSplit {
   };
 }
 
-function addSplits(a: TokenSplit, b: TokenSplit): TokenSplit {
+export function addSplits(a: TokenSplit, b: TokenSplit): TokenSplit {
   return {
     fresh: a.fresh + b.fresh,
     cached: a.cached + b.cached,

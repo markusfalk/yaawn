@@ -34,11 +34,12 @@ export interface LoggedSession {
   readonly peak: RecordedPeak | undefined;
 }
 
-/** One logged implement-plan run; issue is undefined when it is not a number, branch when it is not a string. */
+/** One logged implement-plan run; issue is undefined when it is not a number, branch and agent when not a string. */
 export interface LoggedRun {
   readonly time: number;
   readonly issue: number | undefined;
   readonly branch: string | undefined;
+  readonly agent: string | undefined;
   readonly state: RunState;
   readonly sessions: readonly LoggedSession[];
 }
@@ -188,7 +189,7 @@ function parseRun(line: string): LoggedRun | undefined {
   if (!isRecord(value)) {
     return undefined;
   }
-  const { timestamp, issue, branch, state, sessions } = value;
+  const { timestamp, issue, branch, agent, state, sessions } = value;
   if (typeof timestamp !== "string" || !isRunState(state) || !Array.isArray(sessions)) {
     return undefined;
   }
@@ -200,6 +201,7 @@ function parseRun(line: string): LoggedRun | undefined {
     time,
     issue: typeof issue === "number" && Number.isSafeInteger(issue) ? issue : undefined,
     branch: typeof branch === "string" ? branch : undefined,
+    agent: typeof agent === "string" ? agent : undefined,
     state,
     sessions: sessions.filter(isRecord).map(parseSession),
   };

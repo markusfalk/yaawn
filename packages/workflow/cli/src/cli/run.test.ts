@@ -192,6 +192,18 @@ const cancellingPrompts: Prompts = {
   checkbox: () => Promise.reject(cancellation()),
 };
 
+/** Answers the metrics issue picker with its last option, Quit. */
+const quittingPicker: Prompts = {
+  ...acceptingPrompts,
+  select: async <Value>(config: { choices: readonly SelectChoice<Value>[] }) => {
+    const quit = config.choices.at(-1);
+    if (quit === undefined) {
+      throw new Error("select without choices");
+    }
+    return quit.value;
+  },
+};
+
 class Harness {
   constructor(
     readonly packageRoot: string,
@@ -1075,7 +1087,7 @@ function runLine(fields: Readonly<Record<string, unknown>>): string {
 }
 
 describe("run: metrics", () => {
-  it("prints the trend of a single done run without a terminal", async () => {
+  it("prints the trend of a single done run in a terminal", async () => {
     await harness.writeProjectFile(
       METRICS_LOG,
       `${runLine({
@@ -1100,13 +1112,45 @@ describe("run: metrics", () => {
       })}\n`,
     );
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     expect(outcome.stderr).toBe("");
     expect(outcome.code).toBe(EXIT_OK);
     expect(outcome.stdout).toContain("#106");
     expect(outcome.stdout).toContain("59.5k");
     expect(outcome.stdout).toContain("nothing to compare yet");
+  });
+
+  it.each([
+    ["a log with token data", `${usageRunLine(106)}\n`],
+    ["an empty log", "\n"],
+    ["a missing log", undefined],
+  ])("stops without a terminal and prints no report for %s", async (_name, content) => {
+    if (content !== undefined) {
+      await harness.writeProjectFile(METRICS_LOG, content);
+    }
+    const calls: PickerCall[] = [];
+
+    const outcome = await harness.run(["metrics"], {
+      terminal: false,
+      prompts: scriptedPicker([], calls),
+    });
+
+    expect(outcome.code).toBe(EXIT_ERROR);
+    expect(outcome.stdout).toBe("");
+    expect(outcome.stderr).toBe(`${harness.messages().metricsNoTerminal}\n`);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("checks for a terminal before reading the limit setting", async () => {
+    await harness.writeProjectFile(METRICS_LOG, `${usageRunLine(106)}\n`);
+    await harness.writeProjectFile(SETTINGS_PATH, "not json");
+
+    const outcome = await harness.run(["metrics"], { terminal: false });
+
+    expect(outcome.code).toBe(EXIT_ERROR);
+    expect(outcome.stdout).toBe("");
+    expect(outcome.stderr).toBe(`${harness.messages().metricsNoTerminal}\n`);
   });
 
   it.each([
@@ -1162,13 +1206,15 @@ describe("run: metrics log reader", () => {
   it.each([
     ["a missing log", undefined],
     ["an empty log", "\n  \n"],
-  ])("hints to run /yaawn-implement-plan first for %s", async (_name, content) => {
+  ])("hints to run /yaawn-implement-plan first in a terminal and shows no picker for %s", async (_name, content) => {
     if (content !== undefined) {
       await harness.writeProjectFile(METRICS_LOG, content);
     }
+    const calls: PickerCall[] = [];
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: scriptedPicker([], calls) });
 
+    expect(calls).toHaveLength(0);
     expect(outcome.code).toBe(EXIT_OK);
     expect(outcome.stderr).toBe("");
     expect(outcome.stdout).toBe(`${harness.messages().metricsNoData}\n`);
@@ -1183,7 +1229,7 @@ describe("run: metrics log reader", () => {
       path.join(harness.projectRoot, METRICS_LOG),
     );
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     expect(outcome.code).toBe(EXIT_ERROR);
     expect(outcome.stdout).toBe("");
@@ -1194,7 +1240,7 @@ describe("run: metrics log reader", () => {
   it("refuses a log that is a folder with an error and prints nothing", async () => {
     await fs.mkdir(path.join(harness.projectRoot, METRICS_LOG), { recursive: true });
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     expect(outcome.code).toBe(EXIT_ERROR);
     expect(outcome.stdout).toBe("");
@@ -1214,7 +1260,7 @@ describe("run: metrics log reader", () => {
     ];
     await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(outcome.stderr).toBe("");
@@ -1252,7 +1298,7 @@ describe("run: metrics log reader", () => {
       `${runLine({ sessions: [{ session: "overnight-session-1", usage, peakContext: null }] })}\n`,
     );
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(outcome.stderr).toBe("");
@@ -1272,7 +1318,7 @@ describe("run: metrics log reader", () => {
     }).replace('"inputTokens":0', '"inputTokens":1e999');
     await harness.writeProjectFile(METRICS_LOG, `${line}\n`);
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(outcome.stderr).toBe("");
@@ -1320,7 +1366,7 @@ describe("run: metrics statistics and trend", () => {
     ];
     await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(outcome.stderr).toBe("");
@@ -1338,7 +1384,7 @@ describe("run: metrics statistics and trend", () => {
     const lines = [...Array.from({ length: 12 }, () => "garbage"), usageRunLine(106)];
     await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     expect(outcome.stdout).toContain(
       "Unreadable lines: 12 (line numbers: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 2 more)",
@@ -1354,7 +1400,7 @@ describe("run: metrics statistics and trend", () => {
     ];
     await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     for (const title of ["Total per run:", "Total per plan step:"]) {
       const rows = reportSection(outcome.stdout, title).slice(1);
@@ -1384,7 +1430,7 @@ describe("run: metrics statistics and trend", () => {
     );
     await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     expect(outcome.stdout).toContain(`Total per run: ${verdict}`);
     expect(outcome.stdout).toContain(`Total per plan step: ${verdict}`);
@@ -1409,7 +1455,7 @@ describe("run: metrics statistics and trend", () => {
     ];
     await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     const perRun = reportSection(outcome.stdout, "Total per run:");
     expect(perRun[0]).toBe("Total per run: ▲ up +33% vs. the average of earlier runs");
@@ -1434,7 +1480,7 @@ describe("run: metrics statistics and trend", () => {
       })}\n`,
     );
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     const row = reportSection(outcome.stdout, "Total per run:")[1] ?? "";
     expect(row).toContain("#601");
@@ -1470,7 +1516,7 @@ describe("run: metrics statistics and trend", () => {
     ];
     await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     const perRun = reportSection(outcome.stdout, "Total per run:");
     expect(perRun).toHaveLength(3);
@@ -1500,7 +1546,7 @@ describe("run: metrics statistics and trend", () => {
     ];
     await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     const perRun = reportSection(outcome.stdout, "Total per run:");
     expect(perRun).toHaveLength(2);
@@ -1535,7 +1581,7 @@ describe("run: metrics statistics and trend", () => {
     ];
     await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     const perRun = reportSection(outcome.stdout, "Total per run:");
     expect(perRun).toHaveLength(2);
@@ -1591,7 +1637,7 @@ describe("run: metrics limit check", () => {
     ];
     await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(outcome.stderr).toBe("");
@@ -1638,7 +1684,7 @@ describe("run: metrics limit check", () => {
       })}\n`,
     );
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     expect(outcome.code).toBe(EXIT_OK);
     const double = lineWith(outcome.stdout, "session-double");
@@ -1664,7 +1710,7 @@ describe("run: metrics limit check", () => {
       })}\n`,
     );
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(outcome.stdout).toContain("Peak context vs. limit of 50k tokens");
@@ -1681,7 +1727,7 @@ describe("run: metrics limit check", () => {
     await harness.writeProjectFile(PROJECT_SETTINGS, settings);
     await harness.writeProjectFile(METRICS_LOG, `${usageRunLine(731)}\n`);
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     expect(outcome.code).toBe(EXIT_ERROR);
     expect(outcome.stdout).toBe("");
@@ -1718,7 +1764,7 @@ describe("run: metrics output", () => {
   ])("fits the bars into %s", async (_name, columns, expected) => {
     await writeTwoPeakRuns();
 
-    const outcome = await harness.run(["metrics"], { terminal: false, ...(columns === undefined ? {} : { columns }) });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker, ...(columns === undefined ? {} : { columns }) });
 
     expect(outcome.code).toBe(EXIT_OK);
     const trendRows = reportSection(outcome.stdout, "Total per run:").slice(1);
@@ -1734,11 +1780,11 @@ describe("run: metrics output", () => {
     ["a colour terminal", { colors: true }, true],
     ["NO_COLOR", { colors: true, env: { NO_COLOR: "1" } }, false],
     ["a terminal without colours", { colors: false }, false],
-    ["no terminal", {}, false],
+    ["a stdout of unknown colour support", {}, false],
   ])("colours the report only for %s and keeps the text markers", async (_name, script, colored) => {
     await writeTwoPeakRuns();
 
-    const outcome = await harness.run(["metrics"], { terminal: false, ...script });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker, ...script });
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(outcome.stdout.includes("\u001b")).toBe(colored);
@@ -1749,7 +1795,7 @@ describe("run: metrics output", () => {
   it("prints a session label with escape sequences sanitized and shortened to fit the width", async () => {
     await writeTwoPeakRuns(`evil\u001b]0;pwned\u0007\u001b[31m${"x".repeat(200)}\nnext`);
 
-    const outcome = await harness.run(["metrics"], { terminal: false });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
 
     expect(outcome.code).toBe(EXIT_OK);
     // eslint-disable-next-line no-control-regex -- the report must contain no control characters
@@ -1759,6 +1805,141 @@ describe("run: metrics output", () => {
     expect(row.length).toBeLessThanOrEqual(80);
   });
 });
+
+/** One question the issue picker asked: its message, its option names and the name of the option the cursor started on. */
+interface PickerCall {
+  readonly message: string;
+  readonly names: readonly string[];
+  readonly cursor: string | undefined;
+  readonly maxItems: number | undefined;
+}
+
+/**
+ * A picker that answers each question with the option whose name is, or starts with, the next name in answers
+ * followed by two spaces, and records what it was asked.
+ */
+function scriptedPicker(answers: readonly string[], calls: PickerCall[]): Prompts {
+  const remaining = [...answers];
+  return {
+    ...acceptingPrompts,
+    select: async <Value>(config: {
+      message: string;
+      choices: readonly SelectChoice<Value>[];
+      default?: Value;
+      maxItems?: number;
+    }) => {
+      calls.push({
+        message: config.message,
+        names: config.choices.map((choice) => choice.name),
+        cursor: config.choices.find((choice) => choice.value === config.default)?.name,
+        maxItems: config.maxItems,
+      });
+      const answer = remaining.shift();
+      const choice = config.choices.find(
+        (option) => option.name === answer || option.name.startsWith(`${String(answer)}  `),
+      );
+      if (choice === undefined) {
+        throw new Error(`unexpected picker question, answer ${String(answer)}`);
+      }
+      return choice.value;
+    },
+  };
+}
+
+describe("run: metrics issue picker", () => {
+  it("prints the report, then the picked issue's details and the picker again until Quit", async () => {
+    await harness.writeProjectFile(METRICS_LOG, `${usageRunLine(106)}\n`);
+    const messages = harness.messages();
+    const calls: PickerCall[] = [];
+
+    const outcome = await harness.run(["metrics"], {
+      prompts: scriptedPicker(["#106", messages.metricsQuit], calls),
+    });
+
+    expect(outcome.stderr).toBe("");
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(calls).toHaveLength(2);
+    for (const call of calls) {
+      expect(call.message).toBe(messages.metricsPickIssue);
+      expect(call.names[0]).toContain("#106");
+      expect(call.names.at(-1)).toBe(messages.metricsQuit);
+    }
+    const reportEnd = outcome.stdout.indexOf(messages.metricsLimitTitle.split(" {")[0] ?? "");
+    const details = outcome.stdout.indexOf(fill(messages.metricsIssueDetailsTitle, { issue: "#106" }));
+    expect(reportEnd).toBeGreaterThanOrEqual(0);
+    expect(details).toBeGreaterThan(reportEnd);
+  });
+
+  it("lists every issue once, newest latest run first, with its runs by state and total, and scrolls after 10", async () => {
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      [
+        usageRunLine(106, { timestamp: "2026-11-01T08:00:00.000Z" }),
+        usageRunLine(107, { timestamp: "2026-11-03T08:00:00.000Z", state: "failed" }),
+        usageRunLine(106, { timestamp: "2026-11-04T09:30:00.000Z", state: "failed" }),
+        usageRunLine(106, { timestamp: "2026-11-02T08:00:00.000Z", state: "stopped" }),
+        usageRunLine(106, { timestamp: "2026-11-02T10:00:00.000Z" }),
+        runLine({ issue: undefined, timestamp: "2026-11-02T12:00:00.000Z", state: "stopped", sessions: [usageSession("summarize", 1000)] }),
+        runLine({ issue: 108, timestamp: "2026-11-02T12:00:00.000Z", state: "stopped", sessions: [{ session: "overnight-session-1" }] }),
+      ].join("\n") + "\n",
+    );
+    const messages = harness.messages();
+    const calls: PickerCall[] = [];
+
+    const outcome = await harness.run(["metrics"], {
+      prompts: scriptedPicker(["#107", messages.metricsNoIssue, messages.metricsQuit], calls),
+    });
+
+    expect(outcome.stderr).toBe("");
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(calls).toHaveLength(3);
+    expect(calls[0]?.names).toEqual([
+      `#106  ${localMinute("2026-11-04T09:30:00.000Z")}  2 done, 1 failed, 1 stopped  8.4k`,
+      `#107  ${localMinute("2026-11-03T08:00:00.000Z")}  1 failed  2.1k`,
+      `#108  ${localMinute("2026-11-02T12:00:00.000Z")}  1 stopped  no data`,
+      `${messages.metricsNoIssue}  ${localMinute("2026-11-02T12:00:00.000Z")}  1 stopped  1k`,
+      messages.metricsQuit,
+    ]);
+    for (const call of calls) {
+      expect(call.names).toEqual(calls[0]?.names);
+      expect(call.maxItems).toBe(10);
+    }
+    const names = calls[0]?.names ?? [];
+    expect(calls.map((call) => call.cursor)).toEqual([names[0], names[1], names[3]]);
+  });
+
+  it("ends with exit 0 and no error line when the picker is cancelled with Escape or Ctrl+C", async () => {
+    await harness.writeProjectFile(METRICS_LOG, `${usageRunLine(106)}\n`);
+    const messages = harness.messages();
+
+    const outcome = await harness.run(["metrics"], { prompts: cancellingPrompts });
+
+    expect(outcome.stderr).toBe("");
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(outcome.stdout).toContain(messages.metricsLimitTitle.split(" {")[0] ?? "");
+  });
+
+  it("ends with one sanitized error line and exit 1 when the picker fails otherwise", async () => {
+    await harness.writeProjectFile(METRICS_LOG, `${usageRunLine(106)}\n`);
+    const messages = harness.messages();
+    const failingPicker: Prompts = {
+      ...acceptingPrompts,
+      select: () => Promise.reject(new Error("tty lost\u001b[31m\nreally")),
+    };
+
+    const outcome = await harness.run(["metrics"], { prompts: failingPicker });
+
+    expect(outcome.code).toBe(EXIT_ERROR);
+    expect(outcome.stderr).toBe(`${fill(messages.metricsPickerFailed, { error: "tty lost really" })}\n`);
+  });
+});
+
+/** The local date and time of an ISO timestamp as YYYY-MM-DD HH:MM. */
+function localMinute(timestamp: string): string {
+  const date = new Date(timestamp);
+  const two = (value: number): string => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`;
+}
 
 /** Every path below root with its link target or file content, to compare two runs. */
 async function snapshot(root: string): Promise<Record<string, string>> {

@@ -1139,8 +1139,22 @@
             <p>
               Every <code>/yaawn-implement-plan</code> run logs its tokens to
               <code>.yaawn/metrics/yaawn-runs.jsonl</code>. One command reads
-              the log back and prints a report in the terminal — no terminal
-              session needed, so it runs in CI too.
+              the log back and prints a report in the terminal, then lets you
+              pick an issue to see its token details.
+            </p>
+            <p>
+              <strong>Issue picker:</strong> every logged issue with the date
+              of its latest run, its runs by state and its total tokens,
+              newest first; the list scrolls, and Quit, Escape or Ctrl+C end
+              the report. <strong>Issue details:</strong> the issue's first and
+              latest run, its runs by state and agents, then its sessions
+              added up over all runs, grouped by stage — fresh, cached and
+              output tokens, share of the issue total, and totals; “partial”
+              and “no data” mark sessions with usage in only some or no runs.
+            </p>
+            <p>
+              The report needs a terminal and no longer runs in pipes, scripts
+              or CI; the raw log stays readable with <code>jq</code>.
             </p>
           </div>
 

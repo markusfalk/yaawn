@@ -176,7 +176,7 @@ function maxLabelWidthOf(width: number): number {
 }
 
 /** Cuts text to at most maxWidth characters, marking the cut with an ellipsis. */
-function shorten(text: string, maxWidth: number): string {
+export function shorten(text: string, maxWidth: number): string {
   const characters = Array.from(text);
   if (characters.length <= maxWidth) {
     return text;
