@@ -48,6 +48,24 @@ const stepStateLine = /^step-([1-9]\d*) (passed|failed)$/;
 
 export const stepName = (step: number): string => `step-${step}`;
 
+const isControlChar = (char: string): boolean => {
+  const code = char.charCodeAt(0);
+  return code <= 0x1f || code === 0x7f;
+};
+
+// Record fields are shown on one line each, so a tampered record cannot
+// forge extra result lines: each run of control characters becomes a space.
+export const oneLine = (text: string): string => {
+  let line = "";
+  let inControlRun = false;
+  for (const char of text) {
+    if (!isControlChar(char)) line += char;
+    else if (!inControlRun) line += " ";
+    inControlRun = isControlChar(char);
+  }
+  return line;
+};
+
 export const logPath = (issue: number, suite: string): string =>
   `${plansDir}/yaawn-${issue}-verify-${suite}.log`;
 

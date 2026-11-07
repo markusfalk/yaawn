@@ -5,6 +5,7 @@ import { issueRefs } from "../../../lib/yaawn-issues.js";
 import {
   type SuiteState,
   logPath,
+  oneLine,
   readStepStates,
   readVerifyOvernight,
   stepName,
@@ -37,11 +38,6 @@ function reviewResult(issue: number): string {
     return `### Review\n\ncould not read ${reviewReportPath(issue)}: ${errorMessage(error)}`;
   }
 }
-
-// Record fields are shown on one line each, so a tampered record cannot
-// forge extra result lines.
-const oneLine = (text: string): string =>
-  text.replace(/[\u0000-\u001f\u007f]+/g, " ");
 
 const verificationLine = (
   step: number,

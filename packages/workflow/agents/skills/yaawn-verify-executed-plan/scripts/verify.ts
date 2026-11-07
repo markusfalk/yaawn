@@ -33,6 +33,7 @@ import {
   clearEarlierRun,
   loadSuites,
   logPath,
+  oneLine,
   overnightRecordMatches,
   readStepStates,
   readVerifyOvernight,
@@ -206,11 +207,6 @@ export function worktreeCheckPasses(
   worktreeSwitch.chdir(target);
   return true;
 }
-
-// Record fields are printed on one line each, so a tampered record cannot
-// forge extra lines.
-const oneLine = (text: string): string =>
-  text.replace(/[\u0000-\u001f\u007f]+/g, " ");
 
 const overnightMismatchNotice =
   "overnight verification does not match this code — the commands run live";
