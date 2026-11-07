@@ -1396,7 +1396,11 @@ describe("run: metrics statistics and trend", () => {
       usageRunLine(402, { timestamp: "2026-11-03T08:00:00.000Z" }),
       usageRunLine(401, { timestamp: "2026-11-01T08:00:00.000Z" }),
       usageRunLine(403, { timestamp: "2026-11-03T08:00:00.000Z" }),
-      usageRunLine(404, { timestamp: "2026-11-02T08:00:00.000Z", state: "failed" }),
+      usageRunLine(404, {
+        timestamp: "2026-11-02T08:00:00.000Z",
+        state: "failed",
+        sessions: [{ ...usageSession("overnight-session-1", 2000), peakContext: { tokens: 130000, kind: "peak" } }],
+      }),
     ];
     await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
 
@@ -1412,7 +1416,7 @@ describe("run: metrics statistics and trend", () => {
     }
     // A failed run stays out of the trend but is still checked against the limit.
     expect(outcome.stdout.split("#404")).toHaveLength(2);
-    expect(outcome.stdout).toContain("2026-11-02 #404 (failed)");
+    expect(lineWith(outcome.stdout, "#404")).toContain("over limit");
   });
 
   it.each([
@@ -1599,6 +1603,15 @@ function peakSession(label: string, peakContext: unknown): Readonly<Record<strin
   return { session: label, peakContext };
 }
 
+/** The lines of the limit check that list a session: after its header, up to the next blank line. */
+function limitCheckLines(stdout: string): readonly string[] {
+  const lines = stdout.split("\n");
+  const title = lines.findIndex((line) => line.startsWith("Peak context vs. limit"));
+  expect(lines[title + 3]).toBe("");
+  const end = lines.findIndex((line, index) => index > title + 3 && line === "");
+  return lines.slice(title + 4, end === -1 ? undefined : end);
+}
+
 /** The only line of stdout that contains text. */
 function lineWith(stdout: string, text: string): string {
   const lines = stdout.split("\n").filter((line) => line.includes(text));
@@ -1607,18 +1620,19 @@ function lineWith(stdout: string, text: string): string {
 }
 
 describe("run: metrics limit check", () => {
-  it("checks each recorded peak against the default limit of 120k tokens", async () => {
+  it("lists only the sessions near or over the default limit of 120k tokens, each with its issue, run time and name", async () => {
     const lines = [
       runLine({
         issue: 701,
         timestamp: "2026-11-01T08:00:00.000Z",
         sessions: [
-          peakSession("session-over", { tokens: 130000, kind: "peak" }),
-          peakSession("session-near", { tokens: 110000, kind: "peak" }),
-          peakSession("session-last", { tokens: 30000, kind: "lastTurn" }),
-          { ...usageSession("session-null", 500000), peakContext: null },
+          peakSession("overnight-session-1", { tokens: 130000, kind: "peak" }),
+          peakSession("review-1", { tokens: 110000, kind: "peak" }),
+          peakSession("overnight-session-2", { tokens: 30000, kind: "lastTurn" }),
+          peakSession("fix-session-blocking", { tokens: 125000, kind: "lastTurn" }),
+          { ...usageSession("summarize", 500000), peakContext: null },
           peakSession("session-malformed", { tokens: "a lot", kind: "peak" }),
-          peakSession("session-kind", { tokens: 50000, kind: "guess" }),
+          peakSession("session-kind", { tokens: 500000, kind: "guess" }),
           usageSession("session-missing", 400000),
         ],
       }),
@@ -1626,7 +1640,7 @@ describe("run: metrics limit check", () => {
         issue: 702,
         state: "stopped",
         timestamp: "2026-11-02T08:00:00.000Z",
-        sessions: [peakSession("session-stopped", { tokens: 60000, kind: "peak" })],
+        sessions: [peakSession("overnight-session-3", { tokens: 107999, kind: "peak" })],
       }),
       runLine({
         issue: 703,
@@ -1637,39 +1651,67 @@ describe("run: metrics limit check", () => {
     ];
     await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
 
-    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker, columns: 120 });
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(outcome.stderr).toBe("");
     expect(outcome.stdout).toContain("Peak context vs. limit of 120k tokens");
     expect(outcome.stdout).toContain("Runs without recorded peaks left out: 1");
-    expect(outcome.stdout.split("\n")).toContain("2026-11-01 #701 (done)");
-    expect(outcome.stdout.split("\n")).toContain("2026-11-02 #702 (stopped)");
-    expect(outcome.stdout).not.toContain("#703");
-    expect(outcome.stdout).not.toContain("session-pre-peak");
-    const over = lineWith(outcome.stdout, "session-over");
-    expect(over).toContain("130k");
-    expect(over).toContain("over limit");
-    const near = lineWith(outcome.stdout, "session-near");
-    expect(near).toContain("110k");
-    expect(near).toContain("≥ 90 %");
-    expect(near).not.toContain("over limit");
-    const last = lineWith(outcome.stdout, "session-last");
-    expect(last).toContain("30k");
-    expect(last).toContain("last turn, not peak");
-    expect(last).not.toContain("≥ 90 %");
-    for (const label of ["session-null", "session-malformed", "session-kind", "session-missing"]) {
-      const row = lineWith(outcome.stdout, label);
-      expect(row).toContain("not recorded");
-      expect(row).not.toMatch(/\d+k/);
+    const rows = limitCheckLines(outcome.stdout);
+    const run = `#701 ${localMinute("2026-11-01T08:00:00.000Z")}`;
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatch(new RegExp(`^${run} plan step 1 +█+│█+ +130k over limit$`));
+    expect(rows[1]).toMatch(new RegExp(`^${run} review 1 +█+ *│ +110k ≥ 90 %$`));
+    expect(rows[2]).toMatch(new RegExp(`^${run} fix blocking findings █+│█+ +125k last turn, not peak, over limit$`));
+    for (const left of ["#702", "#703", "plan step 2", "plan step 3", "summary", "session-", "not recorded"]) {
+      expect(outcome.stdout).not.toContain(left);
     }
-    const stopped = lineWith(outcome.stdout, "session-stopped");
-    expect(stopped).toContain("60k");
-    expect(stopped).not.toContain("over limit");
-    expect(stopped).not.toContain("≥ 90 %");
     for (const row of outcome.stdout.split("\n")) {
-      expect(row.length).toBeLessThanOrEqual(80);
+      expect(row.length).toBeLessThanOrEqual(120);
     }
+  });
+
+  it("lists the newest run first and each run's sessions in their order, a run without issue named so", async () => {
+    const over = (label: string): Readonly<Record<string, unknown>> => ({
+      ...usageSession(label, 1000),
+      peakContext: { tokens: 130000, kind: "peak" },
+    });
+    const lines = [
+      runLine({ issue: 711, timestamp: "2026-11-01T08:00:00.000Z", sessions: [over("overnight-session-2"), over("overnight-session-1")] }),
+      runLine({ issue: 712, timestamp: "2026-11-03T08:00:00.000Z", sessions: [over("review-1")] }),
+      runLine({ issue: undefined, timestamp: "2026-11-02T08:00:00.000Z", state: "failed", sessions: [over("summarize")] }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+    const messages = harness.messages();
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(limitCheckLines(outcome.stdout).map((row) => row.replace(/ +█.*$/, ""))).toEqual([
+      `#712     ${localMinute("2026-11-03T08:00:00.000Z")} review 1`,
+      `${messages.metricsNoIssue} ${localMinute("2026-11-02T08:00:00.000Z")} summary`,
+      `#711     ${localMinute("2026-11-01T08:00:00.000Z")} plan step 2`,
+      `#711     ${localMinute("2026-11-01T08:00:00.000Z")} plan step 1`,
+    ]);
+  });
+
+  it.each([
+    ["every session stayed below 90 % of the limit", { tokens: 107999, kind: "peak" }, "metricsLimitAllBelow"],
+    ["no run has recorded peaks", undefined, "metricsLimitNone"],
+  ] as const)("says so in one line when %s", async (_name, peakContext, key) => {
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      `${runLine({ issue: 751, sessions: [{ ...usageSession("overnight-session-1", 1000), peakContext }] })}\n`,
+    );
+    const messages = harness.messages();
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    const lines = outcome.stdout.split("\n");
+    const title = lines.findIndex((line) => line.startsWith("Peak context vs. limit"));
+    expect(lines.slice(title + 3, title + 5)).toEqual([messages[key], ""]);
+    expect(outcome.stdout).not.toContain("plan step 1");
   });
 
   it("scales the bars to the largest peak and ticks the limit at the same column", async () => {
@@ -1695,6 +1737,65 @@ describe("run: metrics limit check", () => {
     expect(atLimit).toMatch(/█│/);
     const filled = (row: string): number => [...row].filter((char) => char === "█").length;
     expect(Math.abs(filled(double) - 2 * filled(atLimit))).toBeLessThanOrEqual(1);
+  });
+
+  it.each([
+    ["red over the limit", 130000, "\u001b[31m"],
+    ["orange at the limit", 120000, "\u001b[38;2;255;135;0m"],
+    ["orange at 90 % of the limit", 108000, "\u001b[38;2;255;135;0m"],
+  ])("colours the peak bar %s", async (_name, tokens, colour) => {
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      `${runLine({ issue: 741, sessions: [{ ...usageSession("session-peak", 1000), peakContext: { tokens, kind: "peak" } }] })}\n`,
+    );
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker, colors: true });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    const row = lineWith(outcome.stdout, "session-peak");
+    expect(row).toContain(`${colour}█`);
+    // eslint-disable-next-line no-control-regex -- counts the colour codes in front of bar cells
+    expect(row.match(/\u001b\[(?:31|38;2;[\d;]+)m█/g)).toHaveLength(1);
+  });
+
+  it("keeps every trend bar in the brand colour, totals over or near the limit included", async () => {
+    const lines = [
+      runLine({ issue: 901, timestamp: "2026-11-01T08:00:00.000Z", sessions: [usageSession("summarize", 130000)] }),
+      runLine({ issue: 902, timestamp: "2026-11-02T08:00:00.000Z", sessions: [usageSession("summarize", 110000)] }),
+      runLine({ issue: 903, timestamp: "2026-11-03T08:00:00.000Z", sessions: [usageSession("summarize", 30000)] }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker, colors: true });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    const rows = reportSection(outcome.stdout, "Total per run:");
+    const rowOf = (issue: string): string => rows.find((row) => row.includes(issue)) ?? "";
+    for (const issue of ["#901", "#902", "#903"]) {
+      expect(rowOf(issue)).toContain("\u001b[38;2;0;150;255m█");
+      expect(rowOf(issue)).not.toContain("\u001b[31m");
+      expect(rowOf(issue)).not.toContain("\u001b[38;2;255;135;0m");
+    }
+  });
+
+  it("colours no peak bar without a colour palette, the markers still telling over and near", async () => {
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      `${runLine({
+        issue: 742,
+        sessions: [
+          { ...usageSession("session-over", 1000), peakContext: { tokens: 130000, kind: "peak" } },
+          peakSession("session-near", { tokens: 110000, kind: "peak" }),
+        ],
+      })}\n`,
+    );
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker, colors: true, env: { NO_COLOR: "1" } });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(outcome.stdout).not.toContain("\u001b");
+    expect(lineWith(outcome.stdout, "session-over")).toContain("over limit");
+    expect(lineWith(outcome.stdout, "session-near")).toContain("≥ 90 %");
   });
 
   it("checks the peaks against the contextLimitTokens of the project settings", async () => {
@@ -1742,7 +1843,7 @@ async function writeTwoPeakRuns(label = "overnight-session-1"): Promise<void> {
     runLine({
       issue: 801,
       timestamp: "2026-11-01T08:00:00.000Z",
-      sessions: [{ ...usageSession(label, 2000, 1000, 500), peakContext: { tokens: 30000, kind: "peak" } }],
+      sessions: [{ ...usageSession(label, 2000, 1000, 500), peakContext: { tokens: 110000, kind: "peak" } }],
     }),
     runLine({
       issue: 802,
@@ -1769,8 +1870,11 @@ describe("run: metrics output", () => {
     expect(outcome.code).toBe(EXIT_OK);
     const trendRows = reportSection(outcome.stdout, "Total per run:").slice(1);
     expect(Math.max(...trendRows.map((row) => row.length))).toBe(expected);
-    const sessionRows = outcome.stdout.split("\n").filter((line) => line.startsWith("  overnight-session-1"));
+    const sessionRows = limitCheckLines(outcome.stdout);
     expect(sessionRows).toHaveLength(2);
+    for (const row of sessionRows) {
+      expect(row).toMatch(/^#80\d \d{4}-\d\d-\d\d \d\d:\d\d \S/);
+    }
     for (const row of [...trendRows, ...sessionRows]) {
       expect(row.length).toBeLessThanOrEqual(expected);
     }
@@ -1801,22 +1905,27 @@ describe("run: metrics output", () => {
     // eslint-disable-next-line no-control-regex -- the report must contain no control characters
     expect(outcome.stdout).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/);
     const row = lineWith(outcome.stdout, "evilxxx");
-    expect(row).toContain("30k");
+    expect(row).toContain("110k");
     expect(row.length).toBeLessThanOrEqual(80);
   });
 });
+
+/** The limit mark and the gap after it in front of every issue option's name. */
+const LIMIT_MARK_WIDTH = 2;
 
 /** One question the issue picker asked: its message, its option names and the name of the option the cursor started on. */
 interface PickerCall {
   readonly message: string;
   readonly names: readonly string[];
+  /** Each option's styled name, its plain name where it has none. */
+  readonly styled: readonly string[];
   readonly cursor: string | undefined;
   readonly maxItems: number | undefined;
 }
 
 /**
- * A picker that answers each question with the option whose name is, or starts with, the next name in answers
- * followed by two spaces, and records what it was asked.
+ * A picker that answers each question with the option whose name is, or starts with after its limit mark, the next
+ * name in answers followed by two spaces, and records what it was asked.
  */
 function scriptedPicker(answers: readonly string[], calls: PickerCall[]): Prompts {
   const remaining = [...answers];
@@ -1831,12 +1940,13 @@ function scriptedPicker(answers: readonly string[], calls: PickerCall[]): Prompt
       calls.push({
         message: config.message,
         names: config.choices.map((choice) => choice.name),
+        styled: config.choices.map((choice) => choice.styled ?? choice.name),
         cursor: config.choices.find((choice) => choice.value === config.default)?.name,
         maxItems: config.maxItems,
       });
       const answer = remaining.shift();
       const choice = config.choices.find(
-        (option) => option.name === answer || option.name.startsWith(`${String(answer)}  `),
+        (option) => option.name === answer || option.name.slice(LIMIT_MARK_WIDTH).startsWith(`${String(answer)}  `),
       );
       if (choice === undefined) {
         throw new Error(`unexpected picker question, answer ${String(answer)}`);
@@ -1894,10 +2004,10 @@ describe("run: metrics issue picker", () => {
     expect(outcome.code).toBe(EXIT_OK);
     expect(calls).toHaveLength(3);
     expect(calls[0]?.names).toEqual([
-      `#106  ${localMinute("2026-11-04T09:30:00.000Z")}  2 done, 1 failed, 1 stopped  8.4k`,
-      `#107  ${localMinute("2026-11-03T08:00:00.000Z")}  1 failed  2.1k`,
-      `#108  ${localMinute("2026-11-02T12:00:00.000Z")}  1 stopped  no data`,
-      `${messages.metricsNoIssue}  ${localMinute("2026-11-02T12:00:00.000Z")}  1 stopped  1k`,
+      `  #106  ${localMinute("2026-11-04T09:30:00.000Z")}  2 done, 1 failed, 1 stopped  8.4k`,
+      `  #107  ${localMinute("2026-11-03T08:00:00.000Z")}  1 failed  2.1k`,
+      `  #108  ${localMinute("2026-11-02T12:00:00.000Z")}  1 stopped  no data`,
+      `  ${messages.metricsNoIssue}  ${localMinute("2026-11-02T12:00:00.000Z")}  1 stopped  1k`,
       messages.metricsQuit,
     ]);
     for (const call of calls) {
@@ -1906,6 +2016,37 @@ describe("run: metrics issue picker", () => {
     }
     const names = calls[0]?.names ?? [];
     expect(calls.map((call) => call.cursor)).toEqual([names[0], names[1], names[3]]);
+  });
+
+  it.each([
+    ["a red or orange dot on a colour terminal", { colors: true }, "●", "●", "\u001b[31m●\u001b[39m", "\u001b[38;2;255;135;0m●\u001b[39m"],
+    ["a plain ! or ~ without colours", { colors: true, env: { NO_COLOR: "1" } }, "!", "~", "!", "~"],
+  ])("marks an issue with a recorded peak over or near the limit with %s, the worse winning", async (_name, script, over, near, styledOver, styledNear) => {
+    const peaked = (tokens: number | null): Readonly<Record<string, unknown>> => ({
+      ...usageSession("overnight-session-1", 1000),
+      peakContext: tokens === null ? null : { tokens, kind: "peak" },
+    });
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      [
+        runLine({ issue: 761, timestamp: "2026-11-04T08:00:00.000Z", sessions: [peaked(110000)] }),
+        runLine({ issue: 761, timestamp: "2026-11-03T08:00:00.000Z", state: "failed", sessions: [peaked(130000)] }),
+        runLine({ issue: 762, timestamp: "2026-11-02T08:00:00.000Z", sessions: [peaked(108000), peaked(1000)] }),
+        runLine({ issue: 763, timestamp: "2026-11-01T08:00:00.000Z", sessions: [peaked(107999), peaked(null)] }),
+      ].join("\n") + "\n",
+    );
+    const messages = harness.messages();
+    const calls: PickerCall[] = [];
+
+    const outcome = await harness.run(["metrics"], { prompts: scriptedPicker([messages.metricsQuit], calls), ...script });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    const [names = [], styled = []] = [calls[0]?.names, calls[0]?.styled];
+    expect(names.map((name) => name.slice(0, LIMIT_MARK_WIDTH + 4))).toEqual([`${over} #761`, `${near} #762`, "  #763", messages.metricsQuit]);
+    expect(styled.slice(0, 3).map((name) => name.split(" #")[0])).toEqual([styledOver, styledNear, " "]);
+    for (const [index, name] of names.slice(0, 3).entries()) {
+      expect(styled[index]?.endsWith(name.slice(LIMIT_MARK_WIDTH))).toBe(true);
+    }
   });
 
   it("ends with exit 0 and no error line when the picker is cancelled with Escape or Ctrl+C", async () => {

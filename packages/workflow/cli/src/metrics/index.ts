@@ -31,7 +31,10 @@ import { renderReport, type ReportStyle, reportWidth } from "./render.js";
 export interface MetricsDeps {
   /** Where the issue picker reads the keys from. */
   readonly stdin: NodeJS.ReadableStream;
-  /** Where the report goes; its columns set the width and its colour support the palette. */
+  /**
+   * Where the report goes; its columns set the width and its colour support the palette. The screen is cleared
+   * by writing CLEAR_SCREEN to it.
+   */
   readonly stdout: ColorTarget & NodeJS.WritableStream & { readonly columns?: number };
   readonly stderr: NodeJS.WritableStream;
   readonly env: NodeJS.ProcessEnv;
@@ -43,6 +46,8 @@ export interface MetricsDeps {
 }
 
 const QUIT = Symbol("quit");
+/** Moves the cursor home and clears the screen, so a picked issue's details show without the output before them. */
+export const CLEAR_SCREEN = "\u001b[H\u001b[2J";
 /** How many picker options show at once. */
 const PICKER_ROWS = 10;
 
@@ -59,8 +64,8 @@ export interface MetricsConfig {
 /**
  * Prints the token trend of the project's finished implement-plan runs and the limit check of their
  * peak context; without token data it prints a hint to run /yaawn-implement-plan first. An issue
- * picker follows the report: each picked issue prints its details below, then the picker shows
- * again until Quit. Escape or Ctrl+C at the picker ends with exit 0 like Quit. Without a terminal, a
+ * picker follows the report: each picked issue clears the screen and prints only its details, then the
+ * picker shows again until Quit. Escape or Ctrl+C at the picker ends with exit 0 like Quit. Without a terminal, a
  * bad limit setting or a read error it is one stderr line and exit 1, with nothing on stdout; the
  * terminal is checked before anything is read. Any other picker error is one stderr line and exit 1.
  */
@@ -94,7 +99,7 @@ export async function runMetrics(
   const lines = renderReport(buildReport(log, limit), messages, style);
   deps.stdout.write(`${lines.join("\n")}\n`);
   try {
-    await pickIssues(log, messages, deps, style);
+    await pickIssues(log, limit, messages, deps, style);
   } catch (error) {
     if (isPromptCancellation(error)) {
       return EXIT_OK;
@@ -106,11 +111,12 @@ export async function runMetrics(
 }
 
 /**
- * Asks for an issue and prints its details below the earlier output, until Quit is picked. The cursor starts
+ * Asks for an issue, clears the screen and prints only its details, until Quit is picked. The cursor starts
  * on the first issue and returns to the last picked one; more than PICKER_ROWS options scroll.
  */
 async function pickIssues(
   log: MetricsLog,
+  limit: number,
   messages: Messages,
   deps: MetricsDeps,
   style: ReportStyle,
@@ -119,7 +125,7 @@ async function pickIssues(
   const context: PromptContext = { input: deps.stdin, output: deps.stdout };
   const issues = issuesOf(log.runs);
   const choices: SelectChoice<IssueRuns | typeof QUIT>[] = [
-    ...issues.map((issue) => ({ value: issue, name: pickerLabel(issue, messages) })),
+    ...issues.map((issue) => ({ value: issue, ...pickerLabel(issue, limit, messages, style.palette) })),
     { value: QUIT, name: sanitize(messages.metricsQuit) },
   ];
   let cursor: IssueRuns | typeof QUIT = issues[0] ?? QUIT;
@@ -132,7 +138,7 @@ async function pickIssues(
       return;
     }
     cursor = picked;
-    deps.stdout.write(`\n${renderIssueDetails(picked, messages, style).join("\n")}\n`);
+    deps.stdout.write(`${CLEAR_SCREEN}${renderIssueDetails(picked, limit, messages, style).join("\n")}\n`);
   }
 }
 

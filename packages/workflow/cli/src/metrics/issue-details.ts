@@ -1,11 +1,27 @@
 import { fill, type Messages } from "../config/index.js";
 import { type Palette, sanitize } from "../display/index.js";
 import type { LoggedRun, LoggedSession, RunState } from "./log-reader.js";
-import { compactCount, type ReportStyle, shorten } from "./render.js";
-import { addSplits, sessionSplit, type TokenSplit } from "./report.js";
-
-/** The issue of a logged run; undefined groups the runs without an issue. */
-export type IssueKey = number | undefined;
+import {
+  type IssueKey,
+  issueName,
+  localDate,
+  localMinute,
+  type SessionName,
+  sessionNameOf,
+  sessionNameText,
+} from "./names.js";
+import {
+  bar,
+  compactCount,
+  levelPaint,
+  maxLabelWidthOf,
+  MIN_BAR_WIDTH,
+  MIN_READABLE_BAR_WIDTH,
+  padPainted,
+  type ReportStyle,
+  shorten,
+} from "./render.js";
+import { addSplits, peakLevel, type PeakLevel, sessionSplit, type TokenSplit } from "./report.js";
 
 /** The logged runs of one issue in file order; latest is the newest, the later file line on a tie. */
 export interface IssueRuns {
@@ -34,9 +50,25 @@ export function issuesOf(runs: readonly LoggedRun[]): IssueRuns[] {
     .map(([issue, group]) => ({ issue, runs: group.runs, latest: group.latest }));
 }
 
-/** The picker option of an issue: its name, latest run's local date and time, runs by state and total tokens. */
-export function pickerLabel(issue: IssueRuns, messages: Messages): string {
-  return sanitize(
+/** A picker option's text: name is plain, styled the same text with the limit mark coloured. */
+export interface PickerLabel {
+  readonly name: string;
+  readonly styled: string;
+}
+
+const LIMIT_DOT = "●";
+// Without colours the dot could not tell over from near, so a plain mark stands in for it.
+const PLAIN_LIMIT_MARKS: Readonly<Record<Exclude<PeakLevel, "ok">, string>> = { over: "!", near: "~" };
+const NO_LIMIT_MARK = " ";
+const MARK_GAP = " ";
+
+/**
+ * The picker option of an issue: its limit mark, then its name, latest run's local date and time, runs by state
+ * and total tokens. The mark is a red dot when a session of any run has a recorded peak over the limit, an orange
+ * dot when one is near it (the worse wins), a blank otherwise; without colours it is "!" or "~".
+ */
+export function pickerLabel(issue: IssueRuns, limit: number, messages: Messages, palette: Palette): PickerLabel {
+  const row = sanitize(
     fill(messages.metricsPickerRow, {
       issue: issueName(issue.issue, messages),
       time: localMinute(issue.latest.time),
@@ -44,6 +76,24 @@ export function pickerLabel(issue: IssueRuns, messages: Messages): string {
       total: totalOf(issue.runs, messages),
     }),
   );
+  const level = worstPeakLevel(issue.runs, limit);
+  if (level === "ok") {
+    return { name: NO_LIMIT_MARK + MARK_GAP + row, styled: NO_LIMIT_MARK + MARK_GAP + row };
+  }
+  const mark = palette.colors ? LIMIT_DOT : PLAIN_LIMIT_MARKS[level];
+  const paint = level === "over" ? palette.danger : palette.caution;
+  return { name: mark + MARK_GAP + row, styled: paint(mark) + MARK_GAP + row };
+}
+
+/** The worst level of the recorded peaks of every run's sessions against the limit; "ok" without any. */
+export function worstPeakLevel(runs: readonly LoggedRun[], limit: number): PeakLevel {
+  const levels = runs
+    .flatMap((run) => run.sessions)
+    .flatMap((session) => (session.peak === undefined ? [] : [peakLevel(session.peak.tokens, limit)]));
+  if (levels.includes("over")) {
+    return "over";
+  }
+  return levels.includes("near") ? "near" : "ok";
 }
 
 /** The run count per state in the order done, failed, stopped, zero counts left out, e.g. "2 done, 1 failed". */
@@ -71,41 +121,10 @@ function totalOf(runs: readonly LoggedRun[], messages: Messages): string {
   return compactCount(split.fresh + split.cached + split.output);
 }
 
-/** The local date and time as YYYY-MM-DD HH:MM. */
-function localMinute(time: number): string {
-  const date = new Date(time);
-  return `${localDate(time)} ${two(date.getHours())}:${two(date.getMinutes())}`;
-}
-
-/** The local date as YYYY-MM-DD. */
-function localDate(time: number): string {
-  const date = new Date(time);
-  return `${String(date.getFullYear())}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
-}
-
-function two(value: number): string {
-  return String(value).padStart(2, "0");
-}
-
-/** "#<issue>", or the "no issue" text for the runs without one. */
-export function issueName(issue: IssueKey, messages: Messages): string {
-  return issue === undefined ? sanitize(messages.metricsNoIssue) : `#${issue}`;
-}
-
 /** The stages of an issue's details in the order they show. */
 export const STAGE_ORDER = ["implement", "summarize", "review", "fix", "other"] as const;
 
 export type StageKind = (typeof STAGE_ORDER)[number];
-
-/** What a session label names; label is the raw label made safe for one terminal line. */
-export type SessionName =
-  | { readonly kind: "planStep"; readonly step: number }
-  | { readonly kind: "summary" }
-  | { readonly kind: "review"; readonly round: number }
-  | { readonly kind: "fixBlocking" }
-  | { readonly kind: "fixNonBlocking" }
-  | { readonly kind: "other"; readonly label: string }
-  | { readonly kind: "unnamed" };
 
 /** The tokens of a row; share is the whole percent of the issue total. */
 export interface RowTokens {
@@ -120,6 +139,8 @@ export interface SessionRow {
   /** Some sessions with this label have usage and some have none; tokens sum the ones with usage. */
   readonly partial: boolean;
   readonly tokens: RowTokens | undefined;
+  /** The highest recorded peak context of this label over the runs; undefined when no run recorded one. */
+  readonly peak: number | undefined;
 }
 
 /** One stage with its session rows; subtotal is undefined when none of its rows has usage. */
@@ -140,6 +161,7 @@ interface MergedSession {
   readonly name: SessionName;
   readonly split: TokenSplit | undefined;
   readonly partial: boolean;
+  readonly peak: number | undefined;
 }
 
 /**
@@ -176,45 +198,13 @@ function mergedSession(label: string | undefined, sessions: readonly LoggedSessi
     name: sessionNameOf(label),
     split: sumSplits(withUsage.map(sessionSplit)),
     partial: withUsage.length > 0 && withUsage.length < sessions.length,
+    peak: highestPeak(sessions),
   };
 }
 
-const PLAN_STEP_LABEL = /^overnight-session-(\d+)$/;
-const REVIEW_LABEL = /^review-(\d+)$/;
-const FIXED_LABELS: Readonly<Record<string, SessionName>> = {
-  summarize: { kind: "summary" },
-  "fix-session-blocking": { kind: "fixBlocking" },
-  "fix-session-non-blocking": { kind: "fixNonBlocking" },
-};
-
-/**
- * What a raw session label names; a number beyond the safe integers keeps the label as an other session, and a
- * label that is empty once made safe is unnamed.
- */
-function sessionNameOf(label: string | undefined): SessionName {
-  if (label === undefined) {
-    return { kind: "unnamed" };
-  }
-  const fixed = Object.hasOwn(FIXED_LABELS, label) ? FIXED_LABELS[label] : undefined;
-  const step = numberIn(label, PLAN_STEP_LABEL);
-  const round = numberIn(label, REVIEW_LABEL);
-  if (fixed !== undefined) {
-    return fixed;
-  }
-  if (step !== undefined) {
-    return { kind: "planStep", step };
-  }
-  if (round !== undefined) {
-    return { kind: "review", round };
-  }
-  const safeLabel = oneLine(label);
-  return safeLabel === "" ? { kind: "unnamed" } : { kind: "other", label: safeLabel };
-}
-
-function numberIn(label: string, pattern: RegExp): number | undefined {
-  const digits = pattern.exec(label)?.[1];
-  const value = digits === undefined ? Number.NaN : Number(digits);
-  return Number.isSafeInteger(value) ? value : undefined;
+function highestPeak(sessions: readonly LoggedSession[]): number | undefined {
+  const peaks = sessions.flatMap((session) => (session.peak === undefined ? [] : [session.peak.tokens]));
+  return peaks.length === 0 ? undefined : Math.max(...peaks);
 }
 
 const STAGE_OF: Readonly<Record<SessionName["kind"], StageKind>> = {
@@ -236,6 +226,7 @@ function stageDetails(stage: StageKind, merged: readonly MergedSession[], issueT
       name: session.name,
       partial: session.partial,
       tokens: rowTokens(session.split, issueTotal),
+      peak: session.peak,
     })),
   };
 }
@@ -267,29 +258,56 @@ const COLUMN_GAP = " ";
 const SESSION_INDENT = "  ";
 const MARKER_GAP = " ";
 const AGENT_SEPARATOR = ", ";
+// The fresh, cached and output columns come first and give way when they would squeeze the name or the bar.
+const SPLIT_COLUMNS = 3;
+// A name column narrower than this makes the split columns give way.
+const MIN_NAME_WIDTH = 12;
 
 type Paint = (text: string) => string;
 
-/** One table row before layout: plain text only; cells is undefined for a row without usage ("no data"). */
+/**
+ * One table row before layout: plain text only; cells is undefined for a row without usage ("no data"), and
+ * barSplit is the split drawn as a bar, undefined for a row without one. peak is the recorded peak context that
+ * colours the bar against the limit, like the limit check; the bar's tokens are summed over every turn and run, so
+ * they are never compared with the limit. Stage and total rows, and sessions without a recorded peak, have none
+ * and keep the brand colour.
+ */
 interface DetailsRow {
   readonly indent: string;
   readonly name: string;
   readonly partial: boolean;
   readonly cells: readonly string[] | undefined;
+  readonly barSplit: TokenSplit | undefined;
+  readonly peak: number | undefined;
 }
 
-/** The column widths of the table; the name column takes what the number columns leave of the width. */
+/** The column widths of the table and the bar scale shared by every row. */
 interface DetailsLayout {
   readonly nameWidth: number;
+  readonly barWidth: number;
+  /** The number columns shown, as indexes into the cells. */
+  readonly columns: readonly number[];
+  /** The width of each number column, indexed like the cells. */
   readonly numberWidths: readonly number[];
+  /** The tokens that fill the whole bar: the largest row with a bar. */
+  readonly largest: number;
 }
 
 /**
  * The lines of the picked issue's details: the title, a header with the first and latest run date, the runs by
- * state and the agents used, then a table of every stage with its sessions indented below and the issue total.
- * Every line fits style.width; widths are measured on the plain text and colours are added last.
+ * state, the agents used and the bar legend, then a table of every stage with its sessions indented below and the
+ * issue total. Each stage and session row with usage gets a stacked bar scaled to the largest of them; session bars
+ * are coloured by their highest recorded peak context against the context limit (levelPaint), stage bars and
+ * sessions without a recorded peak keep the brand colour. Laid out like the all-runs report: name, bar, numbers.
+ * Every line fits style.width where possible; when the numbers would leave too little room, the fresh, cached
+ * and output columns give way to the bar. Widths are measured on the plain text and colours are added last.
  */
-export function renderIssueDetails(issue: IssueRuns, messages: Messages, style: ReportStyle): string[] {
+export function renderIssueDetails(
+  issue: IssueRuns,
+  limit: number,
+  messages: Messages,
+  style: ReportStyle,
+): string[] {
   const { width, palette } = style;
   const details = issueDetailsOf(issue.runs);
   const rows = [...details.stages.flatMap((stage) => stageRows(stage, messages)), totalRow(details, messages)];
@@ -300,16 +318,18 @@ export function renderIssueDetails(issue: IssueRuns, messages: Messages, style: 
     messages.metricsColumnTotal,
     messages.metricsColumnShare,
   ].map(oneLine);
+  const nameTitle = oneLine(messages.metricsColumnName);
   const marker = oneLine(messages.metricsDetailsPartial);
-  const layout = detailsLayout(rows, titles, oneLine(messages.metricsColumnName), marker, width);
+  const layout = detailsLayout(rows, titles, nameTitle, marker, width);
   const title = fill(messages.metricsIssueDetailsTitle, { issue: issueName(issue.issue, messages) });
   const agents = fill(messages.metricsDetailsAgents, { agents: agentsOf(issue.runs, messages) });
   return [
     palette.title(shorten(oneLine(title), width)),
     shorten(oneLine(runsLine(issue, messages)), width),
     shorten(oneLine(agents), width),
-    palette.muted(titleRow(oneLine(messages.metricsColumnName), titles, layout)),
-    ...rows.map((row) => tableRow(row, layout, marker, messages, palette)),
+    palette.muted(shorten(sanitize(messages.metricsLegend), width)),
+    palette.muted(titleRow(nameTitle, titles, layout)),
+    ...rows.map((row) => tableRow(row, layout, limit, marker, messages, palette)),
   ];
 }
 
@@ -339,12 +359,16 @@ function stageRows(stage: StageDetails, messages: Messages): DetailsRow[] {
       name: oneLine(stageNameOf(stage.stage, messages)),
       partial: false,
       cells: tokenCells(stage.subtotal, messages),
+      barSplit: stage.subtotal?.split,
+      peak: undefined,
     },
     ...stage.sessions.map((session) => ({
       indent: SESSION_INDENT,
       name: oneLine(sessionNameText(session.name, messages)),
       partial: session.partial,
       cells: tokenCells(session.tokens, messages),
+      barSplit: session.tokens?.split,
+      peak: session.peak,
     })),
   ];
 }
@@ -352,7 +376,7 @@ function stageRows(stage: StageDetails, messages: Messages): DetailsRow[] {
 function totalRow(details: IssueDetails, messages: Messages): DetailsRow {
   const cells =
     details.total === undefined ? undefined : [...splitCells(details.total.split), compactCount(details.total.total)];
-  return { indent: "", name: oneLine(messages.metricsDetailsTotal), partial: false, cells };
+  return { indent: "", name: oneLine(messages.metricsDetailsTotal), partial: false, cells, barSplit: undefined, peak: undefined };
 }
 
 function tokenCells(tokens: RowTokens | undefined, messages: Messages): string[] | undefined {
@@ -370,7 +394,11 @@ function splitCells(split: TokenSplit): string[] {
   return [compactCount(split.fresh), compactCount(split.cached), compactCount(split.output)];
 }
 
-/** Number columns as wide as their title or widest value; the name column as wide as needed or what is left. */
+/**
+ * Number columns as wide as their title or widest value; the name column as wide as needed, at most half the
+ * width; the bar takes the rest. When all number columns leave the name column under MIN_NAME_WIDTH beside a
+ * readable bar, only total and share stay.
+ */
 function detailsLayout(
   rows: readonly DetailsRow[],
   titles: readonly string[],
@@ -381,12 +409,33 @@ function detailsLayout(
   const numberWidths = titles.map((title, column) =>
     Math.max(title.length, ...rows.map((row) => row.cells?.[column]?.length ?? 0)),
   );
-  const numbersWidth = numberWidths.reduce((sum, columnWidth) => sum + columnWidth + COLUMN_GAP.length, 0);
   const neededWidth = Math.max(
     Array.from(nameTitle).length,
     ...rows.map((row) => Array.from(fullName(row, marker)).length),
   );
-  return { nameWidth: Math.max(1, Math.min(neededWidth, width - numbersWidth)), numberWidths };
+  const nameWidthBeside = (columns: readonly number[]): number =>
+    Math.min(
+      neededWidth,
+      maxLabelWidthOf(width),
+      width - numbersWidthOf(columns, numberWidths) - COLUMN_GAP.length - MIN_READABLE_BAR_WIDTH,
+    );
+  const allColumns = titles.map((_title, column) => column);
+  const columns =
+    nameWidthBeside(allColumns) >= Math.min(neededWidth, MIN_NAME_WIDTH)
+      ? allColumns
+      : allColumns.slice(SPLIT_COLUMNS);
+  const nameWidth = Math.max(1, nameWidthBeside(columns));
+  const barWidth = Math.max(
+    MIN_BAR_WIDTH,
+    width - nameWidth - COLUMN_GAP.length - numbersWidthOf(columns, numberWidths),
+  );
+  const largest = Math.max(0, ...rows.map((row) => (row.barSplit === undefined ? 0 : tokensOf(row.barSplit))));
+  return { nameWidth, barWidth, columns, numberWidths, largest };
+}
+
+/** The width of the given number columns, each with the gap before it. */
+function numbersWidthOf(columns: readonly number[], numberWidths: readonly number[]): number {
+  return columns.reduce((sum, column) => sum + (numberWidths[column] ?? 0) + COLUMN_GAP.length, 0);
 }
 
 function fullName(row: DetailsRow, marker: string): string {
@@ -396,24 +445,36 @@ function fullName(row: DetailsRow, marker: string): string {
 function titleRow(nameTitle: string, titles: readonly string[], layout: DetailsLayout): string {
   return [
     padText(shorten(nameTitle, layout.nameWidth), layout.nameWidth),
-    ...titles.map((title, column) => title.padStart(layout.numberWidths[column] ?? 0)),
+    " ".repeat(layout.barWidth),
+    ...layout.columns.map((column) => (titles[column] ?? "").padStart(layout.numberWidths[column] ?? 0)),
   ].join(COLUMN_GAP);
 }
 
-/** A row: the name cut to the name column with its partial marker kept, then the numbers or "no data". */
+/**
+ * A row: the name cut to the name column with its partial marker kept, the bar, then the shown numbers; a row
+ * without usage has no bar and "no data" instead of the numbers.
+ */
 function tableRow(
   row: DetailsRow,
   layout: DetailsLayout,
+  limit: number,
   marker: string,
   messages: Messages,
   palette: Palette,
 ): string {
   const name = nameCell(row, layout.nameWidth, marker, palette.warning);
-  const cells =
-    row.cells === undefined
+  const barText = row.barSplit === undefined ? "" : bar(row.barSplit, layout.largest, layout.barWidth);
+  const { cells } = row;
+  const numbers =
+    cells === undefined
       ? [palette.muted(oneLine(messages.metricsNoTokens))]
-      : row.cells.map((cell, column) => cell.padStart(layout.numberWidths[column] ?? 0));
-  return [name, ...cells].join(COLUMN_GAP).trimEnd();
+      : layout.columns.flatMap((column) => {
+          const cell = cells[column];
+          return cell === undefined ? [] : [cell.padStart(layout.numberWidths[column] ?? 0)];
+        });
+  const paint =
+    row.peak === undefined || row.barSplit === undefined ? palette.brand : levelPaint(row.peak, limit, palette);
+  return [name, padPainted(barText, layout.barWidth, paint), ...numbers].join(COLUMN_GAP).trimEnd();
 }
 
 /** The indented name padded to width; a partial marker stays whole and the name before it is cut instead. */
@@ -443,24 +504,4 @@ export function stageNameOf(stage: StageKind, messages: Messages): string {
     other: messages.metricsStageOther,
   };
   return names[stage];
-}
-
-/** The plain-word name of a session, e.g. "plan step 2" or "fix blocking findings". */
-export function sessionNameText(name: SessionName, messages: Messages): string {
-  switch (name.kind) {
-    case "planStep":
-      return fill(messages.metricsSessionPlanStep, { step: String(name.step) });
-    case "summary":
-      return messages.metricsSessionSummary;
-    case "review":
-      return fill(messages.metricsSessionReview, { round: String(name.round) });
-    case "fixBlocking":
-      return messages.metricsSessionFixBlocking;
-    case "fixNonBlocking":
-      return messages.metricsSessionFixNonBlocking;
-    case "other":
-      return name.label;
-    case "unnamed":
-      return messages.metricsSessionUnnamed;
-  }
 }

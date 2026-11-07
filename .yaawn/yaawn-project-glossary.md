@@ -6,7 +6,7 @@ The project's own settled terms. Technical grilling (`/yaawn-grill-design`) adds
 - **Declarative code** — code that states the desired outcome (the what) instead of the step-by-step control flow (the how)
 - **GitHub project** — a GitHub Projects board. Issue templates name the boards their issues are added to in the frontmatter `projects` field.
 - **Installer** — the `@yaawn/workflow` command (`npx @yaawn/workflow`) that syncs yaawn's agent files into a consumer project and runs the setup wizard.
-- **Issue details** — the metrics report view of one picked issue: a header with the issue, the dates of its first and latest run, its runs by state, and the agents used, then token usage per stage with its sessions underneath, each added up over all runs of the issue and with its share of the issue total.
+- **Issue details** — the metrics report view of one picked issue: a header with the issue, the dates of its first and latest run, its runs by state, and the agents used, then token usage per stage with its sessions underneath, each added up over all runs of the issue, drawn as a stacked bar and with its share of the issue total. Picking an issue clears the screen, so only its issue details show.
 - **Issue picker** — the list below the metrics report of every logged issue, newest latest run first, from which the Maintainer picks one issue to see its issue details.
 - **Issue template** — a markdown template that pre-fills a new issue from its YAML frontmatter. yaawn ships six `yaawn-*` templates.
 - **Issue worktree** — the git worktree an issue's implementation runs in, on the issue's own branch, next to the main copy; removed after its pull request opens when the developer agrees.
