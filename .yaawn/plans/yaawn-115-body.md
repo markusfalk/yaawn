@@ -54,86 +54,104 @@ As a Maintainer, I want the token usage of every step of the plan workflow — p
 
 ### Human Readable
 
-Think of a taxi meter. Today only `/yaawn-implement-plan` has one: its token usage lands in `.yaawn/metrics/yaawn-runs.jsonl`. This change gives the other four steps — prepare, create, save, and verify — a meter of their own, and teaches `yaawn metrics` to add up all five per issue.
+Think of a taxi meter. Today only `/yaawn-implement-plan` runs one: when a run finishes, its token usage is appended to `.yaawn/metrics/yaawn-runs.jsonl`. This change gives the other four steps — prepare, create, save, and verify — a meter of their own, and teaches `yaawn metrics` to total all five per issue.
 
 #### The meter: a small recorder script
 
-A new script, `step-usage.ts`, does the counting. Each skill calls `start <step>` as its first action. That drops a marker file, a note that says "the meter started at this time". At every deliberate end of the skill — the issue is saved, the plan is reviewed, verify finishes or stops — the skill calls `finish <step>`, adding the issue number when there is one. The script then reads the agent's own session log, adds up only the tokens used since the marker, appends one line to the log, and deletes the marker. Chat after the finish is never counted, and a session closed mid-step records nothing. Copilot and Claude logs are read directly, sub-agents included. Vibe has no session id, so it records "no data" — numbers are never guessed. The new line also stores the step's peak context: the biggest single prompt in the window.
+A new script, `step-usage.ts`, does the counting. Each skill calls `start <step>` as its very first action, which drops a marker file — a note saying "the meter started at this time" — into a git-ignored folder in the main copy, even when the skill runs inside a worktree. At every deliberate end of the skill (the issue is saved, the plan review is done, the save succeeded, verify finished or stopped early), the skill calls `finish <step>`, passing the issue number when there is one. `finish` then finds the agent's newest session file, adds up only the tokens used between the marker and now, appends one line to the runs log, and deletes the marker. The line also records the step's wall-clock time from marker to finish — the same duration implement-plan already writes on its run lines — so the report's duration column covers all five steps; older log lines without a time simply show "-". Chat after the finish is never counted, a second finish without a new start records nothing, and a session closed mid-step logs nothing.
+
+#### Who counts what
+
+Copilot: every usage event in the window, main agent and sub-agents together, plus the biggest prompt in the window as peak context. Claude: per-message usage, each message counted once even when sub-agent transcripts repeat it. Vibe: no usage numbers exist yet, so the line says "no data" — peak context only when the session meta can be found. The agent is detected from the newest session file, falling back to the `agent` setting, then "unknown". The session files are treated as untrusted input: ids must be UUIDs, reads are bounded and refuse symlinks, only counts are ever written, and any failure just becomes "no data" with a clean exit — recording must never block a step.
+
+#### One log, one new field
+
+All five steps write to the same `.yaawn/metrics/yaawn-runs.jsonl` in the main copy. Each line gains an optional `step` field; implement lines are stamped `step: "implement"`, and older lines without the field are read as implement runs, so no migration is needed. The `issue` field becomes optional, which also gives sessions without an issue a "no issue" entry.
 
 ```mermaid
 flowchart LR
-  subgraph Skills["Plan workflow skills"]
-    S["prepare · create · save · verify"]
-    I["implement-plan"]
+  subgraph skills["The five workflow skills"]
+    skill["each skill calls start, then finish"]
   end
-  S -- "start / finish" --> R["step-usage recorder"]
-  R -- "reads tokens since marker" --> A["Agent session log"]
-  R -- "appends step line" --> L[("yaawn-runs.jsonl")]
-  I -- "appends implement line" --> L
-  L --> C["yaawn metrics: issue picker and issue details"]
+  subgraph recorder["step-usage.ts"]
+    rec["reads the agent's session window, appends one line"]
+  end
+  subgraph agents["Agent session files"]
+    a["Copilot · Claude · Vibe"]
+  end
+  log[("yaawn-runs.jsonl — one log, all steps")]
+  subgraph cli["yaawn metrics"]
+    report["log-reader, report, issue-details"]
+  end
+  skill -->|"start writes a marker"| rec
+  rec -->|"reads tokens since the marker"| a
+  rec --> log
+  log --> report
 ```
 
-#### One log, a new `step` field
+#### Reading it back: picker, details, trend
 
-All steps write to the same log in the main copy, even when a skill runs inside a worktree. Each line gains a `step` field; implement lines now say `step: "implement"`, and older lines without it are read as implement, so no migration is needed. Markers live in a git-ignored folder. The recorder treats the agent logs as untrusted: it checks session ids and issue numbers, refuses symlinks, writes only counts, and never blocks a skill — any read failure becomes "no data".
-
-#### The report: from runs to whole issues
-
-This builds on #114, which turns the picker into an issue picker. Each picker row now shows an issue's total over all five steps, plus a "no issue" entry for sessions that never got one. Opening an issue shows its steps in workflow order, each with a subtotal; implement keeps #114's stages and sessions underneath. The trend view also uses the five-step total, but only counts issues that have a finished implement run, so half-done issues don't look cheap.
+The metrics CLI parses the new field (missing means implement). The issue picker from #114 needs no change: its rows already group by issue, so each row now shows the issue's five-step total and duration. The issue details gain a step dimension above the old stages, in workflow order — prepare, create, save, implement, verify. Each step shows a subtotal and its runs with date and time; implement keeps #114's stages-and-sessions view underneath; a step without records shows "no data" and stays out of the totals. The trend only includes issues with a finished implement run, so the per-plan-step line stays implement-only while the trend total covers all five steps.
 
 ```mermaid
 flowchart TD
-  T(["Issue total"]) --> P["prepare"]
-  T --> C["create"]
-  T --> S["save"]
-  T --> I["implement"]
-  T --> V["verify"]
-  I --> G["stages from issue 114"]
-  G --> N["sessions"]
+  F["finish a step"] --> M{"marker exists?"}
+  M -- "no" --> N["record nothing"]
+  M -- "yes" --> D["find the agent's newest session file"]
+  D --> A{"which agent?"}
+  A -- "Copilot" --> C["sum usage events in the window"]
+  A -- "Claude" --> H["sum per-message usage, counted once"]
+  A -- "Vibe" --> V["no data; peak if locatable"]
+  C --> W{"read went wrong?"}
+  H --> W
+  V --> W
+  W -- "yes" --> Z["usage: null, still exit cleanly"]
+  W -- "no" --> L["append the step line to the log"]
+  Z --> L
+  L --> X["delete the marker"]
 ```
 
-#### Verification
+#### Checking it works
 
-The recorder is tested with sample Copilot and Claude logs and a temporary main copy. The report is tested through `runMetrics()` and `run()` with #114's fake terminal and scripted picker. The READMEs, website, and ADR are updated, and every changed payload file is copied byte-identically to `.yaawn/`.
+The recorder is tested against sample Copilot and Claude session logs and a temporary copy of the main checkout, including the failure paths (no marker, unreadable log). The CLI side is tested through its existing harness with a fake terminal and the scripted issue picker. Every changed file under `packages/workflow/agents/` is copied byte-identically to its `.yaawn/` twin and the pair is diffed, and the READMEs, website, and the payload ADR are updated to describe the five-step recording.
 
 ### Questions
 
 | #   | Questions | Owner | Answer |
 | --- | --------- | ----- | ------ |
-| 1   | Has #114 been re-planned so its picker lists issues instead of implement-plan runs, with the implement step merging all runs of the issue? | Maintainer (/yaawn-prepare-plan 114) | Yes — #114 re-planned as an issue picker; its implement step merges all runs of the issue |
-| 2   | How can each supported agent report a step's token usage at the moment the step finishes its job in an interactive session? | /yaawn-grill-design | Each skill runs the step-usage recorder at its start and at each finish point. The recorder reads the running session's own agent log through `COPILOT_AGENT_SESSION_ID` (Copilot `events.jsonl`) or `CLAUDE_CODE_SESSION_ID` (Claude transcript). Vibe has no session id, so it logs "no data". |
-| 3   | Does #114's re-plan keep the issue details in `packages/workflow/cli/src/metrics/run-details.ts`, or must #115's Files to Change follow its new file names? | Maintainer | Follow #114's new name: #114 renames run-details.ts to packages/workflow/cli/src/metrics/issue-details.ts, so #115 changes issue-details.ts instead of run-details.ts |
+| 1   | Has #114 been re-planned so its picker lists issues instead of implement-plan runs, with the implement step merging all runs of the issue? | Maintainer (/yaawn-prepare-plan 114) | Yes — and #114 is now merged (PR #116) as an issue picker; #115 builds directly on its `issue-details.ts` |
+| 2   | How can each supported agent report a step's token usage at the moment the step finishes its job in an interactive session? | /yaawn-grill-design | The step-usage recorder discovers the running session by newest-file in the agents' session locations (Copilot `session-state/*/events.jsonl`, Claude `projects/*/*.jsonl`, Vibe session log dir), UUID-validated. Copilot sums `session.usage_record` events in the window (main + subagents); Claude sums per-message usage deduped by `message.id`; Vibe logs usage "no data" and peak only when its session meta is locatable |
+| 3   | Does #114's re-plan keep the issue details in `packages/workflow/cli/src/metrics/run-details.ts`, or must #115's Files to Change follow its new file names? | Maintainer | Re-verified on main: the details live in `packages/workflow/cli/src/metrics/issue-details.ts`; #115 changes that file (plus `names.ts`), not `run-details.ts` |
 
 ### Design Decisions
 
 | #   | Decision | Choice | Rationale |
 | --- | -------- | ------ | --------- |
-| 1   | Rollout strategy | `Ship directly (no flag)` | Pre-1.0 CLI and skill tooling, and yaawn has no flag provider. Rollback is a revert (ADR installer/0003). |
-| 2   | Domain access | Workflow skills own the recording: the prepare, create, save, and verify SKILL.md files call the recorder in `yaawn-implement-plan/scripts/`. The installer CLI owns the report in `packages/workflow/cli/src/metrics/`. | The JSONL log is the only contract. There are no cross-imports, and types stay duplicated as today. |
-| 3   | Test seams | (A) the exported functions of `step-usage.ts`, with fixture Copilot/Claude session logs and a temp log file; (B) `runMetrics()` in `packages/workflow/cli/src/metrics/index.ts`; (C) `run()` in `packages/workflow/cli/src/cli/run.ts` with #114's fake terminal and scripted picker | Approved by the human in the grill |
-| 4   | Usage source | The session's own agent log, read at the step's finish point: Copilot `session.usage_record` events (sub-agents included); Claude per-message `usage`, deduped by `message.id`, with sidechain lines and `<id>/subagents/*.jsonl`; Vibe gets "no data" | Hooks fire at turn or session end, not at job finish. Self-reports would invent numbers. |
-| 5   | Counting window | `step-usage start <step>` writes a marker. `finish <step> [--issue <n>]` sums usage from the marker's time to now, appends the line, and deletes the marker. | Later chat isn't counted. A session closed mid-step logs nothing. |
-| 6   | Finish points | Every deliberate end of a skill records. Prepare: issue saved, split (on the original story's issue), or stopped without saving (no issue). Create: after step 4's review. Save: after `save-plan.ts save` succeeds. Verify: after `verify.ts finish`, or on a failed pre-flight or failed result. | Matches "finishes its job" and "stops without saving" |
-| 7   | Log shape | Same `.yaawn/metrics/yaawn-runs.jsonl` with a new `step` field. Step line: `{timestamp, issue?, step, state:"done", agent, sessions:[{session:"<step>", usage\|null, peakContext\|null}]}`. Implement lines get `step:"implement"`, and lines without `step` read as implement. | One log, one reader, no migration (ADR installer/0003) |
-| 8   | Log and marker path | Always the main copy: the log `.yaawn/metrics/yaawn-runs.jsonl` and the markers `.yaawn/metrics/step-markers/<agent>-<sessionId>-<step>.json` (Vibe: `vibe-<step>.json`). The marker folder is git-ignored, and there's no sweep. | Verify and create may run inside a worktree. The next start overwrites a stale marker. |
-| 9   | Agent detection | From the session-id env var, else `agent` in `.yaawn/yaawn-settings.json`, else "unknown" | No new input surface |
-| 10  | Security | Session ids must be UUIDs. Log and marker files are opened with `O_NOFOLLOW` and lines are bounded (reusing `peak.ts`). Issue numbers and step names are validated. Only counts are written, never message content. Any read failure gives `usage: null` and exit 0. | The agent logs are untrusted input (A05, A09, A10), and recording must never block a step. |
-| 11  | Step peak context | Step lines record `peakContext`, the largest single call's prompt in the window. The limit check lists step runs labelled with their step. | The limit check then covers all steps. |
-| 12  | Trend view | An issue's trend row is its total over all five steps. An issue enters the trend once it has a done implement run. The per-plan-step total stays implement-only. | Half-finished issues mustn't look cheap, and only implement has plan steps. |
-| 13  | Picker gate | The picker shows when any step has token data. The hint (unchanged wording) shows only when no step has any. | A project may have prepare/create data before any implement run. |
-| 14  | Grouping | Step lines have no branch, so the CLI groups them with implement runs by issue only. | `isSameIssue` matches issue+branch today. |
-| 15  | Issue details layout | Steps in the order prepare, create, save, implement, verify, each with a subtotal. Runs show as `<step> <YYYY-MM-DD HH:MM>`. Implement goes step → #114 stages → sessions, with all runs merged. | Keeps #114's stage view inside the issue view |
-| 16  | #114 dependency | Build on #114 re-planned as an issue picker. #115 must not start before #114 is merged. | Avoids building a run picker and rebuilding it right after |
-| 17  | Picker shape | The picker lists issues instead of runs. The issue details include the implement stages from #114. | One picker, one level (from issue) |
-| 18  | Sessions without an issue | Recorded under a "no issue" entry | No tokens are lost (from issue) |
-| 19  | Split | A prepare session that splits a story counts on the original story's issue | That is where the work was done (from issue) |
-| 20  | Prototypes | `/yaawn-extract-learnings` is out of scope | Only the five plan workflow steps (from issue) |
-| 21  | Recorded fields | Issue, step, date and time, agent; main agent and subagents added together | Same as the implement-plan runs (from issue) |
-| 22  | Columns | Fresh, cached, output, and share of the issue total, as in #114 | One layout for all steps (from issue) |
-| 23  | Gaps and no data | A step without records, or a session without usage, shows "no data" and is left out of totals and shares. | Never invent numbers (from issue) |
-| 24  | Picker rows | Each issue's total over all five steps, plus a "no issue" entry | Spots the expensive issue at a glance (from issue) |
-| 25  | Older logs and spikes | Issues logged before this change show only implement. Spikes show only prepare. Other steps show "no data". | No migration needed (from issue) |
-| 26  | Docs | The metrics READMEs, website, package README, and ADR package/0001 explain that all five steps record usage and how the issue details show it. | Feature must be discoverable (from issue) |
+| 1   | Rollout strategy | `Ship directly (no flag)` | Pre-1.0 CLI and skill tooling, and yaawn has no flag provider; #114/#117 merged without introducing one. Rollback is a revert (ADR installer/0003). Reconfirmed in the revision grill. |
+| 2   | Domain access | Workflow skills own recording: the prepare, create, save, and verify SKILL.md files call the recorder in `yaawn-implement-plan/scripts/`, and `parallel.ts` stamps `step:"implement"`. The installer CLI owns the report in `packages/workflow/cli/src/metrics/`. | The JSONL log is the only contract. There are no cross-imports, and types stay duplicated as today. The CLI side builds directly on the merged #114 issue picker (`index.ts` `pickIssues`) and `issue-details.ts`. |
+| 3   | Test seams | (A) the exported functions of `step-usage.ts`, with fixture Copilot/Claude session logs, a fixture Vibe session dir, and a temp main copy; (B) `runMetrics()` in `packages/workflow/cli/src/metrics/index.ts` via the `index.test.ts` harness (temp projectRoot fixture log, scripted `pickingThenQuitting` picker); (C) `run(["metrics"])` in `packages/workflow/cli/src/cli/run.test.ts` with the scripted-picker terminal fake | Approved by the human in the grill |
+| 4   | Usage source | Newest-file discovery in the agents' session locations: Copilot `$COPILOT_HOME\|~/.copilot/session-state/*/events.jsonl`, Claude `~/.claude/projects/*/*.jsonl`, Vibe session log dir under `$VIBE_HOME\|~/.vibe/logs/session/`; the newest file's owner is the agent. Copilot sums every `session.usage_record` in the window (main + subagents); Claude dedupes per-message `usage` by `message.id`, including sidechain and subagent transcripts; Vibe records usage null | The repo contains no session-id env vars, so discovery needs no env var; the two-concurrent-sessions race is accepted. Hooks fire at turn or session end, not at job finish; self-reports would invent numbers. |
+| 5   | Counting window | `step-usage start <step>` writes a marker; `finish <step> [--issue <n>]` sums usage and duration from the marker's time to now, appends the line, and deletes the marker | Later chat isn't counted. A session closed mid-step logs nothing. A second finish without a new start records nothing. |
+| 6   | Finish points | Every deliberate end of a skill records. Prepare: issue saved, split (on the original story's issue), or stopped without saving (no `--issue`). Create: after step 4's review, before hand-off. Save: after `save-plan.ts save` succeeds. Verify: after `verify.ts finish`, or on a failed pre-flight or failed result | Matches "finishes its job" and "stops without saving" |
+| 7   | Log shape | Same `.yaawn/metrics/yaawn-runs.jsonl`. `RunMetric.issue` becomes optional and a `step` field is added (optional). Step line: `{timestamp, issue?, step, state:"done", agent, durationMs?, sessions:[{session:"<step>", usage\|null, peakContext\|null, durationMs?}]}` — no worktree/branch/debug/prototype. Implement lines are stamped `step:"implement"`; lines without `step` read as implement | One log, one reader, no migration (ADR installer/0003). `durationMs` at run and session level (marker → finish) makes #117's duration column cover steps; old lines without it read "-". |
+| 8   | Log and marker path | Always the main copy: the log `.yaawn/metrics/yaawn-runs.jsonl` and the markers `.yaawn/metrics/step-markers/<agent>-<sessionId>-<step>.json` (sessionId = id of the discovered session file; Vibe: `vibe-<step>.json`). The marker folder is git-ignored in both gitignore copies, opened with `O_NOFOLLOW`, no sweep | Verify and create may run inside a worktree. The next start overwrites a stale marker. |
+| 9   | Agent detection | The owner of the newest session file; else `agent` in `.yaawn/yaawn-settings.json`; else "unknown" | No new input surface |
+| 10  | Step peak context | Copilot: max `session.usage_record` input tokens in the window (reusing `peak.ts`). Claude: max per-message usage in the window. Vibe: `stats.last_turn_prompt_tokens` from the session meta.json when locatable, else omitted | The limit check then covers all five steps and all agents where data exists |
+| 11  | Reader | `log-reader.ts` parses one new optional `step` on `LoggedRun` (validated against prepare/create/save/implement/verify; missing = implement) | The only reader change — issue, branch, agent, and durationMs are already optional and parsed |
+| 12  | Trend and grouping | `report.ts`: a branchless step line matches the same issue's runs (any branch) in `isSameIssue`; `isTrendIssue` requires a done run whose step is implement-or-missing; `perStepRow`/`totalPerPlanStep` excludes non-implement runs | The trend row's totals then automatically equal the issue's total over all five steps; an issue enters the trend only via a finished implement run; the per-plan-step line stays implement-only |
+| 13  | Issue details layout | `issue-details.ts` + `names.ts` get a step dimension above the stages, in the fixed order prepare, create, save, implement, verify. A non-implement step shows a subtotal plus one row per run labelled `<step> <YYYY-MM-DD HH:MM>`. Implement keeps the merged stages→sessions view from #114. A step without records shows a "no data" row excluded from totals and shares. Existing columns (fresh, cached, output, total, share, duration) are reused | Keeps #114's stage view inside the issue view and gives each step its subtotal |
+| 14  | Picker | No code change: `issuesOf`/`totalOf` already group by issue only and sum all runs, so picker rows (five-step total, duration, "no issue" entry) and the `hasTokenData` gate come free. The hint wording is unchanged. `run.ts` is untouched | #114 is merged (PR #116); #115 builds directly on the issue picker |
+| 15  | #114 dependency | Satisfied — #114 merged as PR #116 (issue picker in `index.ts`, details in `issue-details.ts`, `names.ts`) | The blocking dependency from the first plan is gone; #115 builds on it directly |
+| 16  | Sessions without an issue | Recorded under a "no issue" entry | No tokens are lost (from issue) |
+| 17  | Split | A prepare session that splits a story counts on the original story's issue | That is where the work was done (from issue) |
+| 18  | Prototypes | `/yaawn-extract-learnings` is out of scope | Only the five plan workflow steps (from issue) |
+| 19  | Recorded fields | Issue, step, date and time, agent, duration; main agent and subagents added together | Same as the implement-plan runs (from issue) |
+| 20  | Columns | Fresh, cached, output, share of the issue total, and duration | One layout for all steps, as in #114/#117 (from issue) |
+| 21  | Gaps and no data | A step without records, or a session without usage, shows "no data" and is left out of totals and shares | Never invent numbers (from issue) |
+| 22  | Older logs and spikes | Issues logged before this change show only implement; spikes show only prepare; pre-#117 lines show "-" for duration | No migration needed (from issue, ADR installer/0003) |
+| 23  | Security | Session ids must be UUIDs before becoming path segments; session dirs resolve only under the agent's home/log root; every read is `O_NOFOLLOW\|O_NONBLOCK` and bounded; only counts, issue, step, time, agent, and duration are written — never message content; any read or parse failure logs `usage: null` and exits 0 | The session logs are untrusted input (A05, A09/A02, A10), and recording must never block a workflow step |
+| 24  | Payload copies | Each file changed under `packages/workflow/agents/` is copied byte-identically to its `.yaawn/` twin and verified with a per-file diff of exactly those pairs | ADR package/0001; the whole-tree `diff -r` check is dropped because 18 unrelated files already drifted in formatting |
+| 25  | Docs | The metrics READMEs, website, package README, and ADR package/0001 explain that all five steps record usage, the `step` field and step markers, durationMs on step lines, and the issue-details step dimension | Feature must be discoverable (from issue) |
 
 ### Files to Change
 
@@ -159,11 +177,9 @@ The recorder is tested with sample Copilot and Claude logs and a temporary main 
 - `packages/workflow/yaawn/gitignore`
 - `packages/workflow/cli/src/metrics/log-reader.ts`
 - `packages/workflow/cli/src/metrics/report.ts`
-- `packages/workflow/cli/src/metrics/render.ts`
-- `packages/workflow/cli/src/metrics/index.ts`
+- `packages/workflow/cli/src/metrics/issue-details.ts`
+- `packages/workflow/cli/src/metrics/names.ts`
 - `packages/workflow/cli/src/metrics/index.test.ts`
-- `packages/workflow/cli/src/metrics/run-details.ts`
-- `packages/workflow/cli/src/cli/run.ts`
 - `packages/workflow/cli/src/cli/run.test.ts`
 - `.yaawn/metrics/README.md`
 - `packages/workflow/yaawn/metrics/README.md`
@@ -173,43 +189,33 @@ The recorder is tested with sample Copilot and Claude logs and a temporary main 
 
 ### LLM Plan
 
-1. **[workflow — metrics writer]** Tracer bullet: create `step-usage.ts` with `start <step>` and `finish <step> [--issue <n>]` for Copilot only. `start` writes the marker `.yaawn/metrics/step-markers/copilot-<sessionId>-<step>.json` in the main copy, resolved through git worktree list. `finish` sums the `session.usage_record` events of `COPILOT_AGENT_SESSION_ID`'s `events.jsonl` from the marker's time to now (main + sub-agents), maps them to usage.ts's token shape, and appends one step line through `appendRunMetric`. Add the optional `step` and optional `issue` to `RunMetric`. Prove it with a single test at test seam A, using a fixture `events.jsonl` and a temp main copy, and get it green before writing any further test. — `packages/workflow/agents/skills/yaawn-implement-plan/scripts/step-usage.ts`, `packages/workflow/agents/skills/yaawn-implement-plan/scripts/step-usage.test.ts`, `packages/workflow/agents/skills/yaawn-implement-plan/scripts/metrics.ts`
+1. **[workflow — metrics writer]** Tracer bullet: create `step-usage.ts` with `start <step>` and `finish <step> [--issue <n>]` for Copilot only. `start` discovers the newest `$COPILOT_HOME|~/.copilot/session-state/*/events.jsonl` (UUID-validated id) and writes the marker `.yaawn/metrics/step-markers/copilot-<sessionId>-<step>.json` in the main copy, resolved through `git worktree list`. `finish` sums the `session.usage_record` events from the marker's time to now (main + subagents), maps them to usage.ts's token shape, takes the window's peak and the duration, and appends one step line through `appendRunMetric`. Add the optional `step` and make `issue` optional on `RunMetric`. Prove it with a single test at test seam A, using a fixture `events.jsonl` and a temp main copy, and get it green before writing any further test. — `packages/workflow/agents/skills/yaawn-implement-plan/scripts/step-usage.ts`, `packages/workflow/agents/skills/yaawn-implement-plan/scripts/step-usage.test.ts`, `packages/workflow/agents/skills/yaawn-implement-plan/scripts/metrics.ts`
 2. **[workflow — metrics writer]** Harden the recorder (seam A):
    - Finish without a marker logs nothing, and finish deletes the marker, so a second finish records nothing.
    - Start overwrites a stale marker.
    - A read or parse failure logs `usage: null` and exits 0.
-   - The session id must be a UUID, the step must be one of prepare/create/save/verify, and the issue must be a positive integer.
-   - Markers and logs are opened with `O_NOFOLLOW`, lines are bounded, and only counts are written.
+   - Session ids must be UUIDs, the step must be one of prepare/create/save/verify, and the issue must be a positive integer.
+   - Markers and the log are opened with `O_NOFOLLOW`, reads are bounded, and only counts are written.
 
    — `packages/workflow/agents/skills/yaawn-implement-plan/scripts/step-usage.ts`, `packages/workflow/agents/skills/yaawn-implement-plan/scripts/step-usage.test.ts`
 3. **[workflow — metrics writer]** Add Claude and Vibe (seam A).
-   - Claude: `CLAUDE_CODE_SESSION_ID`, find `~/.claude/projects/*/<sessionId>.jsonl` by the validated id, dedupe usage by `message.id`, and include sidechain lines and `<id>/subagents/*.jsonl`.
-   - Vibe: marker `vibe-<step>.json`, `usage: null`.
-   - Agent detection: from the session-id env var, else `agent` in `.yaawn/yaawn-settings.json`, else "unknown".
+   - Claude: newest `~/.claude/projects/*/*.jsonl`, per-message `usage` deduped by `message.id`, including sidechain lines and subagent transcripts, summed over the marker window.
+   - Vibe: newest session dir under `$VIBE_HOME|~/.vibe/logs/session/`; `usage: null`, `peakContext` from the session meta.json's `stats.last_turn_prompt_tokens` when present, else omitted; marker `vibe-<step>.json`.
+   - Agent detection: the newest session file's owner, else `agent` in `.yaawn/yaawn-settings.json`, else "unknown".
+   - Windowed peak helpers live next to `peak.ts`'s existing safe readers.
 
-   — `packages/workflow/agents/skills/yaawn-implement-plan/scripts/step-usage.ts`, `packages/workflow/agents/skills/yaawn-implement-plan/scripts/step-usage.test.ts`
-4. **[workflow — metrics writer]** Record `peakContext` per step run: the largest single call's prompt within the window. Reuse `peak.ts`'s safe Copilot reading with a time-window variant, and use Claude's per-message usage. Vibe gets none (seam A). — `packages/workflow/agents/skills/yaawn-implement-plan/scripts/peak.ts`, `packages/workflow/agents/skills/yaawn-implement-plan/scripts/step-usage.ts`
-5. **[workflow — implement-plan]** Write `step: "implement"` on every implement lane line. — `packages/workflow/agents/skills/yaawn-implement-plan/scripts/parallel.ts`
-6. **[workflow — config]** Ignore `metrics/step-markers/` in both gitignore copies. — `.yaawn/.gitignore`, `packages/workflow/yaawn/gitignore`
-7. **[workflow — skills]** Call the recorder from each skill: `npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts start <step>` as the skill's first action, and `finish <step> [--issue <n>]` at every deliberate end.
+   — `packages/workflow/agents/skills/yaawn-implement-plan/scripts/step-usage.ts`, `packages/workflow/agents/skills/yaawn-implement-plan/scripts/step-usage.test.ts`, `packages/workflow/agents/skills/yaawn-implement-plan/scripts/peak.ts`
+4. **[workflow — implement-plan]** Stamp `step: "implement"` on every implement line in `recordRunMetric`. — `packages/workflow/agents/skills/yaawn-implement-plan/scripts/parallel.ts`
+5. **[workflow — config]** Ignore `metrics/step-markers/` in both gitignore copies. — `.yaawn/.gitignore`, `packages/workflow/yaawn/gitignore`
+6. **[workflow — skills]** Call the recorder from each skill: `npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts start <step>` as the skill's first action, and `finish <step> [--issue <n>]` at every deliberate end.
    - Prepare: after the issue is saved (with its number), after a split (with the original story's issue), or when it stops without saving (no `--issue`).
    - Create: after step 4's review, before hand-off.
    - Save: after `save-plan.ts save` succeeds.
    - Verify: after `verify.ts finish`, or when it stops on a failed pre-flight or failed result.
 
    — `packages/workflow/agents/skills/yaawn-prepare-plan/SKILL.md`, `packages/workflow/agents/skills/yaawn-create-plan/SKILL.md`, `packages/workflow/agents/skills/yaawn-save-plan/SKILL.md`, `packages/workflow/agents/skills/yaawn-verify-executed-plan/SKILL.md`
-8. **[installer CLI — metrics]** Reader: parse `step` (missing means implement), an optional issue, and step lines without a branch. Group step lines with implement runs by issue only (seam B). — `packages/workflow/cli/src/metrics/log-reader.ts`, `packages/workflow/cli/src/metrics/report.ts`, `packages/workflow/cli/src/metrics/index.test.ts`
-9. **[installer CLI — metrics]** Build on #114's issue picker and issue details (seams B and C).
-   - Picker: each row shows the issue's total over all five steps, plus a "no issue" entry. The picker shows when any step has token data; the hint shows only when no step has any.
-   - Details: steps in the order prepare, create, save, implement, verify, each with a subtotal and its runs as `<step> <YYYY-MM-DD HH:MM>`. Implement goes step → stages → sessions, with all runs merged.
-   - Every row shows fresh, cached, output, and its share of the issue total; "no data" is shown and left out of totals and shares. The details end with the issue total.
-
-   — `packages/workflow/cli/src/metrics/run-details.ts`, `packages/workflow/cli/src/metrics/render.ts`, `packages/workflow/cli/src/metrics/index.ts`, `packages/workflow/cli/src/cli/run.ts`, `packages/workflow/cli/src/cli/run.test.ts`, `packages/workflow/cli/src/metrics/index.test.ts`
-10. **[installer CLI — metrics]** Trend and limit (seam B):
-    - The trend row is the issue's total over all five steps, and an issue enters the trend once it has a done implement run.
-    - The per-plan-step total stays implement-only.
-    - The limit check lists step runs with their peaks, labelled with their step.
-
-    — `packages/workflow/cli/src/metrics/report.ts`, `packages/workflow/cli/src/metrics/render.ts`, `packages/workflow/cli/src/metrics/index.test.ts`
-11. **[docs]** Explain that all five steps record their token usage, how the issue picker and issue details show them, and the `step` field and step markers. Update the sentence "appended by /yaawn-implement-plan" in ADR package/0001 in place. — `.yaawn/metrics/README.md`, `packages/workflow/yaawn/metrics/README.md`, `packages/workflow/README.md`, `index.html`, `.yaawn/adr/package/yaawn-0001-agent-payload-is-maintained-in-two-copies.adr.md`
-12. **[workflow — payload copies]** Copy every changed file under `packages/workflow/agents/` byte-identically to `.yaawn/` (ADR package/0001), and check with `diff -r packages/workflow/agents .yaawn` that only the expected `Only in .yaawn` lines remain. — `.yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts`, `.yaawn/skills/yaawn-implement-plan/scripts/step-usage.test.ts`, `.yaawn/skills/yaawn-implement-plan/scripts/metrics.ts`, `.yaawn/skills/yaawn-implement-plan/scripts/peak.ts`, `.yaawn/skills/yaawn-implement-plan/scripts/parallel.ts`, `.yaawn/skills/yaawn-prepare-plan/SKILL.md`, `.yaawn/skills/yaawn-create-plan/SKILL.md`, `.yaawn/skills/yaawn-save-plan/SKILL.md`, `.yaawn/skills/yaawn-verify-executed-plan/SKILL.md`
+7. **[installer CLI — metrics]** Reader: parse the optional `step` on a run (validated against the five steps; missing = implement) (seam B). — `packages/workflow/cli/src/metrics/log-reader.ts`, `packages/workflow/cli/src/metrics/index.test.ts`
+8. **[installer CLI — metrics]** Trend and grouping in `report.ts` (seam B): a branchless step line matches the same issue's runs in `isSameIssue`; `isTrendIssue` requires a done run with step implement-or-missing; `perStepRow` excludes non-implement runs so the per-plan-step line stays implement-only — the trend row then shows the total over all five steps. — `packages/workflow/cli/src/metrics/report.ts`, `packages/workflow/cli/src/metrics/index.test.ts`
+9. **[installer CLI — metrics]** Issue details: add the step dimension above the stages in `issue-details.ts` with step names/order in `names.ts` — fixed order prepare, create, save, implement, verify; a non-implement step shows a subtotal and its runs as `<step> <YYYY-MM-DD HH:MM>`; implement keeps the merged stages→sessions view; a step without records shows "no data" excluded from totals and shares; picker rows, "no issue" entry, and the hint gate need no change (seams B and C). — `packages/workflow/cli/src/metrics/issue-details.ts`, `packages/workflow/cli/src/metrics/names.ts`, `packages/workflow/cli/src/metrics/index.test.ts`, `packages/workflow/cli/src/cli/run.test.ts`
+10. **[docs]** Explain that all five steps record their token usage, the `step` field and step markers, durationMs on step lines, and how the issue picker and issue details show them. Update the sentence "appended by /yaawn-implement-plan" in ADR package/0001 in place. — `.yaawn/metrics/README.md`, `packages/workflow/yaawn/metrics/README.md`, `packages/workflow/README.md`, `index.html`, `.yaawn/adr/package/yaawn-0001-agent-payload-is-maintained-in-two-copies.adr.md`
+11. **[workflow — payload copies]** Copy every changed file under `packages/workflow/agents/` byte-identically to its `.yaawn/` twin (ADR package/0001), and verify each changed pair with `diff` — the whole-tree `diff -r` is not clean anymore (18 pre-existing drift files), so only the pairs this issue touches must be identical. — `.yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts`, `.yaawn/skills/yaawn-implement-plan/scripts/step-usage.test.ts`, `.yaawn/skills/yaawn-implement-plan/scripts/metrics.ts`, `.yaawn/skills/yaawn-implement-plan/scripts/peak.ts`, `.yaawn/skills/yaawn-implement-plan/scripts/parallel.ts`, `.yaawn/skills/yaawn-prepare-plan/SKILL.md`, `.yaawn/skills/yaawn-create-plan/SKILL.md`, `.yaawn/skills/yaawn-save-plan/SKILL.md`, `.yaawn/skills/yaawn-verify-executed-plan/SKILL.md`
