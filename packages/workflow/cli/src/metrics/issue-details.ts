@@ -13,6 +13,7 @@ import {
 import {
   bar,
   compactCount,
+  formatDuration,
   levelPaint,
   maxLabelWidthOf,
   MIN_BAR_WIDTH,
@@ -21,7 +22,14 @@ import {
   type ReportStyle,
   shorten,
 } from "./render.js";
-import { addSplits, peakLevel, type PeakLevel, sessionSplit, type TokenSplit } from "./report.js";
+import {
+  addSplits,
+  peakLevel,
+  type PeakLevel,
+  sessionSplit,
+  type TokenSplit,
+  totalDurationOf,
+} from "./report.js";
 
 /** The logged runs of one issue in file order; latest is the newest, the later file line on a tie. */
 export interface IssueRuns {
@@ -63,9 +71,10 @@ const NO_LIMIT_MARK = " ";
 const MARK_GAP = " ";
 
 /**
- * The picker option of an issue: its limit mark, then its name, latest run's local date and time, runs by state
- * and total tokens. The mark is a red dot when a session of any run has a recorded peak over the limit, an orange
- * dot when one is near it (the worse wins), a blank otherwise; without colours it is "!" or "~".
+ * The picker option of an issue: its limit mark, then its name, latest run's local date and time, runs by state,
+ * total tokens and total duration of its runs ("-" when no run has one). The mark is a red dot when a session of
+ * any run has a recorded peak over the limit, an orange dot when one is near it (the worse wins), a blank
+ * otherwise; without colours it is "!" or "~".
  */
 export function pickerLabel(issue: IssueRuns, limit: number, messages: Messages, palette: Palette): PickerLabel {
   const row = sanitize(
@@ -74,6 +83,7 @@ export function pickerLabel(issue: IssueRuns, limit: number, messages: Messages,
       time: localMinute(issue.latest.time),
       runs: runsByState(issue.runs, messages),
       total: totalOf(issue.runs, messages),
+      duration: formatDuration(totalDurationOf(issue.runs)),
     }),
   );
   const level = worstPeakLevel(issue.runs, limit);
@@ -141,19 +151,29 @@ export interface SessionRow {
   readonly tokens: RowTokens | undefined;
   /** The highest recorded peak context of this label over the runs; undefined when no run recorded one. */
   readonly peak: number | undefined;
+  /** The summed duration of the sessions with this label; undefined when none of them logged one. */
+  readonly durationMs: number | undefined;
 }
 
-/** One stage with its session rows; subtotal is undefined when none of its rows has usage. */
+/**
+ * One stage with its session rows; subtotal is undefined when none of its rows has usage, durationMs when none
+ * of its sessions logged a duration.
+ */
 export interface StageDetails {
   readonly stage: StageKind;
   readonly subtotal: RowTokens | undefined;
+  readonly durationMs: number | undefined;
   readonly sessions: readonly SessionRow[];
 }
 
-/** The tokens of an issue per stage and session; total is undefined when no session has usage. */
+/**
+ * The tokens of an issue per stage and session; total is undefined when no session has usage, durationMs when no
+ * session logged a duration.
+ */
 export interface IssueDetails {
   readonly stages: readonly StageDetails[];
   readonly total: { readonly split: TokenSplit; readonly total: number } | undefined;
+  readonly durationMs: number | undefined;
 }
 
 /** A session label merged over runs before the shares are known. */
@@ -162,6 +182,7 @@ interface MergedSession {
   readonly split: TokenSplit | undefined;
   readonly partial: boolean;
   readonly peak: number | undefined;
+  readonly durationMs: number | undefined;
 }
 
 /**
@@ -175,7 +196,11 @@ export function issueDetailsOf(runs: readonly LoggedRun[]): IssueDetails {
   const stages = STAGE_ORDER.map((stage) => stageDetails(stage, merged, issueTotal)).filter(
     (stage) => stage.sessions.length > 0,
   );
-  return { stages, total: totalSplit === undefined ? undefined : { split: totalSplit, total: issueTotal } };
+  return {
+    stages,
+    total: totalSplit === undefined ? undefined : { split: totalSplit, total: issueTotal },
+    durationMs: totalDurationOf(merged),
+  };
 }
 
 /** Groups the sessions by label in order of first appearance; labels that are missing or not text form one group. */
@@ -199,6 +224,7 @@ function mergedSession(label: string | undefined, sessions: readonly LoggedSessi
     split: sumSplits(withUsage.map(sessionSplit)),
     partial: withUsage.length > 0 && withUsage.length < sessions.length,
     peak: highestPeak(sessions),
+    durationMs: totalDurationOf(sessions),
   };
 }
 
@@ -222,11 +248,13 @@ function stageDetails(stage: StageKind, merged: readonly MergedSession[], issueT
   return {
     stage,
     subtotal: rowTokens(sumSplits(members.map((session) => session.split)), issueTotal),
+    durationMs: totalDurationOf(members),
     sessions: members.map((session) => ({
       name: session.name,
       partial: session.partial,
       tokens: rowTokens(session.split, issueTotal),
       peak: session.peak,
+      durationMs: session.durationMs,
     })),
   };
 }
@@ -260,13 +288,16 @@ const MARKER_GAP = " ";
 const AGENT_SEPARATOR = ", ";
 // The fresh, cached and output columns come first and give way when they would squeeze the name or the bar.
 const SPLIT_COLUMNS = 3;
+// The duration column comes last, after share, and shows on every row, also on rows without usage.
+const DURATION_COLUMN = 5;
 // A name column narrower than this makes the split columns give way.
 const MIN_NAME_WIDTH = 12;
 
 type Paint = (text: string) => string;
 
 /**
- * One table row before layout: plain text only; cells is undefined for a row without usage ("no data"), and
+ * One table row before layout: plain text only; cells is undefined for a row without usage ("no data"), duration
+ * is the formatted summed duration ("-" without one) shown on every row, and
  * barSplit is the split drawn as a bar, undefined for a row without one. peak is the recorded peak context that
  * colours the bar against the limit, like the limit check; the bar's tokens are summed over every turn and run, so
  * they are never compared with the limit. Stage and total rows, and sessions without a recorded peak, have none
@@ -277,6 +308,7 @@ interface DetailsRow {
   readonly name: string;
   readonly partial: boolean;
   readonly cells: readonly string[] | undefined;
+  readonly duration: string;
   readonly barSplit: TokenSplit | undefined;
   readonly peak: number | undefined;
 }
@@ -317,6 +349,7 @@ export function renderIssueDetails(
     messages.metricsColumnOutput,
     messages.metricsColumnTotal,
     messages.metricsColumnShare,
+    messages.metricsColumnDuration,
   ].map(oneLine);
   const nameTitle = oneLine(messages.metricsColumnName);
   const marker = oneLine(messages.metricsDetailsPartial);
@@ -359,6 +392,7 @@ function stageRows(stage: StageDetails, messages: Messages): DetailsRow[] {
       name: oneLine(stageNameOf(stage.stage, messages)),
       partial: false,
       cells: tokenCells(stage.subtotal, messages),
+      duration: formatDuration(stage.durationMs),
       barSplit: stage.subtotal?.split,
       peak: undefined,
     },
@@ -367,16 +401,28 @@ function stageRows(stage: StageDetails, messages: Messages): DetailsRow[] {
       name: oneLine(sessionNameText(session.name, messages)),
       partial: session.partial,
       cells: tokenCells(session.tokens, messages),
+      duration: formatDuration(session.durationMs),
       barSplit: session.tokens?.split,
       peak: session.peak,
     })),
   ];
 }
 
+/** The totals row; its share cell stays blank, so the duration lines up with the duration column. */
 function totalRow(details: IssueDetails, messages: Messages): DetailsRow {
   const cells =
-    details.total === undefined ? undefined : [...splitCells(details.total.split), compactCount(details.total.total)];
-  return { indent: "", name: oneLine(messages.metricsDetailsTotal), partial: false, cells, barSplit: undefined, peak: undefined };
+    details.total === undefined
+      ? undefined
+      : [...splitCells(details.total.split), compactCount(details.total.total), ""];
+  return {
+    indent: "",
+    name: oneLine(messages.metricsDetailsTotal),
+    partial: false,
+    cells,
+    duration: formatDuration(details.durationMs),
+    barSplit: undefined,
+    peak: undefined,
+  };
 }
 
 function tokenCells(tokens: RowTokens | undefined, messages: Messages): string[] | undefined {
@@ -397,7 +443,7 @@ function splitCells(split: TokenSplit): string[] {
 /**
  * Number columns as wide as their title or widest value; the name column as wide as needed, at most half the
  * width; the bar takes the rest. When all number columns leave the name column under MIN_NAME_WIDTH beside a
- * readable bar, only total and share stay.
+ * readable bar, only total, share and duration stay.
  */
 function detailsLayout(
   rows: readonly DetailsRow[],
@@ -407,7 +453,7 @@ function detailsLayout(
   width: number,
 ): DetailsLayout {
   const numberWidths = titles.map((title, column) =>
-    Math.max(title.length, ...rows.map((row) => row.cells?.[column]?.length ?? 0)),
+    Math.max(title.length, ...rows.map((row) => cellOf(row, column)?.length ?? 0)),
   );
   const neededWidth = Math.max(
     Array.from(nameTitle).length,
@@ -433,6 +479,10 @@ function detailsLayout(
   return { nameWidth, barWidth, columns, numberWidths, largest };
 }
 
+function cellOf(row: DetailsRow, column: number): string | undefined {
+  return column === DURATION_COLUMN ? row.duration : row.cells?.[column];
+}
+
 /** The width of the given number columns, each with the gap before it. */
 function numbersWidthOf(columns: readonly number[], numberWidths: readonly number[]): number {
   return columns.reduce((sum, column) => sum + (numberWidths[column] ?? 0) + COLUMN_GAP.length, 0);
@@ -447,12 +497,14 @@ function titleRow(nameTitle: string, titles: readonly string[], layout: DetailsL
     padText(shorten(nameTitle, layout.nameWidth), layout.nameWidth),
     " ".repeat(layout.barWidth),
     ...layout.columns.map((column) => (titles[column] ?? "").padStart(layout.numberWidths[column] ?? 0)),
-  ].join(COLUMN_GAP);
+  ]
+    .join(COLUMN_GAP)
+    .trimEnd();
 }
 
 /**
- * A row: the name cut to the name column with its partial marker kept, the bar, then the shown numbers; a row
- * without usage has no bar and "no data" instead of the numbers.
+ * A row: the name cut to the name column with its partial marker kept, the bar, then the shown numbers and the
+ * duration; a row without usage has no bar and "no data" instead of the token numbers, its duration still aligned.
  */
 function tableRow(
   row: DetailsRow,
@@ -464,17 +516,28 @@ function tableRow(
 ): string {
   const name = nameCell(row, layout.nameWidth, marker, palette.warning);
   const barText = row.barSplit === undefined ? "" : bar(row.barSplit, layout.largest, layout.barWidth);
+  const tokenColumns = layout.columns.filter((column) => column !== DURATION_COLUMN);
+  const duration = row.duration.padStart(layout.numberWidths[DURATION_COLUMN] ?? 0);
   const { cells } = row;
   const numbers =
     cells === undefined
-      ? [palette.muted(oneLine(messages.metricsNoTokens))]
-      : layout.columns.flatMap((column) => {
-          const cell = cells[column];
-          return cell === undefined ? [] : [cell.padStart(layout.numberWidths[column] ?? 0)];
-        });
+      ? [noDataCell(messages, numbersWidthOf(tokenColumns, layout.numberWidths) - COLUMN_GAP.length, palette), duration]
+      : [
+          ...tokenColumns.flatMap((column) => {
+            const cell = cells[column];
+            return cell === undefined ? [] : [cell.padStart(layout.numberWidths[column] ?? 0)];
+          }),
+          duration,
+        ];
   const paint =
     row.peak === undefined || row.barSplit === undefined ? palette.brand : levelPaint(row.peak, limit, palette);
   return [name, padPainted(barText, layout.barWidth, paint), ...numbers].join(COLUMN_GAP).trimEnd();
+}
+
+/** "no data" padded to the width of the token columns it stands in for. */
+function noDataCell(messages: Messages, width: number, palette: Palette): string {
+  const text = oneLine(messages.metricsNoTokens);
+  return palette.muted(text) + " ".repeat(Math.max(0, width - Array.from(text).length));
 }
 
 /** The indented name padded to width; a partial marker stays whole and the name before it is cut instead. */

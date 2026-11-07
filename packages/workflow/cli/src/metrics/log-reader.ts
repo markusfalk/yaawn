@@ -25,22 +25,28 @@ export interface RecordedPeak {
 /**
  * One session of a run; usage is undefined when the session logged none, label when it is not a string.
  * hasPeakContext tells whether the session has a peakContext key at all, whatever its value; peak is
- * undefined unless that value is a valid recorded peak.
+ * undefined unless that value is a valid recorded peak. durationMs is undefined unless it is a non-negative whole
+ * number of milliseconds.
  */
 export interface LoggedSession {
   readonly label: string | undefined;
   readonly usage: readonly AgentUsage[] | undefined;
   readonly hasPeakContext: boolean;
   readonly peak: RecordedPeak | undefined;
+  readonly durationMs: number | undefined;
 }
 
-/** One logged implement-plan run; issue is undefined when it is not a number, branch and agent when not a string. */
+/**
+ * One logged implement-plan run; issue is undefined when it is not a number, branch and agent when not a string,
+ * durationMs when it is not a non-negative whole number of milliseconds.
+ */
 export interface LoggedRun {
   readonly time: number;
   readonly issue: number | undefined;
   readonly branch: string | undefined;
   readonly agent: string | undefined;
   readonly state: RunState;
+  readonly durationMs: number | undefined;
   readonly sessions: readonly LoggedSession[];
 }
 
@@ -189,7 +195,7 @@ function parseRun(line: string): LoggedRun | undefined {
   if (!isRecord(value)) {
     return undefined;
   }
-  const { timestamp, issue, branch, agent, state, sessions } = value;
+  const { timestamp, issue, branch, agent, state, durationMs, sessions } = value;
   if (typeof timestamp !== "string" || !isRunState(state) || !Array.isArray(sessions)) {
     return undefined;
   }
@@ -203,6 +209,7 @@ function parseRun(line: string): LoggedRun | undefined {
     branch: typeof branch === "string" ? branch : undefined,
     agent: typeof agent === "string" ? agent : undefined,
     state,
+    durationMs: isCount(durationMs) ? durationMs : undefined,
     sessions: sessions.filter(isRecord).map(parseSession),
   };
 }
@@ -221,11 +228,13 @@ function parseJson(line: string): unknown {
  */
 function parseSession(session: Readonly<Record<string, unknown>>): LoggedSession {
   const label = session["session"];
+  const durationMs = session["durationMs"];
   return {
     label: typeof label === "string" ? label : undefined,
     usage: parseUsage(session["usage"]),
     hasPeakContext: "peakContext" in session,
     peak: parsePeak(session["peakContext"]),
+    durationMs: isCount(durationMs) ? durationMs : undefined,
   };
 }
 

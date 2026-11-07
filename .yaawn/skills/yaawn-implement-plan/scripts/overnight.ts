@@ -96,6 +96,7 @@ export interface RunOutcome {
 interface InFlightSession {
   readonly spec: SessionSpec;
   readonly claudePeak: () => PeakContext | null;
+  readonly elapsed: () => number;
 }
 
 interface SessionHandle {
@@ -569,6 +570,13 @@ function startSession(spec: SessionSpec, tail: string[]): ChildProcess {
   return session;
 }
 
+// Wall-clock, so it covers the whole session as the developer waited for it.
+// A clock that jumps back reads 0, never a negative duration.
+export function startStopwatch(): () => number {
+  const startedAt = Date.now();
+  return () => Math.max(0, Date.now() - startedAt);
+}
+
 function runSession(
   spec: SessionSpec,
   tail: string[],
@@ -576,6 +584,7 @@ function runSession(
 ): Promise<number | null> {
   return new Promise((resolve) => {
     clearUsageReport(spec, tail);
+    const elapsed = startStopwatch();
     const session = startSession(spec, tail);
     const resultEvent = watchResultEvent(
       spec.agent === "claude" ? session.stdout : null,
@@ -584,7 +593,7 @@ function runSession(
       spec.agent === "claude" ? session.stdout : null,
     );
     handle.current = session;
-    handle.inFlight = { spec, claudePeak };
+    handle.inFlight = { spec, claudePeak, elapsed };
     let settled = false;
     const settle = (code: number | null): void => {
       if (settled) return;
@@ -598,9 +607,10 @@ function runSession(
       settle(null);
     });
     session.on("exit", (code) => {
+      const durationMs = elapsed();
       killLeftovers(session, tail);
       void drainOutput(session).then(() => {
-        recordUsage(spec, resultEvent(), claudePeak, tail, handle);
+        recordUsage(spec, resultEvent(), claudePeak, durationMs, tail, handle);
         writeLaneProgress(handle, tail);
         settle(code);
       });
@@ -621,6 +631,7 @@ function recordUsage(
   spec: SessionSpec,
   resultEvent: unknown,
   claudePeak: () => PeakContext | null,
+  durationMs: number,
   tail: string[],
   handle: SessionHandle,
 ): void {
@@ -632,9 +643,10 @@ function recordUsage(
       session: spec.label,
       usage: readSessionUsage(spec.agent, spec.usagePath, resultEvent),
       peakContext,
+      durationMs,
     });
   } catch (error) {
-    sessions.push({ session: spec.label, usage: null, peakContext });
+    sessions.push({ session: spec.label, usage: null, peakContext, durationMs });
     tail.push(`no usage from the ${spec.label} session: ${errorMessage(error)}`);
   }
 }
@@ -722,13 +734,14 @@ function recordStoppedLane(handle: SessionHandle): void {
   try {
     const inFlight = handle.inFlight;
     if (inFlight) {
-      const { spec, claudePeak } = inFlight;
+      const { spec, claudePeak, elapsed } = inFlight;
       const sessions = handle.usage.get(spec.target.number) ?? [];
       handle.usage.set(spec.target.number, sessions);
       sessions.push({
         session: spec.label,
         usage: null,
         peakContext: readPeakContext(spec, claudePeak, tail),
+        durationMs: elapsed(),
       });
       handle.inFlight = null;
     }
