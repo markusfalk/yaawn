@@ -97,7 +97,7 @@ Do not draft the plan during the grill. The grill is done when every branch of t
 A prototype (label `Yaawn: Prototype`) is a throwaway build of a feature idea, tested with customers on a `prototype/` branch that is never merged. Its goal and success criteria are in the issue's `## Goal`; what customers try is in `## What Will Be Built`. The plan aims at the fastest build that runs the experiment — not at production quality:
 
 - **Grill:** skip the design checklist's _Verification_ branch and every clean-code or code-quality question. Log them as `- Verification: n/a — prototype` and `- Clean code: n/a — prototype`, so a resumed session does not raise them.
-- **Plan:** use the same template (step 3), but the `### LLM Plan` steps never include test steps or code-quality requirements, the `Test seams` row reads `n/a — prototype`, and the `### Design Decisions` table gets a `Learnings` row (see step 3).
+- **Plan:** use the same template (step 3), but the `### LLM Plan` steps never include test steps or code-quality requirements, and the `### Design Decisions` table gets a `No tests` row reading `prototype` and a `Learnings` row (see step 3).
 
 ### Just-in-time exploration
 
@@ -123,7 +123,7 @@ The decision log at `.yaawn/plans/yaawn-<issue>-decisions.md` is the full source
 
 - The log is append-only: every entry goes at its end. Briefs land wherever the discussion triggered them, as `## Facts: Domain` or `## Facts: Seam` blocks closed by their end marker. Before appending a decision after a brief's end marker, append a new `## Decisions` heading first, so every decision sits under a `## Decisions` heading.
 - Append every resolved grill question immediately, before asking the next round — one line each under `## Decisions`: `- <topic>: <decision> — <reason>`. Decisions accepted in a bulk round are logged the same way, marked `(bulk)`.
-- Also record the rollout strategy, domain ownership per change, and — where the strategy uses them — the confirmed seam with its call sites and the flag key under `## Decisions`.
+- Also record the rollout strategy, domain ownership per change, and — where the strategy uses them — the chosen seam with its call sites and the flag key under `## Decisions`.
 - Log every checklist branch that does not apply as `- <topic>: n/a — <reason>`, so a resumed session does not raise it again. The same holds for every skipped exploration (see "Just-in-time exploration" above).
 - Record every open question with its owner under `## Questions`.
 - Never rewrite earlier entries. If a decision changes, append the new one and mark the old one `(superseded)`.
@@ -158,7 +158,7 @@ Find the seam: the single place where old and new behaviour can be swapped witho
 2. A facade or service method that all callers already go through.
 3. A new abstraction introduced at the narrowest point that covers all call sites.
 
-Propose the seam with its file path and the call sites it covers, and confirm it with the user.
+Pick the seam yourself and log it with its file path and the call sites it covers — do not ask the user to confirm it. Ask only when no candidate is clearly best: none covers all call sites, or two fit equally well and the choice changes the design. `### LLM Plan` step 1 names the seam's file and symbol.
 
 The plan must then follow branch by abstraction:
 
@@ -206,11 +206,10 @@ Carry every open question from the log into `### Questions`, including those mar
 | #   | Decision         | Choice                             | Rationale                                                                                                  |
 | --- | ---------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | 1   | Rollout strategy | `<choice>`                         |                                                                                                            |
-| 2   | Seam             | `<path>`                           |                                                                                                            |
-| 3   | Feature flag     | `<flag-key>`                       |                                                                                                            |
-| 4   | Domain access    | `<domain>` public API for ...      |                                                                                                            |
-| 5   | Test seams       | `<public boundary>`, ...           | Approved by the human in the grill                                                                         |
-| 6   | Learnings        | `/yaawn-extract-learnings <issue>` | Prototype: learnings are extracted after `/yaawn-implement-plan`; `/yaawn-verify-executed-plan` is skipped |
+| 2   | Feature flag     | `<flag-key>`                       |                                                                                                            |
+| 3   | Domain access    | `<domain>` public API for ...      |                                                                                                            |
+| 4   | No tests         | `<reason>`                         | No `### LLM Plan` step writes a test                                                                       |
+| 5   | Learnings        | `/yaawn-extract-learnings <issue>` | Prototype: learnings are extracted after `/yaawn-implement-plan`; `/yaawn-verify-executed-plan` is skipped |
 
 ### Files to Change
 
@@ -225,9 +224,9 @@ Carry every open question from the log into `### Questions`, including those mar
 Follow-up (separate issue): remove old implementation and `<flag-key>`.
 ```
 
-- The `Rollout strategy` row is always present and comes first. Include the `Seam` row only for branch by abstraction, and the `Feature flag` row, the flag open question, and the follow-up line only for strategies with a flag (branch by abstraction and flag-only). For flag-only, the follow-up removes the flag and the old path. For another way to ship, add the rows its decisions need.
-- The `Test seams` row is always present: the short list of places where tests may live — existing public boundaries proposed during the grill and explicitly approved by the human there, never added unconfirmed. A plan whose steps add no tests records `n/a — <reason>`; a prototype records `n/a — prototype`.
-- Tracer bullet: for every plan with test seams, `### LLM Plan` step 1 is the tracer bullet — one working happy-path behavior end to end, proven by a single test at an agreed `Test seams` entry, green before any further test is written. Later steps build on it. A plan whose `Test seams` row is `n/a` has no tracer-bullet step.
+- The `Rollout strategy` row is always present and comes first. Include the `Feature flag` row, the flag open question, and the follow-up line only for strategies with a flag (branch by abstraction and flag-only). For flag-only, the follow-up removes the flag and the old path. For another way to ship, add the rows its decisions need.
+- Include the `No tests` row only when no `### LLM Plan` step writes a test; its choice is the reason (`prototype` for a prototype). A plan whose steps write tests has no `No tests` row.
+- Tracer bullet: for every plan whose steps write tests, `### LLM Plan` step 1 is the tracer bullet — one working happy-path behavior end to end, proven by a single test at an existing public boundary (a module's public API, a route, a CLI command), green before any further test is written. Later steps build on it. A plan with a `No tests` row has no tracer-bullet step.
 - Include the `Learnings` row only for a prototype: learnings are extracted after implementation with `/yaawn-extract-learnings <issue>`, which replaces `/yaawn-verify-executed-plan` for prototypes. For a prototype, the `### LLM Plan` has no test steps and no code-quality requirements.
 - A topic gets one `### Design Decisions` row only: when a `(from issue)` decision matches a fixed row (for example `Rollout strategy`), fill that row instead of adding another, using the latest entry that is not `(superseded)`.
 - Keep the answers of open questions carried from the issue; fill an empty answer only when the grill resolved the question.
@@ -239,7 +238,7 @@ Follow-up (separate issue): remove old implementation and `<flag-key>`.
 
 Verify the write before continuing: `test -f .yaawn/plans/yaawn-<issue>-plan.md` must succeed. The plan is not written until the file exists — a plan that exists only in chat is a failed session, because `/yaawn-save-plan` reads only the file. If the test fails, write the file again.
 
-In chat, link the plan file and list the plan's steps one line each, plus the rollout strategy and — where used — the seam and the flag key. The user reviews the full plan in the file.
+In chat, link the plan file and list the plan's steps one line each, plus the rollout strategy and — where used — the flag key. The user reviews the full plan in the file.
 
 ## 4. Review the plan
 
@@ -252,12 +251,12 @@ Review the plan in two parts, both in the main session — no exploration subage
 - [ ] The `Rollout strategy` row comes first and matches the decision log; for ship directly, it records a reason
 - [ ] Only for strategies with a flag: the same flag key appears in the `Feature flag` row, the flag open question, and the follow-up line; for every other strategy, none of the three is present
 - [ ] Every path, symbol, call site, and flag key named in the plan appears verbatim in the decision log (a `## Facts` brief or `## Decisions`) — catches transcription drift; the claims themselves were verified against the codebase when logged
-- [ ] The `Test seams` row is present and matches the decision log: every entry was confirmed by the human in the grill, or the row reads `n/a — <reason>` (`n/a — prototype` for a prototype)
-- [ ] Only when the `Test seams` row is not `n/a`: `### LLM Plan` step 1 is the tracer bullet — one happy-path behavior end to end, proven by a single test at an agreed `Test seams` entry, green before any further test; when the row is `n/a`, no step is labelled a tracer bullet
+- [ ] The `No tests` row is present if and only if no `### LLM Plan` step writes a test (always for a prototype, reading `prototype`)
+- [ ] Only when there is no `No tests` row: `### LLM Plan` step 1 is the tracer bullet — one happy-path behavior end to end, proven by a single test at an existing public boundary, green before any further test; with a `No tests` row, no step is labelled a tracer bullet
 - [ ] Only for a prototype: the `Learnings` row is present, and no `### LLM Plan` step adds tests or code-quality requirements; for every other type, the `Learnings` row is absent
 - [ ] Briefs are optional: every exploration that did not run has an `n/a` entry in the decision log (`Domain exploration` or `Seam exploration`); the seam exploration ran if and only if the rollout strategy uses a flag
 
-**Seam caller check** — only for branch by abstraction; skip it for every other strategy. The one claim worth re-checking in the codebase: the seam's "no other callers". A caller the plan misses would silently keep the old behaviour — it would neither block the executor nor fail a suite. Search the seam symbol across all tracked files and compare the hits with the call sites named in the plan:
+**Seam caller check** — only for branch by abstraction; skip it for every other strategy. The one claim worth re-checking in the codebase: the seam's "no other callers". A caller the plan misses would silently keep the old behaviour — it would neither block the executor nor fail a suite. Search the seam symbol named in `### LLM Plan` step 1 across all tracked files and compare the hits with the call sites named in the plan:
 
 ```bash
 git grep -n -w '<symbol>'
