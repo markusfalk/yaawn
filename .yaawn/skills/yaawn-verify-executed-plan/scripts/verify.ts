@@ -1,16 +1,4 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import {
-  appendFileSync,
-  closeSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, realpathSync, rmSync } from "node:fs";
 import path from "node:path";
 import { agentNames } from "../../../lib/yaawn-agents.js";
 import { errorMessage, firstLine } from "../../../lib/yaawn-errors.js";
@@ -19,7 +7,6 @@ import { git } from "../../../lib/yaawn-git.js";
 import {
   type Issue,
   isDone,
-  issueRefs,
   resolveTargets,
 } from "../../../lib/yaawn-issues.js";
 import { removeGroupLabels } from "../../../lib/yaawn-labels.js";
@@ -42,6 +29,28 @@ import {
   type WorktreeRemoval,
 } from "../../../lib/yaawn-worktree-removal.js";
 import {
+  allPassed,
+  clearEarlierRun,
+  loadSuites,
+  logPath,
+  oneLine,
+  overnightRecordMatches,
+  readStepStates,
+  readVerifyOvernight,
+  recordStep,
+  runCommandToLog,
+  type StepState,
+  stepName,
+  stepResultLine,
+  type Suite,
+  type SuiteResult,
+  suiteResults,
+  suitesPath,
+  summaryPath,
+  verifyOvernightPath,
+  writeSummary,
+} from "../../../lib/yaawn-verification.js";
+import {
   currentToplevel,
   uncommittedChanges,
 } from "../../../lib/yaawn-worktrees.js";
@@ -58,21 +67,20 @@ import {
 } from "./pull-request.js";
 import { verificationOpensPullRequest } from "./settings.js";
 
-export interface Suite {
-  name: string;
-  command: string;
-}
-
-export type StepState = "passed" | "failed";
-
-export type SuiteState = StepState | "skipped";
-
-export interface SuiteResult {
-  suite: Suite;
-  state: SuiteState;
-}
-
-type StepOutcome = StepState | "interrupted";
+export type {
+  StepState,
+  Suite,
+  SuiteResult,
+  SuiteState,
+} from "../../../lib/yaawn-verification.js";
+export {
+  parseCommand,
+  parseStepStates,
+  parseSuites,
+  stepResultLine,
+  stepStatesPath,
+  suiteResults,
+} from "../../../lib/yaawn-verification.js";
 
 export interface WorktreeSwitch {
   check: (
@@ -101,12 +109,7 @@ export interface WorktreeRemover extends RemovalProbe {
   remove: (issue: number, worktree: RemovableWorktree) => WorktreeRemoval;
 }
 
-const suitesPath = ".yaawn/yaawn-verification-commands.md";
 const suitesSetupHint = `set them up with \`npx @yaawn/workflow\` or edit ${suitesPath}`;
-const signalExitCodes = { SIGINT: 130, SIGTERM: 143 } as const;
-type StopSignal = keyof typeof signalExitCodes;
-const stopSignals = Object.keys(signalExitCodes) as StopSignal[];
-const failureTailLines = 40;
 const usage =
   "Usage: npx tsx .yaawn/skills/yaawn-verify-executed-plan/scripts/verify.ts <preflight|step|summary|finish|reset-group-labels|remove-worktree> <issue> [<step>]";
 const removalLinePrefix = "worktree removal:";
@@ -114,18 +117,6 @@ export const pullRequestNotEnabledNotice =
   "pull request creation is not enabled — enable it by re-running `npx @yaawn/workflow`";
 const shellSafeArgument = /^[\w@%+=:,./-]+$/;
 const positiveInteger = /^[1-9]\d*$/;
-const stepStateLine = /^step-([1-9]\d*) (passed|failed)$/;
-
-const logPath = (issue: number, suite: string): string =>
-  `${plansDir}/yaawn-${issue}-verify-${suite}.log`;
-
-const stepName = (step: number): string => `step-${step}`;
-
-const summaryPath = (issue: number): string =>
-  `${plansDir}/yaawn-${issue}-verify-summary.md`;
-
-export const stepStatesPath = (issue: number): string =>
-  `${plansDir}/yaawn-${issue}-verify-steps.txt`;
 
 // The trailing space keeps issue 9 from matching a step of issue 94.
 export const runActivePattern = (issue: number): string =>
@@ -165,30 +156,6 @@ function executionFailures({ number }: Issue): string[] {
     : [
         `#${number} plan is not fully executed — finish /yaawn-implement-plan first`,
       ];
-}
-
-// Mirrors the bullet format the install script writes: "- `command`".
-export function parseCommand(line: string): string | null {
-  if (!line.startsWith("- ")) return null;
-  const item = line.slice("- ".length).trim();
-  const wrapped = /^`([^`]+)`$/.exec(item);
-  return wrapped ? wrapped[1] : item || null;
-}
-
-export function parseSuites(content: string): Suite[] {
-  const commands = content
-    .split("\n")
-    .map(parseCommand)
-    .filter((command): command is string => command !== null);
-  return commands.map((command, index) => ({
-    name: stepName(index + 1),
-    command,
-  }));
-}
-
-function loadSuites(): Suite[] {
-  if (!existsSync(suitesPath)) return [];
-  return parseSuites(readFileSync(suitesPath, "utf-8"));
 }
 
 function printTargets(targets: Issue[]): void {
@@ -241,7 +208,53 @@ export function worktreeCheckPasses(
   return true;
 }
 
-export async function preflight(parent: number): Promise<boolean> {
+const overnightMismatchNotice =
+  "overnight verification does not match this code — the commands run live";
+
+// What the overnight record of the issue says about this code: skip the
+// commands (passed), stop (failed), or run live (no record, a mismatch, or
+// step states that do not back a pass). Fails closed: anything that cannot
+// be trusted runs live, so a stale result is never reused.
+function overnightVerificationFailures(
+  issue: number,
+  suites: Suite[],
+): string[] {
+  const record = readVerifyOvernight(issue);
+  if (suites.length === 0 || record === null) return [];
+  if (!overnightRecordMatches(record, suites)) {
+    console.log(overnightMismatchNotice);
+    return [];
+  }
+  if (record.outcome === "failed") {
+    return [
+      `overnight verification failed — relaunch /yaawn-implement-plan ${issue}`,
+    ];
+  }
+  const results = suiteResults(suites, readStepStates(issue));
+  if (!allPassed(results)) {
+    console.log(overnightMismatchNotice);
+    return [];
+  }
+  results.forEach(({ suite }, index) =>
+    console.log(
+      stepResultLine(
+        index + 1,
+        "passed",
+        oneLine(suite.command),
+        logPath(issue, suite.name),
+      ),
+    ),
+  );
+  console.log(
+    "overnight verification passed on this code — no command runs; go straight to the manual checks",
+  );
+  return [];
+}
+
+export async function preflight(
+  parent: number,
+  worktreeSwitch: WorktreeSwitch = gitWorktreeSwitch,
+): Promise<boolean> {
   const tools = await toolFailures(parent);
   if (tools.length > 0) {
     printFailures(tools);
@@ -249,32 +262,15 @@ export async function preflight(parent: number): Promise<boolean> {
   }
 
   const targets = await resolveTargets(parent);
-  if (!worktreeCheckPasses(targets[0])) return false;
+  if (!worktreeCheckPasses(targets[0], worktreeSwitch)) return false;
   const failures = targets.flatMap(executionFailures);
   printTargets(targets);
-  printSuites(loadSuites());
+  const suites = loadSuites();
+  printSuites(suites);
+  failures.push(...overnightVerificationFailures(parent, suites));
   printFailures(failures);
   await printUncommittedChanges();
   return failures.length === 0;
-}
-
-// Later lines win; anything that is not a step state line is ignored.
-export function parseStepStates(content: string): Map<number, StepState> {
-  const states = new Map<number, StepState>();
-  content.split("\n").forEach((line) => {
-    const match = stepStateLine.exec(line.trim());
-    if (match) states.set(Number(match[1]), match[2] as StepState);
-  });
-  return states;
-}
-
-// Fails closed: a missing or unreadable state file counts as no step recorded.
-function readStepStates(issue: number): Map<number, StepState> {
-  try {
-    return parseStepStates(readFileSync(stepStatesPath(issue), "utf-8"));
-  } catch {
-    return new Map();
-  }
 }
 
 export function stepRefusal(
@@ -292,103 +288,6 @@ export function stepRefusal(
     : `step ${step} refused — ${stepName(notPassed)} has not passed`;
 }
 
-export const stepResultLine = (
-  step: number,
-  state: StepState,
-  command: string,
-  log: string,
-): string => `${stepName(step)} ${state} — ${command} — ${log}`;
-
-export function suiteResults(
-  suites: Suite[],
-  states: ReadonlyMap<number, StepState>,
-): SuiteResult[] {
-  return suites.map((suite, index) => ({
-    suite,
-    state: states.get(index + 1) ?? "skipped",
-  }));
-}
-
-const allPassed = (results: SuiteResult[]): boolean =>
-  results.length > 0 && results.every(({ state }) => state === "passed");
-
-const stepLogName = (issue: number): RegExp =>
-  new RegExp(`^yaawn-${issue}-verify-step-[1-9]\\d*\\.log$`);
-
-function clearEarlierRun(issue: number): void {
-  rmSync(summaryPath(issue), { force: true });
-  rmSync(stepStatesPath(issue), { force: true });
-  readdirSync(plansDir)
-    .filter((name) => stepLogName(issue).test(name))
-    .forEach((name) => rmSync(path.join(plansDir, name), { force: true }));
-}
-
-// The child leads its own process group so a stop takes down everything it started.
-function stopCommand(child: ChildProcess): void {
-  if (child.pid === undefined) return;
-  try {
-    process.kill(-child.pid, "SIGTERM");
-  } catch {
-    child.kill("SIGTERM");
-  }
-}
-
-function outcomeOf(
-  code: number | null,
-  signal: NodeJS.Signals | null,
-): StepOutcome {
-  if (signal !== null && signal in signalExitCodes) return "interrupted";
-  return code === 0 ? "passed" : "failed";
-}
-
-// A stop signal kills the command and exits before anything is recorded.
-function awaitCommand(child: ChildProcess, log: string): Promise<StepOutcome> {
-  return new Promise((resolve) => {
-    const listeners = stopSignals.map((signal) => {
-      const listener = (): void => {
-        stopCommand(child);
-        process.exit(signalExitCodes[signal]);
-      };
-      process.on(signal, listener);
-      return { signal, listener };
-    });
-    let settled = false;
-    const settle = (outcome: StepOutcome): void => {
-      if (settled) return;
-      settled = true;
-      listeners.forEach(({ signal, listener }) =>
-        process.off(signal, listener),
-      );
-      resolve(outcome);
-    };
-    child.on("error", (error) => {
-      appendFileSync(log, `failed to start: ${error.message}\n`);
-      settle("failed");
-    });
-    child.on("exit", (code, signal) => settle(outcomeOf(code, signal)));
-  });
-}
-
-// The output goes only to the log; the terminal gets the one result line.
-function runCommandToLog(command: string, log: string): Promise<StepOutcome> {
-  appendFileSync(log, `# ${new Date().toISOString()} ${command}\n\n`);
-  const output = openSync(log, "a");
-  try {
-    const child = spawn(command, {
-      shell: true,
-      detached: true,
-      stdio: ["ignore", output, output],
-    });
-    return awaitCommand(child, log);
-  } finally {
-    closeSync(output);
-  }
-}
-
-function recordStep(issue: number, step: number, state: StepState): void {
-  appendFileSync(stepStatesPath(issue), `${stepName(step)} ${state}\n`);
-}
-
 // Runs the step-th configured command, read from the commands file by index
 // only — never from the caller — once every earlier step has passed.
 export async function step(
@@ -400,7 +299,11 @@ export async function step(
     return false;
   mkdirSync(plansDir, { recursive: true });
   const suites = loadSuites();
-  if (stepNumber === 1) clearEarlierRun(issue);
+  // A live run replaces the overnight result, so it is never trusted again.
+  if (stepNumber === 1) {
+    clearEarlierRun(issue);
+    rmSync(verifyOvernightPath(issue), { force: true });
+  }
   const refusal = stepRefusal(stepNumber, suites.length, readStepStates(issue));
   if (refusal !== null) {
     printFailures([refusal]);
@@ -416,48 +319,6 @@ export async function step(
   recordStep(issue, stepNumber, outcome);
   console.log(stepResultLine(stepNumber, outcome, command, log));
   return outcome === "passed";
-}
-
-function tailLines(path: string, count: number): string[] {
-  if (!existsSync(path)) return [];
-  return readFileSync(path, "utf-8").trimEnd().split("\n").slice(-count);
-}
-
-function writeSummary(
-  issue: number,
-  targets: Issue[],
-  results: SuiteResult[],
-): void {
-  const lines = [
-    `# Verification: #${issue}`,
-    "",
-    `Targets: ${issueRefs(targets.map(({ number }) => number))}`,
-    "",
-    `Finished: ${new Date().toISOString()}`,
-    "",
-    `Result: ${allPassed(results) ? "passed" : "failed"}`,
-    "",
-    "| Suite | Result | Log |",
-    "| --- | --- | --- |",
-    ...results.map(
-      ({ suite, state }) =>
-        `| ${suite.command} | ${state} | ${logPath(issue, suite.name)} |`,
-    ),
-    "",
-  ];
-  results
-    .filter(({ state }) => state === "failed")
-    .forEach(({ suite }) => {
-      lines.push(
-        `## ${suite.name} — failing output (last ${failureTailLines} lines)`,
-        "",
-        "```",
-        ...tailLines(logPath(issue, suite.name), failureTailLines),
-        "```",
-        "",
-      );
-    });
-  writeFileSync(summaryPath(issue), `${lines.join("\n")}\n`);
 }
 
 function printSummary(issue: number, results: SuiteResult[]): void {

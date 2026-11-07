@@ -12,7 +12,13 @@ import {
 
 describe("STAGES", () => {
   it("lists the lane stages in the order a lane runs them", () => {
-    expect(STAGES).toEqual(["implement", "summarize", "review", "fix"]);
+    expect(STAGES).toEqual([
+      "implement",
+      "summarize",
+      "review",
+      "fix",
+      "verify",
+    ]);
   });
 
   it("runs summarize after the last implement chunk and before the review", () => {

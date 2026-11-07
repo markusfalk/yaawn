@@ -58,11 +58,13 @@ export type SessionName =
   | { readonly kind: "review"; readonly round: number }
   | { readonly kind: "fixBlocking" }
   | { readonly kind: "fixNonBlocking" }
+  | { readonly kind: "verifyFix"; readonly attempt: number }
   | { readonly kind: "other"; readonly label: string }
   | { readonly kind: "unnamed" };
 
 const PLAN_STEP_LABEL = /^overnight-session-(\d+)$/;
 const REVIEW_LABEL = /^review-(\d+)$/;
+const VERIFY_FIX_LABEL = /^verify-fix-(\d+)$/;
 const FIXED_LABELS: Readonly<Record<string, SessionName>> = {
   summarize: { kind: "summary" },
   "fix-session-blocking": { kind: "fixBlocking" },
@@ -82,6 +84,7 @@ export function sessionNameOf(label: string | undefined): SessionName {
     : undefined;
   const step = numberIn(label, PLAN_STEP_LABEL);
   const round = numberIn(label, REVIEW_LABEL);
+  const attempt = numberIn(label, VERIFY_FIX_LABEL);
   if (fixed !== undefined) {
     return fixed;
   }
@@ -90,6 +93,9 @@ export function sessionNameOf(label: string | undefined): SessionName {
   }
   if (round !== undefined) {
     return { kind: "review", round };
+  }
+  if (attempt !== undefined) {
+    return { kind: "verifyFix", attempt };
   }
   const safeLabel = oneLine(label);
   return safeLabel === ""
@@ -116,6 +122,8 @@ export function sessionNameText(name: SessionName, messages: Messages): string {
       return messages.metricsSessionFixBlocking;
     case "fixNonBlocking":
       return messages.metricsSessionFixNonBlocking;
+    case "verifyFix":
+      return fill(messages.metricsSessionVerifyFix, { attempt: String(name.attempt) });
     case "other":
       return name.label;
     case "unnamed":

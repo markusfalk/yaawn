@@ -5,7 +5,7 @@ import type { Issue } from "../../../lib/yaawn-issues.js";
 import type { SessionKind } from "./agent.js";
 import type { LaneSession } from "./metrics.js";
 import type { PeakContext } from "./peak.js";
-import type { ImplementChunk } from "./progress-log.js";
+import { type ImplementChunk, sanitizeStepText } from "./progress-log.js";
 import type { ReviewChunk } from "./review-diff.js";
 import {
   type FixPass,
@@ -19,6 +19,9 @@ import {
   reviewTranscriptPath,
   summarizeTranscriptPath,
   usageReportPath,
+  verifyFixSessionLabel,
+  verifyFixTranscriptPath,
+  verifyFixVerdictPath,
 } from "./session-files.js";
 
 // What a session is: its agent, target, prompt and files. One builder per
@@ -65,6 +68,8 @@ const summarizePromptPath =
   ".yaawn/skills/yaawn-implement-plan/assets/summarize-prompt.md";
 const fixPromptPath =
   ".yaawn/skills/yaawn-implement-plan/assets/fix-prompt.md";
+const verifyFixPromptPath =
+  ".yaawn/skills/yaawn-implement-plan/assets/verify-fix-prompt.md";
 const maxSessionTitleLength = 50;
 const chunkStepPlaceholder = "<chunk-step>";
 const chunkFilesPlaceholder = "<chunk-files>";
@@ -194,6 +199,43 @@ export function fixSession(
     placeholders: {
       [fixPassPlaceholder]: pass,
       [otherFixPassPlaceholder]: otherFixPass[pass],
+    },
+  };
+}
+
+// One failing verification command and the fix attempt that works it.
+export interface VerifyFix {
+  index: number;
+  step: number;
+  command: string;
+  log: string;
+}
+
+// The command comes only from the commands file; it is still sanitized to a
+// single line without backticks so it cannot close the prompt's fence.
+export function verifyFixSession(
+  target: Issue,
+  agent: AgentName,
+  fix: VerifyFix,
+): SessionSpec {
+  const label = verifyFixSessionLabel(fix.index);
+  return {
+    agent,
+    target,
+    promptPath: verifyFixPromptPath,
+    kind: "fix",
+    nameSuffix: `-${label}`,
+    sessionId: randomUUID(),
+    label,
+    transcriptPath: verifyFixTranscriptPath(target.number, fix.index, agent),
+    usagePath: usageReportPath(target.number, label, agent),
+    placeholders: {
+      "<verify-fix-index>": String(fix.index),
+      "<verify-step>": String(fix.step),
+      "<verify-log>": fix.log,
+      "<verify-verdict>": verifyFixVerdictPath(target.number, fix.index),
+      // Last, so placeholder text inside the command stays literal.
+      "<verify-command>": sanitizeStepText(fix.command),
     },
   };
 }

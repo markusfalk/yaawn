@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { progressPath } from "../../../lib/yaawn-paths.js";
 import {
   type ImplementChunk,
+  appendVerificationFixFiles,
   checkedStepCount,
   madeProgress,
   nextChunk,
@@ -216,5 +221,66 @@ describe("implement chunk loop", () => {
 
     expect(outcome).toBe("finished");
     expect(launched.map((chunk) => chunk.index)).toEqual([1, 3]);
+  });
+});
+
+describe("appendVerificationFixFiles", () => {
+  let dir: string;
+  let previousCwd: string;
+
+  const readLog = (): string => readFileSync(progressPath(96), "utf-8");
+
+  beforeEach(() => {
+    previousCwd = process.cwd();
+    dir = mkdtempSync(path.join(tmpdir(), "yaawn-progress-log-"));
+    process.chdir(dir);
+    mkdirSync(".yaawn/plans", { recursive: true });
+  });
+
+  afterEach(() => {
+    process.chdir(previousCwd);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("creates the section at the end of the log", () => {
+    writeFileSync(progressPath(96), "- [x] Step 1\n");
+
+    appendVerificationFixFiles(96, 1, ["src/a.ts", "src/b.ts"]);
+
+    expect(readLog()).toBe(
+      "- [x] Step 1\n\n## Verification fixes\n\n" +
+        "- verify-fix-1 — changed files (recorded by the run): `src/a.ts`, `src/b.ts`\n",
+    );
+  });
+
+  it("inserts at the end of the section, before the next heading", () => {
+    writeFileSync(
+      progressPath(96),
+      "## Verification fixes\n\n- verify-fix-1 — note\n\n## Later\n\ntext\n",
+    );
+
+    appendVerificationFixFiles(96, 2, ["a.ts"]);
+
+    const log = readLog();
+    expect(log.indexOf("- verify-fix-2 — changed files")).toBeGreaterThan(
+      log.indexOf("- verify-fix-1 — note"),
+    );
+    expect(log.indexOf("- verify-fix-2 — changed files")).toBeLessThan(
+      log.indexOf("## Later"),
+    );
+  });
+
+  it("writes none for a session that changed no file", () => {
+    appendVerificationFixFiles(96, 1, []);
+
+    expect(readLog()).toContain(
+      "- verify-fix-1 — changed files (recorded by the run): none",
+    );
+  });
+
+  it("sanitizes the file names", () => {
+    appendVerificationFixFiles(96, 1, ["a`b\nc.ts"]);
+
+    expect(readLog()).toContain("`a'b c.ts`");
   });
 });

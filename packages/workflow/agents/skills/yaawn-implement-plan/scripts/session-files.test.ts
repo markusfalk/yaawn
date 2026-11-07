@@ -16,6 +16,9 @@ import {
   reviewChunkReportPath,
   reviewTranscriptPath,
   usageReportPath,
+  verifyFixSessionLabel,
+  verifyFixTranscriptPath,
+  verifyFixVerdictPath,
   writeReportFile,
 } from "./session-files.js";
 
@@ -45,6 +48,16 @@ describe("per-session naming", () => {
     );
     expect(fixTranscriptPath(96, "non-blocking", "copilot")).toBe(
       ".yaawn/plans/yaawn-96-fix-session-non-blocking.md",
+    );
+  });
+
+  it("names a verification fix session verify-fix-<i> with its transcript and verdict", () => {
+    expect(verifyFixSessionLabel(2)).toBe("verify-fix-2");
+    expect(verifyFixTranscriptPath(96, 2, "claude")).toBe(
+      ".yaawn/plans/yaawn-96-verify-fix-2.jsonl",
+    );
+    expect(verifyFixVerdictPath(96, 2)).toBe(
+      ".yaawn/plans/yaawn-96-verify-fix-2-verdict.md",
     );
   });
 
