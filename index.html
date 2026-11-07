@@ -1137,22 +1137,30 @@
           <div class="section-head">
             <h2 id="metrics-title">Metrics report</h2>
             <p>
-              Every <code>/yaawn-implement-plan</code> run logs its tokens to
-              <code>.yaawn/metrics/yaawn-runs.jsonl</code>. One command reads
+              All five plan workflow steps — prepare, create, save, implement
+              and verify — log their tokens to
+              <code>.yaawn/metrics/yaawn-runs.jsonl</code>, main agent and
+              subagents added together, from the step's start to the end of
+              its job; chat after that is not counted. One command reads
               the log back and prints a report in the terminal, then lets you
               pick an issue to see its token details.
             </p>
             <p>
               <strong>Issue picker:</strong> every logged issue with the date
-              of its latest run, its runs by state and its total tokens,
-              newest first; a red dot marks an issue with a session over the
+              of its latest run, its runs by state and its total tokens over
+              all five steps, newest first, sessions without an issue under
+              “no issue”; a red dot marks an issue with a session over the
               limit, an orange dot one at or above 90 %; the list scrolls,
               and Quit, Escape or Ctrl+C end the report. <strong>Issue details:</strong> picking an issue
               clears the screen and shows only its details — its first and
-              latest run, its runs by state and agents, then its sessions
-              added up over all runs, grouped by stage — a stacked bar of
+              latest run, its runs by state and agents, then the five steps in
+              the order prepare, create, save, implement, verify, each with
+              its subtotal — every run of prepare, create, save and verify
+              with its date and time, implement's sessions added up over all
+              runs, grouped by stage; a step without records shows “no data”
+              — a stacked bar of
               fresh, cached and output tokens, the token counts, share of the
-              issue total, and totals; “partial” and “no data” mark sessions
+              issue total, and the total over all five steps; “partial” and “no data” mark sessions
               with usage in only some or no runs.
             </p>
             <p>

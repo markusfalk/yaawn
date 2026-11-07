@@ -41,16 +41,30 @@ function isTokenCount(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
 
-function recordInputTokens(line: string): number | null {
-  if (!line.includes(usageRecordMarker)) return null;
+function parsedFields(line: string): Fields | null {
   try {
-    const event = fieldsOf(JSON.parse(line));
-    if (event?.type !== "session.usage_record") return null;
-    const inputTokens = fieldsOf(fieldsOf(event.data)?.usage)?.inputTokens;
-    return isTokenCount(inputTokens) ? inputTokens : null;
+    return fieldsOf(JSON.parse(line));
   } catch {
     return null;
   }
+}
+
+// True when an event's ISO timestamp lies in [from, to]; a missing or
+// unparsable timestamp is never in the window.
+export function isInWindow(timestamp: unknown, from: Date, to: Date): boolean {
+  const time = typeof timestamp === "string" ? Date.parse(timestamp) : NaN;
+  return time >= from.getTime() && time <= to.getTime();
+}
+
+function usageRecordInputTokens(event: Fields | null): number | null {
+  if (event?.type !== "session.usage_record") return null;
+  const inputTokens = fieldsOf(fieldsOf(event.data)?.usage)?.inputTokens;
+  return isTokenCount(inputTokens) ? inputTokens : null;
+}
+
+function recordInputTokens(line: string): number | null {
+  if (!line.includes(usageRecordMarker)) return null;
+  return usageRecordInputTokens(parsedFields(line));
 }
 
 interface LineSplitter {
@@ -112,33 +126,60 @@ function forEachBoundedLine(
   splitter.end();
 }
 
-// The events log is untrusted: sessions run with all tools and could plant a
+// Session logs are untrusted: sessions run with all tools and could plant a
 // symlink, FIFO, or device there. Never follow, never block, bound each line.
-export function copilotPeak(eventsPath: string): PeakContext {
+export function forEachSafeLine(
+  file: string,
+  onLine: (line: string) => void,
+): void {
   const descriptor = openSync(
-    eventsPath,
+    file,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
   );
-  const noRecord = -1;
-  let peak = noRecord;
   try {
     if (!fstatSync(descriptor).isFile()) {
-      throw new Error(`${eventsPath} is not a regular file`);
+      throw new Error(`${file} is not a regular file`);
     }
-    forEachBoundedLine(descriptor, (line) => {
-      const inputTokens = recordInputTokens(line);
-      if (inputTokens !== null) peak = Math.max(peak, inputTokens);
-    });
+    forEachBoundedLine(descriptor, onLine);
   } finally {
     closeSync(descriptor);
   }
+}
+
+export function copilotPeak(eventsPath: string): PeakContext {
+  const noRecord = -1;
+  let peak = noRecord;
+  forEachSafeLine(eventsPath, (line) => {
+    const inputTokens = recordInputTokens(line);
+    if (inputTokens !== null) peak = Math.max(peak, inputTokens);
+  });
   if (peak === noRecord) throw new Error(`${eventsPath} has no usage records`);
   return { tokens: peak, kind: "peak" };
 }
 
+// The largest call in [from, to], main agent and subagents alike; null when
+// the window holds no usage record. Throws when the log cannot be read.
+export function copilotWindowPeak(
+  eventsPath: string,
+  from: Date,
+  to: Date,
+): PeakContext | null {
+  let peak = -1;
+  forEachSafeLine(eventsPath, (line) => {
+    if (!line.includes(usageRecordMarker)) return;
+    const event = parsedFields(line);
+    if (!isInWindow(event?.timestamp, from, to)) return;
+    const inputTokens = usageRecordInputTokens(event);
+    if (inputTokens !== null) peak = Math.max(peak, inputTokens);
+  });
+  return peak < 0 ? null : { tokens: peak, kind: "peak" };
+}
+
+export const isUuid = (value: string): boolean => uuidPattern.test(value);
+
 // The id becomes a path segment, so only a UUID may pass: no separators, no "..".
 export function copilotEventsPath(sessionId: string): string {
-  if (!uuidPattern.test(sessionId)) {
+  if (!isUuid(sessionId)) {
     throw new Error(`session id ${JSON.stringify(sessionId)} is not a UUID`);
   }
   const copilotHome =
@@ -147,7 +188,7 @@ export function copilotEventsPath(sessionId: string): string {
 }
 
 // Reads at most maxBytes so a file growing after fstat cannot exceed the limit.
-function readBoundedRegularFile(file: string, maxBytes: number): string {
+export function readBoundedRegularFile(file: string, maxBytes: number): string {
   const descriptor = openSync(
     file,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
@@ -206,7 +247,11 @@ function subagentMetaPaths(sessionDir: string): string[] {
 // a symlink, read regular files only, bound each read, and let only plain
 // subagent ids become path segments.
 export function vibeLastTurn(outputDir: string): PeakContext {
-  const sessionDir = path.join(outputDir, "session");
+  return vibeSessionLastTurn(path.join(outputDir, "session"));
+}
+
+// The same for one session directory, e.g. one under Vibe's session logs.
+export function vibeSessionLastTurn(sessionDir: string): PeakContext {
   if (!realDirectory(sessionDir)) {
     throw new Error(`${sessionDir} is not a directory`);
   }
@@ -229,23 +274,42 @@ const claudeInputFields = [
 ] as const;
 
 // One call's context: a missing field counts 0, an invalid one drops the event.
-function assistantCallTokens(line: string): number | null {
-  try {
-    const event = fieldsOf(JSON.parse(line));
-    if (event?.type !== "assistant") return null;
-    const usage = fieldsOf(fieldsOf(event.message)?.usage);
-    if (!usage) return null;
-    let tokens = 0;
-    for (const field of claudeInputFields) {
-      if (!(field in usage)) continue;
-      const value = usage[field];
-      if (!isTokenCount(value)) return null;
-      tokens += value;
-    }
-    return Number.isFinite(tokens) ? tokens : null;
-  } catch {
-    return null;
+function assistantEventTokens(event: Fields | null): number | null {
+  if (event?.type !== "assistant") return null;
+  const usage = fieldsOf(fieldsOf(event.message)?.usage);
+  if (!usage) return null;
+  let tokens = 0;
+  for (const field of claudeInputFields) {
+    if (!(field in usage)) continue;
+    const value = usage[field];
+    if (!isTokenCount(value)) return null;
+    tokens += value;
   }
+  return Number.isFinite(tokens) ? tokens : null;
+}
+
+function assistantCallTokens(line: string): number | null {
+  return assistantEventTokens(parsedFields(line));
+}
+
+// The largest message in [from, to] over the main transcript, its sidechain
+// lines, and subagent transcripts; null when the window holds none. A max, so
+// repeated messages need no dedupe. Throws when a transcript cannot be read.
+export function claudeWindowPeak(
+  transcripts: readonly string[],
+  from: Date,
+  to: Date,
+): PeakContext | null {
+  let peak = -1;
+  for (const transcript of transcripts) {
+    forEachSafeLine(transcript, (line) => {
+      const event = parsedFields(line);
+      if (!isInWindow(event?.timestamp, from, to)) return;
+      const tokens = assistantEventTokens(event);
+      if (tokens !== null) peak = Math.max(peak, tokens);
+    });
+  }
+  return peak < 0 ? null : { tokens: peak, kind: "peak" };
 }
 
 // Keeps a running max over stdout "assistant" events, main agent and

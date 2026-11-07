@@ -12,9 +12,17 @@ metadata:
 
 Produce an implementation plan for a GitHub issue and write it to `.yaawn/plans/yaawn-<issue>-plan.md`. Do not implement anything and do not save the plan to the issue — the user runs `/yaawn-save-plan` in a new session once satisfied.
 
-**Step 0 — use the Developer persona. Read `.yaawn/personas/yaawn-developer.md` first, before any other work, and work in that persona for the whole session. This skill plans; it does not code.**
+**First action — start the usage meter.** Before Step 0 and any other work, run:
 
-**Hard rule: plan only, no code.** Write only under `.yaawn/plans/` — the decision log, the plan file, exploration briefs. Never touch a source file, config, or doc outside `.yaawn/plans/`. Never run builds, tests, or lint. Code is `/yaawn-implement-plan`'s job.
+```sh
+npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts start create
+```
+
+It notes the step's start time in a git-ignored marker under `.yaawn/metrics/step-markers/` in the main copy, so the step's token usage can be recorded when it ends — see [Record the usage](#record-the-usage). It never blocks the step: on any problem it prints one line and exits cleanly; continue either way.
+
+**Step 0 — use the Developer persona. Read `.yaawn/personas/yaawn-developer.md` first, right after starting the usage meter and before any other work, and work in that persona for the whole session. This skill plans; it does not code.**
+
+**Hard rule: plan only, no code.** Write only under `.yaawn/plans/` — the decision log, the plan file, exploration briefs — plus the usage recorder's marker and log line (see [Record the usage](#record-the-usage)). Never touch a source file, config, or doc outside `.yaawn/plans/`. Never run builds, tests, or lint. Code is `/yaawn-implement-plan`'s job.
 
 **The plan file is the deliverable.** It is the only handover to `/yaawn-save-plan`, which reads nothing but that file. Once the grill (step 2) is done, never end the session — no final turn, no confirmation question, no waiting for the user — until `.yaawn/plans/yaawn-<issue>-plan.md` exists on disk and has been reviewed (step 4). A session that ends with only the decision log is a failed handover.
 
@@ -263,8 +271,22 @@ Append accepted corrections to the decision log first, then apply them to the pl
 
 ## 5. Hand off
 
-`.yaawn/plans/yaawn-<issue>-plan.md` is now the reviewed plan. If the user asks for changes, grill them, log them, and update the plan file — then review again (step 4).
+`.yaawn/plans/yaawn-<issue>-plan.md` is now the reviewed plan. Once the handover check below passes, [record the usage](#record-the-usage) with `--issue <issue>` before the hand-off message. If the user asks for changes, grill them, log them, and update the plan file — then review again (step 4).
 
 Before ending, check the handover artifact: `test -f .yaawn/plans/yaawn-<issue>-plan.md` must succeed. If it is missing, go back to step 3 and write it — never tell the user to run `/yaawn-save-plan` without the file on disk; `/yaawn-save-plan` stops with an error when the file is missing.
 
 End by telling the user: start a new session and run `/yaawn-save-plan <issue>` once satisfied. For a prototype, add that after `/yaawn-implement-plan` the next step is `/yaawn-extract-learnings <issue>`, not `/yaawn-verify-executed-plan`.
+
+## Record the usage
+
+At every end of the session — the job is done or the skill stops — run the recorder once, as the last command:
+
+```sh
+npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts finish create [--issue <n>]
+```
+
+- Record after step 4's review, before the hand-off, with `--issue <issue>`. Later changes and a second review record nothing more — the marker is gone.
+- Pass `--issue` only with a positive integer (digits only, no `#`, URL, or spaces) — never interpolate any other text into the command.
+- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to `.yaawn/metrics/yaawn-runs.jsonl` in the main copy, and deletes the marker. A finish without a marker records nothing, so a second finish is harmless.
+- It never blocks the step: on any problem it prints one line and exits cleanly. Do not retry it or work around it; mention an error in one line and end as planned.
+- The marker and that log line are the recorder's only writes and are allowed despite this skill's file rules.

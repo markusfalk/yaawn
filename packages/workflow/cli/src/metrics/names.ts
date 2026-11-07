@@ -1,5 +1,6 @@
 import { fill, type Messages } from "../config/index.js";
 import { sanitize } from "../display/index.js";
+import type { RunStep } from "./log-reader.js";
 
 /** The issue of a logged run; undefined groups the runs without an issue. */
 export type IssueKey = number | undefined;
@@ -24,6 +25,30 @@ export function localDate(time: number): string {
 /** A number as at least two digits, zero-padded. */
 export function two(value: number): string {
   return String(value).padStart(2, "0");
+}
+
+/** The plain-word name of a workflow step. */
+export function stepNameOf(step: RunStep, messages: Messages): string {
+  const names: Readonly<Record<RunStep, string>> = {
+    prepare: messages.metricsStepPrepare,
+    create: messages.metricsStepCreate,
+    save: messages.metricsStepSave,
+    implement: messages.metricsStepImplement,
+    verify: messages.metricsStepVerify,
+  };
+  return names[step];
+}
+
+/** The name of one run of a step: the step's name and the run's local date and time, e.g. "create 2026-11-02 13:00". */
+export function stepRunName(
+  step: RunStep,
+  time: number,
+  messages: Messages,
+): string {
+  return fill(messages.metricsStepRun, {
+    step: stepNameOf(step, messages),
+    time: localMinute(time),
+  });
 }
 
 /** What a session label names; label is the raw label made safe for one terminal line. */

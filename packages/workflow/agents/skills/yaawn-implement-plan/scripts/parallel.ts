@@ -1165,6 +1165,7 @@ function recordRunMetric(run: LaneRun): void {
     appendRunMetric({
       timestamp: new Date().toISOString(),
       issue: run.lane.issue,
+      step: "implement",
       state,
       ...(run.state === "stopped" ? { stage: run.stage } : {}),
       agent: run.agent,

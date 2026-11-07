@@ -1,6 +1,6 @@
 import { fill, type Messages } from "../config/index.js";
 import { type Palette, sanitize } from "../display/index.js";
-import type { LoggedRun, LoggedSession, RunState } from "./log-reader.js";
+import { type LoggedRun, type LoggedSession, RUN_STEPS, type RunState, type RunStep } from "./log-reader.js";
 import {
   type IssueKey,
   issueName,
@@ -9,6 +9,8 @@ import {
   type SessionName,
   sessionNameOf,
   sessionNameText,
+  stepNameOf,
+  stepRunName,
 } from "./names.js";
 import {
   bar,
@@ -166,12 +168,42 @@ export interface StageDetails {
   readonly sessions: readonly SessionRow[];
 }
 
+/** One run of a step other than implement; tokens is undefined ("no data") when its sessions have no usage. */
+export interface StepRunRow {
+  readonly time: number;
+  readonly tokens: RowTokens | undefined;
+  /** The highest recorded peak context of the run's sessions; undefined when none recorded one. */
+  readonly peak: number | undefined;
+  /** The summed duration of the run's sessions; undefined when none of them logged one. */
+  readonly durationMs: number | undefined;
+}
+
 /**
- * The tokens of an issue per stage and session; total is undefined when no session has usage, durationMs when no
- * session logged a duration.
+ * One workflow step with its subtotal, undefined when none of its runs has usage, and its summed session duration,
+ * undefined when none logged one. The implement step holds its runs' sessions merged into stages; every other step
+ * holds one row per run, oldest first.
+ */
+export type StepDetails =
+  | {
+      readonly kind: "implement";
+      readonly subtotal: RowTokens | undefined;
+      readonly durationMs: number | undefined;
+      readonly stages: readonly StageDetails[];
+    }
+  | {
+      readonly kind: "runs";
+      readonly step: Exclude<RunStep, "implement">;
+      readonly subtotal: RowTokens | undefined;
+      readonly durationMs: number | undefined;
+      readonly runs: readonly StepRunRow[];
+    };
+
+/**
+ * The tokens of an issue per workflow step, all five in RUN_STEPS order; total is undefined when no session has
+ * usage, durationMs when no session logged a duration. Shares are of the total over all five steps.
  */
 export interface IssueDetails {
-  readonly stages: readonly StageDetails[];
+  readonly steps: readonly StepDetails[];
   readonly total: { readonly split: TokenSplit; readonly total: number } | undefined;
   readonly durationMs: number | undefined;
 }
@@ -186,20 +218,63 @@ interface MergedSession {
 }
 
 /**
- * Merges the sessions of every run by label, one row per label in order of first appearance with the usage
- * added, and sorts the rows into the stages of STAGE_ORDER, empty stages left out. No session is dropped.
+ * Lists all five workflow steps in RUN_STEPS order: the implement step merges the sessions of its runs by label
+ * into stages (implementStepOf); every other step lists its runs oldest first. No session is dropped.
  */
 export function issueDetailsOf(runs: readonly LoggedRun[]): IssueDetails {
-  const merged = mergeSessions(runs.flatMap((run) => run.sessions));
-  const totalSplit = sumSplits(merged.map((session) => session.split));
+  const sessions = runs.flatMap((run) => run.sessions);
+  const totalSplit = usageSplit(sessions);
   const issueTotal = totalSplit === undefined ? 0 : tokensOf(totalSplit);
-  const stages = STAGE_ORDER.map((stage) => stageDetails(stage, merged, issueTotal)).filter(
-    (stage) => stage.sessions.length > 0,
-  );
+  const steps = RUN_STEPS.map((step) => {
+    const stepRuns = runs.filter((run) => run.step === step);
+    return step === "implement" ? implementStepOf(stepRuns, issueTotal) : runsStepOf(step, stepRuns, issueTotal);
+  });
   return {
-    stages,
+    steps,
     total: totalSplit === undefined ? undefined : { split: totalSplit, total: issueTotal },
+    durationMs: totalDurationOf(sessions),
+  };
+}
+
+/** The summed split of the sessions with usage; undefined when none has usage. */
+function usageSplit(sessions: readonly LoggedSession[]): TokenSplit | undefined {
+  return sumSplits(sessions.filter((session) => session.usage !== undefined).map(sessionSplit));
+}
+
+/**
+ * Merges the sessions of the implement runs by label, one row per label in order of first appearance with the
+ * usage added, and sorts the rows into the stages of STAGE_ORDER, empty stages left out.
+ */
+function implementStepOf(runs: readonly LoggedRun[], issueTotal: number): StepDetails {
+  const merged = mergeSessions(runs.flatMap((run) => run.sessions));
+  return {
+    kind: "implement",
+    subtotal: rowTokens(sumSplits(merged.map((session) => session.split)), issueTotal),
     durationMs: totalDurationOf(merged),
+    stages: STAGE_ORDER.map((stage) => stageDetails(stage, merged, issueTotal)).filter(
+      (stage) => stage.sessions.length > 0,
+    ),
+  };
+}
+
+/** A step other than implement with one row per run, oldest first (ties: file order). */
+function runsStepOf(step: Exclude<RunStep, "implement">, runs: readonly LoggedRun[], issueTotal: number): StepDetails {
+  const sessions = runs.flatMap((run) => run.sessions);
+  return {
+    kind: "runs",
+    step,
+    subtotal: rowTokens(usageSplit(sessions), issueTotal),
+    durationMs: totalDurationOf(sessions),
+    runs: [...runs].sort((a, b) => a.time - b.time).map((run) => stepRunRow(run, issueTotal)),
+  };
+}
+
+function stepRunRow(run: LoggedRun, issueTotal: number): StepRunRow {
+  return {
+    time: run.time,
+    tokens: rowTokens(usageSplit(run.sessions), issueTotal),
+    peak: highestPeak(run.sessions),
+    durationMs: totalDurationOf(run.sessions),
   };
 }
 
@@ -283,7 +358,8 @@ function oneLine(text: string): string {
 }
 
 const COLUMN_GAP = " ";
-const SESSION_INDENT = "  ";
+const STAGE_INDENT = "  ";
+const SESSION_INDENT = "    ";
 const MARKER_GAP = " ";
 const AGENT_SEPARATOR = ", ";
 // The fresh, cached and output columns come first and give way when they would squeeze the name or the bar.
@@ -300,8 +376,8 @@ type Paint = (text: string) => string;
  * is the formatted summed duration ("-" without one) shown on every row, and
  * barSplit is the split drawn as a bar, undefined for a row without one. peak is the recorded peak context that
  * colours the bar against the limit, like the limit check; the bar's tokens are summed over every turn and run, so
- * they are never compared with the limit. Stage and total rows, and sessions without a recorded peak, have none
- * and keep the brand colour.
+ * they are never compared with the limit. Step, stage and total rows, and session and run rows without a recorded
+ * peak, have none and keep the brand colour.
  */
 interface DetailsRow {
   readonly indent: string;
@@ -327,10 +403,11 @@ interface DetailsLayout {
 
 /**
  * The lines of the picked issue's details: the title, a header with the first and latest run date, the runs by
- * state, the agents used and the bar legend, then a table of every stage with its sessions indented below and the
- * issue total. Each stage and session row with usage gets a stacked bar scaled to the largest of them; session bars
- * are coloured by their highest recorded peak context against the context limit (levelPaint), stage bars and
- * sessions without a recorded peak keep the brand colour. Laid out like the all-runs report: name, bar, numbers.
+ * state, the agents used and the bar legend, then a table of all five workflow steps and the issue total. Below
+ * the implement step its stages are indented with their sessions indented further; below every other step its
+ * runs are indented, each named by its step and local date and time. Each row with usage gets a stacked bar scaled
+ * to the largest of them; session and run bars are coloured by their highest recorded peak context against the
+ * context limit (levelPaint), step and stage bars and rows without a recorded peak keep the brand colour. Laid out like the all-runs report: name, bar, numbers.
  * Every line fits style.width where possible; when the numbers would leave too little room, the fresh, cached
  * and output columns give way to the bar. Widths are measured on the plain text and colours are added last.
  */
@@ -342,7 +419,7 @@ export function renderIssueDetails(
 ): string[] {
   const { width, palette } = style;
   const details = issueDetailsOf(issue.runs);
-  const rows = [...details.stages.flatMap((stage) => stageRows(stage, messages)), totalRow(details, messages)];
+  const rows = [...details.steps.flatMap((step) => stepRows(step, messages)), totalRow(details, messages)];
   const titles = [
     messages.metricsColumnFresh,
     messages.metricsColumnCached,
@@ -385,10 +462,39 @@ function agentsOf(runs: readonly LoggedRun[], messages: Messages): string {
   return [...new Set(agents)].join(AGENT_SEPARATOR);
 }
 
+/** The step's subtotal row, then its stages and sessions (implement) or its runs (every other step). */
+function stepRows(step: StepDetails, messages: Messages): DetailsRow[] {
+  const subtotalRow: DetailsRow = {
+    indent: "",
+    name: oneLine(stepNameOf(step.kind === "implement" ? "implement" : step.step, messages)),
+    partial: false,
+    cells: tokenCells(step.subtotal, messages),
+    duration: formatDuration(step.durationMs),
+    barSplit: step.subtotal?.split,
+    peak: undefined,
+  };
+  if (step.kind === "implement") {
+    return [subtotalRow, ...step.stages.flatMap((stage) => stageRows(stage, messages))];
+  }
+  return [subtotalRow, ...step.runs.map((run) => runRow(step.step, run, messages))];
+}
+
+function runRow(step: RunStep, run: StepRunRow, messages: Messages): DetailsRow {
+  return {
+    indent: STAGE_INDENT,
+    name: oneLine(stepRunName(step, run.time, messages)),
+    partial: false,
+    cells: tokenCells(run.tokens, messages),
+    duration: formatDuration(run.durationMs),
+    barSplit: run.tokens?.split,
+    peak: run.peak,
+  };
+}
+
 function stageRows(stage: StageDetails, messages: Messages): DetailsRow[] {
   return [
     {
-      indent: "",
+      indent: STAGE_INDENT,
       name: oneLine(stageNameOf(stage.stage, messages)),
       partial: false,
       cells: tokenCells(stage.subtotal, messages),

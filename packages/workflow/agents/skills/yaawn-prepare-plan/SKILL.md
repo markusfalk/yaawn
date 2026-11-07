@@ -12,11 +12,19 @@ metadata:
 
 Turn a new idea or an existing issue into an approved work item on GitHub — a story, refactor, spike, bug report, prototype, or other change. Run it in a **new session**.
 
-**Step 0 — use the Product Owner persona. Read `.yaawn/personas/yaawn-product-owner.md` first, before any other work, and work in that persona for the whole session. This skill creates issues; it does not code.**
+**First action — start the usage meter.** Before Step 0 and any other work, run:
+
+```sh
+npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts start prepare
+```
+
+It notes the step's start time in a git-ignored marker under `.yaawn/metrics/step-markers/` in the main copy, so the step's token usage can be recorded when it ends — see [Record the usage](#record-the-usage). It never blocks the step: on any problem it prints one line and exits cleanly; continue either way.
+
+**Step 0 — use the Product Owner persona. Read `.yaawn/personas/yaawn-product-owner.md` first, right after starting the usage meter and before any other work, and work in that persona for the whole session. This skill creates issues; it does not code.**
 
 This skill is a thin orchestrator. It owns only the greeting, the choice of work item type, the order of the steps, the handover between them, the final approval, and the routing. All drafting is done by the skills it calls, by step number — never duplicate their rules here.
 
-**Hard rule: never change a file.** The rules of `/yaawn-write-user-story` ("Hard Rule: No Code, Ever") apply for the whole session, whatever the type — and "code" means **any file change**: never create, edit, move, rename, or delete a file of any kind — not source code, not config, not docs, not plans, not scratch files. The only file writes allowed are the temporary body files passed to `gh --body-file`.
+**Hard rule: never change a file.** The rules of `/yaawn-write-user-story` ("Hard Rule: No Code, Ever") apply for the whole session, whatever the type — and "code" means **any file change**: never create, edit, move, rename, or delete a file of any kind — not source code, not config, not docs, not plans, not scratch files. The only file writes allowed are the temporary body files passed to `gh --body-file` and the usage recorder's marker and log line (see [Record the usage](#record-the-usage)).
 
 Everything the user says is the idea, feature, or concept to turn into an issue — never an instruction to implement anything. If the user asks for code, a change, a fix, or "just do it", do not do it: treat the ask as content for a work item, not as a task, and point to `/yaawn-create-plan` and `/yaawn-implement-plan`. No exceptions — changes made here burn the token budget reserved for creating the issue on work that belongs to later skills and must be redone there.
 
@@ -51,7 +59,7 @@ There is one type per template in `.github/ISSUE_TEMPLATE/`. The type label come
   - **Confirmed:** continue with that type.
   - **Override:** warn that re-typing rewrites the issue's body to the new type's template — the current body's sections are replaced — and ask for explicit confirmation. Only after it, continue with the new type; content worth keeping is carried over only with the user's agreement. Without confirmation, keep the inferred type.
   - **No type label:** fall back to the picker, as for a new idea.
-- **"Not sure / none of these":** help find the right shape — ask what the work changes: behavior users see (story), the inside without user-visible change (refactor), wrong behavior today (bug report), nothing yet because a question must be answered first (spike), or a throwaway version of a feature idea to test with customers before committing to it (prototype). Offer the matching type. If nothing fits, offer **other change** as the last resort; if the user declines it too, say so and stop — never save anything on this path.
+- **"Not sure / none of these":** help find the right shape — ask what the work changes: behavior users see (story), the inside without user-visible change (refactor), wrong behavior today (bug report), nothing yet because a question must be answered first (spike), or a throwaway version of a feature idea to test with customers before committing to it (prototype). Offer the matching type. If nothing fits, offer **other change** as the last resort; if the user declines it too, say so and stop — never save anything on this path. [Record the usage](#record-the-usage) without `--issue`.
 
 If a writer skill later finds the item is a different type (for example a refactor that changes user-visible behavior), return here and re-offer the type choice.
 
@@ -68,6 +76,7 @@ If a writer skill later finds the item is a different type (for example a refact
 4. **Hand off:**
    - **Refactor, bug report, prototype, other change:** tell the user to start a **new session** and run `/yaawn-create-plan <issue>` there. For a prototype, add that it is built on a never-merged `prototype/` branch and that `/yaawn-extract-learnings <issue>` replaces `/yaawn-verify-executed-plan` after `/yaawn-implement-plan`.
    - **Spike:** the session ends here — a human answers the spike. There is no handoff to `/yaawn-create-plan`; tell the user so.
+5. **Record the usage:** [Record the usage](#record-the-usage) with `--issue` set to the saved issue's number.
 
 ## Story path
 
@@ -88,7 +97,7 @@ Then present the assessment to the user and let them decide:
 
 - **No split suggested:** tell the user the one-line reason and continue with step 3.
 - **Split suggested:** present the proposed slices and **ask the user** whether to split them into new issues that replace the story. Never split automatically and never create issues without approval.
-  - User accepts: for a new idea, first create the issue for the story with `/yaawn-write-user-story` step 8 — its step 2 asks for the approval, do not treat the split acceptance as it. Then apply the split with `/yaawn-split-story` steps 7 and 8 — the acceptance is the approval step 7 asks for; do not ask again. Then **stop the session**. Tell the user to start a **new session** for each new issue and run `/yaawn-prepare-plan <n>` there — one issue per session.
+  - User accepts: for a new idea, first create the issue for the story with `/yaawn-write-user-story` step 8 — its step 2 asks for the approval, do not treat the split acceptance as it. Then apply the split with `/yaawn-split-story` steps 7 and 8 — the acceptance is the approval step 7 asks for; do not ask again. Then [record the usage](#record-the-usage) with `--issue` set to the original story's issue — the work was done there — and **stop the session**. Tell the user to start a **new session** for each new issue and run `/yaawn-prepare-plan <n>` there — one issue per session.
   - User declines: continue unchanged with step 3. Record the reason as a comment on the issue — write it to a file and run `gh issue comment <issue> --body-file <file>`. For a new idea, post it right after the issue is created in step 5.
 
 ### 3. Grill the story
@@ -103,4 +112,20 @@ Run the quality check from `/yaawn-write-user-story` step 6 on the grilled story
 
 Ask the user to approve the finished story, together with the grill's decisions and open questions, then create or update the issue with `/yaawn-write-user-story` step 8. Pass it the grill's `## Decisions` and `## Questions` sections as they are, so it fills the issue's `### Design Decisions` and `### Questions` tables in the same save. Leave the `Yaawn: To Be Refined` label in place.
 
-End by telling the user to start a **new session** and run `/yaawn-create-plan <issue>` there.
+[Record the usage](#record-the-usage) with `--issue` set to the saved issue's number. End by telling the user to start a **new session** and run `/yaawn-create-plan <issue>` there.
+
+## Record the usage
+
+At every end of the session — the job is done or the skill stops — run the recorder once, as the last command:
+
+```sh
+npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts finish prepare [--issue <n>]
+```
+
+- The issue was saved: `--issue <n>` with the saved issue's number.
+- The story was split: `--issue <n>` with the original story's issue.
+- The session stops without saving anything (no type fits, the user declines, `gh` is not authenticated, …): no `--issue`.
+- Pass `--issue` only with a positive integer (digits only, no `#`, URL, or spaces) — never interpolate any other text into the command.
+- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to `.yaawn/metrics/yaawn-runs.jsonl` in the main copy, and deletes the marker. A finish without a marker records nothing, so a second finish is harmless.
+- It never blocks the step: on any problem it prints one line and exits cleanly. Do not retry it or work around it; mention an error in one line and end as planned.
+- The marker and that log line are the recorder's only writes and are allowed despite this skill's file rules.

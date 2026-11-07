@@ -10,9 +10,17 @@ metadata:
 
 Start this skill in a new session. It works only from files and the issue, never from an earlier conversation: the plan is the file `/yaawn-create-plan` left at `.yaawn/plans/yaawn-<issue>-plan.md` in one of the project's git worktrees.
 
-**Step 0 — use the Developer persona. Read `.yaawn/personas/yaawn-developer.md` first, before any other work, and work in that persona for the whole session. This skill saves plans to issues; it does not create or implement them.**
+**First action — start the usage meter.** Before Step 0 and any other work, run:
 
-**Hard rule: save only, no code.** Write only under `.yaawn/plans/` — the answers file and the human-readable summary. Never touch a source file, config, or doc outside `.yaawn/plans/`. Never run builds, tests, or lint.
+```sh
+npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts start save
+```
+
+It notes the step's start time in a git-ignored marker under `.yaawn/metrics/step-markers/` in the main copy, so the step's token usage can be recorded when it ends — see [Record the usage](#record-the-usage). It never blocks the step: on any problem it prints one line and exits cleanly; continue either way.
+
+**Step 0 — use the Developer persona. Read `.yaawn/personas/yaawn-developer.md` first, right after starting the usage meter and before any other work, and work in that persona for the whole session. This skill saves plans to issues; it does not create or implement them.**
+
+**Hard rule: save only, no code.** Write only under `.yaawn/plans/` — the answers file and the human-readable summary — plus the usage recorder's marker and log line (see [Record the usage](#record-the-usage)). Never touch a source file, config, or doc outside `.yaawn/plans/`. Never run builds, tests, or lint.
 
 Out of scope: changing the plan beyond answering its open questions, grilling it again, and touching the story or acceptance criteria. To change the plan otherwise, run `/yaawn-create-plan` again.
 
@@ -108,6 +116,23 @@ The issue body snapshots (`yaawn-<issue>-body-current.md`, `yaawn-<issue>-body.m
 
 Leave the working files under `.yaawn/plans/` in place — the developer cleans them up manually.
 
+Once `save` succeeded, [record the usage](#record-the-usage) with `--issue <issue>`.
+
 ## 6. Hand off
 
 Tell the user: once every issue that belongs in the run has a saved plan, start a new session and run `/yaawn-implement-plan <issue>`.
+
+## Record the usage
+
+At every end of the session — the job is done or the skill stops — run the recorder once, as the last command:
+
+```sh
+npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts finish save [--issue <n>]
+```
+
+- Record after `save-plan.ts save` succeeds, with `--issue <issue>`.
+- The skill stops before a successful save (no plan file, an error, the user declines to overwrite): record without `--issue` when the issue number is not known yet, else with it.
+- Pass `--issue` only with a positive integer (digits only, no `#`, URL, or spaces) — never interpolate any other text into the command.
+- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to `.yaawn/metrics/yaawn-runs.jsonl` in the main copy, and deletes the marker. A finish without a marker records nothing, so a second finish is harmless.
+- It never blocks the step: on any problem it prints one line and exits cleanly. Do not retry it or work around it; mention an error in one line and end as planned.
+- The marker and that log line are the recorder's only writes and are allowed despite this skill's file rules.
