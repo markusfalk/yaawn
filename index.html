@@ -1016,9 +1016,7 @@
           </li>
           <li class="flow-step">
             <span class="flow-label">Run your verification commands</span>
-            <p>
-              On the final code, fixing what fails in up to 3 fix sessions.
-            </p>
+            <p>On the final code, fixing what fails in up to 3 fix sessions.</p>
           </li>
           <li class="flow-step flow-outcome">
             <span class="flow-label">Working code on its own branch</span>
@@ -1165,22 +1163,22 @@
               then lets you pick an issue to see its token details.
             </p>
             <p>
-              <strong>Issue picker:</strong> every logged issue with the date
-              of its latest run, its runs by state, its total tokens over all
-              five steps and its total duration, newest first, runs without an
-              issue under “no issue”; a red dot marks an issue with a session
-              over the limit, an orange dot one at or above 90 %; the list
-              scrolls, and Quit, Escape or Ctrl+C end the report. <strong>Issue details:</strong> picking an issue
-              clears the screen and shows only its details — its first and
-              latest run, its runs by state and agents, then the five steps in
-              the order prepare, create, save, implement, verify, each with
-              its subtotal — every run of prepare, create, save and verify
-              with its date and time, implement's sessions added up over all
-              runs, grouped by stage; a step without records shows “no data”
-              — a stacked bar of
-              fresh, cached and output tokens, the token counts, share of the
-              issue total, and the total over all five steps; “partial” and “no data” mark sessions
-              with usage in only some or no runs.
+              <strong>Issue picker:</strong> every logged issue with the date of
+              its latest run, its runs by state, its total tokens over all five
+              steps and its total duration, newest first, runs without an issue
+              under “no issue”; a red dot marks an issue with a session over the
+              limit, an orange dot one at or above 90 %; the list scrolls, and
+              Quit, Escape or Ctrl+C end the report.
+              <strong>Issue details:</strong> picking an issue clears the screen
+              and shows only its details — its first and latest run, its runs by
+              state and agents, then the five steps in the order prepare,
+              create, save, implement, verify, each with its subtotal — every
+              run of prepare, create, save and verify with its date and time,
+              implement's sessions added up over all runs, grouped by stage; a
+              step without records shows “no data” — a stacked bar of fresh,
+              cached and output tokens, the token counts, share of the issue
+              total, and the total over all five steps; “partial” and “no data”
+              mark sessions with usage in only some or no runs.
             </p>
             <p>
               The report needs a terminal and no longer runs in pipes, scripts
@@ -1198,8 +1196,8 @@
                 <ul class="stage-list">
                   <li>
                     Run statistics — runs by state, runs with token data and
-                    peaks, unreadable lines — then every run, newest first,
-                    with its date, issue, state and duration.
+                    peaks, unreadable lines — then every run, newest first, with
+                    its date, issue, state and duration.
                   </li>
                   <li>
                     Finished issues in time order, one row each with resumed
@@ -1252,10 +1250,10 @@
                 </div>
                 <ul class="stage-list">
                   <li>
-                    Only the sessions whose recorded peak context is at or
-                    above 90 % of the limit or over it, newest run first, one
-                    line each with the issue, the run's date and time and the
-                    session name.
+                    Only the sessions whose recorded peak context is at or above
+                    90 % of the limit or over it, newest run first, one line
+                    each with the issue, the run's date and time and the session
+                    name.
                   </li>
                   <li>
                     Marked “over limit” or “≥ 90 %”; Vibe sessions show “last
@@ -1269,10 +1267,10 @@
                   </li>
                   <li>
                     Session bars — peak context and the session rows of the
-                    issue details — are coloured by their peak context: red
-                    over the limit, orange at or above 90 % and in the brand
-                    colour below; totals and sessions without a recorded peak
-                    stay in the brand colour.
+                    issue details — are coloured by their peak context: red over
+                    the limit, orange at or above 90 % and in the brand colour
+                    below; totals and sessions without a recorded peak stay in
+                    the brand colour.
                   </li>
                 </ul>
               </article>
@@ -1906,12 +1904,12 @@
               <p>
                 How every grill skill runs a session: an open grill that
                 questions everything first, then a focused grill over the
-                skill's checklist. Asks in rounds over the open frontier,
-                looks up facts itself, leaves decisions to you,
-                and ends only when no assumption stays unstated. Shared by all
-                seven grill skills so they behave the same way. Reads the
-                domain's ADRs before round one, and concept grills mark
-                ADR-worthy decisions with <code>[ADR]</code>.
+                skill's checklist. Asks in rounds over the open frontier, looks
+                up facts itself, leaves decisions to you, and ends only when no
+                assumption stays unstated. Shared by all seven grill skills so
+                they behave the same way. Reads the domain's ADRs before round
+                one, and concept grills mark ADR-worthy decisions with
+                <code>[ADR]</code>.
               </p>
               <span class="where">Grilling</span>
             </article>
@@ -2563,8 +2561,8 @@
                   <li>
                     New <code>npx @yaawn/workflow metrics</code> command: an
                     interactive terminal report with run statistics, every run,
-                    the token trend per issue with an up/down/flat verdict,
-                    peak context against the context limit (120,000 tokens, or
+                    the token trend per issue with an up/down/flat verdict, peak
+                    context against the context limit (120,000 tokens, or
                     <code>contextLimitTokens</code> in
                     <code>.yaawn/yaawn-settings.json</code>), an issue picker,
                     and per-issue details per step. Needs a terminal; the raw
@@ -2603,9 +2601,6 @@
                   <li>
                     The implementer now receives the acceptance criteria for
                     testing.
-                  </li>
-                  <li>
-                    “Tracer bullet” is now called “vertical slice” throughout.
                   </li>
                 </ul>
               </div>
@@ -2646,8 +2641,8 @@
                       yaawn no longer edits your own files: instead of writing
                       into
                       <code>AGENTS.md</code> or <code>CLAUDE.md</code>, it only
-                      creates links for the checked agents and removes the
-                      links of the unchecked ones.
+                      creates links for the checked agents and removes the links
+                      of the unchecked ones.
                     </li>
                   </ul>
                 </div>
