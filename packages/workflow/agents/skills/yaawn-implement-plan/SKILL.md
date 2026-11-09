@@ -192,16 +192,14 @@ Overnight run for #<a>, #<b> started (<all lanes at once | at most N lanes at on
 <the launch output and the walk-away banner, verbatim>
 ```
 
-Lanes (each in its own worktree):
-
 - #<a> — <title>
 - #<b> — <title>
 - #<c> — <title> (prototype: never merged, no pull request)
 
-Stop: Ctrl+C in the terminal (every lane stops; its result says in which stage).
-
-Per lane, under `.yaawn/plans/` in the lane's worktree: the result `yaawn-<issue>-overnight-result.md`. Per target, in the same folder: `yaawn-<target>-progress.md`, `yaawn-<target>-summary.md`, review report `yaawn-<target>-review.md` merged from the chunk reports `yaawn-<target>-review-<i>.md`, and the transcripts `yaawn-<target>-overnight-session-<i>.md` (one per plan step), `yaawn-<target>-summarize-session.md`, `yaawn-<target>-review-session-<i>.md` (one per review chunk), `yaawn-<target>-fix-session-blocking.md`, `yaawn-<target>-fix-session-non-blocking.md`, and `yaawn-<target>-verify-fix-<i>.md` (`.jsonl` with Claude or Vibe; each written when its session ends; a fix pass runs only if the review found findings of its kind; a verification fix runs only if a verification command failed). Verification logs are `yaawn-<target>-verify-step-<n>.log`. Prototype targets skip the review and the verification: no review reports, no review, fix, or verification sessions. I will post the final result here when the run ends.
+Stop it with Ctrl+C in the terminal. I will post the final result here when the run ends.
 ````
+
+Keep this message minimal — no file paths, no per-lane file listings, no stage explanations. Where the result, progress logs, and transcripts live is documented in "What this produces" above; the human needs only the lanes, how to stop the run, and the promise of the final result.
 
 Then end your turn and wait. Do not poll the terminal or the result file — the harness notifies you when the background process ends.
 
