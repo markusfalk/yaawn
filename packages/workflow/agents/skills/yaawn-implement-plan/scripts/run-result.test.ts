@@ -115,22 +115,12 @@ describe("verification in the result", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("shows every command as passed with its log", () => {
+  it("collapses a passed run to one line, without any log path", () => {
     writeRun(["step-1 passed", "step-2 passed", "step-3 passed"]);
-    expect(targetResult(96, "done")).toBe(
-      [
-        "#96 done",
-        "### Verification",
-        "",
-        `- step-1 passed — npm test — ${log(1)}`,
-        `- step-2 passed — npm run lint — ${log(2)}`,
-        `- step-3 passed — npm run build — ${log(3)}`,
-        "",
-      ].join("\n"),
-    );
+    expect(targetResult(96, "done")).toBe("#96 done\nverification: 3/3 passed");
   });
 
-  it("names the failing command and its log, and shows later commands as skipped", () => {
+  it("names the failed command and its state on failure, still without any log path", () => {
     writeRun(["step-1 passed", "step-2 failed"], {
       step: 2,
       command: "npm run lint",
@@ -140,14 +130,7 @@ describe("verification in the result", () => {
     expect(targetResult(96, "failed")).toBe(
       [
         "#96 failed",
-        "### Verification",
-        "",
-        `- step-1 passed — npm test — ${log(1)}`,
-        `- step-2 failed — npm run lint — ${log(2)}`,
-        `- step-3 skipped — npm run build — ${log(3)}`,
-        "",
-        `failed in verification: npm run lint — ${log(2)}`,
-        "",
+        "verification: 1/3 passed — step-2 failed — npm run lint",
         "no output captured",
       ].join("\n"),
     );
@@ -160,13 +143,113 @@ describe("verification in the result", () => {
       log: log(1),
       cause: "foreign",
     });
-    expect(targetResult(96, "done")).toContain(
-      `failed in verification: npm test — ${log(1)} — cause outside the issue`,
+    expect(targetResult(96, "done")).toBe(
+      "#96 done\nverification: 0/3 passed — step-1 failed — npm test — cause outside the issue",
     );
   });
 
-  it("adds no verification block without an overnight record", () => {
+  it("adds no verification line without an overnight record", () => {
     writeFileSync(stepStatesPath(96), "step-1 passed\n");
+    expect(targetResult(96, "done")).toBe("#96 done");
+  });
+});
+
+describe("summary and review in the result", () => {
+  let dir: string;
+  let previousCwd: string;
+
+  const reviewReport = [
+    "# Review: #96",
+    "",
+    "## Verdict",
+    "",
+    "blocking: 1",
+    "findings: 3",
+    "",
+    "Assessed.",
+    "",
+    "## Findings",
+    "",
+    "### 1. Missing guard",
+    "",
+    "- **Severity:** blocking",
+    "- **Action:** unresolved — not applied — out of scope",
+    "",
+    "### 2. Naming",
+    "",
+    "- **Severity:** non-blocking",
+    "- **Action:** fixed — renamed the variable",
+    "",
+    "### 3. Comment",
+    "",
+    "- **Severity:** non-blocking",
+    "",
+  ].join("\n");
+
+  beforeEach(() => {
+    previousCwd = process.cwd();
+    dir = mkdtempSync(path.join(tmpdir(), "yaawn-result-"));
+    process.chdir(dir);
+    mkdirSync(".yaawn/plans", { recursive: true });
+  });
+
+  afterEach(() => {
+    process.chdir(previousCwd);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("prints the summary file verbatim after the state line", () => {
+    const summary = [
+      "# Summary: #96 — t",
+      "",
+      "One gist line.",
+      "",
+      "## Failures",
+      "",
+      "no failures",
+      "",
+      "## Manual checks",
+      "",
+      "no manual checks",
+    ].join("\n");
+    writeFileSync(".yaawn/plans/yaawn-96-summary.md", `${summary}\n`);
+
+    expect(targetResult(96, "done")).toBe(`#96 done\n${summary}`);
+  });
+
+  it("shows the review verdict plus the unresolved findings only", () => {
+    writeFileSync(".yaawn/plans/yaawn-96-review.md", reviewReport);
+
+    expect(targetResult(96, "done")).toBe(
+      [
+        "#96 done",
+        "review: 1 blocking, 3 finding(s) — 2 unresolved",
+        "- Missing guard — not applied — out of scope",
+        "- Comment — not fixed",
+      ].join("\n"),
+    );
+  });
+
+  it("shows only the verdict line when every finding was fixed", () => {
+    writeFileSync(
+      ".yaawn/plans/yaawn-96-review.md",
+      reviewReport
+        .replace(
+          "- **Action:** unresolved — not applied — out of scope",
+          "- **Action:** fixed — added the guard",
+        )
+        .replace(
+          "### 3. Comment\n\n- **Severity:** non-blocking",
+          "### 3. Comment\n\n- **Severity:** non-blocking\n- **Action:** fixed — reworded",
+        ),
+    );
+
+    expect(targetResult(96, "done")).toBe(
+      "#96 done\nreview: 1 blocking, 3 finding(s)",
+    );
+  });
+
+  it("adds no review line without a review report", () => {
     expect(targetResult(96, "done")).toBe("#96 done");
   });
 });

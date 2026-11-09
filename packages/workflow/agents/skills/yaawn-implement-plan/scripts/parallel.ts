@@ -74,7 +74,7 @@ export function laneScriptPath(worktree: string): string {
 }
 
 function logState(run: LaneRun, label: LaneState | StageLabel): void {
-  console.log(`${new Date().toISOString()} #${run.lane.issue} ${label}`);
+  console.log(`#${run.lane.issue} ${label}`);
 }
 
 function setState(run: LaneRun, state: LaneState): void {
@@ -328,7 +328,6 @@ export async function runMany(
     printFailures([sync.reason]);
     return false;
   }
-  if (sync.updated) console.log("main copy brought up to date");
   const { lanes } = checked;
   const { agent } = choice;
   const runs = lanes.map((lane) => newLaneRun(lane, agent, request.debug));

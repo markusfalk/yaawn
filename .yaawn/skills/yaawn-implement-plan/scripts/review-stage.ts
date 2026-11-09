@@ -1,7 +1,6 @@
 import { rmSync } from "node:fs";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import type { Issue } from "../../../lib/yaawn-issues.js";
-import { progressPath } from "../../../lib/yaawn-paths.js";
 import { hasUncheckedBlockingFix } from "./progress-log.js";
 import {
   type ReviewChunk,
@@ -137,7 +136,7 @@ export async function fixTarget(
   if (counts.findings === counts.blocking) return;
   if (hasUncheckedBlockingFix(target.number)) {
     tail.push(
-      `fix failed: blocking fix-steps remain unchecked in ${progressPath(target.number)}; non-blocking pass skipped`,
+      "fix failed: blocking fix-steps remain unchecked in the progress log; non-blocking pass skipped",
     );
     return;
   }

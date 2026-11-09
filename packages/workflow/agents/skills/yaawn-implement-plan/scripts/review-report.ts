@@ -82,6 +82,43 @@ export function reviewCounts(report: string): ReviewCounts {
   return { blocking, findings };
 }
 
+export interface UnresolvedFinding {
+  title: string;
+  note: string;
+}
+
+// The Action line a fix session adds to a finding: "fixed" or "unresolved".
+const actionPattern =
+  /^- \*\*Action:\*\*[ \t]*(fixed|unresolved)[ \t]*(?:—[ \t]*(.*))?$/m;
+
+// Fixed findings are noise in the morning: only the findings no fix pass
+// marked "fixed" are worth listing. A finding without an Action line was
+// never worked, so it counts as unresolved.
+export function unresolvedFindings(report: string): UnresolvedFinding[] {
+  return parseFindings(sectionLines(report, "## Findings")).flatMap(
+    (finding) => {
+      const action = actionPattern.exec(finding.body);
+      if (action?.[1] === "fixed") return [];
+      const note =
+        action?.[1] === "unresolved" ? (action[2] ?? "").trim() : "";
+      return [{ title: finding.title, note: note === "" ? "not fixed" : note }];
+    },
+  );
+}
+
+// The short review block of the run result: one verdict line plus the
+// unresolved findings only.
+export function shortReview(report: string): string {
+  const { blocking, findings } = reviewCounts(report);
+  const unresolved = unresolvedFindings(report);
+  const verdict =
+    unresolved.length > 0
+      ? `review: ${blocking} blocking, ${findings} finding(s) — ${unresolved.length} unresolved`
+      : `review: ${blocking} blocking, ${findings} finding(s)`;
+  const lines = unresolved.map(({ title, note }) => `- ${title} — ${note}`);
+  return [verdict, ...lines].join("\n");
+}
+
 interface Finding {
   title: string;
   body: string;

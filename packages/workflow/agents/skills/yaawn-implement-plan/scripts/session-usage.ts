@@ -22,7 +22,7 @@ export function clearUsageReport(spec: SessionSpec, tail: string[]): void {
   try {
     removeUsageReport(spec.usagePath);
   } catch (error) {
-    tail.push(`could not remove ${spec.usagePath}: ${errorMessage(error)}`);
+    tail.push(`could not remove the usage report: ${errorMessage(error)}`);
   }
 }
 
@@ -103,7 +103,7 @@ export function writeLaneProgress(handle: SessionHandle, tail: string[]): void {
     writeLaneFile(handle, "failed");
   } catch (error) {
     tail.push(
-      `could not write ${laneMetricsPath(handle.laneIssue)}: ${errorMessage(error)}`,
+      `could not write the lane metrics file: ${errorMessage(error)}`,
     );
   }
 }

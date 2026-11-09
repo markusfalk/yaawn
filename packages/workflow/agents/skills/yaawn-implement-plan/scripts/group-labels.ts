@@ -124,8 +124,8 @@ async function labelGroups(lanes: Lane[]): Promise<ImplementationGroup[]> {
 
 // At every --ready or multi-issue run start, all group labels are wiped and
 // recalculated from scratch; single-issue runs leave them untouched. Labeling
-// never blocks a launch: on any failure it warns and returns null, as it does
-// for runs without ready lane issues.
+// never blocks a launch and is not printed: on any failure it warns and
+// returns null, as it does for runs without ready lane issues.
 export async function implementationGroups(
   request: LaunchRequest,
   lanes: Lane[],
@@ -141,14 +141,4 @@ export async function implementationGroups(
     );
     return null;
   }
-}
-
-export function printImplementationGroups(groups: ImplementationGroup[]): void {
-  console.log("");
-  console.log(
-    "Implementation groups (the issues of a group can be implemented together):",
-  );
-  groups.forEach(({ number, issues }) =>
-    console.log(`  ${number}. /yaawn-implement-plan ${issues.join(" ")}`),
-  );
 }

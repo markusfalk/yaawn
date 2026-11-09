@@ -109,7 +109,7 @@ async function runInOrder(
 
   const setState = (issue: number, state: RunState): void => {
     states.set(issue, state);
-    console.log(`${new Date().toISOString()} #${issue} ${state}`);
+    console.log(`#${issue} ${state}`);
   };
 
   const runTracked = async (

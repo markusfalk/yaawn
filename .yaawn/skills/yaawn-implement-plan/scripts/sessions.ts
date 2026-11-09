@@ -5,7 +5,6 @@ import { errorMessage } from "../../../lib/yaawn-errors.js";
 import { drainOutput, killProcessGroup } from "../../../lib/yaawn-processes.js";
 import { agentCli } from "./agent.js";
 import { exitCodeTerminated, keepTail } from "./lane-output.js";
-import { laneMetricsPath } from "./metrics.js";
 import { watchClaudePeak } from "./peak.js";
 import { buildPrompt } from "./prompts.js";
 import {
@@ -44,12 +43,12 @@ function writeTranscript(
   try {
     descriptor = openSync(transcriptPath, transcriptFlags);
   } catch (error) {
-    tail.push(`could not write ${transcriptPath}: ${errorMessage(error)}`);
+    tail.push(`could not write the session transcript: ${errorMessage(error)}`);
     return;
   }
   const transcript = createWriteStream(transcriptPath, { fd: descriptor });
   transcript.on("error", (error) => {
-    tail.push(`could not write ${transcriptPath}: ${error.message}`);
+    tail.push(`could not write the session transcript: ${error.message}`);
   });
   stream.on("data", (chunk: Buffer) => {
     if (transcript.writable) transcript.write(chunk);
@@ -168,7 +167,7 @@ function recordStoppedLane(handle: SessionHandle): void {
     writeLaneFile(handle, "stopped");
   } catch (error) {
     tail.push(
-      `could not write ${laneMetricsPath(handle.laneIssue)}: ${errorMessage(error)}`,
+      `could not write the lane metrics file: ${errorMessage(error)}`,
     );
   }
   tail.forEach((line) => console.error(line));

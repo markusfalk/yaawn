@@ -8,6 +8,8 @@ import {
   mergeReviewReports,
   readChunkReport,
   reviewCounts,
+  shortReview,
+  unresolvedFindings,
 } from "./review-report.js";
 
 const report = (verdict: string): string =>
@@ -250,6 +252,106 @@ describe("mergeReviewReports", () => {
     expect(() =>
       mergeReviewReports(96, [large("A"), large("B"), large("C")]),
     ).toThrow("limit 262144");
+  });
+});
+
+describe("unresolvedFindings", () => {
+  const reportWithActions = [
+    "# Review: #96",
+    "",
+    "## Verdict",
+    "",
+    "blocking: 1",
+    "findings: 3",
+    "",
+    "Assessed.",
+    "",
+    "## Findings",
+    "",
+    "### 1. Missing guard",
+    "",
+    "- **Severity:** blocking",
+    "- **Action:** unresolved — not applied — out of scope",
+    "",
+    "### 2. Naming",
+    "",
+    "- **Severity:** non-blocking",
+    "- **Action:** fixed — renamed the variable",
+    "",
+    "### 3. Comment",
+    "",
+    "- **Severity:** non-blocking",
+    "",
+  ].join("\n");
+
+  it("lists the findings without a fixed Action line, with their note", () => {
+    expect(unresolvedFindings(reportWithActions)).toEqual([
+      { title: "Missing guard", note: "not applied — out of scope" },
+      { title: "Comment", note: "not fixed" },
+    ]);
+  });
+
+  it("lists none when every finding was fixed", () => {
+    const allFixed = reportWithActions
+      .replace(
+        "- **Action:** unresolved — not applied — out of scope",
+        "- **Action:** fixed — added the guard",
+      )
+      .replace(
+        "### 3. Comment\n\n- **Severity:** non-blocking",
+        "### 3. Comment\n\n- **Severity:** non-blocking\n- **Action:** fixed — reworded",
+      );
+
+    expect(unresolvedFindings(allFixed)).toEqual([]);
+  });
+
+  it("lists none when there are no findings", () => {
+    expect(unresolvedFindings(emptyReviewReport(96))).toEqual([]);
+  });
+});
+
+describe("shortReview", () => {
+  it("is the verdict line plus the unresolved findings only", () => {
+    const report = [
+      "# Review: #96",
+      "",
+      "## Verdict",
+      "",
+      "blocking: 1",
+      "findings: 2",
+      "",
+      "Assessed.",
+      "",
+      "## Findings",
+      "",
+      "### 1. Injection",
+      "",
+      "- **Severity:** blocking",
+      "- **Action:** unresolved — needs a decision",
+      "",
+      "### 2. Naming",
+      "",
+      "- **Severity:** non-blocking",
+      "- **Action:** fixed — renamed",
+      "",
+    ].join("\n");
+
+    expect(shortReview(report)).toBe(
+      [
+        "review: 1 blocking, 2 finding(s) — 1 unresolved",
+        "- Injection — needs a decision",
+      ].join("\n"),
+    );
+  });
+
+  it("is only the verdict line when nothing is unresolved", () => {
+    expect(shortReview(emptyReviewReport(96))).toBe(
+      "review: 0 blocking, 0 finding(s)",
+    );
+  });
+
+  it("fails closed on an unparseable report", () => {
+    expect(() => shortReview("garbage")).toThrow("no ## Verdict section");
   });
 });
 

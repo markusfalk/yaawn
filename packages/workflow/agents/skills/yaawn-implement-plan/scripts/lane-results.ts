@@ -44,7 +44,7 @@ export function readWorktreeResult(run: LaneRun): string | null {
     return readBoundedFile(file).trim();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      run.tail.push(`could not read ${file}: ${errorMessage(error)}`);
+      run.tail.push(`could not read the lane result file: ${errorMessage(error)}`);
     }
     return null;
   }
@@ -110,7 +110,7 @@ export function writeLiveResult(run: LaneRun): void {
   try {
     writeResultFile(run);
   } catch (error) {
-    console.error(`could not write ${resultFileOf(run)}: ${errorMessage(error)}`);
+    console.error(`could not write the lane result file: ${errorMessage(error)}`);
   }
 }
 
@@ -124,7 +124,7 @@ export function saveLaneResult(run: LaneRun): void {
   try {
     writeResultFile(run);
   } catch (error) {
-    const failure = `could not write ${resultFileOf(run)}: ${errorMessage(error)}`;
+    const failure = `could not write the lane result file: ${errorMessage(error)}`;
     console.error(failure);
     run.state = "failed";
     run.tail.push(failure);

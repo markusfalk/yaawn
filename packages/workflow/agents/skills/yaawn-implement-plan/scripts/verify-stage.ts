@@ -12,16 +12,16 @@ import {
   clearEarlierRun,
   loadSuites,
   logPath,
+  oneLine,
   overnightCommandTimeoutMs,
   overnightRecordMatches,
   readStepStates,
   readVerifyOvernight,
   recordStep,
   runCommand,
-  stepResultLine,
+  stepName,
   suiteResults,
   suitesPath,
-  summaryPath,
   verifyOvernightPath,
   workingTreeFingerprint,
   writeSummary,
@@ -118,7 +118,7 @@ async function runSuites(
     const state = outcome === "passed" ? "passed" : "failed";
     recordStep(issue, step, state);
     if (state === "failed") {
-      tail.push(stepResultLine(step, state, suite.command, log));
+      tail.push(`${stepName(step)} ${state} — ${oneLine(suite.command)}`);
       return { step, command: suite.command, log, cause };
     }
   }
@@ -208,15 +208,13 @@ async function runFixSession(
   appendVerificationFixFiles(target.number, fix, changed);
   if (changed.includes(suitesPath)) {
     tail.push(
-      `verification failed: ${label} changed the commands file ${suitesPath}`,
+      `verification failed: ${label} changed the verification commands file`,
     );
     return null;
   }
   const verdict = readVerdict(verdictPath);
   if (verdict === null)
-    tail.push(
-      `verification failed: ${label} wrote no valid verdict — ${verdictPath}`,
-    );
+    tail.push(`verification failed: ${label} wrote no valid verdict`);
   return verdict;
 }
 
@@ -229,13 +227,13 @@ function stopBeforeFix(
 ): RecordedFailure["cause"] | null {
   if (failure.cause === "tool-error") {
     tail.push(
-      `verification failed: ${failure.command} could not run (tool error) — the cause lies outside the issue — ${failure.log}`,
+      `verification failed: ${failure.command} could not run (tool error) — the cause lies outside the issue`,
     );
     return "foreign";
   }
   if (fix <= verifyFixBudget) return null;
   tail.push(
-    `verification failed: ${failure.command} still fails after ${verifyFixBudget} fix sessions — ${failure.log}`,
+    `verification failed: ${failure.command} still fails after ${verifyFixBudget} fix sessions`,
   );
   return "own";
 }
@@ -261,7 +259,7 @@ async function verifyWithFixes(
     const verdict = await runFixSession(target, failure, fix, tail, handle);
     if (verdict === "foreign")
       tail.push(
-        `verification failed: ${verifyFixSessionLabel(fix)} judged the cause of ${failure.command} foreign — ${failure.log}`,
+        `verification failed: ${verifyFixSessionLabel(fix)} judged the cause of ${failure.command} foreign`,
       );
     if (verdict !== "own") return failedWith(failure, verdict ?? "own");
   }
@@ -285,9 +283,7 @@ function recordOutcome(
     tail.push(`verification failed: no record written: ${errorMessage(error)}`);
     return false;
   }
-  tail.push(
-    `verification ${passed ? "passed" : "failed"} — ${summaryPath(issue)}`,
-  );
+  tail.push(`verification ${passed ? "passed" : "failed"}`);
   return passed;
 }
 

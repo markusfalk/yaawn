@@ -68,7 +68,7 @@ export async function refreshLlmPlan(issue: number, tail: string[]): Promise<boo
     await writeLlmPlan(issue);
     return true;
   } catch (error) {
-    tail.push(`could not write ${llmPlanPath(issue)}: ${errorMessage(error)}`);
+    tail.push(`could not write the LLM plan: ${errorMessage(error)}`);
     return false;
   }
 }

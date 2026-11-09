@@ -25,9 +25,30 @@ Do not read the issue with `gh` and do not read whole diffs: the summary explain
 
 ## 2. Write the summary
 
-Write the ELI5 summary following `.yaawn/output-styles/yaawn-eli5.instructions.md` to `.yaawn/plans/yaawn-<target>-summary.md`, replacing any earlier summary. Explain what changed and why, in the plan's words where possible.
+Write the ELI5 summary following `.yaawn/output-styles/yaawn-eli5.instructions.md` to `.yaawn/plans/yaawn-<target>-summary.md`, replacing any earlier summary, in exactly this shape:
 
-End it with a list of every manual check from the progress log's "Manual checks" section, so the human knows what to verify by hand. If the section is empty, say there are no manual checks.
+```markdown
+# Summary: #<target> — <title>
+
+<one gist line: what changed and why, in the plan's words where possible — inferable from the acceptance criteria and the git diff>
+
+## Failures
+
+<the progress-log notes worth knowing — failed attempts, workarounds, deviations from the plan — or "no failures">
+
+## Manual checks
+
+<every manual check from the progress log's "Manual checks" section — or "no manual checks">
+```
+
+Rules:
+
+- The gist line is a single line. It says what changed for the user, not how.
+- No technical explanations anywhere in the summary: no mechanisms, no file lists, no changed-files lists.
+- Never restate the issue's acceptance criteria or its human-readable section.
+- The run prints this file verbatim at the end, so keep it short enough to read in the morning.
+- If the progress log's "Manual checks" section is empty, write "no manual checks" — silence could read as "forgot" in an unattended run.
+- If no progress-log note is worth knowing, write "no failures".
 
 ## 3. Stop
 

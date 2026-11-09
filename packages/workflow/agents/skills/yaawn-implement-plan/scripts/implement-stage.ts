@@ -1,7 +1,6 @@
 import { existsSync, rmSync } from "node:fs";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import type { Issue } from "../../../lib/yaawn-issues.js";
-import { progressPath } from "../../../lib/yaawn-paths.js";
 import { madeProgress, nextChunk, readProgressLog } from "./progress-log.js";
 import { refreshLlmPlan } from "./prompts.js";
 import { summaryPath } from "./session-files.js";
@@ -40,7 +39,7 @@ async function runImplementChunk(
   const after = readProgressLog(target.number);
   if (madeProgress(before, after)) return "progressed";
   tail.push(
-    `implement failed: chunk ${chunk.index} checked no new step in ${progressPath(target.number)}`,
+    `implement failed: chunk ${chunk.index} checked no new step in the progress log`,
   );
   return "stuck";
 }
@@ -77,9 +76,7 @@ export async function summarizeTarget(
   try {
     removeStaleSummary(target.number);
   } catch (error) {
-    tail.push(
-      `could not remove ${summaryPath(target.number)}: ${errorMessage(error)}`,
-    );
+    tail.push(`could not remove the summary file: ${errorMessage(error)}`);
   }
   const code = await runSession(
     summarizeSession(target, handle.agent),
@@ -88,6 +85,6 @@ export async function summarizeTarget(
   );
   recordExitCode(code, "summarize session", tail);
   if (!existsSync(summaryPath(target.number))) {
-    tail.push(`summarize session wrote no ${summaryPath(target.number)}`);
+    tail.push("summarize session wrote no summary file");
   }
 }

@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { createInterface as createPrompt } from "node:readline/promises";
 import { succeeds } from "../../../lib/yaawn-gh.js";
-import { type Issue, issueRefs } from "../../../lib/yaawn-issues.js";
+import { type Issue } from "../../../lib/yaawn-issues.js";
 import { readyLabel } from "../../../lib/yaawn-labels.js";
 import {
   blockedUpdateReason,
@@ -9,7 +9,6 @@ import {
   fetchMainCopy,
   type MainCopyCheck,
 } from "../../../lib/yaawn-main-copy-sync.js";
-import { plansDir } from "../../../lib/yaawn-paths.js";
 import { isBareLayout } from "../../../lib/yaawn-porcelain.js";
 import { isPrototype } from "../../../lib/yaawn-worktree-names.js";
 import {
@@ -18,10 +17,7 @@ import {
 } from "../../../lib/yaawn-worktrees.js";
 import { activeRunFailures, otherActiveRuns, output } from "./active-runs.js";
 import { type AgentChoice, agentToolFailure, readAgent } from "./agent.js";
-import {
-  implementationGroups,
-  printImplementationGroups,
-} from "./group-labels.js";
+import { implementationGroups } from "./group-labels.js";
 import { filesToChange, filesToChangeHeading } from "./groups.js";
 import { detectKeepAwakeTool, noKeepAwakeToolMessage } from "./keep-awake.js";
 import {
@@ -33,7 +29,6 @@ import {
   type TitledLane,
   laneWorktreeAndBranchFor,
   lookup,
-  prototypeNote,
   resolveLanes,
 } from "./lanes.js";
 import type { LaunchRequest } from "./launch-request.js";
@@ -109,12 +104,6 @@ function mainCopyFailures(check: MainCopyCheck, changes: string): string[] {
     : [];
 }
 
-function printMainCopyState(check: MainCopyCheck): void {
-  if (check.ok && check.state.kind !== "diverged") {
-    console.log(describeMainCopyState(check.state));
-  }
-}
-
 function worktreeFailures(lane: TitledLane): string[] {
   const { path: worktree } = laneWorktreeAndBranchFor(lane);
   return existsSync(worktree) && !registeredWorktrees().has(worktree)
@@ -133,33 +122,25 @@ async function laneFailures(lane: TitledLane): Promise<string[]> {
   return [...targets.flat(), ...worktreeFailures(lane)];
 }
 
-function describeLane(lane: TitledLane): string[] {
-  const prototype = isPrototype(lane.labels) ? ` (${prototypeNote(lane.issue)})` : "";
+// One line per lane; the worktree path and branch print only when something
+// fails, so a clean launch stays at one short line per lane.
+function laneLine(lane: TitledLane, failed: boolean): string {
+  const prototype = isPrototype(lane.labels) ? " (prototype)" : "";
+  if (!failed) return `#${lane.issue} — ${lane.title}${prototype}`;
   const { path: worktree, branch } = laneWorktreeAndBranchFor(lane);
-  const header = `  #${lane.issue} — worktree ${worktree}, branch ${branch}${prototype}`;
-  const targets = lane.targets.map((target, index) => {
-    const after =
-      target.dependsOn.length > 0
-        ? ` — after ${issueRefs(target.dependsOn)}`
-        : "";
-    return `    ${index + 1}. #${target.number} ${target.title}${after}`;
-  });
-  return [header, ...targets];
+  return `#${lane.issue} — ${lane.title}${prototype} — worktree ${worktree}, branch ${branch}`;
 }
 
-function printLanes(lanes: TitledLane[], maxParallel: number | null): void {
+// The launch output is the mode line, one line per lane, and the FAIL lines.
+function printLanes(
+  lanes: TitledLane[],
+  maxParallel: number | null,
+  failed: boolean,
+): void {
   const limit =
     maxParallel === null ? "all at once" : `at most ${maxParallel} at once`;
   console.log(`mode: parallel lanes (${limit}, one worktree each)`);
-  console.log("lanes (targets of a lane run one at a time):");
-  lanes.flatMap(describeLane).forEach((line) => console.log(line));
-}
-
-function printUncommittedChanges(changes: string): void {
-  console.log(
-    `--- uncommitted changes in the main copy (without ${plansDir}/) — they stay in the main copy and never enter the worktrees; they block the update when the main copy is behind`,
-  );
-  console.log(changes);
+  lanes.forEach((lane) => console.log(laneLine(lane, failed)));
 }
 
 // Prints the pre-flight and returns the lanes only when every check passes.
@@ -206,12 +187,10 @@ export async function checkedLanes(
   ];
   const leftoversCleared =
     failures.length === 0 && (await leftoverSessionsCleared(lanes));
-  printLanes(lanes, request.maxParallel);
+  printLanes(lanes, request.maxParallel, failures.length > 0);
   printFailures(failures);
-  printMainCopyState(mainCopy);
-  printUncommittedChanges(changes.value);
+  // Labeling the implementation groups is a GitHub side effect, not output.
   const groups = await implementationGroups(request, lanes);
-  if (groups) printImplementationGroups(groups);
   if (failures.length > 0) {
     if (!groups) printCompatibleSuggestion(lanes, conflicts);
     return null;

@@ -156,7 +156,7 @@ describe("verifyTarget fix loop", () => {
     expect(readRecord().outcome).toBe("passed");
   });
 
-  it("fails with the command and its log after 3 fix sessions that never succeed", async () => {
+  it("fails with the command after 3 fix sessions that never succeed, without any log path in the output", async () => {
     fixSessionWith("own\nreason: tried again\n");
 
     const passed = await verify();
@@ -173,8 +173,13 @@ describe("verifyTarget fix loop", () => {
       cause: "own",
     });
     expect(
-      tail.some((line) => line.includes(failingCommand) && line.includes(log)),
+      tail.some(
+        (line) =>
+          line.includes(failingCommand) &&
+          line.includes("still fails after 3 fix sessions"),
+      ),
     ).toBe(true);
+    expect(tail.some((line) => line.includes(log))).toBe(false);
   });
 
   it("starts no fix session for a tool error and marks it foreign", async () => {

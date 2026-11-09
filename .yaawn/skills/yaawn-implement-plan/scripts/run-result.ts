@@ -3,8 +3,6 @@ import type { AgentName } from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import { issueRefs } from "../../../lib/yaawn-issues.js";
 import {
-  type SuiteState,
-  logPath,
   oneLine,
   readStepStates,
   readVerifyOvernight,
@@ -12,11 +10,10 @@ import {
   suiteResults,
 } from "../../../lib/yaawn-verification.js";
 import { failureLines } from "./lane-output.js";
-import { readReviewReport } from "./review-report.js";
+import { readReviewReport, shortReview } from "./review-report.js";
 import {
   maxSessionFileBytes,
   readSessionFile,
-  reviewReportPath,
   summaryPath,
 } from "./session-files.js";
 import { reportLaneMetric } from "./session-usage.js";
@@ -28,27 +25,23 @@ import {
   usageBlock,
 } from "./usage.js";
 
-// The lane's final result: one block per target and the run result line.
+// The lane's final result: one short block per target and the run result line.
+// No yaawn-owned file path appears anywhere in it.
 
+// The review block is one verdict line plus the findings the fix passes left
+// unresolved — fixed findings are noise in the morning.
 function reviewResult(issue: number): string {
   try {
-    return `### Review\n\n${readReviewReport(issue).trim()}`;
+    return shortReview(readReviewReport(issue));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
-    return `### Review\n\ncould not read ${reviewReportPath(issue)}: ${errorMessage(error)}`;
+    return `review: could not read the report: ${errorMessage(error)}`;
   }
 }
 
-const verificationLine = (
-  step: number,
-  state: SuiteState,
-  command: string,
-  issue: number,
-): string =>
-  `- ${stepName(step)} ${state} — ${oneLine(command)} — ${logPath(issue, stepName(step))}`;
-
-// One line per command of the overnight verification, from its record and
-// step states. No record (prototype, no commands, or never run): no block.
+// Verification collapses to one line; on failure the failed command and its
+// state are named, still without any log path. No record (prototype, no
+// commands, or never run): no line.
 function verificationResult(issue: number): string {
   const record = readVerifyOvernight(issue);
   if (record === null) return "";
@@ -56,21 +49,14 @@ function verificationResult(issue: number): string {
     name: stepName(index + 1),
     command,
   }));
-  const lines = suiteResults(suites, readStepStates(issue)).map(
-    ({ suite, state }, index) =>
-      verificationLine(index + 1, state, suite.command, issue),
-  );
+  const results = suiteResults(suites, readStepStates(issue));
+  const passed = results.filter(({ state }) => state === "passed").length;
+  const line = `verification: ${passed}/${results.length} passed`;
   const { failure } = record;
-  if (failure) {
-    const cause =
-      failure.cause === "foreign" ? " — cause outside the issue" : "";
-    lines.push(
-      "",
-      `failed in verification: ${oneLine(failure.command)} — ${oneLine(failure.log)}${cause}`,
-    );
-  }
-  // The blank line ends the block, so the next part never joins its last line.
-  return `### Verification\n\n${lines.join("\n")}\n`;
+  if (!failure) return line;
+  const cause =
+    failure.cause === "foreign" ? " — cause outside the issue" : "";
+  return `${line} — ${stepName(failure.step)} failed — ${oneLine(failure.command)}${cause}`;
 }
 
 export function targetResult(
@@ -85,17 +71,21 @@ export function targetResult(
   const tokens = debug ? sessionUsageBlock("tokens", sessions) : null;
   // The blank line ends the list, so the summary never joins its last item.
   if (tokens) parts.push(`${tokens}\n`);
+  // The console prints the summary file verbatim: console and file stay the
+  // same short text.
   try {
     parts.push(readSessionFile(summaryPath(issue), maxSessionFileBytes).trim());
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      parts.push(`could not read ${summaryPath(issue)}: ${errorMessage(error)}`);
+      parts.push(`could not read the summary: ${errorMessage(error)}`);
     }
   }
   const review = reviewResult(issue);
   if (review) parts.push(review);
   const verification = verificationResult(issue);
   if (verification) parts.push(verification);
+  // A failed target keeps its captured output tail — the only actionable
+  // detail in the morning.
   if (state === "failed") parts.push(failureLines(tail));
   return parts.join("\n");
 }
