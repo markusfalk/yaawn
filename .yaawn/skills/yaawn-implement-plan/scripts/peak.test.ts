@@ -13,7 +13,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   copilotEventsPath,
   copilotPeak,
+  forEachVibeCallInWindow,
   vibeLastTurn,
+  vibeWindowPeak,
   watchClaudePeak,
 } from "./peak.js";
 
@@ -405,5 +407,131 @@ describe("watchClaudePeak", () => {
 
   it("returns null for a null stream", () => {
     expect(watchClaudePeak(null)()).toBeNull();
+  });
+});
+
+const coreInput = (
+  actionId: string,
+  timeMs: number,
+  inputTokens: unknown,
+  cachedInputTokens = 0,
+): string =>
+  JSON.stringify({
+    type: "core_input",
+    payload: {
+      input: {
+        command: {
+          type: "completion_succeeded",
+          action_id: actionId,
+          result: {
+            usage: {
+              input_tokens: inputTokens,
+              cached_input_tokens: cachedInputTokens,
+              output_tokens: 1,
+            },
+          },
+        },
+        determinism: { time_unix_ms: timeMs },
+      },
+    },
+  });
+
+describe("forEachVibeCallInWindow", () => {
+  let sessionDir: string;
+
+  beforeEach(() => {
+    sessionDir = mkdtempSync(path.join(tmpdir(), "yaawn-vibe-unified-"));
+    mkdirSync(path.join(sessionDir, "journal"));
+  });
+
+  afterEach(() => {
+    rmSync(sessionDir, { recursive: true, force: true });
+  });
+
+  it("reports a call journaled twice under one action_id once", () => {
+    writeFileSync(
+      path.join(sessionDir, "journal", "a.jsonl"),
+      [coreInput("act-1", 1_000, 10), coreInput("act-2", 1_000, 20)].join("\n") + "\n",
+    );
+    writeFileSync(
+      path.join(sessionDir, "journal", "b.jsonl"),
+      coreInput("act-1", 1_000, 10) + "\n",
+    );
+    const actionIds: string[] = [];
+
+    forEachVibeCallInWindow(sessionDir, new Date(0), new Date(2_000), (call) =>
+      actionIds.push(call.actionId),
+    );
+
+    expect(actionIds).toEqual(["act-1", "act-2"]);
+  });
+});
+
+describe("vibeWindowPeak", () => {
+  let root: string;
+  let sessionDir: string;
+  let childDir: string;
+  const from = new Date(1_000);
+  const to = new Date(2_000);
+
+  const writeJournal = (dir: string, lines: string[]): void =>
+    writeFileSync(path.join(dir, "journal", "000001.jsonl"), lines.join("\n") + "\n");
+
+  beforeEach(() => {
+    root = mkdtempSync(path.join(tmpdir(), "yaawn-vibe-peak-"));
+    sessionDir = path.join(root, "parent");
+    childDir = path.join(root, "child");
+    mkdirSync(path.join(sessionDir, "journal"), { recursive: true });
+    mkdirSync(path.join(childDir, "journal"), { recursive: true });
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("returns the largest in-window input, whose cached tokens are already included", () => {
+    writeJournal(sessionDir, [
+      coreInput("act-1", 1_000, 30_000, 25_000),
+      coreInput("act-2", 2_000, 40_000, 39_000),
+      coreInput("act-late", 2_001, 900_000),
+    ]);
+
+    expect(vibeWindowPeak([sessionDir], from, to)).toEqual({ tokens: 40_000, kind: "peak" });
+  });
+
+  it("includes the child sessions", () => {
+    writeJournal(sessionDir, [coreInput("act-1", 1_500, 30_000)]);
+    writeJournal(childDir, [coreInput("act-child", 1_500, 70_000)]);
+
+    expect(vibeWindowPeak([sessionDir, childDir], from, to)).toEqual({ tokens: 70_000, kind: "peak" });
+  });
+
+  it("returns null when the window holds no call", () => {
+    writeJournal(sessionDir, [coreInput("act-early", 999, 50_000)]);
+
+    expect(vibeWindowPeak([sessionDir], from, to)).toBeNull();
+  });
+
+  it("ignores malformed lines, invalid token counts and lines over 1 MiB", () => {
+    const oversized = JSON.stringify({
+      ...JSON.parse(coreInput("act-giant", 1_500, 900_000)),
+      padding: "x".repeat(1024 * 1024),
+    });
+    writeJournal(sessionDir, [
+      "not json core_input",
+      oversized,
+      coreInput("act-negative", 1_500, -5),
+      coreInput("act-text", 1_500, "900000"),
+      coreInput("act-1", 1_500, 20_000),
+    ]);
+
+    expect(vibeWindowPeak([sessionDir], from, to)).toEqual({ tokens: 20_000, kind: "peak" });
+  });
+
+  it("throws when a session's journal folder is a symlink", () => {
+    rmSync(path.join(childDir, "journal"), { recursive: true });
+    symlinkSync(path.join(sessionDir, "journal"), path.join(childDir, "journal"));
+
+    expect(() => vibeWindowPeak([sessionDir, childDir], from, to)).toThrow(/not a directory/);
   });
 });

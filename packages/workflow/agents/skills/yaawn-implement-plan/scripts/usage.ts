@@ -21,6 +21,7 @@ import {
   optionalCount,
   subtractTokens,
   sumTokens,
+  vibeTokens,
 } from "../../../lib/yaawn-tokens.js";
 
 // Token usage per agent session. Copilot writes it to --usage-output-file,
@@ -113,19 +114,8 @@ export function claudeUsage(resultEvent: unknown): Usage {
   return { mainAgent, subagents: subtractTokens(allAgents, mainAgent) };
 }
 
-// input_tokens already include cached_input_tokens.
 export function vibeUsage(exported: unknown): Usage {
-  const usage = fieldsOf(fieldsOf(exported, "export").usage, "usage");
-  return {
-    allAgents: {
-      inputTokens: nonNegative(usage.input_tokens, "input_tokens"),
-      cachedTokens: optionalCount(
-        usage.cached_input_tokens,
-        "cached_input_tokens",
-      ),
-      outputTokens: nonNegative(usage.output_tokens, "output_tokens"),
-    },
-  };
+  return { allAgents: vibeTokens(fieldsOf(exported, "export").usage) };
 }
 
 // Sessions run with all tools allowed and could leave a symlink, FIFO, or

@@ -28,10 +28,13 @@ import {
   claudeWindowPeak,
   copilotWindowPeak,
   forEachSafeLine,
+  forEachVibeCallInWindow,
   isInWindow,
   isUuid,
+  maxVibeMetaBytes,
   readBoundedRegularFile,
   vibeSessionLastTurn,
+  vibeWindowPeak,
 } from "./peak.js";
 import { anyIssueWorktreeFromPorcelain } from "../../../lib/yaawn-porcelain.js";
 import {
@@ -40,6 +43,7 @@ import {
   claudeTokens,
   copilotTokens,
   noTokens,
+  vibeTokens,
 } from "../../../lib/yaawn-tokens.js";
 import { listPorcelain, mainCopy } from "../../../lib/yaawn-worktrees.js";
 
@@ -91,6 +95,11 @@ interface ClaudeSession {
 
 interface VibeSession {
   agent: "vibe";
+  // "unified": logs/session/unified/<uuid>/ with a per-call journal;
+  // "legacy": a direct child of logs/session/ with only session totals.
+  format: "unified" | "legacy";
+  // The session folder's name: a UUID (unified) or a plain name (legacy).
+  sessionId: string;
   sessionDir: string;
   mtimeMs: number;
 }
@@ -186,20 +195,41 @@ export function newestClaudeSession(claudeHome: string): ClaudeSession | null {
   return newestOf(sessions);
 }
 
-// Vibe logs each session to a folder under logs/session; it changes last
-// when its meta.json is rewritten.
+// A Vibe session folder counts only with a real meta.json, so helper folders
+// such as continue-pointers are never sessions; it changes last when its
+// meta.json is rewritten.
+function vibeSessionIn(
+  parentDir: string,
+  sessionId: string,
+  format: VibeSession["format"],
+): VibeSession | null {
+  const sessionDir = path.join(parentDir, sessionId);
+  const folder = realEntry(sessionDir);
+  const meta = realEntry(path.join(sessionDir, "meta.json"));
+  if (!folder?.isDirectory || !meta?.isFile) return null;
+  const mtimeMs = Math.max(folder.mtimeMs, meta.mtimeMs);
+  return { agent: "vibe", format, sessionId, sessionDir, mtimeMs };
+}
+
+// Vibe logs each session to a folder under logs/session. Unified sessions
+// live one level deeper, at logs/session/unified/<uuid>/; legacy sessions
+// are plain-named direct children.
 export function newestVibeSession(vibeHome: string): VibeSession | null {
   const sessionsDir = path.join(vibeHome, "logs", "session");
-  const sessions: VibeSession[] = [];
-  for (const name of realSubfolders(sessionsDir, (entry) => plainNamePattern.test(entry))) {
-    const sessionDir = path.join(sessionsDir, name);
-    const folder = realEntry(sessionDir);
-    if (!folder?.isDirectory) continue;
-    const meta = realEntry(path.join(sessionDir, "meta.json"));
-    const mtimeMs = Math.max(folder.mtimeMs, meta?.isFile ? meta.mtimeMs : 0);
-    sessions.push({ agent: "vibe", sessionDir, mtimeMs });
-  }
-  return newestOf(sessions);
+  const unifiedName = "unified";
+  const unifiedDir = path.join(sessionsDir, unifiedName);
+  const legacyIds = realSubfolders(
+    sessionsDir,
+    (entry) => entry !== unifiedName && plainNamePattern.test(entry),
+  );
+  return newestOf(
+    [
+      ...legacyIds.map((sessionId) => vibeSessionIn(sessionsDir, sessionId, "legacy")),
+      ...realSubfolders(unifiedDir, isUuid).map((sessionId) =>
+        vibeSessionIn(unifiedDir, sessionId, "unified"),
+      ),
+    ].filter((session): session is VibeSession => session !== null),
+  );
 }
 
 function messageOf(error: unknown): string {
@@ -258,9 +288,9 @@ function markerName(
   agent: DetectedAgent,
   step: RecordedStep,
 ): string {
-  if (session?.agent === "copilot" || session?.agent === "claude") {
-    return `${session.agent}-${session.sessionId}-${step}.json`;
-  }
+  // The session id ties the marker to its session, so a mid-step session
+  // switch finds no marker and records nothing.
+  if (session) return `${session.agent}-${session.sessionId}-${step}.json`;
   return `${agent}-${step}.json`;
 }
 
@@ -414,6 +444,102 @@ interface WindowRecord {
   peakContext: PeakContext | null;
 }
 
+const maxVibeChildDepth = 4;
+
+function vibeChildIdOf(entry: unknown): unknown {
+  return typeof entry === "string" ? entry : fieldsOf(entry)?.session_id;
+}
+
+function isMissingFile(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | null)?.code === "ENOENT";
+}
+
+// The meta.json of every unified session. A folder without one is not a
+// session and is skipped. Throws when a meta.json cannot be read or parsed,
+// as it might link one of the step's child sessions and skipping it would
+// record partial usage.
+function unifiedVibeMetas(unifiedDir: string): Map<string, Fields> {
+  const metas = new Map<string, Fields>();
+  for (const sessionId of realSubfolders(unifiedDir, isUuid)) {
+    const metaPath = path.join(unifiedDir, sessionId, "meta.json");
+    let text: string;
+    try {
+      text = readBoundedRegularFile(metaPath, maxVibeMetaBytes);
+    } catch (error) {
+      if (isMissingFile(error)) continue;
+      throw error;
+    }
+    const meta = fieldsOf(JSON.parse(text));
+    if (!meta) throw new Error(`${metaPath} is not a JSON object`);
+    metas.set(sessionId, meta);
+  }
+  return metas;
+}
+
+// The session's folder followed by its child sessions' (subagents), linked
+// either by the child's parent_session_id or the parent's child_sessions,
+// down to a bounded depth. Only UUIDs become path segments; each session is
+// visited once.
+export function vibeSessionDirs(sessionDir: string): string[] {
+  const unifiedDir = path.dirname(sessionDir);
+  const metas = unifiedVibeMetas(unifiedDir);
+  const childrenOf = new Map<string, unknown[]>();
+  for (const [sessionId, meta] of metas) {
+    const parentId = meta.parent_session_id;
+    if (typeof parentId !== "string") continue;
+    childrenOf.set(parentId, [...(childrenOf.get(parentId) ?? []), sessionId]);
+  }
+  const visited = new Set([path.basename(sessionDir)]);
+  let level = [...visited];
+  for (let depth = 0; depth < maxVibeChildDepth && level.length > 0; depth++) {
+    const next: string[] = [];
+    for (const parentId of level) {
+      const listed = metas.get(parentId)?.child_sessions;
+      const candidates = [
+        ...(Array.isArray(listed) ? listed.map(vibeChildIdOf) : []),
+        ...(childrenOf.get(parentId) ?? []),
+      ];
+      for (const childId of candidates) {
+        if (typeof childId !== "string" || !isUuid(childId) || visited.has(childId)) continue;
+        visited.add(childId);
+        next.push(childId);
+      }
+    }
+    level = next;
+  }
+  visited.delete(path.basename(sessionDir));
+  return [sessionDir, ...[...visited].map((childId) => path.join(unifiedDir, childId))];
+}
+
+// Every journaled call in the window of the given unified Vibe sessions (a
+// session and its child sessions), each action once; a call with malformed
+// usage is skipped. Null when the window holds no call. Throws when a
+// journal cannot be read.
+export function vibeWindowUsage(
+  sessionDirs: readonly string[],
+  from: Date,
+  to: Date,
+): TokenCount | null {
+  let total: TokenCount | null = null;
+  const seenActionIds = new Set<string>();
+  for (const dir of sessionDirs) {
+    forEachVibeCallInWindow(
+      dir,
+      from,
+      to,
+      ({ usage }) => {
+        try {
+          total = addTokens(total ?? noTokens, vibeTokens(usage));
+        } catch {
+          // A malformed call must not hide the others.
+        }
+      },
+      seenActionIds,
+    );
+  }
+  return total;
+}
+
 function windowRecord(
   session: RunningSession | null,
   from: Date,
@@ -436,7 +562,19 @@ function windowRecord(
       peakContext: orWarn("the Claude peak context", () => claudeWindowPeak(transcripts, from, to)),
     };
   }
-  // Vibe exposes no per-call usage; its last turn's context is the peak.
+  // Unified Vibe sessions journal every call, so they window like the others,
+  // subagent (child) sessions included.
+  if (session?.agent === "vibe" && session.format === "unified") {
+    const vibe = session;
+    const sessionDirs = orWarn("the Vibe sessions", () => vibeSessionDirs(vibe.sessionDir));
+    if (!sessionDirs) return { usage: null, peakContext: null };
+    return {
+      usage: orWarn("the Vibe usage", () => vibeWindowUsage(sessionDirs, from, to)),
+      peakContext: orWarn("the Vibe peak context", () => vibeWindowPeak(sessionDirs, from, to)),
+    };
+  }
+  // Legacy Vibe exposes no per-call usage, so its usage stays "no data"; its
+  // last turn's context stands in for the peak.
   if (session?.agent === "vibe") {
     const { sessionDir } = session;
     return {
