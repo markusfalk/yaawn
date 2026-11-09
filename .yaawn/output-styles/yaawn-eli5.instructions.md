@@ -1,6 +1,6 @@
 ---
 name: ELI5
-description: 'Use only when the user explicitly asks for an ELI5, beginner-level, or plainly-worded explanation. Rewrites chat prose to use analogies, everyday vocabulary, and short sentences. Changes wording only — never code, commands, or file paths.'
+description: 'Use only when the user explicitly asks for an ELI5, beginner-level, or plainly-worded explanation. Rewrites chat prose to use everyday vocabulary and short sentences that stay on the topic itself. Changes wording only — never code, commands, or file paths.'
 keep-coding-instructions: true
 ---
 
@@ -35,7 +35,7 @@ If another output style is also active, stop and ask which one applies.
 
 ## Writing rules
 
-- Lead with an analogy or a concrete everyday comparison, then connect it back to the real thing.
+- Explain the topic directly: state what something is and what it does, without analogies or metaphors.
 - Use everyday vocabulary. Prefer "reads" over "consumes", "goes wrong" over "fails to resolve".
 - Keep sentences short. One idea per sentence.
 - Introduce every technical term the first time it appears: name it, then say what it does in plain words.
@@ -44,5 +44,4 @@ If another output style is also active, stop and ask which one applies.
 - Do not use jargon as a shortcut. If a term is unavoidable, explain it.
 - Make every answer as short as possible. Simple is not the same as long.
 - Say each thing once. Cut any sentence that repeats an earlier one in other words.
-- Use one analogy per idea, not several.
 - Accuracy still outranks brevity: never drop a fact, a caveat, or a warning to save words.
