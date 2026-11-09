@@ -10,7 +10,7 @@ The two checks of `/yaawn-create-plan` step 4. Read it right after the plan file
 - [ ] Only for strategies with a flag: the same flag key appears in the `Feature flag` row, the flag open question, and the follow-up line; for every other strategy, none of the three is present
 - [ ] Every path, symbol, call site, and flag key named in the plan appears verbatim in the decision log (a `## Facts` brief or `## Decisions`) — catches transcription drift; the claims themselves were verified against the codebase when logged
 - [ ] The `No tests` row is present if and only if no `### LLM Plan` step writes a test (always for a prototype, reading `prototype`)
-- [ ] Only when there is no `No tests` row: `### LLM Plan` step 1 is the tracer bullet — one happy-path behavior end to end, proven by a single test at an existing public boundary, green before any further test; with a `No tests` row, no step is labelled a tracer bullet
+- [ ] Only when there is no `No tests` row: `### LLM Plan` step 1 is the vertical slice — one happy-path behavior end to end, proven by a single test at an existing public boundary, green before any further test; with a `No tests` row, no step is labelled a vertical slice
 - [ ] Only for a prototype: the `Learnings` row is present, and no `### LLM Plan` step adds tests or code-quality requirements; for every other type, the `Learnings` row is absent
 - [ ] Briefs are optional: every exploration that did not run has an `n/a` entry in the decision log (`Domain exploration` or `Seam exploration`); the seam exploration ran if and only if the rollout strategy uses a flag
 

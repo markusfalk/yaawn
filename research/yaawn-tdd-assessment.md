@@ -61,7 +61,7 @@ Source: https://www.aihero.dev/skills-tdd — a stateless reference skill holdin
 
 - **Pre-agreed seam as a blocking gate** before any test exists, plus a review check that only agreed seams were used — yaawn grills test level but keeps no confirmed-seam list.
 - **Anti-tautology rule**: expected values must come from a literal, worked example, or spec — never recomputed the way the code computes them. Yaawn has no equivalent.
-- **Tracer bullet / vertical slice as an explicit loop rule** — yaawn has SPIDER (happy path first) at story level only, not inside the TDD loop.
+- **Vertical slice as an explicit loop rule** — yaawn has SPIDER (happy path first) at story level only, not inside the TDD loop.
 - **Honest red-green without refactor**, with the rationale that agents skip it — relevant to yaawn's unenforceable red-first gap; yaawn still mandates refactor-in-the-loop.
 - Sharper mock rule: never mock your own modules.
 
@@ -76,7 +76,7 @@ Source: https://www.aihero.dev/skills-tdd — a stateless reference skill holdin
 
 ### Net vs `/tdd`
 
-`/tdd` is a tighter loop methodology (seam gate, anti-tautology, tracer bullet, honest red-green) that slots into a chain almost identical to yaawn's; yaawn has the stronger infrastructure (worktrees, fail-closed review, verification-command gate) but weaker loop-level rules. Both fall short of the video's acceptance-spec vision in the same ways.
+`/tdd` is a tighter loop methodology (seam gate, anti-tautology, vertical slice, honest red-green) that slots into a chain almost identical to yaawn's; yaawn has the stronger infrastructure (worktrees, fail-closed review, verification-command gate) but weaker loop-level rules. Both fall short of the video's acceptance-spec vision in the same ways.
 
 ## 5. Suggestions for improving yaawn's TDD loop-level rules
 
@@ -84,10 +84,10 @@ Note: ideas originating from the Farley video — behavior-driven tests (BDD/Ghe
 
 1. **Pre-agreed test seams as a plan artifact.** Add a `Test seams` row to the `### Design Decisions` table in `/yaawn-create-plan`. The seam list is agreed and explicitly approved by the human during the interactive planning phase (`/yaawn-grill-design` → `/yaawn-create-plan` → `/yaawn-save-plan`), before the issue is labelled ready — never during the afk run. `/yaawn-implement-plan` then only enforces: its review flags test files outside the approved seams as blocking. Turns "which test level?" into a contract the human signed off on before execution.
 2. **Anti-tautology rule.** In `yaawn-clean-code.typescript.instructions.md` §7 and `unit-tests.md`: expected values must come from an independent source (literal, worked example, acceptance criterion), never recomputed the way the code computes them. A tautological test asserts `discount(total)` equals `total * 0.9` while the code also computes `total * 0.9` — it passes by construction and can never catch wrong code; the review stage can flag assertions that mirror the implementation.
-3. **Tracer bullet as plan step 1.** First `### LLM Plan` step = one end-to-end happy-path behavior with one test at an agreed seam; no further tests before it passes. Prevents horizontal slicing. Worked example (vitest, matching repo conventions) for the AC "basket total is reduced by 10% when a discount code is applied" — one red test at the public seam (`Basket`), then minimal green code:
+3. **Vertical slice as plan step 1.** First `### LLM Plan` step = one end-to-end happy-path behavior with one test at an agreed seam; no further tests before it passes. Prevents horizontal slicing. Worked example (vitest, matching repo conventions) for the AC "basket total is reduced by 10% when a discount code is applied" — one red test at the public seam (`Basket`), then minimal green code:
 
    ```typescript
-   // basket.test.ts — the single tracer-bullet test, written first (it goes red)
+   // basket.test.ts — the single vertical-slice test, written first (it goes red)
    import { describe, it, expect } from "vitest";
    import { Basket } from "./basket";
 
@@ -131,6 +131,6 @@ Note: ideas originating from the Farley video — behavior-driven tests (BDD/Ghe
 4. **Move refactor out of the loop.** Drop "refactor while keeping tests green" from the per-step instruction (agents skip it); assign refactoring debt to the existing review/fix stage in `/yaawn-implement-plan`.
 5. **Sharper mock rule.** Mocks only at system boundaries (HTTP APIs, clock, randomness, fs/DB); never mock your own modules.
 6. **Auditable red-first.** Require each implement session to log `red confirmed: <test> failed with <reason>` in the progress log before writing code; `/yaawn-verify-executed-plan` checks the trail.
-7. **AC-to-test traceability.** Each test's progress note cites the acceptance criterion it proves; verify checks every AC maps to at least one executed test. Net effect: yes, every AC gets at least one test — the tests are written in the red-green loop (tracer bullet first, then widening), and item 7 makes the mapping a hard gate at verify time: an AC with no executed test fails verification and blocks the PR. The mapping is many-to-one allowed (several ACs may share one test), but never one-to-zero. The tests in this map are the same ones the loop already writes — mostly unit tests against public boundaries (the agreed seams, like the `Basket` example above), plus integration tests when a critical path crosses a real boundary (database, HTTP). No e2e tests are added by this proposal. Example mapping: AC "basket total is reduced by 10% when a discount code is applied" ← `basket.test.ts` → `"reduces the total by 10% when a SAVE10 code is applied"`, recorded in the progress log as `AC-1 ← basket.test.ts#...`.
+7. **AC-to-test traceability.** Each test's progress note cites the acceptance criterion it proves; verify checks every AC maps to at least one executed test. Net effect: yes, every AC gets at least one test — the tests are written in the red-green loop (vertical slice first, then widening), and item 7 makes the mapping a hard gate at verify time: an AC with no executed test fails verification and blocks the PR. The mapping is many-to-one allowed (several ACs may share one test), but never one-to-zero. The tests in this map are the same ones the loop already writes — mostly unit tests against public boundaries (the agreed seams, like the `Basket` example above), plus integration tests when a critical path crosses a real boundary (database, HTTP). No e2e tests are added by this proposal. Example mapping: AC "basket total is reduced by 10% when a discount code is applied" ← `basket.test.ts` → `"reduces the total by 10% when a SAVE10 code is applied"`, recorded in the progress log as `AC-1 ← basket.test.ts#...`.
 8. **Protect agreed tests from the agent — approval at plan time, enforcement afk.** Because the implementation runs afk, there is no mid-run approval. The review stage treats any change to tests at the approved seams as a blocking finding; the human resolves it afterwards in `/yaawn-verify-executed-plan` (which runs interactively, before the PR opens), keeping the agreed-seam contract intact when the implementation changes.
 9. **Optional coverage gate.** Offer a coverage-threshold command in the `yaawn-verification-commands.md` guidance.
