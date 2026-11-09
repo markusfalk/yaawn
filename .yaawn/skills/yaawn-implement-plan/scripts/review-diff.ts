@@ -2,9 +2,10 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { plansDir } from "../../../lib/yaawn-paths.js";
+import { metricsDir } from "./metrics.js";
 
-// The diff a review covers: changed files outside the plans directory,
-// packed into chunks by size, and snapshots that prove a review left the
+// The diff a review covers: changed files outside the plans and metrics
+// directories, packed into chunks by size, and snapshots that prove a review left the
 // tree untouched.
 
 interface TreeSnapshot {
@@ -38,7 +39,13 @@ const estimatedBytesPerDiffLine = 100;
 const safePathPattern = /^[A-Za-z0-9._@+/-]+$/;
 const numstatPattern = /^(-|\d+)\t(-|\d+)\t(.*)$/s;
 const gitOutputMaxBuffer = 512 * 1024 * 1024;
-const outsidePlansDir = ["--", ".", `:!${plansDir}`];
+// Working files and run logs are written by the run itself, never reviewed.
+const outsidePlansAndMetrics = [
+  "--",
+  ".",
+  `:!${plansDir}`,
+  `:!${metricsDir}`,
+];
 
 function git(args: string[]): string {
   return execFileSync("git", args, {
@@ -60,7 +67,13 @@ function untrackedFileContent(file: string): string | Buffer {
 
 function untrackedFilesHash(): string {
   const hash = createHash("sha256");
-  git(["ls-files", "--others", "--exclude-standard", "-z", ...outsidePlansDir])
+  git([
+    "ls-files",
+    "--others",
+    "--exclude-standard",
+    "-z",
+    ...outsidePlansAndMetrics,
+  ])
     .split("\0")
     .filter(Boolean)
     .forEach((file) =>
@@ -78,10 +91,10 @@ export function treeSnapshot(): TreeSnapshot {
       "status",
       "--porcelain",
       "--untracked-files=all",
-      ...outsidePlansDir,
+      ...outsidePlansAndMetrics,
     ]),
     trackedDiffHash: sha256(
-      git(["diff", "HEAD", "--binary", ...outsidePlansDir]),
+      git(["diff", "HEAD", "--binary", ...outsidePlansAndMetrics]),
     ),
     untrackedHash: untrackedFilesHash(),
   };
@@ -203,7 +216,8 @@ function assertSafePaths(entries: StatusEntry[]): void {
   );
 }
 
-// The actual diff outside the plans directory, not the plan's file list.
+// The actual diff outside the plans and metrics directories, not the plan's
+// file list.
 export function changedFiles(): DiffFile[] {
   const entries = parseStatusEntries(
     git([
@@ -211,12 +225,12 @@ export function changedFiles(): DiffFile[] {
       "--porcelain",
       "-z",
       "--untracked-files=all",
-      ...outsidePlansDir,
+      ...outsidePlansAndMetrics,
     ]),
   );
   assertSafePaths(entries);
   const changedLines = parseNumstat(
-    git(["diff", "HEAD", "--numstat", "-z", ...outsidePlansDir]),
+    git(["diff", "HEAD", "--numstat", "-z", ...outsidePlansAndMetrics]),
   );
   return entries.map((entry) => ({
     path: entry.path,
