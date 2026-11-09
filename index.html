@@ -1154,20 +1154,23 @@
             <h2 id="metrics-title">Metrics report</h2>
             <p>
               All five plan workflow steps — prepare, create, save, implement
-              and verify — log their tokens to
-              <code>.yaawn/metrics/yaawn-runs.jsonl</code>, main agent and
-              subagents added together, from the step's start to the end of
-              its job; chat after that is not counted. One command reads
-              the log back and prints a report in the terminal, then lets you
-              pick an issue to see its token details.
+              and verify — log their tokens, durations and peak context to a
+              per-issue log,
+              <code>.yaawn/metrics/runs/yaawn-&lt;issue&gt;.jsonl</code>,
+              written in the issue's worktree and committed with its branch —
+              meant to be committed, unlike <code>.yaawn/plans/</code> — with
+              main agent and subagents added together, counted from the step's
+              start to the end of its job; chat after that is not counted. One
+              command reads the logs back and prints a report in the terminal,
+              then lets you pick an issue to see its token details.
             </p>
             <p>
               <strong>Issue picker:</strong> every logged issue with the date
-              of its latest run, its runs by state and its total tokens over
-              all five steps, newest first, sessions without an issue under
-              “no issue”; a red dot marks an issue with a session over the
-              limit, an orange dot one at or above 90 %; the list scrolls,
-              and Quit, Escape or Ctrl+C end the report. <strong>Issue details:</strong> picking an issue
+              of its latest run, its runs by state, its total tokens over all
+              five steps and its total duration, newest first, runs without an
+              issue under “no issue”; a red dot marks an issue with a session
+              over the limit, an orange dot one at or above 90 %; the list
+              scrolls, and Quit, Escape or Ctrl+C end the report. <strong>Issue details:</strong> picking an issue
               clears the screen and shows only its details — its first and
               latest run, its runs by state and agents, then the five steps in
               the order prepare, create, save, implement, verify, each with
@@ -1181,7 +1184,7 @@
             </p>
             <p>
               The report needs a terminal and no longer runs in pipes, scripts
-              or CI; the raw log stays readable with <code>jq</code>.
+              or CI; the raw logs stay readable with <code>jq</code>.
             </p>
           </div>
 
@@ -1194,8 +1197,9 @@
                 </div>
                 <ul class="stage-list">
                   <li>
-                    Run statistics: runs by state, runs with token data and
-                    peaks, unreadable lines.
+                    Run statistics — runs by state, runs with token data and
+                    peaks, unreadable lines — then every run, newest first,
+                    with its date, issue, state and duration.
                   </li>
                   <li>
                     Finished issues in time order, one row each with resumed
@@ -2538,38 +2542,70 @@
           </div>
 
           <div class="changelog-list">
-            <article class="changelog-entry reveal" id="changelog-v0-9-0">
+            <article class="changelog-entry reveal" id="changelog-v0-10-0">
               <header class="changelog-header">
-                <h3 class="changelog-version">v0.9.0</h3>
-                <span class="changelog-date">2026-11-03</span>
+                <h3 class="changelog-version">v0.10.0</h3>
+                <span class="changelog-date">2026-11-09</span>
                 <span class="changelog-package">@yaawn/workflow</span>
               </header>
               <div class="changelog-group">
                 <h4 class="changelog-group-title">Features</h4>
                 <ul class="changelog-items">
                   <li>
-                    Setup is reordered around <code>.yaawn/</code> as the single
-                    leading directory: skills, instructions, output styles, and
-                    config live there, and each coding agent you check pulls in
-                    what it can — Copilot gets
-                    <code>.github/instructions/yaawn</code> and
-                    <code>.github/skills</code>, Claude Code gets
-                    <code>.claude/rules/yaawn</code> plus one link per skill and
-                    output style, and Vibe gets <code>.yaawn/skills</code> in
-                    the <code>skill_paths</code> of
-                    <code>.vibe/config.toml</code>.
+                    All five workflow steps — prepare, create, save, implement
+                    and verify — now log their token usage, durations and peak
+                    context to a per-issue log,
+                    <code>.yaawn/metrics/runs/yaawn-&lt;issue&gt;.jsonl</code>,
+                    written in the issue's worktree and committed with its
+                    branch, so token usage and failures can be observed over
+                    time.
                   </li>
                   <li>
-                    The setup now asks which coding agents your team uses —
-                    several can be checked — and, separately, which one runs the
-                    overnight sessions, since overnight runs can only use one.
+                    New <code>npx @yaawn/workflow metrics</code> command: an
+                    interactive terminal report with run statistics, every run,
+                    the token trend per issue with an up/down/flat verdict,
+                    peak context against the context limit (120,000 tokens, or
+                    <code>contextLimitTokens</code> in
+                    <code>.yaawn/yaawn-settings.json</code>), an issue picker,
+                    and per-issue details per step. Needs a terminal; the raw
+                    JSONL stays readable with <code>jq</code>.
                   </li>
                   <li>
-                    yaawn no longer edits your own files: instead of writing
-                    into
-                    <code>AGENTS.md</code> or <code>CLAUDE.md</code>, it only
-                    creates links for the checked agents and removes the links
-                    of the unchecked ones.
+                    The overnight run now also runs the project's verification
+                    commands on the final code — fixing what fails in up to 3
+                    fix sessions — and leaves a record;
+                    <code>/yaawn-verify-executed-plan</code> skips the commands
+                    when that record passed on exactly this code, and stops when
+                    it failed on it.
+                  </li>
+                  <li>
+                    Grilling sessions now run an open grill first — questioning
+                    everything — and only then work through the checklist over
+                    the open frontier.
+                  </li>
+                  <li>
+                    New declarative programming instructions
+                    (<code>yaawn-declarative.instructions.md</code>).
+                  </li>
+                </ul>
+              </div>
+              <div class="changelog-group">
+                <h4 class="changelog-group-title">Bug fixes</h4>
+                <ul class="changelog-items">
+                  <li>
+                    Verification no longer fingerprints
+                    <code>.yaawn/metrics/</code> together with the code.
+                  </li>
+                  <li>
+                    Plain-language (eli5) summaries no longer use analogies and
+                    print less.
+                  </li>
+                  <li>
+                    The implementer now receives the acceptance criteria for
+                    testing.
+                  </li>
+                  <li>
+                    “Tracer bullet” is now called “vertical slice” throughout.
                   </li>
                 </ul>
               </div>
@@ -2577,6 +2613,45 @@
 
             <details class="changelog-older">
               <summary class="changelog-toggle">Show older releases</summary>
+
+              <article class="changelog-entry reveal" id="changelog-v0-9-0">
+                <header class="changelog-header">
+                  <h3 class="changelog-version">v0.9.0</h3>
+                  <span class="changelog-date">2026-11-03</span>
+                  <span class="changelog-package">@yaawn/workflow</span>
+                </header>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Features</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      Setup is reordered around <code>.yaawn/</code> as the
+                      single leading directory: skills, instructions, output
+                      styles, and config live there, and each coding agent you
+                      check pulls in what it can — Copilot gets
+                      <code>.github/instructions/yaawn</code> and
+                      <code>.github/skills</code>, Claude Code gets
+                      <code>.claude/rules/yaawn</code> plus one link per skill
+                      and output style, and Vibe gets
+                      <code>.yaawn/skills</code> in the
+                      <code>skill_paths</code> of
+                      <code>.vibe/config.toml</code>.
+                    </li>
+                    <li>
+                      The setup now asks which coding agents your team uses —
+                      several can be checked — and, separately, which one runs
+                      the overnight sessions, since overnight runs can only use
+                      one.
+                    </li>
+                    <li>
+                      yaawn no longer edits your own files: instead of writing
+                      into
+                      <code>AGENTS.md</code> or <code>CLAUDE.md</code>, it only
+                      creates links for the checked agents and removes the
+                      links of the unchecked ones.
+                    </li>
+                  </ul>
+                </div>
+              </article>
 
               <article class="changelog-entry reveal" id="changelog-v0-8-0">
                 <header class="changelog-header">
