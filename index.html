@@ -66,7 +66,6 @@
           <nav class="site-nav" aria-label="Sections">
             <a href="#workflow">Workflow</a>
             <a href="#installation">Installation</a>
-            <a href="#metrics">Metrics</a>
             <a href="#skills">Skills</a>
             <a href="#prerequisites">Prerequisites</a>
             <a href="#known-issues">Known Issues</a>
@@ -1140,139 +1139,6 @@
                   </svg>
                   npx @yaawn/workflow
                 </button>
-              </article>
-            </li>
-          </ol>
-        </div>
-      </section>
-
-      <section class="section" id="metrics" aria-labelledby="metrics-title">
-        <div class="container">
-          <div class="section-head">
-            <h2 id="metrics-title">Metrics report</h2>
-            <p>
-              All five plan workflow steps — prepare, create, save, implement
-              and verify — log their tokens, durations and peak context to a
-              per-issue log,
-              <code>.yaawn/metrics/runs/yaawn-&lt;issue&gt;.jsonl</code>,
-              written in the issue's worktree and committed with its branch —
-              meant to be committed, unlike <code>.yaawn/plans/</code> — with
-              main agent and subagents added together, counted from the step's
-              start to the end of its job; chat after that is not counted. One
-              command reads the logs back and prints a report in the terminal,
-              then lets you pick an issue to see its token details.
-            </p>
-            <p>
-              <strong>Issue picker:</strong> every logged issue with the date of
-              its latest run, its runs by state, its total tokens over all five
-              steps and its total duration, newest first, runs without an issue
-              under “no issue”; a red dot marks an issue with a session over the
-              limit, an orange dot one at or above 90 %; the list scrolls, and
-              Quit, Escape or Ctrl+C end the report.
-              <strong>Issue details:</strong> picking an issue clears the screen
-              and shows only its details — its first and latest run, its runs by
-              state and agents, then the five steps in the order prepare,
-              create, save, implement, verify, each with its subtotal — every
-              run of prepare, create, save and verify with its date and time,
-              implement's sessions added up over all runs, grouped by stage; a
-              step without records shows “no data” — a stacked bar of fresh,
-              cached and output tokens, the token counts, share of the issue
-              total, and the total over all five steps; “partial” and “no data”
-              mark sessions with usage in only some or no runs.
-            </p>
-            <p>
-              The report needs a terminal and no longer runs in pipes, scripts
-              or CI; the raw logs stay readable with <code>jq</code>.
-            </p>
-          </div>
-
-          <ol class="stages stages-2">
-            <li class="stage reveal">
-              <article class="stage-card">
-                <div class="stage-top">
-                  <span class="stage-number" aria-hidden="true">01</span>
-                  <h3 class="stage-title">Token trend</h3>
-                </div>
-                <ul class="stage-list">
-                  <li>
-                    Run statistics — runs by state, runs with token data and
-                    peaks, unreadable lines — then every run, newest first, with
-                    its date, issue, state and duration.
-                  </li>
-                  <li>
-                    Finished issues in time order, one row each with resumed
-                    runs merged, as fresh, cached and output bars — total per
-                    run and per plan step.
-                  </li>
-                  <li>
-                    <strong>Verdict:</strong> ▲ up, ▼ down or → flat for the
-                    latest run against the average of earlier runs (±10 %).
-                  </li>
-                </ul>
-                <button
-                  class="command"
-                  type="button"
-                  data-copy="npx @yaawn/workflow metrics"
-                  title="Click to copy"
-                >
-                  <svg
-                    class="copy-icon"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <rect
-                      x="5.5"
-                      y="5.5"
-                      width="8"
-                      height="8"
-                      rx="1.5"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                    />
-                    <path
-                      d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                    />
-                  </svg>
-                  npx @yaawn/workflow metrics
-                </button>
-              </article>
-            </li>
-
-            <li class="stage reveal">
-              <article class="stage-card">
-                <div class="stage-top">
-                  <span class="stage-number" aria-hidden="true">02</span>
-                  <h3 class="stage-title">Peak context vs. limit</h3>
-                </div>
-                <ul class="stage-list">
-                  <li>
-                    Only the sessions whose recorded peak context is at or above
-                    90 % of the limit or over it, newest run first, one line
-                    each with the issue, the run's date and time and the session
-                    name.
-                  </li>
-                  <li>
-                    Marked “over limit” or “≥ 90 %”; Vibe sessions show “last
-                    turn, not peak”. When none is near, one line says all
-                    sessions stayed below 90 %.
-                  </li>
-                  <li>
-                    <strong>Limit:</strong> 120,000 tokens, or
-                    <code>contextLimitTokens</code> in
-                    <code>.yaawn/yaawn-settings.json</code>.
-                  </li>
-                  <li>
-                    Session bars — peak context and the session rows of the
-                    issue details — are coloured by their peak context: red over
-                    the limit, orange at or above 90 % and in the brand colour
-                    below; totals and sessions without a recorded peak stay in
-                    the brand colour.
-                  </li>
-                </ul>
               </article>
             </li>
           </ol>
@@ -2515,9 +2381,6 @@
           <article class="known-issues-card reveal">
             <ul class="known-issues-list">
               <li>Support Context.md files and scoping.</li>
-              <li>
-                Improve performance (keep each session below ~120k tokens).
-              </li>
               <li>Include behavior driven development.</li>
               <li>Add Codex support.</li>
               <li>Migrate old files with new versions of the workflow.</li>
