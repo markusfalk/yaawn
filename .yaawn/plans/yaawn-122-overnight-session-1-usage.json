@@ -1,0 +1,144 @@
+{
+  "totalPremiumRequestCost": 15,
+  "totalUserRequests": 1,
+  "totalNanoAiu": 114890540000,
+  "aiCreditsStatus": "complete",
+  "tokenDetails": {
+    "input": {
+      "tokenCount": 48
+    },
+    "cache_read": {
+      "tokenCount": 1561642
+    },
+    "cache_write": {
+      "tokenCount": 96477
+    },
+    "output": {
+      "tokenCount": 17700
+    }
+  },
+  "totalApiDurationMs": 153638,
+  "sessionStartTime": "2026-11-08T11:11:30.125Z",
+  "codeChanges": {
+    "linesAdded": 218,
+    "linesRemoved": 19,
+    "filesModifiedCount": 4,
+    "filesModified": [
+      "/Users/markusfalk/projects/yaawn/yaawn-122-metrics-report-shows-no-data-for-vibe-in/.yaawn/plans/yaawn-122-progress.md",
+      "/Users/markusfalk/projects/yaawn/yaawn-122-metrics-report-shows-no-data-for-vibe-in/packages/workflow/agents/skills/yaawn-implement-plan/scripts/step-usage.test.ts",
+      "/Users/markusfalk/projects/yaawn/yaawn-122-metrics-report-shows-no-data-for-vibe-in/packages/workflow/agents/skills/yaawn-implement-plan/scripts/peak.ts",
+      "/Users/markusfalk/projects/yaawn/yaawn-122-metrics-report-shows-no-data-for-vibe-in/packages/workflow/agents/skills/yaawn-implement-plan/scripts/step-usage.ts"
+    ]
+  },
+  "modelMetrics": {
+    "claude-opus-5.5": {
+      "requests": {
+        "count": 23,
+        "cost": 15
+      },
+      "usage": {
+        "inputTokens": 1658167,
+        "outputTokens": 17700,
+        "cacheReadTokens": 1561642,
+        "cacheWriteTokens": 96477,
+        "reasoningTokens": 4516
+      },
+      "cacheExpiresAt": "2026-11-08T11:19:05.617Z",
+      "totalNanoAiu": 114890540000,
+      "aiCreditsStatus": "complete",
+      "tokenDetails": {
+        "input": {
+          "tokenCount": 48
+        },
+        "cache_read": {
+          "tokenCount": 1561642
+        },
+        "cache_write": {
+          "tokenCount": 96477
+        },
+        "output": {
+          "tokenCount": 17700
+        }
+      }
+    }
+  },
+  "agentMetrics": {
+    "main": {
+      "totalApiDurationMs": 153638,
+      "totalNanoAiu": 114890540000,
+      "modelMetrics": {
+        "claude-opus-5.5": {
+          "requests": {
+            "count": 23,
+            "cost": 15
+          },
+          "usage": {
+            "inputTokens": 1658167,
+            "outputTokens": 17700,
+            "cacheReadTokens": 1561642,
+            "cacheWriteTokens": 96477,
+            "reasoningTokens": 4516
+          },
+          "totalNanoAiu": 114890540000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 48
+            },
+            "cache_read": {
+              "tokenCount": 1561642
+            },
+            "cache_write": {
+              "tokenCount": 96477
+            },
+            "output": {
+              "tokenCount": 17700
+            }
+          }
+        }
+      }
+    }
+  },
+  "providerModelMetrics": [
+    {
+      "provider": {
+        "id": "copilot",
+        "label": "GitHub Copilot",
+        "kind": "copilot"
+      },
+      "modelId": "claude-opus-5.5",
+      "metrics": {
+        "requests": {
+          "count": 23,
+          "cost": 15
+        },
+        "usage": {
+          "inputTokens": 1658167,
+          "outputTokens": 17700,
+          "cacheReadTokens": 1561642,
+          "cacheWriteTokens": 96477,
+          "reasoningTokens": 4516
+        },
+        "totalNanoAiu": 114890540000,
+        "aiCreditsStatus": "complete",
+        "tokenDetails": {
+          "input": {
+            "tokenCount": 48
+          },
+          "cache_read": {
+            "tokenCount": 1561642
+          },
+          "cache_write": {
+            "tokenCount": 96477
+          },
+          "output": {
+            "tokenCount": 17700
+          }
+        }
+      },
+      "modelDisplayName": "Claude Opus 5.5"
+    }
+  ],
+  "currentModel": "claude-opus-5.5",
+  "lastCallInputTokens": 96479,
+  "lastCallOutputTokens": 399
+}

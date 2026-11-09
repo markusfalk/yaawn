@@ -19,6 +19,7 @@ import {
   finishStep,
   newestClaudeSession,
   newestCopilotSession,
+  newestVibeSession,
   parseStepCommand,
   runStepUsage,
   startStep,
@@ -377,11 +378,60 @@ const claudeProject = (): string => {
   return project;
 };
 
-const vibeSession = (stats: unknown): string => {
-  const sessionDir = path.join(vibeHome, "logs", "session", "session_20261107_100000_ab12");
-  mkdirSync(sessionDir, { recursive: true });
-  writeFileSync(path.join(sessionDir, "meta.json"), JSON.stringify({ stats }));
+const vibeSessionId = "3b241101-e2bb-4255-8caf-4136c566a962";
+
+const unifiedVibeSession = (): string => {
+  const sessionDir = path.join(vibeHome, "logs", "session", "unified", vibeSessionId);
+  mkdirSync(path.join(sessionDir, "journal"), { recursive: true });
+  writeFileSync(
+    path.join(sessionDir, "meta.json"),
+    JSON.stringify({ session_id: vibeSessionId, parent_session_id: null, child_sessions: [], stats: null }),
+  );
   return sessionDir;
+};
+
+const vibeCall = (
+  timestamp: string,
+  actionId: string,
+  usage: { input: number; cached: number; output: number },
+): string =>
+  JSON.stringify({
+    type: "core_input",
+    sequence: 1,
+    payload: {
+      input: {
+        command: {
+          type: "completion_succeeded",
+          action_id: actionId,
+          result: {
+            finish_reason: "stop",
+            parts: [{ type: "text", text: "never logged" }],
+            usage: {
+              input_tokens: usage.input,
+              cached_input_tokens: usage.cached,
+              output_tokens: usage.output,
+              cache_write_tokens: 0,
+              reasoning_tokens: 0,
+            },
+          },
+        },
+        determinism: { random_seed: 1, time_unix_ms: Date.parse(timestamp) },
+      },
+    },
+  });
+
+// An older unified session beside the parent, so it is never the newest one.
+const childVibeSession = (id: string, parentId: string | null, calls: string[]): string => {
+  const childDir = path.join(vibeHome, "logs", "session", "unified", id);
+  mkdirSync(path.join(childDir, "journal"), { recursive: true });
+  writeFileSync(
+    path.join(childDir, "meta.json"),
+    JSON.stringify({ session_id: id, parent_session_id: parentId, child_sessions: [] }),
+  );
+  writeFileSync(path.join(childDir, "journal", "000001.jsonl"), calls.join("\n") + "\n");
+  utimesSync(path.join(childDir, "meta.json"), new Date(0), new Date(0));
+  utimesSync(childDir, new Date(0), new Date(0));
+  return childDir;
 };
 
 const markerNames = (): string[] =>
@@ -432,18 +482,90 @@ describe("step usage for Claude and Vibe", () => {
     expect(readFileSync(logPath(), "utf-8")).not.toContain("never logged");
   });
 
-  it("logs a Vibe step with no usage and the peak from the session meta", async () => {
-    vibeSession({ last_turn_prompt_tokens: 12_345 });
+  it("logs a unified Vibe step's usage and peak over the window from the session journal", async () => {
+    const sessionDir = unifiedVibeSession();
     startStep("verify", context(startedAt));
-    expect(markerNames()).toEqual(["vibe-verify.json"]);
+    writeFileSync(
+      path.join(sessionDir, "journal", "000001.jsonl"),
+      [
+        vibeCall("2026-11-07T09:59:00.000Z", "act-old", { input: 9_000, cached: 9, output: 9 }),
+        vibeCall("2026-11-07T10:01:00.000Z", "act-1", { input: 2_000, cached: 500, output: 40 }),
+        vibeCall("2026-11-07T10:03:00.000Z", "act-2", { input: 5_000, cached: 3_000, output: 60 }),
+        vibeCall("2026-11-07T10:06:00.000Z", "act-new", { input: 9_000, cached: 9, output: 9 }),
+      ].join("\n") + "\n",
+    );
 
     const record = await finishStep("verify", 115, context(finishedAt));
 
     expect(record).toMatchObject({ agent: "vibe", durationMs: 300_000 });
-    expect(record?.sessions[0]).toMatchObject({
-      usage: null,
-      peakContext: { tokens: 12_345, kind: "lastTurn" },
+    expect(record?.sessions[0]).toEqual({
+      session: "verify",
+      usage: {
+        allAgents: { inputTokens: 7_000, cachedTokens: 3_500, outputTokens: 100 },
+      },
+      peakContext: { tokens: 5_000, kind: "peak" },
+      durationMs: 300_000,
     });
+    expect(readFileSync(logPath(), "utf-8")).not.toContain("never logged");
+  });
+
+  it("adds the windowed usage of a unified Vibe session's child sessions to the step total", async () => {
+    const sessionDir = unifiedVibeSession();
+    const listedChildId = "5d3a2c1b-0f9e-4d8c-b7a6-958473625140";
+    const linkedChildId = "6e4b3d2c-1a0f-4e9d-c8b7-a69584736251";
+    const grandchildId = "7f5c4e3d-2b1a-4f0e-d9c8-b7a695847362";
+    const strangerId = "8a6d5f4e-3c2b-4a1f-e0d9-c8b7a6958473";
+    writeFileSync(
+      path.join(sessionDir, "meta.json"),
+      JSON.stringify({ session_id: vibeSessionId, parent_session_id: null, child_sessions: [listedChildId] }),
+    );
+    childVibeSession(listedChildId, null, [
+      vibeCall("2026-11-07T10:02:00.000Z", "act-listed", { input: 300, cached: 100, output: 3 }),
+      vibeCall("2026-11-07T10:07:00.000Z", "act-listed-late", { input: 9_000, cached: 9, output: 9 }),
+    ]);
+    childVibeSession(linkedChildId, vibeSessionId, [
+      vibeCall("2026-11-07T10:02:30.000Z", "act-linked", { input: 400, cached: 200, output: 4 }),
+    ]);
+    childVibeSession(grandchildId, linkedChildId, [
+      vibeCall("2026-11-07T10:03:30.000Z", "act-grandchild", { input: 500, cached: 0, output: 5 }),
+    ]);
+    childVibeSession(strangerId, null, [
+      vibeCall("2026-11-07T10:02:00.000Z", "act-stranger", { input: 9_000, cached: 9, output: 9 }),
+    ]);
+    startStep("prepare", context(startedAt));
+    writeFileSync(
+      path.join(sessionDir, "journal", "000001.jsonl"),
+      vibeCall("2026-11-07T10:01:00.000Z", "act-1", { input: 2_000, cached: 500, output: 40 }) + "\n",
+    );
+
+    const record = await finishStep("prepare", 115, context(finishedAt));
+
+    expect(record?.sessions[0]?.usage).toEqual({
+      allAgents: { inputTokens: 3_200, cachedTokens: 800, outputTokens: 52 },
+    });
+  });
+
+  it("detects a Vibe session only with a real meta.json and names its marker after the session", () => {
+    const sessionsDir = path.join(vibeHome, "logs", "session");
+    mkdirSync(path.join(sessionsDir, "continue-pointers"), { recursive: true });
+    mkdirSync(path.join(sessionsDir, "unified", "not-a-uuid"), { recursive: true });
+    writeFileSync(path.join(sessionsDir, "unified", "not-a-uuid", "meta.json"), "{}");
+    expect(newestVibeSession(vibeHome)).toBeNull();
+
+    const legacyDir = path.join(sessionsDir, "session_20261107_095000_abcd1234");
+    mkdirSync(legacyDir);
+    writeFileSync(path.join(legacyDir, "meta.json"), "{}");
+    utimesSync(legacyDir, new Date(0), new Date(0));
+    utimesSync(path.join(legacyDir, "meta.json"), new Date(0), new Date(0));
+    expect(newestVibeSession(vibeHome)).toMatchObject({
+      format: "legacy",
+      sessionId: "session_20261107_095000_abcd1234",
+    });
+
+    unifiedVibeSession();
+    expect(newestVibeSession(vibeHome)).toMatchObject({ format: "unified", sessionId: vibeSessionId });
+    startStep("save", context(startedAt));
+    expect(markerNames()).toEqual([`vibe-${vibeSessionId}-save.json`]);
   });
 
   it("detects the agent from the newest session, then the settings, then unknown", async () => {
@@ -469,5 +591,164 @@ describe("step usage for Claude and Vibe", () => {
     writeFileSync(path.join(project, "not-a-uuid.jsonl"), "");
 
     expect(newestClaudeSession(claudeHome)).toBeNull();
+  });
+});
+
+const writeVibeJournal = (sessionDir: string, name: string, lines: string[]): void =>
+  writeFileSync(path.join(sessionDir, "journal", name), lines.join("\n") + "\n");
+
+const withSessionMeta = (sessionDir: string, childIds: string[]): void =>
+  writeFileSync(
+    path.join(sessionDir, "meta.json"),
+    JSON.stringify({ session_id: vibeSessionId, parent_session_id: null, child_sessions: childIds }),
+  );
+
+describe("unified Vibe step usage hardening", () => {
+  const childId = "5d3a2c1b-0f9e-4d8c-b7a6-958473625140";
+
+  beforeEach(() => {
+    utimesSync(eventsPath, new Date(0), new Date(0));
+  });
+
+  it("counts a call journaled twice under one action_id once", async () => {
+    const sessionDir = unifiedVibeSession();
+    startStep("create", context(startedAt));
+    const call = vibeCall("2026-11-07T10:01:00.000Z", "act-1", { input: 2_000, cached: 500, output: 40 });
+    writeVibeJournal(sessionDir, "000001.jsonl", [call]);
+    writeVibeJournal(sessionDir, "000002.jsonl", [call]);
+
+    const record = await finishStep("create", 115, context(finishedAt));
+
+    expect(record?.sessions[0]?.usage).toEqual({
+      allAgents: { inputTokens: 2_000, cachedTokens: 500, outputTokens: 40 },
+    });
+  });
+
+  it("counts calls exactly at the step's start and finish, and none a millisecond outside", async () => {
+    const sessionDir = unifiedVibeSession();
+    startStep("create", context(startedAt));
+    writeVibeJournal(sessionDir, "000001.jsonl", [
+      vibeCall("2026-11-07T09:59:59.999Z", "act-before", { input: 9_000, cached: 9, output: 9 }),
+      vibeCall("2026-11-07T10:00:00.000Z", "act-start", { input: 100, cached: 10, output: 1 }),
+      vibeCall("2026-11-07T10:05:00.000Z", "act-finish", { input: 200, cached: 20, output: 2 }),
+      vibeCall("2026-11-07T10:05:00.001Z", "act-after", { input: 9_000, cached: 9, output: 9 }),
+    ]);
+
+    const record = await finishStep("create", 115, context(finishedAt));
+
+    expect(record?.sessions[0]).toMatchObject({
+      usage: { allAgents: { inputTokens: 300, cachedTokens: 30, outputTokens: 3 } },
+      peakContext: { tokens: 200, kind: "peak" },
+    });
+  });
+
+  it("logs no data when the window holds no call", async () => {
+    const sessionDir = unifiedVibeSession();
+    startStep("save", context(startedAt));
+    writeVibeJournal(sessionDir, "000001.jsonl", [
+      vibeCall("2026-11-07T09:59:00.000Z", "act-old", { input: 9_000, cached: 9, output: 9 }),
+    ]);
+
+    const record = await finishStep("save", 115, context(finishedAt));
+
+    expect(record?.sessions[0]).toMatchObject({ usage: null, peakContext: null });
+    expect(loggedLines()).toHaveLength(1);
+  });
+
+  it("skips malformed and oversized journal lines and still counts the lines after them", async () => {
+    const sessionDir = unifiedVibeSession();
+    startStep("save", context(startedAt));
+    const oversized = JSON.stringify({
+      ...JSON.parse(vibeCall("2026-11-07T10:01:00.000Z", "act-giant", { input: 9_000, cached: 9, output: 9 })),
+      padding: "x".repeat(1024 * 1024),
+    });
+    writeVibeJournal(sessionDir, "000001.jsonl", [
+      "not json core_input",
+      oversized,
+      '{"type":"core_input","payload":{"input":{"command":{"action_id":"act-bad","result":{"usage":{"input_tokens":-5}}},"determinism":{"time_unix_ms":"soon"}}}}',
+      vibeCall("2026-11-07T10:02:00.000Z", "act-1", { input: 1_000, cached: 400, output: 50 }),
+    ]);
+
+    const record = await finishStep("save", 115, context(finishedAt));
+
+    expect(record?.sessions[0]).toMatchObject({
+      usage: { allAgents: { inputTokens: 1_000, cachedTokens: 400, outputTokens: 50 } },
+      peakContext: { tokens: 1_000, kind: "peak" },
+    });
+  });
+
+  it.each([
+    [
+      "a symlinked journal folder",
+      (sessionDir: string): void => {
+        const outside = path.join(dir, "outside-journal");
+        mkdirSync(outside);
+        writeFileSync(
+          path.join(outside, "000001.jsonl"),
+          vibeCall("2026-11-07T10:01:00.000Z", "act-outside", { input: 9_000, cached: 9, output: 9 }) + "\n",
+        );
+        rmSync(path.join(sessionDir, "journal"), { recursive: true });
+        symlinkSync(outside, path.join(sessionDir, "journal"));
+      },
+    ],
+    [
+      "a child session without a journal",
+      (sessionDir: string): void => {
+        withSessionMeta(sessionDir, [childId]);
+        const childDir = childVibeSession(childId, null, []);
+        rmSync(path.join(childDir, "journal"), { recursive: true });
+        utimesSync(childDir, new Date(0), new Date(0));
+      },
+    ],
+  ])("logs no data, warns and clears the marker with %s", async (_case, breakJournal) => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const sessionDir = unifiedVibeSession();
+    startStep("verify", context(startedAt));
+    breakJournal(sessionDir);
+
+    const record = await finishStep("verify", 115, context(finishedAt));
+
+    expect(record?.sessions[0]).toMatchObject({ usage: null, peakContext: null });
+    expect(loggedLines()).toHaveLength(1);
+    expect(markers()).toEqual([]);
+    expect(stderr).toHaveBeenCalledWith(
+      expect.stringMatching(/^step-usage: could not read the Vibe usage .*no data$/),
+    );
+    expect(stderr).toHaveBeenCalledWith(
+      expect.stringMatching(/^step-usage: could not read the Vibe peak context .*no data$/),
+    );
+    stderr.mockRestore();
+  });
+
+  it("records nothing when a newer session takes over mid-step", async () => {
+    const sessionDir = unifiedVibeSession();
+    startStep("prepare", context(startedAt));
+    utimesSync(path.join(sessionDir, "meta.json"), new Date(0), new Date(0));
+    utimesSync(sessionDir, new Date(0), new Date(0));
+    const newerId = "9b7e6a5f-4d3c-4b2a-8f1e-d9c8b7a69584";
+    const newerDir = path.join(path.dirname(sessionDir), newerId);
+    mkdirSync(path.join(newerDir, "journal"), { recursive: true });
+    writeFileSync(path.join(newerDir, "meta.json"), JSON.stringify({ session_id: newerId }));
+
+    expect(await finishStep("prepare", 115, context(finishedAt))).toBeNull();
+
+    expect(loggedLines()).toEqual([]);
+    expect(markers()).toEqual([`vibe-${vibeSessionId}-prepare.json`]);
+  });
+
+  it("takes a child session's larger call as the step's peak context", async () => {
+    const sessionDir = unifiedVibeSession();
+    withSessionMeta(sessionDir, [childId]);
+    childVibeSession(childId, vibeSessionId, [
+      vibeCall("2026-11-07T10:02:00.000Z", "act-child", { input: 8_000, cached: 6_000, output: 20 }),
+    ]);
+    startStep("create", context(startedAt));
+    writeVibeJournal(sessionDir, "000001.jsonl", [
+      vibeCall("2026-11-07T10:01:00.000Z", "act-1", { input: 2_000, cached: 500, output: 40 }),
+    ]);
+
+    const record = await finishStep("create", 115, context(finishedAt));
+
+    expect(record?.sessions[0]?.peakContext).toEqual({ tokens: 8_000, kind: "peak" });
   });
 });

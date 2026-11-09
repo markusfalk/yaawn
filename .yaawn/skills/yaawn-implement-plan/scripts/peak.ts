@@ -12,8 +12,9 @@ import path from "node:path";
 import type { Readable } from "node:stream";
 
 // Peak context per agent session: the input of its largest single model call,
-// cached tokens included, from the main agent or a subagent. Vibe exposes no
-// per-call data, so its value is the last turn's context, not a peak.
+// cached tokens included, from the main agent or a subagent. Legacy Vibe
+// sessions expose no per-call data, so their value is the last turn's
+// context, not a peak; unified Vibe sessions journal every call.
 
 export interface PeakContext {
   tokens: number;
@@ -26,7 +27,9 @@ const maxLineBytes = 1024 * 1024;
 const chunkBytes = 64 * 1024;
 const newline = 0x0a;
 const usageRecordMarker = '"session.usage_record"';
-const maxVibeMetaBytes = 8 * 1024 * 1024;
+export const maxVibeMetaBytes = 8 * 1024 * 1024;
+const coreInputMarker = '"core_input"';
+const journalNamePattern = /^[A-Za-z0-9][A-Za-z0-9._-]*\.jsonl$/;
 const subagentIdPattern = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -53,7 +56,11 @@ function parsedFields(line: string): Fields | null {
 // unparsable timestamp is never in the window.
 export function isInWindow(timestamp: unknown, from: Date, to: Date): boolean {
   const time = typeof timestamp === "string" ? Date.parse(timestamp) : NaN;
-  return time >= from.getTime() && time <= to.getTime();
+  return isTimeInWindow(time, from, to);
+}
+
+function isTimeInWindow(timeMs: number, from: Date, to: Date): boolean {
+  return timeMs >= from.getTime() && timeMs <= to.getTime();
 }
 
 function usageRecordInputTokens(event: Fields | null): number | null {
@@ -265,6 +272,85 @@ export function vibeSessionLastTurn(sessionDir: string): PeakContext {
   }
   if (lastTurn < 0) throw new Error(`${sessionDir} has no last turn`);
   return { tokens: lastTurn, kind: "lastTurn" };
+}
+
+// One model call of a unified Vibe session: its raw snake_case usage.
+export interface VibeCall {
+  actionId: string;
+  usage: Fields;
+}
+
+// A journal line's model call when it lies in [from, to], else null. Only
+// `core_input` records count: `action_result` repeats the same usage.
+function vibeCallInWindow(line: string, from: Date, to: Date): VibeCall | null {
+  if (!line.includes(coreInputMarker)) return null;
+  const record = parsedFields(line);
+  if (record?.type !== "core_input") return null;
+  const input = fieldsOf(fieldsOf(record.payload)?.input);
+  const timeMs = fieldsOf(input?.determinism)?.time_unix_ms;
+  if (!isTokenCount(timeMs) || !isTimeInWindow(timeMs, from, to)) return null;
+  const command = fieldsOf(input?.command);
+  const usage = fieldsOf(fieldsOf(command?.result)?.usage);
+  if (typeof command?.action_id !== "string" || !usage) return null;
+  return { actionId: command.action_id, usage };
+}
+
+// The session's journal files: plain .jsonl names, regular files only,
+// in a real journal folder — never through a symlink.
+function vibeJournalFiles(sessionDir: string): string[] {
+  const journalDir = path.join(sessionDir, "journal");
+  if (!realDirectory(sessionDir) || !realDirectory(journalDir)) {
+    throw new Error(`${journalDir} is not a directory`);
+  }
+  return readdirSync(journalDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && journalNamePattern.test(entry.name))
+    .map((entry) => path.join(journalDir, entry.name))
+    .sort();
+}
+
+// Calls onCall once per model call in [from, to] of a unified Vibe session's
+// journal: a call journaled again under the same action_id is skipped. Pass
+// one seenActionIds set to dedupe across several sessions.
+// Throws when the journal cannot be read.
+export function forEachVibeCallInWindow(
+  sessionDir: string,
+  from: Date,
+  to: Date,
+  onCall: (call: VibeCall) => void,
+  seenActionIds: Set<string> = new Set(),
+): void {
+  for (const journal of vibeJournalFiles(sessionDir)) {
+    forEachSafeLine(journal, (line) => {
+      const call = vibeCallInWindow(line, from, to);
+      if (!call || seenActionIds.has(call.actionId)) return;
+      seenActionIds.add(call.actionId);
+      onCall(call);
+    });
+  }
+}
+
+// The largest call in [from, to] over the given unified Vibe sessions (a
+// session and its child sessions); Vibe's input_tokens already include the
+// cached tokens. Null when the window holds no call.
+export function vibeWindowPeak(
+  sessionDirs: readonly string[],
+  from: Date,
+  to: Date,
+): PeakContext | null {
+  let peak = -1;
+  const seenActionIds = new Set<string>();
+  for (const sessionDir of sessionDirs) {
+    forEachVibeCallInWindow(
+      sessionDir,
+      from,
+      to,
+      ({ usage }) => {
+        if (isTokenCount(usage.input_tokens)) peak = Math.max(peak, usage.input_tokens);
+      },
+      seenActionIds,
+    );
+  }
+  return peak < 0 ? null : { tokens: peak, kind: "peak" };
 }
 
 const claudeInputFields = [

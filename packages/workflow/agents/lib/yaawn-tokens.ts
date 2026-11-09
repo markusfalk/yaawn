@@ -67,6 +67,20 @@ export function copilotTokens(usage: unknown): TokenCount {
   };
 }
 
+// One Vibe usage object (a session export or one journaled call): its
+// snake_case input_tokens already include cached_input_tokens.
+export function vibeTokens(usage: unknown): TokenCount {
+  const fields = fieldsOf(usage, "usage");
+  return {
+    inputTokens: nonNegative(fields.input_tokens, "input_tokens"),
+    cachedTokens: optionalCount(
+      fields.cached_input_tokens,
+      "cached_input_tokens",
+    ),
+    outputTokens: nonNegative(fields.output_tokens, "output_tokens"),
+  };
+}
+
 // One Claude API usage object: input_tokens count neither cache reads nor
 // cache writes, so both are added; cached counts the reads.
 export function claudeTokens(usage: unknown): TokenCount {
