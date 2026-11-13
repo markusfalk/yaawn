@@ -1,14 +1,21 @@
 import { errorMessage, firstLine } from "../../../lib/yaawn-errors.js";
 import { gh } from "../../../lib/yaawn-gh.js";
-import { resolveTargets } from "../../../lib/yaawn-issues.js";
+import {
+  type BlockedIssue,
+  type BlockingGraph,
+  chainView,
+  evaluateBlocked,
+  fetchBlocking,
+  resolveTargets,
+  withBlockedBy,
+} from "../../../lib/yaawn-issues.js";
 import { readyLabel } from "../../../lib/yaawn-labels.js";
 import { laneWorktreeAndBranch } from "../../../lib/yaawn-worktrees.js";
 import type { Lane } from "./groups.js";
 import { type LaunchRequest, toIssueNumber } from "./launch-request.js";
-import { executionOrder } from "./targets.js";
 
-// Resolves the lanes of a launch: one per issue, with its targets in
-// execution order.
+// Resolves the lanes of a launch: one per issue, with its targets and their
+// native blocking links.
 
 // The lane issue's title names a new worktree directory; an existing checkout
 // of the lane branch is reused instead. Its labels mark a prototype, whose
@@ -24,11 +31,31 @@ interface Lookup<T> {
   failures: string[];
 }
 
+// The candidate issues an open native blocker holds back, and every blocking
+// chain across the candidates and their transitive blockers.
+export interface Blocking {
+  blocked: BlockedIssue[];
+  chains: string[];
+}
+
+// The lanes of the unblocked candidates, and the blocked candidates that got
+// no lane.
+export interface ResolvedLanes extends Lookup<TitledLane[]> {
+  blocking: Blocking;
+}
+
+interface BlockingLookup extends Blocking {
+  graph: BlockingGraph;
+}
+
+const noBlocking: BlockingLookup = {
+  blocked: [],
+  chains: [],
+  graph: { states: new Map(), blockedBy: new Map() },
+};
+
 export const issueListLimit = "1000";
 
-// Only issues assigned to the authenticated user: a teammate may already
-// have implemented their ready issues on their own machine, so --ready must
-// never pick those up here.
 const readyIssuesArgs = [
   "issue",
   "list",
@@ -58,8 +85,11 @@ export async function readyLaneIssues(): Promise<number[]> {
   return laneIssueNumbersFrom(await gh(readyIssuesArgs));
 }
 
-export async function resolvedLane(issue: number): Promise<Lane> {
-  return { issue, targets: executionOrder(await resolveTargets(issue)) };
+export async function resolvedLane(
+  issue: number,
+  graph: BlockingGraph,
+): Promise<Lane> {
+  return { issue, targets: withBlockedBy(await resolveTargets(issue), graph) };
 }
 
 function titledLane(lane: Lane): TitledLane {
@@ -78,21 +108,58 @@ export const laneWorktreeAndBranchFor = (
 export const prototypeNote = (issue: number): string =>
   `prototype: the branch is never merged and no pull request is opened — run /yaawn-extract-learnings ${issue}`;
 
-async function lookedUpLane(issue: number): Promise<Lookup<TitledLane[]>> {
+async function lookedUpLane(
+  issue: number,
+  graph: BlockingGraph,
+): Promise<Lookup<TitledLane[]>> {
   return lookup(
     resolveTargets(issue).then((targets) => [
-      titledLane({ issue, targets: executionOrder(targets) }),
+      titledLane({
+        issue,
+        targets: withBlockedBy(targets, graph),
+      }),
     ]),
     [],
     `lane #${issue}: could not resolve`,
   );
 }
 
-// Every lane is fetched in parallel and every lookup runs to completion, so
-// all failures show at once; the lanes keep the order of their issues.
+// The lib's blocking errors carry their own "FAIL:" prefix; the pre-flight
+// adds it again when it prints the failure.
+const withoutFailPrefix = (message: string): string =>
+  message.replace(/^FAIL:\s*/, "");
+
+// Fails closed: a cycle or a blocker whose state cannot be read stops the
+// launch, naming the cycle or the unresolved issue.
+async function lookedUpBlocking(
+  issues: number[],
+): Promise<Lookup<BlockingLookup>> {
+  if (issues.length === 0) return { value: noBlocking, failures: [] };
+  try {
+    const graph = await fetchBlocking(issues);
+    return {
+      value: {
+        blocked: evaluateBlocked(issues, graph),
+        chains: chainView(issues, graph),
+        graph,
+      },
+      failures: [],
+    };
+  } catch (error) {
+    return {
+      value: noBlocking,
+      failures: [withoutFailPrefix(firstLine(errorMessage(error)))],
+    };
+  }
+}
+
+// Blocked candidates are dropped before any lane is built, so they never get
+// a lane or a worktree. Every lane is fetched in parallel and every lookup
+// runs to completion, so all failures show at once; the lanes keep the order
+// of their issues.
 export async function resolveLanes(
   request: LaunchRequest,
-): Promise<Lookup<TitledLane[]>> {
+): Promise<ResolvedLanes> {
   const laneIssues = request.ready
     ? await lookup(
         readyLaneIssues(),
@@ -100,13 +167,25 @@ export async function resolveLanes(
         `could not list "${readyLabel}" issues`,
       )
     : { value: request.issues, failures: [] };
-  const lanes = await Promise.all(laneIssues.value.map(lookedUpLane));
+  const blocking = await lookedUpBlocking(laneIssues.value);
+  const { blocked, chains, graph } = blocking.value;
+  if (laneIssues.failures.length > 0 || blocking.failures.length > 0) {
+    return {
+      value: [],
+      blocking: { blocked: [], chains: [] },
+      failures: [...laneIssues.failures, ...blocking.failures],
+    };
+  }
+  const blockedIssues = new Set(blocked.map(({ issue }) => issue));
+  const lanes = await Promise.all(
+    laneIssues.value
+      .filter((issue) => !blockedIssues.has(issue))
+      .map((issue) => lookedUpLane(issue, graph)),
+  );
   return {
     value: lanes.flatMap(({ value }) => value),
-    failures: [
-      ...laneIssues.failures,
-      ...lanes.flatMap(({ failures }) => failures),
-    ],
+    blocking: { blocked, chains },
+    failures: lanes.flatMap(({ failures }) => failures),
   };
 }
 

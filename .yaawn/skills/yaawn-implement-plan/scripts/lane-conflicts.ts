@@ -40,7 +40,7 @@ function dependencyConflicts(
 ): string[] {
   return lanes.flatMap((lane) =>
     lane.targets.flatMap((target) =>
-      target.externalDependsOn.flatMap((dependency) =>
+      target.blockedBy.flatMap((dependency) =>
         (owners.get(dependency) ?? [])
           .filter((owner) => owner !== lane.issue)
           .map(

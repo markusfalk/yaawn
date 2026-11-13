@@ -1,0 +1,139 @@
+{
+  "totalPremiumRequestCost": 15,
+  "totalUserRequests": 1,
+  "totalNanoAiu": 51073900000,
+  "aiCreditsStatus": "complete",
+  "tokenDetails": {
+    "input": {
+      "tokenCount": 20
+    },
+    "cache_read": {
+      "tokenCount": 388520
+    },
+    "cache_write": {
+      "tokenCount": 60335
+    },
+    "output": {
+      "tokenCount": 6564
+    }
+  },
+  "totalApiDurationMs": 58382,
+  "sessionStartTime": "2026-11-13T13:24:56.297Z",
+  "codeChanges": {
+    "linesAdded": 0,
+    "linesRemoved": 0,
+    "filesModifiedCount": 0,
+    "filesModified": []
+  },
+  "modelMetrics": {
+    "claude-opus-5.5": {
+      "requests": {
+        "count": 9,
+        "cost": 15
+      },
+      "usage": {
+        "inputTokens": 448875,
+        "outputTokens": 6564,
+        "cacheReadTokens": 388520,
+        "cacheWriteTokens": 60335,
+        "reasoningTokens": 1497
+      },
+      "cacheExpiresAt": "2026-11-13T13:30:57.021Z",
+      "totalNanoAiu": 51073900000,
+      "aiCreditsStatus": "complete",
+      "tokenDetails": {
+        "input": {
+          "tokenCount": 20
+        },
+        "cache_read": {
+          "tokenCount": 388520
+        },
+        "cache_write": {
+          "tokenCount": 60335
+        },
+        "output": {
+          "tokenCount": 6564
+        }
+      }
+    }
+  },
+  "agentMetrics": {
+    "main": {
+      "totalApiDurationMs": 58382,
+      "totalNanoAiu": 51073900000,
+      "modelMetrics": {
+        "claude-opus-5.5": {
+          "requests": {
+            "count": 9,
+            "cost": 15
+          },
+          "usage": {
+            "inputTokens": 448875,
+            "outputTokens": 6564,
+            "cacheReadTokens": 388520,
+            "cacheWriteTokens": 60335,
+            "reasoningTokens": 1497
+          },
+          "totalNanoAiu": 51073900000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 20
+            },
+            "cache_read": {
+              "tokenCount": 388520
+            },
+            "cache_write": {
+              "tokenCount": 60335
+            },
+            "output": {
+              "tokenCount": 6564
+            }
+          }
+        }
+      }
+    }
+  },
+  "providerModelMetrics": [
+    {
+      "provider": {
+        "id": "copilot",
+        "label": "GitHub Copilot",
+        "kind": "copilot"
+      },
+      "modelId": "claude-opus-5.5",
+      "metrics": {
+        "requests": {
+          "count": 9,
+          "cost": 15
+        },
+        "usage": {
+          "inputTokens": 448875,
+          "outputTokens": 6564,
+          "cacheReadTokens": 388520,
+          "cacheWriteTokens": 60335,
+          "reasoningTokens": 1497
+        },
+        "totalNanoAiu": 51073900000,
+        "aiCreditsStatus": "complete",
+        "tokenDetails": {
+          "input": {
+            "tokenCount": 20
+          },
+          "cache_read": {
+            "tokenCount": 388520
+          },
+          "cache_write": {
+            "tokenCount": 60335
+          },
+          "output": {
+            "tokenCount": 6564
+          }
+        }
+      },
+      "modelDisplayName": "Claude Opus 5.5"
+    }
+  ],
+  "currentModel": "claude-opus-5.5",
+  "lastCallInputTokens": 60337,
+  "lastCallOutputTokens": 347
+}

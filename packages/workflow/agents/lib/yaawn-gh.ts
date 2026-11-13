@@ -24,6 +24,49 @@ export async function gh(args: string[]): Promise<string> {
   }
 }
 
+function graphqlVariable([name, value]: [string, number | string]): string[] {
+  if (typeof value === "string") return ["-f", `${name}=${value}`];
+  if (!Number.isSafeInteger(value)) {
+    throw new Error(`GraphQL variable ${name} is not an integer`);
+  }
+  return ["-F", `${name}=${value}`];
+}
+
+async function graphql(
+  query: string,
+  variables: Record<string, number | string>,
+  boundArgs: string[] = [],
+): Promise<unknown> {
+  const output = await gh([
+    "api",
+    "graphql",
+    ...boundArgs,
+    "-f",
+    `query=${query}`,
+    ...Object.entries(variables).flatMap(graphqlVariable),
+  ]);
+  return JSON.parse(output) as unknown;
+}
+
+// Runs a GraphQL query or mutation. Values travel as variables, never inside
+// the query text: strings go through -f, so gh never reads them as a file
+// (@…) or a placeholder.
+export async function ghGraphql(
+  query: string,
+  variables: Record<string, number | string>,
+): Promise<unknown> {
+  return graphql(query, variables);
+}
+
+// Runs a GraphQL query against the current repository, bound to $owner and
+// $name.
+export async function ghRepositoryGraphql(
+  query: string,
+  variables: Record<string, number | string>,
+): Promise<unknown> {
+  return graphql(query, variables, ["-F", "owner={owner}", "-F", "name={repo}"]);
+}
+
 export async function succeeds(
   command: string,
   args: string[],

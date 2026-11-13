@@ -1,14 +1,8 @@
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
+import { errorMessage, firstLine } from "../../../lib/yaawn-errors.js";
 import { gh } from "../../../lib/yaawn-gh.js";
-import { plansDir } from "../../../lib/yaawn-paths.js";
+import { addBlockedBy } from "../../../lib/yaawn-issues.js";
 
 export interface Options {
   original: number;
@@ -20,13 +14,8 @@ export interface Options {
 
 const templatesDir = ".github/ISSUE_TEMPLATE";
 const knownFlags = ["template", "title", "body-file", "depends-on"];
-const dependenciesHeading = "## Dependencies";
-const implementationPlanHeading = "## Implementation Plan";
 const usage =
   "Usage: npx tsx .yaawn/skills/yaawn-split-story/scripts/create-issue.ts <original> --template <file> --title <title> --body-file <path> [--depends-on <n>[,<n>...]]";
-
-const issueBodyPath = (original: number): string =>
-  `${plansDir}/yaawn-${original}-split-issue-body.md`;
 
 function parseFlags(args: string[]): Map<string, string> {
   if (args.length % 2 !== 0) throw new Error(usage);
@@ -95,28 +84,7 @@ function readTemplate(name: string): { labels: string[]; projects: string[] } {
   };
 }
 
-function dependenciesSection(dependsOn: number[]): string {
-  const declaration =
-    dependsOn.length > 0
-      ? `**Depends on:** ${dependsOn.map((issue) => `#${issue}`).join(", ")}`
-      : "None — this can be worked on independently.";
-  return `${dependenciesHeading}\n\n${declaration}`;
-}
-
-// The overnight run parses this section, so the script writes it — never the agent.
-function withDependencies(body: string, dependsOn: number[]): string {
-  if (body.split(/\r?\n/).some((line) => line.trim() === dependenciesHeading)) {
-    throw new Error(
-      `the body already has "${dependenciesHeading}" — remove it and pass --depends-on instead`,
-    );
-  }
-  const section = dependenciesSection(dependsOn);
-  const planStart = body.indexOf(`\n${implementationPlanHeading}`);
-  if (planStart === -1) return `${body.trimEnd()}\n\n${section}\n`;
-  return `${body.slice(0, planStart).trimEnd()}\n\n${section}\n${body.slice(planStart)}`;
-}
-
-async function createIssue(options: Options, bodyPath: string): Promise<number> {
+async function createIssue(options: Options): Promise<number> {
   const { labels, projects } = readTemplate(options.template);
   const url = (await gh([
     "issue",
@@ -124,7 +92,7 @@ async function createIssue(options: Options, bodyPath: string): Promise<number> 
     "--title",
     options.title,
     "--body-file",
-    bodyPath,
+    options.bodyFile,
     ...labels.flatMap((label) => ["--label", label]),
     ...projects.flatMap((project) => ["--project", project]),
   ])).trim();
@@ -145,13 +113,26 @@ async function commentOrigin(original: number, issue: number): Promise<void> {
   console.log(`commented the origin #${original} on #${issue}`);
 }
 
+// Each dependency becomes a native GitHub blocking link. A failed link only
+// warns: the issue exists, so the run goes on and the human adds the link.
+export async function linkBlockers(issue: number, blockers: number[]): Promise<void> {
+  for (const blocker of blockers) {
+    try {
+      await addBlockedBy(issue, blocker);
+      console.log(`linked #${issue} as blocked by #${blocker}`);
+    } catch (error) {
+      console.warn(
+        `warning: #${issue} is not linked as blocked by #${blocker} — add the link by hand: ${firstLine(errorMessage(error))}`,
+      );
+    }
+  }
+}
+
 async function main(): Promise<void> {
   const options = parseOptions(process.argv.slice(2));
-  const body = readFileSync(options.bodyFile, "utf-8");
-  mkdirSync(plansDir, { recursive: true });
-  const bodyPath = issueBodyPath(options.original);
-  writeFileSync(bodyPath, withDependencies(body, options.dependsOn));
-  const issue = await createIssue(options, bodyPath);
+  if (!existsSync(options.bodyFile)) throw new Error(`body file not found: ${options.bodyFile}`);
+  const issue = await createIssue(options);
+  await linkBlockers(issue, options.dependsOn);
   try {
     await commentOrigin(options.original, issue);
   } catch (error) {

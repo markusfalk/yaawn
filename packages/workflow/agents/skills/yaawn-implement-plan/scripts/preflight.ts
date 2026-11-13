@@ -24,7 +24,7 @@ import {
   crossLaneConflicts,
   printCompatibleSuggestion,
 } from "./lane-conflicts.js";
-import { printFailures } from "./lane-output.js";
+import { printBlocked, printFailures } from "./lane-output.js";
 import {
   type TitledLane,
   laneWorktreeAndBranchFor,
@@ -113,13 +113,12 @@ function worktreeFailures(lane: TitledLane): string[] {
     : [];
 }
 
-async function targetFailures(target: Issue): Promise<string[]> {
-  return [...(await issueFailures(target)), ...filesFailures(target)];
+function targetFailures(target: Issue): string[] {
+  return [...issueFailures(target), ...filesFailures(target)];
 }
 
-async function laneFailures(lane: TitledLane): Promise<string[]> {
-  const targets = await Promise.all(lane.targets.map(targetFailures));
-  return [...targets.flat(), ...worktreeFailures(lane)];
+function laneFailures(lane: TitledLane): string[] {
+  return [...lane.targets.flatMap(targetFailures), ...worktreeFailures(lane)];
 }
 
 // One line per lane; the worktree path and branch print only when something
@@ -169,10 +168,14 @@ export async function checkedLanes(
     printFailures(resolved.failures);
     return null;
   }
+  const { blocked, chains } = resolved.blocking;
+  printBlocked(blocked, chains);
   const lanes = resolved.value;
   if (lanes.length === 0) {
     printFailures([
-      `nothing to implement: no open issue is labelled "${readyLabel}"`,
+      blocked.length > 0
+        ? "nothing to launch: every issue is blocked by an open issue"
+        : `nothing to implement: no open issue is labelled "${readyLabel}"`,
     ]);
     return null;
   }
@@ -180,7 +183,7 @@ export async function checkedLanes(
   const failures = [
     ...activeRuns.failures,
     ...activeRunFailures(lanes, activeRuns.value),
-    ...(await Promise.all(lanes.map(laneFailures))).flat(),
+    ...lanes.flatMap(laneFailures),
     ...changes.failures,
     ...mainCopyFailures(mainCopy, changes.value),
     ...conflicts,

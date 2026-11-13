@@ -118,8 +118,7 @@ describe("alreadyDone", () => {
     title: "t",
     body: "",
     labels,
-    dependsOn: [],
-    externalDependsOn: [],
+    blockedBy: [],
   });
 
   const writeProgress = (checked: boolean): void => {
