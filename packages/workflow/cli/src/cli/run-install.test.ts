@@ -131,6 +131,27 @@ describe("run: pull request choice", () => {
   });
 });
 
+/** Accepts every preselection like acceptingPrompts, but types the same model name for every stage. */
+const typingModelPrompts: Prompts = {
+  ...acceptingPrompts,
+  input: async (config: { default?: string }) =>
+    config.default === undefined ? "" : "no-such-model",
+};
+
+describe("run: models choice", () => {
+  it("saves the typed models in the settings file", async () => {
+    const outcome = await harness.run([], {
+      mode: MODE_INSTALL,
+      prompts: typingModelPrompts,
+    });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(await harness.savedSettingsText()).toBe(
+      '{"agent":"copilot","verificationOpensPullRequest":true,"models":{"implement":"no-such-model","summarize":"no-such-model","review":"no-such-model","fix":"no-such-model","verify":"no-such-model"}}\n',
+    );
+  });
+});
+
 describe("run: agent selection", () => {
   it.each<[string, string | undefined, string[], string]>([
     ["default copilot", undefined, [], AGENT_COPILOT],

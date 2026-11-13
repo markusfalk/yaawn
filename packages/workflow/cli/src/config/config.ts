@@ -4,13 +4,21 @@ import {
   createSettingsDir,
   DEFAULT_AGENT,
   isAgent,
+  type ModelsSetting,
   PROJECT_DIR,
   readAgentSetting,
+  readModelsSetting,
   readVerificationOpensPullRequestSetting,
   writeAgentSetting,
+  writeModelsSetting,
   writeVerificationOpensPullRequestSetting,
 } from "./agents.js";
 import { PathEscapeError, UnknownAgentError } from "./errors.js";
+import {
+  decodeModelDefaults,
+  MODEL_DEFAULTS_FILE,
+  type ModelDefaults,
+} from "./model-defaults.js";
 import { isFileName } from "./names.js";
 import { contain } from "./paths.js";
 import {
@@ -43,6 +51,8 @@ import {
 
 /** The config directory inside the package root. */
 export const CONFIG_DIR = "config";
+/** The folder of the agent payload's shared data files inside the package root. */
+const AGENT_LIB_DIR = "agents/lib";
 
 /** A file the wizard appends to: seeded by a sync target and owned by the user afterwards. */
 export class OutputFile {
@@ -193,6 +203,34 @@ export class Config {
     writeVerificationOpensPullRequestSetting(
       this.agentSettingsPath(projectRoot),
       enabled,
+    );
+  }
+
+  /** The models saved per stage in the project's settings file; undefined whenever they cannot be read safely. */
+  previousModels(projectRoot: string): ModelsSetting | undefined {
+    try {
+      return readModelsSetting(this.agentSettingsPath(projectRoot));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Writes the models per stage to the project's settings file, replacing
+   * the saved ones and keeping the other choices. Contained like saveAgent.
+   */
+  saveModels(projectRoot: string, models: ModelsSetting): void {
+    createSettingsDir(this.agentSettingsPath(projectRoot));
+    writeModelsSetting(this.agentSettingsPath(projectRoot), models);
+  }
+
+  /** The default models shipped in the package's agent payload; throws when they cannot be read or are incomplete. */
+  modelDefaults(packageRoot: string): ModelDefaults {
+    return decodeModelDefaults(
+      readJsonDocument(
+        contain(packageRoot, AGENT_LIB_DIR, MODEL_DEFAULTS_FILE),
+        MODEL_DEFAULTS_FILE,
+      ),
     );
   }
 

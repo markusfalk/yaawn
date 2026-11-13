@@ -1,10 +1,26 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { type AgentSession, agentCli, agentToolFailure } from "./agent.js";
 
-const { execFileMock, succeedsMock } = vi.hoisted(() => ({
+const { execFileMock, succeedsMock, settings } = vi.hoisted(() => ({
   execFileMock: vi.fn(),
   succeedsMock: vi.fn(),
+  settings: { text: null as string | null },
 }));
+
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs")>();
+  const { settingsPath } = await import("../../../lib/yaawn-paths.js");
+  return {
+    ...fs,
+    readFileSync: ((path: unknown, ...rest: unknown[]) => {
+      if (path !== settingsPath)
+        return (fs.readFileSync as (...args: unknown[]) => unknown)(path, ...rest);
+      if (settings.text === null)
+        throw Object.assign(new Error("missing"), { code: "ENOENT" });
+      return settings.text;
+    }) as typeof fs.readFileSync,
+  };
+});
 
 vi.mock("node:child_process", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:child_process")>()),
@@ -30,6 +46,18 @@ function valueAfter(args: string[], flag: string): string | undefined {
 }
 
 describe("agentCli", () => {
+  afterEach(() => {
+    settings.text = null;
+  });
+
+  it("runs a session on the model configured for its stage", () => {
+    settings.text = JSON.stringify({ models: { review: "my-review-model" } });
+
+    const { args } = agentCli("copilot", { ...session, kind: "review" });
+
+    expect(valueAfter(args, "--model")).toBe("my-review-model");
+  });
+
   it("passes the session id to copilot", () => {
     const { args } = agentCli("copilot", session);
 

@@ -20,6 +20,8 @@ export const KIND_PROJECTS_LIST = "projects-list";
 export const KIND_ROLES_LIST = "roles-list";
 /** Picks every coding agent the project is linked for; its options are agents. */
 export const KIND_AGENTS_MULTISELECT = "agents-multiselect";
+/** Asks one free-text model name per overnight stage; saved as models in the settings file. */
+export const KIND_MODELS_LIST = "models-list";
 const SECTION_KINDS = [
   KIND_TEXT_LIST,
   KIND_MULTISELECT,
@@ -27,12 +29,14 @@ const SECTION_KINDS = [
   KIND_PROJECTS_LIST,
   KIND_ROLES_LIST,
   KIND_AGENTS_MULTISELECT,
+  KIND_MODELS_LIST,
 ] as const;
 const SINGLETON_KINDS = [
   KIND_MULTISELECT,
   KIND_PROJECTS_LIST,
   KIND_ROLES_LIST,
   KIND_AGENTS_MULTISELECT,
+  KIND_MODELS_LIST,
 ] as const;
 const CHOICE_KINDS: readonly SectionKind[] = [
   KIND_SINGLE_SELECT,

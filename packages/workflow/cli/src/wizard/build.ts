@@ -4,6 +4,7 @@ import {
   AGENT_SECTION_ID,
   type Config,
   KIND_AGENTS_MULTISELECT,
+  KIND_MODELS_LIST,
   KIND_MULTISELECT,
   KIND_PROJECTS_LIST,
   KIND_ROLES_LIST,
@@ -13,7 +14,12 @@ import {
 } from "../config/index.js";
 import { formatFor, parseItems } from "./items.js";
 import { ROLE_FILE_SUFFIX } from "./roles.js";
-import { type Option, Section, type SectionDir } from "./section.js";
+import {
+  type Option,
+  Section,
+  type SectionDir,
+  type SectionModels,
+} from "./section.js";
 import { Wizard } from "./wizard.js";
 
 /** A text-list section's output file; content is undefined when it exists neither in the project nor in the package. */
@@ -50,6 +56,8 @@ export interface BuildInput {
   readonly linkedAgents?: readonly string[] | undefined;
   /** The overnight agent saved in the project's settings file. */
   readonly previousAgent?: string | undefined;
+  /** The default and saved models of the models-list section; it is left out without them. */
+  readonly models?: SectionModels | undefined;
   /** The saved value of each other single-select section, keyed by section id. */
   readonly previousChoices?:
     Readonly<Record<string, string | undefined>> | undefined;
@@ -70,7 +78,9 @@ export interface BuildOutput {
  * (the saved one when it is linked), else the saved agent, else its
  * configured default; every other single-select section preselects its
  * previous choice, else its default. The projects-list section is bound
- * to no file; the roles-list section is bound to its directory.
+ * to no file; the roles-list section is bound to its directory. The
+ * models-list section shows the saved models, else the defaults of the
+ * given agent, and is left out without models.
  */
 export function buildWizard(config: Config, input: BuildInput): BuildOutput {
   const sections: Section[] = [];
@@ -85,6 +95,11 @@ export function buildWizard(config: Config, input: BuildInput): BuildOutput {
         break;
       case KIND_PROJECTS_LIST:
         sections.push(new Section(spec));
+        break;
+      case KIND_MODELS_LIST:
+        if (input.models !== undefined) {
+          sections.push(new Section(spec, { models: input.models }));
+        }
         break;
       case KIND_MULTISELECT:
         if (input.languages.length > 0) {

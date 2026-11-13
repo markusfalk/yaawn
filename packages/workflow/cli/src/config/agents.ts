@@ -42,6 +42,21 @@ export const SETTING_AGENT = "agent";
 export const SETTING_VERIFICATION_OPENS_PULL_REQUEST =
   "verificationOpensPullRequest";
 export const SETTING_CONTEXT_LIMIT_TOKENS = "contextLimitTokens";
+export const SETTING_MODELS = "models";
+
+/** The overnight stages whose agent model the settings file can override, in display order. */
+export const MODEL_STAGES = [
+  "implement",
+  "summarize",
+  "review",
+  "fix",
+  "verify",
+] as const;
+
+export type ModelStage = (typeof MODEL_STAGES)[number];
+
+/** The model chosen per stage; a stage is absent when the agent's default model applies. */
+export type ModelsSetting = Partial<Record<ModelStage, string>>;
 
 /** The context limit the metrics report checks peaks against when the settings file sets none. */
 export const DEFAULT_CONTEXT_LIMIT_TOKENS = 120_000;
@@ -51,6 +66,7 @@ export interface ProjectSettings {
   readonly agent?: Agent;
   readonly verificationOpensPullRequest?: boolean;
   readonly contextLimitTokens?: number;
+  readonly models?: ModelsSetting;
 }
 
 /**
@@ -71,6 +87,17 @@ export function readVerificationOpensPullRequestSetting(
   filePath: string,
 ): boolean | undefined {
   return readProjectSettings(filePath).verificationOpensPullRequest;
+}
+
+/**
+ * Returns the models saved per stage in the settings file at filePath, or
+ * undefined when the file cannot be read safely or holds no valid stage
+ * model. Unknown stage keys, non-string and empty names are left out; a
+ * model name itself is never checked, the agent CLI reports an unsupported
+ * one at session start.
+ */
+export function readModelsSetting(filePath: string): ModelsSetting | undefined {
+  return readProjectSettings(filePath).models;
 }
 
 /**
@@ -129,13 +156,30 @@ function allowListed(document: object | undefined): ProjectSettings {
     SETTING_VERIFICATION_OPENS_PULL_REQUEST,
   );
   const contextLimitTokens = ownValue(document, SETTING_CONTEXT_LIMIT_TOKENS);
+  const models = allowListedModels(ownValue(document, SETTING_MODELS));
   return {
     ...(isAgent(agent) ? { agent } : {}),
     ...(typeof verificationOpensPullRequest === "boolean"
       ? { verificationOpensPullRequest }
       : {}),
     ...(isContextLimit(contextLimitTokens) ? { contextLimitTokens } : {}),
+    ...(models === undefined ? {} : { models }),
   };
+}
+
+/** The known stages of value with a non-empty string model, or undefined when none is left. */
+function allowListedModels(value: unknown): ModelsSetting | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return undefined;
+  }
+  const models: ModelsSetting = {};
+  for (const stage of MODEL_STAGES) {
+    const model = ownValue(value, stage);
+    if (typeof model === "string" && model !== "") {
+      models[stage] = model;
+    }
+  }
+  return Object.keys(models).length === 0 ? undefined : models;
 }
 
 function ownValue(document: object, key: string): unknown {
@@ -278,6 +322,29 @@ export function writeVerificationOpensPullRequestSetting(
 }
 
 /**
+ * Saves the model per stage in the settings file at filePath, replacing the
+ * saved models and keeping its other allow-listed choices. Unknown stage
+ * keys and empty names are dropped; a stage value that is not a string
+ * throws a TypeError before anything is written. The caller must have
+ * contained filePath inside the project.
+ */
+export function writeModelsSetting(
+  filePath: string,
+  models: ModelsSetting,
+): void {
+  for (const stage of MODEL_STAGES) {
+    const model = ownValue(models, stage);
+    if (model !== undefined && typeof model !== "string") {
+      throw new TypeError(`${SETTING_MODELS}.${stage} must be a string`);
+    }
+  }
+  writeProjectSettings(filePath, {
+    ...readProjectSettings(filePath),
+    models: allowListedModels(models),
+  });
+}
+
+/**
  * Read-modify-write of the settings file at filePath, creating its
  * directory: the allow-listed choices already saved are merged with
  * update, and anything else in the file is dropped. The content goes to a
@@ -288,7 +355,16 @@ function updateProjectSettings(
   filePath: string,
   update: ProjectSettings,
 ): void {
-  const settings = { ...readProjectSettings(filePath), ...update };
+  writeProjectSettings(filePath, {
+    ...readProjectSettings(filePath),
+    ...update,
+  });
+}
+
+function writeProjectSettings(
+  filePath: string,
+  settings: ProjectSettings,
+): void {
   createSettingsDir(filePath);
   writeFileAtomically(
     filePath,
@@ -308,6 +384,7 @@ function orderedSettings(settings: ProjectSettings): ProjectSettings {
     ...(settings.contextLimitTokens === undefined
       ? {}
       : { contextLimitTokens: settings.contextLimitTokens }),
+    ...(settings.models === undefined ? {} : { models: settings.models }),
   };
 }
 

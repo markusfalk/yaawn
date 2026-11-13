@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { KIND_MULTISELECT, KIND_ROLES_LIST, KIND_TEXT_LIST, type Section as SectionSpec, type SectionKind } from "../config/index.js";
+import {
+  AGENT_CLAUDE,
+  AGENT_COPILOT,
+  KIND_MODELS_LIST,
+  KIND_MULTISELECT,
+  KIND_ROLES_LIST,
+  KIND_TEXT_LIST,
+  type ModelDefaults,
+  type ModelsSetting,
+  type Section as SectionSpec,
+  type SectionKind,
+} from "../config/index.js";
 import {
   ChecklistFormat,
   CommandFormat,
@@ -180,5 +191,60 @@ describe("Section.addRole", () => {
 
     expect(() => section.addRole({ name: "developpeur", description: "", goals: "" })).toThrow(DuplicateItemError);
     expect(section.roles).toHaveLength(1);
+  });
+});
+
+const MODEL_DEFAULTS: ModelDefaults = {
+  copilot: { implement: "c-implement", summarize: "c-summarize", review: "c-review", fix: "c-fix", verify: "c-verify" },
+  claude: { implement: "opus", summarize: "opus", review: "sonnet", fix: "opus", verify: "opus" },
+  vibe: { implement: "v-model", summarize: "v-model", review: "v-model", fix: "v-model", verify: "v-model" },
+};
+
+function modelsSection(previous?: ModelsSetting): Section {
+  return new Section(spec(KIND_MODELS_LIST), {
+    models: { defaults: MODEL_DEFAULTS, previous, agent: AGENT_COPILOT },
+  });
+}
+
+describe("Section models", () => {
+  it("is a models-list section", () => {
+    expect(modelsSection().isModelsList()).toBe(true);
+  });
+
+  it("shows the overnight agent's default model as current", () => {
+    const section = modelsSection();
+
+    expect(section.currentModel("review")).toBe("c-review");
+
+    section.useAgent(AGENT_CLAUDE);
+
+    expect(section.defaultModel("review")).toBe("sonnet");
+    expect(section.currentModel("review")).toBe("sonnet");
+  });
+
+  it("shows a previously saved model as current", () => {
+    const section = modelsSection({ review: "saved-review" });
+
+    expect(section.currentModel("review")).toBe("saved-review");
+    expect(section.currentModel("fix")).toBe("c-fix");
+  });
+
+  it("keeps the current model on an empty answer and takes any other name unchecked", () => {
+    const section = modelsSection({ review: "saved-review" });
+
+    section.setModel("review", "   ");
+    section.setModel("fix", " no-such-model ");
+
+    expect(section.currentModel("review")).toBe("saved-review");
+    expect(section.currentModel("fix")).toBe("no-such-model");
+  });
+
+  it("chooses only the models that differ from the overnight agent's defaults", () => {
+    const section = modelsSection({ review: "saved-review", fix: "c-fix" });
+
+    section.setModel("implement", "my-model");
+    section.setModel("verify", "c-verify");
+
+    expect(section.chosenModels()).toEqual({ implement: "my-model", review: "saved-review" });
   });
 });

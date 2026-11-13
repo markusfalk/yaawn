@@ -1,10 +1,16 @@
 import {
+  type Agent,
   KIND_AGENTS_MULTISELECT,
+  KIND_MODELS_LIST,
   KIND_MULTISELECT,
   KIND_PROJECTS_LIST,
   KIND_ROLES_LIST,
   KIND_SINGLE_SELECT,
   KIND_TEXT_LIST,
+  MODEL_STAGES,
+  type ModelDefaults,
+  type ModelsSetting,
+  type ModelStage,
   type SectionKind,
   type Section as SectionSpec,
 } from "../config/index.js";
@@ -121,6 +127,19 @@ const NO_DIR: SectionDir = {
   },
 };
 
+/** What a models-list section shows: the default models, the saved ones and the overnight agent whose defaults apply. */
+export interface SectionModels {
+  readonly defaults: ModelDefaults;
+  readonly previous?: ModelsSetting | undefined;
+  readonly agent: Agent;
+}
+
+/** The non-empty model of stage in models, ignoring inherited keys. */
+function ownModel(models: ModelsSetting, stage: ModelStage): string | undefined {
+  const model = Object.hasOwn(models, stage) ? models[stage] : undefined;
+  return model === "" ? undefined : model;
+}
+
 /** One wizard step with its current state. */
 export class Section {
   readonly id: string;
@@ -134,6 +153,10 @@ export class Section {
   readonly file: SectionFile;
   readonly dir: SectionDir;
   readonly roles: Role[] = [];
+  private readonly modelDefaults: ModelDefaults | undefined;
+  private readonly previousModels: ModelsSetting;
+  private readonly typedModels: ModelsSetting = {};
+  private modelAgent: Agent | undefined;
 
   constructor(
     spec: SectionSpec,
@@ -142,6 +165,7 @@ export class Section {
       readonly options?: readonly Option[];
       readonly file?: SectionFile;
       readonly dir?: SectionDir;
+      readonly models?: SectionModels;
     } = {},
   ) {
     this.id = spec.id;
@@ -153,6 +177,9 @@ export class Section {
     this.options = (state.options ?? []).map((option) => ({ ...option }));
     this.file = state.file ?? NO_FILE;
     this.dir = state.dir ?? NO_DIR;
+    this.modelDefaults = state.models?.defaults;
+    this.previousModels = state.models?.previous ?? {};
+    this.modelAgent = state.models?.agent;
   }
 
   /** The output file a text-list section appends to. */
@@ -185,6 +212,53 @@ export class Section {
   /** Whether the section collects user roles, each written to its own file. */
   isRolesList(): boolean {
     return this.kind === KIND_ROLES_LIST;
+  }
+
+  /** Whether the section asks one model name per overnight stage. */
+  isModelsList(): boolean {
+    return this.kind === KIND_MODELS_LIST;
+  }
+
+  /** Shows the defaults of agent from now on. */
+  useAgent(agent: Agent): void {
+    this.modelAgent = agent;
+  }
+
+  /** The overnight agent's default model of stage, or "" without default models. */
+  defaultModel(stage: ModelStage): string {
+    if (this.modelDefaults === undefined || this.modelAgent === undefined) {
+      return "";
+    }
+    return this.modelDefaults[this.modelAgent][stage];
+  }
+
+  /** The model shown as current for stage: typed in this run, else saved, else the default. */
+  currentModel(stage: ModelStage): string {
+    return (
+      ownModel(this.typedModels, stage) ??
+      ownModel(this.previousModels, stage) ??
+      this.defaultModel(stage)
+    );
+  }
+
+  /** Takes a typed model name for stage unchecked, trimmed; an empty answer keeps the current model. */
+  setModel(stage: ModelStage, model: string): void {
+    const trimmed = model.trim();
+    if (trimmed !== "") {
+      this.typedModels[stage] = trimmed;
+    }
+  }
+
+  /** The current model of every stage that differs from the overnight agent's default. */
+  chosenModels(): ModelsSetting {
+    const chosen: ModelsSetting = {};
+    for (const stage of MODEL_STAGES) {
+      const model = this.currentModel(stage);
+      if (model !== this.defaultModel(stage)) {
+        chosen[stage] = model;
+      }
+    }
+    return chosen;
   }
 
   /** Whether the section is chosen from options rather than typed. */

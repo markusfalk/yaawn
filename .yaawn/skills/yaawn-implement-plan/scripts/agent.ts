@@ -13,7 +13,8 @@ import { settingsPath } from "../../../lib/yaawn-paths.js";
 export type AgentChoice =
   { ok: true; agent: AgentName } | { ok: false; failure: string };
 
-export type SessionKind = "implement" | "summarize" | "review" | "fix";
+export type SessionKind =
+  "implement" | "summarize" | "review" | "fix" | "verify";
 
 export interface AgentSession {
   kind: SessionKind;
@@ -32,6 +33,8 @@ export interface AgentCommand {
   // Claude and Vibe have no --share: the caller writes their stdout to the
   // transcript.
   transcriptFromStdout: boolean;
+  // Added to the inherited environment of the spawned session.
+  env: Record<string, string>;
 }
 
 export interface AgentArguments {
@@ -45,20 +48,11 @@ const agentFlag = "--agent";
 const maxShownValueLength = 40;
 const copilotEffort = "medium";
 
-// The reviewer runs on a different model than the implementer.
-const copilotModels: Record<SessionKind, string> = {
-  implement: "claude-opus-5.5",
-  summarize: "claude-opus-5.5",
-  review: "gpt-5.3-codex",
-  fix: "claude-opus-5.5",
-};
-
-const claudeModels: Record<SessionKind, string> = {
-  implement: "opus",
-  summarize: "opus",
-  review: "sonnet",
-  fix: "opus",
-};
+// Per agent and stage defaults; the settings file's `models` overrides them.
+const modelDefaultsUrl = new URL(
+  "../../../lib/yaawn-model-defaults.json",
+  import.meta.url,
+);
 
 const transcriptExtensions: Record<AgentName, string> = {
   copilot: ".md",
@@ -100,7 +94,11 @@ function readSettingsText(): string | null {
   }
 }
 
-function settingsAgent(): AgentChoice {
+type SettingsRead =
+  { ok: true; settings: unknown } | { ok: false; failure: string };
+
+// A missing settings file reads as undefined settings.
+function readSettings(): SettingsRead {
   let text: string | null;
   try {
     text = readSettingsText();
@@ -110,20 +108,27 @@ function settingsAgent(): AgentChoice {
       failure: `could not read ${settingsPath}: ${errorMessage(error)}`,
     };
   }
-  if (text === null) return { ok: true, agent: defaultAgent };
-  let settings: unknown;
+  if (text === null) return { ok: true, settings: undefined };
   try {
-    settings = JSON.parse(text);
+    return { ok: true, settings: JSON.parse(text) };
   } catch {
     return { ok: false, failure: `${settingsPath} is not valid JSON` };
   }
-  const agent =
-    typeof settings === "object" &&
-    settings !== null &&
-    Object.hasOwn(settings, "agent")
-      ? (settings as { agent: unknown }).agent
-      : undefined;
-  return agentFrom(agent, settingsPath);
+}
+
+function ownValue(record: unknown, key: string): unknown {
+  return typeof record === "object" &&
+    record !== null &&
+    Object.hasOwn(record, key)
+    ? (record as Record<string, unknown>)[key]
+    : undefined;
+}
+
+function settingsAgent(): AgentChoice {
+  const read = readSettings();
+  if (!read.ok) return read;
+  if (read.settings === undefined) return { ok: true, agent: defaultAgent };
+  return agentFrom(ownValue(read.settings, "agent"), settingsPath);
 }
 
 // --agent overrides the settings file; a missing settings file means copilot.
@@ -196,12 +201,39 @@ export function usageExtension(agent: AgentName): string {
   return usageExtensions[agent];
 }
 
+function configuredModel(kind: SessionKind): string | undefined {
+  const read = readSettings();
+  if (!read.ok) throw new Error(read.failure);
+  const model = ownValue(ownValue(read.settings, "models"), kind);
+  return typeof model === "string" ? model : undefined;
+}
+
+function defaultModel(agent: AgentName, kind: SessionKind): string {
+  let defaults: unknown;
+  try {
+    defaults = JSON.parse(readFileSync(modelDefaultsUrl, "utf-8"));
+  } catch (error) {
+    throw new Error(`could not read the model defaults: ${errorMessage(error)}`);
+  }
+  const model = ownValue(ownValue(defaults, agent), kind);
+  if (typeof model !== "string")
+    throw new Error(`no default model for ${agent} ${kind} sessions`);
+  return model;
+}
+
+// Read at every session start, so a changed setting reaches only new
+// sessions. The name is never validated: an unsupported model fails with the
+// agent CLI's own error. Throws when the settings or defaults are unusable.
+export function sessionModel(agent: AgentName, kind: SessionKind): string {
+  return configuredModel(kind) ?? defaultModel(agent, kind);
+}
+
 function copilotArgs(session: AgentSession): string[] {
   return [
     "-p",
     session.prompt,
     "--model",
-    copilotModels[session.kind],
+    sessionModel("copilot", session.kind),
     "--effort",
     copilotEffort,
     "--yolo",
@@ -223,7 +255,7 @@ function claudeArgs(session: AgentSession): string[] {
     "-p",
     session.prompt,
     "--model",
-    claudeModels[session.kind],
+    sessionModel("claude", session.kind),
     "--dangerously-skip-permissions",
     "--output-format",
     "stream-json",
@@ -232,7 +264,7 @@ function claudeArgs(session: AgentSession): string[] {
   ];
 }
 
-// No model: Vibe uses the user's active_model (overridable via VIBE_ACTIVE_MODEL).
+// Vibe has no --model flag: its model goes in through VIBE_ACTIVE_MODEL.
 // --trust only trusts the session's working directory and is not persisted.
 function vibeArgs(session: AgentSession): string[] {
   return [
@@ -258,6 +290,7 @@ export function agentCli(
       binary: "claude",
       args: claudeArgs(session),
       transcriptFromStdout: true,
+      env: {},
     };
   }
   if (agent === "vibe") {
@@ -265,11 +298,13 @@ export function agentCli(
       binary: "vibe",
       args: vibeArgs(session),
       transcriptFromStdout: true,
+      env: { VIBE_ACTIVE_MODEL: sessionModel("vibe", session.kind) },
     };
   }
   return {
     binary: "copilot",
     args: copilotArgs(session),
     transcriptFromStdout: false,
+    env: {},
   };
 }

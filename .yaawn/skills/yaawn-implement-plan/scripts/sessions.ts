@@ -70,6 +70,7 @@ function startSession(spec: SessionSpec, tail: string[]): ChildProcess {
   const session = spawn(command.binary, command.args, {
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
+    env: { ...process.env, ...command.env },
   });
   if (command.transcriptFromStdout) {
     writeTranscript(session.stdout, spec.transcriptPath, tail);

@@ -45,6 +45,8 @@ const MESSAGE_KEYS = [
   "onlyOption",
   "selectedCount",
   "noneSelected",
+  "modelPrompt",
+  "modelsKeepHint",
   "modeTitle",
   "modeInstall",
   "modeUninstall",

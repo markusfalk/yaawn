@@ -10,6 +10,7 @@ import {
   INSTALL_TASKS_FILE,
   isAgent,
   loadConfig,
+  MODEL_DEFAULTS_FILE,
   SETTINGS_FILE,
   WIZARD_FILE,
 } from "../config/index.js";
@@ -292,6 +293,13 @@ export async function newHarness(): Promise<Harness> {
       await fs.readFile(path.join(realPackageRoot, CONFIG_DIR, name), "utf8"),
     );
   }
+  await writeFile(
+    path.join(packageRoot, "agents", "lib", MODEL_DEFAULTS_FILE),
+    await fs.readFile(
+      path.join(realPackageRoot, "agents", "lib", MODEL_DEFAULTS_FILE),
+      "utf8",
+    ),
+  );
   const files: Record<string, string> = {
     "package.json": JSON.stringify({
       name: "@yaawn/workflow",

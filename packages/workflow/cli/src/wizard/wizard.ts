@@ -4,6 +4,7 @@ import {
   CHOICE_NO,
   CHOICE_YES,
   isAgent,
+  type ModelsSetting,
   PULL_REQUEST_SECTION_ID,
 } from "../config/index.js";
 import { normalize } from "./items.js";
@@ -30,6 +31,8 @@ export interface WizardResult {
   readonly changes: readonly FileChange[];
   readonly projectNames: readonly string[];
   readonly languages: readonly string[];
+  /** The models per stage that differ from the defaults; undefined without a models-list section. */
+  readonly models?: ModelsSetting;
 }
 
 /** What the result uses when the wizard has no section for a choice. */
@@ -130,6 +133,19 @@ export class Wizard {
     }
   }
 
+  /** Shows the defaults of the overnight agent chosen so far in a models-list section; other sections stay as they are. */
+  applySelectedAgent(section: Section): void {
+    const agent = this.agentSection()?.selectedValue();
+    if (section.isModelsList() && isAgent(agent)) {
+      section.useAgent(agent);
+    }
+  }
+
+  /** The models-list section, if the wizard has one. */
+  modelsSection(): Section | undefined {
+    return this.sections.find((section) => section.isModelsList());
+  }
+
   /** Whether verification opens a pull request: yes is true, no is false, fallback without the section or a valid selection. */
   selectedVerificationOpensPullRequest(fallback: boolean): boolean {
     const choice = this.singleSelect(PULL_REQUEST_SECTION_ID)?.selectedValue();
@@ -178,6 +194,7 @@ export class Wizard {
   result(fallback: WizardFallback): WizardResult {
     const agent = this.selectedAgent(fallback.agent);
     const repoAgents = this.selectedRepoAgents(fallback.repoAgents);
+    const models = this.modelsSection()?.chosenModels();
     return {
       agent,
       repoAgents: repoAgents.includes(agent)
@@ -189,6 +206,7 @@ export class Wizard {
       changes: this.changes(),
       projectNames: this.projectNames(),
       languages: this.selectedLanguages(fallback.languages),
+      ...(models === undefined ? {} : { models }),
     };
   }
 }
