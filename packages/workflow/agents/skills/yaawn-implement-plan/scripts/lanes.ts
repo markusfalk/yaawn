@@ -31,6 +31,8 @@ const readyIssuesArgs = [
   "list",
   "--label",
   readyLabel,
+  "--assignee",
+  "@me",
   "--state",
   "open",
   "--json",

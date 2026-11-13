@@ -26,11 +26,16 @@ interface Lookup<T> {
 
 export const issueListLimit = "1000";
 
+// Only issues assigned to the authenticated user: a teammate may already
+// have implemented their ready issues on their own machine, so --ready must
+// never pick those up here.
 const readyIssuesArgs = [
   "issue",
   "list",
   "--label",
   readyLabel,
+  "--assignee",
+  "@me",
   "--state",
   "open",
   "--json",
