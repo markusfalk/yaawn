@@ -16,17 +16,21 @@ import {
   INSTALL_TASKS_FILE,
   isSeedOnly,
   KIND_AGENTS_MULTISELECT,
+  KIND_MODELS_LIST,
   KIND_ROLES_LIST,
   KIND_SINGLE_SELECT,
   loadConfig,
   LoadError,
   MAX_SETTINGS_SIZE,
+  MODEL_DEFAULTS_FILE,
+  MODEL_STAGES,
   OutputDir,
   PathEscapeError,
   PROJECT_DIR,
   PULL_REQUEST_SECTION_ID,
   readAgentSetting,
   readContextLimitSetting,
+  readModelsSetting,
   readProjectSettings,
   readVerificationOpensPullRequestSetting,
   SETTING_CONTEXT_LIMIT_TOKENS,
@@ -35,6 +39,7 @@ import {
   ValidationError,
   WIZARD_FILE,
   writeAgentSetting,
+  writeModelsSetting,
   writeVerificationOpensPullRequestSetting,
 } from "./index.js";
 
@@ -117,12 +122,14 @@ function repoAgentOption(fixture: Fixture, index: number): Json {
 const REPO_AGENTS_INDEX = 0;
 /** Index of the overnight agent section in the bundled wizard.json. */
 const AGENT_INDEX = 1;
+/** Index of the models-list section in the bundled wizard.json. */
+const MODELS_INDEX = 2;
 /** Index of the first text-list section in the bundled wizard.json. */
-const TEXT_LIST_INDEX = 2;
+const TEXT_LIST_INDEX = 3;
 /** Index of the pull-request section in the bundled wizard.json. */
-const PULL_REQUEST_INDEX = 4;
+const PULL_REQUEST_INDEX = 5;
 /** Index of the roles-list section in the bundled wizard.json. */
-const ROLES_INDEX = 5;
+const ROLES_INDEX = 6;
 
 function pullRequestOption(fixture: Fixture, index: number): Json {
   return (section(fixture, PULL_REQUEST_INDEX)["options"] as Json[])[
@@ -185,6 +192,14 @@ describe("loadConfig", () => {
     ]);
     expect(pullRequest?.default).toBe(CHOICE_YES);
     expect(config.verificationOpensPullRequestDefault()).toBe(true);
+  });
+
+  it("loads the bundled models-list section right after the agent section", () => {
+    const models = loadConfig(packageRoot).wizard.sections[MODELS_INDEX];
+
+    expect(models?.kind).toBe(KIND_MODELS_LIST);
+    expect(models?.targetFile).toBe("");
+    expect(models?.options).toEqual([]);
   });
 
   it("defaults the pull-request choice to the section default", async () => {
@@ -707,6 +722,39 @@ describe("loadConfig", () => {
       "sections",
     ],
     [
+      "options on a models-list",
+      (f) =>
+        Object.assign(section(f, MODELS_INDEX), {
+          kind: KIND_MODELS_LIST,
+          targetFile: "",
+          options: section(f, AGENT_INDEX)["options"],
+        }),
+      WIZARD_FILE,
+      `sections[${MODELS_INDEX}].options`,
+    ],
+    [
+      "models-list with targetFile",
+      (f) =>
+        Object.assign(section(f, MODELS_INDEX), {
+          kind: KIND_MODELS_LIST,
+          targetFile: "definitionOfDone",
+        }),
+      WIZARD_FILE,
+      `sections[${MODELS_INDEX}].targetFile`,
+    ],
+    [
+      "second models-list section",
+      (f) =>
+        (f.wizard["sections"] as Json[]).push({
+          ...section(f, MODELS_INDEX),
+          id: "more-models",
+          kind: KIND_MODELS_LIST,
+          targetFile: "",
+        }),
+      WIZARD_FILE,
+      "sections",
+    ],
+    [
       "output file not seeded",
       (f) => (syncTarget(f, 1)["seedOnly"] = []),
       SETTINGS_FILE,
@@ -920,6 +968,112 @@ describe("Config pull request setting", () => {
   });
 });
 
+describe("models setting", () => {
+  let filePath: string;
+
+  beforeEach(async () => {
+    filePath = path.join(
+      await makeTempDir(),
+      PROJECT_DIR,
+      "yaawn-settings.json",
+    );
+  });
+
+  async function readSettingsFile(): Promise<string> {
+    return fs.readFile(filePath, "utf8");
+  }
+
+  it("round-trips a model for every stage", async () => {
+    const models = {
+      implement: "model-a",
+      summarize: "model-b",
+      review: "model-c",
+      fix: "model-d",
+      verify: "model-e",
+    };
+
+    writeModelsSetting(filePath, models);
+
+    expect(readModelsSetting(filePath)).toEqual(models);
+    expect(await readSettingsFile()).toBe(
+      '{"models":{"implement":"model-a","summarize":"model-b","review":"model-c","fix":"model-d","verify":"model-e"}}\n',
+    );
+  });
+
+  it("keeps the other choices when the models are written", async () => {
+    writeAgentSetting(filePath, AGENT_VIBE);
+
+    writeModelsSetting(filePath, { review: "my-review-model" });
+
+    expect(await readSettingsFile()).toBe(
+      '{"agent":"vibe","models":{"review":"my-review-model"}}\n',
+    );
+  });
+
+  it("keeps the models when another choice is written", async () => {
+    writeModelsSetting(filePath, { fix: "my-fix-model" });
+
+    writeVerificationOpensPullRequestSetting(filePath, true);
+
+    expect(readModelsSetting(filePath)).toEqual({ fix: "my-fix-model" });
+  });
+
+  it("drops unknown stage keys and empty names on write", async () => {
+    writeModelsSetting(filePath, {
+      review: "my-review-model",
+      plan: "x",
+      fix: "",
+    } as Record<string, string>);
+
+    expect(await readSettingsFile()).toBe(
+      '{"models":{"review":"my-review-model"}}\n',
+    );
+  });
+
+  it("saves any model name without checking it", () => {
+    writeModelsSetting(filePath, { implement: "no-such-model" });
+
+    expect(readModelsSetting(filePath)).toEqual({ implement: "no-such-model" });
+  });
+
+  it("rejects a non-string model without writing", async () => {
+    expect(() =>
+      writeModelsSetting(filePath, { review: 1 } as unknown as Record<
+        string,
+        string
+      >),
+    ).toThrow(TypeError);
+    await expect(fs.stat(filePath)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it.each([
+    ["missing key", '{"agent":"claude"}'],
+    ["unparsable", '{models: {"review":"x"}'],
+    ["array value", '{"models":["x"]}'],
+    ["string value", '{"models":"x"}'],
+    [
+      "only unknown or invalid stages",
+      '{"models":{"plan":"x","fix":1,"review":""}}',
+    ],
+    ["inherited key", '{"__proto__":{"models":{"review":"x"}}}'],
+  ])("reads no models from a %s file", async (_name, content) => {
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.writeFile(filePath, content);
+
+    expect(readModelsSetting(filePath)).toBeUndefined();
+  });
+
+  it("keeps the valid stages of a hand-edited record", async () => {
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.writeFile(
+      filePath,
+      '{"models":{"review":"my-review-model","fix":1,"plan":"x","__proto__":{"verify":"y"}}}',
+    );
+
+    expect(readModelsSetting(filePath)).toEqual({ review: "my-review-model" });
+  });
+});
+
 describe("readVerificationOpensPullRequestSetting", () => {
   it.each([
     ["missing key", '{"agent":"claude"}'],
@@ -1114,5 +1268,84 @@ describe("OutputDir", () => {
     expect(() => dir.filePath(project, "developer.role.md")).toThrow(
       PathEscapeError,
     );
+  });
+});
+
+describe("Config models", () => {
+  let project: string;
+
+  beforeEach(async () => {
+    project = await makeTempDir();
+  });
+
+  it("round-trips the saved models, replacing the earlier ones", async () => {
+    const config = loadConfig(packageRoot);
+
+    expect(config.previousModels(project)).toBeUndefined();
+
+    config.saveModels(project, { review: "no-such-model", fix: "my-fix" });
+    config.saveModels(project, { review: "no-such-model" });
+
+    expect(
+      await fs.readFile(
+        path.join(project, PROJECT_DIR, "yaawn-settings.json"),
+        "utf8",
+      ),
+    ).toBe('{"models":{"review":"no-such-model"}}\n');
+    expect(config.previousModels(project)).toEqual({ review: "no-such-model" });
+  });
+
+  it("reads the default models of every agent and stage from the package", () => {
+    const defaults = loadConfig(packageRoot).modelDefaults(packageRoot);
+
+    for (const agent of agents()) {
+      for (const stage of MODEL_STAGES) {
+        expect(defaults[agent][stage]).not.toBe("");
+      }
+    }
+    expect(defaults.copilot.review).toBe("gpt-5.3-codex");
+  });
+
+  async function packageWithDefaults(content: string): Promise<string> {
+    const root = await makeTempDir();
+    await fs.mkdir(path.join(root, "agents", "lib"), { recursive: true });
+    await fs.writeFile(
+      path.join(root, "agents", "lib", MODEL_DEFAULTS_FILE),
+      content,
+    );
+    return root;
+  }
+
+  it("fails closed on missing default models", async () => {
+    const config = loadConfig(packageRoot);
+    const root = await makeTempDir();
+
+    expect(() => config.modelDefaults(root)).toThrow(LoadError);
+  });
+
+  it.each([
+    ["unparsable", "{copilot:"],
+    ["missing agent", '{"copilot":{},"claude":{}}'],
+    [
+      "missing stage",
+      JSON.stringify({
+        copilot: { implement: "a", summarize: "a", review: "a", fix: "a" },
+        claude: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
+        vibe: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
+      }),
+    ],
+    [
+      "empty model",
+      JSON.stringify({
+        copilot: { implement: "", summarize: "a", review: "a", fix: "a", verify: "a" },
+        claude: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
+        vibe: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
+      }),
+    ],
+  ])("fails closed on %s default models", async (_name, content) => {
+    const config = loadConfig(packageRoot);
+    const root = await packageWithDefaults(content);
+
+    expect(() => config.modelDefaults(root)).toThrow(ValidationError);
   });
 });

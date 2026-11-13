@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -16,6 +17,8 @@ import {
   KIND_SINGLE_SELECT,
   KIND_TEXT_LIST,
   loadConfig,
+  MODEL_STAGES,
+  type ModelDefaults,
   PathEscapeError,
   PULL_REQUEST_SECTION_ID,
 } from "../config/index.js";
@@ -36,11 +39,20 @@ import {
   readSeededFiles,
   runWizard,
   Section,
+  type SectionModels,
   type SelectChoice,
   Wizard,
 } from "./index.js";
 
 const packageConfigRoot = fileURLToPath(new URL("../../..", import.meta.url));
+
+/** The default models the agent payload ships, read straight from the package. */
+const bundledModelDefaults = JSON.parse(
+  readFileSync(
+    path.join(packageConfigRoot, "agents", "lib", "yaawn-model-defaults.json"),
+    "utf8",
+  ),
+) as ModelDefaults;
 
 function pullRequestSection(selected?: string): Section {
   const section = new Section(
@@ -573,6 +585,23 @@ describe("buildWizard", () => {
     );
   });
 
+  it("builds the models section after the agent section with the saved models as current", () => {
+    const { wizard } = build([], {
+      models: {
+        defaults: bundledModelDefaults,
+        previous: { review: "saved-review" },
+        agent: AGENT_CLAUDE,
+      },
+    });
+
+    const models = wizard.sections[2];
+    expect(models?.isModelsList()).toBe(true);
+    expect(models?.currentModel("review")).toBe("saved-review");
+    expect(models?.currentModel("implement")).toBe(
+      bundledModelDefaults.claude.implement,
+    );
+  });
+
   it("keeps exactly one agent selected", () => {
     const { wizard } = build();
 
@@ -598,6 +627,8 @@ interface ScriptedAnswers {
 class ScriptedPrompts implements Prompts {
   readonly rejections: string[] = [];
   readonly selects: string[][] = [];
+  readonly inputPrompts: { message: string; default?: string | undefined }[] =
+    [];
   private readonly inputs: string[];
 
   constructor(private readonly answers: ScriptedAnswers) {
@@ -617,8 +648,11 @@ class ScriptedPrompts implements Prompts {
   }
 
   async input(config: {
+    message: string;
+    default?: string;
     validate?: (value: string) => boolean | string | Promise<boolean | string>;
   }): Promise<string> {
+    this.inputPrompts.push({ message: config.message, default: config.default });
     for (
       let answer = this.inputs.shift();
       answer !== undefined;
@@ -680,9 +714,10 @@ describe("runWizard", () => {
     await fs.rm(projectRoot, { recursive: true, force: true });
   });
 
-  function wizardWithAllSections(): Wizard {
+  function wizardWithAllSections(models?: SectionModels): Wizard {
     const seed = { content: "# List\n", path: "" };
     return buildWizard(config, {
+      models,
       seededFiles: new Map([
         [
           "definitionOfDone",
@@ -871,6 +906,88 @@ describe("runWizard", () => {
       "yaawn-definition-of-done.md",
       "yaawn-verification-commands.md",
     ]);
+  });
+
+  /** The default shown by every model prompt, in the order asked. */
+  function modelPromptDefaults(prompts: ScriptedPrompts): (string | undefined)[] {
+    return prompts.inputPrompts
+      .filter((prompt) => prompt.default !== undefined)
+      .map((prompt) => prompt.default);
+  }
+
+  it("asks one model per stage showing the default of the overnight agent chosen before", async () => {
+    const prompts = new ScriptedPrompts({
+      repoAgents: [AGENT_COPILOT, AGENT_CLAUDE],
+      agent: AGENT_CLAUDE,
+    });
+
+    const result = await runWizard(
+      wizardWithAllSections({
+        defaults: bundledModelDefaults,
+        agent: AGENT_COPILOT,
+      }),
+      {
+        messages: config.wizard.messages,
+        fallback,
+        prompts,
+        context: { output: discardingOutput() },
+      },
+    );
+
+    expect(modelPromptDefaults(prompts)).toEqual(
+      MODEL_STAGES.map((stage) => bundledModelDefaults.claude[stage]),
+    );
+    expect(result.models).toEqual({});
+  });
+
+  it("shows the previously saved models as current and keeps them on enter", async () => {
+    const prompts = new ScriptedPrompts({ repoAgents: [AGENT_COPILOT] });
+
+    const result = await runWizard(
+      wizardWithAllSections({
+        defaults: bundledModelDefaults,
+        previous: { review: "saved-review" },
+        agent: AGENT_COPILOT,
+      }),
+      {
+        messages: config.wizard.messages,
+        fallback,
+        prompts,
+        context: { output: discardingOutput() },
+      },
+    );
+
+    expect(modelPromptDefaults(prompts)).toEqual([
+      bundledModelDefaults.copilot.implement,
+      bundledModelDefaults.copilot.summarize,
+      "saved-review",
+      bundledModelDefaults.copilot.fix,
+      bundledModelDefaults.copilot.verify,
+    ]);
+    expect(result.models).toEqual({ review: "saved-review" });
+  });
+
+  it("returns any typed model name unchecked as the chosen models", async () => {
+    const prompts = new ScriptedPrompts({
+      repoAgents: [AGENT_COPILOT],
+      inputs: ["no-such-model", "", "", "", "  "],
+    });
+
+    const result = await runWizard(
+      wizardWithAllSections({
+        defaults: bundledModelDefaults,
+        agent: AGENT_COPILOT,
+      }),
+      {
+        messages: config.wizard.messages,
+        fallback,
+        prompts,
+        context: { output: discardingOutput() },
+      },
+    );
+
+    expect(prompts.rejections).toEqual([]);
+    expect(result.models).toEqual({ implement: "no-such-model" });
   });
 
   it("passes a Ctrl+C cancellation on unchanged", async () => {

@@ -52,3 +52,18 @@ describe("clackPrompts.select", () => {
     expect(drawn).toContain("#2");
   });
 });
+
+describe("clackPrompts.input", () => {
+  it("shows the default and returns it when the answer is empty", async () => {
+    const input = new PassThrough();
+    const output = new TextSink();
+    const answer = clackPrompts.input(
+      { message: "review model", default: "gpt-5.3-codex" },
+      { input, output },
+    );
+    setTimeout(() => input.write("\r"), 10);
+
+    expect(await answer).toBe("gpt-5.3-codex");
+    expect(output.text).toContain("gpt-5.3-codex");
+  });
+});

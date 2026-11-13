@@ -223,7 +223,7 @@ export function verifyFixSession(
     agent,
     target,
     promptPath: verifyFixPromptPath,
-    kind: "fix",
+    kind: "verify",
     nameSuffix: `-${label}`,
     sessionId: randomUUID(),
     label,

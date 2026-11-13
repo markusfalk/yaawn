@@ -1,0 +1,23 @@
+{
+  "copilot": {
+    "implement": "claude-opus-5.5",
+    "summarize": "claude-opus-5.5",
+    "review": "gpt-5.3-codex",
+    "fix": "claude-opus-5.5",
+    "verify": "claude-opus-5.5"
+  },
+  "claude": {
+    "implement": "opus",
+    "summarize": "opus",
+    "review": "sonnet",
+    "fix": "opus",
+    "verify": "opus"
+  },
+  "vibe": {
+    "implement": "mistral-large-latest",
+    "summarize": "mistral-large-latest",
+    "review": "mistral-large-latest",
+    "fix": "mistral-large-latest",
+    "verify": "mistral-large-latest"
+  }
+}

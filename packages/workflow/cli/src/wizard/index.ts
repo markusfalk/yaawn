@@ -41,5 +41,6 @@ export {
   type RoleTextCheck,
   type SectionDir,
   type SectionFile,
+  type SectionModels,
 } from "./section.js";
 export { Wizard, type FileChange, type WizardFallback, type WizardResult } from "./wizard.js";

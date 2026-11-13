@@ -121,6 +121,11 @@ export class Installer {
       requestedAgent: this.requestedAgent,
       linkedAgents: linked,
       previousAgent,
+      models: {
+        defaults: config.modelDefaults(packageRoot),
+        previous: config.previousModels(projectRoot),
+        agent,
+      },
       previousChoices: {
         [PULL_REQUEST_SECTION_ID]: yesNoChoice(previousPullRequest),
       },
@@ -213,6 +218,9 @@ export class Installer {
       projectRoot,
       choice.verificationOpensPullRequest,
     );
+    if (choice.models !== undefined) {
+      config.saveModels(projectRoot, choice.models);
+    }
     const failed = countLinkFailures(results);
     if (failed > 0) {
       throw new LinksFailedError(

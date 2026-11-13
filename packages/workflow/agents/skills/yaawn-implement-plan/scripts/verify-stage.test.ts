@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Issue } from "../../../lib/yaawn-issues.js";
-import { progressPath } from "../../../lib/yaawn-paths.js";
+import { progressPath, settingsPath } from "../../../lib/yaawn-paths.js";
 import {
   type VerifyOvernightRecord,
   logPath,
@@ -244,6 +244,20 @@ describe("verifyTarget fix loop", () => {
         `verify-fix-${index + 1}-usage`,
       ),
     );
+  });
+
+  it("runs a fix session on the model configured for the verify stage", async () => {
+    writeFileSync(
+      settingsPath,
+      JSON.stringify({ models: { fix: "fix-model", verify: "verify-model" } }),
+    );
+    fixSessionWith("own\nreason: the file was missing\n", () =>
+      writeFileSync("fixed", ""),
+    );
+
+    await verify();
+
+    expect(argAfter(agent.sessions[0] ?? [], "--model")).toBe("verify-model");
   });
 
   it("notes the files a fix session changed in the progress log", async () => {

@@ -10,7 +10,7 @@ import {
   text,
 } from "@clack/prompts";
 
-import { fill, type Messages } from "../config/index.js";
+import { fill, type Messages, MODEL_STAGES } from "../config/index.js";
 import { sanitize } from "../display/index.js";
 import type { Section } from "./section.js";
 import type { Wizard, WizardFallback, WizardResult } from "./wizard.js";
@@ -50,6 +50,8 @@ export interface Prompts {
   input(
     config: {
       message: string;
+      /** Shown in the empty field and returned when the answer is empty. */
+      default?: string;
       validate?: (
         value: string,
       ) => boolean | string | Promise<boolean | string>;
@@ -143,14 +145,19 @@ export const clackPrompts: Prompts = {
   async input(
     config: {
       message: string;
+      default?: string;
       validate?: (
         value: string,
       ) => boolean | string | Promise<boolean | string>;
     },
     context?: PromptContext,
   ): Promise<string> {
+    const shownDefault =
+      config.default === undefined ? undefined : sanitize(config.default);
     const result = await text({
       message: sanitize(config.message),
+      placeholder: shownDefault,
+      defaultValue: config.default,
       validate: adaptValidate(config.validate),
       ...streams(context),
     });
@@ -212,6 +219,7 @@ export async function runWizard(
   const total = wizard.sections.length;
   for (const [index, section] of wizard.sections.entries()) {
     wizard.narrow(section);
+    wizard.applySelectedAgent(section);
     await session.ask(section, index + 1, total);
   }
   return wizard.result(options.fallback);
@@ -236,6 +244,8 @@ class PromptSession {
       await this.askCheckbox(section);
     } else if (section.isRolesList()) {
       await this.askRoles(section);
+    } else if (section.isModelsList()) {
+      await this.askModels(section);
     } else {
       await this.askItems(section);
     }
@@ -294,6 +304,23 @@ class PromptSession {
         return;
       }
       section.add(value);
+    }
+  }
+
+  /** Asks one model per stage showing the current one; an empty answer keeps it, any other name is taken unchecked. */
+  private async askModels(section: Section): Promise<void> {
+    log.message(sanitize(this.messages.modelsKeepHint), {
+      output: this.output,
+    });
+    for (const stage of MODEL_STAGES) {
+      const model = await this.prompts.input(
+        {
+          message: sanitize(fill(this.messages.modelPrompt, { stage })),
+          default: section.currentModel(stage),
+        },
+        this.context,
+      );
+      section.setModel(stage, model);
     }
   }
 
