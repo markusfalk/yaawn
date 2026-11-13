@@ -72,8 +72,7 @@ const target: Issue = {
   title: "t",
   body: "",
   labels: [],
-  dependsOn: [],
-  externalDependsOn: [],
+  blockedBy: [],
 };
 
 // The stub prompt names the verdict file, as the real prompt does.

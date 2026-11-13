@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   type WorktreeSearch,
+  groupingInputsChanged,
   inferIssue,
   inferenceCandidates,
   parseIssue,
@@ -210,5 +211,24 @@ describe("inferIssue", () => {
 
   it("asks for the issue number when no plan file is found", () => {
     expect(inferIssue(candidates, plansBy({})).ok).toBe(false);
+  });
+});
+
+describe("groupingInputsChanged", () => {
+  const body = "## Implementation Plan\n\n### Files to Change\n\n- `a.ts`\n";
+
+  it("reports a change of the native blockedBy set, but not a new order of the same blockers", () => {
+    expect(groupingInputsChanged({ body, blockedBy: [3, 4] }, { body, blockedBy: [3, 5] })).toBe(true);
+    expect(groupingInputsChanged({ body, blockedBy: [3, 4] }, { body, blockedBy: [4, 3] })).toBe(false);
+  });
+
+  it("reports a change when either blockedBy set could not be read", () => {
+    expect(groupingInputsChanged({ body, blockedBy: null }, { body, blockedBy: [3] })).toBe(true);
+    expect(groupingInputsChanged({ body, blockedBy: [3] }, { body, blockedBy: null })).toBe(true);
+  });
+
+  it("ignores a Depends-on line in the body", () => {
+    const withLine = `**Depends on:** #9\n\n${body}`;
+    expect(groupingInputsChanged({ body, blockedBy: [] }, { body: withLine, blockedBy: [] })).toBe(false);
   });
 });

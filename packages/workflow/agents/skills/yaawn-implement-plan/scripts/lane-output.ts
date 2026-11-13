@@ -1,14 +1,32 @@
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
+import { type BlockedIssue, issueRefs } from "../../../lib/yaawn-issues.js";
 
 // Output helpers shared by the parallel launcher and the single lane: the
-// failure tail of a process and the FAIL lines of a pre-flight.
+// failure tail of a process, the FAIL lines of a pre-flight, and the blocked
+// lines of the issues it skips.
 
 const failureTailLines = 20;
 export const exitCodeTerminated = 143;
 
 export function printFailures(failures: string[]): void {
   failures.forEach((failure) => console.log(`FAIL ${failure}`));
+}
+
+// A wait instruction, never a failure: the issue keeps its ready label and a
+// later launch picks it up once every blocker is closed.
+export function blockedLine({ issue, openBlockers }: BlockedIssue): string {
+  const blockers = issueRefs(openBlockers);
+  const close = openBlockers.length === 1 ? "closes" : "close";
+  return `#${issue} — blocked by open ${blockers} (picked up once ${blockers} ${close})`;
+}
+
+// One blocked line per skipped issue, then the chain view.
+export function printBlocked(blocked: BlockedIssue[], chains: string[]): void {
+  blocked.forEach((issue) => console.log(blockedLine(issue)));
+  if (chains.length === 0) return;
+  console.log("blocking chains:");
+  chains.forEach((chain) => console.log(`  ${chain}`));
 }
 
 export function keepTail(stream: Readable | null, tail: string[]): void {

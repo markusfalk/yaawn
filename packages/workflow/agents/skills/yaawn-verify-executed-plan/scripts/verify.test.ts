@@ -99,8 +99,7 @@ const issue: Issue = {
   title: "Verify executed plan works from any worktree",
   body: "",
   labels: [],
-  dependsOn: [],
-  externalDependsOn: [],
+  blockedBy: [],
 };
 
 const worktreePath =

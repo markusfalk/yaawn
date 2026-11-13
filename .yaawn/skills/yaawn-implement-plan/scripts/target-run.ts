@@ -16,15 +16,14 @@ import { fixTarget, reviewTarget } from "./review-stage.js";
 import { reportFinalResult } from "./run-result.js";
 import type { SessionHandle } from "./session-specs.js";
 import { announceStage, stopSessionOnShutdown } from "./sessions.js";
-import { executionOrder, laneResultPath } from "./targets.js";
+import { laneResultPath } from "./targets.js";
 import {
   verificationConfigured,
   verificationPending,
   verifyTarget,
 } from "./verify-stage.js";
 
-// Runs a lane's targets one at a time, in dependency order, through their
-// stages.
+// Runs a lane's targets one at a time through their stages.
 
 export type RunState = "pending" | "running" | "done" | "failed" | "skipped";
 
@@ -131,7 +130,13 @@ async function runInOrder(
       if (verificationPending(target)) await runTracked(target, runVerify);
       continue;
     }
-    if (target.dependsOn.some((dep) => states.get(dep) !== "done")) {
+    // Only a blocker that is a target of this run gates it: pre-flight already
+    // dropped every lane an open blocker outside the run holds back.
+    if (
+      target.blockedBy.some(
+        (blocker) => states.has(blocker) && states.get(blocker) !== "done",
+      )
+    ) {
       setState(target.number, "skipped");
       continue;
     }
@@ -148,7 +153,7 @@ export async function run(
   rmSync(laneResultPath(parent), { force: true });
   // A resumed run must not report an earlier run's usage.
   rmSync(laneMetricsPath(parent), { force: true });
-  const ordered = executionOrder(await resolveTargets(parent));
+  const ordered = await resolveTargets(parent);
   await keepAwakeWhileRunning();
   printWalkAwayBanner(agent);
   const handle: SessionHandle = {

@@ -112,7 +112,7 @@ export function conflictGraph(lanes: Lane[]): Map<number, Set<number>> {
 
   lanes.forEach((lane) => {
     lane.targets.forEach((target) => {
-      target.externalDependsOn.forEach((dependency) => {
+      target.blockedBy.forEach((dependency) => {
         (owners.get(dependency) ?? [])
           .filter((owner) => owner !== lane.issue)
           .forEach((owner) => addEdge(lane.issue, owner));

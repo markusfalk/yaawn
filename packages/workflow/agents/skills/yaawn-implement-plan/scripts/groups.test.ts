@@ -10,20 +10,19 @@ import {
 } from "./groups.js";
 import type { Issue } from "../../../lib/yaawn-issues.js";
 
-function planIssue(number: number, files: string[], externalDependsOn: number[] = []): Issue {
+function planIssue(number: number, files: string[], blockedBy: number[] = []): Issue {
   const bullets = files.map((file) => `- \`${file}\``).join("\n");
   return {
     number,
     title: `Plan ${number}`,
     body: `### Files to Change\n\n${bullets}\n`,
     labels: [],
-    dependsOn: [],
-    externalDependsOn,
+    blockedBy,
   };
 }
 
-function lane(issue: number, files: string[], externalDependsOn: number[] = []): Lane {
-  return { issue, targets: [planIssue(issue, files, externalDependsOn)] };
+function lane(issue: number, files: string[], blockedBy: number[] = []): Lane {
+  return { issue, targets: [planIssue(issue, files, blockedBy)] };
 }
 
 const isConflictFree = (issues: number[], graph: Map<number, Set<number>>): boolean =>
@@ -52,7 +51,7 @@ describe("conflictGraph", () => {
     expect(conflictGraph(lanes).get(1)?.has(2)).toBe(true);
   });
 
-  it("connects a lane to the lane owning its external dependency", () => {
+  it("connects a lane to the lane owning its native blocker", () => {
     const graph = conflictGraph([lane(1, ["src/a.ts"], [2]), lane(2, ["src/b.ts"])]);
 
     expect(graph.get(2)?.has(1)).toBe(true);

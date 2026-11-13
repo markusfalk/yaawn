@@ -3,7 +3,11 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { errorMessage, firstLine } from "../../../lib/yaawn-errors.js";
 import {
+  type BlockedIssue,
   type Issue,
+  chainView,
+  evaluateBlocked,
+  fetchBlocking,
   fetchIssue,
   resolveTargets,
 } from "../../../lib/yaawn-issues.js";
@@ -20,6 +24,7 @@ import {
   parseLaunchRequest,
   splitDebugFlag,
 } from "./launch-request.js";
+import { printBlocked } from "./lane-output.js";
 import { readyLaneIssues } from "./lanes.js";
 import { runMany } from "./parallel.js";
 import { preflightMany } from "./preflight.js";
@@ -110,13 +115,39 @@ function targetQuestions(target: Issue): string[] {
   );
 }
 
-// Read-only: lists every lane target's unanswered open questions, so they can
-// be asked before the slower pre-flight checks run.
-async function listQuestions(args: string[]): Promise<void> {
+interface LaneBlocking {
+  blocked: BlockedIssue[];
+  chains: string[];
+}
+
+// Fails closed like the pre-flight: a cycle or a blocker whose state cannot
+// be read stops the listing, naming the cycle or the unresolved issue.
+async function laneBlocking(laneIssues: number[]): Promise<LaneBlocking> {
+  if (laneIssues.length === 0) return { blocked: [], chains: [] };
+  try {
+    const graph = await fetchBlocking(laneIssues);
+    return {
+      blocked: evaluateBlocked(laneIssues, graph),
+      chains: chainView(laneIssues, graph),
+    };
+  } catch (error) {
+    throw new Error(firstLine(errorMessage(error)));
+  }
+}
+
+// Read-only: lists the lane issues an open native blocker holds back and the
+// blocking chains, then
+// every unblocked lane target's unanswered open questions, so they can be
+// asked before the slower pre-flight checks run. Blocked issues get no lane,
+// so their questions are not asked yet.
+export async function listQuestions(args: string[]): Promise<void> {
   const request = launchRequest(args);
   const laneIssues = request.ready ? await readyLaneIssues() : request.issues;
+  const { blocked, chains } = await laneBlocking(laneIssues);
+  printBlocked(blocked, chains);
+  const blockedIssues = new Set(blocked.map(({ issue }) => issue));
   const questions: string[] = [];
-  for (const issue of laneIssues) {
+  for (const issue of laneIssues.filter((issue) => !blockedIssues.has(issue))) {
     for (const target of await laneTargets(issue)) {
       questions.push(...targetQuestions(target));
     }

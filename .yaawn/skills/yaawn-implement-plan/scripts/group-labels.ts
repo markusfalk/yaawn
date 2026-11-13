@@ -1,5 +1,6 @@
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import { gh } from "../../../lib/yaawn-gh.js";
+import { type BlockingGraph, fetchBlocking } from "../../../lib/yaawn-issues.js";
 import {
   type LabelAction,
   addLabel,
@@ -26,6 +27,8 @@ interface OpenIssue {
   number: number;
   labels: { name: string }[];
 }
+
+const noBlockingGraph: BlockingGraph = { states: new Map(), blockedBy: new Map() };
 
 const isSingleIssueRun = (request: LaunchRequest): boolean =>
   !request.ready && request.issues.length === 1;
@@ -61,16 +64,21 @@ async function wipeGroupLabels(): Promise<void> {
   for (const { number } of labelled) await removeGroupLabels(number);
 }
 
-// Groups span every ready lane issue, not only the lanes of this run.
+// Groups span every ready lane issue, not only the lanes of this run. The
+// other ready issues get their native blocking links in one read, so a
+// blocker and the issue it blocks never share a group.
 async function readyLanes(
   request: LaunchRequest,
   runLanes: Lane[],
 ): Promise<Lane[]> {
   if (request.ready) return runLanes;
   const known = new Map(runLanes.map((lane) => [lane.issue, lane]));
+  const issues = await readyLaneIssues();
+  const unknown = issues.filter((issue) => !known.has(issue));
+  const graph = unknown.length > 0 ? await fetchBlocking(unknown) : noBlockingGraph;
   const lanes: Lane[] = [];
-  for (const issue of await readyLaneIssues()) {
-    lanes.push(known.get(issue) ?? (await resolvedLane(issue)));
+  for (const issue of issues) {
+    lanes.push(known.get(issue) ?? (await resolvedLane(issue, graph)));
   }
   return lanes;
 }

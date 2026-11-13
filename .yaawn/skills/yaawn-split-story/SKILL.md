@@ -98,7 +98,7 @@ For each proposed split, provide:
 
 > As a [persona], I want to [goal], so that [benefit].
 
-**Depends on:** [Split M, Split K — or "none"]
+**Blocked by:** [Split M, Split K — or "none"]
 
 **Acceptance criteria (verbatim from the original issue):**
 
@@ -119,7 +119,7 @@ After presenting the proposed splits, **stop and ask the user** whether to creat
 - Copy each acceptance criterion **verbatim** — same wording, same order within its group, same checkbox state
 - Do not merge, drop, reformulate, or "improve" criteria while splitting
 - Do not rewrite the story description, title, or any other existing issue text
-- The only permitted additions are the new issue scaffolding — title, template sections, and the `## Dependencies` section the script writes
+- The only permitted additions are the new issue scaffolding — title and template sections; dependencies become native GitHub blocking links, never body text
 - If a criterion genuinely has to change to make a slice coherent, stop and raise it with the user instead of editing it silently
 
 Create the new issues **in delivery order** (step 5), so every dependency already has a real issue number. For each slice:
@@ -133,18 +133,18 @@ Create the new issues **in delivery order** (step 5), so every dependency alread
    | Bug        | `yaawn-bug-report.md` | Summary, steps to reproduce, current behavior, expected behavior      |
    | Refactor   | `yaawn-refactor.md`   | The goal under `## Goal`                                              |
 
-2. Write the body to a file: the template's body (without its frontmatter) with the slice's content filled in per the table above. Keep every other template section as it is. Do not add a `## Dependencies` section.
+2. Write the body to a file: the template's body (without its frontmatter) with the slice's content filled in per the table above. Keep every other template section as it is. Do not add a `## Dependencies` section or a `**Depends on:**` line — the script sets native blocking links instead.
 3. Run:
 
    ```sh
    npx tsx .yaawn/skills/yaawn-split-story/scripts/create-issue.ts <original> --template <template file> --title "<title>" --body-file <file> [--depends-on <n>,<m>]
    ```
 
-   [scripts/create-issue.ts](./scripts/create-issue.ts) takes the labels and projects from the template's frontmatter, adds the `## Dependencies` section in the exact format `/yaawn-implement-plan` parses (`**Depends on:** #n, #m`, or "None — this can be worked on independently."), creates the issue, and comments on it that it was split from the original. Pass the numbers of the slices it depends on — including a spike it waits for. Never pass the original: the new issues replace it, so they never depend on it, and the script rejects it.
+   [scripts/create-issue.ts](./scripts/create-issue.ts) takes the labels and projects from the template's frontmatter, creates the issue with the body as it is, marks it as *blocked by* each `--depends-on` issue with a native GitHub blocking link, and comments on it that it was split from the original. A link that fails prints `warning: #<n> is not linked as blocked by #<m> — add the link by hand: …` and the script continues — report the warning so the user adds the link by hand. Pass the numbers of the slices it is blocked by — including a spike it waits for. Never pass the original: the new issues replace it, so they never depend on it, and the script rejects it.
 
 4. If the script reports an issue was created but the origin comment failed, do not run it again for that slice — report it so the user adds the comment by hand.
 
-How the overnight run treats the result: each new issue is its own run, `/yaawn-implement-plan <new issue>`. A slice that depends on another slice or a spike cannot run until that issue is closed — an open dependency fails the pre-flight, a closed one counts as satisfied.
+How the overnight run treats the result: each new issue is its own run, `/yaawn-implement-plan <new issue>`. A slice blocked by another slice or a spike is skipped by the pre-flight with one line naming its open blocker, and picked up by the next launch once that issue is closed — a closed blocker counts as satisfied.
 
 Then tell the user to start a **new session** for each new issue and run `/yaawn-prepare-plan <n>` there — one issue per session. Inside `/yaawn-prepare-plan`, skip this message: it offers to continue with the first new issue instead.
 

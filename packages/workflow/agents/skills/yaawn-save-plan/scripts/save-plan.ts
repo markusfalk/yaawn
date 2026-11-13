@@ -4,13 +4,14 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  rmSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
+import { errorMessage, firstLine } from "../../../lib/yaawn-errors.js";
 import { gh } from "../../../lib/yaawn-gh.js";
-import { dependsOnLine } from "../../../lib/yaawn-issues.js";
+import { fetchBlockedBy } from "../../../lib/yaawn-issues.js";
 import {
   addLabel,
   ensureLabel,
@@ -93,6 +94,10 @@ const currentBodyPath = (files: PlanFiles, issue: number): string =>
 
 const newBodyPath = (files: PlanFiles, issue: number): string =>
   path.join(files.worktree, plansDir, `yaawn-${issue}-body.md`);
+
+// The issue's native blockedBy set as preview saw it, compared on save.
+const currentBlockedByPath = (files: PlanFiles, issue: number): string =>
+  path.join(files.worktree, plansDir, `yaawn-${issue}-blocked-by-current.json`);
 
 // The user's answers to the plan's open questions — written by the agent,
 // consumed and deleted by the answer command. Like the body snapshots, it
@@ -352,6 +357,9 @@ async function preview(issue: number, files: PlanFiles): Promise<void> {
   const body = await fetchBody(issue);
   writeFileSync(currentBodyPath(files, issue), `${body}\n`);
   writeFileSync(newBodyPath(files, issue), buildBody(body, content));
+  const blockedBy = await readBlockedBy(issue);
+  if (blockedBy === null) rmSync(currentBlockedByPath(files, issue), { force: true });
+  else writeFileSync(currentBlockedByPath(files, issue), `${JSON.stringify(blockedBy)}\n`);
   console.log(`existing plan: ${ownLlmPlanContent(body) ? "yes" : "no"}`);
   console.log("--- diff of the issue body");
   console.log(diffOf(currentBodyPath(files, issue), newBodyPath(files, issue)));
@@ -384,13 +392,43 @@ async function markReady(issue: number, content: Map<string, string>): Promise<v
   }
 }
 
-// Both sections feed the implementation grouping, so a change to either
-// invalidates the issue's group labels.
-function groupingInputsChanged(oldBody: string, newBody: string): boolean {
-  return (
-    filesToChangeContent(oldBody) !== filesToChangeContent(newBody) ||
-    dependsOnLine(oldBody) !== dependsOnLine(newBody)
-  );
+export interface GroupingInputs {
+  body: string;
+  blockedBy: number[] | null;
+}
+
+const sameBlockers = (before: number[], after: number[]): boolean =>
+  new Set(before).size === new Set(after).size && before.every((issue) => after.includes(issue));
+
+// The Files to Change and the native blockedBy set feed the implementation
+// grouping, so a change to either invalidates the issue's group labels. An
+// unreadable blockedBy set counts as changed: a needless reset only regroups.
+export function groupingInputsChanged(before: GroupingInputs, after: GroupingInputs): boolean {
+  if (filesToChangeContent(before.body) !== filesToChangeContent(after.body)) return true;
+  if (before.blockedBy === null || after.blockedBy === null) return true;
+  return !sameBlockers(before.blockedBy, after.blockedBy);
+}
+
+async function readBlockedBy(issue: number): Promise<number[] | null> {
+  try {
+    return await fetchBlockedBy(issue);
+  } catch (error) {
+    console.log(`WARN cannot read the blocking links of #${issue}: ${firstLine(errorMessage(error))}`);
+    return null;
+  }
+}
+
+const isIssueNumber = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && (value as number) > 0;
+
+function recordedBlockedBy(file: string): number[] | null {
+  if (!existsSync(file)) return null;
+  try {
+    const recorded = JSON.parse(readFileSync(file, "utf-8")) as unknown;
+    return Array.isArray(recorded) && recorded.every(isIssueNumber) ? recorded : null;
+  } catch {
+    return null;
+  }
 }
 
 async function save(issue: number, files: PlanFiles): Promise<void> {
@@ -401,7 +439,9 @@ async function save(issue: number, files: PlanFiles): Promise<void> {
   await gh(["issue", "edit", String(issue), "--body-file", newBodyPath(files, issue)]);
   console.log(`saved the plan to #${issue}`);
   await removeRefinementLabel(issue);
-  if (groupingInputsChanged(oldBody, newBody)) await removeGroupLabels(issue);
+  const before = { body: oldBody, blockedBy: recordedBlockedBy(currentBlockedByPath(files, issue)) };
+  const after = { body: newBody, blockedBy: await readBlockedBy(issue) };
+  if (groupingInputsChanged(before, after)) await removeGroupLabels(issue);
   await markReady(issue, content);
 }
 

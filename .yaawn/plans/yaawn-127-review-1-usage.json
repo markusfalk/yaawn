@@ -1,0 +1,141 @@
+{
+  "totalPremiumRequestCost": 1,
+  "totalUserRequests": 1,
+  "totalNanoAiu": 61328925000,
+  "aiCreditsStatus": "complete",
+  "tokenDetails": {
+    "input": {
+      "tokenCount": 130891
+    },
+    "cache_read": {
+      "tokenCount": 1500160
+    },
+    "cache_write": {
+      "tokenCount": 0
+    },
+    "output": {
+      "tokenCount": 8693
+    }
+  },
+  "totalApiDurationMs": 137774,
+  "sessionStartTime": "2026-11-13T13:18:18.714Z",
+  "codeChanges": {
+    "linesAdded": 17,
+    "linesRemoved": 0,
+    "filesModifiedCount": 1,
+    "filesModified": [
+      "/Users/markusfalk/Projekte/yaawn/yaawn-127-launches-skip-blocked-issues-via-native/.yaawn/plans/yaawn-127-review-1.md"
+    ]
+  },
+  "modelMetrics": {
+    "gpt-5.3-codex": {
+      "requests": {
+        "count": 17,
+        "cost": 1
+      },
+      "usage": {
+        "inputTokens": 1631051,
+        "outputTokens": 8693,
+        "cacheReadTokens": 1500160,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 4889
+      },
+      "cacheExpiresAt": "2026-11-13T13:50:40.607Z",
+      "totalNanoAiu": 61328925000,
+      "aiCreditsStatus": "complete",
+      "tokenDetails": {
+        "input": {
+          "tokenCount": 130891
+        },
+        "cache_read": {
+          "tokenCount": 1500160
+        },
+        "cache_write": {
+          "tokenCount": 0
+        },
+        "output": {
+          "tokenCount": 8693
+        }
+      }
+    }
+  },
+  "agentMetrics": {
+    "main": {
+      "totalApiDurationMs": 137774,
+      "totalNanoAiu": 61328925000,
+      "modelMetrics": {
+        "gpt-5.3-codex": {
+          "requests": {
+            "count": 17,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 1631051,
+            "outputTokens": 8693,
+            "cacheReadTokens": 1500160,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 4889
+          },
+          "totalNanoAiu": 61328925000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 130891
+            },
+            "cache_read": {
+              "tokenCount": 1500160
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 8693
+            }
+          }
+        }
+      }
+    }
+  },
+  "providerModelMetrics": [
+    {
+      "provider": {
+        "id": "copilot",
+        "label": "GitHub Copilot",
+        "kind": "copilot"
+      },
+      "modelId": "gpt-5.3-codex",
+      "metrics": {
+        "requests": {
+          "count": 17,
+          "cost": 1
+        },
+        "usage": {
+          "inputTokens": 1631051,
+          "outputTokens": 8693,
+          "cacheReadTokens": 1500160,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 4889
+        },
+        "totalNanoAiu": 61328925000,
+        "aiCreditsStatus": "complete",
+        "tokenDetails": {
+          "input": {
+            "tokenCount": 130891
+          },
+          "cache_read": {
+            "tokenCount": 1500160
+          },
+          "cache_write": {
+            "tokenCount": 0
+          },
+          "output": {
+            "tokenCount": 8693
+          }
+        }
+      },
+      "modelDisplayName": "GPT-5.3-Codex"
+    }
+  ],
+  "currentModel": "gpt-5.3-codex",
+  "lastCallInputTokens": 129111,
+  "lastCallOutputTokens": 99
+}
