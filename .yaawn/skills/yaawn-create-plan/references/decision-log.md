@@ -19,6 +19,7 @@ The decision log at `<worktree>/.yaawn/plans/yaawn-<issue>-decisions.md` is the 
 
 - Append each `### Design Decisions` row under `## Decisions` as `- <Decision>: <Choice> — <Rationale> (from issue)`. These are settled.
 - Append each `### Questions` row under `## Questions` as `- <Questions> — owner: <Owner> (from issue)`, adding `— answer: <Answer>` when the row has one. They carry forward into the plan.
+- The `Rollout flag` row lands as `- Rollout flag: flag: yes|no — <reason> (from issue)`. It is settled input, not the rollout strategy itself: step 2's [Rollout flag](../SKILL.md#rollout-flag) turns it into the `Rollout strategy` entry. A row whose choice is neither `flag: yes` nor `flag: no` is still logged as found, never corrected — step 2 asks it again.
 - Skip empty placeholder rows. If both tables are empty — an issue created before `/yaawn-prepare-plan` saved them — log nothing and grill as before.
 - Keep each entry on one line and keep `|` escaped as `\|`.
 

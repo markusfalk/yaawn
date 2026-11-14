@@ -1,6 +1,6 @@
 # Design topics
 
-The two must-ask topics of `/yaawn-create-plan`'s grill. Read it in step 2, before asking about domain ownership or how the change ships. Never put either topic in a bulk round.
+The two design topics of `/yaawn-create-plan`'s grill: "Domain boundaries" is always a must-ask topic; "Rollout strategy" is asked only when the `Rollout flag` row recorded by `/yaawn-prepare-plan` leaves a choice (see [Rollout flag](../SKILL.md#rollout-flag)). Read it in step 2, before asking about domain ownership or how the change ships. Never put either topic in a bulk round.
 
 ## Domain boundaries
 
@@ -14,7 +14,13 @@ The plan must:
 
 ## Rollout strategy
 
-Ask the user how this change ships. Present these options, each with when to use it and what it costs, and recommend one based on the issue and the decisions so far:
+`/yaawn-prepare-plan` owns the feature flag decision and records it as a `Rollout flag` row (`flag: yes` or `flag: no`) in the issue's `### Design Decisions` table. Never ask whether the change needs a feature flag. Turn the row into the rollout strategy:
+
+- **`flag: yes`** — ask only: branch by abstraction + feature flag, or feature flag only. Present those two options from the table below, each with when to use it and what it costs, and recommend one based on the issue and the decisions so far. Never offer ship directly.
+- **`flag: no`** — ship directly. Do not ask; log the rollout strategy as ship directly with the recorded reason.
+- **No row** — ship directly. Do not ask; log the rollout strategy as ship directly with the reason "no feature flag decision recorded in /yaawn-prepare-plan".
+- **Malformed row** — its choice is neither `flag: yes` nor `flag: no`. Never guess: ask "Does this change need a feature flag?" once in this session, log the answer, then continue as for `flag: yes` or `flag: no`.
+- **Contradicted by the codebase** — plan by the recorded decision and record an open question owned by the product owner, naming the contradiction. Never silently re-decide.
 
 | Option                               | Use when                                                     | Cost                                                                       |
 | ------------------------------------ | ------------------------------------------------------------ | -------------------------------------------------------------------------- |
@@ -22,7 +28,7 @@ Ask the user how this change ships. Present these options, each with when to use
 | Feature flag only                    | Old and new code can live side by side without a shared seam | Still needs a follow-up task to remove the flag                            |
 | Ship directly (no flag)              | Refactors, tooling, and docs                                 | No runtime switch-off — rollback means a revert; a reason must be recorded |
 
-The user chooses one or describes another way to ship. Log the choice as `- Rollout strategy: <choice> — <reason>`. If the choice uses a feature flag, launch the seam exploration now (see [exploration.md](./exploration.md)); otherwise log it as `n/a`. Then follow the chosen strategy's path below.
+With `flag: yes`, the user chooses one of the two flag options or describes another way to ship with a flag. Log the strategy as `- Rollout strategy: <choice> — <reason>`. If it uses a feature flag, launch the seam exploration now (see [exploration.md](./exploration.md)); otherwise log it as `n/a`. Then follow the chosen strategy's path below.
 
 ### Branch by abstraction + feature flag
 
@@ -49,7 +55,7 @@ Skip the seam. Add the new behaviour next to the old one and switch between them
 
 ### Ship directly (no flag)
 
-Skip the seam and the flag — the seam exploration never runs. The rollout strategy entry must record why the change needs no runtime switch-off. `/yaawn-implement-plan` accepts this `Rollout strategy` row as the reason a plan has no flag and branch by abstraction.
+Skip the seam and the flag — the seam exploration never runs. The rollout strategy entry must record why the change needs no runtime switch-off: the reason from the `flag: no` row, or that no feature flag decision was recorded. `/yaawn-implement-plan` accepts this `Rollout strategy` row as the reason a plan has no flag and branch by abstraction.
 
 ### Another way to ship
 
