@@ -1,5 +1,6 @@
 import {
   AGENT_CLAUDE,
+  AGENT_CODEX,
   AGENT_COPILOT,
   MODEL_STAGES,
   type ModelStage,
@@ -15,7 +16,7 @@ import {
 export const EFFORT_DEFAULTS_FILE = "yaawn-effort-defaults.json";
 
 /** The coding agents that take a thinking effort per session; Vibe has no per-session mechanism yet. */
-export const EFFORT_AGENTS = [AGENT_COPILOT, AGENT_CLAUDE] as const;
+export const EFFORT_AGENTS = [AGENT_COPILOT, AGENT_CLAUDE, AGENT_CODEX] as const;
 
 export type EffortAgent = (typeof EFFORT_AGENTS)[number];
 

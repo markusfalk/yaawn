@@ -1,5 +1,8 @@
 import { execFile } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { constants, readFileSync } from "node:fs";
+import { access, stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import path from "node:path";
 import { promisify } from "node:util";
 import { type AgentName, agentNames } from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
@@ -25,16 +28,21 @@ export interface AgentSession {
   usagePath: string;
   // A UUID chosen by the lane; Copilot writes its per-call event log under it.
   sessionId: string;
+  // The lane's worktree; Codex is pinned to it with --cd.
+  workingDirectory: string;
 }
 
 export interface AgentCommand {
   binary: AgentName;
   args: string[];
-  // Claude and Vibe have no --share: the caller writes their stdout to the
-  // transcript.
+  // Claude, Vibe and Codex have no --share: the caller writes their stdout
+  // to the transcript.
   transcriptFromStdout: boolean;
   // Added to the inherited environment of the spawned session.
   env: Record<string, string>;
+  // Codex reads its prompt from stdin, so issue text never becomes an
+  // argument; null leaves stdin closed.
+  stdin: string | null;
 }
 
 export interface AgentArguments {
@@ -64,13 +72,16 @@ const transcriptExtensions: Record<AgentName, string> = {
   copilot: ".md",
   claude: ".jsonl",
   vibe: ".jsonl",
+  codex: ".md",
 };
 
-// Claude reports usage on stdout only; its usage path stays unused.
+// Claude reports usage on stdout only and Codex in its own session rollout
+// file; their usage paths stay unused.
 const usageExtensions: Record<AgentName, string> = {
   copilot: ".json",
   claude: "",
   vibe: "",
+  codex: "",
 };
 
 function isAgentName(value: unknown): value is AgentName {
@@ -192,9 +203,40 @@ async function claudeVersionProbeFailure(): Promise<string | null> {
   }
 }
 
+async function isReadableFile(filePath: string): Promise<boolean> {
+  try {
+    await access(filePath, constants.R_OK);
+    return (await stat(filePath)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+// Only the auth file's presence and read permission count as signed in: the
+// credentials in it are never read, so they can never reach a log.
+async function codexSignInFailure(): Promise<string | null> {
+  const codexHome = process.env.CODEX_HOME || path.join(homedir(), ".codex");
+  const authPath = path.join(codexHome, "auth.json");
+  return (await isReadableFile(authPath))
+    ? null
+    : `codex not signed in: no readable ${authPath} (run codex login)`;
+}
+
+// Names every missing piece at once; codex has no version gate.
+async function codexToolFailure(): Promise<string | null> {
+  const [installed, signInFailure] = await Promise.all([
+    succeeds("which", ["codex"]),
+    codexSignInFailure(),
+  ]);
+  const failures = [installed ? null : "codex not installed", signInFailure];
+  const missing = failures.filter((failure): failure is string => failure !== null);
+  return missing.length > 0 ? missing.join("; ") : null;
+}
+
 // choice.agent comes from the allow-list, so `which` never gets free text.
 export async function agentToolFailure(choice: AgentChoice): Promise<string | null> {
   if (!choice.ok) return choice.failure;
+  if (choice.agent === "codex") return codexToolFailure();
   if (!(await succeeds("which", [choice.agent]))) return `${choice.agent} not installed`;
   return choice.agent === "claude" ? claudeVersionProbeFailure() : null;
 }
@@ -321,6 +363,40 @@ function vibeArgs(session: AgentSession): string[] {
   ];
 }
 
+// Codex parses a -c value as TOML: only a plain word may become the effort,
+// so a settings value can never smuggle in other config.
+const plainWordPattern = /^[A-Za-z0-9_-]+$/;
+
+function codexEffort(kind: SessionKind): string {
+  const effort = sessionEffort("codex", kind);
+  if (!plainWordPattern.test(effort))
+    throw new Error(
+      `codex effort must be a plain word (letters, digits, - or _), got ${shownValue(effort)}`,
+    );
+  return effort;
+}
+
+// The flags override any config.toml, a cloned repo's own included, so the
+// sandbox never depends on project trust. A headless run has nobody to
+// approve an escalation: approval "never" makes it fail inside the sandbox.
+// The trailing "-" reads the prompt from stdin.
+function codexArgs(session: AgentSession): string[] {
+  return [
+    "exec",
+    "--cd",
+    session.workingDirectory,
+    "--sandbox",
+    "workspace-write",
+    "-c",
+    'approval_policy="never"',
+    "-m",
+    sessionModel("codex", session.kind),
+    "-c",
+    `model_reasoning_effort=${codexEffort(session.kind)}`,
+    "-",
+  ];
+}
+
 export function agentCli(
   agent: AgentName,
   session: AgentSession,
@@ -331,6 +407,7 @@ export function agentCli(
       args: claudeArgs(session),
       transcriptFromStdout: true,
       env: {},
+      stdin: null,
     };
   }
   if (agent === "vibe") {
@@ -339,6 +416,16 @@ export function agentCli(
       args: vibeArgs(session),
       transcriptFromStdout: true,
       env: { VIBE_ACTIVE_MODEL: sessionModel("vibe", session.kind) },
+      stdin: null,
+    };
+  }
+  if (agent === "codex") {
+    return {
+      binary: "codex",
+      args: codexArgs(session),
+      transcriptFromStdout: true,
+      env: {},
+      stdin: session.prompt,
     };
   }
   return {
@@ -346,5 +433,6 @@ export function agentCli(
     args: copilotArgs(session),
     transcriptFromStdout: false,
     env: {},
+    stdin: null,
   };
 }

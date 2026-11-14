@@ -42,6 +42,8 @@ export interface SessionHandle {
   readonly usage: Map<number, LaneSession[]>;
   current: ChildProcess | null;
   inFlight: InFlightSession | null;
+  // Set when a codex session's sign-in expired: no later session starts.
+  reauthNeeded?: boolean;
 }
 
 export interface SessionSpec {

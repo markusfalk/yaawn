@@ -11,7 +11,8 @@ import { LoadError, UnknownAgentError, ValidationError } from "./errors.js";
 export const AGENT_COPILOT = "copilot";
 export const AGENT_CLAUDE = "claude";
 export const AGENT_VIBE = "vibe";
-const AGENTS = [AGENT_COPILOT, AGENT_CLAUDE, AGENT_VIBE] as const;
+export const AGENT_CODEX = "codex";
+const AGENTS = [AGENT_COPILOT, AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX] as const;
 
 export type Agent = (typeof AGENTS)[number];
 

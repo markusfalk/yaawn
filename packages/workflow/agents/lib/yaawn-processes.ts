@@ -54,8 +54,20 @@ export function killProcessGroup(
   }
 }
 
-// Signals a process group by its leader's pid. Never pid 0 or 1: -0 and -1
-// would reach the caller's own group or every process the user may signal.
+function signalIgnoringGone(target: number, signal: NodeJS.Signals): boolean {
+  try {
+    process.kill(target, signal);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    return false;
+  }
+}
+
+// Signals a process group by its leader's pid. A pid that leads no group
+// (e.g. the native codex binary its npm wrapper started) gets the signal
+// itself. Never pid 0 or 1: -0 and -1 would reach the caller's own group or
+// every process the user may signal.
 export function killProcessGroupByPid(
   pid: number,
   signal: NodeJS.Signals,
@@ -63,11 +75,7 @@ export function killProcessGroupByPid(
   if (!Number.isSafeInteger(pid) || pid <= 1) {
     throw new Error(`refusing to signal invalid pid ${pid}`);
   }
-  try {
-    process.kill(-pid, signal);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-  }
+  if (!signalIgnoringGone(-pid, signal)) signalIgnoringGone(pid, signal);
 }
 
 // Signal 0 only checks: ESRCH means gone, EPERM means alive but not ours.
@@ -108,6 +116,9 @@ interface AgentProcess {
 
 const maxCommandOutputBytes = 16 * 1024 * 1024;
 const processLinePattern = /^\s*(\d+)\s+(.+)$/;
+// Codex's release binaries are named after their target, e.g.
+// codex-aarch64-apple-darwin; Linux cuts comm to 15 characters.
+const codexReleaseBinaryPattern = /^codex-(?:aarch64|x86_64)-/;
 
 export const runCommand: CommandRunner = (command, args) =>
   new Promise((resolve, reject) => {
@@ -133,7 +144,8 @@ function agentProcessFrom(
   // macOS reports comm as the full executable path.
   const agent = path.basename(match[2].trim());
   if (!Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid) return null;
-  return agentNames.includes(agent) ? { pid, agent } : null;
+  const name = codexReleaseBinaryPattern.test(agent) ? "codex" : agent;
+  return agentNames.includes(name) ? { pid, agent: name } : null;
 }
 
 async function agentProcesses(

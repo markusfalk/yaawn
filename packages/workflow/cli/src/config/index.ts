@@ -1,5 +1,6 @@
 export {
   AGENT_CLAUDE,
+  AGENT_CODEX,
   AGENT_COPILOT,
   AGENT_VIBE,
   agents,

@@ -1,4 +1,7 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { type AgentSession, agentCli, agentToolFailure } from "./agent.js";
 
 const { execFileMock, succeedsMock, settings } = vi.hoisted(() => ({
@@ -38,6 +41,7 @@ const session: AgentSession = {
   transcriptPath: "/tmp/transcript",
   usagePath: "/tmp/usage",
   sessionId,
+  workingDirectory: "/work/yaawn-108",
 };
 
 function valueAfter(args: string[], flag: string): string | undefined {
@@ -170,6 +174,84 @@ describe("agentCli", () => {
   });
 });
 
+describe("agentCli: codex", () => {
+  afterEach(() => {
+    settings.text = null;
+  });
+
+  it("runs codex exec in the session's worktree, sandboxed, with the prompt on stdin", () => {
+    const command = agentCli("codex", session);
+
+    expect(command).toEqual({
+      binary: "codex",
+      args: [
+        "exec",
+        "--cd",
+        "/work/yaawn-108",
+        "--sandbox",
+        "workspace-write",
+        "-c",
+        'approval_policy="never"',
+        "-m",
+        "gpt-6.1-terra",
+        "-c",
+        "model_reasoning_effort=high",
+        "-",
+      ],
+      transcriptFromStdout: true,
+      env: {},
+      stdin: "do the step",
+    });
+  });
+
+  it("never puts the prompt into codex's arguments", () => {
+    const prompt = "$(touch pwned) --sandbox danger-full-access";
+
+    const { args, stdin } = agentCli("codex", { ...session, prompt });
+
+    expect(args.some((arg) => arg.includes("pwned"))).toBe(false);
+    expect(args.filter((arg) => arg === "--sandbox")).toHaveLength(1);
+    expect(stdin).toBe(prompt);
+  });
+
+  it("reviews with a different default model than the one that implements", () => {
+    const implement = agentCli("codex", session).args;
+    const review = agentCli("codex", { ...session, kind: "review" }).args;
+
+    expect(valueAfter(implement, "-m")).toBe("gpt-6.1-terra");
+    expect(valueAfter(review, "-m")).toBe("gpt-6.1-sol");
+    expect(review).toContain("model_reasoning_effort=medium");
+  });
+
+  it("passes codex the model and effort configured for its stage", () => {
+    settings.text = JSON.stringify({
+      models: { fix: "my-codex-model" },
+      effort: { fix: { default: "low", models: { "my-codex-model": "xhigh" } } },
+    });
+
+    const { args } = agentCli("codex", { ...session, kind: "fix" });
+
+    expect(valueAfter(args, "-m")).toBe("my-codex-model");
+    expect(args).toContain("model_reasoning_effort=xhigh");
+  });
+
+  it("refuses an effort that would be read as more than a plain word in codex's config", () => {
+    settings.text = JSON.stringify({
+      effort: { implement: { default: '"high"\nsandbox_mode = "danger-full-access"' } },
+    });
+
+    expect(() => agentCli("codex", session)).toThrow(
+      /codex effort must be a plain word/,
+    );
+  });
+
+  it("gives the other agents no stdin", () => {
+    expect(agentCli("copilot", session).stdin).toBeNull();
+    expect(agentCli("claude", session).stdin).toBeNull();
+    expect(agentCli("vibe", session).stdin).toBeNull();
+  });
+});
+
 describe("agentToolFailure", () => {
   afterEach(() => {
     execFileMock.mockReset();
@@ -227,5 +309,68 @@ describe("agentToolFailure", () => {
     expect(await agentToolFailure({ ok: true, agent: "copilot" })).toBeNull();
     expect(await agentToolFailure({ ok: true, agent: "vibe" })).toBeNull();
     expect(execFileMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("agentToolFailure: codex", () => {
+  let codexHome: string;
+
+  beforeEach(() => {
+    codexHome = mkdtempSync(path.join(tmpdir(), "yaawn-codex-home-"));
+    vi.stubEnv("CODEX_HOME", codexHome);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(codexHome, { recursive: true, force: true });
+    execFileMock.mockReset();
+    succeedsMock.mockReset();
+  });
+
+  const signIn = () =>
+    writeFileSync(
+      path.join(codexHome, "auth.json"),
+      JSON.stringify({ tokens: { access_token: "secret-token" } }),
+    );
+
+  it("fails codex until it is signed in, then passes it with no version probe", async () => {
+    succeedsMock.mockResolvedValue(true);
+
+    expect(await agentToolFailure({ ok: true, agent: "codex" })).toBe(
+      `codex not signed in: no readable ${path.join(codexHome, "auth.json")} (run codex login)`,
+    );
+
+    signIn();
+
+    expect(await agentToolFailure({ ok: true, agent: "codex" })).toBeNull();
+    expect(succeedsMock).toHaveBeenCalledWith("which", ["codex"]);
+    expect(execFileMock).not.toHaveBeenCalled();
+  });
+
+  it("names both missing pieces when codex is neither installed nor signed in", async () => {
+    succeedsMock.mockResolvedValue(false);
+
+    expect(await agentToolFailure({ ok: true, agent: "codex" })).toBe(
+      `codex not installed; codex not signed in: no readable ${path.join(codexHome, "auth.json")} (run codex login)`,
+    );
+  });
+
+  it("does not count a folder named auth.json as signed in", async () => {
+    succeedsMock.mockResolvedValue(true);
+    mkdirSync(path.join(codexHome, "auth.json"));
+
+    expect(await agentToolFailure({ ok: true, agent: "codex" })).toMatch(
+      /^codex not signed in/,
+    );
+  });
+
+  it("looks for the auth file in ~/.codex when CODEX_HOME is not set", async () => {
+    succeedsMock.mockResolvedValue(true);
+    vi.stubEnv("CODEX_HOME", "");
+    vi.stubEnv("HOME", codexHome);
+
+    expect(await agentToolFailure({ ok: true, agent: "codex" })).toBe(
+      `codex not signed in: no readable ${path.join(codexHome, ".codex", "auth.json")} (run codex login)`,
+    );
   });
 });

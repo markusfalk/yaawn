@@ -19,5 +19,12 @@
     "review": "mistral-large-latest",
     "fix": "mistral-large-latest",
     "verify": "mistral-large-latest"
+  },
+  "codex": {
+    "implement": "gpt-6.1-terra",
+    "summarize": "gpt-6-luna",
+    "review": "gpt-6.1-sol",
+    "fix": "gpt-6.1-terra",
+    "verify": "gpt-6-luna"
   }
 }

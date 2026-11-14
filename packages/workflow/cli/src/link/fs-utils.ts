@@ -41,6 +41,15 @@ export async function isContainedDirectory(root: string, ...elements: readonly s
   }
 }
 
+/** Reports whether the slash-separated elements name a regular file contained in root. */
+export async function isContainedFile(root: string, ...elements: readonly string[]): Promise<boolean> {
+  try {
+    return (await stat(contain(root, ...elements))).isFile();
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Contains the parent of the slash-separated, root-relative entry rather
  * than the entry itself, so a symlinked entry resolves to the link, never

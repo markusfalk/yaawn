@@ -4,7 +4,7 @@ import {
   type RunStep,
   RUN_STEPS,
 } from "./log-reader.js";
-import { type SessionName, sessionNameOf } from "./names.js";
+import { retriedLabelOf, type SessionName, sessionNameOf } from "./names.js";
 import {
   type TokenSplit,
   addSplits,
@@ -157,13 +157,17 @@ function stepRunRow(run: LoggedRun, issueTotal: number): StepRunRow {
   };
 }
 
-/** Groups the sessions by label in order of first appearance; labels that are missing or not text form one group. */
+/**
+ * Groups the sessions by label in order of first appearance, a retry attempt under the session it retried; labels
+ * that are missing or not text form one group.
+ */
 function mergeSessions(sessions: readonly LoggedSession[]): MergedSession[] {
   const groups = new Map<string | undefined, LoggedSession[]>();
   for (const session of sessions) {
-    const group = groups.get(session.label);
+    const label = retriedLabelOf(session.label);
+    const group = groups.get(label);
     if (group === undefined) {
-      groups.set(session.label, [session]);
+      groups.set(label, [session]);
     } else {
       group.push(session);
     }

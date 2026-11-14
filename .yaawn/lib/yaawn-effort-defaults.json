@@ -12,5 +12,12 @@
     "review": "high",
     "fix": "high",
     "verify": "high"
+  },
+  "codex": {
+    "implement": "high",
+    "summarize": "medium",
+    "review": "medium",
+    "fix": "high",
+    "verify": "medium"
   }
 }

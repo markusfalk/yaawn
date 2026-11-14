@@ -8,6 +8,7 @@ import {
   killProcessGroup,
   killProcessGroupByPid,
 } from "./yaawn-processes.js";
+import { agentNames } from "./yaawn-agents.js";
 
 function fakeChild(pid?: number): ChildProcess {
   return {
@@ -109,6 +110,17 @@ describe("killProcessGroupByPid", () => {
     expect(() => killProcessGroupByPid(4242, "SIGTERM")).not.toThrow();
   });
 
+  it("signals the process itself when it leads no process group", () => {
+    const kill = vi.spyOn(process, "kill").mockImplementation((pid) => {
+      if (pid === -4242) throw errorWithCode("ESRCH");
+      return true;
+    });
+
+    killProcessGroupByPid(4242, "SIGTERM");
+
+    expect(kill).toHaveBeenLastCalledWith(4242, "SIGTERM");
+  });
+
   it("rethrows any other error", () => {
     vi.spyOn(process, "kill").mockImplementation(() => {
       throw errorWithCode("EPERM");
@@ -166,6 +178,26 @@ describe("findLeftoverAgentSessions", () => {
       { pid: 101, agent: "claude", cwd: "/wt/a", worktree: "/wt/a" },
       { pid: 102, agent: "copilot", cwd: "/wt/a/src", worktree: "/wt/a" },
     ]);
+  });
+
+  it("finds a leftover codex session, run as codex or as its release binary", async () => {
+    const run = fakeRunner({
+      ps: [
+        "  501 /usr/local/lib/node_modules/@openai/codex/vendor/aarch64-apple-darwin/codex/codex",
+        "  502 node",
+        "  503 /opt/homebrew/Caskroom/codex/0.80.0/codex-aarch64-apple-darwin",
+        "  504 codex-x86_64-un",
+        "  505 codex-helper",
+      ].join("\n"),
+      cwds: { 501: "/wt/a", 502: "/wt/a", 503: "/wt/a", 504: "/wt/a", 505: "/wt/a" },
+    });
+
+    const sessions = await findLeftoverAgentSessions(["/wt/a"], agentNames, run);
+
+    expect(sessions).toEqual([501, 503, 504].map((pid) => (
+      { pid, agent: "codex", cwd: "/wt/a", worktree: "/wt/a" }
+    )));
+    expect(await findLeftoverAgentSessions(["/wt/a"], agents, run)).toEqual([]);
   });
 
   it("skips sessions outside the worktrees, including a prefix collision", async () => {
