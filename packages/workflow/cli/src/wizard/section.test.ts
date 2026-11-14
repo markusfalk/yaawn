@@ -202,6 +202,7 @@ const MODEL_DEFAULTS: ModelDefaults = {
   copilot: { implement: "c-implement", summarize: "c-summarize", review: "c-review", fix: "c-fix", verify: "c-verify" },
   claude: { implement: "opus", summarize: "opus", review: "sonnet", fix: "opus", verify: "opus" },
   vibe: { implement: "v-model", summarize: "v-model", review: "v-model", fix: "v-model", verify: "v-model" },
+  codex: { implement: "x-model", summarize: "x-model", review: "x-model", fix: "x-model", verify: "x-model" },
 };
 
 function modelsSection(previous?: ModelsSetting): Section {
@@ -256,6 +257,7 @@ describe("Section models", () => {
 const EFFORT_DEFAULTS: EffortDefaults = {
   copilot: { implement: "high", summarize: "medium", review: "medium", fix: "high", verify: "medium" },
   claude: { implement: "high", summarize: "high", review: "high", fix: "high", verify: "high" },
+  codex: { implement: "high", summarize: "medium", review: "medium", fix: "high", verify: "medium" },
 };
 
 function effortSection(previous?: EffortSetting): Section {

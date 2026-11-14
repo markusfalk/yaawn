@@ -17,6 +17,7 @@ import {
 } from "../../../lib/yaawn-worktrees.js";
 import { activeRunFailures, otherActiveRuns, output } from "./active-runs.js";
 import { type AgentChoice, agentToolFailure, readAgent } from "./agent.js";
+import { codexQuotaWarnings } from "./codex-quota.js";
 import { implementationGroups } from "./group-labels.js";
 import { filesToChange, filesToChangeHeading } from "./groups.js";
 import { detectKeepAwakeTool, noKeepAwakeToolMessage } from "./keep-awake.js";
@@ -60,6 +61,12 @@ async function toolFailures(choice: AgentChoice): Promise<string[]> {
     toolFailure("git worktree not available", "git", ["worktree", "list"]),
   ]);
   return failures.filter((failure): failure is string => failure !== null);
+}
+
+// Advisory: a quota close to its cap warns but never blocks the launch.
+function printQuotaWarnings(choice: AgentChoice): void {
+  const warnings = choice.ok && choice.agent === "codex" ? codexQuotaWarnings() : [];
+  warnings.forEach((warning) => console.log(`WARN ${warning}`));
 }
 
 function filesFailures(issue: Issue): string[] {
@@ -191,6 +198,7 @@ export async function checkedLanes(
   const leftoversCleared =
     failures.length === 0 && (await leftoverSessionsCleared(lanes));
   printLanes(lanes, request.maxParallel, failures.length > 0);
+  printQuotaWarnings(choice);
   printFailures(failures);
   // Labeling the implementation groups is a GitHub side effect, not output.
   const groups = await implementationGroups(request, lanes);

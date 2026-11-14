@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   AGENT_CLAUDE,
+  AGENT_CODEX,
   AGENT_COPILOT,
   AGENT_VIBE,
   CHOICE_NO,
@@ -521,6 +522,25 @@ describe("buildWizard", () => {
     );
 
     expect(build().wizard.selectedRepoAgents([])).toEqual([AGENT_VIBE]);
+  });
+
+  it("offers OpenAI Codex in the agents and the overnight agent section, keeping copilot the default", () => {
+    const expected = [
+      { value: AGENT_COPILOT, label: "GitHub Copilot" },
+      { value: AGENT_CLAUDE, label: "Claude Code" },
+      { value: AGENT_VIBE, label: "Mistral Vibe" },
+      { value: AGENT_CODEX, label: "OpenAI Codex" },
+    ];
+    const valuesAndLabels = (section: Section | undefined) =>
+      section?.options.map(({ value, label }) => ({ value, label }));
+
+    const { wizard } = build();
+
+    expect(wizard.sections[0]?.isAgentsMultiselect()).toBe(true);
+    expect(valuesAndLabels(wizard.sections[0])).toEqual(expected);
+    expect(valuesAndLabels(wizard.agentSection())).toEqual(expected);
+    expect(wizard.selectedRepoAgents([])).toEqual([AGENT_COPILOT]);
+    expect(wizard.selectedAgent("")).toBe(AGENT_COPILOT);
   });
 
   it("narrows the agent section to the checked agents", async () => {
@@ -1255,6 +1275,39 @@ describe("runWizard", () => {
       })),
     );
     expect(result.models).toBeUndefined();
+    expect(result.effort).toEqual({});
+  });
+
+  it("asks the effort section with codex's default efforts when codex is the overnight agent", async () => {
+    const prompts = new ScriptedPrompts({ repoAgents: [AGENT_CODEX] });
+
+    const result = await runWizard(
+      wizardWithAllSections(undefined, {
+        defaults: bundledEffortDefaults,
+        agent: AGENT_COPILOT,
+      }),
+      {
+        messages: config.wizard.messages,
+        fallback,
+        prompts,
+        context: { output: discardingOutput() },
+      },
+    );
+
+    const codexEfforts = {
+      implement: "high",
+      summarize: "medium",
+      review: "medium",
+      fix: "high",
+      verify: "medium",
+    };
+    expect(result.agent).toBe(AGENT_CODEX);
+    expect(modelEffortPrompts(prompts)).toEqual(
+      MODEL_STAGES.map((stage) => ({
+        message: fill(config.wizard.messages.effortPrompt, { stage }),
+        default: codexEfforts[stage],
+      })),
+    );
     expect(result.effort).toEqual({});
   });
 

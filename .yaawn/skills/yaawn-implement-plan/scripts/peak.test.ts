@@ -11,6 +11,8 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  codexPeak,
+  codexWindowPeak,
   copilotEventsPath,
   copilotPeak,
   forEachVibeCallInWindow,
@@ -533,5 +535,72 @@ describe("vibeWindowPeak", () => {
     symlinkSync(path.join(sessionDir, "journal"), path.join(childDir, "journal"));
 
     expect(() => vibeWindowPeak([sessionDir, childDir], from, to)).toThrow(/not a directory/);
+  });
+});
+
+const codexTokenCount = (timestamp: string, inputTokens: unknown): string =>
+  JSON.stringify({
+    timestamp,
+    type: "event_msg",
+    payload: {
+      type: "token_count",
+      info: {
+        total_token_usage: { input_tokens: 1, cached_input_tokens: 0, output_tokens: 1 },
+        last_token_usage: { input_tokens: inputTokens, cached_input_tokens: 0, output_tokens: 1 },
+      },
+    },
+  });
+
+describe("codexPeak", () => {
+  let dir: string;
+  let rolloutPath: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "yaawn-codex-peak-"));
+    rolloutPath = path.join(dir, "rollout.jsonl");
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("returns the largest single call's input, cached tokens included", () => {
+    writeFileSync(
+      rolloutPath,
+      [
+        JSON.stringify({ type: "session_meta", payload: { cwd: "/work" } }),
+        codexTokenCount("2026-11-14T10:01:00.000Z", 40_000),
+        codexTokenCount("2026-11-14T10:02:00.000Z", 130_000),
+        codexTokenCount("2026-11-14T10:03:00.000Z", -5),
+        codexTokenCount("2026-11-14T10:04:00.000Z", 90_000),
+      ].join("\n") + "\n",
+    );
+
+    expect(codexPeak(rolloutPath)).toEqual({ tokens: 130_000, kind: "peak" });
+  });
+
+  it("throws when the rollout has no token_count event", () => {
+    writeFileSync(rolloutPath, JSON.stringify({ type: "session_meta", payload: {} }) + "\n");
+
+    expect(() => codexPeak(rolloutPath)).toThrow(/no token_count events/);
+  });
+
+  it("takes only the calls in the window for a step's peak", () => {
+    writeFileSync(
+      rolloutPath,
+      [
+        codexTokenCount("2026-11-14T09:59:59.999Z", 900_000),
+        codexTokenCount("2026-11-14T10:01:00.000Z", 40_000),
+        codexTokenCount("2026-11-14T10:05:00.001Z", 800_000),
+      ].join("\n") + "\n",
+    );
+
+    expect(
+      codexWindowPeak(
+        rolloutPath,
+        new Date("2026-11-14T10:00:00.000Z"),
+        new Date("2026-11-14T10:05:00.000Z"),
+      ),
+    ).toEqual({ tokens: 40_000, kind: "peak" });
   });
 });

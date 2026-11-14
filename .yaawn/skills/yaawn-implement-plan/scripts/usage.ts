@@ -11,6 +11,12 @@ import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import {
+  type CodexSessionContext,
+  codexTokenCountEvents,
+  findCodexRollout,
+  sumRolloutTokens,
+} from "./codex-rollout.js";
+import {
   type Fields,
   type TokenCount,
   addTokens,
@@ -26,9 +32,10 @@ import {
 
 // Token usage per agent session. Copilot writes it to --usage-output-file,
 // Vibe to export.json in --output-dir, Claude only to stdout as the last
-// stream-json "result" event.
+// stream-json "result" event, Codex only to its own session rollout under
+// $CODEX_HOME/sessions as token_count events.
 
-// Vibe reports one total for the session, without a subagent split.
+// Vibe and Codex report one total for the session, without a subagent split.
 export type Usage =
   { mainAgent: TokenCount; subagents: TokenCount } | { allAgents: TokenCount };
 
@@ -118,6 +125,12 @@ export function vibeUsage(exported: unknown): Usage {
   return { allAgents: vibeTokens(fieldsOf(exported, "export").usage) };
 }
 
+export function codexUsage(rolloutPath: string): Usage {
+  return {
+    allAgents: sumRolloutTokens(rolloutPath, codexTokenCountEvents(rolloutPath)),
+  };
+}
+
 // Sessions run with all tools allowed and could leave a symlink, FIFO, or
 // device at the usage path: never follow, never block, never read unbounded.
 function readUsageFile(file: string): unknown {
@@ -165,11 +178,17 @@ export function watchResultEvent(stream: Readable | null): () => unknown {
   return () => resultEvent;
 }
 
+// codexSession locates a Codex session's rollout; other agents ignore it.
 export function readSessionUsage(
   agent: AgentName,
   usagePath: string,
   resultEvent: unknown,
+  codexSession?: CodexSessionContext,
 ): Usage {
+  if (agent === "codex") {
+    if (!codexSession) throw new Error("no Codex session to find the rollout of");
+    return codexUsage(findCodexRollout(codexSession));
+  }
   if (agent === "claude") {
     if (resultEvent === null) throw new Error("no result event on stdout");
     return claudeUsage(resultEvent);

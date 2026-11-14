@@ -101,3 +101,57 @@ export function claudeTokens(usage: unknown): TokenCount {
     outputTokens: nonNegative(fields.output_tokens, "output_tokens"),
   };
 }
+
+// One Codex usage object (a token_count event's last_token_usage or
+// total_token_usage) has Vibe's fields: input_tokens already include
+// cached_input_tokens, output_tokens already include reasoning_output_tokens.
+export function codexTokens(usage: unknown): TokenCount {
+  return vibeTokens(usage);
+}
+
+// One token_count event of a Codex session rollout: the call it reports and
+// the session's running total after it.
+export interface CodexTokenCount {
+  last: TokenCount;
+  total: TokenCount;
+}
+
+// null for any other rollout line, and for a token_count event without
+// info (Codex sends one before the first call).
+export function codexTokenCount(event: unknown): CodexTokenCount | null {
+  const fields = fieldsOf(event, "event");
+  if (fields.type !== "event_msg") return null;
+  const payload = fieldsOf(fields.payload, "payload");
+  if (payload.type !== "token_count") return null;
+  if (payload.info === null || payload.info === undefined) return null;
+  const info = fieldsOf(payload.info, "info");
+  return {
+    last: codexTokens(info.last_token_usage),
+    total: codexTokens(info.total_token_usage),
+  };
+}
+
+function isSameCount(first: TokenCount, second: TokenCount): boolean {
+  return (
+    first.inputTokens === second.inputTokens &&
+    first.cachedTokens === second.cachedTokens &&
+    first.outputTokens === second.outputTokens
+  );
+}
+
+// The rollout's token_count events, without the repeats: Codex sends an
+// event again with an unchanged running total, e.g. when only its rate
+// limits changed, and that repeat reports no new call.
+function distinctCodexCounts(events: readonly unknown[]): CodexTokenCount[] {
+  const counts = events
+    .map(codexTokenCount)
+    .filter((count): count is CodexTokenCount => count !== null);
+  return counts.filter(
+    (count, index) => index === 0 || !isSameCount(count.total, counts[index - 1].total),
+  );
+}
+
+// Sums the calls (last_token_usage) of a rollout's parsed lines.
+export function sumCodexTokenCounts(events: readonly unknown[]): TokenCount {
+  return sumTokens(distinctCodexCounts(events).map((count) => count.last));
+}

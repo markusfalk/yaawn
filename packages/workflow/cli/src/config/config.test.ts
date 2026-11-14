@@ -3,8 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { agentNames } from "../../../agents/lib/yaawn-agents.js";
 import {
   AGENT_CLAUDE,
+  AGENT_CODEX,
   AGENT_COPILOT,
   AGENT_VIBE,
   agents,
@@ -850,6 +852,17 @@ describe("loadConfig", () => {
   });
 });
 
+describe("agents", () => {
+  it("lists codex after copilot, claude and vibe", () => {
+    expect(agents()).toEqual([AGENT_COPILOT, AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX]);
+  });
+
+  it("keeps the cli allow-list identical to the payload's, codex included", () => {
+    expect(agents()).toEqual([...agentNames]);
+    expect(agentNames).toContain(AGENT_CODEX);
+  });
+});
+
 describe("Config agent setting", () => {
   let project: string;
 
@@ -1489,6 +1502,14 @@ describe("Config models", () => {
       }
     }
     expect(defaults.copilot.review).toBe("gpt-5.3-codex");
+    expect(defaults.codex).toEqual({
+      implement: "gpt-6.1-terra",
+      summarize: "gpt-6-luna",
+      review: "gpt-6.1-sol",
+      fix: "gpt-6.1-terra",
+      verify: "gpt-6-luna",
+    });
+    expect(defaults.codex.review).not.toBe(defaults.codex.implement);
   });
 
   async function packageWithDefaults(content: string): Promise<string> {
@@ -1517,6 +1538,7 @@ describe("Config models", () => {
         copilot: { implement: "a", summarize: "a", review: "a", fix: "a" },
         claude: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
         vibe: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
+        codex: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
       }),
     ],
     [
@@ -1525,6 +1547,7 @@ describe("Config models", () => {
         copilot: { implement: "", summarize: "a", review: "a", fix: "a", verify: "a" },
         claude: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
         vibe: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
+        codex: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
       }),
     ],
   ])("fails closed on %s default models", async (_name, content) => {
@@ -1577,6 +1600,18 @@ describe("Config effort", () => {
     }
   });
 
+  it("reads codex's default effort per stage from the package", () => {
+    const defaults = loadConfig(packageRoot).effortDefaults(packageRoot);
+
+    expect(defaults.codex).toEqual({
+      implement: "high",
+      summarize: "medium",
+      review: "medium",
+      fix: "high",
+      verify: "medium",
+    });
+  });
+
   async function packageWithEffortDefaults(content: string): Promise<string> {
     const root = await makeTempDir();
     await fs.mkdir(path.join(root, "agents", "lib"), { recursive: true });
@@ -1605,6 +1640,7 @@ describe("Config effort", () => {
       JSON.stringify({
         copilot: allStages("medium"),
         claude: allStages("high"),
+        codex: allStages("high"),
         vibe: allStages("high"),
       }),
     ],
@@ -1613,6 +1649,7 @@ describe("Config effort", () => {
       JSON.stringify({
         copilot: { implement: "a", summarize: "a", review: "a", fix: "a" },
         claude: allStages("high"),
+        codex: allStages("high"),
       }),
     ],
     [
@@ -1620,6 +1657,7 @@ describe("Config effort", () => {
       JSON.stringify({
         copilot: { ...allStages("medium"), review: "" },
         claude: allStages("high"),
+        codex: allStages("high"),
       }),
     ],
   ])("fails closed on %s default efforts", async (_name, content) => {

@@ -21,11 +21,20 @@ import {
   metricsDir,
 } from "./metrics.js";
 import { ensureIssueWorktree } from "./issue-worktree.js";
+import {
+  type CodexRollout,
+  codexHome,
+  codexRolloutsIn,
+  codexTokenCountEvents,
+  newestCodexDayFolders,
+  sumRolloutTokens,
+} from "./codex-rollout.js";
 import { type AgentName, agentNames } from "../../../lib/yaawn-agents.js";
 import { settingsPath } from "../../../lib/yaawn-paths.js";
 import {
   type PeakContext,
   claudeWindowPeak,
+  codexWindowPeak,
   copilotWindowPeak,
   forEachSafeLine,
   forEachVibeCallInWindow,
@@ -41,6 +50,7 @@ import {
   type TokenCount,
   addTokens,
   claudeTokens,
+  codexTokenCount,
   copilotTokens,
   noTokens,
   vibeTokens,
@@ -74,6 +84,7 @@ export interface StepContext {
   copilotHome: string;
   claudeHome: string;
   vibeHome: string;
+  codexHome: string;
   now: Date;
 }
 
@@ -104,7 +115,11 @@ interface VibeSession {
   mtimeMs: number;
 }
 
-type RunningSession = CopilotSession | ClaudeSession | VibeSession;
+interface CodexSession extends CodexRollout {
+  agent: "codex";
+}
+
+type RunningSession = CopilotSession | ClaudeSession | VibeSession | CodexSession;
 
 interface StepMarker {
   startedAt: Date;
@@ -232,6 +247,16 @@ export function newestVibeSession(vibeHome: string): VibeSession | null {
   );
 }
 
+// Codex keeps one rollout per session under sessions/YYYY/MM/DD; only the
+// newest date folders are scanned, and only regular rollout files count.
+export function newestCodexSession(home: string): CodexSession | null {
+  return newestOf(
+    newestCodexDayFolders(home)
+      .flatMap(codexRolloutsIn)
+      .map((rollout): CodexSession => ({ agent: "codex", ...rollout })),
+  );
+}
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -255,6 +280,7 @@ function newestSession(context: StepContext): RunningSession | null {
       orWarn("the Copilot sessions", () => newestCopilotSession(context.copilotHome)),
       orWarn("the Claude sessions", () => newestClaudeSession(context.claudeHome)),
       orWarn("the Vibe sessions", () => newestVibeSession(context.vibeHome)),
+      orWarn("the Codex sessions", () => newestCodexSession(context.codexHome)),
     ].filter((session): session is RunningSession => session !== null),
   );
 }
@@ -439,6 +465,21 @@ export function claudeWindowUsage(
   return total;
 }
 
+// The calls in the window, each token_count event repeated by Codex once;
+// null when the window holds no call. Throws when the rollout cannot be read
+// or a count in the window is malformed.
+export function codexWindowUsage(
+  rolloutPath: string,
+  from: Date,
+  to: Date,
+): TokenCount | null {
+  const events = codexTokenCountEvents(rolloutPath).filter((event) =>
+    isInWindow(fieldsOf(event)?.timestamp, from, to),
+  );
+  const tokens = sumRolloutTokens(rolloutPath, events);
+  return events.some((event) => codexTokenCount(event) !== null) ? tokens : null;
+}
+
 interface WindowRecord {
   usage: TokenCount | null;
   peakContext: PeakContext | null;
@@ -573,6 +614,13 @@ function windowRecord(
       peakContext: orWarn("the Vibe peak context", () => vibeWindowPeak(sessionDirs, from, to)),
     };
   }
+  if (session?.agent === "codex") {
+    const { rolloutPath } = session;
+    return {
+      usage: orWarn("the Codex usage", () => codexWindowUsage(rolloutPath, from, to)),
+      peakContext: orWarn("the Codex peak context", () => codexWindowPeak(rolloutPath, from, to)),
+    };
+  }
   // Legacy Vibe exposes no per-call usage, so its usage stays "no data"; its
   // last turn's context stands in for the peak.
   if (session?.agent === "vibe") {
@@ -582,7 +630,7 @@ function windowRecord(
       peakContext: orWarn("the Vibe last turn", () => vibeSessionLastTurn(sessionDir)),
     };
   }
-  console.error("step-usage: no Copilot, Claude or Vibe session log found; recorded as no data");
+  console.error("step-usage: no Copilot, Claude, Vibe or Codex session log found; recorded as no data");
   return { usage: null, peakContext: null };
 }
 
@@ -699,6 +747,7 @@ function liveContext(): StepContext {
     copilotHome: process.env.COPILOT_HOME || path.join(homedir(), ".copilot"),
     claudeHome: path.join(homedir(), ".claude"),
     vibeHome: process.env.VIBE_HOME || path.join(homedir(), ".vibe"),
+    codexHome: codexHome(),
     now: new Date(),
   };
 }

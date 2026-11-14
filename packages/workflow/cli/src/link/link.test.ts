@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   AGENT_CLAUDE,
+  AGENT_CODEX,
   AGENT_COPILOT,
   AGENT_VIBE,
   PathEscapeError,
@@ -67,6 +68,7 @@ async function newProject(): Promise<string> {
     ".yaawn/skills/yaawn-b/SKILL.md": "b",
     ".yaawn/skills/yaawn-instructions/SKILL.md": "bridge",
     ".yaawn/instructions/yaawn-x.instructions.md": "x",
+    ".yaawn/instructions/yaawn-codex.instructions.md": "codex",
     ".yaawn/output-styles/yaawn-s.instructions.md": "style",
     ".yaawn/output-styles/yaawn-eli5.instructions.md": "eli5",
     ".agents/skills/mine/SKILL.md": "mine",
@@ -443,6 +445,92 @@ describe("linkAgents: Vibe", () => {
   });
 });
 
+describe("linkAgents: Codex", () => {
+  it("links each skill into a new .agents/skills folder, without the bridge skill, and the root AGENTS.md", async () => {
+    const root = await newProject();
+    await fs.rm(inside(root, ".agents"), { recursive: true });
+    await fs.rm(inside(root, "AGENTS.md"));
+
+    const results = await install(root, [AGENT_CODEX]);
+
+    expectResult(
+      results,
+      ".agents/skills/yaawn-a",
+      LINK_CREATED,
+      "../../.yaawn/skills/yaawn-a",
+    );
+    expectResult(
+      results,
+      ".agents/skills/yaawn-b",
+      LINK_CREATED,
+      "../../.yaawn/skills/yaawn-b",
+    );
+    expectResult(
+      results,
+      "AGENTS.md",
+      LINK_CREATED,
+      ".yaawn/instructions/yaawn-codex.instructions.md",
+    );
+    expect(results.size).toBe(3);
+    expect((await fs.lstat(inside(root, ".agents/skills"))).isDirectory()).toBe(
+      true,
+    );
+    await expectMissing(root, ".agents/skills/yaawn-instructions");
+    expect(await readText(root, "AGENTS.md")).toBe("codex");
+    expect(await linksBelow(root, ".claude").catch(() => [])).toEqual([]);
+    await expectMissing(root, ".github");
+  });
+
+  it("keeps the project's own skills and AGENTS.md and reports the ln -s command", async () => {
+    const root = await newProject();
+
+    const results = await install(root, [AGENT_CODEX]);
+
+    expectResult(results, ".agents/skills/yaawn-a", LINK_CREATED);
+    expect(results.get("AGENTS.md")).toMatchObject({
+      status: LINK_SKIPPED,
+      manualCommand: "ln -s .yaawn/instructions/yaawn-codex.instructions.md AGENTS.md",
+    });
+    expect(countLinkFailures([...results.values()])).toBe(1);
+    expect(await readText(root, "AGENTS.md")).toBe("# Team\n");
+    expect(await readText(root, ".agents/skills/mine/SKILL.md")).toBe("mine");
+    expect(
+      await readText(root, ".agents/instructions/team.instructions.md"),
+    ).toBe("team");
+  });
+
+  it("finds the codex links and removes only them when codex is deselected", async () => {
+    const root = await newProject();
+    await fs.rm(inside(root, "AGENTS.md"));
+    await install(root, [AGENT_CODEX]);
+
+    expect(await linkedAgents(root, PREFIX)).toEqual([AGENT_CODEX]);
+
+    const results = await install(root, [AGENT_COPILOT]);
+
+    expectResult(results, ".agents/skills/yaawn-a", LINK_REMOVED);
+    expectResult(results, ".agents/skills/yaawn-b", LINK_REMOVED);
+    expectResult(results, "AGENTS.md", LINK_REMOVED);
+    expect(await linksBelow(root, ".agents")).toEqual([]);
+    expect(await readText(root, ".agents/skills/mine/SKILL.md")).toBe("mine");
+    await expectMissing(root, "AGENTS.md");
+    expect(await linkedAgents(root, PREFIX)).toEqual([AGENT_COPILOT]);
+  });
+
+  it("never removes a project's own AGENTS.md", async () => {
+    const root = await newProject();
+
+    expect(
+      await removeLink(root, PREFIX, {
+        kind: KIND_SYMLINK,
+        agent: AGENT_CODEX,
+        path: "AGENTS.md",
+      }),
+    ).toBe(false);
+    expect(await readText(root, "AGENTS.md")).toBe("# Team\n");
+  });
+});
+
 describe("linkAgents: selection", () => {
   it("links every selected agent and reports only existing links on a second run", async () => {
     const root = await newProject();
@@ -539,6 +627,23 @@ describe("linkAgents: selection", () => {
       await linkAgents(root, PREFIX, [AGENT_COPILOT, AGENT_CLAUDE, AGENT_VIBE]),
     ).toEqual([]);
     expect(await fs.readdir(root)).toEqual([]);
+  });
+
+  it("selects and deselects codex without touching the other agents' links", async () => {
+    const root = await newProject();
+    const others = [AGENT_COPILOT, AGENT_CLAUDE, AGENT_VIBE];
+    const before = await install(root, others);
+
+    const withCodex = await install(root, [...others, AGENT_CODEX]);
+    const withoutCodex = await install(root, others);
+
+    for (const results of [withCodex, withoutCodex]) {
+      for (const relative of before.keys()) {
+        expectResult(results, relative, LINK_EXISTED);
+      }
+    }
+    expectResult(withCodex, ".agents/skills/yaawn-a", LINK_CREATED);
+    expectResult(withoutCodex, ".agents/skills/yaawn-a", LINK_REMOVED);
   });
 
   it("rejects an unknown agent", async () => {

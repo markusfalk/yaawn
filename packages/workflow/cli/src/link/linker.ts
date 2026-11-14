@@ -9,6 +9,7 @@ import {
 import path from "node:path";
 import {
   AGENT_CLAUDE,
+  AGENT_CODEX,
   AGENT_COPILOT,
   AGENT_VIBE,
   type Agent,
@@ -18,6 +19,7 @@ import {
   DIR_MODE,
   containEntry,
   isContainedDirectory,
+  isContainedFile,
   lstatIfExists,
   readSortedDir,
 } from "./fs-utils.js";
@@ -36,19 +38,20 @@ import {
 } from "./types.js";
 
 /**
- * How an agent reaches one .yaawn folder: "folder" places one link at
- * path to the whole folder; "entries" keeps path a real folder holding
- * one link per yaawn entry; "either" places the folder link while path
- * is missing and links the entries one by one once path is a real
- * folder the project owns.
+ * How an agent reaches one .yaawn folder or file: "folder" places one
+ * link at path to the whole folder; "entries" keeps path a real folder
+ * holding one link per yaawn entry; "either" places the folder link
+ * while path is missing and links the entries one by one once path is a
+ * real folder the project owns; "file" places one link at path to a
+ * single file.
  */
-type LinkMode = "folder" | "entries" | "either";
+type LinkMode = "folder" | "entries" | "either" | "file";
 
-/** One .yaawn folder as one agent reaches it. */
+/** One .yaawn folder or file as one agent reaches it. */
 interface LinkGroup {
   /** The project-relative, slash-separated link or folder of links. */
   readonly path: string;
-  /** The folder inside .yaawn the links point at. */
+  /** The folder inside .yaawn the links point at, or the file for mode "file". */
   readonly source: string;
   readonly mode: LinkMode;
   /** Whether the entries linked one by one are directories (skills) or files. */
@@ -62,6 +65,9 @@ const VIBE_BRIDGE_SKILL = "yaawn-instructions";
 
 /** The ELI5 output style; skills read it by path, Claude Code must not list it. */
 const ELI5_OUTPUT_STYLE = "yaawn-eli5.instructions.md";
+
+/** The instructions Codex reads as the project's root AGENTS.md. */
+const CODEX_INSTRUCTIONS = "instructions/yaawn-codex.instructions.md";
 
 /** Every yaawn link per agent. Vibe has none: it reads .yaawn/skills through skill_paths. */
 const LAYOUT: Readonly<Record<Agent, readonly LinkGroup[]>> = {
@@ -105,7 +111,33 @@ const LAYOUT: Readonly<Record<Agent, readonly LinkGroup[]>> = {
     },
   ],
   [AGENT_VIBE]: [],
+  [AGENT_CODEX]: [
+    {
+      path: ".agents/skills",
+      source: "skills",
+      mode: "entries",
+      entryIsDir: true,
+      exclude: [VIBE_BRIDGE_SKILL],
+    },
+    {
+      path: "AGENTS.md",
+      source: CODEX_INSTRUCTIONS,
+      mode: "file",
+      entryIsDir: false,
+      exclude: [],
+    },
+  ],
 };
+
+/** Whether the group links entries one by one inside a real folder. */
+function linksEntries(group: LinkGroup): boolean {
+  return group.mode === "entries" || group.mode === "either";
+}
+
+/** Whether the group places one link at its path. */
+function linksPath(group: LinkGroup): boolean {
+  return group.mode !== "entries";
+}
 
 /**
  * missing: nothing there; own: a symlink into .yaawn; realDir: a real
@@ -123,8 +155,8 @@ export function managingAgent(relative: string): Agent | undefined {
   ][]) {
     const matches = groups.some(
       (group) =>
-        (group.mode !== "entries" && group.path === relative) ||
-        (group.mode !== "folder" && group.path === parent),
+        (linksPath(group) && group.path === relative) ||
+        (linksEntries(group) && group.path === parent),
     );
     if (matches) {
       return agent;
@@ -198,15 +230,19 @@ export class Linker {
   }
 
   private async linkGroup(group: LinkGroup): Promise<void> {
-    if (!(await isContainedDirectory(this.root, YAAWN_DIR, group.source))) {
+    const isFile = group.mode === "file";
+    const shipped = isFile
+      ? await isContainedFile(this.root, YAAWN_DIR, group.source)
+      : await isContainedDirectory(this.root, YAAWN_DIR, group.source);
+    if (!shipped) {
       return;
     }
     const folderTarget = relativeTarget(
       group.path,
       `${YAAWN_DIR}/${group.source}`,
     );
-    if (group.mode === "folder") {
-      await this.placeLink(group.path, folderTarget, "dir");
+    if (group.mode === "folder" || isFile) {
+      await this.placeLink(group.path, folderTarget, isFile ? "file" : "dir");
       return;
     }
     let state: LinkState;
@@ -379,13 +415,13 @@ export class Linker {
     });
   }
 
-  /** The own links of group: its folder link, or the yaawn links inside its real folder. */
+  /** The own links of group: its folder or file link, or the yaawn links inside its real folder. */
   private async ownLinks(group: LinkGroup): Promise<string[]> {
     const state = await this.stateOf(group.path);
-    if (group.mode !== "entries" && state === "own") {
+    if (linksPath(group) && state === "own") {
       return [group.path];
     }
-    return group.mode !== "folder" && state === "realDir"
+    return linksEntries(group) && state === "realDir"
       ? this.ownLinksIn(group)
       : [];
   }

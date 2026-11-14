@@ -571,6 +571,33 @@ describe("runMetrics: issue details", () => {
     expect(lines).toContainEqual(expect.stringMatching(/^\s+fix blocking findings\s+450\s+0\s+50\s+500\s+10%\s+-$/));
   });
 
+  it("shows a codex run's usage, its retried sessions added to the session they retried", async () => {
+    await fs.writeFile(
+      path.join(projectRoot, METRICS_LOG),
+      `${runLine(
+        130,
+        "done",
+        "2026-11-07T12:00:00.000Z",
+        [
+          session("overnight-session-1", 1000, 400, 100),
+          session("overnight-session-1 retry 1", 2000, 1000, 200),
+          session("review-1", 450, 0, 50),
+        ],
+        "codex",
+      )}\n`,
+    );
+
+    const { header, cells: lines } = await detailsOf("#130");
+
+    expect(header).toContain("Agents: codex");
+    expect(lines.filter((line) => /^ {2}\S/.test(line))).toEqual([
+      expect.stringMatching(/^ {2}implement\s+1\.6k\s+1\.4k\s+300\s+3\.3k\s+87%\s+-$/),
+      expect.stringMatching(/^ {2}review\s+450\s+0\s+50\s+500\s+13%\s+-$/),
+    ]);
+    expect(lines).toContainEqual(expect.stringMatching(/^ {4}plan step 1\s+1\.6k\s+1\.4k\s+300\s+3\.3k\s+87%\s+-$/));
+    expect(lines.join("\n")).not.toContain("retry");
+  });
+
   it("lists other labels sanitized on one line and labels that are missing or not text as one unnamed row", async () => {
     const { stdout, cells: lines } = await detailsOf("#107");
 

@@ -21,7 +21,8 @@ export function isSafeRelative(relative: string): boolean {
 
 /** Returns the slash-separated path from the folder of linkRelative to targetRelative, both project-relative, clean and nested. */
 export function relativeTarget(linkRelative: string, targetRelative: string): string {
-  const depth = path.posix.dirname(linkRelative).split("/").length;
+  const parent = path.posix.dirname(linkRelative);
+  const depth = parent === "." ? 0 : parent.split("/").length;
   return "../".repeat(depth) + targetRelative;
 }
 

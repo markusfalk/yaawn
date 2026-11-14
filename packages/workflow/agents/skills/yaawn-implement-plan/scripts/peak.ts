@@ -12,7 +12,8 @@ import path from "node:path";
 import type { Readable } from "node:stream";
 
 // Peak context per agent session: the input of its largest single model call,
-// cached tokens included, from the main agent or a subagent. Legacy Vibe
+// cached tokens included, from the main agent or a subagent (Codex: from its
+// session rollout, which has no subagent split). Legacy Vibe
 // sessions expose no per-call data, so their value is the last turn's
 // context, not a peak; unified Vibe sessions journal every call.
 
@@ -416,4 +417,52 @@ export function watchClaudePeak(
     stream.on("end", () => splitter.end());
   }
   return () => (peak < 0 ? null : { tokens: peak, kind: "peak" });
+}
+
+export const codexTokenCountMarker = '"token_count"';
+
+// One Codex call's context: a token_count event's last_token_usage, whose
+// input_tokens already include the cached tokens. null for any other line,
+// an event without info, or an invalid count.
+function codexCallTokens(event: Fields | null): number | null {
+  const payload = fieldsOf(event?.payload);
+  if (event?.type !== "event_msg" || payload?.type !== "token_count") return null;
+  const inputTokens = fieldsOf(fieldsOf(payload.info)?.last_token_usage)?.input_tokens;
+  return isTokenCount(inputTokens) ? inputTokens : null;
+}
+
+// The largest call in the Codex rollout whose line passes isWanted; a max,
+// so a repeated token_count event needs no dedupe. Codex reports no
+// subagent split: every call is the session's own.
+function codexLargestCall(
+  rolloutPath: string,
+  isWanted: (event: Fields | null) => boolean,
+): number {
+  let peak = -1;
+  forEachSafeLine(rolloutPath, (line) => {
+    if (!line.includes(codexTokenCountMarker)) return;
+    const event = parsedFields(line);
+    const tokens = isWanted(event) ? codexCallTokens(event) : null;
+    if (tokens !== null) peak = Math.max(peak, tokens);
+  });
+  return peak;
+}
+
+export function codexPeak(rolloutPath: string): PeakContext {
+  const peak = codexLargestCall(rolloutPath, () => true);
+  if (peak < 0) throw new Error(`${rolloutPath} has no token_count events`);
+  return { tokens: peak, kind: "peak" };
+}
+
+// The largest call in [from, to]; null when the window holds none. Throws
+// when the rollout cannot be read.
+export function codexWindowPeak(
+  rolloutPath: string,
+  from: Date,
+  to: Date,
+): PeakContext | null {
+  const peak = codexLargestCall(rolloutPath, (event) =>
+    isInWindow(event?.timestamp, from, to),
+  );
+  return peak < 0 ? null : { tokens: peak, kind: "peak" };
 }

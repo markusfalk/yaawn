@@ -1,12 +1,19 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { constants, createWriteStream, openSync } from "node:fs";
-import type { Readable } from "node:stream";
+import type { Readable, Writable } from "node:stream";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import { drainOutput, killProcessGroup } from "../../../lib/yaawn-processes.js";
 import { agentCli } from "./agent.js";
 import { exitCodeTerminated, keepTail } from "./lane-output.js";
 import { watchClaudePeak } from "./peak.js";
 import { buildPrompt } from "./prompts.js";
+import {
+  classifyFailure,
+  maxResetWaitMs,
+  maxRetries,
+  reauthNeededLine,
+  retryDelayMs,
+} from "./session-retry.js";
 import {
   type SessionHandle,
   type SessionSpec,
@@ -58,7 +65,26 @@ function writeTranscript(
   });
 }
 
-function startSession(spec: SessionSpec, tail: string[]): ChildProcess {
+// A session that exits before reading its prompt closes the pipe: the
+// error lands in the tail instead of crashing the lane.
+function writePrompt(
+  stream: Writable | null,
+  prompt: string,
+  tail: string[],
+): void {
+  if (!stream) return;
+  stream.on("error", (error) => {
+    tail.push(`could not pass the prompt to the session: ${error.message}`);
+  });
+  stream.end(prompt);
+}
+
+// The session inherits the lane's working directory — the issue's worktree.
+function startSession(
+  spec: SessionSpec,
+  tail: string[],
+  errorLines: string[],
+): ChildProcess {
   const command = agentCli(spec.agent, {
     kind: spec.kind,
     prompt: buildPrompt(spec),
@@ -66,17 +92,20 @@ function startSession(spec: SessionSpec, tail: string[]): ChildProcess {
     transcriptPath: spec.transcriptPath,
     usagePath: spec.usagePath,
     sessionId: spec.sessionId,
+    workingDirectory: process.cwd(),
   });
   const session = spawn(command.binary, command.args, {
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: [command.stdin === null ? "ignore" : "pipe", "pipe", "pipe"],
     detached: true,
     env: { ...process.env, ...command.env },
   });
+  if (command.stdin !== null) writePrompt(session.stdin, command.stdin, tail);
   if (command.transcriptFromStdout) {
     writeTranscript(session.stdout, spec.transcriptPath, tail);
   }
   keepTail(session.stdout, tail);
   keepTail(session.stderr, tail);
+  keepTail(session.stderr, errorLines);
   return session;
 }
 
@@ -87,15 +116,80 @@ export function startStopwatch(): () => number {
   return () => Math.max(0, Date.now() - startedAt);
 }
 
-export function runSession(
+// A stated reset can lie beyond what a Date can show: never throw over it.
+function resetTime(resetAt: number | null): string {
+  const at = new Date(resetAt ?? Number.NaN);
+  return Number.isNaN(at.getTime()) ? "an unreadable time" : at.toISOString();
+}
+
+// Injected by tests, so a retry never really waits.
+export interface RetryClock {
+  readonly now: () => number;
+  readonly wait: (ms: number) => Promise<void>;
+}
+
+const realClock: RetryClock = {
+  now: () => Date.now(),
+  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+};
+
+// A codex session that hit a rate limit or a transient error runs again, at
+// most maxRetries times; its sign-in expiring stops every later session of
+// the lane, because a headless run cannot sign in again. Each attempt is its
+// own session in the metrics log ("<label> retry <n>"); the failure lines in
+// the tail reach the lane's result, which is posted to the issue.
+export async function runSession(
   spec: SessionSpec,
   tail: string[],
   handle: SessionHandle,
+  clock: RetryClock = realClock,
+): Promise<number | null> {
+  if (handle.reauthNeeded) {
+    tail.push(`${spec.label} skipped: ${reauthNeededLine}`);
+    return 1;
+  }
+  for (let retry = 0; ; retry += 1) {
+    const attempt =
+      retry === 0 ? spec : { ...spec, label: `${spec.label} retry ${retry}` };
+    const errorLines: string[] = [];
+    const code = await runSessionOnce(attempt, tail, handle, errorLines);
+    const failure = classifyFailure(spec.agent, code, errorLines, clock.now());
+    if (failure === null) return code;
+    if (failure.kind === "auth-expired") {
+      handle.reauthNeeded = true;
+      tail.push(reauthNeededLine);
+      return code;
+    }
+    if (retry === maxRetries) {
+      tail.push(
+        `${spec.label} failed after ${maxRetries} retries: codex kept hitting a rate limit or a transient error`,
+      );
+      return code;
+    }
+    const delay = retryDelayMs(failure.resetAt, retry + 1, clock.now());
+    if (delay === null) {
+      tail.push(
+        `${spec.label} failed: codex's limit resets at ${resetTime(failure.resetAt)}, more than ${maxResetWaitMs / 3_600_000} hours away — not retried`,
+      );
+      return code;
+    }
+    tail.push(
+      `${spec.label} hit a recoverable codex failure — retry ${retry + 1} of ${maxRetries} in ${Math.round(delay / 1_000)}s${failure.resetAt === null ? "" : " (until the stated reset)"}`,
+    );
+    await clock.wait(delay);
+  }
+}
+
+function runSessionOnce(
+  spec: SessionSpec,
+  tail: string[],
+  handle: SessionHandle,
+  errorLines: string[],
 ): Promise<number | null> {
   return new Promise((resolve) => {
     clearUsageReport(spec, tail);
     const elapsed = startStopwatch();
-    const session = startSession(spec, tail);
+    const session = startSession(spec, tail, errorLines);
     const resultEvent = watchResultEvent(
       spec.agent === "claude" ? session.stdout : null,
     );
@@ -157,11 +251,12 @@ function recordStoppedLane(handle: SessionHandle): void {
       const { spec, claudePeak, elapsed } = inFlight;
       const sessions = handle.usage.get(spec.target.number) ?? [];
       handle.usage.set(spec.target.number, sessions);
+      const durationMs = elapsed();
       sessions.push({
         session: spec.label,
         usage: null,
-        peakContext: readPeakContext(spec, claudePeak, tail),
-        durationMs: elapsed(),
+        peakContext: readPeakContext(spec, claudePeak, tail, durationMs),
+        durationMs,
       });
       handle.inFlight = null;
     }

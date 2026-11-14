@@ -18,6 +18,7 @@ import {
   detectAgent,
   finishStep,
   newestClaudeSession,
+  newestCodexSession,
   newestCopilotSession,
   newestVibeSession,
   parseStepCommand,
@@ -53,6 +54,7 @@ let worktree: string;
 let copilotHome: string;
 let claudeHome: string;
 let vibeHome: string;
+let codexHome: string;
 let eventsPath: string;
 
 beforeEach(() => {
@@ -62,6 +64,7 @@ beforeEach(() => {
   copilotHome = path.join(dir, "copilot");
   claudeHome = path.join(dir, "claude");
   vibeHome = path.join(dir, "vibe");
+  codexHome = path.join(dir, "codex");
   mkdirSync(mainCopy);
   mkdirSync(worktree);
   const sessionDir = path.join(copilotHome, "session-state", sessionId);
@@ -79,6 +82,7 @@ const context = (now: Date, issueWorktree: string | null = worktree): StepContex
   copilotHome,
   claudeHome,
   vibeHome,
+  codexHome,
   now,
   issueWorktree: () => Promise.resolve(issueWorktree),
 });
@@ -250,7 +254,7 @@ describe("step usage hardening", () => {
 
     expect(record?.sessions[0]).toMatchObject({ usage: null, peakContext: null });
     expect(stderr).toHaveBeenCalledWith(
-      "step-usage: no Copilot, Claude or Vibe session log found; recorded as no data",
+      "step-usage: no Copilot, Claude, Vibe or Codex session log found; recorded as no data",
     );
     stderr.mockRestore();
   },
@@ -750,5 +754,82 @@ describe("unified Vibe step usage hardening", () => {
     const record = await finishStep("create", 115, context(finishedAt));
 
     expect(record?.sessions[0]?.peakContext).toEqual({ tokens: 8_000, kind: "peak" });
+  });
+});
+
+const codexRolloutId = "3c1e9f7a-2b4d-4e6f-8a0b-1c2d3e4f5a6b";
+
+const codexUsage = (input: number, cached: number, output: number) => ({
+  input_tokens: input,
+  cached_input_tokens: cached,
+  output_tokens: output,
+});
+
+const codexTokenCount = (
+  timestamp: string,
+  last: ReturnType<typeof codexUsage>,
+  total: ReturnType<typeof codexUsage>,
+): string =>
+  JSON.stringify({
+    timestamp,
+    type: "event_msg",
+    payload: {
+      type: "token_count",
+      info: { total_token_usage: total, last_token_usage: last },
+    },
+  });
+
+const codexRollout = (day: string, id: string): string => {
+  const dayDir = path.join(codexHome, "sessions", ...day.split("-"));
+  mkdirSync(dayDir, { recursive: true });
+  const rollout = path.join(dayDir, `rollout-${day}T10-00-00-${id}.jsonl`);
+  writeFileSync(rollout, "");
+  return rollout;
+};
+
+describe("step usage for Codex", () => {
+  beforeEach(() => {
+    utimesSync(eventsPath, new Date(0), new Date(0));
+  });
+
+  it("logs a Codex step's usage and peak over the window from the newest rollout, a repeated event once", async () => {
+    const rollout = codexRollout("2026-11-07", codexRolloutId);
+    startStep("create", context(startedAt));
+    writeFileSync(
+      rollout,
+      [
+        codexTokenCount("2026-11-07T09:59:00.000Z", codexUsage(9_000, 9, 9), codexUsage(9_000, 9, 9)),
+        codexTokenCount("2026-11-07T10:01:00.000Z", codexUsage(1_000, 400, 50), codexUsage(10_000, 409, 59)),
+        codexTokenCount("2026-11-07T10:01:01.000Z", codexUsage(1_000, 400, 50), codexUsage(10_000, 409, 59)),
+        codexTokenCount("2026-11-07T10:02:00.000Z", codexUsage(3_000, 2_000, 70), codexUsage(13_000, 2_409, 129)),
+        codexTokenCount("2026-11-07T10:06:00.000Z", codexUsage(8_000, 8, 8), codexUsage(21_000, 2_417, 137)),
+      ].join("\n") + "\n",
+    );
+
+    const record = await finishStep("create", 115, context(finishedAt));
+
+    expect(record?.sessions[0]).toEqual({
+      session: "create",
+      usage: {
+        allAgents: { inputTokens: 4_000, cachedTokens: 2_400, outputTokens: 120 },
+      },
+      peakContext: { tokens: 3_000, kind: "peak" },
+      durationMs: 300_000,
+    });
+  });
+
+  it("detects the newest real Codex rollout across date folders, never a symlinked or misnamed one", () => {
+    const older = codexRollout("2026-10-31", codexRolloutId);
+    utimesSync(older, new Date(1_000), new Date(1_000));
+    const newerDay = path.join(codexHome, "sessions", "2026", "11", "07");
+    mkdirSync(newerDay, { recursive: true });
+    symlinkSync(older, path.join(newerDay, `rollout-2026-11-07T10-00-00-${sessionId}.jsonl`));
+    writeFileSync(path.join(newerDay, "rollout-not-a-uuid.jsonl"), "");
+
+    expect(newestCodexSession(codexHome)).toMatchObject({
+      agent: "codex",
+      sessionId: codexRolloutId,
+      rolloutPath: older,
+    });
   });
 });

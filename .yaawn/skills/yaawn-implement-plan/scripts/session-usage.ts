@@ -1,12 +1,18 @@
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import {
+  type CodexSessionContext,
+  codexHome,
+  findCodexRollout,
+} from "./codex-rollout.js";
+import {
   type RunMetricState,
   laneMetricsPath,
   writeLaneMetric,
 } from "./metrics.js";
 import {
   type PeakContext,
+  codexPeak,
   copilotEventsPath,
   copilotPeak,
   vibeLastTurn,
@@ -16,7 +22,8 @@ import type { RunOutcome } from "./target-run.js";
 import { readSessionUsage, removeUsageReport } from "./usage.js";
 
 // Token usage, peak context and duration of every session, recorded in the
-// lane's metrics file.
+// lane's metrics file. A Codex session's usage and peak come from its own
+// rollout, found by the lane's worktree and the session's start.
 
 export function clearUsageReport(spec: SessionSpec, tail: string[]): void {
   try {
@@ -24,6 +31,18 @@ export function clearUsageReport(spec: SessionSpec, tail: string[]): void {
   } catch (error) {
     tail.push(`could not remove the usage report: ${errorMessage(error)}`);
   }
+}
+
+// The session ran in the lane's working directory, as codex exec --cd, and
+// started durationMs ago.
+function codexSession(durationMs: number): CodexSessionContext {
+  const now = new Date();
+  return {
+    codexHome: codexHome(),
+    workingDirectory: process.cwd(),
+    startedAt: new Date(now.getTime() - durationMs),
+    now,
+  };
 }
 
 // Usage is informational: a missing or malformed report never fails a target.
@@ -37,11 +56,16 @@ export function recordUsage(
 ): void {
   const sessions = handle.usage.get(spec.target.number) ?? [];
   handle.usage.set(spec.target.number, sessions);
-  const peakContext = readPeakContext(spec, claudePeak, tail);
+  const peakContext = readPeakContext(spec, claudePeak, tail, durationMs);
   try {
     sessions.push({
       session: spec.label,
-      usage: readSessionUsage(spec.agent, spec.usagePath, resultEvent),
+      usage: readSessionUsage(
+        spec.agent,
+        spec.usagePath,
+        resultEvent,
+        codexSession(durationMs),
+      ),
       peakContext,
       durationMs,
     });
@@ -54,6 +78,7 @@ export function recordUsage(
 function sessionPeak(
   spec: SessionSpec,
   claudePeak: () => PeakContext | null,
+  durationMs: number,
 ): PeakContext {
   switch (spec.agent) {
     case "copilot":
@@ -65,6 +90,8 @@ function sessionPeak(
     }
     case "vibe":
       return vibeLastTurn(spec.usagePath);
+    case "codex":
+      return codexPeak(findCodexRollout(codexSession(durationMs)));
   }
 }
 
@@ -74,9 +101,10 @@ export function readPeakContext(
   spec: SessionSpec,
   claudePeak: () => PeakContext | null,
   tail: string[],
+  durationMs: number,
 ): PeakContext | null {
   try {
-    return sessionPeak(spec, claudePeak);
+    return sessionPeak(spec, claudePeak, durationMs);
   } catch (error) {
     tail.push(`no peak from the ${spec.label} session: ${errorMessage(error)}`);
     return null;

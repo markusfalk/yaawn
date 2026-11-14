@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LaunchRequest } from "./launch-request.js";
 import { checkedLanes } from "./preflight.js";
@@ -76,10 +79,15 @@ vi.mock("../../../lib/yaawn-gh.js", async (importOriginal) => {
   return { ...actual, gh, ghRepositoryGraphql, succeeds: async () => true };
 });
 
-vi.mock("./agent.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./agent.js")>()),
-  agentToolFailure: async () => null,
-}));
+// Only codex runs its real readiness probe: its auth file lives in CODEX_HOME.
+vi.mock("./agent.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./agent.js")>();
+  return {
+    ...actual,
+    agentToolFailure: async (choice: Parameters<typeof actual.agentToolFailure>[0]) =>
+      choice.ok && choice.agent === "codex" ? actual.agentToolFailure(choice) : null,
+  };
+});
 
 vi.mock("./keep-awake.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./keep-awake.js")>()),
@@ -261,5 +269,123 @@ describe("pre-flight with native blocking links", () => {
 
     expect(laneIssues(checked)).toEqual([7]);
     expect(printed.join("\n")).not.toMatch(/FAIL/);
+  });
+});
+
+interface QuotaWindow {
+  used_percent: number;
+  window_minutes: number;
+  resets_at?: number;
+  resets_in_seconds?: number;
+}
+
+const pad = (value: number): string => String(value).padStart(2, "0");
+const epochSeconds = (at: Date): number => Math.floor(at.getTime() / 1000);
+const shownTime = (seconds: number): string =>
+  new Date(seconds * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+
+// A rollout in today's date folder whose token_count events carry the given
+// rate-limit snapshots, oldest first.
+function writeRollout(
+  home: string,
+  snapshots: { primary: QuotaWindow | null; secondary: QuotaWindow | null }[],
+): void {
+  const now = new Date();
+  const dayDir = path.join(
+    home,
+    "sessions",
+    String(now.getFullYear()),
+    pad(now.getMonth() + 1),
+    pad(now.getDate()),
+  );
+  mkdirSync(dayDir, { recursive: true });
+  const timestamp = now.toISOString();
+  const lines = [
+    { timestamp, type: "session_meta", payload: { cwd: "/wt/a", timestamp } },
+    ...snapshots.map((rateLimits) => ({
+      timestamp,
+      type: "event_msg",
+      payload: { type: "token_count", info: null, rate_limits: rateLimits },
+    })),
+  ];
+  writeFileSync(
+    path.join(dayDir, "rollout-2026-11-14T01-02-03-0199a7c2-3b1e-7d40-9a51-3c2b1f0e4d5a.jsonl"),
+    lines.map((line) => JSON.stringify(line)).join("\n") + "\n",
+  );
+}
+
+describe("pre-flight with codex", () => {
+  let codexHome: string;
+  const codex = { ok: true, agent: "codex" } as const;
+
+  beforeEach(() => {
+    codexHome = mkdtempSync(path.join(tmpdir(), "yaawn-codex-home-"));
+    vi.stubEnv("CODEX_HOME", codexHome);
+    fakeRepository.issues = new Map<number, FakeIssue>([
+      [5, { ready: true, state: "OPEN", blockedBy: [], assignee: "me" }],
+    ]);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(codexHome, { recursive: true, force: true });
+  });
+
+  it("blocks the launch naming the missing codex sign-in, and launches once signed in", async () => {
+    const blocked = await checkedLanes(readyLaunch, codex);
+
+    expect(blocked).toBeNull();
+    expect(printed).toContain(
+      `FAIL codex not signed in: no readable ${path.join(codexHome, "auth.json")} (run codex login)`,
+    );
+
+    printed = [];
+    writeFileSync(path.join(codexHome, "auth.json"), "{}");
+    const checked = await checkedLanes(readyLaunch, codex);
+
+    expect(laneIssues(checked)).toEqual([5]);
+    expect(printed.join("\n")).not.toMatch(/FAIL/);
+  });
+
+  it("warns before the launch when the last codex session used most of a quota window, and still launches", async () => {
+    writeFileSync(path.join(codexHome, "auth.json"), "{}");
+    const resetsAt = epochSeconds(new Date()) + 2 * 3600;
+    writeRollout(codexHome, [
+      {
+        primary: { used_percent: 91.6, window_minutes: 300, resets_at: resetsAt },
+        secondary: { used_percent: 85, window_minutes: 10080, resets_in_seconds: 3600 },
+      },
+    ]);
+
+    const checked = await checkedLanes(readyLaunch, codex);
+
+    expect(laneIssues(checked)).toEqual([5]);
+    expect(printed).toContain(
+      `WARN codex quota: 92% of the 5h limit used (resets ${shownTime(resetsAt)}) — the run may hit the cap mid-run`,
+    );
+    expect(printed.find((line) => line.includes("of the weekly limit used"))).toMatch(
+      /^WARN codex quota: 85% of the weekly limit used \(resets \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\) — the run may hit the cap mid-run$/,
+    );
+    expect(printed.join("\n")).not.toMatch(/FAIL/);
+  });
+
+  it("does not warn about a window that has reset, a lower use, or an older snapshot", async () => {
+    writeFileSync(path.join(codexHome, "auth.json"), "{}");
+    const now = epochSeconds(new Date());
+    writeRollout(codexHome, [
+      {
+        primary: { used_percent: 99, window_minutes: 300, resets_at: now + 3600 },
+        secondary: null,
+      },
+      {
+        primary: { used_percent: 40, window_minutes: 300, resets_at: now + 3600 },
+        secondary: { used_percent: 97, window_minutes: 10080, resets_at: now - 60 },
+      },
+    ]);
+
+    const checked = await checkedLanes(readyLaunch, codex);
+
+    expect(laneIssues(checked)).toEqual([5]);
+    expect(printed.join("\n")).not.toMatch(/WARN|FAIL/);
   });
 });

@@ -1,6 +1,7 @@
 import {
   mkdirSync,
   mkdtempSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -173,6 +174,145 @@ describe("readSessionUsage", () => {
   it("throws when Claude printed no result event", () => {
     expect(() => readSessionUsage("claude", dir, null)).toThrow(
       "no result event on stdout",
+    );
+  });
+});
+
+const codexUsage = (input: number, cached: number, output: number) => ({
+  input_tokens: input,
+  cached_input_tokens: cached,
+  output_tokens: output,
+  reasoning_output_tokens: 0,
+  total_tokens: input + output,
+});
+
+const codexTokenCount = (
+  last: ReturnType<typeof codexUsage>,
+  total: ReturnType<typeof codexUsage>,
+): string =>
+  JSON.stringify({
+    timestamp: "2026-11-14T09:10:00.000Z",
+    type: "event_msg",
+    payload: {
+      type: "token_count",
+      info: { total_token_usage: total, last_token_usage: last },
+      rate_limits: null,
+    },
+  });
+
+const pad = (value: number): string => String(value).padStart(2, "0");
+
+describe("readSessionUsage for Codex", () => {
+  const rolloutIds = [
+    "0f8fad5b-d9cb-469f-a165-70867728950e",
+    "1a9fbe6c-eadc-4a7f-b276-81978839a61f",
+  ];
+  const startedAt = new Date(2026, 10, 14, 10, 0, 0);
+  const now = new Date(2026, 10, 14, 10, 30, 0);
+  let dir: string;
+  let codexHome: string;
+  let worktree: string;
+
+  // Codex files a rollout under sessions/YYYY/MM/DD in local time.
+  const writeRollout = (
+    id: string,
+    at: Date,
+    cwd: string,
+    lines: string[],
+  ): string => {
+    const day = path.join(
+      codexHome,
+      "sessions",
+      String(at.getFullYear()),
+      pad(at.getMonth() + 1),
+      pad(at.getDate()),
+    );
+    mkdirSync(day, { recursive: true });
+    const stamp = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}-${pad(at.getMinutes())}-${pad(at.getSeconds())}`;
+    const file = path.join(day, `rollout-${stamp}-${id}.jsonl`);
+    const meta = JSON.stringify({
+      timestamp: at.toISOString(),
+      type: "session_meta",
+      payload: { id, timestamp: at.toISOString(), cwd, originator: "codex_exec" },
+    });
+    writeFileSync(file, [meta, ...lines].join("\n") + "\n");
+    return file;
+  };
+
+  const context = () => ({
+    codexHome,
+    workingDirectory: worktree,
+    startedAt,
+    now,
+  });
+
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "yaawn-codex-usage-"));
+    codexHome = path.join(dir, "codex");
+    worktree = path.join(dir, "yaawn-134-worktree");
+    mkdirSync(worktree);
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("sums the token usage of the rollout the session started in its working directory", () => {
+    writeRollout(rolloutIds[0], new Date(2026, 10, 14, 10, 0, 2), worktree, [
+      codexTokenCount(codexUsage(1_000, 400, 50), codexUsage(1_000, 400, 50)),
+      codexTokenCount(codexUsage(3_000, 2_000, 70), codexUsage(4_000, 2_400, 120)),
+    ]);
+
+    expect(readSessionUsage("codex", "", null, context())).toEqual({
+      allAgents: tokens(4_000, 2_400, 120),
+    });
+  });
+
+  it("never reads a parallel lane's rollout from another worktree, even a newer one", () => {
+    const otherWorktree = path.join(dir, "yaawn-135-worktree");
+    mkdirSync(otherWorktree);
+    writeRollout(rolloutIds[0], new Date(2026, 10, 14, 10, 0, 2), worktree, [
+      codexTokenCount(codexUsage(1_000, 400, 50), codexUsage(1_000, 400, 50)),
+    ]);
+    writeRollout(rolloutIds[1], new Date(2026, 10, 14, 10, 5, 0), otherWorktree, [
+      codexTokenCount(codexUsage(9_000, 9, 9), codexUsage(9_000, 9, 9)),
+    ]);
+
+    expect(readSessionUsage("codex", "", null, context())).toEqual({
+      allAgents: tokens(1_000, 400, 50),
+    });
+  });
+
+  it("throws when only a rollout from before the session's start is found", () => {
+    writeRollout(rolloutIds[0], new Date(2026, 10, 14, 9, 0, 0), worktree, [
+      codexTokenCount(codexUsage(1_000, 400, 50), codexUsage(1_000, 400, 50)),
+    ]);
+
+    expect(() => readSessionUsage("codex", "", null, context())).toThrow(
+      "no Codex rollout",
+    );
+  });
+
+  it("never reads a symlinked rollout", () => {
+    const real = writeRollout(rolloutIds[0], new Date(2026, 10, 14, 10, 0, 2), worktree, [
+      codexTokenCount(codexUsage(1_000, 400, 50), codexUsage(1_000, 400, 50)),
+    ]);
+    const outside = path.join(dir, "outside.jsonl");
+    renameSync(real, outside);
+    symlinkSync(outside, real);
+
+    expect(() => readSessionUsage("codex", "", null, context())).toThrow(
+      "no Codex rollout",
+    );
+  });
+
+  it("throws naming the file, not its content, on an unparsable token_count line", () => {
+    const rollout = writeRollout(rolloutIds[0], new Date(2026, 10, 14, 10, 0, 2), worktree, [
+      '{"type":"event_msg","payload":{"type":"token_count","secret prompt',
+    ]);
+
+    expect(() => readSessionUsage("codex", "", null, context())).toThrow(
+      `${rollout} has a token_count line that is not valid JSON`,
     );
   });
 });

@@ -62,6 +62,7 @@ export type SessionName =
   | { readonly kind: "other"; readonly label: string }
   | { readonly kind: "unnamed" };
 
+const RETRY_SUFFIX = / retry [1-9]\d*$/;
 const PLAN_STEP_LABEL = /^overnight-session-(\d+)$/;
 const REVIEW_LABEL = /^review-(\d+)$/;
 const VERIFY_FIX_LABEL = /^verify-fix-(\d+)$/;
@@ -70,6 +71,14 @@ const FIXED_LABELS: Readonly<Record<string, SessionName>> = {
   "fix-session-blocking": { kind: "fixBlocking" },
   "fix-session-non-blocking": { kind: "fixNonBlocking" },
 };
+
+/**
+ * The label of the session a retry attempt ran again: a retried Codex session logs each attempt as
+ * "<label> retry <n>", which counts as the session it retried.
+ */
+export function retriedLabelOf(label: string | undefined): string | undefined {
+  return label?.replace(RETRY_SUFFIX, "");
+}
 
 /**
  * What a raw session label names; a number beyond the safe integers keeps the label as an other session, and a
