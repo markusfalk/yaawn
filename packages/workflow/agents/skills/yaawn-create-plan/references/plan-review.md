@@ -7,6 +7,7 @@ The two checks of `/yaawn-create-plan` step 4. Read it right after the plan file
 - [ ] Every open question is phrased as a question
 - [ ] Every path mentioned in the `### LLM Plan` steps is listed in `### Files to Change`, and every entry there is repo-relative (no `..`, no absolute path)
 - [ ] The `Rollout strategy` row comes first and matches the decision log; for ship directly, it records a reason
+- [ ] The `Rollout strategy` row follows the recorded flag decision: `flag: yes` → branch by abstraction + feature flag or feature flag only; `flag: no` or no `Rollout flag` row → ship directly; a decision the codebase contradicts has an open question owned by the product owner
 - [ ] Only for strategies with a flag: the same flag key appears in the `Feature flag` row, the flag open question, and the follow-up line; for every other strategy, none of the three is present
 - [ ] Every path, symbol, call site, and flag key named in the plan appears verbatim in the decision log (a `## Facts` brief or `## Decisions`) — catches transcription drift; the claims themselves were verified against the codebase when logged
 - [ ] The `No tests` row is present if and only if no `### LLM Plan` step writes a test (always for a prototype, reading `prototype`)
