@@ -16,7 +16,7 @@
   "codex": {
     "implement": "high",
     "summarize": "medium",
-    "review": "high",
+    "review": "medium",
     "fix": "high",
     "verify": "medium"
   }
