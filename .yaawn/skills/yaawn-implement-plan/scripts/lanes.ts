@@ -6,6 +6,7 @@ import {
   chainView,
   evaluateBlocked,
   fetchBlocking,
+  issueRefs,
   resolveTargets,
   withBlockedBy,
 } from "../../../lib/yaawn-issues.js";
@@ -73,6 +74,23 @@ const readyIssuesArgs = [
   ".[].number",
 ];
 
+// The same ready issues without the assignee filter, keeping only the ones
+// nobody was assigned.
+const unassignedReadyIssuesArgs = [
+  "issue",
+  "list",
+  "--label",
+  readyLabel,
+  "--state",
+  "open",
+  "--json",
+  "number,assignees",
+  "--limit",
+  issueListLimit,
+  "--jq",
+  ".[] | select((.assignees | length) == 0) | .number",
+];
+
 function laneIssueNumbersFrom(output: string): number[] {
   const issues = output
     .split("\n")
@@ -84,6 +102,20 @@ function laneIssueNumbersFrom(output: string): number[] {
 export async function readyLaneIssues(): Promise<number[]> {
   return laneIssueNumbersFrom(await gh(readyIssuesArgs));
 }
+
+export async function unassignedReadyIssues(): Promise<number[]> {
+  return laneIssueNumbersFrom(await gh(unassignedReadyIssuesArgs));
+}
+
+// A ready issue with no assignee stops a --ready launch instead of being
+// skipped: the assignee is what keeps a teammate's ready issue out of this
+// run, so an unassigned one means nobody claimed it — name it and stop.
+const unassignedReadyFailure = (issues: number[]): string[] =>
+  issues.length === 0
+    ? []
+    : [
+        `nothing to launch: open issues labelled "${readyLabel}" with no assignee: ${issueRefs(issues)} — assign each one first`,
+      ];
 
 export async function resolvedLane(
   issue: number,
@@ -167,13 +199,26 @@ export async function resolveLanes(
         `could not list "${readyLabel}" issues`,
       )
     : { value: request.issues, failures: [] };
+  const unassigned = request.ready
+    ? await lookup(
+        unassignedReadyIssues(),
+        [],
+        `could not list unassigned "${readyLabel}" issues`,
+      )
+    : { value: [] as number[], failures: [] };
   const blocking = await lookedUpBlocking(laneIssues.value);
   const { blocked, chains, graph } = blocking.value;
-  if (laneIssues.failures.length > 0 || blocking.failures.length > 0) {
+  const failures = [
+    ...laneIssues.failures,
+    ...blocking.failures,
+    ...unassigned.failures,
+    ...unassignedReadyFailure(unassigned.value),
+  ];
+  if (failures.length > 0) {
     return {
       value: [],
       blocking: { blocked: [], chains: [] },
-      failures: [...laneIssues.failures, ...blocking.failures],
+      failures,
     };
   }
   const blockedIssues = new Set(blocked.map(({ issue }) => issue));

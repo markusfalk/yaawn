@@ -175,7 +175,7 @@ export async function checkedLanes(
     printFailures([
       blocked.length > 0
         ? "nothing to launch: every issue is blocked by an open issue"
-        : `nothing to implement: no open issue is labelled "${readyLabel}"`,
+        : `nothing to implement: no open issue is labelled "${readyLabel}" and assigned to you`,
     ]);
     return null;
   }

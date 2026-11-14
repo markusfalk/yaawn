@@ -6,6 +6,8 @@ interface FakeIssue {
   ready: boolean;
   state: "OPEN" | "CLOSED";
   blockedBy: number[];
+  // "me" is the authenticated user; null means nobody is assigned.
+  assignee: string | null;
 }
 
 // The issues of the fake repository, keyed by issue number.
@@ -20,8 +22,14 @@ vi.mock("../../../lib/yaawn-gh.js", async (importOriginal) => {
 
   const gh = async (args: string[]): Promise<string> => {
     if (args[0] === "issue" && args[1] === "list") {
+      // The assigned query carries --assignee @me; the unassigned one asks
+      // for the assignees field instead.
+      const assignedToMe = args.includes("--assignee");
       return [...fakeRepository.issues]
         .filter(([, issue]) => issue.ready && issue.state === "OPEN")
+        .filter(([, issue]) =>
+          assignedToMe ? issue.assignee === "me" : issue.assignee === null,
+        )
         .map(([number]) => number)
         .join("\n");
     }
@@ -133,9 +141,9 @@ const laneIssues = (checked: Awaited<ReturnType<typeof checkedLanes>>): number[]
 describe("pre-flight with native blocking links", () => {
   it("skips blocked ready issues, names their blockers and the chain, and launches the rest", async () => {
     fakeRepository.issues = new Map<number, FakeIssue>([
-      [5, { ready: true, state: "OPEN", blockedBy: [] }],
-      [10, { ready: true, state: "OPEN", blockedBy: [5] }],
-      [12, { ready: true, state: "OPEN", blockedBy: [10] }],
+      [5, { ready: true, state: "OPEN", blockedBy: [], assignee: "me" }],
+      [10, { ready: true, state: "OPEN", blockedBy: [5], assignee: "me" }],
+      [12, { ready: true, state: "OPEN", blockedBy: [10], assignee: "me" }],
     ]);
 
     const checked = await checkedLanes(readyLaunch, agent);
@@ -149,9 +157,9 @@ describe("pre-flight with native blocking links", () => {
 
   it("launches the unblocked issues of an explicit run with one blocked issue", async () => {
     fakeRepository.issues = new Map<number, FakeIssue>([
-      [5, { ready: false, state: "OPEN", blockedBy: [] }],
-      [7, { ready: false, state: "OPEN", blockedBy: [] }],
-      [10, { ready: false, state: "OPEN", blockedBy: [5] }],
+      [5, { ready: false, state: "OPEN", blockedBy: [], assignee: null }],
+      [7, { ready: false, state: "OPEN", blockedBy: [], assignee: null }],
+      [10, { ready: false, state: "OPEN", blockedBy: [5], assignee: null }],
     ]);
 
     const checked = await checkedLanes(explicitLaunch(7, 10), agent);
@@ -162,9 +170,9 @@ describe("pre-flight with native blocking links", () => {
 
   it("reports nothing to launch when every ready issue is blocked", async () => {
     fakeRepository.issues = new Map<number, FakeIssue>([
-      [5, { ready: false, state: "OPEN", blockedBy: [] }],
-      [10, { ready: true, state: "OPEN", blockedBy: [5] }],
-      [12, { ready: true, state: "OPEN", blockedBy: [5] }],
+      [5, { ready: false, state: "OPEN", blockedBy: [], assignee: null }],
+      [10, { ready: true, state: "OPEN", blockedBy: [5], assignee: "me" }],
+      [12, { ready: true, state: "OPEN", blockedBy: [5], assignee: "me" }],
     ]);
 
     const checked = await checkedLanes(readyLaunch, agent);
@@ -177,8 +185,8 @@ describe("pre-flight with native blocking links", () => {
 
   it("reports nothing to launch when the single named issue is blocked", async () => {
     fakeRepository.issues = new Map<number, FakeIssue>([
-      [5, { ready: false, state: "OPEN", blockedBy: [] }],
-      [10, { ready: false, state: "OPEN", blockedBy: [5] }],
+      [5, { ready: false, state: "OPEN", blockedBy: [], assignee: null }],
+      [10, { ready: false, state: "OPEN", blockedBy: [5], assignee: null }],
     ]);
 
     const checked = await checkedLanes(explicitLaunch(10), agent);
@@ -194,8 +202,8 @@ describe("pre-flight with native blocking links", () => {
 
   it("picks up a ready issue once its blocker is closed", async () => {
     fakeRepository.issues = new Map<number, FakeIssue>([
-      [5, { ready: false, state: "CLOSED", blockedBy: [] }],
-      [10, { ready: true, state: "OPEN", blockedBy: [5] }],
+      [5, { ready: false, state: "CLOSED", blockedBy: [], assignee: null }],
+      [10, { ready: true, state: "OPEN", blockedBy: [5], assignee: "me" }],
     ]);
 
     const checked = await checkedLanes(readyLaunch, agent);
@@ -206,8 +214,8 @@ describe("pre-flight with native blocking links", () => {
 
   it("stops the launch with a failure naming a blocking cycle", async () => {
     fakeRepository.issues = new Map<number, FakeIssue>([
-      [10, { ready: true, state: "OPEN", blockedBy: [12] }],
-      [12, { ready: true, state: "OPEN", blockedBy: [10] }],
+      [10, { ready: true, state: "OPEN", blockedBy: [12], assignee: "me" }],
+      [12, { ready: true, state: "OPEN", blockedBy: [10], assignee: "me" }],
     ]);
 
     const checked = await checkedLanes(readyLaunch, agent);
@@ -215,5 +223,43 @@ describe("pre-flight with native blocking links", () => {
     expect(checked).toBeNull();
     expect(printed).toHaveLength(1);
     expect(printed[0]).toMatch(/^FAIL blocking cycle #(10 → #12 → #10|12 → #10 → #12)$/);
+  });
+
+  it("stops a --ready launch when a ready issue has no assignee, naming it", async () => {
+    fakeRepository.issues = new Map<number, FakeIssue>([
+      [5, { ready: true, state: "OPEN", blockedBy: [], assignee: "me" }],
+      [10, { ready: true, state: "OPEN", blockedBy: [], assignee: null }],
+      [12, { ready: true, state: "OPEN", blockedBy: [], assignee: null }],
+    ]);
+
+    const checked = await checkedLanes(readyLaunch, agent);
+
+    expect(checked).toBeNull();
+    expect(printed).toContain(
+      'FAIL nothing to launch: open issues labelled "Yaawn: Ready To Implement" with no assignee: #10, #12 — assign each one first',
+    );
+  });
+
+  it("skips ready issues assigned to someone else without failing", async () => {
+    fakeRepository.issues = new Map<number, FakeIssue>([
+      [5, { ready: true, state: "OPEN", blockedBy: [], assignee: "me" }],
+      [10, { ready: true, state: "OPEN", blockedBy: [], assignee: "teammate" }],
+    ]);
+
+    const checked = await checkedLanes(readyLaunch, agent);
+
+    expect(laneIssues(checked)).toEqual([5]);
+    expect(printed.join("\n")).not.toMatch(/FAIL/);
+  });
+
+  it("never looks at assignees for an explicit run", async () => {
+    fakeRepository.issues = new Map<number, FakeIssue>([
+      [7, { ready: false, state: "OPEN", blockedBy: [], assignee: null }],
+    ]);
+
+    const checked = await checkedLanes(explicitLaunch(7), agent);
+
+    expect(laneIssues(checked)).toEqual([7]);
+    expect(printed.join("\n")).not.toMatch(/FAIL/);
   });
 });
