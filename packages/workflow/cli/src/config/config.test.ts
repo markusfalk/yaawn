@@ -13,9 +13,11 @@ import {
   CONFIG_DIR,
   DEFAULT_CONTEXT_LIMIT_TOKENS,
   DOCUMENT_FIELD,
+  EFFORT_DEFAULTS_FILE,
   INSTALL_TASKS_FILE,
   isSeedOnly,
   KIND_AGENTS_MULTISELECT,
+  KIND_EFFORT_LIST,
   KIND_MODELS_LIST,
   KIND_ROLES_LIST,
   KIND_SINGLE_SELECT,
@@ -30,6 +32,7 @@ import {
   PULL_REQUEST_SECTION_ID,
   readAgentSetting,
   readContextLimitSetting,
+  readEffortSetting,
   readModelsSetting,
   readProjectSettings,
   readVerificationOpensPullRequestSetting,
@@ -39,6 +42,7 @@ import {
   ValidationError,
   WIZARD_FILE,
   writeAgentSetting,
+  writeEffortSetting,
   writeModelsSetting,
   writeVerificationOpensPullRequestSetting,
 } from "./index.js";
@@ -124,12 +128,14 @@ const REPO_AGENTS_INDEX = 0;
 const AGENT_INDEX = 1;
 /** Index of the models-list section in the bundled wizard.json. */
 const MODELS_INDEX = 2;
+/** Index of the effort-list section in the bundled wizard.json. */
+const EFFORT_INDEX = 3;
 /** Index of the first text-list section in the bundled wizard.json. */
-const TEXT_LIST_INDEX = 3;
+const TEXT_LIST_INDEX = 4;
 /** Index of the pull-request section in the bundled wizard.json. */
-const PULL_REQUEST_INDEX = 5;
+const PULL_REQUEST_INDEX = 6;
 /** Index of the roles-list section in the bundled wizard.json. */
-const ROLES_INDEX = 6;
+const ROLES_INDEX = 7;
 
 function pullRequestOption(fixture: Fixture, index: number): Json {
   return (section(fixture, PULL_REQUEST_INDEX)["options"] as Json[])[
@@ -200,6 +206,28 @@ describe("loadConfig", () => {
     expect(models?.kind).toBe(KIND_MODELS_LIST);
     expect(models?.targetFile).toBe("");
     expect(models?.options).toEqual([]);
+  });
+
+  it("loads the bundled effort-list section right after the models-list section", () => {
+    const effort = loadConfig(packageRoot).wizard.sections[EFFORT_INDEX];
+
+    expect(effort?.kind).toBe(KIND_EFFORT_LIST);
+    expect(effort?.targetFile).toBe("");
+    expect(effort?.options).toEqual([]);
+  });
+
+  it("describes the per-model effort question as only for a model that differs from the agent's default", () => {
+    const config = loadConfig(packageRoot);
+
+    expect(config.wizard.sections[EFFORT_INDEX]?.description).toContain(
+      "differs from the agent's default model",
+    );
+    expect(config.wizard.messages.help).toContain(
+      "differs from the agent's default",
+    );
+    expect(config.wizard.messages.modelEffortPrompt).toBe(
+      "{stage} thinking effort with {model}",
+    );
   });
 
   it("defaults the pull-request choice to the section default", async () => {
@@ -755,6 +783,34 @@ describe("loadConfig", () => {
       "sections",
     ],
     [
+      "options on an effort-list",
+      (f) =>
+        Object.assign(section(f, EFFORT_INDEX), {
+          options: section(f, AGENT_INDEX)["options"],
+        }),
+      WIZARD_FILE,
+      `sections[${EFFORT_INDEX}].options`,
+    ],
+    [
+      "effort-list with targetFile",
+      (f) =>
+        Object.assign(section(f, EFFORT_INDEX), {
+          targetFile: "definitionOfDone",
+        }),
+      WIZARD_FILE,
+      `sections[${EFFORT_INDEX}].targetFile`,
+    ],
+    [
+      "second effort-list section",
+      (f) =>
+        (f.wizard["sections"] as Json[]).push({
+          ...section(f, EFFORT_INDEX),
+          id: "more-effort",
+        }),
+      WIZARD_FILE,
+      "sections",
+    ],
+    [
       "output file not seeded",
       (f) => (syncTarget(f, 1)["seedOnly"] = []),
       SETTINGS_FILE,
@@ -1074,6 +1130,135 @@ describe("models setting", () => {
   });
 });
 
+describe("effort setting", () => {
+  let filePath: string;
+
+  beforeEach(async () => {
+    filePath = path.join(
+      await makeTempDir(),
+      PROJECT_DIR,
+      "yaawn-settings.json",
+    );
+  });
+
+  async function readSettingsFile(): Promise<string> {
+    return fs.readFile(filePath, "utf8");
+  }
+
+  async function writeSettingsFile(content: string): Promise<void> {
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.writeFile(filePath, content);
+  }
+
+  it("round-trips a stage effort and a per-model effort", async () => {
+    const effort = {
+      implement: { default: "low" },
+      review: { default: "high", models: { "gpt-5.3-codex": "xhigh" } },
+    };
+
+    writeEffortSetting(filePath, effort);
+
+    expect(readEffortSetting(filePath)).toEqual(effort);
+    expect(await readSettingsFile()).toBe(
+      '{"effort":{"implement":{"default":"low"},"review":{"default":"high","models":{"gpt-5.3-codex":"xhigh"}}}}\n',
+    );
+  });
+
+  it("saves an unsupported effort without checking it", () => {
+    writeEffortSetting(filePath, { fix: { default: "no-such-effort" } });
+
+    expect(readEffortSetting(filePath)).toEqual({
+      fix: { default: "no-such-effort" },
+    });
+  });
+
+  it("keeps the other choices when the effort is written, and the effort when another choice is", async () => {
+    writeModelsSetting(filePath, { review: "my-review-model" });
+
+    writeEffortSetting(filePath, {
+      review: { models: { "my-review-model": "low" } },
+    });
+    writeAgentSetting(filePath, AGENT_CLAUDE);
+
+    expect(await readSettingsFile()).toBe(
+      '{"agent":"claude","models":{"review":"my-review-model"},"effort":{"review":{"models":{"my-review-model":"low"}}}}\n',
+    );
+  });
+
+  it("replaces the saved effort and removes the key when nothing is left", async () => {
+    writeEffortSetting(filePath, { verify: { default: "high" } });
+    writeEffortSetting(filePath, { summarize: { default: "" } });
+
+    expect(readEffortSetting(filePath)).toBeUndefined();
+    expect(await readSettingsFile()).toBe("{}\n");
+  });
+
+  it("drops unknown stages, unknown keys and empty values on write", async () => {
+    writeEffortSetting(filePath, {
+      plan: { default: "high" },
+      review: {
+        default: "",
+        models: { "": "low", "my-model": "", other: "medium" },
+        extra: "x",
+      },
+      fix: { models: {} },
+    } as never);
+
+    expect(await readSettingsFile()).toBe(
+      '{"effort":{"review":{"models":{"other":"medium"}}}}\n',
+    );
+  });
+
+  it.each([
+    ["a non-object stage", { review: "high" }],
+    ["a non-string default", { review: { default: 1 } }],
+    ["a non-object models record", { review: { models: ["high"] } }],
+    ["a non-string model effort", { review: { models: { "my-model": 1 } } }],
+  ])("rejects %s without writing", async (_name, effort) => {
+    expect(() => writeEffortSetting(filePath, effort as never)).toThrow(
+      TypeError,
+    );
+    await expect(fs.stat(filePath)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it.each([
+    ["missing key", '{"agent":"claude"}'],
+    ["unparsable", '{effort: {"review":{"default":"x"}}'],
+    ["array value", '{"effort":[{"default":"x"}]}'],
+    ["string value", '{"effort":"high"}'],
+    [
+      "only unknown or invalid stages",
+      '{"effort":{"plan":{"default":"x"},"fix":"high","review":{"default":1,"models":{"m":2}},"verify":{"default":""}}}',
+    ],
+    ["inherited key", '{"__proto__":{"effort":{"review":{"default":"x"}}}}'],
+  ])("reads no effort from a %s file", async (_name, content) => {
+    await writeSettingsFile(content);
+
+    expect(readEffortSetting(filePath)).toBeUndefined();
+  });
+
+  it("keeps the valid entries of a hand-edited record", async () => {
+    await writeSettingsFile(
+      '{"effort":{"review":{"default":"high","models":{"a":"low","b":1,"c":""},"extra":"x"},"fix":{"default":2,"models":"x"},"plan":{"default":"x"}}}',
+    );
+
+    expect(readEffortSetting(filePath)).toEqual({
+      review: { default: "high", models: { a: "low" } },
+    });
+  });
+
+  it("keeps a model named __proto__ as a plain entry", async () => {
+    await writeSettingsFile(
+      '{"effort":{"review":{"models":{"__proto__":"low"}}}}',
+    );
+
+    const effort = readEffortSetting(filePath);
+
+    expect(Object.keys(effort?.review?.models ?? {})).toEqual(["__proto__"]);
+    expect(effort?.review?.models?.["__proto__"]).toBe("low");
+  });
+});
+
 describe("readVerificationOpensPullRequestSetting", () => {
   it.each([
     ["missing key", '{"agent":"claude"}'],
@@ -1347,5 +1532,100 @@ describe("Config models", () => {
     const root = await packageWithDefaults(content);
 
     expect(() => config.modelDefaults(root)).toThrow(ValidationError);
+  });
+});
+
+describe("Config effort", () => {
+  let project: string;
+
+  beforeEach(async () => {
+    project = await makeTempDir();
+  });
+
+  it("round-trips the saved effort, replacing the earlier one", async () => {
+    const config = loadConfig(packageRoot);
+
+    expect(config.previousEffort(project)).toBeUndefined();
+
+    config.saveEffort(project, {
+      review: { default: "high" },
+      fix: { default: "low" },
+    });
+    config.saveEffort(project, {
+      review: { models: { "my-model": "xhigh" } },
+    });
+
+    expect(
+      await fs.readFile(
+        path.join(project, PROJECT_DIR, "yaawn-settings.json"),
+        "utf8",
+      ),
+    ).toBe('{"effort":{"review":{"models":{"my-model":"xhigh"}}}}\n');
+    expect(config.previousEffort(project)).toEqual({
+      review: { models: { "my-model": "xhigh" } },
+    });
+  });
+
+  it("reads the default effort of every effort agent and stage from the package", () => {
+    const defaults = loadConfig(packageRoot).effortDefaults(packageRoot);
+
+    for (const stage of MODEL_STAGES) {
+      expect(defaults.copilot[stage]).toBe(
+        stage === "implement" || stage === "fix" ? "high" : "medium",
+      );
+      expect(defaults.claude[stage]).toBe("high");
+    }
+  });
+
+  async function packageWithEffortDefaults(content: string): Promise<string> {
+    const root = await makeTempDir();
+    await fs.mkdir(path.join(root, "agents", "lib"), { recursive: true });
+    await fs.writeFile(
+      path.join(root, "agents", "lib", EFFORT_DEFAULTS_FILE),
+      content,
+    );
+    return root;
+  }
+
+  const allStages = (effort: string): Json =>
+    Object.fromEntries(MODEL_STAGES.map((stage) => [stage, effort]));
+
+  it("fails closed on missing default efforts", async () => {
+    const config = loadConfig(packageRoot);
+    const root = await makeTempDir();
+
+    expect(() => config.effortDefaults(root)).toThrow(LoadError);
+  });
+
+  it.each([
+    ["unparsable", "{copilot:"],
+    ["missing agent", JSON.stringify({ copilot: allStages("medium") })],
+    [
+      "unsupported agent",
+      JSON.stringify({
+        copilot: allStages("medium"),
+        claude: allStages("high"),
+        vibe: allStages("high"),
+      }),
+    ],
+    [
+      "missing stage",
+      JSON.stringify({
+        copilot: { implement: "a", summarize: "a", review: "a", fix: "a" },
+        claude: allStages("high"),
+      }),
+    ],
+    [
+      "empty effort",
+      JSON.stringify({
+        copilot: { ...allStages("medium"), review: "" },
+        claude: allStages("high"),
+      }),
+    ],
+  ])("fails closed on %s default efforts", async (_name, content) => {
+    const config = loadConfig(packageRoot);
+    const root = await packageWithEffortDefaults(content);
+
+    expect(() => config.effortDefaults(root)).toThrow(ValidationError);
   });
 });

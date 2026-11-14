@@ -40,6 +40,7 @@ export {
   type RoleNameCheck,
   type RoleTextCheck,
   type SectionDir,
+  type SectionEffort,
   type SectionFile,
   type SectionModels,
 } from "./section.js";

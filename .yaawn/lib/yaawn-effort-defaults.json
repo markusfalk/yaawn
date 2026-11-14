@@ -1,0 +1,16 @@
+{
+  "copilot": {
+    "implement": "high",
+    "summarize": "medium",
+    "review": "medium",
+    "fix": "high",
+    "verify": "medium"
+  },
+  "claude": {
+    "implement": "high",
+    "summarize": "high",
+    "review": "high",
+    "fix": "high",
+    "verify": "high"
+  }
+}

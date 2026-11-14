@@ -4,6 +4,7 @@ import {
   AGENT_SECTION_ID,
   type Config,
   KIND_AGENTS_MULTISELECT,
+  KIND_EFFORT_LIST,
   KIND_MODELS_LIST,
   KIND_MULTISELECT,
   KIND_PROJECTS_LIST,
@@ -18,6 +19,7 @@ import {
   type Option,
   Section,
   type SectionDir,
+  type SectionEffort,
   type SectionModels,
 } from "./section.js";
 import { Wizard } from "./wizard.js";
@@ -58,6 +60,8 @@ export interface BuildInput {
   readonly previousAgent?: string | undefined;
   /** The default and saved models of the models-list section; it is left out without them. */
   readonly models?: SectionModels | undefined;
+  /** The default and saved thinking efforts of the effort-list section; it is left out without them. */
+  readonly effort?: SectionEffort | undefined;
   /** The saved value of each other single-select section, keyed by section id. */
   readonly previousChoices?:
     Readonly<Record<string, string | undefined>> | undefined;
@@ -80,7 +84,10 @@ export interface BuildOutput {
  * previous choice, else its default. The projects-list section is bound
  * to no file; the roles-list section is bound to its directory. The
  * models-list section shows the saved models, else the defaults of the
- * given agent, and is left out without models.
+ * given agent, and is left out without models. The effort-list section
+ * likewise shows the saved efforts, else the defaults of the given agent,
+ * and is left out without efforts; it also gets the model defaults, so it
+ * can tell a stage's custom model from the agent's default.
  */
 export function buildWizard(config: Config, input: BuildInput): BuildOutput {
   const sections: Section[] = [];
@@ -99,6 +106,15 @@ export function buildWizard(config: Config, input: BuildInput): BuildOutput {
       case KIND_MODELS_LIST:
         if (input.models !== undefined) {
           sections.push(new Section(spec, { models: input.models }));
+        }
+        break;
+      case KIND_EFFORT_LIST:
+        if (input.effort !== undefined) {
+          // The model defaults come along, so the section can tell a stage's
+          // custom model from the overnight agent's default.
+          sections.push(
+            new Section(spec, { effort: input.effort, models: input.models }),
+          );
         }
         break;
       case KIND_MULTISELECT:

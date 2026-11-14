@@ -18,6 +18,7 @@ import {
   KIND_TEXT_LIST,
   loadConfig,
   MODEL_STAGES,
+  type EffortDefaults,
   type ModelDefaults,
   PathEscapeError,
   PULL_REQUEST_SECTION_ID,
@@ -39,6 +40,7 @@ import {
   readSeededFiles,
   runWizard,
   Section,
+  type SectionEffort,
   type SectionModels,
   type SelectChoice,
   Wizard,
@@ -53,6 +55,14 @@ const bundledModelDefaults = JSON.parse(
     "utf8",
   ),
 ) as ModelDefaults;
+
+/** The default thinking efforts the agent payload ships, read straight from the package. */
+const bundledEffortDefaults = JSON.parse(
+  readFileSync(
+    path.join(packageConfigRoot, "agents", "lib", "yaawn-effort-defaults.json"),
+    "utf8",
+  ),
+) as EffortDefaults;
 
 function pullRequestSection(selected?: string): Section {
   const section = new Section(
@@ -602,6 +612,24 @@ describe("buildWizard", () => {
     );
   });
 
+  it("builds the effort section after the models section with the saved efforts as current", () => {
+    const { wizard } = build([], {
+      models: { defaults: bundledModelDefaults, agent: AGENT_CLAUDE },
+      effort: {
+        defaults: bundledEffortDefaults,
+        previous: { review: { default: "low" } },
+        agent: AGENT_CLAUDE,
+      },
+    });
+
+    const effort = wizard.sections[3];
+    expect(effort?.isEffortList()).toBe(true);
+    expect(effort?.currentEffort("review")).toBe("low");
+    expect(effort?.currentEffort("implement")).toBe(
+      bundledEffortDefaults.claude.implement,
+    );
+  });
+
   it("keeps exactly one agent selected", () => {
     const { wizard } = build();
 
@@ -714,10 +742,14 @@ describe("runWizard", () => {
     await fs.rm(projectRoot, { recursive: true, force: true });
   });
 
-  function wizardWithAllSections(models?: SectionModels): Wizard {
+  function wizardWithAllSections(
+    models?: SectionModels,
+    effort?: SectionEffort,
+  ): Wizard {
     const seed = { content: "# List\n", path: "" };
     return buildWizard(config, {
       models,
+      effort,
       seededFiles: new Map([
         [
           "definitionOfDone",
@@ -988,6 +1020,273 @@ describe("runWizard", () => {
 
     expect(prompts.rejections).toEqual([]);
     expect(result.models).toEqual({ implement: "no-such-model" });
+  });
+
+  /**
+   * Every model and effort prompt in the order asked. With the models and
+   * effort sections following each other, that is per stage in MODEL_STAGES
+   * order the model prompt, immediately followed by the stage's effort
+   * prompt and — for a custom model — the model effort prompt.
+   */
+  function modelEffortPrompts(
+    prompts: ScriptedPrompts,
+  ): { message: string; default?: string | undefined }[] {
+    return prompts.inputPrompts.filter(
+      (prompt) =>
+        prompt.message.endsWith(" model") ||
+        prompt.message.includes("thinking effort"),
+    );
+  }
+
+  it("asks each stage's model immediately followed by its effort, in stage order", async () => {
+    const prompts = new ScriptedPrompts({ repoAgents: [AGENT_COPILOT] });
+
+    const result = await runWizard(
+      wizardWithAllSections(
+        { defaults: bundledModelDefaults, agent: AGENT_COPILOT },
+        { defaults: bundledEffortDefaults, agent: AGENT_COPILOT },
+      ),
+      {
+        messages: config.wizard.messages,
+        fallback,
+        prompts,
+        context: { output: discardingOutput() },
+      },
+    );
+
+    expect(modelEffortPrompts(prompts)).toEqual(
+      MODEL_STAGES.flatMap((stage): { message: string; default: string }[] => [
+        {
+          message: fill(config.wizard.messages.modelPrompt, { stage }),
+          default: bundledModelDefaults.copilot[stage],
+        },
+        {
+          message: fill(config.wizard.messages.effortPrompt, { stage }),
+          default: bundledEffortDefaults.copilot[stage],
+        },
+      ]),
+    );
+    expect(result.models).toEqual({});
+    expect(result.effort).toEqual({});
+  });
+
+  it("asks the model effort only for a stage whose model differs from the agent's default and returns the typed efforts", async () => {
+    const prompts = new ScriptedPrompts({
+      repoAgents: [AGENT_COPILOT],
+      inputs: ["", "high", "", "", "", "", " xhigh ", "", "", "", "turbo"],
+    });
+
+    const result = await runWizard(
+      wizardWithAllSections(
+        {
+          defaults: bundledModelDefaults,
+          previous: { review: "saved-review" },
+          agent: AGENT_COPILOT,
+        },
+        { defaults: bundledEffortDefaults, agent: AGENT_COPILOT },
+      ),
+      {
+        messages: config.wizard.messages,
+        fallback,
+        prompts,
+        context: { output: discardingOutput() },
+      },
+    );
+
+    expect(modelEffortPrompts(prompts)).toEqual(
+      MODEL_STAGES.flatMap((stage): { message: string; default: string }[] => {
+        const asked = [
+          {
+            message: fill(config.wizard.messages.modelPrompt, { stage }),
+            default:
+              stage === "review"
+                ? "saved-review"
+                : bundledModelDefaults.copilot[stage],
+          },
+          {
+            message: fill(config.wizard.messages.effortPrompt, { stage }),
+            default: bundledEffortDefaults.copilot[stage],
+          },
+        ];
+        if (stage === "review") {
+          asked.push({
+            message: fill(config.wizard.messages.modelEffortPrompt, {
+              stage,
+              model: "saved-review",
+            }),
+            default: "medium",
+          });
+        }
+        return asked;
+      }),
+    );
+    expect(prompts.rejections).toEqual([]);
+    expect(result.effort).toEqual({
+      review: { models: { "saved-review": "xhigh" } },
+      verify: { default: "turbo" },
+    });
+  });
+
+  it("shows the saved efforts as current and keeps them on enter", async () => {
+    const prompts = new ScriptedPrompts({ repoAgents: [AGENT_COPILOT] });
+    const previous = {
+      review: { default: "low", models: { "saved-review": "xhigh" } },
+    };
+
+    const result = await runWizard(
+      wizardWithAllSections(
+        {
+          defaults: bundledModelDefaults,
+          previous: { review: "saved-review" },
+          agent: AGENT_COPILOT,
+        },
+        { defaults: bundledEffortDefaults, previous, agent: AGENT_COPILOT },
+      ),
+      {
+        messages: config.wizard.messages,
+        fallback,
+        prompts,
+        context: { output: discardingOutput() },
+      },
+    );
+
+    expect(modelEffortPrompts(prompts)).toEqual(
+      MODEL_STAGES.flatMap((stage): { message: string; default: string }[] => {
+        const asked = [
+          {
+            message: fill(config.wizard.messages.modelPrompt, { stage }),
+            default:
+              stage === "review"
+                ? "saved-review"
+                : bundledModelDefaults.copilot[stage],
+          },
+          {
+            message: fill(config.wizard.messages.effortPrompt, { stage }),
+            default:
+              stage === "review"
+                ? "low"
+                : bundledEffortDefaults.copilot[stage],
+          },
+        ];
+        if (stage === "review") {
+          asked.push({
+            message: fill(config.wizard.messages.modelEffortPrompt, {
+              stage,
+              model: "saved-review",
+            }),
+            default: "xhigh",
+          });
+        }
+        return asked;
+      }),
+    );
+    expect(result.effort).toEqual(previous);
+  });
+
+  it("keys the model effort by the model typed in the models section, in the same stage", async () => {
+    const prompts = new ScriptedPrompts({
+      repoAgents: [AGENT_CLAUDE],
+      inputs: ["my-model", "", "low"],
+    });
+
+    const result = await runWizard(
+      wizardWithAllSections(
+        { defaults: bundledModelDefaults, agent: AGENT_CLAUDE },
+        { defaults: bundledEffortDefaults, agent: AGENT_CLAUDE },
+      ),
+      {
+        messages: config.wizard.messages,
+        fallback,
+        prompts,
+        context: { output: discardingOutput() },
+      },
+    );
+
+    expect(modelEffortPrompts(prompts)).toEqual(
+      MODEL_STAGES.flatMap((stage): { message: string; default: string }[] => {
+        const asked = [
+          {
+            message: fill(config.wizard.messages.modelPrompt, { stage }),
+            default: bundledModelDefaults.claude[stage],
+          },
+          {
+            message: fill(config.wizard.messages.effortPrompt, { stage }),
+            default: bundledEffortDefaults.claude[stage],
+          },
+        ];
+        if (stage === "implement") {
+          asked.push({
+            message: fill(config.wizard.messages.modelEffortPrompt, {
+              stage,
+              model: "my-model",
+            }),
+            default: bundledEffortDefaults.claude.implement,
+          });
+        }
+        return asked;
+      }),
+    );
+    expect(result.models).toEqual({ implement: "my-model" });
+    expect(result.effort).toEqual({
+      implement: { models: { "my-model": "low" } },
+    });
+  });
+
+  it("asks the effort section on its own when no models section precedes it", async () => {
+    const prompts = new ScriptedPrompts({ repoAgents: [AGENT_COPILOT] });
+
+    const result = await runWizard(
+      wizardWithAllSections(undefined, {
+        defaults: bundledEffortDefaults,
+        agent: AGENT_COPILOT,
+      }),
+      {
+        messages: config.wizard.messages,
+        fallback,
+        prompts,
+        context: { output: discardingOutput() },
+      },
+    );
+
+    expect(modelEffortPrompts(prompts)).toEqual(
+      MODEL_STAGES.map((stage) => ({
+        message: fill(config.wizard.messages.effortPrompt, { stage }),
+        default: bundledEffortDefaults.copilot[stage],
+      })),
+    );
+    expect(result.models).toBeUndefined();
+    expect(result.effort).toEqual({});
+  });
+
+  it("skips the effort section when the overnight agent takes no effort", async () => {
+    const prompts = new ScriptedPrompts({ repoAgents: [AGENT_VIBE] });
+
+    const result = await runWizard(
+      wizardWithAllSections(
+        { defaults: bundledModelDefaults, agent: AGENT_COPILOT },
+        { defaults: bundledEffortDefaults, agent: AGENT_COPILOT },
+      ),
+      {
+        messages: config.wizard.messages,
+        fallback,
+        prompts,
+        context: { output: discardingOutput() },
+      },
+    );
+
+    expect(result.agent).toBe(AGENT_VIBE);
+    expect(
+      prompts.inputPrompts.filter((prompt) =>
+        prompt.message.includes("effort"),
+      ),
+    ).toEqual([]);
+    expect(modelEffortPrompts(prompts)).toEqual(
+      MODEL_STAGES.map((stage) => ({
+        message: fill(config.wizard.messages.modelPrompt, { stage }),
+        default: bundledModelDefaults.vibe[stage],
+      })),
+    );
+    expect(result.effort).toBeUndefined();
   });
 
   it("passes a Ctrl+C cancellation on unchanged", async () => {

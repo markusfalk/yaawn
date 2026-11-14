@@ -7,6 +7,7 @@ import { expect } from "vitest";
 import {
   type Messages,
   CONFIG_DIR,
+  EFFORT_DEFAULTS_FILE,
   INSTALL_TASKS_FILE,
   isAgent,
   loadConfig,
@@ -293,13 +294,15 @@ export async function newHarness(): Promise<Harness> {
       await fs.readFile(path.join(realPackageRoot, CONFIG_DIR, name), "utf8"),
     );
   }
-  await writeFile(
-    path.join(packageRoot, "agents", "lib", MODEL_DEFAULTS_FILE),
-    await fs.readFile(
-      path.join(realPackageRoot, "agents", "lib", MODEL_DEFAULTS_FILE),
-      "utf8",
-    ),
-  );
+  for (const name of [MODEL_DEFAULTS_FILE, EFFORT_DEFAULTS_FILE]) {
+    await writeFile(
+      path.join(packageRoot, "agents", "lib", name),
+      await fs.readFile(
+        path.join(realPackageRoot, "agents", "lib", name),
+        "utf8",
+      ),
+    );
+  }
   const files: Record<string, string> = {
     "package.json": JSON.stringify({
       name: "@yaawn/workflow",

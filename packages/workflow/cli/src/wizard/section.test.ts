@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   AGENT_CLAUDE,
   AGENT_COPILOT,
+  AGENT_VIBE,
+  type EffortDefaults,
+  type EffortSetting,
+  KIND_EFFORT_LIST,
   KIND_MODELS_LIST,
   KIND_MULTISELECT,
   KIND_ROLES_LIST,
@@ -246,5 +250,113 @@ describe("Section models", () => {
     section.setModel("verify", "c-verify");
 
     expect(section.chosenModels()).toEqual({ implement: "my-model", review: "saved-review" });
+  });
+});
+
+const EFFORT_DEFAULTS: EffortDefaults = {
+  copilot: { implement: "high", summarize: "medium", review: "medium", fix: "high", verify: "medium" },
+  claude: { implement: "high", summarize: "high", review: "high", fix: "high", verify: "high" },
+};
+
+function effortSection(previous?: EffortSetting): Section {
+  const section = new Section(spec(KIND_EFFORT_LIST), {
+    models: { defaults: MODEL_DEFAULTS, agent: AGENT_COPILOT },
+    effort: { defaults: EFFORT_DEFAULTS, previous, agent: AGENT_COPILOT },
+  });
+  section.useModels({ review: "c-review", fix: "c-fix" });
+  return section;
+}
+
+describe("Section effort", () => {
+  it("is an effort-list section", () => {
+    expect(effortSection().isEffortList()).toBe(true);
+  });
+
+  it("shows the overnight agent's default effort for the stage and its model", () => {
+    const section = effortSection();
+
+    expect(section.currentEffort("review")).toBe("medium");
+    expect(section.currentModelEffort("review")).toBe("medium");
+    section.useAgent(AGENT_CLAUDE);
+    expect(section.currentEffort("review")).toBe("high");
+    section.useAgent(AGENT_VIBE);
+    expect(section.defaultEffort("review")).toBe("");
+  });
+
+  it("shows the saved efforts as current, keyed by the resolved model", () => {
+    const section = effortSection({
+      review: { default: "low", models: { "c-review": "xhigh", other: "high" } },
+      fix: { models: { other: "high" } },
+    });
+
+    expect(section.currentEffort("review")).toBe("low");
+    expect(section.currentModelEffort("review")).toBe("xhigh");
+    expect(section.currentModelEffort("fix")).toBe("high");
+  });
+
+  it("ignores a saved model effort for a model named like an Object member", () => {
+    const section = effortSection();
+    section.useModels({ review: "toString" });
+
+    expect(section.currentModelEffort("review")).toBe("medium");
+  });
+
+  it("offers the model effort only for a resolved model that differs from the agent's default", () => {
+    const section = effortSection();
+
+    expect(section.customModel("review")).toBe(""); // resolved c-review is the default
+    expect(section.customModel("fix")).toBe(""); // resolved c-fix is the default
+    expect(section.customModel("implement")).toBe(""); // no resolved model
+
+    section.useModels({ review: "my-review", fix: "c-fix" });
+    expect(section.customModel("review")).toBe("my-review");
+    expect(section.customModel("fix")).toBe("");
+
+    section.useAgent(AGENT_CLAUDE);
+    expect(section.customModel("review")).toBe("my-review"); // claude's default is sonnet
+    section.useModels({ review: "sonnet" });
+    expect(section.customModel("review")).toBe(""); // now the default
+  });
+
+  it("keeps a saved model effort for the default model although its question is not asked", () => {
+    const section = effortSection({
+      review: { models: { "c-review": "xhigh" } },
+    });
+
+    expect(section.customModel("review")).toBe(""); // c-review is the default
+    expect(section.chosenEffort()).toEqual({
+      review: { models: { "c-review": "xhigh" } },
+    });
+  });
+
+  it("keeps the current effort on an empty answer and takes any other level unchecked", () => {
+    const section = effortSection({ review: { default: "low" } });
+
+    section.setEffort("review", "  ");
+    section.setEffort("fix", " no-such-level ");
+    section.setModelEffort("fix", "");
+
+    expect(section.currentEffort("review")).toBe("low");
+    expect(section.currentEffort("fix")).toBe("no-such-level");
+    expect(section.currentModelEffort("fix")).toBe("no-such-level");
+  });
+
+  it("chooses only the efforts that differ from the defaults and keeps other models' saved efforts", () => {
+    const section = effortSection({
+      review: { models: { "c-review": "low", other: "high" } },
+      fix: { default: "high" },
+    });
+
+    section.setEffort("implement", "high");
+    section.setEffort("summarize", "xhigh");
+    section.setModelEffort("review", "medium");
+    section.setEffort("fix", "high");
+    section.setModelEffort("fix", "low");
+
+    expect(section.chosenEffort()).toEqual({
+      summarize: { default: "xhigh" },
+      review: { models: { other: "high" } },
+      fix: { models: { "c-fix": "low" } },
+    });
   });
 });
