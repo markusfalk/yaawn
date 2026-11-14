@@ -1,0 +1,141 @@
+{
+  "totalPremiumRequestCost": 1,
+  "totalUserRequests": 1,
+  "totalNanoAiu": 52939530000,
+  "aiCreditsStatus": "complete",
+  "tokenDetails": {
+    "input": {
+      "tokenCount": 94134
+    },
+    "cache_read": {
+      "tokenCount": 1110656
+    },
+    "cache_write": {
+      "tokenCount": 0
+    },
+    "output": {
+      "tokenCount": 12164
+    }
+  },
+  "totalApiDurationMs": 159546,
+  "sessionStartTime": "2026-11-13T21:10:54.539Z",
+  "codeChanges": {
+    "linesAdded": 12,
+    "linesRemoved": 0,
+    "filesModifiedCount": 1,
+    "filesModified": [
+      "/Users/markusfalk/projects/yaawn/yaawn-131-make-thinking-effort-configurable-per-se/.yaawn/plans/yaawn-131-review-1.md"
+    ]
+  },
+  "modelMetrics": {
+    "gpt-5.3-codex": {
+      "requests": {
+        "count": 19,
+        "cost": 1
+      },
+      "usage": {
+        "inputTokens": 1204790,
+        "outputTokens": 12164,
+        "cacheReadTokens": 1110656,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 8195
+      },
+      "cacheExpiresAt": "2026-11-13T21:43:37.297Z",
+      "totalNanoAiu": 52939530000,
+      "aiCreditsStatus": "complete",
+      "tokenDetails": {
+        "input": {
+          "tokenCount": 94134
+        },
+        "cache_read": {
+          "tokenCount": 1110656
+        },
+        "cache_write": {
+          "tokenCount": 0
+        },
+        "output": {
+          "tokenCount": 12164
+        }
+      }
+    }
+  },
+  "agentMetrics": {
+    "main": {
+      "totalApiDurationMs": 159546,
+      "totalNanoAiu": 52939530000,
+      "modelMetrics": {
+        "gpt-5.3-codex": {
+          "requests": {
+            "count": 19,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 1204790,
+            "outputTokens": 12164,
+            "cacheReadTokens": 1110656,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 8195
+          },
+          "totalNanoAiu": 52939530000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 94134
+            },
+            "cache_read": {
+              "tokenCount": 1110656
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 12164
+            }
+          }
+        }
+      }
+    }
+  },
+  "providerModelMetrics": [
+    {
+      "provider": {
+        "id": "copilot",
+        "label": "GitHub Copilot",
+        "kind": "copilot"
+      },
+      "modelId": "gpt-5.3-codex",
+      "metrics": {
+        "requests": {
+          "count": 19,
+          "cost": 1
+        },
+        "usage": {
+          "inputTokens": 1204790,
+          "outputTokens": 12164,
+          "cacheReadTokens": 1110656,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 8195
+        },
+        "totalNanoAiu": 52939530000,
+        "aiCreditsStatus": "complete",
+        "tokenDetails": {
+          "input": {
+            "tokenCount": 94134
+          },
+          "cache_read": {
+            "tokenCount": 1110656
+          },
+          "cache_write": {
+            "tokenCount": 0
+          },
+          "output": {
+            "tokenCount": 12164
+          }
+        }
+      },
+      "modelDisplayName": "GPT-5.3-Codex"
+    }
+  ],
+  "currentModel": "gpt-5.3-codex",
+  "lastCallInputTokens": 101486,
+  "lastCallOutputTokens": 85
+}

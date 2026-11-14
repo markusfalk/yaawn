@@ -7,6 +7,7 @@ import {
   AGENT_VIBE,
   CHOICE_NO,
   fill,
+  MODEL_STAGES,
 } from "../config/index.js";
 import { MODE_INSTALL } from "../display/index.js";
 import type { CheckboxChoice, Prompts, SelectChoice } from "../wizard/index.js";
@@ -131,11 +132,14 @@ describe("run: pull request choice", () => {
   });
 });
 
+const MODEL_PROMPT = /^\w+ model$/;
+const STAGE_EFFORT_PROMPT = /^\w+ thinking effort$/;
+
 /** Accepts every preselection like acceptingPrompts, but types the same model name for every stage. */
 const typingModelPrompts: Prompts = {
   ...acceptingPrompts,
-  input: async (config: { default?: string }) =>
-    config.default === undefined ? "" : "no-such-model",
+  input: async (config: { message: string }) =>
+    MODEL_PROMPT.test(config.message) ? "no-such-model" : "",
 };
 
 describe("run: models choice", () => {
@@ -148,6 +152,107 @@ describe("run: models choice", () => {
     expect(outcome.code).toBe(EXIT_OK);
     expect(await harness.savedSettingsText()).toBe(
       '{"agent":"copilot","verificationOpensPullRequest":true,"models":{"implement":"no-such-model","summarize":"no-such-model","review":"no-such-model","fix":"no-such-model","verify":"no-such-model"}}\n',
+    );
+  });
+});
+
+describe("run: effort choice", () => {
+  it("saves the typed efforts and shows them as current on the next run", async () => {
+    const typingEffort: Prompts = {
+      ...acceptingPrompts,
+      input: async (config: { message: string }) =>
+        STAGE_EFFORT_PROMPT.test(config.message) ? "xhigh" : "",
+    };
+    const savedSettings =
+      '{"agent":"copilot","verificationOpensPullRequest":true,"effort":{"implement":{"default":"xhigh"},"summarize":{"default":"xhigh"},"review":{"default":"xhigh"},"fix":{"default":"xhigh"},"verify":{"default":"xhigh"}}}\n';
+
+    const first = await harness.run([], {
+      mode: MODE_INSTALL,
+      prompts: typingEffort,
+    });
+    const shown: (string | undefined)[] = [];
+    const second = await harness.run([], {
+      mode: MODE_INSTALL,
+      prompts: {
+        ...acceptingPrompts,
+        input: async (config: { message: string; default?: string }) => {
+          if (config.message.includes("thinking effort")) {
+            shown.push(config.default);
+          }
+          return "";
+        },
+      },
+    });
+
+    expect(first.code).toBe(EXIT_OK);
+    expect(second.code).toBe(EXIT_OK);
+    expect(shown).toEqual(
+      Array.from({ length: MODEL_STAGES.length }, () => "xhigh"),
+    );
+    expect(await harness.savedSettingsText()).toBe(savedSettings);
+  });
+
+  it("asks each stage's effort right after its model, the model effort only for a custom model", async () => {
+    const inputMessages: string[] = [];
+
+    const outcome = await harness.run([], {
+      mode: MODE_INSTALL,
+      prompts: {
+        ...acceptingPrompts,
+        input: async (config: { message: string }) => {
+          inputMessages.push(config.message);
+          if (MODEL_PROMPT.test(config.message)) {
+            return config.message === "review model" ? "my-review-model" : "";
+          }
+          return "";
+        },
+      },
+    });
+
+    const modelEffortMessages = inputMessages.filter(
+      (message) =>
+        MODEL_PROMPT.test(message) || message.includes("thinking effort"),
+    );
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(modelEffortMessages).toEqual(
+      MODEL_STAGES.flatMap((stage) => {
+        const modelMessage = `${stage} model`;
+        const effortMessage = `${stage} thinking effort`;
+        return stage === "review"
+          ? [modelMessage, effortMessage, `${effortMessage} with my-review-model`]
+          : [modelMessage, effortMessage];
+      }),
+    );
+    expect(await harness.savedSettingsText()).toBe(
+      '{"agent":"copilot","verificationOpensPullRequest":true,"models":{"review":"my-review-model"}}\n',
+    );
+  });
+
+  it("skips the effort section and keeps the saved efforts for vibe", async () => {
+    await harness.writeProjectFile(
+      SETTINGS_PATH,
+      '{"agent":"vibe","effort":{"review":{"default":"low"}}}',
+    );
+    const messages: string[] = [];
+
+    const outcome = await harness.run([], {
+      mode: MODE_INSTALL,
+      prompts: {
+        ...acceptingPrompts,
+        input: async (config: { message: string }) => {
+          messages.push(config.message);
+          return "";
+        },
+      },
+    });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(messages.filter((message) => message.includes("effort"))).toEqual(
+      [],
+    );
+    expect(await harness.savedSettingsText()).toBe(
+      '{"agent":"vibe","verificationOpensPullRequest":true,"effort":{"review":{"default":"low"}}}\n',
     );
   });
 });

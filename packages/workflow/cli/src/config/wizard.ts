@@ -22,6 +22,8 @@ export const KIND_ROLES_LIST = "roles-list";
 export const KIND_AGENTS_MULTISELECT = "agents-multiselect";
 /** Asks one free-text model name per overnight stage; saved as models in the settings file. */
 export const KIND_MODELS_LIST = "models-list";
+/** Asks one free-text thinking effort per overnight stage, plus one for the model of a stage whose model differs from the agent's default; saved as effort in the settings file. */
+export const KIND_EFFORT_LIST = "effort-list";
 const SECTION_KINDS = [
   KIND_TEXT_LIST,
   KIND_MULTISELECT,
@@ -30,6 +32,7 @@ const SECTION_KINDS = [
   KIND_ROLES_LIST,
   KIND_AGENTS_MULTISELECT,
   KIND_MODELS_LIST,
+  KIND_EFFORT_LIST,
 ] as const;
 const SINGLETON_KINDS = [
   KIND_MULTISELECT,
@@ -37,6 +40,7 @@ const SINGLETON_KINDS = [
   KIND_ROLES_LIST,
   KIND_AGENTS_MULTISELECT,
   KIND_MODELS_LIST,
+  KIND_EFFORT_LIST,
 ] as const;
 const CHOICE_KINDS: readonly SectionKind[] = [
   KIND_SINGLE_SELECT,

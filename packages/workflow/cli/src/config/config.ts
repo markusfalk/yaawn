@@ -3,16 +3,24 @@ import {
   type Agent,
   createSettingsDir,
   DEFAULT_AGENT,
+  type EffortSetting,
   isAgent,
   type ModelsSetting,
   PROJECT_DIR,
   readAgentSetting,
+  readEffortSetting,
   readModelsSetting,
   readVerificationOpensPullRequestSetting,
   writeAgentSetting,
+  writeEffortSetting,
   writeModelsSetting,
   writeVerificationOpensPullRequestSetting,
 } from "./agents.js";
+import {
+  decodeEffortDefaults,
+  EFFORT_DEFAULTS_FILE,
+  type EffortDefaults,
+} from "./effort-defaults.js";
 import { PathEscapeError, UnknownAgentError } from "./errors.js";
 import {
   decodeModelDefaults,
@@ -230,6 +238,35 @@ export class Config {
       readJsonDocument(
         contain(packageRoot, AGENT_LIB_DIR, MODEL_DEFAULTS_FILE),
         MODEL_DEFAULTS_FILE,
+      ),
+    );
+  }
+
+  /** The thinking effort saved per stage in the project's settings file; undefined whenever it cannot be read safely. */
+  previousEffort(projectRoot: string): EffortSetting | undefined {
+    try {
+      return readEffortSetting(this.agentSettingsPath(projectRoot));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Writes the thinking effort per stage to the project's settings file,
+   * replacing the saved one and keeping the other choices. Contained like
+   * saveAgent.
+   */
+  saveEffort(projectRoot: string, effort: EffortSetting): void {
+    createSettingsDir(this.agentSettingsPath(projectRoot));
+    writeEffortSetting(this.agentSettingsPath(projectRoot), effort);
+  }
+
+  /** The default thinking efforts shipped in the package's agent payload; throws when they cannot be read or are incomplete. */
+  effortDefaults(packageRoot: string): EffortDefaults {
+    return decodeEffortDefaults(
+      readJsonDocument(
+        contain(packageRoot, AGENT_LIB_DIR, EFFORT_DEFAULTS_FILE),
+        EFFORT_DEFAULTS_FILE,
       ),
     );
   }

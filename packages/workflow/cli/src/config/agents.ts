@@ -43,6 +43,7 @@ export const SETTING_VERIFICATION_OPENS_PULL_REQUEST =
   "verificationOpensPullRequest";
 export const SETTING_CONTEXT_LIMIT_TOKENS = "contextLimitTokens";
 export const SETTING_MODELS = "models";
+export const SETTING_EFFORT = "effort";
 
 /** The overnight stages whose agent model the settings file can override, in display order. */
 export const MODEL_STAGES = [
@@ -58,6 +59,15 @@ export type ModelStage = (typeof MODEL_STAGES)[number];
 /** The model chosen per stage; a stage is absent when the agent's default model applies. */
 export type ModelsSetting = Partial<Record<ModelStage, string>>;
 
+/** The thinking effort of one stage: for the whole stage, and per model name within it. */
+export interface StageEffort {
+  readonly default?: string;
+  readonly models?: Readonly<Record<string, string>>;
+}
+
+/** The thinking effort chosen per stage; a stage is absent when the defaults file applies. */
+export type EffortSetting = Partial<Record<ModelStage, StageEffort>>;
+
 /** The context limit the metrics report checks peaks against when the settings file sets none. */
 export const DEFAULT_CONTEXT_LIMIT_TOKENS = 120_000;
 
@@ -67,6 +77,7 @@ export interface ProjectSettings {
   readonly verificationOpensPullRequest?: boolean;
   readonly contextLimitTokens?: number;
   readonly models?: ModelsSetting;
+  readonly effort?: EffortSetting;
 }
 
 /**
@@ -98,6 +109,17 @@ export function readVerificationOpensPullRequestSetting(
  */
 export function readModelsSetting(filePath: string): ModelsSetting | undefined {
   return readProjectSettings(filePath).models;
+}
+
+/**
+ * Returns the thinking effort saved per stage in the settings file at
+ * filePath, or undefined when the file cannot be read safely or holds no
+ * valid entry. Unknown stage and stage keys, non-string and empty values
+ * are left out; an effort itself is never checked, the agent CLI reports
+ * an unsupported one at session start.
+ */
+export function readEffortSetting(filePath: string): EffortSetting | undefined {
+  return readProjectSettings(filePath).effort;
 }
 
 /**
@@ -157,6 +179,7 @@ function allowListed(document: object | undefined): ProjectSettings {
   );
   const contextLimitTokens = ownValue(document, SETTING_CONTEXT_LIMIT_TOKENS);
   const models = allowListedModels(ownValue(document, SETTING_MODELS));
+  const effort = allowListedEffort(ownValue(document, SETTING_EFFORT));
   return {
     ...(isAgent(agent) ? { agent } : {}),
     ...(typeof verificationOpensPullRequest === "boolean"
@@ -164,6 +187,7 @@ function allowListed(document: object | undefined): ProjectSettings {
       : {}),
     ...(isContextLimit(contextLimitTokens) ? { contextLimitTokens } : {}),
     ...(models === undefined ? {} : { models }),
+    ...(effort === undefined ? {} : { effort }),
   };
 }
 
@@ -180,6 +204,67 @@ function allowListedModels(value: unknown): ModelsSetting | undefined {
     }
   }
   return Object.keys(models).length === 0 ? undefined : models;
+}
+
+/** The known stages of value with a valid stage effort, or undefined when none is left. */
+function allowListedEffort(value: unknown): EffortSetting | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const effort: EffortSetting = {};
+  for (const stage of MODEL_STAGES) {
+    const stageEffort = allowListedStageEffort(ownValue(value, stage));
+    if (stageEffort !== undefined) {
+      effort[stage] = stageEffort;
+    }
+  }
+  return Object.keys(effort).length === 0 ? undefined : effort;
+}
+
+function allowListedStageEffort(value: unknown): StageEffort | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const stageDefault = ownValue(value, "default");
+  const models = allowListedModelEfforts(ownValue(value, "models"));
+  if (!isEffort(stageDefault) && models === undefined) {
+    return undefined;
+  }
+  return {
+    ...(isEffort(stageDefault) ? { default: stageDefault } : {}),
+    ...(models === undefined ? {} : { models }),
+  };
+}
+
+/**
+ * The entries of value with a non-empty model name and effort, or
+ * undefined when none is left. The record has no prototype, so a model
+ * named __proto__ stays a plain entry.
+ */
+function allowListedModelEfforts(
+  value: unknown,
+): Readonly<Record<string, string>> | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const models: Record<string, string> = Object.create(null) as Record<
+    string,
+    string
+  >;
+  for (const [model, effort] of Object.entries(value)) {
+    if (model !== "" && isEffort(effort)) {
+      models[model] = effort;
+    }
+  }
+  return Object.keys(models).length === 0 ? undefined : models;
+}
+
+function isEffort(value: unknown): value is string {
+  return typeof value === "string" && value !== "";
+}
+
+function isRecord(value: unknown): value is object {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function ownValue(document: object, key: string): unknown {
@@ -345,6 +430,59 @@ export function writeModelsSetting(
 }
 
 /**
+ * Saves the thinking effort per stage in the settings file at filePath,
+ * replacing the saved effort and keeping its other allow-listed choices.
+ * Unknown stage and stage keys and empty values are dropped; a value of
+ * the wrong type throws a TypeError before anything is written. An effort
+ * itself is never checked. The caller must have contained filePath inside
+ * the project.
+ */
+export function writeEffortSetting(
+  filePath: string,
+  effort: EffortSetting,
+): void {
+  assertEffortShape(effort);
+  writeProjectSettings(filePath, {
+    ...readProjectSettings(filePath),
+    effort: allowListedEffort(effort),
+  });
+}
+
+function assertEffortShape(effort: unknown): void {
+  if (!isRecord(effort)) {
+    throw new TypeError(`${SETTING_EFFORT} must be an object`);
+  }
+  for (const stage of MODEL_STAGES) {
+    const stageEffort = ownValue(effort, stage);
+    if (stageEffort !== undefined) {
+      assertStageEffortShape(stageEffort, `${SETTING_EFFORT}.${stage}`);
+    }
+  }
+}
+
+function assertStageEffortShape(stageEffort: unknown, at: string): void {
+  if (!isRecord(stageEffort)) {
+    throw new TypeError(`${at} must be an object`);
+  }
+  const stageDefault = ownValue(stageEffort, "default");
+  if (stageDefault !== undefined && typeof stageDefault !== "string") {
+    throw new TypeError(`${at}.default must be a string`);
+  }
+  const models = ownValue(stageEffort, "models");
+  if (models === undefined) {
+    return;
+  }
+  if (!isRecord(models)) {
+    throw new TypeError(`${at}.models must be an object`);
+  }
+  for (const [model, modelEffort] of Object.entries(models)) {
+    if (typeof modelEffort !== "string") {
+      throw new TypeError(`${at}.models.${model} must be a string`);
+    }
+  }
+}
+
+/**
  * Read-modify-write of the settings file at filePath, creating its
  * directory: the allow-listed choices already saved are merged with
  * update, and anything else in the file is dropped. The content goes to a
@@ -385,6 +523,7 @@ function orderedSettings(settings: ProjectSettings): ProjectSettings {
       ? {}
       : { contextLimitTokens: settings.contextLimitTokens }),
     ...(settings.models === undefined ? {} : { models: settings.models }),
+    ...(settings.effort === undefined ? {} : { effort: settings.effort }),
   };
 }
 

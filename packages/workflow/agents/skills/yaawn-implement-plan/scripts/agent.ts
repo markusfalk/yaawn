@@ -46,11 +46,17 @@ const execFileAsync = promisify(execFile);
 const defaultAgent: AgentName = "copilot";
 const agentFlag = "--agent";
 const maxShownValueLength = 40;
-const copilotEffort = "medium";
 
 // Per agent and stage defaults; the settings file's `models` overrides them.
 const modelDefaultsUrl = new URL(
   "../../../lib/yaawn-model-defaults.json",
+  import.meta.url,
+);
+
+// Per agent and stage defaults; the settings file's `effort` overrides them.
+// Vibe has no entry: it takes no thinking effort per session.
+const effortDefaultsUrl = new URL(
+  "../../../lib/yaawn-effort-defaults.json",
   import.meta.url,
 );
 
@@ -201,31 +207,63 @@ export function usageExtension(agent: AgentName): string {
   return usageExtensions[agent];
 }
 
-function configuredModel(kind: SessionKind): string | undefined {
+function settingsOrThrow(): unknown {
   const read = readSettings();
   if (!read.ok) throw new Error(read.failure);
-  const model = ownValue(ownValue(read.settings, "models"), kind);
-  return typeof model === "string" ? model : undefined;
+  return read.settings;
 }
 
-function defaultModel(agent: AgentName, kind: SessionKind): string {
+function stringOrAbsent(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+function configuredModel(kind: SessionKind): string | undefined {
+  return stringOrAbsent(ownValue(ownValue(settingsOrThrow(), "models"), kind));
+}
+
+function defaultFor(
+  defaultsUrl: URL,
+  setting: string,
+  agent: AgentName,
+  kind: SessionKind,
+): string {
   let defaults: unknown;
   try {
-    defaults = JSON.parse(readFileSync(modelDefaultsUrl, "utf-8"));
+    defaults = JSON.parse(readFileSync(defaultsUrl, "utf-8"));
   } catch (error) {
-    throw new Error(`could not read the model defaults: ${errorMessage(error)}`);
+    throw new Error(`could not read the ${setting} defaults: ${errorMessage(error)}`);
   }
-  const model = ownValue(ownValue(defaults, agent), kind);
-  if (typeof model !== "string")
-    throw new Error(`no default model for ${agent} ${kind} sessions`);
-  return model;
+  const value = ownValue(ownValue(defaults, agent), kind);
+  if (typeof value !== "string")
+    throw new Error(`no default ${setting} for ${agent} ${kind} sessions`);
+  return value;
 }
 
 // Read at every session start, so a changed setting reaches only new
 // sessions. The name is never validated: an unsupported model fails with the
 // agent CLI's own error. Throws when the settings or defaults are unusable.
 export function sessionModel(agent: AgentName, kind: SessionKind): string {
-  return configuredModel(kind) ?? defaultModel(agent, kind);
+  return configuredModel(kind) ?? defaultFor(modelDefaultsUrl, "model", agent, kind);
+}
+
+// A non-string entry reads as absent, so only a well-formed effort string
+// ever reaches the agent CLI.
+function configuredEffort(model: string, kind: SessionKind): string | undefined {
+  const stageEffort = ownValue(ownValue(settingsOrThrow(), "effort"), kind);
+  return (
+    stringOrAbsent(ownValue(ownValue(stageEffort, "models"), model)) ??
+    stringOrAbsent(ownValue(stageEffort, "default"))
+  );
+}
+
+// Model-specific effort, else the stage's effort, else the defaults file.
+// Read at every session start like sessionModel. The value is never
+// validated: an unsupported effort fails with the agent CLI's own error.
+export function sessionEffort(agent: AgentName, kind: SessionKind): string {
+  return (
+    configuredEffort(sessionModel(agent, kind), kind) ??
+    defaultFor(effortDefaultsUrl, "effort", agent, kind)
+  );
 }
 
 function copilotArgs(session: AgentSession): string[] {
@@ -235,7 +273,7 @@ function copilotArgs(session: AgentSession): string[] {
     "--model",
     sessionModel("copilot", session.kind),
     "--effort",
-    copilotEffort,
+    sessionEffort("copilot", session.kind),
     "--yolo",
     "--no-ask-user",
     "--experimental",
@@ -256,6 +294,8 @@ function claudeArgs(session: AgentSession): string[] {
     session.prompt,
     "--model",
     sessionModel("claude", session.kind),
+    "--effort",
+    sessionEffort("claude", session.kind),
     "--dangerously-skip-permissions",
     "--output-format",
     "stream-json",

@@ -58,6 +58,97 @@ describe("agentCli", () => {
     expect(valueAfter(args, "--model")).toBe("my-review-model");
   });
 
+  it("passes the effort configured for the session's model to copilot", () => {
+    settings.text = JSON.stringify({
+      models: { review: "my-review-model" },
+      effort: { review: { default: "low", models: { "my-review-model": "xhigh" } } },
+    });
+
+    const { args } = agentCli("copilot", { ...session, kind: "review" });
+
+    expect(valueAfter(args, "--effort")).toBe("xhigh");
+  });
+
+  it("falls back to the stage's effort when the session's model has none", () => {
+    settings.text = JSON.stringify({
+      models: { review: "my-review-model" },
+      effort: { review: { default: "low", models: { "other-model": "xhigh" } } },
+    });
+
+    const { args } = agentCli("copilot", { ...session, kind: "review" });
+
+    expect(valueAfter(args, "--effort")).toBe("low");
+  });
+
+  it("falls back to the defaults file when no effort is configured", () => {
+    settings.text = JSON.stringify({ effort: { review: { default: "low" } } });
+
+    expect(valueAfter(agentCli("copilot", session).args, "--effort")).toBe("high");
+    expect(valueAfter(agentCli("claude", session).args, "--effort")).toBe("high");
+  });
+
+  it("treats a non-string effort entry as absent", () => {
+    settings.text = JSON.stringify({
+      effort: { implement: { default: "low", models: { "claude-opus-5.5": 7 } } },
+    });
+
+    const { args } = agentCli("copilot", session);
+
+    expect(valueAfter(args, "--effort")).toBe("low");
+  });
+
+  it("passes an unsupported effort through unchanged", () => {
+    settings.text = JSON.stringify({ effort: { implement: { default: "warp-speed" } } });
+
+    const { args } = agentCli("copilot", session);
+
+    expect(valueAfter(args, "--effort")).toBe("warp-speed");
+  });
+
+  it("passes the effort configured for the stage to claude", () => {
+    settings.text = JSON.stringify({ effort: { fix: { default: "max" } } });
+
+    const { args } = agentCli("claude", { ...session, kind: "fix" });
+
+    expect(valueAfter(args, "--effort")).toBe("max");
+  });
+
+  it("keys the per-model effort by the model resolved for the session", () => {
+    settings.text = JSON.stringify({
+      effort: { review: { default: "low", models: { sonnet: "xhigh", opus: "max" } } },
+    });
+
+    const { args } = agentCli("claude", { ...session, kind: "review" });
+
+    expect(valueAfter(args, "--model")).toBe("sonnet");
+    expect(valueAfter(args, "--effort")).toBe("xhigh");
+  });
+
+  it("starts vibe unchanged by configured efforts", () => {
+    const unconfigured = agentCli("vibe", session);
+    settings.text = JSON.stringify({
+      effort: {
+        implement: { default: "max", models: { "mistral-large-latest": "max" } },
+      },
+    });
+
+    const configured = agentCli("vibe", session);
+
+    expect(configured).toEqual(unconfigured);
+    expect(configured.args).not.toContain("--effort");
+  });
+
+  it("gives a changed effort only to sessions started afterwards", () => {
+    settings.text = JSON.stringify({ effort: { implement: { default: "low" } } });
+    const running = agentCli("copilot", session);
+
+    settings.text = JSON.stringify({ effort: { implement: { default: "high" } } });
+    const started = agentCli("copilot", session);
+
+    expect(valueAfter(running.args, "--effort")).toBe("low");
+    expect(valueAfter(started.args, "--effort")).toBe("high");
+  });
+
   it("passes the session id to copilot", () => {
     const { args } = agentCli("copilot", session);
 

@@ -126,6 +126,11 @@ export class Installer {
         previous: config.previousModels(projectRoot),
         agent,
       },
+      effort: {
+        defaults: config.effortDefaults(packageRoot),
+        previous: config.previousEffort(projectRoot),
+        agent,
+      },
       previousChoices: {
         [PULL_REQUEST_SECTION_ID]: yesNoChoice(previousPullRequest),
       },
@@ -220,6 +225,9 @@ export class Installer {
     );
     if (choice.models !== undefined) {
       config.saveModels(projectRoot, choice.models);
+    }
+    if (choice.effort !== undefined) {
+      config.saveEffort(projectRoot, choice.effort);
     }
     const failed = countLinkFailures(results);
     if (failed > 0) {
