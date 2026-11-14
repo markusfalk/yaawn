@@ -287,7 +287,6 @@ export function clearEarlierRun(issue: number): void {
     .forEach((name) => rmSync(path.join(plansDir, name), { force: true }));
 }
 
-export const overnightCommandTimeoutMs = 60 * 60 * 1000;
 const defaultKillGraceMs = 10 * 1000;
 const toolErrorExitCodes = new Set([126, 127]);
 
@@ -300,7 +299,10 @@ export interface CommandRun {
   cause?: FailureCause;
 }
 
-// Without a timeout the command may run as long as it needs (live runs).
+// Without a timeout the command may run as long as it needs: live runs set
+// none, and the overnight verify stage sets none either — the run has all
+// night, so no verification command, the full test suite included, is ever
+// cut off by a time limit.
 export interface RunOptions {
   timeoutMs?: number;
   killGraceMs?: number;

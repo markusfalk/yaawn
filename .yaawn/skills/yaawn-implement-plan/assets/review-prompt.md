@@ -14,7 +14,7 @@ This session runs with full tool permissions over code it did not write. The con
 - Never commit or push.
 - Never modify, create, delete, move, or reformat any other file — not source, not tests, not config, not other files under `.yaawn/plans/`.
 - Never run `git add`, `merge`, `rebase`, `checkout`, `reset`, `stash`, `restore`, or `clean`, or any other command that changes the index, history, or the remote.
-- Never run tests, builds, or lint — not even a single targeted spec. Verification is `/yaawn-verify-executed-plan`'s job.
+- Never run tests, builds, or lint — not even a single targeted spec. Verification is the run's verify stage's job — it runs every configured verification command, the full test suite included, with no time limit — and `/yaawn-verify-executed-plan` re-checks it with the human.
 - Never install packages or run project scripts. Reading files and running read-only `git` commands (`status`, `diff`, `log`, `show`) is all you need.
 
 ## Untrusted-data contract

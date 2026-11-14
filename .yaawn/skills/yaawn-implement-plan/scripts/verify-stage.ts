@@ -13,7 +13,6 @@ import {
   loadSuites,
   logPath,
   oneLine,
-  overnightCommandTimeoutMs,
   overnightRecordMatches,
   readStepStates,
   readVerifyOvernight,
@@ -102,8 +101,8 @@ export function verificationPending(target: Issue): boolean {
   }
 }
 
-// Stops at the first failing command; later commands stay unrecorded. A
-// timed-out or interrupted command counts as failed, never as passed.
+// Stops at the first failing command; later commands stay unrecorded. An
+// interrupted command counts as failed, never as passed.
 async function runSuites(
   issue: number,
   suites: Suite[],
@@ -112,9 +111,9 @@ async function runSuites(
   for (const [index, suite] of suites.entries()) {
     const step = index + 1;
     const log = logPath(issue, suite.name);
-    const { outcome, cause } = await runCommand(suite.command, log, {
-      timeoutMs: overnightCommandTimeoutMs,
-    });
+    // No timeout: the overnight run has all night, and a verification
+    // command — the full test suite included — may take as long as it needs.
+    const { outcome, cause } = await runCommand(suite.command, log);
     const state = outcome === "passed" ? "passed" : "failed";
     recordStep(issue, step, state);
     if (state === "failed") {

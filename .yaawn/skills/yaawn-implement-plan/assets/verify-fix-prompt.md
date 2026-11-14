@@ -59,7 +59,7 @@ On `foreign`, stop here: change no code, and only add the progress-log note (ste
 
 Fix the cause of the failure in the code, never its symptom in the checks. Follow `AGENTS.md`, every `.agents/instructions/*.instructions.md` and `.yaawn/instructions/*.instructions.md` whose `applyTo` pattern matches the files you touch, the guardrails, and the working-tree rules above. If you delegate to a subagent, give it a self-contained prompt with the failing command, the log path, these rules, the untrusted-data contract, and the guardrails, and have it return only: files changed and what was done.
 
-You may run the failing command or a narrowed form of it — a single test file, one package, one lint target — to check your fix. Never run the other verification commands or the whole suite: the run itself reruns every command from command 1 after this session.
+You may run the failing command, a narrowed form of it — a single test file, one package, one lint target — or any of the other verification commands, up to the whole suite, to check your fix. There is no time limit — the run has all night — and running the full suite is never blocked. The run itself still reruns every command from command 1 after this session.
 
 ## 3. Note the fix in the progress log
 

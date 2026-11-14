@@ -65,4 +65,4 @@ Change nothing else in the report — never edit the `blocking:` or `findings:` 
 
 ## 4. Stop
 
-Never run tests, builds, or lint — not even a single targeted spec. After the fix stage, the run's verify stage runs the project's verification commands on the final code and fixes their failures in its own sessions. Keep the working files under `.yaawn/plans/`.
+Never run tests, builds, or lint — not even a single targeted spec. That rule is an implementation-phase discipline, not a hard limit: after the fix stage, the run's verify stage runs the project's verification commands on the final code — the full test suite included, with no time limit, because the overnight run has all night — and fixes their failures in its own sessions. Keep the working files under `.yaawn/plans/`.

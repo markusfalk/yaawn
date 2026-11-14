@@ -52,4 +52,4 @@ Rules:
 
 ## 3. Stop
 
-Never run tests, builds, or lint. Verification is `/yaawn-verify-executed-plan`'s job, and the manual checks are the human's: the developer does both in the morning. Keep the working files under `.yaawn/plans/`.
+Never run tests, builds, or lint — a session-phase discipline, not a hard limit on the overnight run: the verify stage runs every configured verification command, the full test suite included, with no time limit, and the run has all night. If the verify stage never ran or its record failed, say so plainly under Failures. The manual checks are the human's: the developer does them in the morning. Keep the working files under `.yaawn/plans/`.
