@@ -1,1 +1,1 @@
-{"agent":"copilot","verificationOpensPullRequest":true}
+{"agent":"claude","verificationOpensPullRequest":true,"effort":{"review":{"default":"high"},"verify":{"default":"low"}}}

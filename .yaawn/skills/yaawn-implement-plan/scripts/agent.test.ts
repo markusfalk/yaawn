@@ -220,7 +220,7 @@ describe("agentCli: codex", () => {
 
     expect(valueAfter(implement, "-m")).toBe("gpt-6.1-terra");
     expect(valueAfter(review, "-m")).toBe("gpt-6.1-sol");
-    expect(review).toContain("model_reasoning_effort=medium");
+    expect(review).toContain("model_reasoning_effort=high");
   });
 
   it("passes codex the model and effort configured for its stage", () => {

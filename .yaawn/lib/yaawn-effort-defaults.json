@@ -2,9 +2,9 @@
   "copilot": {
     "implement": "high",
     "summarize": "medium",
-    "review": "medium",
+    "review": "high",
     "fix": "high",
-    "verify": "medium"
+    "verify": "high"
   },
   "claude": {
     "implement": "high",
@@ -16,8 +16,8 @@
   "codex": {
     "implement": "high",
     "summarize": "medium",
-    "review": "medium",
+    "review": "high",
     "fix": "high",
-    "verify": "medium"
+    "verify": "high"
   }
 }

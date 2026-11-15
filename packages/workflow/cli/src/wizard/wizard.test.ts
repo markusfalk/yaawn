@@ -1134,7 +1134,7 @@ describe("runWizard", () => {
               stage,
               model: "saved-review",
             }),
-            default: "medium",
+            default: bundledEffortDefaults.copilot[stage],
           });
         }
         return asked;
@@ -1297,9 +1297,9 @@ describe("runWizard", () => {
     const codexEfforts = {
       implement: "high",
       summarize: "medium",
-      review: "medium",
+      review: "high",
       fix: "high",
-      verify: "medium",
+      verify: "high",
     };
     expect(result.agent).toBe(AGENT_CODEX);
     expect(modelEffortPrompts(prompts)).toEqual(

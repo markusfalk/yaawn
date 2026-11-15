@@ -1594,7 +1594,7 @@ describe("Config effort", () => {
 
     for (const stage of MODEL_STAGES) {
       expect(defaults.copilot[stage]).toBe(
-        stage === "implement" || stage === "fix" ? "high" : "medium",
+        stage === "summarize" ? "medium" : "high",
       );
       expect(defaults.claude[stage]).toBe("high");
     }
@@ -1606,9 +1606,9 @@ describe("Config effort", () => {
     expect(defaults.codex).toEqual({
       implement: "high",
       summarize: "medium",
-      review: "medium",
+      review: "high",
       fix: "high",
-      verify: "medium",
+      verify: "high",
     });
   });
 
