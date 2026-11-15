@@ -1,14 +1,14 @@
 {
   "copilot": {
     "implement": "claude-opus-5.5",
-    "summarize": "claude-opus-5.5",
-    "review": "gpt-5.3-codex",
+    "summarize": "claude-haiku-5.5",
+    "review": "gpt-6.1-sol",
     "fix": "claude-opus-5.5",
     "verify": "claude-opus-5.5"
   },
   "claude": {
     "implement": "opus",
-    "summarize": "opus",
+    "summarize": "haiku",
     "review": "sonnet",
     "fix": "opus",
     "verify": "opus"
@@ -21,10 +21,10 @@
     "verify": "mistral-large-latest"
   },
   "codex": {
-    "implement": "gpt-6.1-terra",
+    "implement": "gpt-6.1-sol",
     "summarize": "gpt-6-luna",
-    "review": "gpt-6.1-sol",
-    "fix": "gpt-6.1-terra",
-    "verify": "gpt-6-luna"
+    "review": "gpt-6.1-terra",
+    "fix": "gpt-6.1-sol",
+    "verify": "gpt-6.1-sol"
   }
 }

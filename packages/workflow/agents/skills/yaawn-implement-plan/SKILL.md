@@ -164,15 +164,15 @@ The sessions run with the coding agent chosen during setup, saved as `agent` in 
 
 Each session runs on the model for its agent and stage (see the table). The default comes from `.yaawn/lib/yaawn-model-defaults.json`, overridable per stage via `models` in `.yaawn/yaawn-settings.json` — set by the setup wizard or by hand, e.g. `{"agent":"copilot","models":{"review":"gpt-5.3-codex"}}`. The five stage keys are `implement`, `summarize`, `review`, `fix` (review fix passes), and `verify` (verification fix sessions); a missing key or a non-string value falls back to the default. The model is read when each session starts, so a changed setting reaches only new sessions; running sessions keep their model. Model names are not checked: an unsupported name reaches the agent CLI, and the session fails at startup with the CLI's own error. Unparsable settings, or a stage without a default, fail closed. Copilot and Claude get the model as `--model <name>`, Codex as `-m <name>`, Vibe as the environment variable `VIBE_ACTIVE_MODEL` — always as a separate argument or variable, never through a shell.
 
-| Stage       | Copilot default   | Claude default | Vibe default           | Codex default   |
-| ----------- | ----------------- | -------------- | ---------------------- | --------------- |
-| `implement` | `claude-opus-5.5` | `opus`         | `mistral-large-latest` | `gpt-6.1-terra` |
-| `summarize` | `claude-opus-5.5` | `opus`         | `mistral-large-latest` | `gpt-6-luna`    |
-| `review`    | `gpt-5.3-codex`   | `sonnet`       | `mistral-large-latest` | `gpt-6.1-sol`   |
-| `fix`       | `claude-opus-5.5` | `opus`         | `mistral-large-latest` | `gpt-6.1-terra` |
-| `verify`    | `claude-opus-5.5` | `opus`         | `mistral-large-latest` | `gpt-6-luna`    |
+| Stage       | Copilot default    | Claude default | Vibe default           | Codex default   |
+| ----------- | ------------------ | -------------- | ---------------------- | --------------- |
+| `implement` | `claude-opus-5.5`  | `opus`         | `mistral-large-latest` | `gpt-6.1-sol`   |
+| `summarize` | `claude-haiku-5.5` | `haiku`        | `mistral-large-latest` | `gpt-6-luna`    |
+| `review`    | `gpt-6.1-sol`      | `sonnet`       | `mistral-large-latest` | `gpt-6.1-terra` |
+| `fix`       | `claude-opus-5.5`  | `opus`         | `mistral-large-latest` | `gpt-6.1-sol`   |
+| `verify`    | `claude-opus-5.5`  | `opus`         | `mistral-large-latest` | `gpt-6.1-sol`   |
 
-The defaults give Copilot, Claude and Codex a review model that differs from the implementer, so the review is independent; Vibe's defaults use one model for every stage.
+The defaults give Copilot, Claude and Codex a review model that differs from the implementer, so the review is independent, and a small model for the summary, which only reads the progress log and writes a few lines; Vibe's defaults use one model for every stage.
 
 ### Thinking effort
 

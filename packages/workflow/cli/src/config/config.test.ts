@@ -1501,13 +1501,13 @@ describe("Config models", () => {
         expect(defaults[agent][stage]).not.toBe("");
       }
     }
-    expect(defaults.copilot.review).toBe("gpt-5.3-codex");
+    expect(defaults.copilot.review).toBe("gpt-6.1-sol");
     expect(defaults.codex).toEqual({
-      implement: "gpt-6.1-terra",
+      implement: "gpt-6.1-sol",
       summarize: "gpt-6-luna",
-      review: "gpt-6.1-sol",
-      fix: "gpt-6.1-terra",
-      verify: "gpt-6-luna",
+      review: "gpt-6.1-terra",
+      fix: "gpt-6.1-sol",
+      verify: "gpt-6.1-sol",
     });
     expect(defaults.codex.review).not.toBe(defaults.codex.implement);
   });

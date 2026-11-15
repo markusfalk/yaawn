@@ -193,7 +193,7 @@ describe("agentCli: codex", () => {
         "-c",
         'approval_policy="never"',
         "-m",
-        "gpt-6.1-terra",
+        "gpt-6.1-sol",
         "-c",
         "model_reasoning_effort=high",
         "-",
@@ -218,8 +218,8 @@ describe("agentCli: codex", () => {
     const implement = agentCli("codex", session).args;
     const review = agentCli("codex", { ...session, kind: "review" }).args;
 
-    expect(valueAfter(implement, "-m")).toBe("gpt-6.1-terra");
-    expect(valueAfter(review, "-m")).toBe("gpt-6.1-sol");
+    expect(valueAfter(implement, "-m")).toBe("gpt-6.1-sol");
+    expect(valueAfter(review, "-m")).toBe("gpt-6.1-terra");
     expect(review).toContain("model_reasoning_effort=high");
   });
 

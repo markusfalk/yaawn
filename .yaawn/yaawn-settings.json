@@ -1,1 +1,4 @@
-{"agent":"claude","verificationOpensPullRequest":true,"effort":{"review":{"default":"high"},"verify":{"default":"low"}}}
+{
+  "agent": "claude",
+  "verificationOpensPullRequest": true
+}
