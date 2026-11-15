@@ -2394,8 +2394,6 @@
             <ul class="known-issues-list">
               <li>Support Context.md files and scoping.</li>
               <li>Include behavior driven development.</li>
-              <li>Add Codex support.</li>
-              <li>Make custom hooks more accessible and future proof.</li>
               <li>
                 Add configurable pre- and post-hooks for all steps of the
                 workflow.
@@ -2416,50 +2414,60 @@
           </div>
 
           <div class="changelog-list">
-            <article class="changelog-entry reveal" id="changelog-v0-10-0">
+            <article class="changelog-entry reveal" id="changelog-v0-11-0">
               <header class="changelog-header">
-                <h3 class="changelog-version">v0.10.0</h3>
-                <span class="changelog-date">2026-11-09</span>
+                <h3 class="changelog-version">v0.11.0</h3>
+                <span class="changelog-date">2026-11-15</span>
                 <span class="changelog-package">@yaawn/workflow</span>
               </header>
               <div class="changelog-group">
                 <h4 class="changelog-group-title">Features</h4>
                 <ul class="changelog-items">
                   <li>
-                    All five workflow steps — prepare, create, save, implement
-                    and verify — now log their token usage, durations and peak
-                    context to a per-issue log,
-                    <code>.yaawn/metrics/runs/yaawn-&lt;issue&gt;.jsonl</code>,
-                    written in the issue's worktree and committed with its
-                    branch, so token usage and failures can be observed over
-                    time.
+                    OpenAI Codex support (experimental) — in the project and for
+                    overnight sessions: skills link into
+                    <code>.agents/skills/</code>, a root
+                    <code>AGENTS.md</code> links
+                    <code>yaawn-codex.instructions.md</code> so Codex loads the
+                    instructions it skips on its own, and overnight sessions run
+                    as <code>codex exec</code> on the stage's model and effort,
+                    tokens read from Codex's rollout files.
                   </li>
                   <li>
-                    New <code>npx @yaawn/workflow metrics</code> command: an
-                    interactive terminal report with run statistics, every run,
-                    the token trend per issue with an up/down/flat verdict, peak
-                    context against the context limit (120,000 tokens, or
-                    <code>contextLimitTokens</code> in
-                    <code>.yaawn/yaawn-settings.json</code>), an issue picker,
-                    and per-issue details per step. Needs a terminal; the raw
-                    JSONL stays readable with <code>jq</code>.
+                    The model of each overnight stage — implement, summarize,
+                    review, fix, verify — is configurable via
+                    <code>models</code> in
+                    <code>.yaawn/yaawn-settings.json</code> (defaults in
+                    <code>.yaawn/lib/yaawn-model-defaults.json</code>). The
+                    shipped defaults are per job: strong model for
+                    implement/fix/verify, small one for summarize, a different
+                    family for review.
                   </li>
                   <li>
-                    The overnight run now also runs the project's verification
-                    commands on the final code — fixing what fails in up to 3
-                    fix sessions — and leaves a record;
-                    <code>/yaawn-verify-executed-plan</code> skips the commands
-                    when that record passed on exactly this code, and stops when
-                    it failed on it.
+                    The thinking effort per stage (and per model within a stage)
+                    is configurable via <code>effort</code> in
+                    <code>.yaawn/yaawn-settings.json</code> (defaults in
+                    <code>.yaawn/lib/yaawn-effort-defaults.json</code>):
+                    <code>--effort</code> for Copilot/Claude,
+                    <code>-c model_reasoning_effort=&lt;level&gt;</code> for
+                    Codex; Vibe unchanged.
                   </li>
                   <li>
-                    Grilling sessions now run an open grill first — questioning
-                    everything — and only then work through the checklist over
-                    the open frontier.
+                    Issue dependencies now use GitHub's native blocking links
+                    instead of a <code>**Depends on:**</code> line: blocked by
+                    an open issue means skipped, not failed; a closed blocker
+                    counts as satisfied.
                   </li>
                   <li>
-                    New declarative programming instructions
-                    (<code>yaawn-declarative.instructions.md</code>).
+                    <code>--ready</code> now runs only ready issues assigned to
+                    you (<code>@me</code>) — not ones a teammate may already be
+                    implementing.
+                  </li>
+                  <li>
+                    The rollout-flag decision moved to
+                    <code>/yaawn-prepare-plan</code>;
+                    <code>/yaawn-create-plan</code> reads the recorded decision
+                    instead of asking again.
                   </li>
                 </ul>
               </div>
@@ -2467,16 +2475,18 @@
                 <h4 class="changelog-group-title">Bug fixes</h4>
                 <ul class="changelog-items">
                   <li>
-                    Verification no longer fingerprints
-                    <code>.yaawn/metrics/</code> together with the code.
+                    Overnight verification commands no longer have a time limit;
+                    only an interrupted command counts as failed, never as
+                    passed.
                   </li>
                   <li>
-                    Plain-language (eli5) summaries no longer use analogies and
-                    print less.
+                    A ready issue with no assignee now fails the pre-flight by
+                    name instead of being silently skipped — and never assigns
+                    you to get past it.
                   </li>
                   <li>
-                    The implementer now receives the acceptance criteria for
-                    testing.
+                    The published installer is executable again (bin mode fixed
+                    in the publish workflow).
                   </li>
                 </ul>
               </div>
@@ -2484,6 +2494,72 @@
 
             <details class="changelog-older">
               <summary class="changelog-toggle">Show older releases</summary>
+
+              <article class="changelog-entry reveal" id="changelog-v0-10-0">
+                <header class="changelog-header">
+                  <h3 class="changelog-version">v0.10.0</h3>
+                  <span class="changelog-date">2026-11-09</span>
+                  <span class="changelog-package">@yaawn/workflow</span>
+                </header>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Features</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      All five workflow steps — prepare, create, save, implement
+                      and verify — now log their token usage, durations and peak
+                      context to a per-issue log,
+                      <code>.yaawn/metrics/runs/yaawn-&lt;issue&gt;.jsonl</code
+                      >, written in the issue's worktree and committed with its
+                      branch, so token usage and failures can be observed over
+                      time.
+                    </li>
+                    <li>
+                      New <code>npx @yaawn/workflow metrics</code> command: an
+                      interactive terminal report with run statistics, every
+                      run, the token trend per issue with an up/down/flat
+                      verdict, peak context against the context limit (120,000
+                      tokens, or <code>contextLimitTokens</code> in
+                      <code>.yaawn/yaawn-settings.json</code>), an issue picker,
+                      and per-issue details per step. Needs a terminal; the raw
+                      JSONL stays readable with <code>jq</code>.
+                    </li>
+                    <li>
+                      The overnight run now also runs the project's verification
+                      commands on the final code — fixing what fails in up to 3
+                      fix sessions — and leaves a record;
+                      <code>/yaawn-verify-executed-plan</code> skips the
+                      commands when that record passed on exactly this code, and
+                      stops when it failed on it.
+                    </li>
+                    <li>
+                      Grilling sessions now run an open grill first —
+                      questioning everything — and only then work through the
+                      checklist over the open frontier.
+                    </li>
+                    <li>
+                      New declarative programming instructions
+                      (<code>yaawn-declarative.instructions.md</code>).
+                    </li>
+                  </ul>
+                </div>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Bug fixes</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      Verification no longer fingerprints
+                      <code>.yaawn/metrics/</code> together with the code.
+                    </li>
+                    <li>
+                      Plain-language (eli5) summaries no longer use analogies
+                      and print less.
+                    </li>
+                    <li>
+                      The implementer now receives the acceptance criteria for
+                      testing.
+                    </li>
+                  </ul>
+                </div>
+              </article>
 
               <article class="changelog-entry reveal" id="changelog-v0-9-0">
                 <header class="changelog-header">
