@@ -2401,6 +2401,10 @@
               <li>Support Claude Dynamic Workflows.</li>
               <li>Migrate old files with new versions of the workflow.</li>
               <li>Fix overnight handover to session.</li>
+              <li>
+                Overnight run requires -yolo flags for agents to enable
+                autonomous operation but could be a security risk if misused.
+              </li>
             </ul>
           </article>
         </div>
@@ -2437,17 +2441,14 @@
                     The model of each overnight stage — implement, summarize,
                     review, fix, verify — is configurable via
                     <code>models</code> in
-                    <code>.yaawn/yaawn-settings.json</code> (defaults in
-                    <code>.yaawn/lib/yaawn-model-defaults.json</code>). The
-                    shipped defaults are per job: strong model for
-                    implement/fix/verify, small one for summarize, a different
-                    family for review.
+                    <code>.yaawn/yaawn-settings.json</code>. The shipped
+                    defaults are per job: strong model for implement/fix/verify,
+                    small one for summarize, a different family for review.
                   </li>
                   <li>
                     The thinking effort per stage (and per model within a stage)
                     is configurable via <code>effort</code> in
-                    <code>.yaawn/yaawn-settings.json</code> (defaults in
-                    <code>.yaawn/lib/yaawn-effort-defaults.json</code>):
+                    <code>.yaawn/yaawn-settings.json</code>:
                     <code>--effort</code> for Copilot/Claude,
                     <code>-c model_reasoning_effort=&lt;level&gt;</code> for
                     Codex; Vibe unchanged.
