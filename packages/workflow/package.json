@@ -1,6 +1,6 @@
 {
   "name": "@yaawn/workflow",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "description": "Installs yaawn's skills, instructions and output styles into .yaawn/ and links them for GitHub Copilot, Claude Code and Mistral Vibe via `npx @yaawn/workflow`.",
   "license": "MIT",
   "type": "module",
