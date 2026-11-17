@@ -18,6 +18,7 @@ The project's own settled terms. Technical grilling (`/yaawn-grill-design`) adds
 - **Main copy sync** — the one fast-forward of the main copy from its upstream at launch, before any lane's worktree is created, so every lane starts from the latest main. A diverged or unreachable upstream, or uncommitted changes while the main copy is behind, stops the launch.
 - **Metrics report** — the terminal report printed by `npx @yaawn/workflow metrics` from the project's run-metrics log, with run statistics listing every run and its duration, a trend view and a limit check, followed by the issue picker; it needs a terminal.
 - **Owl mascot** — the yaawn brand mascot, a small ASCII-art owl; the installer terminal shows it at five moments and the website uses it as its logo
+- **Outcome line** — a run-log line of type `outcome` recording one PR, deploy, value-class, or issue-lifecycle event for an issue; the metrics report folds outcome lines in log order.
 - **Peak context** — the input of a session's largest single model call, cached tokens included, from the main agent or a subagent. Where an agent exposes no per-call data, the last turn's context stands in and is marked as such.
 - **Projects field** — the `projects` key of an issue template's frontmatter; a list of GitHub project names.
 - **Prototype** — a throwaway build of a feature idea to test with customers and learn what works, before committing to a full implementation. Runs on a `prototype/` branch that is never merged; learnings are extracted into a story.
@@ -26,4 +27,5 @@ The project's own settled terms. Technical grilling (`/yaawn-grill-design`) adds
 - **Stopped lane** — a lane whose run was ended from outside (Ctrl+C, terminal closed, killed) before it reached done or failed.
 - **Timeline** — the series of events during a scrum sprint.
 - **Trend view** — the metrics report view that shows token usage per done run over time, as a total per run and a total per plan step, each with the duration of the issue's runs, with a verdict on the latest run.
+- **Value class** — one of the five value types (Commercial, Efficiency, Market, Customer, Future) carried as an issue label `Yaawn: Value: <Type>`, applied when the plan is saved.
 - **Workflow step** — one of the five plan workflow skills run for an issue: prepare, create, save, implement, or verify. Each run of a step that finishes its job has its token usage recorded in the run-metrics log.
