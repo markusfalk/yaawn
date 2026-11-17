@@ -80,6 +80,14 @@ describe("workingTreeFingerprint", () => {
     expect(workingTreeFingerprint(dir)).toBe(before);
   });
 
+  it("still excludes .yaawn/plans when it is gitignored", () => {
+    write(".gitignore", ".yaawn/plans\n");
+    const before = workingTreeFingerprint(dir);
+    write(".yaawn/plans/yaawn-1-progress.md", "- [x] Step 1\n");
+
+    expect(workingTreeFingerprint(dir)).toBe(before);
+  });
+
   it("leaves the repository's own index untouched", () => {
     workingTreeFingerprint(dir);
     const staged = execFileSync("git", ["diff", "--cached", "--name-only"], {

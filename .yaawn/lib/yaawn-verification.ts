@@ -192,12 +192,18 @@ export function workingTreeFingerprint(cwd: string = process.cwd()): string {
       stdio: ["ignore", "pipe", "pipe"],
     });
   try {
+    // No exclude pathspecs: git add fails when a pathspec names a gitignored
+    // path, and .yaawn/plans may be ignored. Ignored files are skipped anyway,
+    // so the run's own artifacts are removed from the scratch index instead.
+    runGit(["add", "-A", "--", "."]);
     runGit([
-      "add",
-      "-A",
+      "rm",
+      "-r",
+      "--cached",
+      "--ignore-unmatch",
+      "--quiet",
       "--",
-      ".",
-      ...fingerprintExclusions.map((dir) => `:(exclude)${dir}`),
+      ...fingerprintExclusions,
     ]);
     return runGit(["write-tree"]).trim();
   } finally {
