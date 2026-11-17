@@ -2,7 +2,7 @@
 
 Date: 2026-11-17
 Source: Jellyfish blog, "New Research from Harvard & Jellyfish: AI Is Making Developers Faster. So Where's the Business Impact?" — https://jellyfish.co/blog/harvard-jellyfish-ai-is-making-developers-faster/ (2026-01-28), plus the underlying paper Chen & Stratton, "Artificial Intelligence in the Firm: Bottlenecks in Software Production" — https://fion.ac/jellyfish.pdf (job market paper, current 2026-11-14), and corroborating research listed in section 3.
-Status: research and assessment only. Nothing has been built yet. Next step: `/yaawn-prepare-plan` for the prioritized items in section 6.
+Status: research and assessment only. Nothing has been built yet. The seven recommendations were reviewed with the developer on 2026-11-17 — verdicts in section 6. Next step: `/yaawn-prepare-plan` for the kept items.
 
 ## 1. What the research says
 
@@ -75,6 +75,18 @@ Pipeline for reference: `/yaawn-prepare-plan` (write + grill the work item) → 
 5. **Backlog value-mix view** (by value class and type) so teams can see whether AI capacity is going to customer-facing value or being absorbed by maintenance.
 6. **Keep context investment systematic and measurable** — instructions/skills are already installed per agent; make sure the project glossary, ADRs, and an architecture/context note are linked where agents read them (context investment compounds ~29%/doubling; distributed repos drop to 0.9x). Extend `yaawn-extract-learnings` to maintain a repo context map.
 7. **Run the recorded verification commands in CI on each issue PR** (the commands and fingerprint already exist) so speed doesn't erode change-failure rate.
+
+### Verdicts from the review on 2026-11-17
+
+| # | Recommendation | Verdict | Shape |
+| --- | --- | --- | --- |
+| 1 | Outcome-linked metrics | **Kept** — strongest contender for a future story; to be grilled later | Extend the run-log line (type/value from labels, PR diff stats, review rounds, verify result, cycle time) and add ROI views to `yaawn metrics`: cost per resolved issue, time-to-verified-change by value type, backlog share by value class. Open questions deferred to the grill: outcome unit (issue closed vs. PR merged) and making value type a structured label |
+| 2 | PR review brief | **Kept** | Brief file `.yaawn/plans/yaawn-<n>-pr-brief.md` written at the end of the implement run; `pr create --body` in verify composes the PR body from it, falling back to `Closes #<n>` when missing. Today the PR body is only `Closes #<n>` (`pull-request.ts`) and `.yaawn/plans/` is gitignored, so reviewers never see the plan artifacts |
+| 3 | PR-size hard gate | **Dropped** | A prepare-time cap can't work (diff size unknowable before implementation); the review stage already chunks the diff by size (`review-diff.ts`). No review-stage threshold either |
+| 4 | AI reviewer bot on the PR | **Dropped** | The implement run already self-reviews (review sessions, blocking/non-blocking fix sessions, verify-fix). A PR-level bot would re-review what was already reviewed in-session; enabling one is a repo/org setting outside yaawn's blast radius |
+| 5 | Backlog value-mix view | **Kept** | Add a `Yaawn: Value/<Type>` label at save time (created if missing, like `Yaawn: Ready To Implement`); value type is currently validated in the grill but not persisted (the story template has no value field). Then aggregate by value class in the metrics report |
+| 6 | Repo context map / context investment | **Kept** | Anchored to the website's own future topic: "Support Context.md files and scoping" (`index.html`, known issues). Research backs it: context investment returns ~29% more merged PRs per doubling; missing context is why distributed codebases drop to 0.9x. Plus link glossary/ADRs from the agent-facing entry point |
+| 7 | CI running verification commands on PRs | **Dropped** | Defense-in-depth only: the overnight verify record is fingerprinted and verify re-runs live on mismatch, so the disciplined flow is already covered. CI would matter only for post-verify pushes, merges skipping verify, or branch protection — at most a docs pointer with a copy-paste Actions snippet, not a feature |
 
 ## 7. Bottom line
 
