@@ -2418,6 +2418,28 @@
           </div>
 
           <div class="changelog-list">
+            <article class="changelog-entry reveal" id="changelog-v0-11-1">
+              <header class="changelog-header">
+                <h3 class="changelog-version">v0.11.1</h3>
+                <span class="changelog-date">2026-11-17</span>
+                <span class="changelog-package">@yaawn/workflow</span>
+              </header>
+              <div class="changelog-group">
+                <h4 class="changelog-group-title">Bug fixes</h4>
+                <ul class="changelog-items">
+                  <li>
+                    Verification metrics writing no longer fails when
+                    <code>.yaawn/plans</code> is gitignored: the working-tree
+                    fingerprint stages all files and removes the excluded paths
+                    from the scratch index with
+                    <code>--ignore-unmatch</code> instead of
+                    <code>:(exclude)</code> pathspecs, which
+                    <code>git add</code> rejects for gitignored paths.
+                  </li>
+                </ul>
+              </div>
+            </article>
+
             <article class="changelog-entry reveal" id="changelog-v0-11-0">
               <header class="changelog-header">
                 <h3 class="changelog-version">v0.11.0</h3>
