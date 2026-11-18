@@ -25,6 +25,7 @@
     "config/",
     "agents/",
     "!agents/**/*.test.ts",
+    "!agents/**/*.fixture.ts",
     "yaawn/",
     "github/"
   ],

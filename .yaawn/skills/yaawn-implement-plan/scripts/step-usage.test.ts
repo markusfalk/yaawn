@@ -25,6 +25,7 @@ import {
   runStepUsage,
   startStep,
 } from "./step-usage.js";
+import { committedFiles, gitIn, initGitRepo, lastMessage } from "./temp-git.fixture.js";
 
 const sessionId = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const startedAt = new Date("2026-11-07T10:00:00.000Z");
@@ -349,6 +350,22 @@ describe("step usage hardening", () => {
     expect(stderr).toHaveBeenCalledTimes(2);
     expect(existsSync(path.join(dir, "outside.jsonl"))).toBe(false);
     stderr.mockRestore();
+  });
+});
+
+describe("step usage auto-commit", () => {
+  it("commits the appended run line as a metrics-only commit in the issue worktree", async () => {
+    initGitRepo(worktree);
+    writeFileSync(path.join(worktree, "notes.md"), "the human's work\n");
+    startStep("create", context(startedAt));
+    oneRecordInWindow();
+
+    await finishStep("create", 115, context(finishedAt));
+
+    expect(loggedLines()).toHaveLength(1);
+    expect(lastMessage(worktree)).toBe("chore(yaawn): record create usage for #115\n\nrefs #115");
+    expect(committedFiles(worktree)).toBe(".yaawn/metrics/runs/yaawn-115.jsonl");
+    expect(gitIn(worktree, ["status", "--porcelain"])).toBe("?? notes.md\n");
   });
 });
 
