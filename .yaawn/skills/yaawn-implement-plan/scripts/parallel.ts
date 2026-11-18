@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
@@ -9,10 +10,12 @@ import { drainOutput } from "../../../lib/yaawn-processes.js";
 import {
   ensureWorktree,
   fastForwardWorktree,
+  mainCopy,
 } from "../../../lib/yaawn-worktrees.js";
 import { readAgent } from "./agent.js";
 import { keepAwakeWhileRunning, printWalkAwayBanner } from "./keep-awake.js";
 import { recordRunMetric } from "./lane-metric.js";
+import { commitMetricsChanges } from "./metrics-commit.js";
 import {
   exitCodeTerminated,
   failureLines,
@@ -188,6 +191,20 @@ function laneExited(child: ChildProcess): Promise<void> {
   return new Promise((resolve) => child.once("exit", () => resolve()));
 }
 
+// Commits each lane's metrics on its own issue branch at the implement step's
+// end. A lane without a worktree recorded nothing, so it is skipped quietly;
+// a failed commit only warns and never keeps the other lanes or the exit.
+export function commitLaneMetrics(
+  runs: LaneRun[],
+  mainCopyOf: () => string = mainCopy,
+): void {
+  runs
+    .filter((run) => existsSync(run.worktree))
+    .forEach((run) =>
+      commitMetricsChanges(run.worktree, "implement", run.lane.issue, mainCopyOf),
+    );
+}
+
 // Lanes get up to laneExitWaitMs in total to record their in-flight session
 // and exit; a second signal cuts the wait short and records what is on disk.
 // Then writes synchronously and exits: one lane's failed write never keeps
@@ -219,6 +236,7 @@ function stopLanesOnSignal(
     void Promise.race(waits).then(() => {
       clearTimeout(timer);
       runs.filter(isUnfinished).forEach(stopLane);
+      commitLaneMetrics(runs);
       printSummary(runs);
       process.exit(exitCodeTerminated);
     });
@@ -340,8 +358,9 @@ export async function runMany(
   await runPool(runs, request.maxParallel ?? runs.length, (run) =>
     runLane(run, children, shutdown),
   );
-  // The stop path prints the summary and exits.
+  // The stop path commits the metrics, prints the summary, and exits.
   if (shutdown.stopping) return false;
+  commitLaneMetrics(runs);
   console.log(`\n${combinedResult(runs)}`);
   return runs.every((run) => run.state === "done");
 }

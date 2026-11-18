@@ -21,6 +21,7 @@ import {
   metricsDir,
 } from "./metrics.js";
 import { ensureIssueWorktree } from "./issue-worktree.js";
+import { commitMetricsChanges } from "./metrics-commit.js";
 import {
   type CodexRollout,
   codexHome,
@@ -61,7 +62,8 @@ import { listPorcelain, mainCopy } from "../../../lib/yaawn-worktrees.js";
 // interactively in the developer's own agent session. `start` drops a marker
 // with the step's start time; `finish` sums the session's usage from that
 // time to now, appends one line to the issue's metrics log in the issue's
-// own worktree, and deletes the marker. The git-ignored markers live in the
+// own worktree, commits the worktree's metrics changes, and deletes the
+// marker. The git-ignored markers live in the
 // main copy — at the start the issue may not exist yet; the log line never
 // does.
 //
@@ -691,6 +693,7 @@ export async function finishStep(
     const worktree = await context.issueWorktree(issue, step);
     if (worktree === null) return null;
     appendIssueRunMetric(worktree, issue, record);
+    commitMetricsChanges(worktree, step, issue, () => context.mainCopy);
   } finally {
     rmSync(marker, { force: true });
   }
