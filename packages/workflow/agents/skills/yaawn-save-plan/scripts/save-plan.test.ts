@@ -1,4 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   type WorktreeSearch,
   groupingInputsChanged,
@@ -7,8 +10,15 @@ import {
   parseIssue,
   planCandidates,
   planPath,
+  recordValueClass,
   resolvePlanDir,
 } from "./save-plan.js";
+
+const { ghMock } = vi.hoisted(() => ({
+  ghMock: vi.fn(),
+}));
+
+vi.mock("../../../lib/yaawn-gh.js", () => ({ gh: ghMock }));
 
 const projectRoot = "/home/dev/repo";
 const mainCopy = "/home/dev/repo/main";
@@ -230,5 +240,134 @@ describe("groupingInputsChanged", () => {
   it("ignores a Depends-on line in the body", () => {
     const withLine = `**Depends on:** #9\n\n${body}`;
     expect(groupingInputsChanged({ body, blockedBy: [] }, { body: withLine, blockedBy: [] })).toBe(false);
+  });
+});
+
+describe("recordValueClass", () => {
+  const now = new Date("2026-11-17T10:00:00.000Z");
+  let worktree = "";
+
+  const bodyWithDecisions = (...rows: string[]): string =>
+    [
+      "## Implementation Plan",
+      "",
+      "### Design Decisions",
+      "",
+      "| #   | Decision | Choice | Rationale |",
+      "| --- | -------- | ------ | --------- |",
+      ...rows,
+      "",
+      "### LLM Plan",
+      "",
+      "1. Build it",
+      "",
+    ].join("\n");
+
+  const bodyDeciding = (valueType: string): string =>
+    bodyWithDecisions(`| 1   | Value type | ${valueType} | Users asked for it |`);
+
+  const undecided = bodyWithDecisions("| 1   | Rollout strategy | Ship directly | CLI orchestrator |");
+
+  const logPath = (): string => path.join(worktree, ".yaawn", "metrics", "runs", "yaawn-55.jsonl");
+
+  const loggedLines = (): unknown[] =>
+    readFileSync(logPath(), "utf-8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as unknown);
+
+  const valueClassLine = (label: string): unknown => ({
+    type: "outcome",
+    timestamp: now.toISOString(),
+    issue: 55,
+    kind: "value-class",
+    label,
+  });
+
+  const addedLabels = (): string[] =>
+    ghMock.mock.calls
+      .map(([args]) => args as string[])
+      .filter((args) => args[0] === "issue" && args[3] === "--add-label")
+      .map((args) => args[4] ?? "");
+
+  const silenceConsole = (): void => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  };
+
+  afterEach(() => {
+    ghMock.mockReset();
+    vi.restoreAllMocks();
+    if (worktree) rmSync(worktree, { recursive: true, force: true });
+    worktree = "";
+  });
+
+  it("labels the issue with its value class, creating the label, and records it in the issue's log", async () => {
+    worktree = mkdtempSync(path.join(tmpdir(), "yaawn-value-class-"));
+    silenceConsole();
+    ghMock.mockImplementation(async (args: string[]) =>
+      args[0] === "issue" && args[1] === "view" ? "bug\nYaawn: Value: Efficiency\n" : "",
+    );
+
+    await recordValueClass(55, { before: undecided, after: bodyDeciding("Customer") }, worktree, now);
+
+    const calls = ghMock.mock.calls.map(([args]) => args as string[]);
+    expect(calls).toContainEqual(expect.arrayContaining(["label", "create", "Yaawn: Value: Customer"]));
+    expect(calls).toContainEqual(["issue", "edit", "55", "--add-label", "Yaawn: Value: Customer"]);
+    expect(calls).toContainEqual(["issue", "edit", "55", "--remove-label", "Yaawn: Value: Efficiency"]);
+    expect(loggedLines()).toEqual([valueClassLine("Yaawn: Value: Customer")]);
+  });
+
+  it("still records the value class when the label cannot be set", async () => {
+    worktree = mkdtempSync(path.join(tmpdir(), "yaawn-value-class-"));
+    silenceConsole();
+    ghMock.mockRejectedValue(new Error("gh: not logged in"));
+
+    await recordValueClass(55, { before: undecided, after: bodyDeciding("Customer") }, worktree, now);
+
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("Yaawn: Value: Customer"));
+    expect(loggedLines()).toEqual([valueClassLine("Yaawn: Value: Customer")]);
+  });
+
+  it("neither labels the issue nor writes its log when the plan decided no value type", async () => {
+    worktree = mkdtempSync(path.join(tmpdir(), "yaawn-value-class-"));
+    silenceConsole();
+
+    await recordValueClass(55, { before: undecided, after: bodyDeciding("Fun") }, worktree, now);
+
+    expect(ghMock).not.toHaveBeenCalled();
+    expect(() => readFileSync(logPath())).toThrow();
+  });
+
+  it("carries the value type decided in refinement forward when the new plan has no value type row", async () => {
+    worktree = mkdtempSync(path.join(tmpdir(), "yaawn-value-class-"));
+    silenceConsole();
+    ghMock.mockResolvedValue("");
+
+    await recordValueClass(55, { before: bodyDeciding("Future value"), after: undecided }, worktree, now);
+
+    expect(addedLabels()).toEqual(["Yaawn: Value: Future"]);
+    expect(loggedLines()).toEqual([valueClassLine("Yaawn: Value: Future")]);
+  });
+
+  it("records the new plan's value type over the one decided in refinement", async () => {
+    worktree = mkdtempSync(path.join(tmpdir(), "yaawn-value-class-"));
+    silenceConsole();
+    ghMock.mockResolvedValue("");
+
+    await recordValueClass(55, { before: bodyDeciding("Future"), after: bodyDeciding("Market") }, worktree, now);
+
+    expect(addedLabels()).toEqual(["Yaawn: Value: Market"]);
+    expect(loggedLines()).toEqual([valueClassLine("Yaawn: Value: Market")]);
+  });
+
+  it("does not fall back to the refinement's value type when the new plan's choice is ambiguous", async () => {
+    worktree = mkdtempSync(path.join(tmpdir(), "yaawn-value-class-"));
+    silenceConsole();
+
+    await recordValueClass(55, { before: bodyDeciding("Future"), after: bodyDeciding("Customer/Future") }, worktree, now);
+
+    expect(ghMock).not.toHaveBeenCalled();
+    expect(() => readFileSync(logPath())).toThrow();
   });
 });

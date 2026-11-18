@@ -1,0 +1,214 @@
+{
+  "totalPremiumRequestCost": 15,
+  "totalUserRequests": 1,
+  "totalNanoAiu": 207335320000,
+  "aiCreditsStatus": "complete",
+  "tokenDetails": {
+    "input": {
+      "tokenCount": 100
+    },
+    "cache_read": {
+      "tokenCount": 2690416
+    },
+    "cache_write": {
+      "tokenCount": 162958
+    },
+    "output": {
+      "tokenCount": 36004
+    }
+  },
+  "totalApiDurationMs": 335478,
+  "sessionStartTime": "2026-11-17T22:44:54.424Z",
+  "codeChanges": {
+    "linesAdded": 23,
+    "linesRemoved": 2,
+    "filesModifiedCount": 2,
+    "filesModified": [
+      "/Users/markusfalk/projects/yaawn/yaawn-136-yaawn-metrics-link-runs-to-outcomes-merg/packages/workflow/agents/skills/yaawn-verify-executed-plan/scripts/pull-request.ts",
+      "/Users/markusfalk/projects/yaawn/yaawn-136-yaawn-metrics-link-runs-to-outcomes-merg/.yaawn/plans/yaawn-136-progress.md"
+    ]
+  },
+  "modelMetrics": {
+    "claude-opus-5.5": {
+      "requests": {
+        "count": 47,
+        "cost": 15
+      },
+      "usage": {
+        "inputTokens": 2853474,
+        "outputTokens": 36004,
+        "cacheReadTokens": 2690416,
+        "cacheWriteTokens": 162958,
+        "reasoningTokens": 9535
+      },
+      "cacheExpiresAt": "2026-11-17T22:55:36.642Z",
+      "totalNanoAiu": 207335320000,
+      "aiCreditsStatus": "complete",
+      "tokenDetails": {
+        "input": {
+          "tokenCount": 100
+        },
+        "cache_read": {
+          "tokenCount": 2690416
+        },
+        "cache_write": {
+          "tokenCount": 162958
+        },
+        "output": {
+          "tokenCount": 36004
+        }
+      }
+    }
+  },
+  "agentMetrics": {
+    "main": {
+      "totalApiDurationMs": 226744,
+      "totalNanoAiu": 123868000000,
+      "modelMetrics": {
+        "claude-opus-5.5": {
+          "requests": {
+            "count": 24,
+            "cost": 15
+          },
+          "usage": {
+            "inputTokens": 1821442,
+            "outputTokens": 23696,
+            "cacheReadTokens": 1738000,
+            "cacheWriteTokens": 83392,
+            "reasoningTokens": 8159
+          },
+          "totalNanoAiu": 123868000000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 50
+            },
+            "cache_read": {
+              "tokenCount": 1738000
+            },
+            "cache_write": {
+              "tokenCount": 83392
+            },
+            "output": {
+              "tokenCount": 23696
+            }
+          }
+        }
+      }
+    },
+    "e005e4d2-f312-4841-bd16-ed39387f5b4c": {
+      "agentName": "general-purpose",
+      "agentDisplayName": "step6-verify-pr-outcome",
+      "totalApiDurationMs": 52502,
+      "totalNanoAiu": 46540860000,
+      "modelMetrics": {
+        "claude-opus-5.5": {
+          "requests": {
+            "count": 10,
+            "cost": 0
+          },
+          "usage": {
+            "inputTokens": 448105,
+            "outputTokens": 5968,
+            "cacheReadTokens": 394678,
+            "cacheWriteTokens": 53405,
+            "reasoningTokens": 987
+          },
+          "totalNanoAiu": 46540860000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 22
+            },
+            "cache_read": {
+              "tokenCount": 394678
+            },
+            "cache_write": {
+              "tokenCount": 53405
+            },
+            "output": {
+              "tokenCount": 5968
+            }
+          }
+        }
+      }
+    },
+    "56dc607d-c769-4734-8356-486a558262e7": {
+      "agentName": "general-purpose",
+      "agentDisplayName": "step6-implement",
+      "totalApiDurationMs": 56232,
+      "totalNanoAiu": 36926460000,
+      "modelMetrics": {
+        "claude-opus-5.5": {
+          "requests": {
+            "count": 13,
+            "cost": 0
+          },
+          "usage": {
+            "inputTokens": 583927,
+            "outputTokens": 6340,
+            "cacheReadTokens": 557738,
+            "cacheWriteTokens": 26161,
+            "reasoningTokens": 389
+          },
+          "totalNanoAiu": 36926460000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 28
+            },
+            "cache_read": {
+              "tokenCount": 557738
+            },
+            "cache_write": {
+              "tokenCount": 26161
+            },
+            "output": {
+              "tokenCount": 6340
+            }
+          }
+        }
+      }
+    }
+  },
+  "providerModelMetrics": [
+    {
+      "provider": {
+        "id": "copilot",
+        "label": "GitHub Copilot",
+        "kind": "copilot"
+      },
+      "modelId": "claude-opus-5.5",
+      "metrics": {
+        "requests": {
+          "count": 47,
+          "cost": 15
+        },
+        "usage": {
+          "inputTokens": 2853474,
+          "outputTokens": 36004,
+          "cacheReadTokens": 2690416,
+          "cacheWriteTokens": 162958,
+          "reasoningTokens": 9535
+        },
+        "totalNanoAiu": 207335320000,
+        "aiCreditsStatus": "complete",
+        "tokenDetails": {
+          "input": {
+            "tokenCount": 100
+          },
+          "cache_read": {
+            "tokenCount": 2690416
+          },
+          "cache_write": {
+            "tokenCount": 162958
+          },
+          "output": {
+            "tokenCount": 36004
+          }
+        }
+      },
+      "modelDisplayName": "Claude Opus 5.5"
+    }
+  ],
+  "currentModel": "claude-opus-5.5",
+  "lastCallInputTokens": 103532,
+  "lastCallOutputTokens": 386
+}

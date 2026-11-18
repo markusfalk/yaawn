@@ -1,15 +1,22 @@
 import {
+  type LoggedOutcome,
   type LoggedRun,
   type LoggedSession,
+  type RunState,
   type RunStep,
   RUN_STEPS,
 } from "./log-reader.js";
 import { retriedLabelOf, type SessionName, sessionNameOf } from "./names.js";
 import {
+  type PrOutcome,
   type TokenSplit,
   addSplits,
+  firstDeployOf,
+  issueOutcomeOf,
+  prOutcomeOf,
   sessionSplit,
   totalDurationOf,
+  workItemTypeOf,
 } from "./report.js";
 
 /** The stages of an issue's details in the order they show. */
@@ -85,7 +92,49 @@ export interface IssueDetails {
   readonly steps: readonly StepDetails[];
   readonly total: { readonly split: TokenSplit; readonly total: number } | undefined;
   readonly durationMs: number | undefined;
+  /** The issue's linked pull request; undefined when no outcome line records one. */
+  readonly pr: PrOutcome | undefined;
+  /**
+   * The outcome a missing pull request stands for: "noPr" for a spike, "notMerged" for a prototype; undefined when
+   * a pr line is recorded or the issue is of neither type, so nothing is guessed.
+   */
+  readonly absentPr: AbsentPr | undefined;
+  /** The issue's lifecycle milestones, oldest first. */
+  readonly timeline: Timeline;
 }
+
+/** What a missing pull request means for an issue whose type expects that. */
+export type AbsentPr = "noPr" | "notMerged";
+
+/** One milestone of an issue's lifecycle. */
+export type Milestone =
+  | { readonly kind: "issueCreated" }
+  | { readonly kind: "step"; readonly step: RunStep; readonly state: RunState }
+  | { readonly kind: "prOpened"; readonly number: number }
+  | { readonly kind: "prMerged"; readonly number: number }
+  | { readonly kind: "deployed"; readonly environment: string | undefined }
+  | { readonly kind: "issueClosed" };
+
+/** A milestone at its time; durationMs is the stage up to it from the milestone before, undefined for the first. */
+export interface TimelineStage {
+  readonly milestone: Milestone;
+  readonly time: number;
+  readonly durationMs: number | undefined;
+}
+
+/**
+ * The milestones of an issue that have a recorded time, oldest first; totalMs runs from the first to the last
+ * and is undefined with fewer than two. waiting is set for a pull request that is still open: how long it has
+ * been waiting for review and merge since its recorded openedAt.
+ */
+export interface Timeline {
+  readonly stages: readonly TimelineStage[];
+  readonly totalMs: number | undefined;
+  readonly waiting: { readonly number: number; readonly openedAt: number; readonly durationMs: number } | undefined;
+}
+
+/** A milestone at its recorded time, before its stage duration is known. */
+type DatedMilestone = Omit<TimelineStage, "durationMs">;
 
 /** A session label merged over runs before the shares are known. */
 interface MergedSession {
@@ -98,9 +147,14 @@ interface MergedSession {
 
 /**
  * Lists all five workflow steps in RUN_STEPS order: the implement step merges the sessions of its runs by label
- * into stages (implementStepOf); every other step lists its runs oldest first. No session is dropped.
+ * into stages (implementStepOf); every other step lists its runs oldest first. No session is dropped. outcomes are
+ * the issue's own outcome lines in log order; now is the report time an open pull request's waiting time runs to.
  */
-export function issueDetailsOf(runs: readonly LoggedRun[]): IssueDetails {
+export function issueDetailsOf(
+  runs: readonly LoggedRun[],
+  outcomes: readonly LoggedOutcome[] = [],
+  now: number = Date.now(),
+): IssueDetails {
   const sessions = runs.flatMap((run) => run.sessions);
   const totalSplit = usageSplit(sessions);
   const issueTotal = totalSplit === undefined ? 0 : tokensOf(totalSplit);
@@ -108,11 +162,88 @@ export function issueDetailsOf(runs: readonly LoggedRun[]): IssueDetails {
     const stepRuns = runs.filter((run) => run.step === step);
     return step === "implement" ? implementStepOf(stepRuns, issueTotal) : runsStepOf(step, stepRuns, issueTotal);
   });
+  const pr = prOutcomeOf(outcomes);
   return {
     steps,
     total: totalSplit === undefined ? undefined : { split: totalSplit, total: issueTotal },
     durationMs: totalDurationOf(sessions),
+    pr,
+    absentPr: pr === undefined ? absentPrOf(outcomes) : undefined,
+    timeline: timelineOf(runs, outcomes, pr, now),
   };
+}
+
+/** A spike's missing pull request is its expected outcome, a prototype's means it was never merged. */
+function absentPrOf(outcomes: readonly LoggedOutcome[]): AbsentPr | undefined {
+  switch (workItemTypeOf(issueOutcomeOf(outcomes))) {
+    case "Spike":
+      return "noPr";
+    case "Prototype":
+      return "notMerged";
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The milestones with a recorded time: issue created, each run by its log time, PR opened and merged, the first
+ * deployment and issue closed, sorted by time; milestones at the same time keep that order. A milestone without a
+ * recorded time is left out, never guessed.
+ */
+function timelineOf(
+  runs: readonly LoggedRun[],
+  outcomes: readonly LoggedOutcome[],
+  pr: PrOutcome | undefined,
+  now: number,
+): Timeline {
+  const stages = stagesOf(recordedMilestonesOf(runs, outcomes, pr));
+  const first = stages[0];
+  const last = stages.at(-1);
+  return {
+    stages,
+    totalMs: first === undefined || last === undefined || stages.length < 2 ? undefined : last.time - first.time,
+    waiting: waitingOf(pr, now),
+  };
+}
+
+/** The milestones with a recorded time, in lifecycle order; runs keep their file order among themselves. */
+function recordedMilestonesOf(
+  runs: readonly LoggedRun[],
+  outcomes: readonly LoggedOutcome[],
+  pr: PrOutcome | undefined,
+): DatedMilestone[] {
+  const issue = issueOutcomeOf(outcomes);
+  const deploy = firstDeployOf(outcomes);
+  const dated: { readonly milestone: Milestone; readonly time: number | undefined }[] = [
+    { milestone: { kind: "issueCreated" }, time: issue.createdAt },
+    ...runs.map((run) => ({ milestone: { kind: "step", step: run.step, state: run.state } as const, time: run.time })),
+    ...(pr === undefined
+      ? []
+      : [
+          { milestone: { kind: "prOpened", number: pr.number } as const, time: pr.openedAt },
+          { milestone: { kind: "prMerged", number: pr.number } as const, time: pr.mergedAt },
+        ]),
+    { milestone: { kind: "deployed", environment: deploy?.environment }, time: deploy?.deployedAt },
+    { milestone: { kind: "issueClosed" }, time: issue.closedAt ?? undefined },
+  ];
+  return dated.flatMap(({ milestone, time }) => (time === undefined ? [] : [{ milestone, time }]));
+}
+
+/** Sorts the milestones by time once (stable, so ties keep lifecycle order) and adds each one's gap to the previous. */
+function stagesOf(milestones: readonly DatedMilestone[]): Timeline["stages"] {
+  const sorted = [...milestones].sort((a, b) => a.time - b.time);
+  return sorted.map((stage, index) => ({
+    ...stage,
+    durationMs: index === 0 ? undefined : stage.time - (sorted[index - 1]?.time ?? stage.time),
+  }));
+}
+
+/** How long a pull request recorded as open and not merged has been waiting since its openedAt; else undefined. */
+function waitingOf(pr: PrOutcome | undefined, now: number): Timeline["waiting"] {
+  if (pr?.state !== "open" || pr.openedAt === undefined || pr.mergedAt !== undefined) {
+    return undefined;
+  }
+  return { number: pr.number, openedAt: pr.openedAt, durationMs: now - pr.openedAt };
 }
 
 /** The summed split of the sessions with usage; undefined when none has usage. */

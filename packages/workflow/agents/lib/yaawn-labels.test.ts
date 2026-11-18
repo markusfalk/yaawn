@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { groupLabel, groupLabelRemovals, isGroupLabel } from "./yaawn-labels.js";
+import { groupLabel, groupLabelRemovals, isGroupLabel, valueLabelChanges } from "./yaawn-labels.js";
 
 describe("group labels", () => {
   it("builds the label for a group number", () => {
@@ -31,5 +31,20 @@ describe("groupLabelRemovals", () => {
 
   it("leaves labels with a leading zero alone", () => {
     expect(groupLabelRemovals(4, ["Yaawn: implementation-group-01"])).toEqual([]);
+  });
+});
+
+describe("valueLabelChanges", () => {
+  it("adds the value-class label and then removes the label of another value class", () => {
+    const labels = ["bug", "Yaawn: Value: Efficiency"];
+
+    expect(valueLabelChanges(4, labels, "Customer")).toEqual([
+      { issue: 4, label: "Yaawn: Value: Customer", kind: "add" },
+      { issue: 4, label: "Yaawn: Value: Efficiency", kind: "remove" },
+    ]);
+  });
+
+  it("changes nothing when the issue already carries its value class", () => {
+    expect(valueLabelChanges(4, ["Yaawn: Value: Customer"], "Customer")).toEqual([]);
   });
 });

@@ -142,7 +142,7 @@ Prints a report of the token usage logged in `./.yaawn/metrics/runs/yaawn-<issue
 
 On a colour terminal, bars of a single session — peak context and the session rows of the issue details — are coloured by their peak context against the context limit (a session row by its highest recorded peak, not its summed tokens): red over the limit, orange at or above 90 %, the brand colour below; a session without a recorded peak stays in the brand colour. Bars of totals — the trend and the step and stage rows — stay in the brand colour.
 
-The limit is 120,000 tokens. Set `contextLimitTokens` in `.yaawn/yaawn-settings.json` to change it, e.g. `{ "contextLimitTokens": 200000 }`; a re-install keeps it. A value that is not a positive whole number stops the report with an error and exit code 1. Without a log or token data, the report prints a hint to run `/yaawn-implement-plan` first. The log format is documented in `.yaawn/metrics/README.md`.
+The limit is 120,000 tokens. Set `contextLimitTokens` in `.yaawn/yaawn-settings.json` to change it, e.g. `{ "contextLimitTokens": 200000 }`; a re-install keeps it. A value that is not a positive whole number stops the report with an error and exit code 1. Without a log, or with neither token data nor an outcome in it, the report prints a hint to run `/yaawn-implement-plan` first. The log format is documented in `.yaawn/metrics/README.md`.
 
 ## Behavior
 

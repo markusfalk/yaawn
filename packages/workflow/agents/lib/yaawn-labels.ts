@@ -15,6 +15,17 @@ const groupLabelPattern = /^Yaawn: implementation-group-([1-9]\d*)$/;
 const groupLabelColor = "5319E7";
 const groupLabelDescription = "Issues with this label can be implemented together in parallel";
 
+export const yaawnLabelPrefix = "Yaawn: ";
+export const valueLabelPrefix = `${yaawnLabelPrefix}Value: `;
+export const valueTypes = ["Commercial", "Efficiency", "Market", "Customer", "Future"] as const;
+export type ValueType = (typeof valueTypes)[number];
+const valueLabelColor = "1D76DB";
+
+const valueLabelDescription = (type: ValueType): string =>
+  `${type} value — the value type decided in refinement, set by /yaawn-save-plan`;
+
+export const valueLabel = (type: ValueType): string => `${valueLabelPrefix}${type}`;
+
 export const groupLabel = (group: number): string => `${groupLabelPrefix}${group}`;
 
 export const isGroupLabel = (label: string): boolean => label.startsWith(groupLabelPrefix);
@@ -24,6 +35,18 @@ export function groupLabelRemovals(issue: number, labels: string[]): LabelAction
   return labels
     .filter((label) => groupLabelPattern.test(label))
     .map((label): LabelAction => ({ issue, label, kind: "remove" }));
+}
+
+// The issue carries one value class: a re-save with another value type swaps
+// the label. The new label is added before the old one goes, so a failure
+// in between never leaves the issue without a class.
+export function valueLabelChanges(issue: number, labels: string[], type: ValueType): LabelAction[] {
+  const wanted = valueLabel(type);
+  const additions: LabelAction[] = labels.includes(wanted) ? [] : [{ issue, label: wanted, kind: "add" }];
+  const removals = labels
+    .filter((label) => label.startsWith(valueLabelPrefix) && label !== wanted)
+    .map((label): LabelAction => ({ issue, label, kind: "remove" }));
+  return [...additions, ...removals];
 }
 
 // --- gh
@@ -65,6 +88,18 @@ export async function ensureLabel(label: string, color: string, description: str
 
 export async function ensureGroupLabel(label: string): Promise<void> {
   await ensureLabel(label, groupLabelColor, groupLabelDescription);
+}
+
+// Creates the value-class label if missing and makes it the issue's only one.
+// Returns the changes made.
+export async function applyValueLabel(issue: number, type: ValueType): Promise<LabelAction[]> {
+  await ensureLabel(valueLabel(type), valueLabelColor, valueLabelDescription(type));
+  const changes = valueLabelChanges(issue, await issueLabels(issue), type);
+  for (const { label, kind } of changes) {
+    if (kind === "add") await addLabel(issue, label);
+    else await removeLabel(issue, label);
+  }
+  return changes;
 }
 
 // The one reset of the implementation-group labels, shared by every skill that

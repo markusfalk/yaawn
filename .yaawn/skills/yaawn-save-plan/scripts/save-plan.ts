@@ -14,11 +14,14 @@ import { gh } from "../../../lib/yaawn-gh.js";
 import { fetchBlockedBy } from "../../../lib/yaawn-issues.js";
 import {
   addLabel,
+  applyValueLabel,
   ensureLabel,
   issueLabels,
   readyLabel,
   removeGroupLabels,
   removeLabel,
+  valueLabel,
+  valueTypes,
 } from "../../../lib/yaawn-labels.js";
 import {
   type Section,
@@ -37,6 +40,7 @@ import {
   defaultBranches,
   listPorcelain,
 } from "../../../lib/yaawn-worktrees.js";
+import { appendIssueOutcome } from "../../yaawn-implement-plan/scripts/metrics.js";
 import {
   answerOpenQuestions,
   buildBody,
@@ -47,6 +51,7 @@ import {
   ownLlmPlanContent,
   planSubsections,
   readyBlocker,
+  savedValueType,
 } from "./plan-body.js";
 
 const refinementLabel = "Yaawn: To Be Refined";
@@ -431,6 +436,47 @@ function recordedBlockedBy(file: string): number[] | null {
   }
 }
 
+// Runs after the body is saved: labels the issue with the value type its
+// plan decided — carried forward from the body before the save when the new
+// plan has no "Value type" row — and appends a value-class line to the
+// issue's log in the plan's worktree. Neither failure fails the save, and one
+// never skips the other. The label comes from the fixed list of value types,
+// never from the body's text.
+export async function recordValueClass(
+  issue: number,
+  bodies: { before: string; after: string },
+  worktree: string,
+  now: Date = new Date(),
+): Promise<void> {
+  const type = savedValueType(bodies.before, bodies.after);
+  if (type === null) {
+    console.log(
+      `no value class: ### Design Decisions has no "Value type" row naming exactly one of ${valueTypes.join(", ")}`,
+    );
+    return;
+  }
+  const label = valueLabel(type);
+  try {
+    for (const change of await applyValueLabel(issue, type)) {
+      console.log(`${change.kind === "add" ? "added" : "removed"} label "${change.label}"`);
+    }
+  } catch (error) {
+    console.warn(`warning: could not add label "${label}" — add it manually: ${firstLine(errorMessage(error))}`);
+  }
+  try {
+    const log = appendIssueOutcome(worktree, issue, {
+      type: "outcome",
+      timestamp: now.toISOString(),
+      issue,
+      kind: "value-class",
+      label,
+    });
+    console.log(`value class recorded: ${log}`);
+  } catch (error) {
+    console.log(`WARN could not record the value class of #${issue}: ${firstLine(errorMessage(error))}`);
+  }
+}
+
 async function save(issue: number, files: PlanFiles): Promise<void> {
   const content = readNewContent(files);
   const oldBody = await fetchBody(issue);
@@ -443,6 +489,7 @@ async function save(issue: number, files: PlanFiles): Promise<void> {
   const after = { body: newBody, blockedBy: await readBlockedBy(issue) };
   if (groupingInputsChanged(before, after)) await removeGroupLabels(issue);
   await markReady(issue, content);
+  await recordValueClass(issue, { before: oldBody, after: newBody }, files.worktree);
 }
 
 function find(issueArgument: string | undefined): void {

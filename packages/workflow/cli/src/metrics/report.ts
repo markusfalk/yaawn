@@ -1,12 +1,134 @@
-import type {
-  AgentUsage,
-  LoggedRun,
-  LoggedSession,
-  MetricsLog,
-  RecordedPeak,
-  RunState,
-  UnreadableLine,
+import {
+  type AgentUsage,
+  type DeployOutcomeLine,
+  type IssueOutcomeLine,
+  type LoggedOutcome,
+  type LoggedRun,
+  type LoggedSession,
+  type MetricsLog,
+  type PrOutcomeLine,
+  type RecordedPeak,
+  type RunState,
+  type UnreadableLine,
+  YAAWN_LABEL_PREFIX,
 } from "./log-reader.js";
+
+/** A pull request with every field its outcome lines recorded, folded in log order; undefined is not recorded. */
+export type PrOutcome = Omit<PrOutcomeLine, "kind" | "time" | "issue">;
+
+const EMPTY_PR: PrOutcome = {
+  number: 0,
+  branch: undefined,
+  state: undefined,
+  openedAt: undefined,
+  mergedAt: undefined,
+  additions: undefined,
+  deletions: undefined,
+  reviewRounds: undefined,
+  comments: undefined,
+  verifyResult: undefined,
+};
+
+/**
+ * An issue's lifecycle and labels as its issue outcome lines recorded them; undefined is not recorded, a null
+ * closedAt records the issue as open.
+ */
+export type IssueOutcome = Omit<IssueOutcomeLine, "kind" | "time" | "issue">;
+
+const EMPTY_ISSUE: IssueOutcome = { createdAt: undefined, closedAt: undefined, labels: undefined };
+
+/**
+ * The issue's lifecycle and labels, its issue outcome lines folded in log order, a later recorded field winning;
+ * a recorded null closedAt wins too, so an issue reopened after its close reads as open again.
+ */
+export function issueOutcomeOf(outcomes: readonly LoggedOutcome[]): IssueOutcome {
+  return outcomes
+    .filter((outcome): outcome is IssueOutcomeLine => outcome.kind === "issue")
+    .reduce<IssueOutcome>(
+      (folded, line) => ({
+        createdAt: line.createdAt ?? folded.createdAt,
+        closedAt: line.closedAt === undefined ? folded.closedAt : line.closedAt,
+        labels: line.labels ?? folded.labels,
+      }),
+      EMPTY_ISSUE,
+    );
+}
+
+export const VALUE_LABEL_PREFIX = `${YAAWN_LABEL_PREFIX}Value: `;
+
+/** The value label among the labels; undefined when they carry none. */
+export function valueLabelAmong(labels: readonly string[]): string | undefined {
+  return labels.find((label) => label.startsWith(VALUE_LABEL_PREFIX));
+}
+
+/**
+ * The issue's value label, its value-class lines and its issue lines recording labels folded in log order: a
+ * value-class line sets it, an issue line's labels set it to their value label or clear it when they carry none.
+ * undefined when none is recorded or the latest recorded labels carry no value label.
+ */
+export function valueLabelOf(outcomes: readonly LoggedOutcome[]): string | undefined {
+  return outcomes.reduce<string | undefined>((folded, outcome) => {
+    if (outcome.kind === "value-class") {
+      return outcome.label;
+    }
+    return outcome.kind === "issue" && outcome.labels !== undefined ? valueLabelAmong(outcome.labels) : folded;
+  }, undefined);
+}
+
+/** The work-item types of the yaawn issue templates, each labelled "Yaawn: <type>", in report order. */
+export const WORK_ITEM_TYPES = ["Story", "Bug", "Refactor", "Spike", "Prototype", "Other"] as const;
+
+export type WorkItemType = (typeof WORK_ITEM_TYPES)[number];
+
+/** The first work-item type among the issue's recorded labels; undefined when it carries none or none is recorded. */
+export function workItemTypeOf(issue: IssueOutcome): WorkItemType | undefined {
+  return WORK_ITEM_TYPES.find((type) => issue.labels?.includes(`${YAAWN_LABEL_PREFIX}${type}`));
+}
+
+/** A deployment of the issue's change as its deploy outcome line recorded it. */
+export type DeployOutcome = Omit<DeployOutcomeLine, "kind" | "time" | "issue">;
+
+/** The issue's first deployment, the earliest deployedAt of its deploy lines; undefined when none is recorded. */
+export function firstDeployOf(outcomes: readonly LoggedOutcome[]): DeployOutcome | undefined {
+  const first = outcomes
+    .filter((outcome): outcome is DeployOutcomeLine => outcome.kind === "deploy")
+    .reduce<DeployOutcomeLine | undefined>(
+      (earliest, line) => (earliest === undefined || line.deployedAt < earliest.deployedAt ? line : earliest),
+      undefined,
+    );
+  return first === undefined
+    ? undefined
+    : { deployedAt: first.deployedAt, environment: first.environment, source: first.source };
+}
+
+/**
+ * The pull request of the issue's latest pr outcome line, its fields folded over all pr lines of that number in log
+ * order, a later recorded field replacing an earlier one; undefined when the outcomes record no pull request.
+ */
+export function prOutcomeOf(outcomes: readonly LoggedOutcome[]): PrOutcome | undefined {
+  const prLines = outcomes.filter((outcome): outcome is PrOutcomeLine => outcome.kind === "pr");
+  const latest = prLines.at(-1);
+  if (latest === undefined) {
+    return undefined;
+  }
+  return prLines
+    .filter((line) => line.number === latest.number)
+    .reduce<PrOutcome>(
+      (folded, line) => ({
+        number: line.number,
+        branch: line.branch ?? folded.branch,
+        state: line.state ?? folded.state,
+        openedAt: line.openedAt ?? folded.openedAt,
+        mergedAt: line.mergedAt ?? folded.mergedAt,
+        additions: line.additions ?? folded.additions,
+        deletions: line.deletions ?? folded.deletions,
+        reviewRounds: line.reviewRounds ?? folded.reviewRounds,
+        comments: line.comments ?? folded.comments,
+        verifyResult: line.verifyResult ?? folded.verifyResult,
+      }),
+      { ...EMPTY_PR, number: latest.number },
+    );
+}
 
 /** The tokens of a run split into freshly read input, cached input and output. */
 export interface TokenSplit {

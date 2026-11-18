@@ -12,6 +12,7 @@ import path from "node:path";
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import type { PeakContext } from "./peak.js";
 import type { LaneOutcomeState, StageLabel } from "./stages.js";
+import { valueLabelPrefix, yaawnLabelPrefix } from "../../../lib/yaawn-labels.js";
 import { plansDir } from "../../../lib/yaawn-paths.js";
 import type { TokenCount } from "../../../lib/yaawn-tokens.js";
 import {
@@ -92,6 +93,214 @@ export interface StepMetric {
   agent: AgentName | "unknown";
   durationMs?: number;
   sessions: LaneSession[];
+}
+
+// Outcome lines record what an issue's work produced, next to its run lines
+// in the same log: the pull request, its deployment, the issue's value class
+// and lifecycle. `yaawn metrics` folds them per issue in log order, later
+// recorded fields winning, so a line only carries the fields it knows.
+export const outcomeKinds = ["pr", "deploy", "value-class", "issue"] as const;
+export type OutcomeKind = (typeof outcomeKinds)[number];
+export const prStates = ["open", "merged", "closed"] as const;
+export type PrState = (typeof prStates)[number];
+export const outcomeVerifyResults = ["passed", "failed", "missing"] as const;
+export type OutcomeVerifyResult = (typeof outcomeVerifyResults)[number];
+
+export interface OutcomeBase {
+  type: "outcome";
+  timestamp: string;
+  issue: number;
+}
+
+export interface PrOutcomeMetric extends OutcomeBase {
+  kind: "pr";
+  number: number;
+  branch?: string;
+  state?: PrState;
+  openedAt?: string;
+  mergedAt?: string;
+  additions?: number;
+  deletions?: number;
+  reviewRounds?: number;
+  comments?: number;
+  verifyResult?: OutcomeVerifyResult;
+}
+
+export interface DeployOutcomeMetric extends OutcomeBase {
+  kind: "deploy";
+  deployedAt: string;
+  environment?: string;
+  source?: string;
+}
+
+// label is the full label, e.g. "Yaawn: Value: Efficiency".
+export interface ValueClassOutcomeMetric extends OutcomeBase {
+  kind: "value-class";
+  label: string;
+}
+
+export interface IssueOutcomeMetric extends OutcomeBase {
+  kind: "issue";
+  createdAt?: string;
+  closedAt?: string;
+  labels?: string[];
+}
+
+export type OutcomeMetric =
+  | PrOutcomeMetric
+  | DeployOutcomeMetric
+  | ValueClassOutcomeMetric
+  | IssueOutcomeMetric;
+
+// One line of the issue's metrics log.
+type MetricLine = RunMetric | StepMetric | OutcomeMetric;
+
+// Outcome lines must read back in `yaawn metrics`, so they are validated
+// field by field before they are written, and bounded like the report reads
+// them: a bogus field fails the append instead of landing in the log.
+const maxBranchLength = 255;
+const maxOutcomeNameLength = 100;
+const maxOutcomeLabels = 20;
+const maxTimestampLength = 64;
+const controlCharacter = /\p{Cc}/u;
+
+function positiveIntegerOf(value: unknown, label: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
+    throw new Error(`outcome field ${label} is not a positive whole number`);
+  }
+  return value;
+}
+
+function countOf(value: unknown, label: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    throw new Error(`outcome field ${label} is not a non-negative whole number`);
+  }
+  return value;
+}
+
+function timestampOf(value: unknown, label: string): string {
+  const valid =
+    typeof value === "string" &&
+    value.length <= maxTimestampLength &&
+    !Number.isNaN(Date.parse(value));
+  if (!valid) throw new Error(`outcome field ${label} is not a timestamp`);
+  return value;
+}
+
+function textOf(value: unknown, label: string, maxLength: number): string {
+  const valid =
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= maxLength &&
+    !controlCharacter.test(value);
+  if (!valid) throw new Error(`outcome field ${label} is not one line of at most ${maxLength} characters`);
+  return value;
+}
+
+const nameOf = (value: unknown, label: string): string =>
+  textOf(value, label, maxOutcomeNameLength);
+
+const branchOf = (value: unknown, label: string): string =>
+  textOf(value, label, maxBranchLength);
+
+function oneOf<T extends string>(known: readonly T[], value: unknown, label: string): T {
+  const match = known.find((candidate) => candidate === value);
+  if (match === undefined) throw new Error(`outcome field ${label} is not one of ${known.join(", ")}`);
+  return match;
+}
+
+function yaawnLabelOf(value: unknown, label: string, prefix: string): string {
+  const text = nameOf(value, label);
+  if (!text.startsWith(prefix) || text.length === prefix.length) {
+    throw new Error(`outcome field ${label} is not a "${prefix}" label`);
+  }
+  return text;
+}
+
+function yaawnLabelsOf(value: unknown, label: string): string[] {
+  if (!Array.isArray(value) || value.length > maxOutcomeLabels) {
+    throw new Error(`outcome field ${label} is not a list of at most ${maxOutcomeLabels} labels`);
+  }
+  return value.map((entry, index) => yaawnLabelOf(entry, `${label}[${index}]`, yaawnLabelPrefix));
+}
+
+// An absent field stays absent, a present one must be valid.
+function optionalField<K extends string, T>(
+  fields: Fields,
+  key: K,
+  parse: (value: unknown, label: string) => T,
+): Partial<Record<K, T>> {
+  const value = fields[key];
+  return value === undefined ? {} : ({ [key]: parse(value, key) } as Partial<Record<K, T>>);
+}
+
+function prOutcomeOf(fields: Fields, base: OutcomeBase): PrOutcomeMetric {
+  return {
+    ...base,
+    kind: "pr",
+    number: positiveIntegerOf(fields.number, "number"),
+    ...optionalField(fields, "branch", branchOf),
+    ...optionalField(fields, "state", (value, label) => oneOf(prStates, value, label)),
+    ...optionalField(fields, "openedAt", timestampOf),
+    ...optionalField(fields, "mergedAt", timestampOf),
+    ...optionalField(fields, "additions", countOf),
+    ...optionalField(fields, "deletions", countOf),
+    ...optionalField(fields, "reviewRounds", countOf),
+    ...optionalField(fields, "comments", countOf),
+    ...optionalField(fields, "verifyResult", (value, label) =>
+      oneOf(outcomeVerifyResults, value, label),
+    ),
+  };
+}
+
+function deployOutcomeOf(fields: Fields, base: OutcomeBase): DeployOutcomeMetric {
+  return {
+    ...base,
+    kind: "deploy",
+    deployedAt: timestampOf(fields.deployedAt, "deployedAt"),
+    ...optionalField(fields, "environment", nameOf),
+    ...optionalField(fields, "source", nameOf),
+  };
+}
+
+function valueClassOutcomeOf(fields: Fields, base: OutcomeBase): ValueClassOutcomeMetric {
+  return {
+    ...base,
+    kind: "value-class",
+    label: yaawnLabelOf(fields.label, "label", valueLabelPrefix),
+  };
+}
+
+function issueOutcomeOf(fields: Fields, base: OutcomeBase): IssueOutcomeMetric {
+  return {
+    ...base,
+    kind: "issue",
+    ...optionalField(fields, "createdAt", timestampOf),
+    ...optionalField(fields, "closedAt", timestampOf),
+    ...optionalField(fields, "labels", yaawnLabelsOf),
+  };
+}
+
+// A copy of the outcome holding only its kind's own fields, each validated;
+// throws on anything else, so no stray field (or secret) reaches the log.
+export function outcomeMetricOf(value: unknown): OutcomeMetric {
+  const fields = fieldsOf(value, "outcome");
+  if (fields.type !== "outcome") throw new Error('outcome field type is not "outcome"');
+  const base: OutcomeBase = {
+    type: "outcome",
+    timestamp: timestampOf(fields.timestamp, "timestamp"),
+    issue: positiveIntegerOf(fields.issue, "issue"),
+  };
+  switch (oneOf(outcomeKinds, fields.kind, "kind")) {
+    case "pr":
+      return prOutcomeOf(fields, base);
+    case "deploy":
+      return deployOutcomeOf(fields, base);
+    case "value-class":
+      return valueClassOutcomeOf(fields, base);
+    case "issue":
+      return issueOutcomeOf(fields, base);
+  }
 }
 
 // The lane's sessions ran with all tools allowed, so its metrics file is
@@ -193,13 +402,17 @@ export function appendRunMetric(
   record: RunMetric | StepMetric,
   logPath: string,
 ): void {
+  appendLine(record, logPath);
+}
+
+function appendLine(line: MetricLine, logPath: string): void {
   mkdirSync(path.dirname(logPath), { recursive: true });
   const descriptor = openSync(
     logPath,
     constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | constants.O_NOFOLLOW,
   );
   try {
-    writeSync(descriptor, `${JSON.stringify(record)}\n`);
+    writeSync(descriptor, `${JSON.stringify(line)}\n`);
   } finally {
     closeSync(descriptor);
   }
@@ -227,9 +440,28 @@ export function appendIssueRunMetric(
   issue: number,
   record: RunMetric | StepMetric,
 ): string {
+  return appendIssueLine(worktree, issue, record);
+}
+
+// Appends one outcome line to the issue's own log in its worktree. Only the
+// outcome's own validated fields are written; an invalid outcome, or one
+// that names another issue, throws before the log is touched.
+export function appendIssueOutcome(
+  worktree: string,
+  issue: number,
+  record: OutcomeMetric,
+): string {
+  const outcome = outcomeMetricOf(record);
+  if (outcome.issue !== issue) {
+    throw new Error(`outcome names #${outcome.issue}, expected #${issue}`);
+  }
+  return appendIssueLine(worktree, issue, outcome);
+}
+
+function appendIssueLine(worktree: string, issue: number, line: MetricLine): string {
   realDirBelow(worktree, issueMetricsDir);
   const logPath = path.join(worktree, issueMetricsLogPath(issue));
-  appendRunMetric(record, logPath);
+  appendLine(line, logPath);
   return logPath;
 }
 

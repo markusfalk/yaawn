@@ -13,7 +13,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   type LaneSession,
+  type OutcomeMetric,
+  type PrOutcomeMetric,
   type RunMetric,
+  appendIssueOutcome,
   appendIssueRunMetric,
   appendRunMetric,
   laneMetricsPath,
@@ -131,6 +134,105 @@ describe("appendIssueRunMetric", () => {
     expect(() => appendIssueRunMetric(dir, 106, record())).toThrow();
     expect(readdirSync(outside)).toEqual([]);
     expect(existsSync(logPath)).toBe(false);
+  });
+});
+
+describe("appendIssueOutcome", () => {
+  const prOutcome: PrOutcomeMetric = {
+    type: "outcome",
+    timestamp: "2026-11-06T09:00:00.000Z",
+    issue: 106,
+    kind: "pr",
+    number: 412,
+    branch: "yaawn/106",
+    state: "open",
+    openedAt: "2026-11-06T09:00:00.000Z",
+    verifyResult: "passed",
+  };
+  const issueLog = (): string =>
+    path.join(dir, ".yaawn", "metrics", "runs", "yaawn-106.jsonl");
+
+  it("appends the outcome to the issue's own log, after its run lines", () => {
+    appendIssueRunMetric(dir, 106, record());
+    const written = appendIssueOutcome(dir, 106, prOutcome);
+    expect(written).toBe(issueLog());
+    const lines = readFileSync(written, "utf-8").trim().split("\n");
+    expect(lines.map((line) => JSON.parse(line) as unknown)).toEqual([record(), prOutcome]);
+  });
+
+  it("appends every outcome kind with only its own fields", () => {
+    const outcomes: OutcomeMetric[] = [
+      { ...prOutcome, mergedAt: "2026-11-07T10:00:00.000Z", additions: 120, deletions: 4, reviewRounds: 2, comments: 0 },
+      {
+        type: "outcome",
+        timestamp: "2026-11-07T11:00:00.000Z",
+        issue: 106,
+        kind: "deploy",
+        deployedAt: "2026-11-07T11:00:00.000Z",
+        environment: "production",
+        source: "github-deployments",
+      },
+      {
+        type: "outcome",
+        timestamp: "2026-11-05T08:00:00.000Z",
+        issue: 106,
+        kind: "value-class",
+        label: "Yaawn: Value: Efficiency",
+      },
+      {
+        type: "outcome",
+        timestamp: "2026-11-07T12:00:00.000Z",
+        issue: 106,
+        kind: "issue",
+        createdAt: "2026-11-01T08:00:00.000Z",
+        closedAt: "2026-11-07T12:00:00.000Z",
+        labels: ["Yaawn: Story", "Yaawn: Value: Efficiency"],
+      },
+    ];
+    for (const outcome of outcomes) {
+      const withSecret = { ...outcome, token: "ghp_secret" };
+      appendIssueOutcome(dir, 106, withSecret);
+    }
+    const lines = readFileSync(issueLog(), "utf-8").trim().split("\n");
+    expect(lines.map((line) => JSON.parse(line) as unknown)).toEqual(outcomes);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ["another issue's number", { ...prOutcome, issue: 107 }],
+    ["a non-outcome type", { ...prOutcome, type: "run" }],
+    ["an unknown kind", { ...prOutcome, kind: "merge" }],
+    ["a non-ISO timestamp", { ...prOutcome, timestamp: "yesterday" }],
+    ["a missing PR number", { ...prOutcome, number: undefined }],
+    ["a zero PR number", { ...prOutcome, number: 0 }],
+    ["a fractional PR number", { ...prOutcome, number: 1.5 }],
+    ["an unknown PR state", { ...prOutcome, state: "draft" }],
+    ["an unknown verify result", { ...prOutcome, verifyResult: "ok" }],
+    ["a non-ISO openedAt", { ...prOutcome, openedAt: "soon" }],
+    ["negative additions", { ...prOutcome, additions: -1 }],
+    ["infinite comments", { ...prOutcome, comments: Number.POSITIVE_INFINITY }],
+    ["an empty branch", { ...prOutcome, branch: "" }],
+    ["a branch with a newline", { ...prOutcome, branch: "yaawn/106\n- injected" }],
+    ["an overlong branch", { ...prOutcome, branch: "b".repeat(256) }],
+    ["a deploy without deployedAt", { ...prOutcome, kind: "deploy", deployedAt: undefined }],
+    [
+      "a deploy with an overlong environment",
+      { ...prOutcome, kind: "deploy", deployedAt: prOutcome.timestamp, environment: "e".repeat(101) },
+    ],
+    ["a value class without the Yaawn prefix", { ...prOutcome, kind: "value-class", label: "Efficiency" }],
+    ["a value class without a label", { ...prOutcome, kind: "value-class", label: undefined }],
+    ["an issue with a non-Yaawn label", { ...prOutcome, kind: "issue", labels: ["bug"] }],
+    ["an issue with labels as a string", { ...prOutcome, kind: "issue", labels: "Yaawn: Story" }],
+    [
+      "an issue with too many labels",
+      {
+        ...prOutcome,
+        kind: "issue",
+        labels: Array.from({ length: 21 }, (_, index) => `Yaawn: Label ${index}`),
+      },
+    ],
+  ])("refuses an outcome with %s and leaves the log untouched", (_, outcome) => {
+    expect(() => appendIssueOutcome(dir, 106, outcome as unknown as OutcomeMetric)).toThrow();
+    expect(existsSync(issueLog())).toBe(false);
   });
 });
 

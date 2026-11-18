@@ -12,6 +12,7 @@ import {
   demoteHeadings,
   implementationPlanTitle,
   issueSubsections,
+  valueTypeOf,
 } from "./plan-body.js";
 
 // The "Implementation Plan" section of .github/ISSUE_TEMPLATE/yaawn-story.md.
@@ -329,5 +330,60 @@ describe("answerOpenQuestions", () => {
   it("leaves the section unchanged when there is nothing to answer", () => {
     const result = answerOpenQuestions(section, new Map());
     expect(result.section).toBe(section);
+  });
+});
+
+describe("valueTypeOf", () => {
+  const decisions = (...rows: string[]): string =>
+    buildBody(
+      templateBody,
+      new Map([
+        ...content,
+        [
+          "Design Decisions",
+          [
+            "| #   | Decision | Choice | Rationale |",
+            "| --- | -------- | ------ | --------- |",
+            "| 1   | Rollout strategy | Ship directly | CLI orchestrator |",
+            ...rows,
+          ].join("\n"),
+        ],
+      ]),
+    );
+
+  it("reads the value type decided in refinement from the Design Decisions table", () => {
+    expect(valueTypeOf(decisions("| 2   | Value type | **customer** — onboarding | Users asked for it |"))).toBe(
+      "Customer",
+    );
+  });
+
+  it("finds none when no row names one of the five value types, or rows name different ones", () => {
+    expect(valueTypeOf(decisions())).toBeNull();
+    expect(valueTypeOf(decisions("| 2   | Value type | Fun | - |"))).toBeNull();
+    expect(
+      valueTypeOf(decisions("| 2   | Value type | Market | - |", "| 3   | value type | Future | - |")),
+    ).toBeNull();
+  });
+
+  it("accepts one type, optionally followed by \"value\" and an explanation after a dash or colon", () => {
+    expect(valueTypeOf(decisions("| 2   | Value type | Future value | - |"))).toBe("Future");
+    expect(valueTypeOf(decisions("| 2   | Value type | Market - new segment | - |"))).toBe("Market");
+    expect(valueTypeOf(decisions("| 2   | Value type | Efficiency: fewer manual steps | - |"))).toBe("Efficiency");
+  });
+
+  it("finds none for alternatives or a type with an unrecognized suffix", () => {
+    expect(valueTypeOf(decisions("| 2   | Value type | Customer/Future | - |"))).toBeNull();
+    expect(valueTypeOf(decisions("| 2   | Value type | Customer / Market | - |"))).toBeNull();
+    expect(valueTypeOf(decisions("| 2   | Value type | Commercial or Future | - |"))).toBeNull();
+    expect(valueTypeOf(decisions("| 2   | Value type | Future2 | - |"))).toBeNull();
+  });
+
+  it("ignores a value type row outside the Design Decisions table", () => {
+    const body = decisions().replace(
+      "| 1   | Which cache? | Dev | Redis |",
+      "| 1   | Value type | Commercial | - |",
+    );
+
+    expect(valueTypeOf(body)).toBeNull();
   });
 });

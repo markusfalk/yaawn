@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   type PushedState,
@@ -6,6 +10,7 @@ import {
   parseVerifyResult,
   pullRequestTitle,
   pushedStateFailures,
+  recordPullRequestOutcome,
 } from "./pull-request.js";
 
 const { ghMock } = vi.hoisted(() => ({
@@ -118,5 +123,140 @@ describe("createPullRequest", () => {
         "yaawn/25",
       ],
     );
+  });
+});
+
+describe("recordPullRequestOutcome", () => {
+  const url = "https://github.com/markusfalk/yaawn/pull/42";
+  const now = new Date("2026-11-17T10:00:00.000Z");
+  let worktree: string | undefined;
+
+  const recordIn = (dir: string): Promise<string | null> =>
+    recordPullRequestOutcome({
+      issue: 25,
+      url,
+      branch: "yaawn/25",
+      verifyResult: "passed",
+      worktree: dir,
+      now,
+    });
+
+  const createWorktree = (): string => {
+    worktree = mkdtempSync(path.join(tmpdir(), "yaawn-pr-outcome-"));
+    return worktree;
+  };
+
+  const logPathIn = (dir: string): string =>
+    path.join(dir, ".yaawn", "metrics", "runs", "yaawn-25.jsonl");
+
+  afterEach(() => {
+    if (worktree) rmSync(worktree, { recursive: true, force: true });
+    worktree = undefined;
+  });
+
+  it("records the opened pull request with its number, branch, open time and verification result in the issue's log", async () => {
+    const dir = createWorktree();
+    ghMock.mockResolvedValue('{"number":42,"createdAt":"2026-11-10T09:00:00Z"}\n');
+
+    const written = await recordIn(dir);
+
+    expect(ghMock).toHaveBeenCalledWith(["pr", "view", url, "--json", "number,createdAt"]);
+    expect(written).toBe(logPathIn(dir));
+    const lines = readFileSync(logPathIn(dir), "utf-8").trim().split("\n");
+    expect(lines.map((line) => JSON.parse(line))).toEqual([
+      {
+        type: "outcome",
+        timestamp: now.toISOString(),
+        issue: 25,
+        kind: "pr",
+        number: 42,
+        branch: "yaawn/25",
+        state: "open",
+        openedAt: "2026-11-10T09:00:00Z",
+        verifyResult: "passed",
+      },
+    ]);
+  });
+
+  const writeLog = (dir: string, content: string): void => {
+    mkdirSync(path.dirname(logPathIn(dir)), { recursive: true });
+    writeFileSync(logPathIn(dir), content);
+  };
+
+  it("does not record the pull request again when its log already holds it", async () => {
+    const dir = createWorktree();
+    const existing =
+      '{"type":"run","timestamp":"2026-11-09T08:00:00.000Z","issue":25}\n' +
+      '{"type":"outcome","timestamp":"2026-11-10T09:05:00.000Z","issue":25,"kind":"pr","number":42,"branch":"yaawn/25","state":"open","openedAt":"2026-11-10T09:00:00.000Z","verifyResult":"passed"}\n';
+    writeLog(dir, existing);
+    ghMock.mockResolvedValue('{"number":42,"createdAt":"2026-11-10T09:00:00Z"}\n');
+
+    expect(await recordIn(dir)).toBeNull();
+    expect(readFileSync(logPathIn(dir), "utf-8")).toBe(existing);
+  });
+
+  it("completes a pull request line that lacks the branch, open time and verification result", async () => {
+    const dir = createWorktree();
+    writeLog(
+      dir,
+      '{"type":"outcome","timestamp":"2026-11-10T09:05:00.000Z","issue":25,"kind":"pr","number":42,"state":"open"}\n',
+    );
+    ghMock.mockResolvedValue('{"number":42,"createdAt":"2026-11-10T09:00:00Z"}\n');
+
+    expect(await recordIn(dir)).toBe(logPathIn(dir));
+  });
+
+  it("records the pull request when its only line lacks the issue and timestamp", async () => {
+    const dir = createWorktree();
+    writeLog(dir, '{"type":"outcome","kind":"pr","number":42,"branch":"yaawn/25","openedAt":"2026-11-10T09:00:00Z","verifyResult":"passed"}\n');
+    ghMock.mockResolvedValue('{"number":42,"createdAt":"2026-11-10T09:00:00Z"}\n');
+
+    expect(await recordIn(dir)).toBe(logPathIn(dir));
+  });
+
+  it("records the pull request when its only line names another issue", async () => {
+    const dir = createWorktree();
+    writeLog(
+      dir,
+      '{"type":"outcome","timestamp":"2026-11-10T09:05:00.000Z","issue":26,"kind":"pr","number":42,"branch":"yaawn/25","openedAt":"2026-11-10T09:00:00Z","verifyResult":"passed"}\n',
+    );
+    ghMock.mockResolvedValue('{"number":42,"createdAt":"2026-11-10T09:00:00Z"}\n');
+
+    expect(await recordIn(dir)).toBe(logPathIn(dir));
+  });
+
+  it("records the pull request again when the verification result changed", async () => {
+    const dir = createWorktree();
+    writeLog(
+      dir,
+      '{"type":"outcome","timestamp":"2026-11-10T09:05:00.000Z","issue":25,"kind":"pr","number":42,"branch":"yaawn/25","openedAt":"2026-11-10T09:00:00Z","verifyResult":"failed"}\n',
+    );
+    ghMock.mockResolvedValue('{"number":42,"createdAt":"2026-11-10T09:00:00Z"}\n');
+
+    expect(await recordIn(dir)).toBe(logPathIn(dir));
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "refuses a named pipe at the log path instead of waiting for a writer",
+    async () => {
+      const dir = createWorktree();
+      mkdirSync(path.dirname(logPathIn(dir)), { recursive: true });
+      execFileSync("mkfifo", [logPathIn(dir)]);
+      ghMock.mockResolvedValue('{"number":42,"createdAt":"2026-11-10T09:00:00Z"}\n');
+
+      await expect(
+        recordIn(dir),
+      ).rejects.toThrow("is not a regular file");
+    },
+  );
+
+  it("refuses an invalid gh answer without touching the log", async () => {
+    const dir = createWorktree();
+    ghMock.mockResolvedValue('{"number":"42; rm -rf","createdAt":"x"}\n');
+
+    await expect(
+      recordIn(dir),
+    ).rejects.toThrow();
+    expect(existsSync(logPathIn(dir))).toBe(false);
   });
 });

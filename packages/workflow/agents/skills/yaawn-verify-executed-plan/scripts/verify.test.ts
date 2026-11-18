@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { succeeds } from "../../../lib/yaawn-gh.js";
+import { gh, succeeds } from "../../../lib/yaawn-gh.js";
 import type { Issue } from "../../../lib/yaawn-issues.js";
 import { removeGroupLabels } from "../../../lib/yaawn-labels.js";
 import type { LeftoverSession } from "../../../lib/yaawn-processes.js";
@@ -24,6 +24,7 @@ import type {
   RemovalFacts,
   WorktreeRemoval,
 } from "../../../lib/yaawn-worktree-removal.js";
+import { currentToplevel } from "../../../lib/yaawn-worktrees.js";
 import {
   createPullRequest,
   defaultBranchFailure,
@@ -52,8 +53,12 @@ const { unresolvedMessage } = vi.hoisted(() => ({
   unresolvedMessage: "could not resolve the worktree for #80",
 }));
 
+// The gh CLI is never reached: a test that needs its answer stubs it.
 vi.mock("../../../lib/yaawn-gh.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
+  gh: vi.fn(async () => {
+    throw new Error("gh is not available in tests");
+  }),
   succeeds: vi.fn(async (command: string) => command !== "pgrep"),
 }));
 
@@ -82,6 +87,7 @@ vi.mock("./pull-request.js", async (importOriginal) => ({
 
 vi.mock("../../../lib/yaawn-worktrees.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
+  currentToplevel: vi.fn(() => worktreePath),
   uncommittedChanges: vi.fn(async () => ""),
 }));
 
@@ -742,9 +748,15 @@ describe("finish", () => {
 
 describe("finish: pull request setting", () => {
   let mainCopyDir: string;
+  let worktreeDir: string;
 
   beforeEach(() => {
     mainCopyDir = mkdtempSync(path.join(tmpdir(), "yaawn-finish-settings-"));
+    worktreeDir = mkdtempSync(path.join(tmpdir(), "yaawn-finish-worktree-"));
+    vi.mocked(currentToplevel).mockReturnValue(worktreeDir);
+    vi.mocked(gh).mockResolvedValue(
+      '{"number":81,"createdAt":"2026-11-17T09:00:00Z"}\n',
+    );
     vi.mocked(createPullRequest).mockClear();
     vi.mocked(openPullRequestUrl).mockClear();
     vi.mocked(removeReadyLabel).mockClear();
@@ -752,8 +764,21 @@ describe("finish: pull request setting", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    vi.mocked(currentToplevel).mockReset();
+    vi.mocked(gh).mockReset();
     rmSync(mainCopyDir, { recursive: true, force: true });
+    rmSync(worktreeDir, { recursive: true, force: true });
   });
+
+  const outcomeLog = (): string =>
+    path.join(worktreeDir, ".yaawn", "metrics", "runs", "yaawn-80.jsonl");
+
+  const outcomeLines = (): unknown[] =>
+    readFileSync(outcomeLog(), "utf-8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
 
   const settingFromMainCopy = (): boolean =>
     readPullRequestSetting(mainCopyDir);
@@ -813,6 +838,66 @@ describe("finish: pull request setting", () => {
     expect(removeGroupLabels).toHaveBeenCalledWith(issue.number);
     expect(printed(log)).toContain(
       `worktree removal: removable — ${worktreePath} (local branch ${branch})`,
+    );
+  });
+
+  it("records the pull request outcome in the issue's log after opening the pull request", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-17T10:00:00.000Z"));
+
+    expect(await finish(issue.number, okSwitch(), probeWith(), pullRequestOn)).toBe(
+      true,
+    );
+
+    expect(outcomeLines()).toEqual([
+      {
+        type: "outcome",
+        timestamp: "2026-11-17T10:00:00.000Z",
+        issue: 80,
+        kind: "pr",
+        number: 81,
+        branch: "yaawn/80",
+        state: "open",
+        openedAt: "2026-11-17T09:00:00Z",
+        verifyResult: "passed",
+      },
+    ]);
+    expect(printed(log)).toContain(
+      "pull request outcome recorded: .yaawn/metrics/runs/yaawn-80.jsonl",
+    );
+  });
+
+  it("does not record the pull request outcome again when finish runs a second time", async () => {
+    await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+    const recorded = readFileSync(outcomeLog(), "utf-8");
+    log.mockClear();
+    vi.mocked(openPullRequestUrl).mockResolvedValueOnce(
+      "https://github.com/owner/repo/pull/81",
+    );
+
+    expect(await finish(issue.number, okSwitch(), probeWith(), pullRequestOn)).toBe(
+      true,
+    );
+
+    expect(readFileSync(outcomeLog(), "utf-8")).toBe(recorded);
+    expect(printed(log)).not.toContain("pull request outcome recorded");
+    expect(printed(log)).toContain(
+      `worktree removal: removable — ${worktreePath} (local branch ${branch})`,
+    );
+  });
+
+  it("still finishes and warns when the pull request outcome cannot be recorded", async () => {
+    vi.mocked(gh).mockRejectedValueOnce(new Error("gh failed"));
+
+    expect(await finish(issue.number, okSwitch(), probeWith(), pullRequestOn)).toBe(
+      true,
+    );
+
+    expect(existsSync(outcomeLog())).toBe(false);
+    expect(removeReadyLabel).toHaveBeenCalledWith(issue.number);
+    expect(removeGroupLabels).toHaveBeenCalledWith(issue.number);
+    expect(printed(log)).toContain(
+      "WARN could not record the pull request outcome for #80: gh failed",
     );
   });
 

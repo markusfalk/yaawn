@@ -2,9 +2,9 @@
 
 The run logs are the long-term record of the token usage of all five plan workflow steps — `/yaawn-prepare-plan`, `/yaawn-create-plan`, `/yaawn-save-plan`, `/yaawn-implement-plan` and `/yaawn-verify-executed-plan`. Unlike `.yaawn/plans/` (gitignored, deletable at any time), they are meant to be committed, so token usage and failures can be observed over time.
 
-Each issue has its own log, `runs/yaawn-<issue>.jsonl`, written in the issue's worktree — never in the main copy — and committed with the issue's branch. A step's finish creates the worktree when it is missing (verify only uses an existing one); a step finished without an issue records nothing.
+Each issue has its own log, `runs/yaawn-<issue>.jsonl`, written by the workflow steps in the issue's worktree — never in the main copy — and committed with the issue's branch. A step's finish creates the worktree when it is missing (verify only uses an existing one); a step finished without an issue records nothing. The one exception is the [metrics report](#metrics-report): it caches what it learns from GitHub as outcome lines in the main copy's logs (see [GitHub caching](#github-caching)).
 
-One JSON object per line. There are two kinds of lines, told apart by `step`.
+One JSON object per line. There are three kinds of lines: [outcome lines](#outcome-lines) carry `"type":"outcome"`; the others are run lines, told apart by `step`.
 
 ### Implement lines
 
@@ -24,7 +24,7 @@ Appended by `/yaawn-implement-plan` when a lane ends (`done`, `failed`, or `stop
   - `null` means **not recorded** — the per-call data was missing or unreadable. The session total is never used in its place. A missing `peakContext` key means the line was logged before peaks were recorded; older lines stay unchanged.
 - A `stopped` lane lists its sessions too, including the one still running when it was stopped: its `usage` is `null` and its `peakContext` covers the calls made until then (or is `null`).
 - Token usage is recorded on every run, not only `--debug` runs.
-- `step` is `"implement"`. A line without a known `step` is unreadable.
+- `step` is `"implement"`. A run line without a known `step` is unreadable.
 
 ### Step lines
 
@@ -57,6 +57,31 @@ npx tsx .yaawn/skills/yaawn-implement-plan/scripts/step-usage.ts finish <step> [
 - `sessions` holds one entry named after the step. `usage` adds the main agent and its subagents together as `{ "allAgents": … }`: Copilot sums every usage record of the session's `events.jsonl` in the window, Claude every message's usage (each message once) of the session's transcript and its subagent transcripts, Vibe every model call (`core_input` record, each `action_id` once) of the `journal/*.jsonl` files of its unified session (`logs/session/unified/<uuid>/`) and of its child sessions linked via `parent_session_id`/`child_sessions`. Its `peakContext` is the largest single call in the window (`kind` `"peak"`, cached input included, child sessions too) — like Copilot and Claude. A legacy Vibe session (without a unified session folder) has no per-call records: its `usage` stays `null` and its `peakContext` is the session's last turn (`kind` `"lastTurn"`) when it can be read. Only folders with a real `meta.json` count as Vibe sessions; when the newest session changes between `start` and `finish`, nothing is logged.
 - `usage` and `peakContext` are `null` when the window holds no usable record or the session log cannot be read. The recorder never blocks a skill: any failure prints one line and exits 0. It writes only counts, the issue, the step, the time, the agent and the duration — never message content.
 
+### Outcome lines
+
+Outcome lines record what an issue's work produced — its pull request, the deployment, its lifecycle and its value class — next to its run lines in the same log. Each is `{"type":"outcome","timestamp","issue","kind", …}`, `issue` being the issue number on every line; `kind` says which fields follow:
+
+```json
+{"type":"outcome","timestamp":"2026-11-08T10:02:11.000Z","issue":136,"kind":"pr","number":142,"branch":"yaawn/136","state":"open","openedAt":"2026-11-08T10:01:57Z","verifyResult":"passed"}
+{"type":"outcome","timestamp":"2026-11-09T07:30:00.000Z","issue":136,"kind":"pr","number":142,"state":"merged","mergedAt":"2026-11-08T16:40:12Z","additions":812,"deletions":95,"reviewRounds":2,"comments":5}
+{"type":"outcome","timestamp":"2026-11-09T07:30:00.000Z","issue":136,"kind":"deploy","deployedAt":"2026-11-08T17:05:40Z","environment":"production","source":"github-deployments"}
+{"type":"outcome","timestamp":"2026-11-07T11:15:03.000Z","issue":136,"kind":"value-class","label":"Yaawn: Value: Efficiency"}
+{"type":"outcome","timestamp":"2026-11-09T07:30:00.000Z","issue":136,"kind":"issue","createdAt":"2026-11-05T09:12:00Z","closedAt":"2026-11-08T16:40:13Z","labels":["Yaawn: Story","Yaawn: Value: Efficiency"]}
+```
+
+- **`pr`** — `number` (required, positive) and any of `branch`, `state` (`open`, `merged` or `closed` — closed without merge), `openedAt`, `mergedAt`, `additions`, `deletions`, `reviewRounds` (reviews submitted, pending ones left out), `comments` and `verifyResult` (`passed`, `failed`, or `missing` when no verification result was found).
+- **`deploy`** — `deployedAt` (required), `environment` and `source` (`github-deployments` for what the report learned from GitHub).
+- **`value-class`** — `label`, the full value label: `Yaawn: Value: Commercial`, `Efficiency`, `Market`, `Customer` or `Future`.
+- **`issue`** — any of `createdAt`, `closedAt` and `labels` (only the issue's `Yaawn: ` labels, which give its work-item type and value class). `closedAt` `null` records the issue as open — e.g. reopened — and clears an earlier close; a missing `closedAt` records nothing.
+
+Who writes them:
+
+- **`/yaawn-verify-executed-plan`** — `finish` appends a `pr` line (`number`, `branch`, `state` `open`, `openedAt` and `verifyResult`) once the pull request is opened or found, unless a `pr` line of that number is already logged. The pull request exists only after the branch is pushed, so the line is an uncommitted change: commit and push it, then run `finish` again to be offered the worktree removal. A failure to record it only warns; `finish` goes on.
+- **`/yaawn-save-plan`** — `save` appends a `value-class` line for the `Value type` row of the plan's Design Decisions, after labelling the issue with that value label (created if missing, any other value label removed). Without a readable `Value type` row it prints `no value class: …` and records nothing.
+- **The metrics report** — appends `pr`, `deploy`, `issue` and `value-class` lines with what it learns from GitHub (see [GitHub caching](#github-caching)).
+
+Lines fold per issue in log order, later recorded fields winning, so a line carries only the fields it knows: the pull request is the one of the issue's last `pr` line, with every `pr` line of that number folded together; the value class folds the `value-class` lines and the `issue` lines that record `labels` in log order — a `value-class` line sets it, an `issue` line sets it to the value label among its labels or clears it when they carry none; the first deployment is the earliest `deployedAt`. Every field is optional except those marked required: a missing field reads as not recorded (`-`), never as a guess. Logs written before outcome lines existed read as "none recorded" — no migration. Writers validate every field and write only their kind's own fields (text without control characters, `branch` up to 255 characters, `environment`, `source` and each label up to 100, at most 20 labels, counts whole numbers from 0), never secrets or message content. The report reads an outcome line without a valid `timestamp`, a positive `issue`, a known `kind`, or the kind's required field as unreadable and skips it; any other invalid field reads as not recorded.
+
 ## Metrics report
 
 Run the report from the project root:
@@ -65,7 +90,7 @@ Run the report from the project root:
 npx @yaawn/workflow metrics
 ```
 
-It reads every `./.yaawn/metrics/runs/yaawn-<issue>.jsonl`, prints the report, then shows the issue picker. It takes no arguments — any extra argument stops it with a how-to-run hint (exit 1).
+It reads every `./.yaawn/metrics/runs/yaawn-<issue>.jsonl`, asks GitHub for the issues' outcomes (see [GitHub caching](#github-caching)), prints the report, then shows the issue picker. It takes no arguments — any extra argument stops it with a how-to-run hint (exit 1).
 
 The metrics report is interactive and needs a terminal: it no longer runs in pipes, scripts or CI. Without a terminal it prints a hint to read the raw log with `jq` (see below) and exits with code 1, before it reads the settings or the log.
 
@@ -73,7 +98,25 @@ The metrics report is interactive and needs a terminal: it no longer runs in pip
 - **Token trend** — the issues with a `done` implement run in time order, one row per issue (date of its latest run and issue) that merges every run of the issue on its branch — resumed, failed and stopped runs included, and the issue's prepare, create, save and verify lines, so the row shows the total over all five steps — with a stacked bar of fresh (`inputTokens − cachedTokens`), cached and output tokens, the total, and the duration at the end — the sum of `durationMs` over every run of the issue (every state). Two lines: **total per run**, and **total per plan step** (the issue's implement total ÷ number of distinct `overnight-session-<i>` sessions — the other four steps are left out of this line — so a retried step counts once; issues without them are left out of this line only; the duration is divided by the same count). Each line ends with a verdict for the latest row against the average of all earlier rows: `▲ up` or `▼ down` beyond ±10 %, else `→ flat`, with the change in %; a line with one row says "nothing to compare yet". A row with sessions without `usage` is marked "partial".
 - **Peak context vs. limit** — only the sessions whose recorded `peakContext` is at or above 90 % of the limit or over it, from runs of every state (`done`, `failed` and `stopped`), newest run first and each run's sessions in their order. Each line stands on its own: `#<issue>` (or "no issue"), the local date and time of the run (`YYYY-MM-DD HH:MM`), the session name as in the issue details (e.g. "plan step 6", "review 1"), the peak as a bar with a tick at the limit, the peak, and the markers "over limit" or "≥ 90 %", plus "last turn, not peak" for `kind` `"lastTurn"`. On a narrow terminal the name is cut, never the issue or the date. Sessions below 90 % and sessions without a recorded peak (`null`, malformed or missing) are left out; when none is left, one line says "All sessions stayed below 90 % of the limit.", or "No run has recorded peaks yet." when no run has any. Session totals never stand in for a peak; runs logged before peaks were recorded are left out and counted.
 
-The limit is 120,000 tokens unless `contextLimitTokens` in `.yaawn/yaawn-settings.json` sets another positive whole number, e.g. `{ "contextLimitTokens": 200000 }`. A bad value or an unreadable settings file stops the report with an error (exit 1). A missing log, or a log without token data, prints a hint to run `/yaawn-implement-plan` first (exit 0).
+- **Outcomes** — at the end of the report, over every issue that has run lines, outcome lines, or is in GitHub's open backlog. The title says which backlog it covers: "open backlog as GitHub lists it", or "logged issues only" when GitHub did not list all of it — then an issue counts as open when its folded `issue` lines record `closedAt` `null`, or a `createdAt` and no `closedAt`. A merged pull request resolves its issue (deployments are shown in addition; a feature flag switched on after the merge cannot be tracked). Tokens are the sum over every run of the issue, every step and state.
+  - **Token cost per resolved issue** — the tokens of the measured resolved issues divided by their count, "-" when none is resolved. An issue is measured when it has sessions and every one logged usage; missing usage is unknown, not zero, so the others are left out and the line is marked "partial: M of N resolved issues with complete usage", or shows "no data" when none is measured.
+  - **By value class** — per class (Commercial, Efficiency, Market, Customer, Future, any other recorded class, then "no value class"): the open issues, their share of the open backlog, the tokens, their share of all tokens (AI effort) and the median cycle time — from issue created to PR merged, for issues with both times recorded. A class with no open issue, no tokens and no cycle time is left out.
+  - **By work-item type** — per `Yaawn: Story`, `Bug`, `Refactor`, `Spike`, `Prototype`, `Other` label (then "no type"): the issues, how many PRs are merged, deployed, open and closed without merge, the issues without a PR, and the tokens. A PR without a recorded state counts under "PR state unknown", a column shown only when it is not zero.
+
+The limit is 120,000 tokens unless `contextLimitTokens` in `.yaawn/yaawn-settings.json` sets another positive whole number, e.g. `{ "contextLimitTokens": 200000 }`. A bad value or an unreadable settings file stops the report with an error (exit 1). A missing log, or a log with neither token data nor an outcome line, prints a hint to run `/yaawn-implement-plan` first (exit 0); outcome lines alone are enough for the report.
+
+### GitHub caching
+
+The report runs `gh` (no shell, 20 s timeout per call) in the project root before it prints, and appends what the logs do not know yet as outcome lines to the main copy's `.yaawn/metrics/runs/yaawn-<issue>.jsonl` — so the next run, and anyone without `gh`, reads them from the log alone. It asks for:
+
+- the open backlog with its labels (`gh issue list --state open`, up to 500 issues) — an `issue` line with `closedAt` `null`, and a `value-class` line for a new value label; an open issue without a log gets one. With more than 500 open issues the listed ones are still cached, but the outcomes cover the logged issues only, never a part of the backlog taken for all of it;
+- the creation and close time and labels of every logged issue that is neither open nor known as closed (`gh issue view`, up to 100 issues);
+- the pull request of every worked issue — by the number of its `pr` line, else by the branch of its latest run (`gh pr list --head`) — with its state, open and merge time, size, review rounds and comments — asked again on every report, since a closed pull request can reopen and a merged one gain deployments; at most 100, those not merged first;
+- for a merged pull request, the deployments of its merge commit (up to 5) and the time of each one's earliest valid `success` status, read from up to 3 pages of 100 statuses — a `deploy` line with `source` `github-deployments`; a deployment with more statuses than that is not cached, as its first success may lie beyond them.
+
+A line is appended only when a field differs from the folded log, stamped with the report's time: an issue reopened after a cached close gets an `issue` line with `closedAt` `null`, and a value label removed on GitHub an `issue` line whose `labels` lack it, which clears the cached value class; `verifyResult` is never written by the report. Every answer from GitHub is checked and bounded before it is cached, the logs are appended in one write, never through a symbolic link and only to regular files; a log that cannot be written prints `Could not cache the GitHub outcomes in <log>: <error>` after the report and the report goes on with what it learned.
+
+Offline — `gh` missing, logged out or GitHub unreachable — the first failing call stops the polling, what was learned until then is still cached, and the report prints "GitHub could not be reached via gh: showing the outcomes recorded in the logs only." after the report; the outcomes come from the logs only. The cached lines are changes in the main copy: commit them like the issues' logs.
 
 ### Issue picker
 
@@ -95,25 +138,33 @@ The issue details add up every run of the picked issue — all five steps, done,
 - **Duration** — the session's `durationMs` summed over all runs; a run row is the run's duration, a step or stage row sums its sessions and the totals row every session. Rows with "no data" keep their duration.
 - **"no data"** — a step without records, a run without usage, or a session no run has usage for; it keeps its row but adds nothing. An issue without any usage shows "no data" totals.
 - **"partial"** — a session only some runs have usage for: its row is the sum of the runs with usage. Subtotals and totals sum only rows with usage, partial rows included.
+- **Timeline** — below the table, the issue's lifecycle in time order: issue created, each run (named by its step, a failed or stopped run as `<step> (failed)` / `<step> (stopped)`), PR opened, PR merged, first deployment (`deployed to <environment>`) and issue closed, each with its duration since the stage before, then the "end to end" time from the first stage to the last. A stage without a recorded time is left out, never guessed. While the pull request is open and not merged, a line shows how long it has been waiting for review and merge since it was opened.
+- **Pull request** — below the timeline, the issue's pull request: its number and state (open, merged, closed without merge, or state not recorded), when it was opened and merged, its size in added and deleted lines, its review rounds and comments, and the verification result (passed, failed, or no result found); `-` for what is not recorded. An issue without a `pr` line shows nothing here, except a spike ("Outcome: no PR (spike)") and a prototype ("Outcome: not merged (prototype)"), told by their `Yaawn: Spike` / `Yaawn: Prototype` label.
 
 Counts are compact (e.g. `1.2M`), durations too (`42s`, `0s` under a second, `12m`, `1h 05m`, `26h 05m` past a day, `-` where no run has one, so runs logged before durations were recorded show `-`), and long names are cut with "…" so every row fits the terminal width. When the terminal is too narrow for all numbers next to a readable bar, the fresh, cached and output columns give way and total, share and duration stay.
 
 Bars and tables fit the terminal width (80 columns when unknown). Colour is used only on a colour terminal without `NO_COLOR`; the text markers carry the meaning without it, and the picker's dots turn into `!` and `~`. Bars of a single session — the peak context bars and the session rows of the issue details — are coloured by their peak context against the context limit: red over the limit, orange at or above 90 % of it, the brand colour below. A session row of the issue details takes the highest peak recorded for that session over all runs, a run row of a step the highest peak of its sessions, never its summed tokens, since cached input is counted again on every turn; a session without a recorded peak stays in the brand colour. Bars of totals — the trend and the step and stage rows of the issue details — always stay in the brand colour, since a sum of sessions exceeds the limit as a matter of course. Stacked bars keep their fresh `█`, cached `▓` and output `░` glyphs. Every string from the log is sanitized before it is printed.
 
-The report sees an issue's runs once its branch is merged into the main copy. The logs are plain JSONL, so any tool reads them too — also without a terminal, in pipes, scripts and CI — e.g.:
+The report sees an issue's runs once its branch is merged into the main copy. The logs are plain JSONL, so any tool reads them too — also without a terminal, in pipes, scripts and CI. Run lines have no `type`, so filter outcome lines out first, e.g.:
 
 ```sh
-jq -r '[.timestamp, .issue, (.step // "implement"), .state, .sessions[].usage] | @tsv' .yaawn/metrics/runs/*.jsonl
+jq -r 'select(.type != "outcome") | [.timestamp, .issue, (.step // "implement"), .state, .sessions[].usage] | @tsv' .yaawn/metrics/runs/*.jsonl
 ```
 
 Durations per run, in minutes (empty for runs logged before durations were recorded):
 
 ```sh
-jq -r '[.timestamp, .issue, .state, (if .durationMs then (.durationMs / 60000 | floor) else "" end)] | @tsv' .yaawn/metrics/runs/*.jsonl
+jq -r 'select(.type != "outcome") | [.timestamp, .issue, .state, (if .durationMs then (.durationMs / 60000 | floor) else "" end)] | @tsv' .yaawn/metrics/runs/*.jsonl
 ```
 
 Peaks per session:
 
 ```sh
-jq -r '.issue as $i | .sessions[] | [$i, .session, .peakContext.tokens, .peakContext.kind] | @tsv' .yaawn/metrics/runs/*.jsonl
+jq -r 'select(.type != "outcome") | .issue as $i | .sessions[] | [$i, .session, .peakContext.tokens, .peakContext.kind] | @tsv' .yaawn/metrics/runs/*.jsonl
+```
+
+Outcome lines per issue, in log order:
+
+```sh
+jq -c 'select(.type == "outcome") | del(.type)' .yaawn/metrics/runs/*.jsonl
 ```

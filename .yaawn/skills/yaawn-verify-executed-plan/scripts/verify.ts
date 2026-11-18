@@ -63,8 +63,10 @@ import {
   pushedStateFailures,
   readPushedState,
   readVerifyResult,
+  recordPullRequestOutcome,
   removeReadyLabel,
 } from "./pull-request.js";
+import { issueMetricsLogPath } from "../../yaawn-implement-plan/scripts/metrics.js";
 import { verificationOpensPullRequest } from "./settings.js";
 
 export type {
@@ -374,6 +376,29 @@ async function openOrFindPullRequest(issue: number): Promise<void> {
   console.log(
     `${existing ? "pull request already open" : "pull request opened"}: ${url}`,
   );
+  await recordOutcomeOrWarn(issue, url, branch);
+}
+
+// Recording never blocks finish: the pull request and labels are unaffected.
+async function recordOutcomeOrWarn(issue: number, url: string, branch: string): Promise<void> {
+  try {
+    const recorded = await recordPullRequestOutcome({
+      issue,
+      url,
+      branch,
+      verifyResult: readVerifyResult(summaryPath(issue)),
+      worktree: currentToplevel(),
+    });
+    if (recorded) {
+      console.log(
+        `pull request outcome recorded: ${issueMetricsLogPath(issue)} — commit and push it, then run finish again to be offered the worktree removal`,
+      );
+    }
+  } catch (error) {
+    console.log(
+      `WARN could not record the pull request outcome for #${issue}: ${firstLine(errorMessage(error))}`,
+    );
+  }
 }
 
 async function removeWorkflowLabels(issue: number): Promise<void> {
