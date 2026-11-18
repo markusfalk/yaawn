@@ -4,12 +4,13 @@ import path from "node:path";
 import { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadConfig, type Messages } from "../config/index.js";
 import type { Prompts, SelectChoice } from "../wizard/index.js";
 import { CLEAR_SCREEN, runMetrics } from "./index.js";
 import { readMetricsLog } from "./log-reader.js";
 import { localMinute } from "./names.js";
+import type { GhRunner } from "./outcomes.js";
 import { formatDuration } from "./render.js";
 
 const realPackageRoot = fileURLToPath(new URL("../../..", import.meta.url));
@@ -84,6 +85,11 @@ function runLine(
   });
 }
 
+/** One outcome line of the issue with the given kind and fields. */
+function outcomeLine(issue: number, timestamp: string, kind: string, fields: Readonly<Record<string, unknown>>): string {
+  return JSON.stringify({ type: "outcome", timestamp, issue, kind, ...fields });
+}
+
 function session(label: unknown, inputTokens: number, cachedTokens: number, outputTokens: number): unknown {
   return { session: label, usage: { allAgents: { inputTokens, cachedTokens, outputTokens } }, peakContext: null };
 }
@@ -137,11 +143,24 @@ afterEach(async () => {
   await fs.rm(projectRoot, { recursive: true, force: true });
 });
 
+/** Replaces the metrics log of the test project with the lines. */
+async function writeLog(lines: readonly string[]): Promise<void> {
+  await fs.writeFile(path.join(projectRoot, METRICS_LOG), `${lines.join("\n")}\n`);
+}
+
 /** The local date of a timestamp as YYYY-MM-DD. */
 function localDate(timestamp: string): string {
   const date = new Date(timestamp);
   const two = (value: number): string => String(value).padStart(2, "0");
   return `${String(date.getFullYear())}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+}
+
+/**
+ * The ISO timestamp of a local date and time, so the report shows it as that local time in any timezone.
+ * Fixtures use January, a month without daylight-saving switches, so local spans equal elapsed time.
+ */
+function localTimestamp(year: number, month: number, day: number, hour: number, minute = 0): string {
+  return new Date(year, month - 1, day, hour, minute).toISOString();
 }
 
 const COLUMN_TITLES = /^\S.*\s+(fresh\s+cached\s+output\s+)?total\s+share\s+duration$/;
@@ -152,6 +171,7 @@ async function stdoutPicking(
   answers: readonly string[],
   columns = 100,
   colors: { readonly colors?: boolean; readonly env?: NodeJS.ProcessEnv } = {},
+  gh?: GhRunner,
 ): Promise<string> {
   const stdout = new TextSink(columns, colors.colors);
   await runMetrics(
@@ -164,6 +184,7 @@ async function stdoutPicking(
       cwd: () => projectRoot,
       isTTY: () => true,
       prompts: pickingThenQuitting(answers),
+      gh,
     },
     {
       settingsPathOf: (root) => path.join(root, ".yaawn", "yaawn-settings.json"),
@@ -175,24 +196,28 @@ async function stdoutPicking(
 
 /**
  * The details of the picked issue as shown after the screen is cleared: the header lines between its title and
- * the column titles, the table rows below the column titles, and the same rows with the bars blanked out.
+ * the column titles, the table rows below the column titles, the same rows with the bars blanked out, and the
+ * non-empty lines of the panels below the table.
  */
 async function detailsOf(
   issue: string,
   columns = 100,
-): Promise<{ stdout: string; header: string[]; lines: string[]; cells: string[] }> {
+): Promise<{ stdout: string; header: string[]; lines: string[]; cells: string[]; panels: string[] }> {
   const stdout = await stdoutPicking([issue], columns);
   const screen = stdout.split(CLEAR_SCREEN).at(-1)?.split("\n") ?? [];
   expect(screen[0]).toBe(`Issue details: ${issue}`);
   const below = screen.slice(1);
   const titles = below.findIndex((line) => COLUMN_TITLES.test(line));
   expect(titles).toBeGreaterThanOrEqual(0);
-  const lines = below.slice(titles + 1).filter((line) => line.trim() !== "");
+  const table = below.slice(titles + 1);
+  const tableEnd = table.findIndex((line) => line.trim() === "");
+  const lines = tableEnd === -1 ? table : table.slice(0, tableEnd);
   return {
     stdout,
     header: below.slice(0, titles),
     lines,
     cells: lines.map((line) => line.replace(BAR_CELLS, " ")),
+    panels: tableEnd === -1 ? [] : table.slice(tableEnd).filter((line) => line.trim() !== ""),
   };
 }
 
@@ -632,9 +657,9 @@ describe("runMetrics: issue details", () => {
   });
 
   it("fits every line of the details into a narrow terminal, cutting long names and keeping bar, total and share", async () => {
-    const { header, lines } = await detailsOf("#109", 40);
+    const { header, lines, panels } = await detailsOf("#109", 40);
 
-    for (const line of [...header, ...lines]) {
+    for (const line of [...header, ...lines, ...panels]) {
       expect(Array.from(line).length).toBeLessThanOrEqual(40);
     }
     expect(lines).toContainEqual(expect.stringMatching(/^ {4}a-v…\s+100\s+0%\s+-$/));
@@ -784,10 +809,6 @@ describe("runMetrics: issue details steps", () => {
     return new RegExp(`^ {2}${step} ${localMinute(Date.parse(timestamp))}\\s+${cells}$`);
   }
 
-  async function writeLog(lines: readonly string[]): Promise<void> {
-    await fs.writeFile(path.join(projectRoot, METRICS_LOG), `${lines.join("\n")}\n`);
-  }
-
   it("lists the five steps in workflow order, implement's stages and sessions underneath, and the total over all five steps", async () => {
     await writeLog([
       stepLine("verify", 170, "2026-11-05T12:00:00.000Z", [400, 0, 100], 120_000),
@@ -893,6 +914,356 @@ describe("runMetrics: issue details steps", () => {
       expect.stringMatching(/^ {4}verification fix 2\s+500\s+0\s+0\s+500\s+13%\s+-$/),
       expect.stringMatching(/^ {2}other\s+1k\s+0\s+0\s+1k\s+25%\s+-$/),
       expect.stringMatching(/^ {4}some-other-label\s+1k\s+0\s+0\s+1k\s+25%\s+-$/),
+    ]);
+  });
+});
+
+describe("runMetrics: pull request outcome", () => {
+  it("shows the issue's linked pull request with its size, review rounds, comments and verification result", async () => {
+    const openedAt = localTimestamp(2026, 1, 5, 12);
+    const mergedAt = localTimestamp(2026, 1, 6, 10);
+    await writeLog([
+      runLine(180, "done", localTimestamp(2026, 1, 4, 12), [session("overnight-session-1", 1000, 0, 0)]),
+      outcomeLine(180, openedAt, "pr", {
+        number: 42,
+        branch: "yaawn/180",
+        state: "open",
+        openedAt,
+        verifyResult: "passed",
+      }),
+      outcomeLine(180, localTimestamp(2026, 1, 6, 12), "pr", {
+        number: 42,
+        state: "merged",
+        mergedAt,
+        additions: 120,
+        deletions: 30,
+        reviewRounds: 2,
+        comments: 5,
+      }),
+    ]);
+
+    const { stdout, panels } = await detailsOf("#180");
+
+    expect(stdout).toContain("Unreadable lines: 0");
+    expect(panels.slice(-4)).toEqual([
+      "Pull request #42: merged",
+      "  Opened 2026-01-05 12:00, merged 2026-01-06 10:00",
+      "  Size +120 -30 lines, 2 review rounds, 5 comments",
+      "  Verification: passed",
+    ]);
+  });
+
+  it("says GitHub could not be reached when gh fails and still shows the logged pull request", async () => {
+    await writeLog([
+      runLine(180, "done", "2026-11-04T12:00:00.000Z", [session("overnight-session-1", 1000, 0, 0)]),
+      outcomeLine(180, "2026-11-06T12:00:00.000Z", "pr", { number: 42, state: "merged" }),
+    ]);
+    const failingGh: GhRunner = () => Promise.reject(new Error("gh: command not found"));
+
+    const [report = "", details = ""] = (await stdoutPicking(["#180"], 100, {}, failingGh)).split(CLEAR_SCREEN);
+
+    const shown = { offline: report.includes(messages.metricsOffline), pr: details.includes("Pull request #42: merged") };
+    expect(shown).toEqual({ offline: true, pr: true });
+  });
+});
+
+describe("runMetrics: lifecycle timeline", () => {
+  /** The timeline row of a milestone: its local time as YYYY-MM-DD HH:MM, its name, then the stage's duration. */
+  function timelineRow(time: string, name: string, duration: string): RegExp {
+    return new RegExp(`^ {2}${time} {2}${name}\\s+${duration}$`);
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("shows the timeline from issue created through each workflow step, PR opened and merged, deployment and issue closed, with each stage's duration", async () => {
+    await writeLog([
+      outcomeLine(181, localTimestamp(2026, 1, 1, 8), "issue", { createdAt: localTimestamp(2026, 1, 1, 8) }),
+      JSON.stringify({
+        timestamp: localTimestamp(2026, 1, 2, 12),
+        issue: 181,
+        step: "create",
+        state: "done",
+        sessions: [session("create", 500, 0, 0)],
+      }),
+      runLine(181, "done", localTimestamp(2026, 1, 4, 12), [session("overnight-session-1", 1000, 0, 0)]),
+      outcomeLine(181, localTimestamp(2026, 1, 5, 12), "pr", {
+        number: 42,
+        branch: "yaawn/181",
+        state: "open",
+        openedAt: localTimestamp(2026, 1, 5, 12),
+      }),
+      outcomeLine(181, localTimestamp(2026, 1, 6, 12, 30), "pr", {
+        number: 42,
+        state: "merged",
+        mergedAt: localTimestamp(2026, 1, 6, 10),
+      }),
+      outcomeLine(181, localTimestamp(2026, 1, 6, 12, 30), "deploy", {
+        deployedAt: localTimestamp(2026, 1, 6, 11),
+        environment: "production",
+        source: "github-deployments",
+      }),
+      outcomeLine(181, localTimestamp(2026, 1, 6, 15), "issue", { closedAt: localTimestamp(2026, 1, 6, 14) }),
+    ]);
+
+    const { stdout, panels } = await detailsOf("#181");
+
+    expect(stdout).toContain("Unreadable lines: 0");
+    expect(panels.slice(0, 9)).toEqual([
+      "Timeline (each stage's duration since the one before)",
+      expect.stringMatching(/^ {2}2026-01-01 08:00 {2}issue created$/),
+      expect.stringMatching(timelineRow("2026-01-02 12:00", "create", "28h 00m")),
+      expect.stringMatching(timelineRow("2026-01-04 12:00", "implement", "48h 00m")),
+      expect.stringMatching(timelineRow("2026-01-05 12:00", "PR #42 opened", "24h 00m")),
+      expect.stringMatching(timelineRow("2026-01-06 10:00", "PR #42 merged", "22h 00m")),
+      expect.stringMatching(timelineRow("2026-01-06 11:00", "deployed to production", "1h 00m")),
+      expect.stringMatching(timelineRow("2026-01-06 14:00", "issue closed", "3h 00m")),
+      expect.stringMatching(/^ {20}end to end\s+126h 00m$/),
+    ]);
+    expect(panels.join("\n")).not.toContain("waiting");
+  });
+
+  it("leaves out the issue close of an issue reopened after it", async () => {
+    await writeLog([
+      outcomeLine(187, "2026-11-01T08:00:00.000Z", "issue", {
+        createdAt: "2026-11-01T08:00:00.000Z",
+        closedAt: "2026-11-02T08:00:00.000Z",
+      }),
+      runLine(187, "done", "2026-11-04T12:00:00.000Z", [session("overnight-session-1", 1000, 0, 0)]),
+      outcomeLine(187, "2026-11-05T08:00:00.000Z", "issue", { closedAt: null }),
+    ]);
+
+    const { panels } = await detailsOf("#187");
+
+    expect(panels.join("\n")).not.toContain("issue closed");
+  });
+
+  it("shows how long a still-open pull request has been waiting for review and merge since it was opened", async () => {
+    const openedAt = localTimestamp(2026, 1, 5, 12);
+    await writeLog([
+      runLine(182, "done", localTimestamp(2026, 1, 4, 12), [session("overnight-session-1", 1000, 0, 0)]),
+      outcomeLine(182, openedAt, "pr", { number: 43, branch: "yaawn/182", state: "open", openedAt }),
+    ]);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 0, 7, 15, 30));
+
+    const { panels } = await detailsOf("#182");
+
+    expect(panels).toContain("  PR #43 waiting for review and merge: 51h 30m since 2026-01-05 12:00");
+  });
+});
+
+describe("runMetrics: edge-case outcomes", () => {
+  it("shows a spike without a pull request as no PR, skipping malformed pull request lines instead of showing their numbers", async () => {
+    await writeLog([
+      outcomeLine(183, "2026-11-01T08:00:00.000Z", "issue", { labels: ["Yaawn: Spike"] }),
+      runLine(183, "done", "2026-11-04T12:00:00.000Z", [session("overnight-session-1", 1000, 0, 0)]),
+      outcomeLine(183, "2026-11-05T12:00:00.000Z", "pr", { number: -7, state: "merged", additions: 999 }),
+      '{"type":"outcome","timestamp":"2026-11-05T12:00:00.000Z","issue":183,"kind":"pr","number":',
+    ]);
+
+    const { stdout, panels } = await detailsOf("#183");
+
+    expect(stdout).toContain("Unreadable lines: 2");
+    expect(panels.at(-1)).toBe("Outcome: no PR (spike)");
+    expect(panels.join("\n")).not.toMatch(/Pull request|999|#-7/);
+  });
+
+  it("shows a prototype without a merged pull request as not merged", async () => {
+    await writeLog([
+      outcomeLine(184, "2026-11-01T08:00:00.000Z", "issue", { labels: ["Yaawn: Prototype"] }),
+      runLine(184, "done", "2026-11-04T12:00:00.000Z", [session("overnight-session-1", 1000, 0, 0)]),
+    ]);
+
+    const { panels } = await detailsOf("#184");
+
+    expect(panels.at(-1)).toBe("Outcome: not merged (prototype)");
+  });
+
+  it("reports a logged pull request and its failed run although no run logged token usage", async () => {
+    await writeLog([
+      runLine(186, "failed", localTimestamp(2026, 1, 4, 12), [sessionWithoutUsage("overnight-session-1")]),
+      outcomeLine(186, localTimestamp(2026, 1, 6, 12), "pr", { number: 44, state: "merged" }),
+    ]);
+
+    const { stdout, panels } = await detailsOf("#186");
+
+    const report = stdout.split(CLEAR_SCREEN)[0] ?? "";
+    expect(report).not.toContain(messages.metricsNoData);
+    expect(report).toContain(messages.metricsAggregatesTitleLogged);
+    expect(panels).toContain("Pull request #44: merged");
+    expect(panels).toContainEqual(expect.stringMatching(/^ {2}2026-01-04 12:00 {2}implement \(failed\)/));
+  });
+
+  it("shows failed and stopped runs in the timeline alongside the done run, each with its state", async () => {
+    await writeLog([
+      runLine(185, "failed", localTimestamp(2026, 1, 2, 12), [session("overnight-session-1", 1000, 0, 0)]),
+      runLine(185, "stopped", localTimestamp(2026, 1, 3, 12), [session("overnight-session-1", 500, 0, 0)]),
+      runLine(185, "done", localTimestamp(2026, 1, 4, 12), [session("overnight-session-1", 800, 0, 0)]),
+    ]);
+
+    const { panels } = await detailsOf("#185");
+
+    expect(panels.slice(1, 4)).toEqual([
+      expect.stringMatching(/^ {2}2026-01-02 12:00 {2}implement \(failed\)$/),
+      expect.stringMatching(/^ {2}2026-01-03 12:00 {2}implement \(stopped\)\s+24h 00m$/),
+      expect.stringMatching(/^ {2}2026-01-04 12:00 {2}implement\s+24h 00m$/),
+    ]);
+  });
+});
+
+describe("runMetrics: aggregated outcomes", () => {
+  const VALUE = "Yaawn: Value: ";
+
+  /** The step run of the issue at the time, spending the tokens. */
+  function stepRun(issue: number, timestamp: string, tokens: number): string {
+    return runLine(issue, "done", timestamp, [session("overnight-session-1", tokens, 0, 0)]);
+  }
+
+  // Two resolved issues (Commercial 48 h, Efficiency 12 h), an open story with an open PR, an open spike without
+  // runs and an open issue without labels.
+  const AGGREGATE_LINES = [
+    outcomeLine(201, "2026-11-01T00:00:00.000Z", "issue", {
+      createdAt: "2026-11-01T00:00:00.000Z",
+      closedAt: "2026-11-03T01:00:00.000Z",
+      labels: ["Yaawn: Story", `${VALUE}Commercial`],
+    }),
+    stepRun(201, "2026-11-02T00:00:00.000Z", 1000),
+    outcomeLine(201, "2026-11-03T00:00:00.000Z", "pr", { number: 51, state: "merged", mergedAt: "2026-11-03T00:00:00.000Z" }),
+    outcomeLine(202, "2026-11-02T00:00:00.000Z", "issue", {
+      createdAt: "2026-11-02T00:00:00.000Z",
+      closedAt: "2026-11-02T13:00:00.000Z",
+      labels: ["Yaawn: Bug"],
+    }),
+    outcomeLine(202, "2026-11-02T00:00:00.000Z", "value-class", { label: `${VALUE}Efficiency` }),
+    stepRun(202, "2026-11-02T06:00:00.000Z", 3000),
+    outcomeLine(202, "2026-11-02T12:00:00.000Z", "pr", { number: 52, state: "merged", mergedAt: "2026-11-02T12:00:00.000Z" }),
+    outcomeLine(202, "2026-11-02T12:30:00.000Z", "deploy", { deployedAt: "2026-11-02T12:30:00.000Z" }),
+    outcomeLine(203, "2026-11-04T00:00:00.000Z", "issue", {
+      createdAt: "2026-11-04T00:00:00.000Z",
+      labels: ["Yaawn: Story", `${VALUE}Commercial`],
+    }),
+    stepRun(203, "2026-11-05T00:00:00.000Z", 1000),
+    outcomeLine(203, "2026-11-06T00:00:00.000Z", "pr", { number: 53, state: "open", openedAt: "2026-11-06T00:00:00.000Z" }),
+    outcomeLine(204, "2026-11-04T00:00:00.000Z", "issue", {
+      createdAt: "2026-11-04T00:00:00.000Z",
+      labels: ["Yaawn: Spike", `${VALUE}Market`],
+    }),
+    outcomeLine(205, "2026-11-04T00:00:00.000Z", "issue", { createdAt: "2026-11-04T00:00:00.000Z", labels: [] }),
+  ];
+
+  /** The aggregated outcomes section of the report: its title, then each line split into its columns. */
+  async function aggregatedOutcomes(
+    gh?: GhRunner,
+    lines: readonly string[] = AGGREGATE_LINES,
+  ): Promise<{ title: string; rows: string[][] }> {
+    await writeLog(lines);
+    const report = (await stdoutPicking([], 100, {}, gh)).split(CLEAR_SCREEN)[0] ?? "";
+    const reportLines = report.split("\n");
+    const start = reportLines.findIndex((line) => line.startsWith("Outcomes ("));
+    expect(start).toBeGreaterThanOrEqual(0);
+    const section = reportLines.slice(start + 1).filter((line) => line.trim() !== "");
+    return { title: reportLines[start] ?? "", rows: section.map((line) => line.trim().split(/\s{2,}/)) };
+  }
+
+  it("shows token cost per resolved issue, cycle time by value class, and the share of the open backlog and of AI effort per value class, over the logged issues only and marked so", async () => {
+    const { title, rows } = await aggregatedOutcomes();
+
+    expect(title).toBe(messages.metricsAggregatesTitleLogged);
+    expect(rows).toContainEqual(["Token cost per resolved issue: 2k (2 resolved issues)"]);
+    const valueRows = rows.slice(rows.findIndex((row) => row[0] === "value class"));
+    expect(valueRows.slice(0, 5)).toEqual([
+      ["value class", "open", "backlog", "tokens", "effort", "cycle time (median)"],
+      ["Commercial", "1", "33%", "2k", "40%", "48h 00m"],
+      ["Efficiency", "0", "0%", "3k", "60%", "12h 00m"],
+      ["Market", "1", "33%", "0", "0%", "-"],
+      ["no value class", "1", "33%", "0", "0%", "-"],
+    ]);
+  });
+
+  it("groups the issues' outcomes by work-item type: merged, deployed, open and closed pull requests, no PR, and tokens", async () => {
+    const { rows } = await aggregatedOutcomes();
+
+    const typeRows = rows.slice(rows.findIndex((row) => row[0] === "work-item type"));
+    expect(typeRows).toEqual([
+      ["work-item type", "issues", "merged", "deployed", "PR open", "closed", "no PR", "tokens"],
+      ["Story", "2", "1", "0", "1", "0", "0", "2k"],
+      ["Bug", "1", "1", "1", "0", "0", "0", "3k"],
+      ["Spike", "1", "0", "0", "0", "0", "1", "0"],
+      ["no type", "1", "0", "0", "0", "0", "1", "0"],
+    ]);
+  });
+
+  it("folds an issue's lines in log order: a reopened issue counts as open, a removed value label as no value class", async () => {
+    const { rows } = await aggregatedOutcomes(undefined, [
+      outcomeLine(207, "2026-11-01T00:00:00.000Z", "issue", {
+        createdAt: "2026-11-01T00:00:00.000Z",
+        closedAt: "2026-11-02T00:00:00.000Z",
+        labels: ["Yaawn: Story", `${VALUE}Commercial`],
+      }),
+      outcomeLine(207, "2026-11-01T00:00:00.000Z", "value-class", { label: `${VALUE}Commercial` }),
+      stepRun(207, "2026-11-01T12:00:00.000Z", 1000),
+      outcomeLine(207, "2026-11-03T00:00:00.000Z", "issue", { closedAt: null, labels: ["Yaawn: Story"] }),
+    ]);
+
+    const valueRows = rows.slice(rows.findIndex((row) => row[0] === "value class"));
+    expect(valueRows.slice(0, 2)).toEqual([
+      ["value class", "open", "backlog", "tokens", "effort", "cycle time (median)"],
+      ["no value class", "1", "100%", "1k", "100%", "-"],
+    ]);
+  });
+
+  it("averages the cost over the resolved issues with complete usage only: missing usage is unknown, not zero", async () => {
+    const merged = (issue: number, number: number): string =>
+      outcomeLine(issue, "2026-11-03T00:00:00.000Z", "pr", { number, state: "merged" });
+
+    const { rows } = await aggregatedOutcomes(undefined, [
+      stepRun(211, "2026-11-01T00:00:00.000Z", 1000),
+      merged(211, 61),
+      runLine(212, "done", "2026-11-01T00:00:00.000Z", [sessionWithoutUsage("overnight-session-1")]),
+      merged(212, 62),
+      runLine(213, "done", "2026-11-01T00:00:00.000Z", [
+        session("overnight-session-1", 3000, 0, 0),
+        sessionWithoutUsage("review-1"),
+      ]),
+      merged(213, 63),
+      merged(214, 64),
+    ]);
+
+    expect(rows).toContainEqual(["Token cost per resolved issue: 1k (partial: 1 of 4 resolved issues with complete usage)"]);
+  });
+
+  it("shows no data for the cost when no resolved issue has complete usage", async () => {
+    const { rows } = await aggregatedOutcomes(undefined, [
+      runLine(215, "done", "2026-11-01T00:00:00.000Z", [sessionWithoutUsage("overnight-session-1")]),
+      outcomeLine(215, "2026-11-03T00:00:00.000Z", "pr", { number: 65, state: "merged" }),
+    ]);
+
+    expect(rows).toContainEqual(["Token cost per resolved issue: no data (none of 1 resolved issues has complete usage)"]);
+  });
+
+  it("takes the open backlog from GitHub's open issues when gh lists them", async () => {
+    const gh: GhRunner = (args) =>
+      Promise.resolve(
+        args[0] === "issue" && args[1] === "list"
+          ? JSON.stringify([
+              { number: 203, createdAt: "2026-11-04T00:00:00.000Z", labels: [{ name: "Yaawn: Story" }, { name: `${VALUE}Commercial` }] },
+              { number: 206, createdAt: "2026-11-07T00:00:00.000Z", labels: [{ name: `${VALUE}Future` }] },
+            ])
+          : "null",
+      );
+
+    const { title, rows } = await aggregatedOutcomes(gh);
+
+    expect(title).toBe(messages.metricsAggregatesTitle);
+    const backlog = rows
+      .slice(rows.findIndex((row) => row[0] === "value class") + 1)
+      .filter((row) => row[1] !== "0")
+      .map((row) => row.slice(0, 3));
+    expect(backlog.slice(0, 2)).toEqual([
+      ["Commercial", "1", "50%"],
+      ["Future", "1", "50%"],
     ]);
   });
 });

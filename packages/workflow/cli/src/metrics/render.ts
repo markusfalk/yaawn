@@ -300,7 +300,7 @@ function runRows(runs: readonly RunEntry[], messages: Messages): readonly string
 }
 
 /** A run's state word, taken from the run count messages ("{count} done") without the count, on one line. */
-function stateWord(state: RunEntry["state"], messages: Messages): string {
+export function stateWord(state: RunEntry["state"], messages: Messages): string {
   const templates = {
     done: messages.metricsRunsDone,
     failed: messages.metricsRunsFailed,

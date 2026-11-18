@@ -17,6 +17,8 @@ import {
   type Prompts,
   type SelectChoice,
 } from "../wizard/index.js";
+import { aggregatesOf } from "./aggregates.js";
+import { renderAggregates } from "./aggregates-render.js";
 import { renderIssueDetails } from "./issue-details-render.js";
 import { type IssueRuns, issuesOf, pickerLabel } from "./issue-picker.js";
 import {
@@ -27,6 +29,7 @@ import {
   readMetricsLog,
   UnsafeLogError,
 } from "./log-reader.js";
+import { type Enrichment, enrichOutcomes, type GhRunner } from "./outcomes.js";
 import { buildReport, hasTokenData } from "./report.js";
 import { renderReport, type ReportStyle, reportWidth } from "./render.js";
 
@@ -46,6 +49,8 @@ export interface MetricsDeps {
   readonly isTTY: () => boolean;
   /** The issue picker's prompt functions; @clack/prompts by default. */
   readonly prompts?: Prompts;
+  /** Runs gh to learn the outcomes GitHub knows; without it the report shows the logged outcomes only. */
+  readonly gh?: GhRunner;
 }
 
 const QUIT = Symbol("quit");
@@ -66,9 +71,13 @@ export interface MetricsConfig {
 
 /**
  * Prints the token trend of the project's finished implement-plan runs and the limit check of their
- * peak context; without token data it prints a hint to run /yaawn-implement-plan first. An issue
- * picker follows the report: each picked issue clears the screen and prints only its details, then the
- * picker shows again until Quit. Escape or Ctrl+C at the picker ends with exit 0 like Quit. Without a terminal, a
+ * peak context; with neither token data nor a logged outcome it prints a hint to run /yaawn-implement-plan first.
+ * Logged outcomes alone are enough: the report then shows an empty token trend and the outcomes and runs as usual.
+ * An issue picker follows the report: each picked issue clears the screen and prints only its details, then the
+ * picker shows again until Quit. Escape or Ctrl+C at the picker ends with exit 0 like Quit. With gh, the outcomes
+ * GitHub knows and the logs do not are cached in the logs first; when gh fails, or a log cannot be written, one line
+ * after the report says so. The aggregated outcomes close the report: over GitHub's open backlog when gh listed it,
+ * else over the logged issues only, marked as such. Without a terminal, a
  * bad limit setting or a read error it is one stderr line and exit 1, with nothing on stdout; the
  * terminal is checked before anything is read. Any other picker error is one stderr line and exit 1.
  */
@@ -90,18 +99,25 @@ export async function runMetrics(
   if (log === undefined) {
     return EXIT_ERROR;
   }
-  if (!log.runs.some(hasTokenData)) {
+  if (!hasReportableData(log)) {
     deps.stdout.write(`${messages.metricsNoData}\n`);
     return EXIT_OK;
   }
+  const now = new Date();
+  const enrichment = deps.gh === undefined ? undefined : await enrichOutcomes(projectRoot, log, deps.gh, now);
+  const enrichedLog = withLearnedOutcomes(log, enrichment);
   const style: ReportStyle = {
     width: reportWidth(deps.stdout.columns),
     palette: new Palette(config.brandColor, deps.stdout, deps.env),
   };
-  const lines = renderReport(buildReport(log, limit), messages, style);
-  deps.stdout.write(`${lines.join("\n")}\n`);
+  const lines = [
+    ...renderReport(buildReport(enrichedLog, limit), messages, style),
+    "",
+    ...renderAggregates(aggregatesOf(enrichedLog, enrichment?.openIssues), messages, style),
+  ];
+  deps.stdout.write(`${[...lines, ...enrichmentNotes(enrichment, messages)].join("\n")}\n`);
   try {
-    await pickIssues(log, limit, messages, deps, style);
+    await pickIssues(enrichedLog, limit, messages, deps, style, now.getTime());
   } catch (error) {
     if (isPromptCancellation(error)) {
       return EXIT_OK;
@@ -114,7 +130,8 @@ export async function runMetrics(
 
 /**
  * Asks for an issue, clears the screen and prints only its details, until Quit is picked. The cursor starts
- * on the first issue and returns to the last picked one; more than PICKER_ROWS options scroll.
+ * on the first issue and returns to the last picked one; more than PICKER_ROWS options scroll. now is the report
+ * time an open pull request's waiting time runs to.
  */
 async function pickIssues(
   log: MetricsLog,
@@ -122,6 +139,7 @@ async function pickIssues(
   messages: Messages,
   deps: MetricsDeps,
   style: ReportStyle,
+  now: number,
 ): Promise<void> {
   const prompts = deps.prompts ?? clackPrompts;
   const context: PromptContext = { input: deps.stdin, output: deps.stdout };
@@ -140,8 +158,32 @@ async function pickIssues(
       return;
     }
     cursor = picked;
-    deps.stdout.write(`${CLEAR_SCREEN}${renderIssueDetails(picked, limit, messages, style).join("\n")}\n`);
+    deps.stdout.write(
+      `${CLEAR_SCREEN}${renderIssueDetails(picked, limit, messages, style, log.outcomes, now).join("\n")}\n`,
+    );
   }
+}
+
+/** The log has something to report: a run with token data, or a logged outcome even when no run has token data. */
+function hasReportableData(log: MetricsLog): boolean {
+  return log.runs.some(hasTokenData) || log.outcomes.length > 0;
+}
+
+/** The log with the outcomes learned from GitHub after its logged ones, as the logs will read them. */
+function withLearnedOutcomes(log: MetricsLog, enrichment: Enrichment | undefined): MetricsLog {
+  return enrichment === undefined ? log : { ...log, outcomes: [...log.outcomes, ...enrichment.outcomes] };
+}
+
+/** One line when gh could not be reached and one per log the learned outcomes could not be cached in. */
+function enrichmentNotes(enrichment: Enrichment | undefined, messages: Messages): string[] {
+  if (enrichment === undefined) {
+    return [];
+  }
+  const offline = enrichment.online ? [] : [messages.metricsOffline];
+  const cacheFailures = enrichment.cacheFailures.map(({ path: logPath, error }) =>
+    fill(messages.metricsCacheFailed, { path: oneLine(logPath), error: oneLine(error) }),
+  );
+  return [...offline, ...cacheFailures];
 }
 
 /** The context limit, or undefined after one stderr line naming the bad setting file or key. */

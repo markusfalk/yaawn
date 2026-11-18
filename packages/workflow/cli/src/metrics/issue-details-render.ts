@@ -1,20 +1,24 @@
 import { type Messages, fill } from "../config/index.js";
 import { type Palette, sanitize } from "../display/index.js";
 import {
+  type AbsentPr,
   type IssueDetails,
   type RowTokens,
   type StageDetails,
   type StageKind,
   type StepDetails,
   type StepRunRow,
+  type Timeline,
+  type TimelineStage,
   issueDetailsOf,
   tokensOf,
 } from "./issue-details.js";
 import { type IssueRuns, runsByState } from "./issue-picker.js";
-import type { LoggedRun, RunStep } from "./log-reader.js";
+import type { LoggedOutcome, LoggedRun, PrState, RunStep, VerifyResult } from "./log-reader.js";
 import {
   issueName,
   localDate,
+  localMinute,
   sessionNameText,
   stepNameOf,
   stepRunName,
@@ -30,8 +34,9 @@ import {
   MIN_READABLE_BAR_WIDTH,
   padPainted,
   shorten,
+  stateWord,
 } from "./render.js";
-import type { TokenSplit } from "./report.js";
+import type { PrOutcome, TokenSplit } from "./report.js";
 
 /** Keeps a label from the log on one line and free of terminal escape sequences. */
 function oneLine(text: string): string {
@@ -94,15 +99,25 @@ interface DetailsLayout {
  * context limit (levelPaint), step and stage bars and rows without a recorded peak keep the brand colour. Laid out like the all-runs report: name, bar, numbers.
  * Every line fits style.width where possible; when the numbers would leave too little room, the fresh, cached
  * and output columns give way to the bar. Widths are measured on the plain text and colours are added last.
+ * Below the table come the lifecycle timeline (timelinePanel) and the linked pull request (prPanel), or, without
+ * one, the outcome its absence stands for (absentPrLine); now is the report time an open pull request's waiting
+ * time runs to.
  */
 export function renderIssueDetails(
   issue: IssueRuns,
   limit: number,
   messages: Messages,
   style: ReportStyle,
+  outcomes: readonly LoggedOutcome[] = [],
+  now: number = Date.now(),
 ): string[] {
   const { width, palette } = style;
-  const details = issueDetailsOf(issue.runs);
+  const details = issueDetailsOf(
+    issue.runs,
+    outcomes.filter((outcome) => outcome.issue === issue.issue),
+    now,
+  );
+  const timeline = timelinePanel(details.timeline, messages, style);
   const rows = [...details.steps.flatMap((step) => stepRows(step, messages)), totalRow(details, messages)];
   const titles = [
     messages.metricsColumnFresh,
@@ -124,6 +139,161 @@ export function renderIssueDetails(
     palette.muted(shorten(sanitize(messages.metricsLegend), width)),
     palette.muted(titleRow(nameTitle, titles, layout)),
     ...rows.map((row) => tableRow(row, layout, limit, marker, messages, palette)),
+    ...(timeline.length === 0 ? [] : ["", ...timeline]),
+    ...(details.pr === undefined ? [] : ["", ...prPanel(details.pr, messages, style)]),
+    ...(details.absentPr === undefined ? [] : ["", absentPrLine(details.absentPr, messages, style)]),
+  ];
+}
+
+/** The outcome of an issue without a pull request: "no PR" for a spike, "not merged" for a prototype. */
+function absentPrLine(absentPr: AbsentPr, messages: Messages, style: ReportStyle): string {
+  const texts: Readonly<Record<AbsentPr, string>> = {
+    noPr: messages.metricsOutcomeNoPr,
+    notMerged: messages.metricsOutcomeNotMerged,
+  };
+  return style.palette.title(shorten(oneLine(texts[absentPr]), style.width));
+}
+
+const NOT_RECORDED = "-";
+const PANEL_INDENT = "  ";
+const TIMELINE_GAP = "  ";
+
+/** One timeline row before layout: the local time ("" on the total row), the name and the duration ("" for none). */
+interface TimelineRow {
+  readonly time: string;
+  readonly name: string;
+  readonly duration: string;
+}
+
+/**
+ * The lifecycle timeline: one row per milestone with its local time, its name and the duration of the stage up
+ * to it, then the end-to-end total, then how long a still-open pull request has been waiting. The name column
+ * is cut so every row fits style.width; nothing shows when no milestone has a recorded time.
+ */
+function timelinePanel(timeline: Timeline, messages: Messages, style: ReportStyle): string[] {
+  const { width, palette } = style;
+  const rows = timelineRows(timeline, messages);
+  if (rows.length === 0) {
+    return [];
+  }
+  const timeWidth = Math.max(...rows.map((row) => row.time.length));
+  const durationWidth = Math.max(...rows.map((row) => row.duration.length));
+  const nameWidth = Math.max(
+    1,
+    Math.min(
+      Math.max(...rows.map((row) => Array.from(row.name).length)),
+      width - PANEL_INDENT.length - timeWidth - 2 * TIMELINE_GAP.length - durationWidth,
+    ),
+  );
+  const line = (row: TimelineRow): string =>
+    shorten(
+      [
+        PANEL_INDENT + row.time.padEnd(timeWidth),
+        padText(shorten(row.name, nameWidth), nameWidth),
+        row.duration.padStart(durationWidth),
+      ]
+        .join(TIMELINE_GAP)
+        .trimEnd(),
+      width,
+    );
+  return [
+    palette.title(shorten(oneLine(messages.metricsTimelineTitle), width)),
+    ...rows.map(line),
+    ...waitingLines(timeline.waiting, messages, width),
+  ];
+}
+
+/** The milestone rows oldest first, then the end-to-end total when there are at least two milestones. */
+function timelineRows(timeline: Timeline, messages: Messages): TimelineRow[] {
+  if (timeline.stages.length === 0) {
+    return [];
+  }
+  return [
+    ...timeline.stages.map((stage) => ({
+      time: localMinute(stage.time),
+      name: oneLine(milestoneName(stage.milestone, messages)),
+      duration: stage.durationMs === undefined ? "" : formatDuration(stage.durationMs),
+    })),
+    ...(timeline.totalMs === undefined
+      ? []
+      : [{ time: "", name: oneLine(messages.metricsTimelineTotal), duration: formatDuration(timeline.totalMs) }]),
+  ];
+}
+
+/** How long a still-open pull request has been waiting for review and merge; nothing for any other. */
+function waitingLines(waiting: Timeline["waiting"], messages: Messages, width: number): string[] {
+  if (waiting === undefined) {
+    return [];
+  }
+  const text = fill(messages.metricsTimelineWaiting, {
+    number: String(waiting.number),
+    duration: formatDuration(waiting.durationMs),
+    opened: localMinute(waiting.openedAt),
+  });
+  return [PANEL_INDENT + shorten(oneLine(text), width - PANEL_INDENT.length)];
+}
+
+function milestoneName(milestone: TimelineStage["milestone"], messages: Messages): string {
+  switch (milestone.kind) {
+    case "issueCreated":
+      return messages.metricsTimelineIssueCreated;
+    case "step":
+      return milestone.state === "done"
+        ? stepNameOf(milestone.step, messages)
+        : fill(messages.metricsTimelineStepState, {
+            step: stepNameOf(milestone.step, messages),
+            state: stateWord(milestone.state, messages),
+          });
+    case "prOpened":
+      return fill(messages.metricsTimelinePrOpened, { number: String(milestone.number) });
+    case "prMerged":
+      return fill(messages.metricsTimelinePrMerged, { number: String(milestone.number) });
+    case "deployed":
+      return milestone.environment === undefined
+        ? messages.metricsTimelineDeployed
+        : fill(messages.metricsTimelineDeployedTo, { environment: milestone.environment });
+    case "issueClosed":
+      return messages.metricsTimelineIssueClosed;
+  }
+}
+
+/**
+ * The linked pull request below the table: its number and state, then when it was opened and merged, its size,
+ * review rounds and comments, and the recorded verification result; a field no outcome line recorded shows "-".
+ */
+function prPanel(pr: PrOutcome, messages: Messages, style: ReportStyle): string[] {
+  const { width, palette } = style;
+  const states: Readonly<Record<PrState, string>> = {
+    open: messages.metricsPrStateOpen,
+    merged: messages.metricsPrStateMerged,
+    closed: messages.metricsPrStateClosed,
+  };
+  const results: Readonly<Record<VerifyResult, string>> = {
+    passed: messages.metricsPrVerifyPassed,
+    failed: messages.metricsPrVerifyFailed,
+    missing: messages.metricsPrVerifyMissing,
+  };
+  const timeText = (time: number | undefined): string => (time === undefined ? NOT_RECORDED : localMinute(time));
+  const countText = (count: number | undefined): string => (count === undefined ? NOT_RECORDED : String(count));
+  const title = fill(messages.metricsPrTitle, {
+    number: String(pr.number),
+    state: pr.state === undefined ? messages.metricsPrStateUnknown : states[pr.state],
+  });
+  const lines = [
+    fill(messages.metricsPrTimes, { opened: timeText(pr.openedAt), merged: timeText(pr.mergedAt) }),
+    fill(messages.metricsPrSize, {
+      additions: countText(pr.additions),
+      deletions: countText(pr.deletions),
+      rounds: countText(pr.reviewRounds),
+      comments: countText(pr.comments),
+    }),
+    fill(messages.metricsPrVerify, {
+      result: pr.verifyResult === undefined ? NOT_RECORDED : results[pr.verifyResult],
+    }),
+  ];
+  return [
+    palette.title(shorten(oneLine(title), width)),
+    ...lines.map((line) => PANEL_INDENT + shorten(oneLine(line), width - PANEL_INDENT.length)),
   ];
 }
 

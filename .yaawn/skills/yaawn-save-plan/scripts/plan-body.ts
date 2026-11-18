@@ -15,15 +15,17 @@ import {
   toLines,
   withoutHtmlComments,
 } from "../../../lib/yaawn-markdown.js";
+import { valueTypes, type ValueType } from "../../../lib/yaawn-labels.js";
 
 export const implementationPlanTitle = "Implementation Plan";
 export const humanReadableTitle = "Human Readable";
 export const openQuestionsTitle = "Questions";
+export const designDecisionsTitle = "Design Decisions";
 export const filesToChangeTitle = "Files to Change";
 export const llmPlanTitle = "LLM Plan";
 export const planSubsections = [
   openQuestionsTitle,
-  "Design Decisions",
+  designDecisionsTitle,
   filesToChangeTitle,
   llmPlanTitle,
 ];
@@ -195,24 +197,78 @@ export function ownLlmPlanContent(body: string): string {
   ).trim();
 }
 
-export function filesToChangeContent(body: string): string {
+// The lines of one ### subsection of the body's Implementation Plan, or
+// null when the body has no such subsection.
+function planSubsectionLines(body: string, title: string): string[] | null {
   const lines = toLines(body);
   const plan = findSection(lines, 2, implementationPlanTitle);
-  if (!plan) return "";
+  if (!plan) return null;
   const healed = healedPlanLines(lines, plan);
   const healedPlan = findSection(healed, 2, implementationPlanTitle);
-  if (!healedPlan) return "";
-  const filesToChange = findSection(
-    healed,
-    3,
-    filesToChangeTitle,
-    contentRange(healedPlan),
-  );
-  if (!filesToChange) return "";
-  return healed
-    .slice(filesToChange.contentStart, filesToChange.contentEnd)
-    .join("\n")
-    .trim();
+  if (!healedPlan) return null;
+  const subsection = findSection(healed, 3, title, contentRange(healedPlan));
+  if (!subsection) return null;
+  return healed.slice(subsection.contentStart, subsection.contentEnd);
+}
+
+export function filesToChangeContent(body: string): string {
+  return (planSubsectionLines(body, filesToChangeTitle) ?? []).join("\n").trim();
+}
+
+const valueTypeDecision = "value type";
+
+const plainCell = (cell: string): string => cell.replace(/[*_`]/g, "").trim();
+
+// One word, optionally followed by "value", then the end of the choice or an
+// explanation after a dash or colon. Alternatives such as "Customer/Future"
+// or "Commercial or Future", and suffixes such as "Future2", do not match.
+const valueChoicePattern = /^([a-z]+)(?:\s+value)?(?:$|\s*[—–:]|\s+-\s)/i;
+
+const valueTypeIn = (choice: string): ValueType | null => {
+  const word = valueChoicePattern.exec(plainCell(choice))?.[1]?.toLowerCase();
+  return valueTypes.find((type) => type.toLowerCase() === word) ?? null;
+};
+
+// The Choice cells of every "Value type" row of the body's Design Decisions
+// table.
+function valueTypeChoices(body: string): string[] {
+  const section = planSubsectionLines(body, designDecisionsTitle) ?? [];
+  const [header, ...rows] = toLines(withoutHtmlComments(section.join("\n")))
+    .filter((line) => line.trim().startsWith("|"))
+    .map(tableCells);
+  if (!header) return [];
+  const decisionColumn = columnIndex(header, "Decision", 1);
+  const choiceColumn = columnIndex(header, "Choice", 2);
+  return rows
+    .filter(
+      (cells) =>
+        !isSeparatorRow(cells) &&
+        plainCell(cells[decisionColumn] ?? "").toLowerCase() === valueTypeDecision,
+    )
+    .map((cells) => cells[choiceColumn] ?? "");
+}
+
+const singleValueType = (choices: string[]): ValueType | null => {
+  const types = new Set(choices.map(valueTypeIn));
+  return types.size === 1 ? ([...types][0] ?? null) : null;
+};
+
+// The value type decided in refinement: the Choice of the "Value type" row
+// of the plan's Design Decisions table. A choice that is not exactly one of
+// the five types, or rows naming different types, give null — the class is
+// never guessed.
+export function valueTypeOf(body: string): ValueType | null {
+  return singleValueType(valueTypeChoices(body));
+}
+
+// The value type a save records: saving replaces the issue's Design
+// Decisions table, so a value type decided in refinement is carried forward
+// from the body before the save when the new plan has no "Value type" row.
+// A "Value type" row in the new plan takes precedence, even when it is not
+// one of the five types.
+export function savedValueType(before: string, after: string): ValueType | null {
+  const replacement = valueTypeChoices(after);
+  return singleValueType(replacement.length > 0 ? replacement : valueTypeChoices(before));
 }
 
 function countUnansweredQuestions(section: string): number {

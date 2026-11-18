@@ -12,6 +12,7 @@ import {
   Renderer,
 } from "../display/index.js";
 import { type MetricsConfig, runMetrics } from "../metrics/index.js";
+import type { GhRunner } from "../metrics/outcomes.js";
 import { clackPrompts, type Prompts } from "../wizard/index.js";
 import { type Options, parseArgs } from "./args.js";
 import {
@@ -47,6 +48,8 @@ export interface RunDeps {
   readonly isTTY: () => boolean;
   /** The wizard's prompt functions; @clack/prompts by default. */
   readonly prompts?: Prompts;
+  /** Runs gh for the metrics report; without it the report shows the logged outcomes only. */
+  readonly gh?: GhRunner;
   /** Creates the renderer that prints, animates the owl and asks the mode and uninstall questions; Renderer by default. */
   readonly createUi?: (
     messages: Messages,

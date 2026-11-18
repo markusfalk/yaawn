@@ -5,7 +5,8 @@ import path from "node:path";
 /** The folder of the per-issue logs, relative to the project root: one `yaawn-<issue>.jsonl` per issue. */
 export const ISSUE_LOGS_SEGMENTS = [".yaawn", "metrics", "runs"] as const;
 
-const ISSUE_LOG_NAME = /^yaawn-([1-9]\d{0,8})\.jsonl$/;
+/** The file name of an issue's own log; its group is the issue number. */
+export const ISSUE_LOG_NAME = /^yaawn-([1-9]\d{0,8})\.jsonl$/;
 
 const RUN_STATES = ["done", "failed", "stopped"] as const;
 
@@ -63,9 +64,70 @@ export interface LoggedRun {
  */
 export type UnreadableLine = number | string;
 
-/** The readable runs of the logs in file order and their unreadable lines. */
+export const PR_STATES = ["open", "merged", "closed"] as const;
+
+export type PrState = (typeof PR_STATES)[number];
+
+export const VERIFY_RESULTS = ["passed", "failed", "missing"] as const;
+
+export type VerifyResult = (typeof VERIFY_RESULTS)[number];
+
+/** Fields common to every outcome line: when it was logged and the issue it belongs to. */
+export interface OutcomeBase {
+  readonly time: number;
+  readonly issue: number;
+}
+
+/**
+ * What a pull request of the issue produced, as far as one line knows it; a field is undefined when the line does
+ * not record it or records it invalid. Times are milliseconds since the epoch.
+ */
+export interface PrOutcomeLine extends OutcomeBase {
+  readonly kind: "pr";
+  readonly number: number;
+  readonly branch: string | undefined;
+  readonly state: PrState | undefined;
+  readonly openedAt: number | undefined;
+  readonly mergedAt: number | undefined;
+  readonly additions: number | undefined;
+  readonly deletions: number | undefined;
+  readonly reviewRounds: number | undefined;
+  readonly comments: number | undefined;
+  readonly verifyResult: VerifyResult | undefined;
+}
+
+/** A deployment of the issue's merged change. */
+export interface DeployOutcomeLine extends OutcomeBase {
+  readonly kind: "deploy";
+  readonly deployedAt: number;
+  readonly environment: string | undefined;
+  readonly source: string | undefined;
+}
+
+/** The value class the issue was labelled with. */
+export interface ValueClassOutcomeLine extends OutcomeBase {
+  readonly kind: "value-class";
+  readonly label: string;
+}
+
+/**
+ * When the issue was created and closed, and its yaawn labels; labels is undefined when the line records none.
+ * closedAt is null when the line records the issue as open, so a reopened issue clears its earlier close.
+ */
+export interface IssueOutcomeLine extends OutcomeBase {
+  readonly kind: "issue";
+  readonly createdAt: number | undefined;
+  readonly closedAt: number | null | undefined;
+  readonly labels: readonly string[] | undefined;
+}
+
+/** One logged outcome line; the lines of an issue fold in log order, an absent outcome reads as none recorded. */
+export type LoggedOutcome = PrOutcomeLine | DeployOutcomeLine | ValueClassOutcomeLine | IssueOutcomeLine;
+
+/** The readable runs and outcomes of the logs in file order and their unreadable lines. */
 export interface MetricsLog {
   readonly runs: readonly LoggedRun[];
+  readonly outcomes: readonly LoggedOutcome[];
   readonly unreadableLines: readonly UnreadableLine[];
 }
 
@@ -102,6 +164,7 @@ export async function metricsLogPaths(projectRoot: string): Promise<string[]> {
 export function mergeMetricsLogs(logs: readonly { readonly path: string; readonly log: MetricsLog }[]): MetricsLog {
   return {
     runs: logs.flatMap(({ log }) => log.runs),
+    outcomes: logs.flatMap(({ log }) => log.outcomes),
     unreadableLines: logs.flatMap(({ path: logPath, log }) =>
       log.unreadableLines.map((line) => `${path.basename(logPath)}:${String(line)}`),
     ),
@@ -127,12 +190,12 @@ const O_NONBLOCK: number | undefined = fsConstants.O_NONBLOCK;
 
 /**
  * Reads the log line by line without following a symbolic link; a missing log has no runs.
- * Blank lines are ignored; lines over 1 MiB or without a valid run are unreadable.
+ * Blank lines are ignored; lines over 1 MiB or without a valid run or outcome are unreadable.
  */
 export async function readMetricsLog(logPath: string): Promise<MetricsLog> {
   const handle = await openLog(logPath);
   if (handle === undefined) {
-    return { runs: [], unreadableLines: [] };
+    return { runs: [], outcomes: [], unreadableLines: [] };
   }
   try {
     if (!(await handle.stat()).isFile()) {
@@ -164,6 +227,7 @@ async function openLog(logPath: string): Promise<FileHandle | undefined> {
 
 async function parseLines(handle: FileHandle): Promise<MetricsLog> {
   const runs: LoggedRun[] = [];
+  const outcomes: LoggedOutcome[] = [];
   const unreadableLines: number[] = [];
   let lineNumber = 0;
   const finishLine = (line: string | undefined): void => {
@@ -171,11 +235,13 @@ async function parseLines(handle: FileHandle): Promise<MetricsLog> {
     if (line !== undefined && line.trim() === "") {
       return;
     }
-    const run = line === undefined ? undefined : parseRun(line);
-    if (run === undefined) {
+    const entry = line === undefined ? undefined : parseEntry(line);
+    if (entry === undefined) {
       unreadableLines.push(lineNumber);
+    } else if ("kind" in entry) {
+      outcomes.push(entry);
     } else {
-      runs.push(run);
+      runs.push(entry);
     }
   };
   const splitter = new LineSplitter(finishLine);
@@ -186,7 +252,7 @@ async function parseLines(handle: FileHandle): Promise<MetricsLog> {
     ({ bytesRead } = await handle.read(buffer, 0, CHUNK_BYTES, null));
   }
   splitter.end();
-  return { runs, unreadableLines };
+  return { runs, outcomes, unreadableLines };
 }
 
 /** Splits bytes into lines and hands each one on; a line over 1 MiB is handed on as undefined and never kept whole. */
@@ -234,15 +300,153 @@ class LineSplitter {
   }
 }
 
-function hasCode(error: unknown, codes: readonly string[]): boolean {
+/** Whether the error carries one of the system error codes. */
+export function hasCode(error: unknown, codes: readonly string[]): boolean {
   return isRecord(error) && codes.some((code) => code === error["code"]);
 }
 
-function parseRun(line: string): LoggedRun | undefined {
+/** A line typed "outcome" is an outcome or unreadable, never a run; every other line is a run or unreadable. */
+function parseEntry(line: string): LoggedRun | LoggedOutcome | undefined {
   const value = parseJson(line);
   if (!isRecord(value)) {
     return undefined;
   }
+  return value["type"] === "outcome" ? parseOutcome(value) : parseRun(value);
+}
+
+/** One outcome line of a log; undefined when it is no valid outcome line. */
+export function parseOutcomeLine(line: string): LoggedOutcome | undefined {
+  const value = parseJson(line);
+  return isRecord(value) && value["type"] === "outcome" ? parseOutcome(value) : undefined;
+}
+
+// Bounds on the text fields of an outcome line, so a bogus log cannot flood the report.
+export const MAX_BRANCH_LENGTH = 255;
+export const MAX_NAME_LENGTH = 100;
+// Only the yaawn labels of an issue are recorded, at most MAX_LABELS of them.
+export const YAAWN_LABEL_PREFIX = "Yaawn: ";
+const MAX_LABELS = 20;
+
+/**
+ * An outcome needs a valid timestamp, issue and kind and the field its kind cannot do without (a pr's number, a
+ * deploy's deployedAt, a value class's label), or the line is unreadable; any other field that is invalid reads
+ * as not recorded.
+ */
+function parseOutcome(value: Readonly<Record<string, unknown>>): LoggedOutcome | undefined {
+  const { timestamp, issue, kind } = value;
+  const time = timeOf(timestamp);
+  if (time === undefined || !isIssueNumber(issue)) {
+    return undefined;
+  }
+  const base = { time, issue };
+  switch (kind) {
+    case "pr":
+      return parsePrOutcome(value, base);
+    case "deploy":
+      return parseDeployOutcome(value, base);
+    case "value-class":
+      return parseValueClassOutcome(value, base);
+    case "issue":
+      return {
+        ...base,
+        kind: "issue",
+        createdAt: timeOf(value["createdAt"]),
+        closedAt: closeTimeOf(value["closedAt"]),
+        labels: yaawnLabelsOf(value["labels"]),
+      };
+    default:
+      return undefined;
+  }
+}
+
+function parsePrOutcome(value: Readonly<Record<string, unknown>>, base: OutcomeBase): PrOutcomeLine | undefined {
+  const { number, state, verifyResult } = value;
+  if (!isIssueNumber(number)) {
+    return undefined;
+  }
+  return {
+    ...base,
+    kind: "pr",
+    number,
+    branch: boundedText(value["branch"], MAX_BRANCH_LENGTH),
+    state: PR_STATES.find((known) => known === state),
+    openedAt: timeOf(value["openedAt"]),
+    mergedAt: timeOf(value["mergedAt"]),
+    additions: countOf(value["additions"]),
+    deletions: countOf(value["deletions"]),
+    reviewRounds: countOf(value["reviewRounds"]),
+    comments: countOf(value["comments"]),
+    verifyResult: VERIFY_RESULTS.find((known) => known === verifyResult),
+  };
+}
+
+function parseDeployOutcome(
+  value: Readonly<Record<string, unknown>>,
+  base: OutcomeBase,
+): DeployOutcomeLine | undefined {
+  const deployedAt = timeOf(value["deployedAt"]);
+  if (deployedAt === undefined) {
+    return undefined;
+  }
+  return {
+    ...base,
+    kind: "deploy",
+    deployedAt,
+    environment: boundedText(value["environment"], MAX_NAME_LENGTH),
+    source: boundedText(value["source"], MAX_NAME_LENGTH),
+  };
+}
+
+function parseValueClassOutcome(
+  value: Readonly<Record<string, unknown>>,
+  base: OutcomeBase,
+): ValueClassOutcomeLine | undefined {
+  const label = boundedText(value["label"], MAX_NAME_LENGTH);
+  return label === undefined ? undefined : { ...base, kind: "value-class", label };
+}
+
+/** A timestamp as milliseconds since the epoch; undefined unless it is text that parses as a date. */
+export function timeOf(value: unknown): number | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const time = Date.parse(value);
+  return Number.isNaN(time) ? undefined : time;
+}
+
+/** An issue's close time; null when the value is null, recording the issue as open; else as timeOf reads it. */
+export function closeTimeOf(value: unknown): number | null | undefined {
+  return value === null ? null : timeOf(value);
+}
+
+/** The bounded yaawn labels of a label list; undefined unless it is a list. */
+export function yaawnLabelsOf(value: unknown): readonly string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  return value.filter(isYaawnLabel).slice(0, MAX_LABELS);
+}
+
+function isYaawnLabel(value: unknown): value is string {
+  return typeof value === "string" && value.startsWith(YAAWN_LABEL_PREFIX) && value.length <= MAX_NAME_LENGTH;
+}
+
+/** A non-negative whole number; undefined otherwise. */
+export function countOf(value: unknown): number | undefined {
+  return isCount(value) ? value : undefined;
+}
+
+/** Non-empty text up to maxLength characters; undefined otherwise. */
+export function boundedText(value: unknown, maxLength: number): string | undefined {
+  return typeof value === "string" && value.length > 0 && value.length <= maxLength ? value : undefined;
+}
+
+/** Whether the value is a positive whole number. */
+export function isIssueNumber(value: unknown): value is number {
+  return isCount(value) && value > 0;
+}
+
+function parseRun(value: Readonly<Record<string, unknown>>): LoggedRun | undefined {
   const { timestamp, issue, step, branch, agent, state, durationMs, sessions } = value;
   // A missing or unknown step makes the line unreadable rather than counting its tokens under another step.
   if (typeof timestamp !== "string" || !isRunStep(step) || !isRunState(state) || !Array.isArray(sessions)) {
@@ -334,6 +538,7 @@ function isRunStep(value: unknown): value is RunStep {
   return RUN_STEPS.some((step) => step === value);
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+/** Whether the value is a plain JSON object. */
+export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
