@@ -96,6 +96,6 @@ If your agent has no interactive ask tool, fall back to plain text: number and t
 
 The session ends when the focused grill's frontier is empty: every branch of both phases is visited and nothing is left as an unstated assumption. Present the result your grill skill names and the open questions, listing the bulk-accepted decisions separately so the user can still reopen them.
 
-**A calling skill's ending wins.** If a calling skill defines what happens when the grill ends, follow it exactly — it replaces the default below, and you add no confirmation step of your own. `/yaawn-create-plan` does this: the plan file is the confirmation, so it writes the plan in the same turn as the last grill answer and never waits for the user.
+**A calling skill's ending wins.** If a calling skill defines what happens when the grill ends, follow it exactly — it replaces the default below, and you add no confirmation step of your own. `/yaawn-design` does this: the plan file is the confirmation, so it writes the plan in the same turn as the last grill answer and never waits for the user.
 
 **Default (standalone grill):** wait for the user to confirm the understanding is shared before writing, saving, or implementing anything.

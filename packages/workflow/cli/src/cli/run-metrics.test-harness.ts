@@ -19,7 +19,7 @@ export const quittingPicker: Prompts = {
 
 export const METRICS_LOG = ".yaawn/metrics/runs/yaawn-1.jsonl";
 
-/** One logged implement-plan run with the given sessions. */
+/** One logged implement run with the given sessions. */
 export function runLine(fields: Readonly<Record<string, unknown>>): string {
   return JSON.stringify({
     timestamp: "2026-11-06T08:12:44.123Z",

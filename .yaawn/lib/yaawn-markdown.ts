@@ -152,7 +152,7 @@ export function columnIndex(
 }
 
 // The rows of a Questions table whose Answer cell is empty — the questions
-// /yaawn-create-plan left for the user to answer.
+// /yaawn-design left for the user to answer.
 export function openQuestions(section: string): OpenQuestion[] {
   const rows = toLines(withoutHtmlComments(section)).filter((line) =>
     line.trim().startsWith("|"),

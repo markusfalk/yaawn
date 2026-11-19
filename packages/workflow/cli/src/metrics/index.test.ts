@@ -322,14 +322,14 @@ describe("runMetrics: token trend", () => {
     await fs.writeFile(
       path.join(projectRoot, METRICS_LOG),
       `${[
-        stepLine("prepare", 160, "2026-11-01T12:00:00.000Z", 600_000),
-        stepLine("create", 160, "2026-11-02T12:00:00.000Z", 300_000),
-        stepLine("save", 160, "2026-11-03T12:00:00.000Z", 60_000),
+        stepLine("refine", 160, "2026-11-01T12:00:00.000Z", 600_000),
+        stepLine("design", 160, "2026-11-02T12:00:00.000Z", 300_000),
+        stepLine("document", 160, "2026-11-03T12:00:00.000Z", 60_000),
         implement,
         stepLine("verify", 160, "2026-11-05T12:00:00.000Z", 1_200_000),
-        stepLine("prepare", 161, "2026-11-05T13:00:00.000Z", 600_000),
+        stepLine("refine", 161, "2026-11-05T13:00:00.000Z", 600_000),
         stepLine("verify", 161, "2026-11-05T14:00:00.000Z", 600_000),
-        stepLine("prepare", undefined, "2026-11-05T15:00:00.000Z", 600_000),
+        stepLine("refine", undefined, "2026-11-05T15:00:00.000Z", 600_000),
       ].join("\n")}\n`,
     );
 
@@ -472,22 +472,22 @@ describe("readMetricsLog: step", () => {
   }
 
   it("reads the step of each of the five steps and a step line without an issue", async () => {
-    const steps = ["prepare", "create", "save", "implement", "verify"] as const;
+    const steps = ["refine", "design", "document", "implement", "verify"] as const;
 
-    const log = await runsOf([...steps.map((step) => stepLine(step)), stepLine("prepare", false)]);
+    const log = await runsOf([...steps.map((step) => stepLine(step)), stepLine("refine", false)]);
 
     expect(log.unreadableLines).toEqual([]);
-    expect(log.runs.map((run) => run.step)).toEqual([...steps, "prepare"]);
+    expect(log.runs.map((run) => run.step)).toEqual([...steps, "refine"]);
     expect(log.runs[5]).toMatchObject({ issue: undefined, branch: undefined, agent: "claude", durationMs: 60_000 });
   });
 
   it("marks a line with a missing, unknown or non-text step unreadable, never counting it as another step", async () => {
-    const malformed: readonly unknown[] = [undefined, "Prepare", "deploy", "", null, 1, true, {}, []];
+    const malformed: readonly unknown[] = [undefined, "prepare", "create", "save", "Refine", "deploy", "", null, 1, true, {}, []];
 
-    const log = await runsOf([...malformed.map((step) => stepLine(step)), stepLine("save")]);
+    const log = await runsOf([...malformed.map((step) => stepLine(step)), stepLine("document")]);
 
     expect(log.unreadableLines).toEqual(malformed.map((_step, index) => index + 1));
-    expect(log.runs).toMatchObject([{ step: "save" }]);
+    expect(log.runs).toMatchObject([{ step: "document" }]);
   });
 });
 
@@ -628,9 +628,9 @@ describe("runMetrics: issue details", () => {
 
     expect(stdout.replaceAll(CLEAR_SCREEN, "")).not.toContain("\u001b");
     expect(lines).toEqual([
-      expect.stringMatching(/^prepare\s+no data\s+-$/),
-      expect.stringMatching(/^create\s+no data\s+-$/),
-      expect.stringMatching(/^save\s+no data\s+-$/),
+      expect.stringMatching(/^refine\s+no data\s+-$/),
+      expect.stringMatching(/^design\s+no data\s+-$/),
+      expect.stringMatching(/^document\s+no data\s+-$/),
       expect.stringMatching(/^implement\s+150\s+0\s+50\s+200\s+100%\s+-$/),
       expect.stringMatching(/^ {2}other\s+150\s+0\s+50\s+200\s+100%\s+-$/),
       expect.stringMatching(/^ {4}my red label\s+100\s+0\s+0\s+100\s+50%\s+-$/),
@@ -681,7 +681,7 @@ describe("runMetrics: issue details", () => {
     expect(barOf("  review")).toMatch(/^█+░*$/);
     expect(barOf("  review").length).toBeLessThan(barOf("  implement").length);
     expect(barOf("    fix blocking findings")).toBe(barOf("  review"));
-    for (const name of ["prepare", "create", "save", "verify", "  summarize", "    summary", "    plan step 2", "total"]) {
+    for (const name of ["refine", "design", "document", "verify", "  summarize", "    summary", "    plan step 2", "total"]) {
       expect(barOf(name)).toBe("");
     }
   });
@@ -747,9 +747,9 @@ describe("runMetrics: issue details", () => {
     const { cells: lines } = await detailsOf("#160");
 
     expect(lines).toEqual([
-      expect.stringMatching(/^prepare\s+no data\s+-$/),
-      expect.stringMatching(/^create\s+no data\s+-$/),
-      expect.stringMatching(/^save\s+no data\s+-$/),
+      expect.stringMatching(/^refine\s+no data\s+-$/),
+      expect.stringMatching(/^design\s+no data\s+-$/),
+      expect.stringMatching(/^document\s+no data\s+-$/),
       expect.stringMatching(/^implement\s+5k\s+0\s+0\s+5k\s+100%\s+1h 07m$/),
       expect.stringMatching(/^ {2}implement\s+4k\s+0\s+0\s+4k\s+80%\s+1h 05m$/),
       expect.stringMatching(/^ {4}plan step 1\s+3k\s+0\s+0\s+3k\s+60%\s+1h 05m$/),
@@ -812,7 +812,7 @@ describe("runMetrics: issue details steps", () => {
   it("lists the five steps in workflow order, implement's stages and sessions underneath, and the total over all five steps", async () => {
     await writeLog([
       stepLine("verify", 170, "2026-11-05T12:00:00.000Z", [400, 0, 100], 120_000),
-      stepLine("create", 170, "2026-11-02T12:00:00.000Z", [500, 0, 0], 60_000),
+      stepLine("design", 170, "2026-11-02T12:00:00.000Z", [500, 0, 0], 60_000),
       runLine(170, "done", "2026-11-04T12:00:00.000Z", [
         timed(session("overnight-session-1", 1000, 0, 0), 600_000),
         timed(session("overnight-session-2", 1000, 0, 0), 600_000),
@@ -822,10 +822,10 @@ describe("runMetrics: issue details steps", () => {
     const { cells: lines } = await detailsOf("#170");
 
     expect(lines).toEqual([
-      expect.stringMatching(/^prepare\s+no data\s+-$/),
-      expect.stringMatching(/^create\s+500\s+0\s+0\s+500\s+17%\s+1m$/),
-      expect.stringMatching(runRow("create", "2026-11-02T12:00:00.000Z", "500\\s+0\\s+0\\s+500\\s+17%\\s+1m")),
-      expect.stringMatching(/^save\s+no data\s+-$/),
+      expect.stringMatching(/^refine\s+no data\s+-$/),
+      expect.stringMatching(/^design\s+500\s+0\s+0\s+500\s+17%\s+1m$/),
+      expect.stringMatching(runRow("design", "2026-11-02T12:00:00.000Z", "500\\s+0\\s+0\\s+500\\s+17%\\s+1m")),
+      expect.stringMatching(/^document\s+no data\s+-$/),
       expect.stringMatching(/^implement\s+2k\s+0\s+0\s+2k\s+67%\s+20m$/),
       expect.stringMatching(/^ {2}implement\s+2k\s+0\s+0\s+2k\s+67%\s+20m$/),
       expect.stringMatching(/^ {4}plan step 1\s+1k\s+0\s+0\s+1k\s+33%\s+10m$/),
@@ -838,25 +838,25 @@ describe("runMetrics: issue details steps", () => {
 
   it("lists each run of a step that ran more than once with its date and time, added to the step's subtotal", async () => {
     await writeLog([
-      stepLine("create", 171, "2026-11-03T12:00:00.000Z", [300, 0, 30], 120_000),
-      stepLine("create", 171, "2026-11-02T12:00:00.000Z", [100, 0, 10], 60_000),
+      stepLine("design", 171, "2026-11-03T12:00:00.000Z", [300, 0, 30], 120_000),
+      stepLine("design", 171, "2026-11-02T12:00:00.000Z", [100, 0, 10], 60_000),
       runLine(171, "done", "2026-11-04T12:00:00.000Z", [session("overnight-session-1", 560, 0, 0)]),
     ]);
 
     const { cells: lines } = await detailsOf("#171");
 
-    const create = lines.findIndex((line) => /^create\s/.test(line));
-    expect(lines.slice(create, create + 4)).toEqual([
-      expect.stringMatching(/^create\s+400\s+0\s+40\s+440\s+44%\s+3m$/),
-      expect.stringMatching(runRow("create", "2026-11-02T12:00:00.000Z", "100\\s+0\\s+10\\s+110\\s+11%\\s+1m")),
-      expect.stringMatching(runRow("create", "2026-11-03T12:00:00.000Z", "300\\s+0\\s+30\\s+330\\s+33%\\s+2m")),
-      expect.stringMatching(/^save\s+no data\s+-$/),
+    const design = lines.findIndex((line) => /^design\s/.test(line));
+    expect(lines.slice(design, design + 4)).toEqual([
+      expect.stringMatching(/^design\s+400\s+0\s+40\s+440\s+44%\s+3m$/),
+      expect.stringMatching(runRow("design", "2026-11-02T12:00:00.000Z", "100\\s+0\\s+10\\s+110\\s+11%\\s+1m")),
+      expect.stringMatching(runRow("design", "2026-11-03T12:00:00.000Z", "300\\s+0\\s+30\\s+330\\s+33%\\s+2m")),
+      expect.stringMatching(/^document\s+no data\s+-$/),
     ]);
   });
 
   it("shows no data for a step without records and a run without usage, leaving them out of totals and shares", async () => {
     await writeLog([
-      stepLine("create", 172, "2026-11-02T12:00:00.000Z", [500, 0, 0], 60_000),
+      stepLine("design", 172, "2026-11-02T12:00:00.000Z", [500, 0, 0], 60_000),
       runLine(172, "done", "2026-11-04T12:00:00.000Z", [session("overnight-session-1", 500, 0, 0)]),
       stepLine("verify", 172, "2026-11-05T12:00:00.000Z", undefined, 60_000),
     ]);
@@ -864,10 +864,10 @@ describe("runMetrics: issue details steps", () => {
     const { cells: lines } = await detailsOf("#172");
 
     expect(lines.filter((line) => !/^ {4}/.test(line))).toEqual([
-      expect.stringMatching(/^prepare\s+no data\s+-$/),
-      expect.stringMatching(/^create\s+500\s+0\s+0\s+500\s+50%\s+1m$/),
-      expect.stringMatching(runRow("create", "2026-11-02T12:00:00.000Z", "500\\s+0\\s+0\\s+500\\s+50%\\s+1m")),
-      expect.stringMatching(/^save\s+no data\s+-$/),
+      expect.stringMatching(/^refine\s+no data\s+-$/),
+      expect.stringMatching(/^design\s+500\s+0\s+0\s+500\s+50%\s+1m$/),
+      expect.stringMatching(runRow("design", "2026-11-02T12:00:00.000Z", "500\\s+0\\s+0\\s+500\\s+50%\\s+1m")),
+      expect.stringMatching(/^document\s+no data\s+-$/),
       expect.stringMatching(/^implement\s+500\s+0\s+0\s+500\s+50%\s+-$/),
       expect.stringMatching(/^ {2}implement\s+500\s+0\s+0\s+500\s+50%\s+-$/),
       expect.stringMatching(/^verify\s+no data\s+1m$/),
@@ -882,9 +882,9 @@ describe("runMetrics: issue details steps", () => {
     const { cells: lines } = await detailsOf("#173");
 
     expect(lines.filter((line) => !line.startsWith(" "))).toEqual([
-      expect.stringMatching(/^prepare\s+no data\s+-$/),
-      expect.stringMatching(/^create\s+no data\s+-$/),
-      expect.stringMatching(/^save\s+no data\s+-$/),
+      expect.stringMatching(/^refine\s+no data\s+-$/),
+      expect.stringMatching(/^design\s+no data\s+-$/),
+      expect.stringMatching(/^document\s+no data\s+-$/),
       expect.stringMatching(/^implement\s+1k\s+0\s+0\s+1k\s+100%\s+-$/),
       expect.stringMatching(/^verify\s+no data\s+-$/),
       expect.stringMatching(/^total\s+1k\s+0\s+0\s+1k\s+-$/),
@@ -983,9 +983,9 @@ describe("runMetrics: lifecycle timeline", () => {
       JSON.stringify({
         timestamp: localTimestamp(2026, 1, 2, 12),
         issue: 181,
-        step: "create",
+        step: "design",
         state: "done",
-        sessions: [session("create", 500, 0, 0)],
+        sessions: [session("design", 500, 0, 0)],
       }),
       runLine(181, "done", localTimestamp(2026, 1, 4, 12), [session("overnight-session-1", 1000, 0, 0)]),
       outcomeLine(181, localTimestamp(2026, 1, 5, 12), "pr", {
@@ -1013,7 +1013,7 @@ describe("runMetrics: lifecycle timeline", () => {
     expect(panels.slice(0, 9)).toEqual([
       "Timeline (each stage's duration since the one before)",
       expect.stringMatching(/^ {2}2026-01-01 08:00 {2}issue created$/),
-      expect.stringMatching(timelineRow("2026-01-02 12:00", "create", "28h 00m")),
+      expect.stringMatching(timelineRow("2026-01-02 12:00", "design", "28h 00m")),
       expect.stringMatching(timelineRow("2026-01-04 12:00", "implement", "48h 00m")),
       expect.stringMatching(timelineRow("2026-01-05 12:00", "PR #42 opened", "24h 00m")),
       expect.stringMatching(timelineRow("2026-01-06 10:00", "PR #42 merged", "22h 00m")),

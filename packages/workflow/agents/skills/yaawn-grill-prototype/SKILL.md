@@ -16,7 +16,7 @@ Load [`.yaawn/yaawn-grilling.md`](../../../.yaawn/yaawn-grilling.md) and follow 
 
 Load [`.yaawn/yaawn-adr.md`](../../../.yaawn/yaawn-adr.md) and follow it for a concept grill — infer the domain, read its Architecture Decision Records before the first round, surface the accepted ones a question touches, and ask whether one an answer contradicts should be reversed — updated in place. Never write ADR files.
 
-**Re-route:** if an answer reveals that the outcome is already known and the work is to build it for real, it is a story; if the question can be answered by research without building anything, it is a spike. Stop grilling, say which type it matches, and send it back to the type picker — `/yaawn-prepare-plan` routes it.
+**Re-route:** if an answer reveals that the outcome is already known and the work is to build it for real, it is a story; if the question can be answered by research without building anything, it is a spike. Stop grilling, say which type it matches, and send it back to the type picker — `/yaawn-refine` routes it.
 
 ## Fact sources
 
@@ -26,7 +26,7 @@ The issue and its comments, linked issues, the project glossary `.yaawn/yaawn-pr
 
 The refined fields: goal (with success criteria) and what will be built. This skill writes no files. Hand the refined fields to `/yaawn-write-prototype` or the issue; a calling skill may keep its own decision log.
 
-End the result with two sections, so `/yaawn-create-plan` does not re-ask what is settled — `/yaawn-prepare-plan` hands them to the writer skill, which saves them into the issue's `### Design Decisions` and `### Questions` tables:
+End the result with two sections, so `/yaawn-design` does not re-ask what is settled — `/yaawn-refine` hands them to the writer skill, which saves them into the issue's `### Design Decisions` and `### Questions` tables:
 
 - `## Decisions` — one line per settled topic (goal, success criteria, what will be built): `- <topic>: <decision> — <reason>`.
 - `## Questions` — one line per unresolved point: `- <question> — owner: <who>`. Write `- none` when nothing is unresolved.

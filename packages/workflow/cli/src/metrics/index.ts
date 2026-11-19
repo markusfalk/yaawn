@@ -70,8 +70,8 @@ export interface MetricsConfig {
 }
 
 /**
- * Prints the token trend of the project's finished implement-plan runs and the limit check of their
- * peak context; with neither token data nor a logged outcome it prints a hint to run /yaawn-implement-plan first.
+ * Prints the token trend of the project's finished implement runs and the limit check of their
+ * peak context; with neither token data nor a logged outcome it prints a hint to run /yaawn-implement first.
  * Logged outcomes alone are enough: the report then shows an empty token trend and the outcomes and runs as usual.
  * An issue picker follows the report: each picked issue clears the screen and prints only its details, then the
  * picker shows again until Quit. Escape or Ctrl+C at the picker ends with exit 0 like Quit. With gh, the outcomes

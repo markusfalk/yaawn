@@ -1,0 +1,141 @@
+{
+  "totalPremiumRequestCost": 15,
+  "totalUserRequests": 1,
+  "totalNanoAiu": 33762760000,
+  "aiCreditsStatus": "complete",
+  "tokenDetails": {
+    "input": {
+      "tokenCount": 18
+    },
+    "cache_read": {
+      "tokenCount": 349778
+    },
+    "cache_write": {
+      "tokenCount": 36068
+    },
+    "output": {
+      "tokenCount": 4363
+    }
+  },
+  "totalApiDurationMs": 42843,
+  "sessionStartTime": "2026-11-18T19:59:31.619Z",
+  "codeChanges": {
+    "linesAdded": 4,
+    "linesRemoved": 1,
+    "filesModifiedCount": 1,
+    "filesModified": [
+      "/Users/markusfalk/projects/yaawn/yaawn-140-rename-the-five-yaawn-pipeline-steps-to/.yaawn/plans/yaawn-140-progress.md"
+    ]
+  },
+  "modelMetrics": {
+    "claude-opus-5.5": {
+      "requests": {
+        "count": 8,
+        "cost": 15
+      },
+      "usage": {
+        "inputTokens": 385864,
+        "outputTokens": 4363,
+        "cacheReadTokens": 349778,
+        "cacheWriteTokens": 36068,
+        "reasoningTokens": 1063
+      },
+      "cacheExpiresAt": "2026-11-18T20:05:24.518Z",
+      "totalNanoAiu": 33762760000,
+      "aiCreditsStatus": "complete",
+      "tokenDetails": {
+        "input": {
+          "tokenCount": 18
+        },
+        "cache_read": {
+          "tokenCount": 349778
+        },
+        "cache_write": {
+          "tokenCount": 36068
+        },
+        "output": {
+          "tokenCount": 4363
+        }
+      }
+    }
+  },
+  "agentMetrics": {
+    "main": {
+      "totalApiDurationMs": 42843,
+      "totalNanoAiu": 33762760000,
+      "modelMetrics": {
+        "claude-opus-5.5": {
+          "requests": {
+            "count": 8,
+            "cost": 15
+          },
+          "usage": {
+            "inputTokens": 385864,
+            "outputTokens": 4363,
+            "cacheReadTokens": 349778,
+            "cacheWriteTokens": 36068,
+            "reasoningTokens": 1063
+          },
+          "totalNanoAiu": 33762760000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 18
+            },
+            "cache_read": {
+              "tokenCount": 349778
+            },
+            "cache_write": {
+              "tokenCount": 36068
+            },
+            "output": {
+              "tokenCount": 4363
+            }
+          }
+        }
+      }
+    }
+  },
+  "providerModelMetrics": [
+    {
+      "provider": {
+        "id": "copilot",
+        "label": "GitHub Copilot",
+        "kind": "copilot"
+      },
+      "modelId": "claude-opus-5.5",
+      "metrics": {
+        "requests": {
+          "count": 8,
+          "cost": 15
+        },
+        "usage": {
+          "inputTokens": 385864,
+          "outputTokens": 4363,
+          "cacheReadTokens": 349778,
+          "cacheWriteTokens": 36068,
+          "reasoningTokens": 1063
+        },
+        "totalNanoAiu": 33762760000,
+        "aiCreditsStatus": "complete",
+        "tokenDetails": {
+          "input": {
+            "tokenCount": 18
+          },
+          "cache_read": {
+            "tokenCount": 349778
+          },
+          "cache_write": {
+            "tokenCount": 36068
+          },
+          "output": {
+            "tokenCount": 4363
+          }
+        }
+      },
+      "modelDisplayName": "Claude Opus 5.5"
+    }
+  ],
+  "currentModel": "claude-opus-5.5",
+  "lastCallInputTokens": 56174,
+  "lastCallOutputTokens": 350
+}

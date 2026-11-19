@@ -51,7 +51,7 @@ Concept grills never write ADR files. Append ` [ADR]` to a line in the `## Decis
 - Storage: keep plans as local files, not in GitHub — works offline and stays private [ADR]
 ```
 
-`/yaawn-grill-design` or the plan pipeline promotes the candidate later.
+`/yaawn-grill-design` or the yaawn pipeline promotes the candidate later.
 
 ## Writing
 

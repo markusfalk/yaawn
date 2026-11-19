@@ -12,8 +12,8 @@ const RUN_STATES = ["done", "failed", "stopped"] as const;
 
 export type RunState = (typeof RUN_STATES)[number];
 
-/** The five workflow steps that record their usage, in workflow order. */
-export const RUN_STEPS = ["prepare", "create", "save", "implement", "verify"] as const;
+/** The five yaawn pipeline steps that record their usage, in pipeline order. */
+export const RUN_STEPS = ["refine", "design", "document", "implement", "verify"] as const;
 
 export type RunStep = (typeof RUN_STEPS)[number];
 

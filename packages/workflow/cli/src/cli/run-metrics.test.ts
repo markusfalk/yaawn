@@ -137,7 +137,7 @@ describe("run: metrics log reader", () => {
   it.each([
     ["a missing log", undefined],
     ["an empty log", "\n  \n"],
-  ])("hints to run /yaawn-implement-plan first in a terminal and shows no picker for %s", async (_name, content) => {
+  ])("hints to run /yaawn-implement first in a terminal and shows no picker for %s", async (_name, content) => {
     if (content !== undefined) {
       await harness.writeProjectFile(METRICS_LOG, content);
     }
@@ -149,7 +149,7 @@ describe("run: metrics log reader", () => {
     expect(outcome.code).toBe(EXIT_OK);
     expect(outcome.stderr).toBe("");
     expect(outcome.stdout).toBe(`${harness.messages().metricsNoData}\n`);
-    expect(outcome.stdout).toContain("/yaawn-implement-plan");
+    expect(outcome.stdout).toContain("Run /yaawn-implement first");
   });
 
   it("refuses a symlinked log with an error and prints nothing", async () => {

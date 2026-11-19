@@ -26,7 +26,7 @@ The issue and its comments, linked issues, the project glossary `.yaawn/yaawn-pr
 
 The refined story. This skill writes no files. Hand the refined story to `/yaawn-write-user-story` or the issue; a calling skill may keep its own decision log.
 
-End the result with two sections, so `/yaawn-create-plan` does not re-ask what is settled — `/yaawn-prepare-plan` hands them to the writer skill, which saves them into the issue's `### Design Decisions` and `### Questions` tables:
+End the result with two sections, so `/yaawn-design` does not re-ask what is settled — `/yaawn-refine` hands them to the writer skill, which saves them into the issue's `### Design Decisions` and `### Questions` tables:
 
 - `## Decisions` — one line per settled topic (persona, goal, benefit, acceptance criteria, value type): `- <topic>: <decision> — <reason>`.
 - `## Questions` — one line per unresolved point: `- <question> — owner: <who>`. Write `- none` when nothing is unresolved.

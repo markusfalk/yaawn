@@ -1,6 +1,6 @@
 ---
 name: yaawn-grill-design
-description: Grilling session that stress-tests the implementation design behind an issue — architecture, data flow, interfaces, edge cases, security, and testing — in rounds of questions, until the user and agent share an understanding and no technical assumption stays unstated. Records each decision and keeps the project glossary current. Use when /yaawn-create-plan grills an issue's implementation design, or when the user wants to stress-test how something will be built.
+description: Grilling session that stress-tests the implementation design behind an issue — architecture, data flow, interfaces, edge cases, security, and testing — in rounds of questions, until the user and agent share an understanding and no technical assumption stays unstated. Records each decision and keeps the project glossary current. Use when /yaawn-design grills an issue's implementation design, or when the user wants to stress-test how something will be built.
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
   author: markusfalk
@@ -26,8 +26,8 @@ When the user states how something works, check whether the code agrees and surf
 
 ## Record decisions
 
-- **Called by a skill** (e.g., `/yaawn-create-plan`): append each decision to the calling skill's decision log the moment it is made, in the format that skill defines.
-- **Standalone**: write no decision log. Present the decisions in chat when the session ends, in the format under "Result". Standalone is for a quick stress-test: if the frontier is still growing after three rounds, say so and recommend `/yaawn-create-plan`. Continue only if the user insists.
+- **Called by a skill** (e.g., `/yaawn-design`): append each decision to the calling skill's decision log the moment it is made, in the format that skill defines.
+- **Standalone**: write no decision log. Present the decisions in chat when the session ends, in the format under "Result". Standalone is for a quick stress-test: if the frontier is still growing after three rounds, say so and recommend `/yaawn-design`. Continue only if the user insists.
 
 ## Keep the project glossary current
 

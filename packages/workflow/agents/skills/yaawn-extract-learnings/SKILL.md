@@ -1,6 +1,6 @@
 ---
 name: yaawn-extract-learnings
-description: "Final step of the prototype pipeline, run by the developer after /yaawn-implement-plan finishes a prototype — instead of /yaawn-verify-executed-plan. Reads the prototype issue (label Yaawn: Prototype) and the diff of its never-merged prototype/ branch, collects how customers reacted, summarizes what was learned against the success criteria, records the learnings in the issue body's Results section, and — after approval — creates a story issue from the learnings with the story template, or closes the issue when the prototype is rejected. Never merges the branch, opens a pull request, or posts a comment. Use when: extract learnings from a prototype, prototype finished, turn a prototype into a story, what did the prototype teach us."
+description: "Final step of the prototype pipeline, run by the developer after /yaawn-implement finishes a prototype — instead of /yaawn-verify. Reads the prototype issue (label Yaawn: Prototype) and the diff of its never-merged prototype/ branch, collects how customers reacted, summarizes what was learned against the success criteria, records the learnings in the issue body's Results section, and — after approval — creates a story issue from the learnings with the story template, or closes the issue when the prototype is rejected. Never merges the branch, opens a pull request, or posts a comment. Use when: extract learnings from a prototype, prototype finished, turn a prototype into a story, what did the prototype teach us."
 argument-hint: "<issue>"
 disable-model-invocation: true
 metadata:
@@ -10,7 +10,7 @@ metadata:
 
 # Extract Learnings
 
-The last skill of the prototype pipeline: `/yaawn-prepare-plan` → `/yaawn-create-plan` → `/yaawn-save-plan` → `/yaawn-implement-plan` → `/yaawn-extract-learnings`. It replaces `/yaawn-verify-executed-plan` for prototypes: a prototype is thrown away, so there is nothing to verify and no pull request to open — only learnings to keep. Start it in a new session: it works only from the issue, the prototype branch, and what the user tells it, never from an earlier conversation.
+The last skill of the prototype pipeline: `/yaawn-refine` → `/yaawn-design` → `/yaawn-document` → `/yaawn-implement` → `/yaawn-extract-learnings`. It replaces `/yaawn-verify` for prototypes: a prototype is thrown away, so there is nothing to verify and no pull request to open — only learnings to keep. Start it in a new session: it works only from the issue, the prototype branch, and what the user tells it, never from an earlier conversation.
 
 **Step 0 — use the Product Owner persona. Read `.yaawn/personas/yaawn-product-owner.md` first, before any other work, and work in that persona for the whole session. This skill extracts learnings and writes stories; it does not code.**
 
@@ -45,9 +45,9 @@ The prototype runs on a branch named `prototype/yaawn-<issue>-<slug>`. List loca
 git for-each-ref --format='%(refname)' 'refs/heads/prototype/yaawn-<issue>-*' 'refs/remotes/*/prototype/yaawn-<issue>-*'
 ```
 
-- Keep only refs whose branch part matches `prototype/yaawn-<issue>-` followed by one or more of `a-z`, `0-9`, and `-` — the slug rules of `/yaawn-implement-plan`. Ignore anything else. The `-` after `<issue>` keeps `#7` from matching `prototype/yaawn-70-…`.
+- Keep only refs whose branch part matches `prototype/yaawn-<issue>-` followed by one or more of `a-z`, `0-9`, and `-` — the slug rules of `/yaawn-implement`. Ignore anything else. The `-` after `<issue>` keeps `#7` from matching `prototype/yaawn-70-…`.
 - A local branch and its remote-tracking copy count as one branch; prefer the local one.
-- **None:** stop — `No prototype branch found for #<issue> — run /yaawn-implement-plan <issue> first.` If the branch may exist only on the remote, tell the developer to fetch it themselves and run this skill again.
+- **None:** stop — `No prototype branch found for #<issue> — run /yaawn-implement <issue> first.` If the branch may exist only on the remote, tell the developer to fetch it themselves and run this skill again.
 - **More than one:** list them and stop — ask the developer to remove or rename the extra ones. Never pick one yourself.
 
 ## 3. Read the diff
@@ -133,6 +133,6 @@ End with:
 
 - The verdict against the success criteria in one line.
 - That the learnings are recorded in the issue body's `## Results` section — no comment was posted.
-- The new story's number or URL, if one was created — tell the user to start a **new session** and run `/yaawn-prepare-plan <story>` there to grill it and check it for a split, before `/yaawn-create-plan`.
+- The new story's number or URL, if one was created — tell the user to start a **new session** and run `/yaawn-refine <story>` there to grill it and check it for a split, before `/yaawn-design`.
 - If the prototype was rejected and you approved it: the issue is closed as not planned — the learnings stay in its `## Results` section. If a story was created: the issue stays open, closing it is up to the developer.
 - That the prototype branch `<branch>` was left untouched and is never merged — deleting the branch is up to the developer.

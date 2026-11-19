@@ -22,7 +22,7 @@ export type ValueType = (typeof valueTypes)[number];
 const valueLabelColor = "1D76DB";
 
 const valueLabelDescription = (type: ValueType): string =>
-  `${type} value — the value type decided in refinement, set by /yaawn-save-plan`;
+  `${type} value — the value type decided in refinement, set by /yaawn-document`;
 
 export const valueLabel = (type: ValueType): string => `${valueLabelPrefix}${type}`;
 

@@ -1,6 +1,6 @@
 # Worktrees
 
-How `/yaawn-implement-plan` and `/yaawn-verify-executed-plan` lay out git worktrees. Every issue is implemented in its own worktree **inside the project folder**, so nothing is created next to the project in its parent folder.
+How `/yaawn-implement` and `/yaawn-verify` lay out git worktrees. Every issue is implemented in its own worktree **inside the project folder**, so nothing is created next to the project in its parent folder.
 
 ## Layout
 
@@ -19,9 +19,9 @@ The project root holds a bare `.git` repository. The main working copy is a norm
 
 ## Workflow
 
-1. The issue's worktree `<project>/yaawn-<issue>-<slug>` on branch `yaawn/<issue>` is created when `/yaawn-prepare-plan` finishes or `/yaawn-create-plan` starts (`issue-worktree.ts <issue>`), so the planning files land there. `/yaawn-implement-plan <issue>` reuses it (or creates it) and runs the lane there. Before the lane, a worktree whose branch has no commits of its own and no changes outside `.yaawn/plans` and `.yaawn/metrics` is fast-forwarded to the main copy's HEAD; otherwise it stays on its base and the launch says why. Relaunching reuses the worktree and resumes. When the local branch does not exist, it looks up `yaawn/<issue>` on the remote of the main copy's upstream: found there, the new local branch tracks the pushed one; not there, it starts from HEAD; remote unreachable, the lane fails with the reason — it never silently starts fresh.
+1. The issue's worktree `<project>/yaawn-<issue>-<slug>` on branch `yaawn/<issue>` is created when `/yaawn-refine` finishes or `/yaawn-design` starts (`issue-worktree.ts <issue>`), so the planning files land there. `/yaawn-implement <issue>` reuses it (or creates it) and runs the lane there. Before the lane, a worktree whose branch has no commits of its own and no changes outside `.yaawn/plans` and `.yaawn/metrics` is fast-forwarded to the main copy's HEAD; otherwise it stays on its base and the launch says why. Relaunching reuses the worktree and resumes. When the local branch does not exist, it looks up `yaawn/<issue>` on the remote of the main copy's upstream: found there, the new local branch tracks the pushed one; not there, it starts from HEAD; remote unreachable, the lane fails with the reason — it never silently starts fresh.
 2. In the worktree, commit and push `yaawn/<issue>`.
-3. Start a new session **in the main copy** and run `/yaawn-verify-executed-plan <issue>` — it verifies the issue's worktree and opens the pull request. Do not switch into the worktree to verify.
+3. Start a new session **in the main copy** and run `/yaawn-verify <issue>` — it verifies the issue's worktree and opens the pull request. Do not switch into the worktree to verify.
 4. Once the pull request is open, verification offers to remove the issue's worktree and its local branch `yaawn/<issue>`. It is offered only when the session runs in the main copy and the worktree has no untracked files, no uncommitted changes, an upstream, and nothing unpushed; otherwise it says why the worktree stays. Git-ignored files (`node_modules`, build output, `.env`) never block and go with the worktree. Removal uses plain `git worktree remove` and `git branch -d` — never forced. Restore it from the pushed branch with `git worktree add <path> yaawn/<issue>`.
 
 Pre-flight fails closed until the project uses this layout: it prints a `FAIL` pointing here and launches nothing. Projects that do not convert stay on the previous `@yaawn/workflow` version.

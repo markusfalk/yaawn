@@ -7,7 +7,7 @@ date: 2026-10-31
 
 ## Context and Problem Statement
 
-`/yaawn-implement-plan` runs every issue in its own git worktree on the issue's own branch (`yaawn/<issue>`). The question is where those worktrees are created. The layout is specified in `.yaawn/yaawn-worktrees.md`: the project root holds a bare `.git` repository, the main working copy is a checkout at `<project>/main`, and every issue worktree is a sibling of it at `<project>/yaawn-<issue>-<slug>`. Previously, worktrees were created next to the project in its parent folder.
+`/yaawn-implement` runs every issue in its own git worktree on the issue's own branch (`yaawn/<issue>`). The question is where those worktrees are created. The layout is specified in `.yaawn/yaawn-worktrees.md`: the project root holds a bare `.git` repository, the main working copy is a checkout at `<project>/main`, and every issue worktree is a sibling of it at `<project>/yaawn-<issue>-<slug>`. Previously, worktrees were created next to the project in its parent folder.
 
 ## Considered Options
 
