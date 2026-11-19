@@ -82,7 +82,8 @@
  ,___,
  (◉,◉)
  (   )
- -"-"- </pre>
+ -"-"- </pre
+          >
           <h1 id="hero-title">Yet another agentic workflow, nice!</h1>
           <div class="hero-feature-list">
             <div class="terminal-bar">
@@ -198,9 +199,9 @@
                 </h2>
                 <p>
                   One workflow carries every change from idea to shipped
-                  software: refine the work, design it, document it, implement it
-                  overnight, and verify it. Every issue follows the same steps,
-                  no matter who picks it up.
+                  software: refine the work, design it, document it, implement
+                  it overnight, and verify it. Every issue follows the same
+                  steps, no matter who picks it up.
                 </p>
               </article>
               <article class="hero-feature" id="feature-2" hidden>
@@ -434,7 +435,7 @@
                       stroke-linecap="round"
                     />
                   </svg>
-                  /yaawn-refine [&lt;issue&gt;]
+                  /yaawn-refine &lt;idea&gt;
                 </button>
                 <ul class="stage-list">
                   <li>
@@ -1357,9 +1358,9 @@
             <article class="skill-cell" id="skill-yaawn-implement">
               <h3 class="name">/yaawn-implement</h3>
               <p>
-                Implement the plan unattended, overnight — one issue or several in
-                parallel, each in its own git worktree inside the project folder
-                (<code>yaawn-&lt;issue&gt;-&lt;slug&gt;</code>, next to
+                Implement the plan unattended, overnight — one issue or several
+                in parallel, each in its own git worktree inside the project
+                folder (<code>yaawn-&lt;issue&gt;-&lt;slug&gt;</code>, next to
                 <code>main/</code>). Runs on the coding agent picked for the
                 sessions during setup. Never commits or pushes.
               </p>
@@ -1857,9 +1858,9 @@
               <h3 class="name">yaawn-definition-of-done.md</h3>
               <p>
                 Your project's shared checklist that
-                <code>/yaawn-verify</code> walks through before
-                opening a pull request. Edit it to match how your team defines
-                done — every item must be checkable by a human or a command.
+                <code>/yaawn-verify</code> walks through before opening a pull
+                request. Edit it to match how your team defines done — every
+                item must be checkable by a human or a command.
               </p>
               <span class="where">Verification</span>
             </article>
@@ -1867,9 +1868,9 @@
             <article class="skill-cell" id="skill-yaawn-verification-commands">
               <h3 class="name">yaawn-verification-commands.md</h3>
               <p>
-                The commands <code>/yaawn-verify</code> runs from
-                the repo root, in order, stopping at the first failure. List the
-                cheap checks first — lint, typecheck, unit tests — and e2e last.
+                The commands <code>/yaawn-verify</code> runs from the repo root,
+                in order, stopping at the first failure. List the cheap checks
+                first — lint, typecheck, unit tests — and e2e last.
               </p>
               <span class="where">Verification</span>
             </article>
@@ -1950,10 +1951,10 @@
                 <strong>caffeinate or systemd-inhibit</strong> (overnight only)
               </p>
               <p class="prereq-desc">
-                <code>/yaawn-implement</code> keeps your computer awake
-                with whichever is installed — <code>caffeinate</code> first,
-                then <code>systemd-inhibit</code>. Preflight refuses to launch
-                when neither is found.
+                <code>/yaawn-implement</code> keeps your computer awake with
+                whichever is installed — <code>caffeinate</code> first, then
+                <code>systemd-inhibit</code>. Preflight refuses to launch when
+                neither is found.
               </p>
             </article>
 
@@ -2488,9 +2489,8 @@
                   </li>
                   <li>
                     The rollout-flag decision moved to
-                    <code>/yaawn-refine</code>;
-                    <code>/yaawn-design</code> reads the recorded decision
-                    instead of asking again.
+                    <code>/yaawn-refine</code>; <code>/yaawn-design</code> reads
+                    the recorded decision instead of asking again.
                   </li>
                 </ul>
               </div>
@@ -2529,8 +2529,8 @@
                   <ul class="changelog-items">
                     <li>
                       All five workflow steps — refine, design, document,
-                      implement and verify — now log their token usage, durations and peak
-                      context to a per-issue log,
+                      implement and verify — now log their token usage,
+                      durations and peak context to a per-issue log,
                       <code>.yaawn/metrics/runs/yaawn-&lt;issue&gt;.jsonl</code
                       >, written in the issue's worktree and committed with its
                       branch, so token usage and failures can be observed over
@@ -2550,9 +2550,9 @@
                       The overnight run now also runs the project's verification
                       commands on the final code — fixing what fails in up to 3
                       fix sessions — and leaves a record;
-                      <code>/yaawn-verify</code> skips the
-                      commands when that record passed on exactly this code, and
-                      stops when it failed on it.
+                      <code>/yaawn-verify</code> skips the commands when that
+                      record passed on exactly this code, and stops when it
+                      failed on it.
                     </li>
                     <li>
                       Grilling sessions now run an open grill first —
@@ -2992,8 +2992,8 @@
                       Copilot CLI.
                     </li>
                     <li>
-                      <code>/yaawn-refine</code> turns ideas into approved
-                      work items.
+                      <code>/yaawn-refine</code> turns ideas into approved work
+                      items.
                     </li>
                   </ul>
                 </div>
@@ -3015,7 +3015,8 @@
 ,___,
 (♥,♥)
 (   )
--"-"-</pre>
+-"-"-</pre
+      >
       <a
         class="footer-link"
         href="https://www.markus-falk.com"
