@@ -1,4 +1,10 @@
 {
-  "agent": "copilot",
+  "agents": {
+    "implement": "copilot",
+    "summarize": "copilot",
+    "review": "copilot",
+    "fix": "copilot",
+    "verify": "copilot"
+  },
   "verificationOpensPullRequest": true
 }
