@@ -74,4 +74,4 @@ Adapt these, always phrased from the persona's chair:
 
 - **Kills it** — the problem is not real, or no solution beats doing nothing. Say so, stop grilling, recommend closing or replacing the issue.
 - **Shrinks it** — rewrite the story as the quick win; the rest becomes future stories or is dropped.
-- **Re-routes it** — the real work is fixing a defect, so it is a bug report; it changes no user-visible behavior, so it is a refactor. Stop and send it back to the type picker — `/yaawn-prepare-plan` routes it.
+- **Re-routes it** — the real work is fixing a defect, so it is a bug report; it changes no user-visible behavior, so it is a refactor. Stop and send it back to the type picker — `/yaawn-refine` routes it.

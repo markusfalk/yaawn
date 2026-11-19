@@ -2,9 +2,9 @@
 
 yet another agentic workflow
 
-## Plan skills
+## Pipeline skills
 
-The developer workflow: prepare the work item (story, refactor, spike, or bug report), create a plan, save it, execute it overnight, then verify — from idea or GitHub issue to verified change. Start with `/yaawn-prepare-plan`.
+The developer workflow, the yaawn pipeline: refine the work item (story, refactor, spike, or bug report), design its implementation plan, document it in the issue, implement it overnight, then verify — from idea or GitHub issue to verified change. Start with `/yaawn-refine`.
 
 Live site: <https://markusfalk.github.io/yaawn/>
 

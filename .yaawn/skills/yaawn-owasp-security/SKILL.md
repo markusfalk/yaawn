@@ -1,14 +1,14 @@
 ---
 name: yaawn-owasp-security
-description: "Background security lens based on the OWASP Top 10:2025. Read silently when proposing designs, plans, or code — bake mitigations in autonomously. Only escalate to the developer when a risk cannot be mitigated without their input. Use when: creating an implementation plan (/yaawn-create-plan), grilling a design (/yaawn-grill-design), implementing a plan (/yaawn-implement-plan), reviewing code for security risks, or when the user asks to make something secure, check for vulnerabilities, harden, or audit code."
+description: "Background security lens based on the OWASP Top 10:2025. Read silently when proposing designs, plans, or code — bake mitigations in autonomously. Only escalate to the developer when a risk cannot be mitigated without their input. Use when: creating an implementation plan (/yaawn-design), grilling a design (/yaawn-grill-design), implementing a plan (/yaawn-implement), reviewing code for security risks, or when the user asks to make something secure, check for vulnerabilities, harden, or audit code."
 user-invocable: false
 ---
 
 # OWASP Top 10:2025 Security Lens
 
-Applies the [OWASP Top 10:2025](https://top10.owasp.org/2025/) as a background security lens across the yaawn plan pipeline. This is **not** a checklist to grill through. The agent reads the relevant risks silently, bakes mitigations into every design decision, plan step, and line of code it proposes — and only surfaces a risk to the developer when it cannot resolve it on its own.
+Applies the [OWASP Top 10:2025](https://top10.owasp.org/2025/) as a background security lens across the yaawn pipeline. This is **not** a checklist to grill through. The agent reads the relevant risks silently, bakes mitigations into every design decision, plan step, and line of code it proposes — and only surfaces a risk to the developer when it cannot resolve it on its own.
 
-This skill **complements** the pipeline skills. Load it alongside `/yaawn-create-plan`, `/yaawn-grill-design`, or `/yaawn-implement-plan`.
+This skill **complements** the pipeline skills. Load it alongside `/yaawn-design`, `/yaawn-grill-design`, or `/yaawn-implement`.
 
 ## How It Works
 

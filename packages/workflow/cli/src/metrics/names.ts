@@ -27,19 +27,19 @@ export function two(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-/** The plain-word name of a workflow step. */
+/** The plain-word name of a yaawn pipeline step. */
 export function stepNameOf(step: RunStep, messages: Messages): string {
   const names: Readonly<Record<RunStep, string>> = {
-    prepare: messages.metricsStepPrepare,
-    create: messages.metricsStepCreate,
-    save: messages.metricsStepSave,
+    refine: messages.metricsStepRefine,
+    design: messages.metricsStepDesign,
+    document: messages.metricsStepDocument,
     implement: messages.metricsStepImplement,
     verify: messages.metricsStepVerify,
   };
   return names[step];
 }
 
-/** The name of one run of a step: the step's name and the run's local date and time, e.g. "create 2026-11-02 13:00". */
+/** The name of one run of a step: the step's name and the run's local date and time, e.g. "design 2026-11-02 13:00". */
 export function stepRunName(
   step: RunStep,
   time: number,

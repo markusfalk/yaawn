@@ -103,8 +103,8 @@ describe("run: metrics issue picker", () => {
     await harness.writeProjectFile(
       METRICS_LOG,
       [
-        stepLine("prepare", 190, "2026-11-01T08:00:00.000Z", 1000),
-        stepLine("prepare", undefined, "2026-11-02T08:00:00.000Z", 300),
+        stepLine("refine", 190, "2026-11-01T08:00:00.000Z", 1000),
+        stepLine("refine", undefined, "2026-11-02T08:00:00.000Z", 300),
         runLine({ issue: 190, timestamp: "2026-11-04T08:00:00.000Z", sessions: [usageSession("overnight-session-1", 2000)] }),
         stepLine("verify", 190, "2026-11-05T08:00:00.000Z", 500),
       ].join("\n") + "\n",

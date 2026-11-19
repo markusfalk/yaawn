@@ -28,4 +28,4 @@ The project's own settled terms. Technical grilling (`/yaawn-grill-design`) adds
 - **Timeline** — the series of events during a scrum sprint.
 - **Trend view** — the metrics report view that shows token usage per done run over time, as a total per run and a total per plan step, each with the duration of the issue's runs, with a verdict on the latest run.
 - **Value class** — one of the five value types (Commercial, Efficiency, Market, Customer, Future) carried as an issue label `Yaawn: Value: <Type>`, applied when the plan is saved.
-- **Workflow step** — one of the five plan workflow skills run for an issue: prepare, create, save, implement, or verify. Each run of a step that finishes its job has its token usage recorded in the run-metrics log.
+- **Workflow step** — one of the five steps of the yaawn pipeline run for an issue: refine, design, document, implement, or verify. Each run of a step that finishes its job has its token usage recorded in the run-metrics log.

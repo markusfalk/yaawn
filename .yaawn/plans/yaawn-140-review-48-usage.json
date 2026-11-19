@@ -1,0 +1,141 @@
+{
+  "totalPremiumRequestCost": 1,
+  "totalUserRequests": 1,
+  "totalNanoAiu": 16611900000,
+  "aiCreditsStatus": "complete",
+  "tokenDetails": {
+    "input": {
+      "tokenCount": 24
+    },
+    "cache_read": {
+      "tokenCount": 275935
+    },
+    "cache_write": {
+      "tokenCount": 45447
+    },
+    "output": {
+      "tokenCount": 2486
+    }
+  },
+  "totalApiDurationMs": 40548,
+  "sessionStartTime": "2026-11-18T21:06:41.027Z",
+  "codeChanges": {
+    "linesAdded": 12,
+    "linesRemoved": 0,
+    "filesModifiedCount": 1,
+    "filesModified": [
+      "/Users/markusfalk/projects/yaawn/yaawn-140-rename-the-five-yaawn-pipeline-steps-to/.yaawn/plans/yaawn-140-review-48.md"
+    ]
+  },
+  "modelMetrics": {
+    "gpt-6.1-sol": {
+      "requests": {
+        "count": 8,
+        "cost": 1
+      },
+      "usage": {
+        "inputTokens": 321406,
+        "outputTokens": 2486,
+        "cacheReadTokens": 275935,
+        "cacheWriteTokens": 45447,
+        "reasoningTokens": 526
+      },
+      "cacheExpiresAt": "2026-11-18T21:37:23.918Z",
+      "totalNanoAiu": 16611900000,
+      "aiCreditsStatus": "complete",
+      "tokenDetails": {
+        "input": {
+          "tokenCount": 24
+        },
+        "cache_read": {
+          "tokenCount": 275935
+        },
+        "cache_write": {
+          "tokenCount": 45447
+        },
+        "output": {
+          "tokenCount": 2486
+        }
+      }
+    }
+  },
+  "agentMetrics": {
+    "main": {
+      "totalApiDurationMs": 40548,
+      "totalNanoAiu": 16611900000,
+      "modelMetrics": {
+        "gpt-6.1-sol": {
+          "requests": {
+            "count": 8,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 321406,
+            "outputTokens": 2486,
+            "cacheReadTokens": 275935,
+            "cacheWriteTokens": 45447,
+            "reasoningTokens": 526
+          },
+          "totalNanoAiu": 16611900000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 24
+            },
+            "cache_read": {
+              "tokenCount": 275935
+            },
+            "cache_write": {
+              "tokenCount": 45447
+            },
+            "output": {
+              "tokenCount": 2486
+            }
+          }
+        }
+      }
+    }
+  },
+  "providerModelMetrics": [
+    {
+      "provider": {
+        "id": "copilot",
+        "label": "GitHub Copilot",
+        "kind": "copilot"
+      },
+      "modelId": "gpt-6.1-sol",
+      "metrics": {
+        "requests": {
+          "count": 8,
+          "cost": 1
+        },
+        "usage": {
+          "inputTokens": 321406,
+          "outputTokens": 2486,
+          "cacheReadTokens": 275935,
+          "cacheWriteTokens": 45447,
+          "reasoningTokens": 526
+        },
+        "totalNanoAiu": 16611900000,
+        "aiCreditsStatus": "complete",
+        "tokenDetails": {
+          "input": {
+            "tokenCount": 24
+          },
+          "cache_read": {
+            "tokenCount": 275935
+          },
+          "cache_write": {
+            "tokenCount": 45447
+          },
+          "output": {
+            "tokenCount": 2486
+          }
+        }
+      },
+      "modelDisplayName": "GPT-6.1 Sol"
+    }
+  ],
+  "currentModel": "gpt-6.1-sol",
+  "lastCallInputTokens": 56477,
+  "lastCallOutputTokens": 45
+}

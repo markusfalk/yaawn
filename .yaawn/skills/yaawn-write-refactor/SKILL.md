@@ -1,6 +1,6 @@
 ---
 name: yaawn-write-refactor
-description: "Write a refactor issue — goal, why now, done means, and value type — quality-check them, and save the issue with the refactor template after approval. Invoked under the hood by /yaawn-prepare-plan when the work item is a refactor. Use when: writing a refactor issue, technical improvement without behavior change, refactor goal, refine a refactor issue."
+description: "Write a refactor issue — goal, why now, done means, and value type — quality-check them, and save the issue with the refactor template after approval. Invoked under the hood by /yaawn-refine when the work item is a refactor. Use when: writing a refactor issue, technical improvement without behavior change, refactor goal, refine a refactor issue."
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
   author: markusfalk
@@ -10,11 +10,11 @@ metadata:
 
 Write a refactor issue: a change users do not see. A refactor is **not** a user story — it has no persona, no "As a … I want … so that …", and no Given/When/Then criteria. It states a goal, why it matters now, what done means, and the value it delivers.
 
-`/yaawn-prepare-plan` is the contact point: it routes refactors here and owns the session. Work in the product owner persona (`.yaawn/personas/yaawn-product-owner.md`) — the what and why, never the how.
+`/yaawn-refine` is the contact point: it routes refactors here and owns the session. Work in the product owner persona (`.yaawn/personas/yaawn-product-owner.md`) — the what and why, never the how.
 
 ## Hard Rule: No Code, Ever
 
-The rules of `/yaawn-write-user-story` ("Hard Rule: No Code, Ever") apply unchanged. The issue body is words only: no code, no commands, no file names to change, no implementation steps. Implementation plans belong to `/yaawn-create-plan`.
+The rules of `/yaawn-write-user-story` ("Hard Rule: No Code, Ever") apply unchanged. The issue body is words only: no code, no commands, no file names to change, no implementation steps. Implementation plans belong to `/yaawn-design`.
 
 ## Procedure
 
@@ -54,4 +54,4 @@ Revise until every check passes.
 
 ### 3. Approve and save
 
-Load [`.yaawn/yaawn-issue-writing.md`](../../../.yaawn/yaawn-issue-writing.md) and follow its "Saving the issue" with the template `.github/ISSUE_TEMPLATE/yaawn-refactor.md`, filling only `## Goal`, together with the decisions and open questions `/yaawn-prepare-plan` passes from the grill.
+Load [`.yaawn/yaawn-issue-writing.md`](../../../.yaawn/yaawn-issue-writing.md) and follow its "Saving the issue" with the template `.github/ISSUE_TEMPLATE/yaawn-refactor.md`, filling only `## Goal`, together with the decisions and open questions `/yaawn-refine` passes from the grill.

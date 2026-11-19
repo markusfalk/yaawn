@@ -1,6 +1,6 @@
 ---
 name: yaawn-write-other
-description: "Write an other-change issue — work that matches none of story, refactor, spike, or bug report — with goal, why now, and done means; quality-check them, and save the issue with the other template after approval. Invoked under the hood by /yaawn-prepare-plan when the work item matches none of the four types. Use when: writing an other change, work that is not a story, refactor, spike, or bug, chore, refine an other-change issue."
+description: "Write an other-change issue — work that matches none of story, refactor, spike, or bug report — with goal, why now, and done means; quality-check them, and save the issue with the other template after approval. Invoked under the hood by /yaawn-refine when the work item matches none of the four types. Use when: writing an other change, work that is not a story, refactor, spike, or bug, chore, refine an other-change issue."
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
   author: markusfalk
@@ -10,11 +10,11 @@ metadata:
 
 Write an other-change issue: work that matches none of the four types — not a story (new user-visible behavior), not a refactor (an inside improvement users do not see), not a spike (an open question), not a bug report (a defect). It has no persona, no "As a … I want … so that …", and no Given/When/Then criteria. It states what changes, why now, and what done means.
 
-`/yaawn-prepare-plan` is the contact point: it routes other changes here and owns the session. Work in the product owner persona (`.yaawn/personas/yaawn-product-owner.md`) — the what and why, never the how.
+`/yaawn-refine` is the contact point: it routes other changes here and owns the session. Work in the product owner persona (`.yaawn/personas/yaawn-product-owner.md`) — the what and why, never the how.
 
 ## Hard Rule: No Code, Ever
 
-The rules of `/yaawn-write-user-story` ("Hard Rule: No Code, Ever") apply unchanged. The issue body is words only: no code, no commands, no file names to change, no implementation steps. Implementation plans belong to `/yaawn-create-plan`.
+The rules of `/yaawn-write-user-story` ("Hard Rule: No Code, Ever") apply unchanged. The issue body is words only: no code, no commands, no file names to change, no implementation steps. Implementation plans belong to `/yaawn-design`.
 
 ## Procedure
 
@@ -51,4 +51,4 @@ Revise until every check passes.
 
 ### 3. Approve and save
 
-Load [`.yaawn/yaawn-issue-writing.md`](../../../.yaawn/yaawn-issue-writing.md) and follow its "Saving the issue" with the template `.github/ISSUE_TEMPLATE/yaawn-other.md`, filling only `## Goal`, together with the decisions and open questions `/yaawn-prepare-plan` passes from the grill.
+Load [`.yaawn/yaawn-issue-writing.md`](../../../.yaawn/yaawn-issue-writing.md) and follow its "Saving the issue" with the template `.github/ISSUE_TEMPLATE/yaawn-other.md`, filling only `## Goal`, together with the decisions and open questions `/yaawn-refine` passes from the grill.

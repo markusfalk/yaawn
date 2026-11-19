@@ -53,4 +53,4 @@ As a ROLE, I want to GOAL, so that BENEFIT.
 
 ### LLM Plan
 
-<!-- The plan is written here by /yaawn-save-plan. The Definition of Done lives in `.yaawn/yaawn-definition-of-done.md`. -->
+<!-- The plan is written here by /yaawn-document. The Definition of Done lives in `.yaawn/yaawn-definition-of-done.md`. -->

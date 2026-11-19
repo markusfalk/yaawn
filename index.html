@@ -9,7 +9,7 @@
     />
     <meta
       name="description"
-      content="Agent skills for the developer workflow: prepare the work — write, split, and grill it — then plan it, save it, implement it overnight, and verify. From GitHub issue to verified change."
+      content="Agent skills for the developer workflow: refine the work — write, split, and grill it — then design it, document it, implement it overnight, and verify. From GitHub issue to verified change."
     />
     <meta name="theme-color" content="#0096FF" />
     <title>yaawn — Yet another agentic workflow, nice!</title>
@@ -28,7 +28,7 @@
     />
     <meta
       property="og:description"
-      content="Agent skills for the developer workflow: prepare the work — write, split, and grill it — then plan it, save it, implement it overnight, and verify. From GitHub issue to verified change."
+      content="Agent skills for the developer workflow: refine the work — write, split, and grill it — then design it, document it, implement it overnight, and verify. From GitHub issue to verified change."
     />
     <meta property="og:url" content="https://markusfalk.github.io/yaawn/" />
     <meta
@@ -198,7 +198,7 @@
                 </h2>
                 <p>
                   One workflow carries every change from idea to shipped
-                  software: prepare the work, plan it, save it, implement it
+                  software: refine the work, design it, document it, implement it
                   overnight, and verify it. Every issue follows the same steps,
                   no matter who picks it up.
                 </p>
@@ -396,12 +396,12 @@
                     <button
                       type="button"
                       class="stage-title-btn"
-                      data-flow="prepare"
+                      data-flow="refine"
                       aria-haspopup="dialog"
                       aria-expanded="false"
                       title="Show the skill flow for this step"
                     >
-                      Prepare
+                      Refine
                       <span class="flow-icon" aria-hidden="true">?</span>
                     </button>
                   </h3>
@@ -409,7 +409,7 @@
                 <button
                   class="command"
                   type="button"
-                  data-copy="/yaawn-prepare-plan [&lt;issue&gt;]"
+                  data-copy="/yaawn-refine [&lt;issue&gt;]"
                   title="Click to copy"
                 >
                   <svg
@@ -434,7 +434,7 @@
                       stroke-linecap="round"
                     />
                   </svg>
-                  /yaawn-prepare-plan [&lt;issue&gt;]
+                  /yaawn-refine [&lt;issue&gt;]
                 </button>
                 <ul class="stage-list">
                   <li>
@@ -457,12 +457,12 @@
                     <button
                       type="button"
                       class="stage-title-btn"
-                      data-flow="create"
+                      data-flow="design"
                       aria-haspopup="dialog"
                       aria-expanded="false"
                       title="Show the skill flow for this step"
                     >
-                      Create
+                      Design
                       <span class="flow-icon" aria-hidden="true">?</span>
                     </button>
                   </h3>
@@ -470,7 +470,7 @@
                 <button
                   class="command"
                   type="button"
-                  data-copy="/yaawn-create-plan &lt;issue&gt;"
+                  data-copy="/yaawn-design &lt;issue&gt;"
                   title="Click to copy"
                 >
                   <svg
@@ -495,7 +495,7 @@
                       stroke-linecap="round"
                     />
                   </svg>
-                  /yaawn-create-plan &lt;issue&gt;
+                  /yaawn-design &lt;issue&gt;
                 </button>
                 <ul class="stage-list">
                   <li>
@@ -519,12 +519,12 @@
                     <button
                       type="button"
                       class="stage-title-btn"
-                      data-flow="save"
+                      data-flow="document"
                       aria-haspopup="dialog"
                       aria-expanded="false"
                       title="Show the skill flow for this step"
                     >
-                      Save
+                      Document
                       <span class="flow-icon" aria-hidden="true">?</span>
                     </button>
                   </h3>
@@ -532,7 +532,7 @@
                 <button
                   class="command"
                   type="button"
-                  data-copy="/yaawn-save-plan &lt;issue&gt;"
+                  data-copy="/yaawn-document &lt;issue&gt;"
                   title="Click to copy"
                 >
                   <svg
@@ -557,7 +557,7 @@
                       stroke-linecap="round"
                     />
                   </svg>
-                  /yaawn-save-plan &lt;issue&gt;
+                  /yaawn-document &lt;issue&gt;
                 </button>
                 <ul class="stage-list">
                   <li>
@@ -596,7 +596,7 @@
                 <button
                   class="command"
                   type="button"
-                  data-copy="/yaawn-implement-plan &lt;issue&gt;"
+                  data-copy="/yaawn-implement &lt;issue&gt;"
                   title="Click to copy"
                 >
                   <svg
@@ -621,7 +621,7 @@
                       stroke-linecap="round"
                     />
                   </svg>
-                  /yaawn-implement-plan &lt;issue&gt; | --ready
+                  /yaawn-implement &lt;issue&gt; | --ready
                 </button>
                 <ul class="stage-list">
                   <li>Have the code written while you are away.</li>
@@ -667,7 +667,7 @@
                 <button
                   class="command"
                   type="button"
-                  data-copy="/yaawn-verify-executed-plan &lt;issue&gt;"
+                  data-copy="/yaawn-verify &lt;issue&gt;"
                   title="Click to copy"
                 >
                   <svg
@@ -692,7 +692,7 @@
                       stroke-linecap="round"
                     />
                   </svg>
-                  /yaawn-verify-executed-plan &lt;issue&gt;
+                  /yaawn-verify &lt;issue&gt;
                 </button>
                 <ul class="stage-list">
                   <li>
@@ -712,7 +712,7 @@
       </section>
 
       <!-- Flow diagrams shown in the modal when a workflow step title is clicked -->
-      <template id="flow-prepare">
+      <template id="flow-refine">
         <ol class="flow">
           <li class="flow-step">
             <span class="flow-label">Detect the work item</span>
@@ -810,7 +810,7 @@
         </ol>
       </template>
 
-      <template id="flow-create">
+      <template id="flow-design">
         <ol class="flow">
           <li class="flow-step">
             <span class="flow-label">Start from the approved issue</span>
@@ -865,7 +865,7 @@
         </ol>
       </template>
 
-      <template id="flow-save">
+      <template id="flow-document">
         <ol class="flow">
           <li class="flow-step">
             <span class="flow-label">Find the plan file</span>
@@ -1160,8 +1160,8 @@
             </div>
             <div class="tree-columns">
               <div class="tree-col">
-                <a class="tree-root" href="#skill-yaawn-prepare-plan"
-                  >/yaawn-prepare-plan</a
+                <a class="tree-root" href="#skill-yaawn-refine"
+                  >/yaawn-refine</a
                 >
                 <ul class="tree-children">
                   <li>
@@ -1246,8 +1246,8 @@
                 </ul>
               </div>
               <div class="tree-col">
-                <a class="tree-root" href="#skill-yaawn-create-plan"
-                  >/yaawn-create-plan</a
+                <a class="tree-root" href="#skill-yaawn-design"
+                  >/yaawn-design</a
                 >
                 <ul class="tree-children">
                   <li>
@@ -1263,8 +1263,8 @@
                 </ul>
               </div>
               <div class="tree-col">
-                <a class="tree-root" href="#skill-yaawn-save-plan"
-                  >/yaawn-save-plan</a
+                <a class="tree-root" href="#skill-yaawn-document"
+                  >/yaawn-document</a
                 >
                 <ul class="tree-children">
                   <li>
@@ -1274,8 +1274,8 @@
                 </ul>
               </div>
               <div class="tree-col">
-                <a class="tree-root" href="#skill-yaawn-implement-plan"
-                  >/yaawn-implement-plan</a
+                <a class="tree-root" href="#skill-yaawn-implement"
+                  >/yaawn-implement</a
                 >
                 <ul class="tree-children">
                   <li>
@@ -1295,8 +1295,8 @@
                 </ul>
               </div>
               <div class="tree-col">
-                <a class="tree-root" href="#skill-yaawn-verify-executed-plan"
-                  >/yaawn-verify-executed-plan</a
+                <a class="tree-root" href="#skill-yaawn-verify"
+                  >/yaawn-verify</a
                 >
                 <ul class="tree-children">
                   <li>
@@ -1315,10 +1315,10 @@
             </div>
           </div>
 
-          <span class="skills-label grid-label">Plan skills</span>
+          <span class="skills-label grid-label">Pipeline skills</span>
           <div class="skill-grid skill-grid-5 reveal">
-            <article class="skill-cell" id="skill-yaawn-prepare-plan">
-              <h3 class="name">/yaawn-prepare-plan</h3>
+            <article class="skill-cell" id="skill-yaawn-refine">
+              <h3 class="name">/yaawn-refine</h3>
               <p>
                 Get a new idea or an existing issue ready for planning. Asks
                 which work item you have — story, refactor, spike, bug report,
@@ -1330,8 +1330,8 @@
               <span class="where">Refinement</span>
             </article>
 
-            <article class="skill-cell" id="skill-yaawn-create-plan">
-              <h3 class="name">/yaawn-create-plan</h3>
+            <article class="skill-cell" id="skill-yaawn-design">
+              <h3 class="name">/yaawn-design</h3>
               <p>
                 Turn a GitHub issue into a grilled implementation plan: discuss
                 the design first, explore the codebase when needed, choose the
@@ -1342,8 +1342,8 @@
               <span class="where">Planning</span>
             </article>
 
-            <article class="skill-cell" id="skill-yaawn-save-plan">
-              <h3 class="name">/yaawn-save-plan</h3>
+            <article class="skill-cell" id="skill-yaawn-document">
+              <h3 class="name">/yaawn-document</h3>
               <p>
                 Write the plan into the issue: implementation steps, design
                 decisions, open questions with owners, and a concise
@@ -1354,8 +1354,8 @@
               <span class="where">Planning</span>
             </article>
 
-            <article class="skill-cell" id="skill-yaawn-implement-plan">
-              <h3 class="name">/yaawn-implement-plan</h3>
+            <article class="skill-cell" id="skill-yaawn-implement">
+              <h3 class="name">/yaawn-implement</h3>
               <p>
                 Implement the plan unattended, overnight — one issue or several in
                 parallel, each in its own git worktree inside the project folder
@@ -1366,8 +1366,8 @@
               <span class="where">Overnight</span>
             </article>
 
-            <article class="skill-cell" id="skill-yaawn-verify-executed-plan">
-              <h3 class="name">/yaawn-verify-executed-plan</h3>
+            <article class="skill-cell" id="skill-yaawn-verify">
+              <h3 class="name">/yaawn-verify</h3>
               <p>
                 The final gate: check every Definition of Done step from your
                 project's shared checklist, run your verification commands, walk
@@ -1857,7 +1857,7 @@
               <h3 class="name">yaawn-definition-of-done.md</h3>
               <p>
                 Your project's shared checklist that
-                <code>/yaawn-verify-executed-plan</code> walks through before
+                <code>/yaawn-verify</code> walks through before
                 opening a pull request. Edit it to match how your team defines
                 done — every item must be checkable by a human or a command.
               </p>
@@ -1867,7 +1867,7 @@
             <article class="skill-cell" id="skill-yaawn-verification-commands">
               <h3 class="name">yaawn-verification-commands.md</h3>
               <p>
-                The commands <code>/yaawn-verify-executed-plan</code> runs from
+                The commands <code>/yaawn-verify</code> runs from
                 the repo root, in order, stopping at the first failure. List the
                 cheap checks first — lint, typecheck, unit tests — and e2e last.
               </p>
@@ -1950,7 +1950,7 @@
                 <strong>caffeinate or systemd-inhibit</strong> (overnight only)
               </p>
               <p class="prereq-desc">
-                <code>/yaawn-implement-plan</code> keeps your computer awake
+                <code>/yaawn-implement</code> keeps your computer awake
                 with whichever is installed — <code>caffeinate</code> first,
                 then <code>systemd-inhibit</code>. Preflight refuses to launch
                 when neither is found.
@@ -2251,7 +2251,7 @@
                       <code class="label-chip">Yaawn: Ready To Implement</code>
                     </td>
                     <td>Plan saved and every open question answered</td>
-                    <td>/yaawn-save-plan</td>
+                    <td>/yaawn-document</td>
                   </tr>
                   <tr>
                     <td>
@@ -2260,7 +2260,7 @@
                       >
                     </td>
                     <td>Ready issues that can be implemented together</td>
-                    <td>/yaawn-implement-plan</td>
+                    <td>/yaawn-implement</td>
                   </tr>
                 </tbody>
               </table>
@@ -2339,7 +2339,7 @@
               </button>
               <p class="prereq-desc">
                 Start your sessions in <code>main/</code>.
-                <code>/yaawn-implement-plan</code> creates each issue's worktree
+                <code>/yaawn-implement</code> creates each issue's worktree
                 itself.
               </p>
               <p class="prereq-desc">
@@ -2488,8 +2488,8 @@
                   </li>
                   <li>
                     The rollout-flag decision moved to
-                    <code>/yaawn-prepare-plan</code>;
-                    <code>/yaawn-create-plan</code> reads the recorded decision
+                    <code>/yaawn-refine</code>;
+                    <code>/yaawn-design</code> reads the recorded decision
                     instead of asking again.
                   </li>
                 </ul>
@@ -2528,8 +2528,8 @@
                   <h4 class="changelog-group-title">Features</h4>
                   <ul class="changelog-items">
                     <li>
-                      All five workflow steps — prepare, create, save, implement
-                      and verify — now log their token usage, durations and peak
+                      All five workflow steps — refine, design, document,
+                      implement and verify — now log their token usage, durations and peak
                       context to a per-issue log,
                       <code>.yaawn/metrics/runs/yaawn-&lt;issue&gt;.jsonl</code
                       >, written in the issue's worktree and committed with its
@@ -2550,7 +2550,7 @@
                       The overnight run now also runs the project's verification
                       commands on the final code — fixing what fails in up to 3
                       fix sessions — and leaves a record;
-                      <code>/yaawn-verify-executed-plan</code> skips the
+                      <code>/yaawn-verify</code> skips the
                       commands when that record passed on exactly this code, and
                       stops when it failed on it.
                     </li>
@@ -2992,7 +2992,7 @@
                       Copilot CLI.
                     </li>
                     <li>
-                      <code>/yaawn-prepare-plan</code> turns ideas into approved
+                      <code>/yaawn-refine</code> turns ideas into approved
                       work items.
                     </li>
                   </ul>

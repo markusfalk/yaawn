@@ -28,7 +28,7 @@ Work in the product owner persona (`.yaawn/personas/yaawn-product-owner.md`). Ev
 
 ## Procedure
 
-Steps 1–6 assess and propose; they only read. Steps 7–8 change GitHub and need the user's approval. `/yaawn-prepare-plan` runs steps 1–6 in a subagent and steps 7–8 itself.
+Steps 1–6 assess and propose; they only read. Steps 7–8 change GitHub and need the user's approval. `/yaawn-refine` runs steps 1–6 in a subagent and steps 7–8 itself.
 
 ### 1. Understand the Story
 
@@ -112,7 +112,7 @@ A spike has a question instead of a story and no acceptance criteria. A refactor
 
 ### 7. Create the New Issues
 
-After presenting the proposed splits, **stop and ask the user** whether to create them as new issues that replace the original issue. Never create issues without approval. Ask through the interactive ask tool — see the ask-tool table in `.yaawn/yaawn-grilling.md` ("Ask with tools, not text"); fall back to a plain-text question only if no ask tool is available. When `/yaawn-prepare-plan` already got the user's acceptance, do not ask again.
+After presenting the proposed splits, **stop and ask the user** whether to create them as new issues that replace the original issue. Never create issues without approval. Ask through the interactive ask tool — see the ask-tool table in `.yaawn/yaawn-grilling.md` ("Ask with tools, not text"); fall back to a plain-text question only if no ask tool is available. When `/yaawn-refine` already got the user's acceptance, do not ask again.
 
 **Applying a split never rewrites the story.** The existing description and acceptance criteria are only **regrouped**, never reworded:
 
@@ -144,9 +144,9 @@ Create the new issues **in delivery order** (step 5), so every dependency alread
 
 4. If the script reports an issue was created but the origin comment failed, do not run it again for that slice — report it so the user adds the comment by hand.
 
-How the overnight run treats the result: each new issue is its own run, `/yaawn-implement-plan <new issue>`. A slice blocked by another slice or a spike is skipped by the pre-flight with one line naming its open blocker, and picked up by the next launch once that issue is closed — a closed blocker counts as satisfied.
+How the overnight run treats the result: each new issue is its own run, `/yaawn-implement <new issue>`. A slice blocked by another slice or a spike is skipped by the pre-flight with one line naming its open blocker, and picked up by the next launch once that issue is closed — a closed blocker counts as satisfied.
 
-Then tell the user to start a **new session** for each new issue and run `/yaawn-prepare-plan <n>` there — one issue per session. Inside `/yaawn-prepare-plan`, skip this message: it offers to continue with the first new issue instead.
+Then tell the user to start a **new session** for each new issue and run `/yaawn-refine <n>` there — one issue per session. Inside `/yaawn-refine`, skip this message: it offers to continue with the first new issue instead.
 
 ### 8. Comment the Rationale and Close the Original
 

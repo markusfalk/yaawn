@@ -1,6 +1,6 @@
 ---
 name: yaawn-write-prototype
-description: "Write a prototype issue — the experiment's goal and success criteria, and what will be built to test it — quality-check them, and save the issue with the prototype template after approval. Invoked under the hood by /yaawn-prepare-plan when the work item is a prototype. Use when: writing a prototype, throwaway build to test a feature idea with customers, experiment before a full implementation, refine a prototype issue."
+description: "Write a prototype issue — the experiment's goal and success criteria, and what will be built to test it — quality-check them, and save the issue with the prototype template after approval. Invoked under the hood by /yaawn-refine when the work item is a prototype. Use when: writing a prototype, throwaway build to test a feature idea with customers, experiment before a full implementation, refine a prototype issue."
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
   author: markusfalk
@@ -12,11 +12,11 @@ Write a prototype issue: a throwaway build of a feature idea, tested with custom
 
 A prototype is **not** a spike either: a spike answers a question by research, and its output is a decision, never code. A prototype answers its question by building something customers can try.
 
-`/yaawn-prepare-plan` is the contact point: it routes prototypes here and owns the session. Work in the product owner persona (`.yaawn/personas/yaawn-product-owner.md`) — the what and why, never the how.
+`/yaawn-refine` is the contact point: it routes prototypes here and owns the session. Work in the product owner persona (`.yaawn/personas/yaawn-product-owner.md`) — the what and why, never the how.
 
 ## Hard Rule: No Code, Ever
 
-The rules of `/yaawn-write-user-story` ("Hard Rule: No Code, Ever") apply unchanged. The issue body is words only: no code, no commands, no file names to change, no implementation steps. Describe the experiment customers will try, not how it is built — implementation plans belong to `/yaawn-create-plan`.
+The rules of `/yaawn-write-user-story` ("Hard Rule: No Code, Ever") apply unchanged. The issue body is words only: no code, no commands, no file names to change, no implementation steps. Describe the experiment customers will try, not how it is built — implementation plans belong to `/yaawn-design`.
 
 ## Procedure
 
@@ -54,6 +54,6 @@ Revise until every check passes.
 
 ### 3. Approve and save
 
-Load [`.yaawn/yaawn-issue-writing.md`](../../../.yaawn/yaawn-issue-writing.md) and follow its "Saving the issue" with the template `.github/ISSUE_TEMPLATE/yaawn-prototype.md`, filling only `## Goal` and `## What Will Be Built`, together with the decisions and open questions `/yaawn-prepare-plan` passes from the grill. Keep the `Yaawn: Prototype` label: `/yaawn-extract-learnings` accepts only issues that carry it.
+Load [`.yaawn/yaawn-issue-writing.md`](../../../.yaawn/yaawn-issue-writing.md) and follow its "Saving the issue" with the template `.github/ISSUE_TEMPLATE/yaawn-prototype.md`, filling only `## Goal` and `## What Will Be Built`, together with the decisions and open questions `/yaawn-refine` passes from the grill. Keep the `Yaawn: Prototype` label: `/yaawn-extract-learnings` accepts only issues that carry it.
 
-After the save, the prototype goes through `/yaawn-create-plan` and `/yaawn-implement-plan` like other work. Instead of `/yaawn-verify-executed-plan`, `/yaawn-extract-learnings <issue>` ends it — the `prototype/` branch is never merged. Tell the user so.
+After the save, the prototype goes through `/yaawn-design` and `/yaawn-implement` like other work. Instead of `/yaawn-verify`, `/yaawn-extract-learnings <issue>` ends it — the `prototype/` branch is never merged. Tell the user so.

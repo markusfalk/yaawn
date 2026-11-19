@@ -19,9 +19,9 @@ import {
 } from "./yaawn-start-point.js";
 import { branchName } from "./yaawn-worktree-names.js";
 
-// Shared by yaawn-implement-plan (creates one git worktree per issue),
-// yaawn-verify-executed-plan (resolves the issue's worktree to verify in) and
-// yaawn-save-plan (finds the worktree holding the plan).
+// Shared by yaawn-implement (creates one git worktree per issue),
+// yaawn-verify (resolves the issue's worktree to verify in) and
+// yaawn-document (finds the worktree holding the plan).
 //
 // Layout: the project root holds a bare `.git` repository, the main working
 // copy is a normal checkout at `<project>/main`, and every issue worktree is

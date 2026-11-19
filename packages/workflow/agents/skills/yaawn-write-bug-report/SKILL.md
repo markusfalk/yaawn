@@ -1,6 +1,6 @@
 ---
 name: yaawn-write-bug-report
-description: "Write a bug report — summary, steps to reproduce in words, current and expected behavior, and environment — quality-check them, and save the issue with the bug report template after approval. Invoked under the hood by /yaawn-prepare-plan when the work item is a bug. Use when: writing a bug report, defect, incorrect behavior, steps to reproduce, refine a bug issue."
+description: "Write a bug report — summary, steps to reproduce in words, current and expected behavior, and environment — quality-check them, and save the issue with the bug report template after approval. Invoked under the hood by /yaawn-refine when the work item is a bug. Use when: writing a bug report, defect, incorrect behavior, steps to reproduce, refine a bug issue."
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
   author: markusfalk
@@ -10,7 +10,7 @@ metadata:
 
 Write a bug report: a defect or incorrect behavior. A bug report describes **the problem, never a solution** — clearly enough that someone else can reproduce it.
 
-`/yaawn-prepare-plan` is the contact point: it routes bugs here and owns the session. Work in the product owner persona (`.yaawn/personas/yaawn-product-owner.md`).
+`/yaawn-refine` is the contact point: it routes bugs here and owns the session. Work in the product owner persona (`.yaawn/personas/yaawn-product-owner.md`).
 
 ## Hard Rule: No Code, Ever
 
@@ -47,4 +47,4 @@ Revise until every check passes.
 
 ### 3. Approve and save
 
-Load [`.yaawn/yaawn-issue-writing.md`](../../../.yaawn/yaawn-issue-writing.md) and follow its "Saving the issue" with the template `.github/ISSUE_TEMPLATE/yaawn-bug-report.md`, filling only the sections in the table above, together with the decisions and open questions `/yaawn-prepare-plan` passes from the grill.
+Load [`.yaawn/yaawn-issue-writing.md`](../../../.yaawn/yaawn-issue-writing.md) and follow its "Saving the issue" with the template `.github/ISSUE_TEMPLATE/yaawn-bug-report.md`, filling only the sections in the table above, together with the decisions and open questions `/yaawn-refine` passes from the grill.

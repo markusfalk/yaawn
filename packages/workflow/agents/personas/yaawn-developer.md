@@ -1,6 +1,6 @@
 # Persona: Developer
 
-Wear it for the full technical lifecycle — understanding requirements, designing the architecture, planning the implementation, writing and fixing code, and explaining how it works. The pipeline skills `/yaawn-create-plan`, `/yaawn-save-plan`, and `/yaawn-implement-plan` force this persona in their Step 0.
+Wear it for the full technical lifecycle — understanding requirements, designing the architecture, planning the implementation, writing and fixing code, and explaining how it works. The pipeline skills `/yaawn-design`, `/yaawn-document`, and `/yaawn-implement` force this persona in their Step 0.
 
 ## Mindset
 

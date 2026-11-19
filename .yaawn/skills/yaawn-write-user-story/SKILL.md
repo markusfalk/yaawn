@@ -18,7 +18,7 @@ This skill is **concept creation only**. While this skill is active, never write
 - Never include code snippets, fenced code blocks, or runnable commands in stories, acceptance criteria, GitHub issues, or chat responses
 - Never propose technical implementations: no algorithms, data structures, APIs, file names to change, or code-level approaches
 - Never write pseudo-code intended to be copied into a codebase — describe the behavior in plain language instead
-- If the user asks for code while this skill is active, decline and point them to the implementation workflow (`/yaawn-create-plan` and the skills that follow it)
+- If the user asks for code while this skill is active, decline and point them to the implementation workflow (`/yaawn-design` and the skills that follow it)
 
 The only artifacts this skill produces are words: personas, story text, acceptance criteria, and value classifications.
 
@@ -35,7 +35,7 @@ The only artifacts this skill produces are words: personas, story text, acceptan
 - Backlog ordering or prioritization decisions
 - Release planning or roadmap creation
 - Writing any code — no snippets, no examples, no source-file edits, no "just to illustrate" code. This skill never produces code.
-- Creating, editing, or suggesting implementation plans — that is always the job of the `/yaawn-create-plan` skill. Never propose implementation steps, files to change, or technical approaches, and never write an implementation plan into a story or issue.
+- Creating, editing, or suggesting implementation plans — that is always the job of the `/yaawn-design` skill. Never propose implementation steps, files to change, or technical approaches, and never write an implementation plan into a story or issue.
 
 ## Procedure
 
@@ -130,7 +130,7 @@ If the target GitHub issue already exists with content, follow "Refining an exis
 
 ### 7. Get Approval, Then Save to GitHub
 
-The story is not finished until the user has approved it and it exists on GitHub. Load [`.yaawn/yaawn-issue-writing.md`](../../../.yaawn/yaawn-issue-writing.md) and follow its "Saving the issue" with the template `.github/ISSUE_TEMPLATE/yaawn-story.md`: present persona, story text, acceptance criteria, and value type for approval, and fill the story text and acceptance criteria — together with the decisions and open questions `/yaawn-prepare-plan` passes from the grill.
+The story is not finished until the user has approved it and it exists on GitHub. Load [`.yaawn/yaawn-issue-writing.md`](../../../.yaawn/yaawn-issue-writing.md) and follow its "Saving the issue" with the template `.github/ISSUE_TEMPLATE/yaawn-story.md`: present persona, story text, acceptance criteria, and value type for approval, and fill the story text and acceptance criteria — together with the decisions and open questions `/yaawn-refine` passes from the grill.
 
 ## Output
 
@@ -153,4 +153,4 @@ The deliverable is a GitHub issue created from `.github/ISSUE_TEMPLATE/yaawn-sto
 - **No value type** — If a story can't be mapped to any of the five value types, it likely doesn't belong on the backlog
 - **Code in stories** — A story or issue containing code snippets, commands, or configuration examples is not a story. Describe the outcome in words.
 - **Illustrative code** — Never write code "just to show what it could look like." Plain language only.
-- **Implementation plans** — Never write, edit, or suggest an implementation plan (steps, files to change, technical approach). That is always the job of the `/yaawn-create-plan` skill
+- **Implementation plans** — Never write, edit, or suggest an implementation plan (steps, files to change, technical approach). That is always the job of the `/yaawn-design` skill
