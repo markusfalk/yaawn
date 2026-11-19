@@ -1,4 +1,4 @@
-import type { ChildProcess } from "node:child_process";
+import { type ChildProcess, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -110,7 +110,7 @@ describe("runSession", () => {
     agent: SessionSpec["agent"],
     overrides: Partial<SessionHandle> = {},
   ): SessionHandle => ({
-    agent,
+    laneAgent: agent,
     laneIssue: 134,
     usage: new Map(),
     current: null,
@@ -122,6 +122,8 @@ describe("runSession", () => {
     previousCwd = process.cwd();
     dir = mkdtempSync(path.join(tmpdir(), "yaawn-sessions-"));
     process.chdir(dir);
+    // A repository of its own, so the settings file is read from this main copy.
+    execFileSync("git", ["init", "-q"], { stdio: "ignore" });
     mkdirSync(plansDir, { recursive: true });
     promptPath = path.join(dir, "prompt.md");
     writeFileSync(promptPath, "do the step");

@@ -69,7 +69,7 @@ describe("recordUsage", () => {
       usagePath: "",
     } as unknown as SessionSpec;
     const handle: SessionHandle = {
-      agent: "codex",
+      laneAgent: "codex",
       laneIssue: 134,
       usage: new Map(),
       current: null,
@@ -86,7 +86,30 @@ describe("recordUsage", () => {
         },
         peakContext: { tokens: 50_000, kind: "peak" },
         durationMs,
+        agent: "codex",
       },
+    ]);
+  });
+
+  it("records the agent of the session's own stage, not the lane's agent, also without usage", () => {
+    const spec = {
+      agent: "claude",
+      target: { number: 134, title: "Review", body: "", labels: [], blockedBy: [] },
+      label: "review-1",
+      usagePath: path.join(codexHome, "missing-usage.json"),
+    } as unknown as SessionSpec;
+    const handle: SessionHandle = {
+      laneAgent: "copilot",
+      laneIssue: 134,
+      usage: new Map(),
+      current: null,
+      inFlight: null,
+    };
+
+    recordUsage(spec, null, () => null, 1_000, [], handle);
+
+    expect(handle.usage.get(134)).toEqual([
+      expect.objectContaining({ session: "review-1", usage: null, agent: "claude" }),
     ]);
   });
 });

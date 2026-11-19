@@ -104,12 +104,7 @@ export class Installer {
     const previousPullRequest =
       config.previousVerificationOpensPullRequest(projectRoot);
     const linked = await this.linkedAgents();
-    const previousAgent = config.previousAgent(projectRoot);
-    const agent =
-      this.requestedAgent ??
-      linkedAgent(linked, previousAgent) ??
-      previousAgent ??
-      config.agentDefault();
+    const previousAgents = config.previousAgents(projectRoot);
     const { wizard, skipped } = buildWizard(config, {
       seededFiles: readSeededFiles(config, packageRoot, projectRoot),
       roleDirs: readRoleDirs(config, projectRoot),
@@ -120,16 +115,14 @@ export class Installer {
       })),
       requestedAgent: this.requestedAgent,
       linkedAgents: linked,
-      previousAgent,
+      previousAgents,
       models: {
         defaults: config.modelDefaults(packageRoot),
         previous: config.previousModels(projectRoot),
-        agent,
       },
       effort: {
         defaults: config.effortDefaults(packageRoot),
         previous: config.previousEffort(projectRoot),
-        agent,
       },
       previousChoices: {
         [PULL_REQUEST_SECTION_ID]: yesNoChoice(previousPullRequest),
@@ -139,11 +132,10 @@ export class Installer {
       wizard,
       warnings: skipped.map((section) => this.skippedWarning(section)),
       fallback: {
-        agent,
         repoAgents:
           linked.length > 0 && this.requestedAgent === undefined
             ? linked
-            : [agent],
+            : [this.requestedAgent ?? config.agentDefault()],
         verificationOpensPullRequest:
           previousPullRequest ?? config.verificationOpensPullRequestDefault(),
         languages: installedLanguageTags(languages),
@@ -206,7 +198,11 @@ export class Installer {
     report.projects(error.result.projects);
   }
 
-  /** A failed link does not stop the other links or the saved choices; it fails the install only at the end. */
+  /**
+   * A failed link does not stop the other links or the saved choices; it
+   * fails the install only at the end. Stage agents, models and efforts
+   * missing from the wizard result stay as saved.
+   */
   private async linkAndSave(
     choice: WizardResult,
     report: InstallReport,
@@ -218,7 +214,9 @@ export class Installer {
       choice.repoAgents,
     );
     report.links(results);
-    config.saveAgent(projectRoot, choice.agent);
+    if (choice.agents !== undefined) {
+      config.saveAgents(projectRoot, choice.agents);
+    }
     config.saveVerificationOpensPullRequest(
       projectRoot,
       choice.verificationOpensPullRequest,
@@ -243,16 +241,6 @@ export class Installer {
       path: section.path,
     });
   }
-}
-
-/** The saved agent when it is linked, else the first linked agent. */
-function linkedAgent(
-  linked: readonly Agent[],
-  previous: Agent | undefined,
-): Agent | undefined {
-  return previous !== undefined && linked.includes(previous)
-    ? previous
-    : linked[0];
 }
 
 /** The pull-request section's option value for a saved choice; undefined when nothing valid was saved. */

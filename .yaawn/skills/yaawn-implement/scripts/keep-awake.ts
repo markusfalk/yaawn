@@ -95,7 +95,18 @@ function shouldUseColor(): boolean {
   return Boolean(process.stdout.isTTY) && TERM !== "dumb";
 }
 
-export function printWalkAwayBanner(agent?: string): void {
+const headerWidth = 39;
+
+// Names every stage agent when they fit the header, else the first one (the
+// implement stage's); no agents (verification) keep the overnight label.
+function bannerHeader(agents: readonly string[]): string {
+  const working = (names: string): string => `${names} is working ...`;
+  if (agents.length === 0) return "overnight — staying awake";
+  const all = working(agents.join(", "));
+  return all.length <= headerWidth ? all : working(agents[0]);
+}
+
+export function printWalkAwayBanner(agents: readonly string[] = []): void {
   const useColor = shouldUseColor();
   const ansi = (code: string): string => (useColor ? `\x1b[${code}m` : "");
   const red = ansi("31");
@@ -104,13 +115,9 @@ export function printWalkAwayBanner(agent?: string): void {
   const dim = ansi("2");
   const reset = ansi("0");
   // Every banner line is 59 chars: " │" + 56 interior chars + "│". The
-  // header's 39-char text field names the running agent; runs without
-  // one (verification) keep the plain overnight label.
-  const header =
-    agent === undefined
-      ? "overnight — staying awake"
-      : `${agent} is working ...`;
-  const headerPadding = " ".repeat(39 - header.length);
+  // header's 39-char text field names the running agents.
+  const header = bannerHeader(agents);
+  const headerPadding = " ".repeat(headerWidth - header.length);
   console.log(String.raw`
   ╭────────────────────────────────────────────────────────╮
   │ ${red}●${reset} ${yellow}●${reset} ${green}●${reset}           ${dim}${header}${reset}${headerPadding}│

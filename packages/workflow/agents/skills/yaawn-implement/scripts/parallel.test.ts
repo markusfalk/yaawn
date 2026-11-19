@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type LaneRun, commitLaneMetrics, laneScriptPath } from "./parallel.js";
+import { type LaneRun, commitLaneMetrics, laneProcessArgs, laneScriptPath } from "./parallel.js";
 import { committedFiles, head, initGitRepo, lastMessage, warnings } from "./temp-git.fixture.js";
 
 describe("laneScriptPath", () => {
@@ -25,6 +25,42 @@ describe("laneScriptPath", () => {
   });
 });
 
+const laneRun = (
+  issue: number,
+  worktree: string,
+  overrides: Partial<Pick<LaneRun, "debug" | "state" | "stage">> = {},
+): LaneRun => ({
+  lane: { issue, targets: [], title: `Issue ${issue}`, labels: [] },
+  agent: "copilot",
+  debug: false,
+  worktree,
+  branch: `yaawn/${issue}`,
+  state: "done",
+  stage: "verify",
+  tail: [],
+  result: "",
+  startedAt: null,
+  ...overrides,
+});
+
+describe("laneProcessArgs", () => {
+  it("starts the lane without --agent: each stage reads its own saved agent", () => {
+    const run = laneRun(115, "/repo/yaawn-115-lane", {
+      debug: true,
+      state: "started",
+      stage: "started",
+    });
+
+    expect(laneProcessArgs(run)).toEqual([
+      "tsx",
+      "/repo/yaawn-115-lane/.yaawn/skills/yaawn-implement/scripts/overnight.ts",
+      "lane",
+      "115",
+      "--debug",
+    ]);
+  });
+});
+
 describe("commitLaneMetrics", () => {
   let dir: string;
   let mainCopy: string;
@@ -36,19 +72,6 @@ describe("commitLaneMetrics", () => {
     mkdirSync(runs, { recursive: true });
     writeFileSync(path.join(runs, `yaawn-${issue}.jsonl`), `{"step":"implement"}\n`);
   };
-
-  const laneRun = (issue: number, worktree: string): LaneRun => ({
-    lane: { issue, targets: [], title: `Issue ${issue}`, labels: [] },
-    agent: "copilot",
-    debug: false,
-    worktree,
-    branch: `yaawn/${issue}`,
-    state: "done",
-    stage: "verify",
-    tail: [],
-    result: "",
-    startedAt: null,
-  });
 
   beforeEach(() => {
     dir = realpathSync(mkdtempSync(path.join(tmpdir(), "yaawn-parallel-")));

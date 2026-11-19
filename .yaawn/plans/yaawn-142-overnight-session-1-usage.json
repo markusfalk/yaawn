@@ -1,0 +1,145 @@
+{
+  "totalPremiumRequestCost": 15,
+  "totalUserRequests": 1,
+  "totalNanoAiu": 178446180000,
+  "aiCreditsStatus": "complete",
+  "tokenDetails": {
+    "input": {
+      "tokenCount": 94
+    },
+    "cache_read": {
+      "tokenCount": 3530354
+    },
+    "cache_write": {
+      "tokenCount": 111799
+    },
+    "output": {
+      "tokenCount": 25951
+    }
+  },
+  "totalApiDurationMs": 276496,
+  "sessionStartTime": "2026-11-19T16:10:43.509Z",
+  "codeChanges": {
+    "linesAdded": 121,
+    "linesRemoved": 9,
+    "filesModifiedCount": 5,
+    "filesModified": [
+      "/Users/markusfalk/projects/yaawn/yaawn-142-choose-agent-model-and-effort-per-overni/.yaawn/plans/yaawn-142-progress.md",
+      "/Users/markusfalk/projects/yaawn/yaawn-142-choose-agent-model-and-effort-per-overni/packages/workflow/agents/skills/yaawn-implement/scripts/agent.ts",
+      "/Users/markusfalk/projects/yaawn/yaawn-142-choose-agent-model-and-effort-per-overni/packages/workflow/agents/skills/yaawn-implement/scripts/implement-stage.ts",
+      "/Users/markusfalk/projects/yaawn/yaawn-142-choose-agent-model-and-effort-per-overni/packages/workflow/agents/skills/yaawn-implement/scripts/agent.test.ts",
+      "/Users/markusfalk/projects/yaawn/yaawn-142-choose-agent-model-and-effort-per-overni/packages/workflow/cli/src/config/config.test.ts"
+    ]
+  },
+  "modelMetrics": {
+    "claude-opus-5.5": {
+      "requests": {
+        "count": 46,
+        "cost": 15
+      },
+      "usage": {
+        "inputTokens": 3642247,
+        "outputTokens": 25951,
+        "cacheReadTokens": 3530354,
+        "cacheWriteTokens": 111799,
+        "reasoningTokens": 8642
+      },
+      "cacheExpiresAt": "2026-11-19T16:20:29.312Z",
+      "totalNanoAiu": 178446180000,
+      "aiCreditsStatus": "complete",
+      "tokenDetails": {
+        "input": {
+          "tokenCount": 94
+        },
+        "cache_read": {
+          "tokenCount": 3530354
+        },
+        "cache_write": {
+          "tokenCount": 111799
+        },
+        "output": {
+          "tokenCount": 25951
+        }
+      }
+    }
+  },
+  "agentMetrics": {
+    "main": {
+      "totalApiDurationMs": 276496,
+      "totalNanoAiu": 178446180000,
+      "modelMetrics": {
+        "claude-opus-5.5": {
+          "requests": {
+            "count": 46,
+            "cost": 15
+          },
+          "usage": {
+            "inputTokens": 3642247,
+            "outputTokens": 25951,
+            "cacheReadTokens": 3530354,
+            "cacheWriteTokens": 111799,
+            "reasoningTokens": 8642
+          },
+          "totalNanoAiu": 178446180000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 94
+            },
+            "cache_read": {
+              "tokenCount": 3530354
+            },
+            "cache_write": {
+              "tokenCount": 111799
+            },
+            "output": {
+              "tokenCount": 25951
+            }
+          }
+        }
+      }
+    }
+  },
+  "providerModelMetrics": [
+    {
+      "provider": {
+        "id": "copilot",
+        "label": "GitHub Copilot",
+        "kind": "copilot"
+      },
+      "modelId": "claude-opus-5.5",
+      "metrics": {
+        "requests": {
+          "count": 46,
+          "cost": 15
+        },
+        "usage": {
+          "inputTokens": 3642247,
+          "outputTokens": 25951,
+          "cacheReadTokens": 3530354,
+          "cacheWriteTokens": 111799,
+          "reasoningTokens": 8642
+        },
+        "totalNanoAiu": 178446180000,
+        "aiCreditsStatus": "complete",
+        "tokenDetails": {
+          "input": {
+            "tokenCount": 94
+          },
+          "cache_read": {
+            "tokenCount": 3530354
+          },
+          "cache_write": {
+            "tokenCount": 111799
+          },
+          "output": {
+            "tokenCount": 25951
+          }
+        }
+      },
+      "modelDisplayName": "Claude Opus 5.5"
+    }
+  ],
+  "currentModel": "claude-opus-5.5",
+  "lastCallInputTokens": 111801,
+  "lastCallOutputTokens": 419
+}

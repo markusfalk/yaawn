@@ -14,7 +14,6 @@ import {
   fill,
   type Messages,
   MODEL_STAGES,
-  type ModelsSetting,
   type ModelStage,
 } from "../config/index.js";
 import { sanitize } from "../display/index.js";
@@ -202,20 +201,17 @@ const ITEM_INDENT = "  ";
 
 export interface RunOptions {
   readonly messages: Messages;
-  /** Used when the wizard has no agent, pull-request or language section. */
+  /** Used when the wizard has no agents, pull-request or language section. */
   readonly fallback: WizardFallback;
   readonly prompts?: Prompts;
   readonly context?: PromptContext;
 }
 
 /**
- * Asks one prompt per section in wizard.json order, leaving out the
- * sections that do not apply to the choices made so far, and returns what
- * was chosen. A models-list section directly followed by an effort-list
- * section is asked interleaved instead — per stage the model, then that
- * stage's effort(s) — while both sections keep their own step. Nothing is
- * written; Ctrl+C rejects with an ExitPromptError, which is passed on
- * unchanged.
+ * Asks one prompt per section in wizard.json order and returns what was
+ * chosen; the stage-choices section offers only the agents checked
+ * before it. Nothing is written; Ctrl+C rejects with an ExitPromptError,
+ * which is passed on unchanged.
  */
 export async function runWizard(
   wizard: Wizard,
@@ -226,33 +222,10 @@ export async function runWizard(
     options.prompts ?? clackPrompts,
     options.context ?? {},
   );
-  let step = 0;
-  const total = wizard.askedSections().length;
-  const sections = wizard.sections;
-  for (let index = 0; index < sections.length; index += 1) {
-    const section = sections[index];
+  const total = wizard.length;
+  for (const [index, section] of wizard.sections.entries()) {
     wizard.narrow(section);
-    wizard.applySelectedAgent(section);
-    if (wizard.isSkipped(section)) {
-      continue;
-    }
-    const next = sections.at(index + 1);
-    if (
-      next !== undefined &&
-      section.isModelsList() &&
-      next.isEffortList() &&
-      !wizard.isSkipped(next)
-    ) {
-      wizard.narrow(next);
-      wizard.applySelectedAgent(next);
-      step += 1;
-      await session.askModelsWithEffort(section, next, step, total);
-      step += 1;
-      index += 1;
-      continue;
-    }
-    step += 1;
-    await session.ask(section, step, total);
+    await session.ask(section, index + 1, total);
   }
   return wizard.result(options.fallback);
 }
@@ -276,10 +249,8 @@ class PromptSession {
       await this.askCheckbox(section);
     } else if (section.isRolesList()) {
       await this.askRoles(section);
-    } else if (section.isModelsList()) {
-      await this.askModels(section);
-    } else if (section.isEffortList()) {
-      await this.askEffort(section);
+    } else if (section.isStageChoices()) {
+      await this.askStageChoices(section);
     } else {
       await this.askItems(section);
     }
@@ -342,52 +313,58 @@ class PromptSession {
   }
 
   /**
-   * Asks a models-list section and the effort-list section right after it
-   * interleaved, one stage at a time: the stage's model, then that stage's
-   * effort, then — when the stage's model differs from the overnight
-   * agent's default — the effort for that model. Both sections keep their
-   * step headings. After each model answer the effort section sees the
-   * models resolved so far, so a custom model typed for the stage gets its
-   * effort question within the same stage.
+   * Asks per stage in MODEL_STAGES order its agent, then the model of that
+   * agent, then — when the agent takes one — the stage's thinking effort
+   * and, for a model that differs from the agent's default, the effort for
+   * that model. Every stage asks its agent, even with a sole agent
+   * option. Models are asked only with default models, efforts only with
+   * default efforts.
    */
-  async askModelsWithEffort(
-    modelsSection: Section,
-    effortSection: Section,
-    step: number,
-    total: number,
+  private async askStageChoices(section: Section): Promise<void> {
+    this.printStageHints(section);
+    for (const stage of MODEL_STAGES) {
+      await this.askStageAgent(section, stage);
+      if (section.asksModels()) {
+        await this.askModel(section, stage);
+      }
+      if (section.asksEffort(stage)) {
+        await this.askStageEffort(section, stage);
+      }
+    }
+  }
+
+  /** Prints the keep hints for models and efforts before the stage questions, each only when the section asks it. */
+  private printStageHints(section: Section): void {
+    if (section.asksModels()) {
+      log.message(sanitize(this.messages.modelsKeepHint), {
+        output: this.output,
+      });
+    }
+    if (section.hasEffort()) {
+      log.message(sanitize(this.messages.effortKeepHint), {
+        output: this.output,
+      });
+    }
+  }
+
+  /** Asks the agent of one stage among the options, preselecting the saved one when it is offered; a value that is not an option leaves the stage unchanged. */
+  private async askStageAgent(
+    section: Section,
+    stage: ModelStage,
   ): Promise<void> {
-    this.printHeading(modelsSection, step, total);
-    this.printHeading(effortSection, step + 1, total);
-    log.message(sanitize(this.messages.modelsKeepHint), {
-      output: this.output,
-    });
-    log.message(sanitize(this.messages.effortKeepHint), {
-      output: this.output,
-    });
-    for (const stage of MODEL_STAGES) {
-      await this.askModel(modelsSection, stage);
-      effortSection.useModels(this.currentModels(modelsSection));
-      await this.askStageEffort(effortSection, stage);
-    }
-  }
-
-  /** The model of every stage shown as current in the models-list section. */
-  private currentModels(modelsSection: Section): ModelsSetting {
-    const models: ModelsSetting = {};
-    for (const stage of MODEL_STAGES) {
-      models[stage] = modelsSection.currentModel(stage);
-    }
-    return models;
-  }
-
-  /** Asks one model per stage showing the current one; an empty answer keeps it, any other name is taken unchecked. */
-  private async askModels(section: Section): Promise<void> {
-    log.message(sanitize(this.messages.modelsKeepHint), {
-      output: this.output,
-    });
-    for (const stage of MODEL_STAGES) {
-      await this.askModel(section, stage);
-    }
+    const preselected = section.preselectedAgent(stage);
+    const agent = await this.prompts.select(
+      {
+        message: sanitize(fill(this.messages.stageAgentPrompt, { stage })),
+        choices: section.options.map((option) => ({
+          value: option.value,
+          name: sanitize(option.label),
+        })),
+        ...(preselected === undefined ? {} : { default: preselected }),
+      },
+      this.context,
+    );
+    section.setStageAgent(stage, agent);
   }
 
   /** Asks the model of one stage showing the current one; an empty answer keeps it, any other name is taken unchecked. */
@@ -403,23 +380,8 @@ class PromptSession {
   }
 
   /**
-   * Asks per stage its effort, then the effort of the stage's model when
-   * that model differs from the overnight agent's default. A stage
-   * without a resolved model or with the default one asks only its own
-   * effort, so the default setup asks one question per stage.
-   */
-  private async askEffort(section: Section): Promise<void> {
-    log.message(sanitize(this.messages.effortKeepHint), {
-      output: this.output,
-    });
-    for (const stage of MODEL_STAGES) {
-      await this.askStageEffort(section, stage);
-    }
-  }
-
-  /**
-   * Asks one stage's effort, then the effort of the stage's resolved model
-   * when that model differs from the overnight agent's default, each
+   * Asks one stage's effort, then the effort of the stage's current model
+   * when that model differs from the default of the stage's agent, each
    * showing the current one; an empty answer keeps it and any other level
    * is taken unchecked, as valid levels differ per agent and model.
    */

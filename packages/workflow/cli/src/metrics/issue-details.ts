@@ -51,6 +51,8 @@ export interface StageDetails {
   readonly stage: StageKind;
   readonly subtotal: RowTokens | undefined;
   readonly durationMs: number | undefined;
+  /** The distinct agents that ran the stage's sessions in first-seen order; undefined for a session without one. */
+  readonly agents: readonly (string | undefined)[];
   readonly sessions: readonly SessionRow[];
 }
 
@@ -143,6 +145,7 @@ interface MergedSession {
   readonly partial: boolean;
   readonly peak: number | undefined;
   readonly durationMs: number | undefined;
+  readonly agents: readonly (string | undefined)[];
 }
 
 /**
@@ -314,7 +317,12 @@ function mergedSession(label: string | undefined, sessions: readonly LoggedSessi
     partial: withUsage.length > 0 && withUsage.length < sessions.length,
     peak: highestPeak(sessions),
     durationMs: totalDurationOf(sessions),
+    agents: distinct(sessions.map((session) => session.agent)),
   };
+}
+
+function distinct<T>(values: readonly T[]): T[] {
+  return [...new Set(values)];
 }
 
 function highestPeak(sessions: readonly LoggedSession[]): number | undefined {
@@ -339,6 +347,7 @@ function stageDetails(stage: StageKind, merged: readonly MergedSession[], issueT
     stage,
     subtotal: rowTokens(sumSplits(members.map((session) => session.split)), issueTotal),
     durationMs: totalDurationOf(members),
+    agents: distinct(members.flatMap((session) => session.agents)),
     sessions: members.map((session) => ({
       name: session.name,
       partial: session.partial,

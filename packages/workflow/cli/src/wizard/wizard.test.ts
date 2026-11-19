@@ -10,12 +10,15 @@ import {
   AGENT_CODEX,
   AGENT_COPILOT,
   AGENT_VIBE,
+  type Agent,
+  type AgentsSetting,
   CHOICE_NO,
   CHOICE_YES,
   type Config,
   fill,
   isAgent,
   KIND_SINGLE_SELECT,
+  KIND_STAGE_CHOICES,
   KIND_TEXT_LIST,
   loadConfig,
   MODEL_STAGES,
@@ -117,10 +120,16 @@ describe("Wizard", () => {
     expect(new Wizard([]).selectedLanguages(["ts"])).toEqual(["ts"]);
   });
 
-  it("falls back to the given agent without an agent section", () => {
-    expect(new Wizard([textListSection("a")]).selectedAgent(AGENT_CLAUDE)).toBe(
-      AGENT_CLAUDE,
-    );
+  it("returns no stage choices without a stage-choices section", () => {
+    const result = new Wizard([textListSection("a")]).result({
+      repoAgents: [AGENT_CLAUDE],
+      verificationOpensPullRequest: true,
+      languages: [],
+    });
+
+    expect(result.agents).toBeUndefined();
+    expect(result.models).toBeUndefined();
+    expect(result.effort).toBeUndefined();
   });
 
   it("falls back to the given repo agents without an agents section", () => {
@@ -129,9 +138,30 @@ describe("Wizard", () => {
     ).toEqual([AGENT_VIBE]);
   });
 
-  it("links the overnight agent even when it is not among the repo agents", () => {
-    const result = new Wizard([]).result({
-      agent: AGENT_CLAUDE,
+  it("links a stage agent even when it is not among the repo agents", () => {
+    const stages = new Section(
+      {
+        id: "stage-choices",
+        title: "Overnight Stages",
+        description: "",
+        kind: KIND_STAGE_CHOICES,
+        targetFile: "",
+        placeholder: "",
+        options: [
+          { value: AGENT_COPILOT, label: "GitHub Copilot" },
+          { value: AGENT_CLAUDE, label: "Claude Code" },
+        ],
+        default: "",
+      },
+      {
+        options: [
+          { value: AGENT_COPILOT, label: "GitHub Copilot", selected: false },
+          { value: AGENT_CLAUDE, label: "Claude Code", selected: false },
+        ],
+        previousAgents: { implement: AGENT_COPILOT, review: AGENT_CLAUDE },
+      },
+    );
+    const result = new Wizard([stages]).result({
       repoAgents: [AGENT_COPILOT],
       verificationOpensPullRequest: true,
       languages: [],
@@ -220,7 +250,7 @@ describe("buildWizard", () => {
       seededFiles: readSeededFiles(config, packageRoot, projectRoot),
       roleDirs: readRoleDirs(config, projectRoot),
       languages,
-      previousAgent: config.previousAgent(projectRoot),
+      previousAgents: config.previousAgents(projectRoot),
       previousChoices: {
         [PULL_REQUEST_SECTION_ID]:
           previousPullRequest === undefined
@@ -259,8 +289,8 @@ describe("buildWizard", () => {
     expect(wizard.length).toBe(8);
     expect(wizard.sections[0]?.isAgentsMultiselect()).toBe(true);
     expect(wizard.selectedRepoAgents([])).toEqual([AGENT_COPILOT]);
-    expect(wizard.sections[1]?.isSingleSelect()).toBe(true);
-    expect(wizard.selectedAgent("")).toBe(AGENT_COPILOT);
+    expect(wizard.sections[1]?.isStageChoices()).toBe(true);
+    expect(wizard.sections[1]?.chosenAgents()).toEqual({});
     expect(wizard.sections[2]?.existing).toEqual(["Tests pass"]);
     expect(wizard.sections[4]?.id).toBe(PULL_REQUEST_SECTION_ID);
     expect(wizard.sections[4]?.isSingleSelect()).toBe(true);
@@ -460,48 +490,49 @@ describe("buildWizard", () => {
     expect(changes[1]?.added).toBe(0);
   });
 
+  function stageChoices(wizard: Wizard): Section {
+    const section = wizard.stageChoicesSection();
+    if (section === undefined) {
+      throw new Error("the wizard has no stage-choices section");
+    }
+    return section;
+  }
+
   it.each([
-    ["previous claude", '{"agent":"claude"}', AGENT_CLAUDE],
-    ["previous vibe", '{"agent":"vibe"}', AGENT_VIBE],
-    ["previous copilot", '{"agent":"copilot"}', AGENT_COPILOT],
-    ["unknown agent", '{"agent":"vim"}', AGENT_COPILOT],
-    ["unparsable", "{agent", AGENT_COPILOT],
+    ["previous claude", '{"agents":{"review":"claude"}}', AGENT_CLAUDE],
+    ["previous vibe", '{"agents":{"review":"vibe"}}', AGENT_VIBE],
+    ["previous copilot", '{"agents":{"review":"copilot"}}', AGENT_COPILOT],
+    ["unknown agent", '{"agents":{"review":"vim"}}', undefined],
+    ["old agent key", '{"agent":"claude"}', undefined],
+    ["unparsable", "{agents", undefined],
   ])(
-    "preselects the agent for a %s setting",
+    "preselects the stage agent for a %s setting",
     async (_name, settings, expected) => {
       await writeFile(projectRoot, ".yaawn/yaawn-settings.json", settings);
 
-      expect(build().wizard.selectedAgent("")).toBe(expected);
+      const section = stageChoices(build().wizard);
+
+      expect(section.preselectedAgent("review")).toBe(expected);
+      expect(section.preselectedAgent("implement")).toBeUndefined();
     },
   );
 
-  it("preselects the requested agent, else a linked one, else the saved one", async () => {
+  it("preselects no saved stage agent that is not linked once narrowed", async () => {
     await writeFile(
       projectRoot,
       ".yaawn/yaawn-settings.json",
-      '{"agent":"vibe"}',
+      '{"agents":{"implement":"vibe","review":"claude"}}',
     );
+    const { wizard } = build([], { linkedAgents: [AGENT_CLAUDE] });
+    const section = stageChoices(wizard);
 
-    expect(
-      build([], { linkedAgents: [AGENT_CLAUDE] }).wizard.selectedAgent(""),
-    ).toBe(AGENT_CLAUDE);
-    expect(
-      build([], {
-        linkedAgents: [AGENT_CLAUDE],
-        requestedAgent: AGENT_COPILOT,
-      }).wizard.selectedAgent(""),
-    ).toBe(AGENT_COPILOT);
-    expect(
-      build([], {
-        linkedAgents: [AGENT_CLAUDE, AGENT_VIBE],
-      }).wizard.selectedAgent(""),
-    ).toBe(AGENT_VIBE);
-    expect(build([], { linkedAgents: [] }).wizard.selectedAgent("")).toBe(
-      AGENT_VIBE,
-    );
+    wizard.narrow(section);
+
+    expect(section.preselectedAgent("implement")).toBeUndefined();
+    expect(section.preselectedAgent("review")).toBe(AGENT_CLAUDE);
   });
 
-  it("checks the requested agent alone, else the linked ones, else the saved one, else the default", async () => {
+  it("checks the requested agent alone, else the linked ones, else the saved stage agents, else the default", async () => {
     expect(
       build([], {
         linkedAgents: [AGENT_CLAUDE, AGENT_VIBE],
@@ -518,13 +549,16 @@ describe("buildWizard", () => {
     await writeFile(
       projectRoot,
       ".yaawn/yaawn-settings.json",
-      '{"agent":"vibe"}',
+      '{"agents":{"implement":"vibe","summarize":"vibe","review":"claude"}}',
     );
 
-    expect(build().wizard.selectedRepoAgents([])).toEqual([AGENT_VIBE]);
+    expect(build().wizard.selectedRepoAgents([])).toEqual([
+      AGENT_CLAUDE,
+      AGENT_VIBE,
+    ]);
   });
 
-  it("offers OpenAI Codex in the agents and the overnight agent section, keeping copilot the default", () => {
+  it("offers OpenAI Codex in the agents and the stage-choices section, keeping copilot the default", () => {
     const expected = [
       { value: AGENT_COPILOT, label: "GitHub Copilot" },
       { value: AGENT_CLAUDE, label: "Claude Code" },
@@ -538,43 +572,33 @@ describe("buildWizard", () => {
 
     expect(wizard.sections[0]?.isAgentsMultiselect()).toBe(true);
     expect(valuesAndLabels(wizard.sections[0])).toEqual(expected);
-    expect(valuesAndLabels(wizard.agentSection())).toEqual(expected);
+    expect(valuesAndLabels(wizard.stageChoicesSection())).toEqual(expected);
     expect(wizard.selectedRepoAgents([])).toEqual([AGENT_COPILOT]);
-    expect(wizard.selectedAgent("")).toBe(AGENT_COPILOT);
   });
 
-  it("narrows the agent section to the checked agents", async () => {
-    await writeFile(
-      projectRoot,
-      ".yaawn/yaawn-settings.json",
-      '{"agent":"vibe"}',
-    );
+  it("narrows the stage-choices section to the checked agents", () => {
     const { wizard } = build([], {
       linkedAgents: [AGENT_COPILOT, AGENT_CLAUDE],
     });
-    const agentSection = wizard.agentSection();
-    if (agentSection === undefined) {
-      throw new Error("the wizard has no agent section");
-    }
+    const section = stageChoices(wizard);
 
-    wizard.narrow(agentSection);
+    wizard.narrow(section);
 
-    expect(agentSection.options.map((option) => option.value)).toEqual([
+    expect(section.options.map((option) => option.value)).toEqual([
       AGENT_COPILOT,
       AGENT_CLAUDE,
     ]);
-    expect(wizard.selectedAgent("")).toBe(AGENT_COPILOT);
   });
 
   it.each([
     ["previous yes", '{"verificationOpensPullRequest":true}', CHOICE_YES, true],
     [
       "previous no",
-      '{"agent":"claude","verificationOpensPullRequest":false}',
+      '{"agents":{"implement":"claude"},"verificationOpensPullRequest":false}',
       CHOICE_NO,
       false,
     ],
-    ["missing key", '{"agent":"claude"}', CHOICE_YES, true],
+    ["missing key", '{"agents":{"implement":"claude"}}', CHOICE_YES, true],
     [
       "non-boolean value",
       '{"verificationOpensPullRequest":"no"}',
@@ -598,68 +622,66 @@ describe("buildWizard", () => {
     },
   );
 
-  it("keeps the agent and the pull-request choice apart", async () => {
+  it("keeps the stage agents and the pull-request choice apart", async () => {
     await writeFile(
       projectRoot,
       ".yaawn/yaawn-settings.json",
-      '{"agent":"vibe","verificationOpensPullRequest":false}',
+      '{"agents":{"implement":"vibe"},"verificationOpensPullRequest":false}',
     );
 
     const { wizard } = build();
-    wizard.selectAgent(AGENT_CLAUDE);
+    stageChoices(wizard).setStageAgent("implement", AGENT_CLAUDE);
 
-    expect(wizard.agentSection()?.id).not.toBe(PULL_REQUEST_SECTION_ID);
-    expect(wizard.selectedAgent("")).toBe(AGENT_CLAUDE);
+    expect(wizard.stageChoicesSection()?.id).not.toBe(PULL_REQUEST_SECTION_ID);
+    expect(stageChoices(wizard).chosenAgents()).toEqual({
+      implement: AGENT_CLAUDE,
+    });
     expect(wizard.singleSelect(PULL_REQUEST_SECTION_ID)?.selectedValue()).toBe(
       CHOICE_NO,
     );
   });
 
-  it("builds the models section after the agent section with the saved models as current", () => {
+  it("builds the stage-choices section after the agents section with the saved models as current", () => {
     const { wizard } = build([], {
+      previousAgents: { implement: AGENT_CLAUDE, review: AGENT_CLAUDE },
       models: {
         defaults: bundledModelDefaults,
         previous: { review: "saved-review" },
-        agent: AGENT_CLAUDE,
       },
     });
 
-    const models = wizard.sections[2];
-    expect(models?.isModelsList()).toBe(true);
-    expect(models?.currentModel("review")).toBe("saved-review");
-    expect(models?.currentModel("implement")).toBe(
+    const section = wizard.sections[1];
+    expect(section?.isStageChoices()).toBe(true);
+    expect(section?.currentModel("review")).toBe("saved-review");
+    expect(section?.currentModel("implement")).toBe(
       bundledModelDefaults.claude.implement,
     );
   });
 
-  it("builds the effort section after the models section with the saved efforts as current", () => {
+  it("builds the stage-choices section with the saved efforts as current", () => {
     const { wizard } = build([], {
-      models: { defaults: bundledModelDefaults, agent: AGENT_CLAUDE },
+      previousAgents: { implement: AGENT_CLAUDE, review: AGENT_CLAUDE },
+      models: { defaults: bundledModelDefaults },
       effort: {
         defaults: bundledEffortDefaults,
         previous: { review: { default: "low" } },
-        agent: AGENT_CLAUDE,
       },
     });
 
-    const effort = wizard.sections[3];
-    expect(effort?.isEffortList()).toBe(true);
-    expect(effort?.currentEffort("review")).toBe("low");
-    expect(effort?.currentEffort("implement")).toBe(
+    const section = stageChoices(wizard);
+    expect(section.currentEffort("review")).toBe("low");
+    expect(section.currentEffort("implement")).toBe(
       bundledEffortDefaults.claude.implement,
     );
   });
 
-  it("keeps exactly one agent selected", () => {
-    const { wizard } = build();
+  it("keeps exactly one agent per stage, ignoring an agent that is not offered", () => {
+    const section = stageChoices(build().wizard);
 
-    wizard.selectAgent(AGENT_CLAUDE);
-    wizard.selectAgent("vim");
+    section.setStageAgent("review", AGENT_CLAUDE);
+    section.setStageAgent("review", "vim");
 
-    expect(
-      wizard.agentSection()?.options.filter((option) => option.selected),
-    ).toHaveLength(1);
-    expect(wizard.selectedAgent("")).toBe(AGENT_CLAUDE);
+    expect(section.chosenAgents()).toEqual({ review: AGENT_CLAUDE });
   });
 });
 
@@ -669,28 +691,56 @@ interface ScriptedAnswers {
   readonly pullRequest?: string;
   readonly inputs?: readonly string[];
   readonly languages?: readonly string[];
+  /** The answers of the agent selects in the order asked, one per overnight stage. */
+  readonly stageAgents?: readonly string[];
 }
 
-/** Answers like the linear prompts: an input answer that fails validation is rejected and the next one is tried. */
+/**
+ * Answers like the linear prompts: an input answer that fails validation is
+ * rejected and the next one is tried. An agent select takes the next
+ * stageAgents answer, else agent; without an offered answer it submits its
+ * preselection, else its first option, as enter does.
+ */
 class ScriptedPrompts implements Prompts {
   readonly rejections: string[] = [];
   readonly selects: string[][] = [];
   readonly inputPrompts: { message: string; default?: string | undefined }[] =
     [];
+  /** Every agent select ("agent: <choices>") and input message in the order asked. */
+  readonly asked: string[] = [];
+  /** The preselection of every agent select in the order asked. */
+  readonly agentDefaults: (string | undefined)[] = [];
   private readonly inputs: string[];
+  private readonly stageAgents: string[];
 
   constructor(private readonly answers: ScriptedAnswers) {
     this.inputs = [...(answers.inputs ?? [])];
+    this.stageAgents = [...(answers.stageAgents ?? [])];
   }
 
   async select<Value>(config: {
     choices: readonly SelectChoice<Value>[];
     default?: Value;
   }): Promise<Value> {
-    this.selects.push(config.choices.map((choice) => String(choice.value)));
-    const answers = [this.answers.agent, this.answers.pullRequest];
-    const choice = config.choices.find((candidate) =>
-      answers.includes(String(candidate.value)),
+    const values = config.choices.map((choice) => String(choice.value));
+    this.selects.push(values);
+    if (values.every((value) => isAgent(value))) {
+      this.asked.push(`agent: ${values.join(",")}`);
+      this.agentDefaults.push(
+        config.default === undefined ? undefined : String(config.default),
+      );
+      const wanted = this.stageAgents.shift() ?? this.answers.agent;
+      const agent =
+        config.choices.find((candidate) => String(candidate.value) === wanted) ??
+        config.choices.find((candidate) => candidate.value === config.default) ??
+        config.choices[0];
+      if (agent === undefined) {
+        throw new Error("agent select without choices");
+      }
+      return agent.value;
+    }
+    const choice = config.choices.find(
+      (candidate) => String(candidate.value) === this.answers.pullRequest,
     );
     return choice?.value ?? (config.default as Value);
   }
@@ -701,6 +751,7 @@ class ScriptedPrompts implements Prompts {
     validate?: (value: string) => boolean | string | Promise<boolean | string>;
   }): Promise<string> {
     this.inputPrompts.push({ message: config.message, default: config.default });
+    this.asked.push(config.message);
     for (
       let answer = this.inputs.shift();
       answer !== undefined;
@@ -738,6 +789,17 @@ function cancellingPrompts(): Prompts {
   return { select: cancel, input: cancel, checkbox: cancel };
 }
 
+/** The same agent for every overnight stage, listed independently of MODEL_STAGES. */
+function everyStage(agent: Agent): AgentsSetting {
+  return {
+    implement: agent,
+    summarize: agent,
+    review: agent,
+    fix: agent,
+    verify: agent,
+  };
+}
+
 function discardingOutput(): Writable {
   return new Writable({ write: (_chunk, _encoding, done) => done() });
 }
@@ -745,7 +807,6 @@ function discardingOutput(): Writable {
 describe("runWizard", () => {
   const config = loadConfig(packageConfigRoot);
   const fallback = {
-    agent: AGENT_COPILOT,
     repoAgents: [AGENT_COPILOT],
     verificationOpensPullRequest: true,
     languages: [],
@@ -765,11 +826,13 @@ describe("runWizard", () => {
   function wizardWithAllSections(
     models?: SectionModels,
     effort?: SectionEffort,
+    previousAgents?: AgentsSetting,
   ): Wizard {
     const seed = { content: "# List\n", path: "" };
     return buildWizard(config, {
       models,
       effort,
+      previousAgents,
       seededFiles: new Map([
         [
           "definitionOfDone",
@@ -814,7 +877,7 @@ describe("runWizard", () => {
       context: { output: discardingOutput() },
     });
 
-    expect(result.agent).toBe(AGENT_CLAUDE);
+    expect(result.agents).toEqual(everyStage(AGENT_CLAUDE));
     expect(result.repoAgents).toEqual([AGENT_COPILOT, AGENT_CLAUDE]);
     expect(prompts.selects[0]).toEqual([AGENT_COPILOT, AGENT_CLAUDE]);
     expect(result.verificationOpensPullRequest).toBe(true);
@@ -849,26 +912,30 @@ describe("runWizard", () => {
       context: { output: discardingOutput() },
     });
 
-    expect(result.agent).toBe(AGENT_VIBE);
+    expect(result.agents).toEqual(everyStage(AGENT_VIBE));
     expect(result.verificationOpensPullRequest).toBe(false);
   });
 
-  it("selects the only checked agent for overnight runs without asking", async () => {
-    const prompts = new ScriptedPrompts({
-      repoAgents: [AGENT_CLAUDE],
-      agent: AGENT_VIBE,
-    });
+  it("asks every overnight stage its agent when only one agent is checked, offering only that agent", async () => {
+    const prompts = new ScriptedPrompts({ repoAgents: [AGENT_CLAUDE] });
 
-    const result = await runWizard(wizardWithAllSections(), {
+    await runWizard(wizardWithAllSections(), {
       messages: config.wizard.messages,
       fallback,
       prompts,
       context: { output: discardingOutput() },
     });
 
-    expect(result.agent).toBe(AGENT_CLAUDE);
-    expect(result.repoAgents).toEqual([AGENT_CLAUDE]);
-    expect(prompts.selects).toEqual([[CHOICE_YES, CHOICE_NO]]);
+    const claudeSelect = `agent: ${AGENT_CLAUDE}`;
+    expect(
+      prompts.asked.filter((question) => question.startsWith("agent: ")),
+    ).toEqual([
+      claudeSelect,
+      claudeSelect,
+      claudeSelect,
+      claudeSelect,
+      claudeSelect,
+    ]);
   });
 
   it("rejects a duplicate item with the duplicate message", async () => {
@@ -967,7 +1034,7 @@ describe("runWizard", () => {
       .map((prompt) => prompt.default);
   }
 
-  it("asks one model per stage showing the default of the overnight agent chosen before", async () => {
+  it("asks one model per stage showing the default of the stage agent chosen before", async () => {
     const prompts = new ScriptedPrompts({
       repoAgents: [AGENT_COPILOT, AGENT_CLAUDE],
       agent: AGENT_CLAUDE,
@@ -976,7 +1043,6 @@ describe("runWizard", () => {
     const result = await runWizard(
       wizardWithAllSections({
         defaults: bundledModelDefaults,
-        agent: AGENT_COPILOT,
       }),
       {
         messages: config.wizard.messages,
@@ -999,7 +1065,6 @@ describe("runWizard", () => {
       wizardWithAllSections({
         defaults: bundledModelDefaults,
         previous: { review: "saved-review" },
-        agent: AGENT_COPILOT,
       }),
       {
         messages: config.wizard.messages,
@@ -1028,7 +1093,6 @@ describe("runWizard", () => {
     const result = await runWizard(
       wizardWithAllSections({
         defaults: bundledModelDefaults,
-        agent: AGENT_COPILOT,
       }),
       {
         messages: config.wizard.messages,
@@ -1063,8 +1127,8 @@ describe("runWizard", () => {
 
     const result = await runWizard(
       wizardWithAllSections(
-        { defaults: bundledModelDefaults, agent: AGENT_COPILOT },
-        { defaults: bundledEffortDefaults, agent: AGENT_COPILOT },
+        { defaults: bundledModelDefaults },
+        { defaults: bundledEffortDefaults },
       ),
       {
         messages: config.wizard.messages,
@@ -1101,9 +1165,8 @@ describe("runWizard", () => {
         {
           defaults: bundledModelDefaults,
           previous: { review: "saved-review" },
-          agent: AGENT_COPILOT,
         },
-        { defaults: bundledEffortDefaults, agent: AGENT_COPILOT },
+        { defaults: bundledEffortDefaults },
       ),
       {
         messages: config.wizard.messages,
@@ -1158,9 +1221,8 @@ describe("runWizard", () => {
         {
           defaults: bundledModelDefaults,
           previous: { review: "saved-review" },
-          agent: AGENT_COPILOT,
         },
-        { defaults: bundledEffortDefaults, previous, agent: AGENT_COPILOT },
+        { defaults: bundledEffortDefaults, previous },
       ),
       {
         messages: config.wizard.messages,
@@ -1203,7 +1265,7 @@ describe("runWizard", () => {
     expect(result.effort).toEqual(previous);
   });
 
-  it("keys the model effort by the model typed in the models section, in the same stage", async () => {
+  it("keys the model effort by the model typed for the same stage", async () => {
     const prompts = new ScriptedPrompts({
       repoAgents: [AGENT_CLAUDE],
       inputs: ["my-model", "", "low"],
@@ -1211,8 +1273,8 @@ describe("runWizard", () => {
 
     const result = await runWizard(
       wizardWithAllSections(
-        { defaults: bundledModelDefaults, agent: AGENT_CLAUDE },
-        { defaults: bundledEffortDefaults, agent: AGENT_CLAUDE },
+        { defaults: bundledModelDefaults },
+        { defaults: bundledEffortDefaults },
       ),
       {
         messages: config.wizard.messages,
@@ -1252,13 +1314,12 @@ describe("runWizard", () => {
     });
   });
 
-  it("asks the effort section on its own when no models section precedes it", async () => {
+  it("asks only the efforts without default models", async () => {
     const prompts = new ScriptedPrompts({ repoAgents: [AGENT_COPILOT] });
 
     const result = await runWizard(
       wizardWithAllSections(undefined, {
         defaults: bundledEffortDefaults,
-        agent: AGENT_COPILOT,
       }),
       {
         messages: config.wizard.messages,
@@ -1278,13 +1339,12 @@ describe("runWizard", () => {
     expect(result.effort).toEqual({});
   });
 
-  it("asks the effort section with codex's default efforts when codex is the overnight agent", async () => {
+  it("asks the efforts with codex's default efforts when codex runs every stage", async () => {
     const prompts = new ScriptedPrompts({ repoAgents: [AGENT_CODEX] });
 
     const result = await runWizard(
       wizardWithAllSections(undefined, {
         defaults: bundledEffortDefaults,
-        agent: AGENT_COPILOT,
       }),
       {
         messages: config.wizard.messages,
@@ -1301,7 +1361,7 @@ describe("runWizard", () => {
       fix: "high",
       verify: "high",
     };
-    expect(result.agent).toBe(AGENT_CODEX);
+    expect(result.agents).toEqual(everyStage(AGENT_CODEX));
     expect(modelEffortPrompts(prompts)).toEqual(
       MODEL_STAGES.map((stage) => ({
         message: fill(config.wizard.messages.effortPrompt, { stage }),
@@ -1311,13 +1371,13 @@ describe("runWizard", () => {
     expect(result.effort).toEqual({});
   });
 
-  it("skips the effort section when the overnight agent takes no effort", async () => {
+  it("skips the effort questions when the stage agent takes no effort", async () => {
     const prompts = new ScriptedPrompts({ repoAgents: [AGENT_VIBE] });
 
     const result = await runWizard(
       wizardWithAllSections(
-        { defaults: bundledModelDefaults, agent: AGENT_COPILOT },
-        { defaults: bundledEffortDefaults, agent: AGENT_COPILOT },
+        { defaults: bundledModelDefaults },
+        { defaults: bundledEffortDefaults },
       ),
       {
         messages: config.wizard.messages,
@@ -1327,7 +1387,7 @@ describe("runWizard", () => {
       },
     );
 
-    expect(result.agent).toBe(AGENT_VIBE);
+    expect(result.agents).toEqual(everyStage(AGENT_VIBE));
     expect(
       prompts.inputPrompts.filter((prompt) =>
         prompt.message.includes("effort"),
@@ -1339,7 +1399,161 @@ describe("runWizard", () => {
         default: bundledModelDefaults.vibe[stage],
       })),
     );
-    expect(result.effort).toBeUndefined();
+    expect(result.effort).toEqual({});
+  });
+
+  /** The agent selects and the model and effort prompts in the order asked. */
+  function stageQuestions(prompts: ScriptedPrompts): string[] {
+    return prompts.asked.filter(
+      (question) =>
+        question.startsWith("agent: ") ||
+        question.endsWith(" model") ||
+        question.includes("thinking effort"),
+    );
+  }
+
+  it("asks per stage in order its agent, then that agent's model, then its effort unless the agent takes none", async () => {
+    const prompts = new ScriptedPrompts({
+      repoAgents: [AGENT_COPILOT, AGENT_VIBE],
+      stageAgents: [
+        AGENT_COPILOT,
+        AGENT_VIBE,
+        AGENT_COPILOT,
+        AGENT_VIBE,
+        AGENT_COPILOT,
+      ],
+    });
+
+    const result = await runWizard(
+      wizardWithAllSections(
+        { defaults: bundledModelDefaults },
+        { defaults: bundledEffortDefaults },
+      ),
+      {
+        messages: config.wizard.messages,
+        fallback,
+        prompts,
+        context: { output: discardingOutput() },
+      },
+    );
+
+    const agentSelect = `agent: ${AGENT_COPILOT},${AGENT_VIBE}`;
+    expect(stageQuestions(prompts)).toEqual([
+      agentSelect,
+      "implement model",
+      "implement thinking effort",
+      agentSelect,
+      "summarize model",
+      agentSelect,
+      "review model",
+      "review thinking effort",
+      agentSelect,
+      "fix model",
+      agentSelect,
+      "verify model",
+      "verify thinking effort",
+    ]);
+    expect(
+      modelEffortPrompts(prompts)
+        .filter((prompt) => prompt.message.endsWith(" model"))
+        .map((prompt) => prompt.default),
+    ).toEqual([
+      bundledModelDefaults.copilot.implement,
+      bundledModelDefaults.vibe.summarize,
+      bundledModelDefaults.copilot.review,
+      bundledModelDefaults.vibe.fix,
+      bundledModelDefaults.copilot.verify,
+    ]);
+    expect(result.agents).toEqual({
+      implement: AGENT_COPILOT,
+      summarize: AGENT_VIBE,
+      review: AGENT_COPILOT,
+      fix: AGENT_VIBE,
+      verify: AGENT_COPILOT,
+    });
+  });
+
+  it("offers each stage only the agents checked in the agents section", async () => {
+    const prompts = new ScriptedPrompts({
+      repoAgents: [AGENT_CLAUDE, AGENT_CODEX],
+      stageAgents: [
+        AGENT_CLAUDE,
+        AGENT_CODEX,
+        AGENT_CLAUDE,
+        AGENT_CODEX,
+        AGENT_CLAUDE,
+      ],
+    });
+
+    await runWizard(
+      wizardWithAllSections(
+        { defaults: bundledModelDefaults },
+        { defaults: bundledEffortDefaults },
+      ),
+      {
+        messages: config.wizard.messages,
+        fallback,
+        prompts,
+        context: { output: discardingOutput() },
+      },
+    );
+
+    expect(
+      prompts.asked.filter((question) => question.startsWith("agent: ")),
+    ).toEqual(
+      MODEL_STAGES.map(() => `agent: ${AGENT_CLAUDE},${AGENT_CODEX}`),
+    );
+  });
+
+  it("prefills each stage from the saved agents, models and efforts and preselects no agent that is not saved or not linked", async () => {
+    const prompts = new ScriptedPrompts({
+      repoAgents: [AGENT_COPILOT, AGENT_CLAUDE],
+      stageAgents: [
+        AGENT_CLAUDE,
+        AGENT_COPILOT,
+        AGENT_COPILOT,
+        AGENT_COPILOT,
+        AGENT_COPILOT,
+      ],
+    });
+
+    const result = await runWizard(
+      wizardWithAllSections(
+        {
+          defaults: bundledModelDefaults,
+          previous: { review: "saved-review" },
+        },
+        {
+          defaults: bundledEffortDefaults,
+          previous: { implement: { default: "low" } },
+        },
+        { implement: AGENT_CLAUDE, review: AGENT_VIBE },
+      ),
+      {
+        messages: config.wizard.messages,
+        fallback,
+        prompts,
+        context: { output: discardingOutput() },
+      },
+    );
+
+    expect(prompts.agentDefaults).toEqual([
+      AGENT_CLAUDE,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(
+      prompts.inputPrompts.find((prompt) => prompt.message === "review model")
+        ?.default,
+    ).toBe("saved-review");
+    expect(
+      prompts.inputPrompts.find(
+        (prompt) => prompt.message === "implement thinking effort",
+      )?.default,
+    ).toBe("low");
+    expect(result.agents?.implement).toBe(AGENT_CLAUDE);
   });
 
   it("passes a Ctrl+C cancellation on unchanged", async () => {

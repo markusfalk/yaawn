@@ -19,10 +19,9 @@ import {
   INSTALL_TASKS_FILE,
   isSeedOnly,
   KIND_AGENTS_MULTISELECT,
-  KIND_EFFORT_LIST,
-  KIND_MODELS_LIST,
   KIND_ROLES_LIST,
   KIND_SINGLE_SELECT,
+  KIND_STAGE_CHOICES,
   loadConfig,
   LoadError,
   MAX_SETTINGS_SIZE,
@@ -32,7 +31,7 @@ import {
   PathEscapeError,
   PROJECT_DIR,
   PULL_REQUEST_SECTION_ID,
-  readAgentSetting,
+  readAgentsSetting,
   readContextLimitSetting,
   readEffortSetting,
   readModelsSetting,
@@ -43,10 +42,11 @@ import {
   UnknownAgentError,
   ValidationError,
   WIZARD_FILE,
-  writeAgentSetting,
+  writeAgentsSetting,
   writeEffortSetting,
   writeModelsSetting,
   writeVerificationOpensPullRequestSetting,
+  type AgentsSetting,
 } from "./index.js";
 
 const packageRoot = fileURLToPath(new URL("../../..", import.meta.url));
@@ -114,8 +114,10 @@ function section(fixture: Fixture, index: number): Json {
   return (fixture.wizard["sections"] as Json[])[index] as Json;
 }
 
-function agentOption(fixture: Fixture, index: number): Json {
-  return (section(fixture, AGENT_INDEX)["options"] as Json[])[index] as Json;
+function stageAgentOption(fixture: Fixture, index: number): Json {
+  return (section(fixture, STAGE_CHOICES_INDEX)["options"] as Json[])[
+    index
+  ] as Json;
 }
 
 function repoAgentOption(fixture: Fixture, index: number): Json {
@@ -126,18 +128,14 @@ function repoAgentOption(fixture: Fixture, index: number): Json {
 
 /** Index of the agents-multiselect section in the bundled wizard.json. */
 const REPO_AGENTS_INDEX = 0;
-/** Index of the overnight agent section in the bundled wizard.json. */
-const AGENT_INDEX = 1;
-/** Index of the models-list section in the bundled wizard.json. */
-const MODELS_INDEX = 2;
-/** Index of the effort-list section in the bundled wizard.json. */
-const EFFORT_INDEX = 3;
+/** Index of the stage-choices section in the bundled wizard.json. */
+const STAGE_CHOICES_INDEX = 1;
 /** Index of the first text-list section in the bundled wizard.json. */
-const TEXT_LIST_INDEX = 4;
+const TEXT_LIST_INDEX = 2;
 /** Index of the pull-request section in the bundled wizard.json. */
-const PULL_REQUEST_INDEX = 6;
+const PULL_REQUEST_INDEX = 4;
 /** Index of the roles-list section in the bundled wizard.json. */
-const ROLES_INDEX = 7;
+const ROLES_INDEX = 5;
 
 function pullRequestOption(fixture: Fixture, index: number): Json {
   return (section(fixture, PULL_REQUEST_INDEX)["options"] as Json[])[
@@ -185,10 +183,12 @@ describe("loadConfig", () => {
     const repoAgents = config.wizard.sections[REPO_AGENTS_INDEX];
     expect(repoAgents?.kind).toBe(KIND_AGENTS_MULTISELECT);
     expect(repoAgents?.options.map((option) => option.value)).toEqual(agents());
-    const agent = config.wizard.sections[AGENT_INDEX];
-    expect(agent?.kind).toBe(KIND_SINGLE_SELECT);
-    expect(agent?.default).toBe(AGENT_COPILOT);
-    expect(agent?.options).toHaveLength(agents().length);
+    const stageChoices = config.wizard.sections[STAGE_CHOICES_INDEX];
+    expect(stageChoices?.kind).toBe(KIND_STAGE_CHOICES);
+    expect(stageChoices?.default).toBe("");
+    expect(stageChoices?.options.map((option) => option.value)).toEqual(
+      agents(),
+    );
     expect(config.settings.settingsFileName).toBe("yaawn-settings.json");
     expect(config.agentDefault()).toBe(AGENT_COPILOT);
     const pullRequest = config.wizard.sections[PULL_REQUEST_INDEX];
@@ -202,26 +202,39 @@ describe("loadConfig", () => {
     expect(config.verificationOpensPullRequestDefault()).toBe(true);
   });
 
-  it("loads the bundled models-list section right after the agent section", () => {
-    const models = loadConfig(packageRoot).wizard.sections[MODELS_INDEX];
+  it("loads one stage-choices section and no overnight agent, models or effort section, keeping the agents section", () => {
+    const sections = loadConfig(packageRoot).wizard.sections;
 
-    expect(models?.kind).toBe(KIND_MODELS_LIST);
-    expect(models?.targetFile).toBe("");
-    expect(models?.options).toEqual([]);
+    expect(
+      sections.filter((candidate) => candidate.kind === KIND_STAGE_CHOICES),
+    ).toHaveLength(1);
+    expect(sections.map((candidate) => candidate.id)).not.toContain("agent");
+    expect(
+      sections.filter(
+        (candidate) =>
+          (candidate.kind as string) === "models-list" ||
+          (candidate.kind as string) === "effort-list",
+      ),
+    ).toEqual([]);
+    const repoAgents = sections[REPO_AGENTS_INDEX];
+    expect(repoAgents?.id).toBe("agents");
+    expect(repoAgents?.kind).toBe(KIND_AGENTS_MULTISELECT);
+    expect(repoAgents?.options.map((option) => option.value)).toEqual(agents());
+    expect(repoAgents?.default).toBe(AGENT_COPILOT);
   });
 
-  it("loads the bundled effort-list section right after the models-list section", () => {
-    const effort = loadConfig(packageRoot).wizard.sections[EFFORT_INDEX];
+  it("loads the bundled stage-choices section right after the agents section", () => {
+    const stageChoices =
+      loadConfig(packageRoot).wizard.sections[STAGE_CHOICES_INDEX];
 
-    expect(effort?.kind).toBe(KIND_EFFORT_LIST);
-    expect(effort?.targetFile).toBe("");
-    expect(effort?.options).toEqual([]);
+    expect(stageChoices?.id).toBe("stage-choices");
+    expect(stageChoices?.targetFile).toBe("");
   });
 
   it("describes the per-model effort question as only for a model that differs from the agent's default", () => {
     const config = loadConfig(packageRoot);
 
-    expect(config.wizard.sections[EFFORT_INDEX]?.description).toContain(
+    expect(config.wizard.sections[STAGE_CHOICES_INDEX]?.description).toContain(
       "differs from the agent's default model",
     );
     expect(config.wizard.messages.help).toContain(
@@ -446,46 +459,77 @@ describe("loadConfig", () => {
       "settingsFileName",
     ],
     [
-      "unknown agent option",
-      (f) => (agentOption(f, 0)["value"] = "rm -rf"),
+      "unknown stage agent option",
+      (f) => (stageAgentOption(f, 0)["value"] = "rm -rf"),
       WIZARD_FILE,
-      `sections[${AGENT_INDEX}].options[0].value`,
+      `sections[${STAGE_CHOICES_INDEX}].options[0].value`,
     ],
     [
-      "unknown agent option key",
-      (f) => (agentOption(f, 0)["extra"] = "x"),
+      "unknown stage agent option key",
+      (f) => (stageAgentOption(f, 0)["extra"] = "x"),
       WIZARD_FILE,
-      `sections[${AGENT_INDEX}].options[0].extra`,
+      `sections[${STAGE_CHOICES_INDEX}].options[0].extra`,
     ],
     [
-      "duplicate agent option",
-      (f) => (agentOption(f, 1)["value"] = AGENT_COPILOT),
+      "duplicate stage agent option",
+      (f) => (stageAgentOption(f, 1)["value"] = AGENT_COPILOT),
       WIZARD_FILE,
-      `sections[${AGENT_INDEX}].options[1].value`,
+      `sections[${STAGE_CHOICES_INDEX}].options[1].value`,
     ],
     [
-      "empty agent label",
-      (f) => (agentOption(f, 1)["label"] = ""),
+      "empty stage agent label",
+      (f) => (stageAgentOption(f, 1)["label"] = ""),
       WIZARD_FILE,
-      `sections[${AGENT_INDEX}].options[1].label`,
+      `sections[${STAGE_CHOICES_INDEX}].options[1].label`,
     ],
     [
-      "no agent options",
-      (f) => (section(f, AGENT_INDEX)["options"] = []),
+      "no stage agent options",
+      (f) => (section(f, STAGE_CHOICES_INDEX)["options"] = []),
       WIZARD_FILE,
-      `sections[${AGENT_INDEX}].options`,
+      `sections[${STAGE_CHOICES_INDEX}].options`,
     ],
+    [
+      "default on stage-choices",
+      (f) => (section(f, STAGE_CHOICES_INDEX)["default"] = AGENT_COPILOT),
+      WIZARD_FILE,
+      `sections[${STAGE_CHOICES_INDEX}].default`,
+    ],
+    [
+      "stage-choices with targetFile",
+      (f) =>
+        (section(f, STAGE_CHOICES_INDEX)["targetFile"] = "definitionOfDone"),
+      WIZARD_FILE,
+      `sections[${STAGE_CHOICES_INDEX}].targetFile`,
+    ],
+    [
+      "second stage-choices section",
+      (f) =>
+        (f.wizard["sections"] as Json[]).push({
+          ...section(f, STAGE_CHOICES_INDEX),
+          id: "more-stage-choices",
+        }),
+      WIZARD_FILE,
+      "sections",
+    ],
+    ...["agent", "models-list", "effort-list"].map(
+      (kind): [string, (fixture: Fixture) => void, string, string] => [
+        `removed ${kind} kind`,
+        (f) => (section(f, STAGE_CHOICES_INDEX)["kind"] = kind),
+        WIZARD_FILE,
+        `sections[${STAGE_CHOICES_INDEX}].kind`,
+      ],
+    ),
     [
       "default not an option",
-      (f) => (section(f, AGENT_INDEX)["default"] = "vim"),
+      (f) => (section(f, PULL_REQUEST_INDEX)["default"] = "vim"),
       WIZARD_FILE,
-      `sections[${AGENT_INDEX}].default`,
+      `sections[${PULL_REQUEST_INDEX}].default`,
     ],
     [
       "single-select with targetFile",
-      (f) => (section(f, AGENT_INDEX)["targetFile"] = "definitionOfDone"),
+      (f) => (section(f, PULL_REQUEST_INDEX)["targetFile"] = "definitionOfDone"),
       WIZARD_FILE,
-      `sections[${AGENT_INDEX}].targetFile`,
+      `sections[${PULL_REQUEST_INDEX}].targetFile`,
     ],
     [
       "unknown repo agent option",
@@ -524,7 +568,7 @@ describe("loadConfig", () => {
     [
       "options on text list",
       (f) =>
-        (section(f, TEXT_LIST_INDEX)["options"] = section(f, AGENT_INDEX)[
+        (section(f, TEXT_LIST_INDEX)["options"] = section(f, STAGE_CHOICES_INDEX)[
           "options"
         ]),
       WIZARD_FILE,
@@ -555,10 +599,10 @@ describe("loadConfig", () => {
       `sections[${PULL_REQUEST_INDEX}].default`,
     ],
     [
-      "yes or no in the agent section",
-      (f) => (agentOption(f, 0)["value"] = CHOICE_YES),
+      "yes or no in the stage-choices section",
+      (f) => (stageAgentOption(f, 0)["value"] = CHOICE_YES),
       WIZARD_FILE,
-      `sections[${AGENT_INDEX}].options[0].value`,
+      `sections[${STAGE_CHOICES_INDEX}].options[0].value`,
     ],
     [
       "empty option of another single-select",
@@ -735,7 +779,7 @@ describe("loadConfig", () => {
     [
       "options on a roles-list",
       (f) =>
-        (section(f, ROLES_INDEX)["options"] = section(f, AGENT_INDEX)[
+        (section(f, ROLES_INDEX)["options"] = section(f, STAGE_CHOICES_INDEX)[
           "options"
         ]),
       WIZARD_FILE,
@@ -747,67 +791,6 @@ describe("loadConfig", () => {
         (f.wizard["sections"] as Json[]).push({
           ...section(f, ROLES_INDEX),
           id: "more-roles",
-        }),
-      WIZARD_FILE,
-      "sections",
-    ],
-    [
-      "options on a models-list",
-      (f) =>
-        Object.assign(section(f, MODELS_INDEX), {
-          kind: KIND_MODELS_LIST,
-          targetFile: "",
-          options: section(f, AGENT_INDEX)["options"],
-        }),
-      WIZARD_FILE,
-      `sections[${MODELS_INDEX}].options`,
-    ],
-    [
-      "models-list with targetFile",
-      (f) =>
-        Object.assign(section(f, MODELS_INDEX), {
-          kind: KIND_MODELS_LIST,
-          targetFile: "definitionOfDone",
-        }),
-      WIZARD_FILE,
-      `sections[${MODELS_INDEX}].targetFile`,
-    ],
-    [
-      "second models-list section",
-      (f) =>
-        (f.wizard["sections"] as Json[]).push({
-          ...section(f, MODELS_INDEX),
-          id: "more-models",
-          kind: KIND_MODELS_LIST,
-          targetFile: "",
-        }),
-      WIZARD_FILE,
-      "sections",
-    ],
-    [
-      "options on an effort-list",
-      (f) =>
-        Object.assign(section(f, EFFORT_INDEX), {
-          options: section(f, AGENT_INDEX)["options"],
-        }),
-      WIZARD_FILE,
-      `sections[${EFFORT_INDEX}].options`,
-    ],
-    [
-      "effort-list with targetFile",
-      (f) =>
-        Object.assign(section(f, EFFORT_INDEX), {
-          targetFile: "definitionOfDone",
-        }),
-      WIZARD_FILE,
-      `sections[${EFFORT_INDEX}].targetFile`,
-    ],
-    [
-      "second effort-list section",
-      (f) =>
-        (f.wizard["sections"] as Json[]).push({
-          ...section(f, EFFORT_INDEX),
-          id: "more-effort",
         }),
       WIZARD_FILE,
       "sections",
@@ -863,65 +846,87 @@ describe("agents", () => {
   });
 });
 
-describe("Config agent setting", () => {
+describe("Config agents setting", () => {
   let project: string;
 
   beforeEach(async () => {
     project = await makeTempDir();
   });
 
-  async function readSettingsFile(): Promise<string> {
-    return fs.readFile(
-      path.join(project, PROJECT_DIR, "yaawn-settings.json"),
-      "utf8",
-    );
+  function settingsPath(): string {
+    return path.join(project, PROJECT_DIR, "yaawn-settings.json");
   }
 
-  it("round-trips the saved agent", async () => {
+  async function readSettingsFile(): Promise<string> {
+    return fs.readFile(settingsPath(), "utf8");
+  }
+
+  it("round-trips the saved agent per stage", async () => {
     const config = loadConfig(packageRoot);
 
-    expect(config.previousAgent(project)).toBeUndefined();
+    expect(config.previousAgents(project)).toBeUndefined();
 
-    config.saveAgent(project, AGENT_CLAUDE);
+    config.saveAgents(project, { implement: AGENT_CLAUDE, review: AGENT_VIBE });
 
-    expect(await readSettingsFile()).toBe('{"agent":"claude"}\n');
-    expect(config.previousAgent(project)).toBe(AGENT_CLAUDE);
+    expect(await readSettingsFile()).toBe(
+      '{"agents":{"implement":"claude","review":"vibe"}}\n',
+    );
+    expect(config.previousAgents(project)).toEqual({
+      implement: AGENT_CLAUDE,
+      review: AGENT_VIBE,
+    });
   });
 
-  it("round-trips vibe as the saved agent", async () => {
+  it("rejects an unknown stage agent without writing", async () => {
     const config = loadConfig(packageRoot);
 
-    config.saveAgent(project, AGENT_VIBE);
-
-    expect(await readSettingsFile()).toBe('{"agent":"vibe"}\n');
-    expect(config.previousAgent(project)).toBe(AGENT_VIBE);
-  });
-
-  it("rejects an unknown agent without writing", async () => {
-    const config = loadConfig(packageRoot);
-
-    expect(() => config.saveAgent(project, "vim")).toThrow(UnknownAgentError);
+    expect(() =>
+      config.saveAgents(project, {
+        implement: AGENT_CLAUDE,
+        fix: "vim",
+      } as unknown as AgentsSetting),
+    ).toThrow(UnknownAgentError);
     await expect(
       fs.stat(path.join(project, PROJECT_DIR)),
     ).rejects.toMatchObject({ code: "ENOENT" });
   });
+
+  it("drops the old agent key when the stage agents are saved", async () => {
+    const config = loadConfig(packageRoot);
+    await fs.mkdir(path.join(project, PROJECT_DIR), { recursive: true });
+    await fs.writeFile(
+      settingsPath(),
+      '{"agent":"claude","verificationOpensPullRequest":false}',
+    );
+
+    config.saveAgents(project, { verify: AGENT_CODEX });
+
+    expect(await readSettingsFile()).toBe(
+      '{"agents":{"verify":"codex"},"verificationOpensPullRequest":false}\n',
+    );
+  });
 });
 
-describe("readAgentSetting", () => {
+describe("previousAgents", () => {
   it.each([
-    ["unparsable", "{agent: claude"],
-    ["unknown agent", '{"agent":"vim"}'],
-    ["wrong type", '{"agent":1}'],
+    ["unparsable", '{agents: {"implement":"claude"}'],
+    ["unknown agent", '{"agents":{"implement":"vim"}}'],
+    ["wrong type", '{"agents":"claude"}'],
+    ["old agent key only", '{"agent":"claude"}'],
     ["empty object", "{}"],
     [
       "oversized",
-      `{"agent":"claude","pad":"${"x".repeat(MAX_SETTINGS_SIZE)}"}`,
+      `{"agents":{"implement":"claude"},"pad":"${"x".repeat(MAX_SETTINGS_SIZE)}"}`,
     ],
   ])("fails safe on a %s file", async (_name, content) => {
-    const filePath = path.join(await makeTempDir(), "yaawn-settings.json");
-    await fs.writeFile(filePath, content);
+    const project = await makeTempDir();
+    await fs.mkdir(path.join(project, PROJECT_DIR), { recursive: true });
+    await fs.writeFile(
+      path.join(project, PROJECT_DIR, "yaawn-settings.json"),
+      content,
+    );
 
-    expect(readAgentSetting(filePath)).toBeUndefined();
+    expect(loadConfig(packageRoot).previousAgents(project)).toBeUndefined();
   });
 });
 
@@ -960,27 +965,27 @@ describe("Config pull request setting", () => {
     },
   );
 
-  it("keeps the saved agent when the pull-request choice is written", async () => {
+  it("keeps the saved stage agents when the pull-request choice is written", async () => {
     const config = loadConfig(packageRoot);
-    config.saveAgent(project, AGENT_CLAUDE);
+    config.saveAgents(project, { implement: AGENT_CLAUDE });
 
     config.saveVerificationOpensPullRequest(project, false);
 
     expect(await readSettingsFile()).toBe(
-      '{"agent":"claude","verificationOpensPullRequest":false}\n',
+      '{"agents":{"implement":"claude"},"verificationOpensPullRequest":false}\n',
     );
-    expect(config.previousAgent(project)).toBe(AGENT_CLAUDE);
+    expect(config.previousAgents(project)).toEqual({ implement: AGENT_CLAUDE });
     expect(config.previousVerificationOpensPullRequest(project)).toBe(false);
   });
 
-  it("keeps the pull-request choice when the agent is written", async () => {
+  it("keeps the pull-request choice when the stage agents are written", async () => {
     const config = loadConfig(packageRoot);
     config.saveVerificationOpensPullRequest(project, false);
 
-    config.saveAgent(project, AGENT_VIBE);
+    config.saveAgents(project, { implement: AGENT_VIBE });
 
     expect(await readSettingsFile()).toBe(
-      '{"agent":"vibe","verificationOpensPullRequest":false}\n',
+      '{"agents":{"implement":"vibe"},"verificationOpensPullRequest":false}\n',
     );
     expect(config.previousVerificationOpensPullRequest(project)).toBe(false);
   });
@@ -1003,7 +1008,7 @@ describe("Config pull request setting", () => {
   it("leaves no temp file behind", async () => {
     const config = loadConfig(packageRoot);
 
-    config.saveAgent(project, AGENT_COPILOT);
+    config.saveAgents(project, { implement: AGENT_COPILOT });
     config.saveVerificationOpensPullRequest(project, true);
 
     expect(await fs.readdir(path.join(project, PROJECT_DIR))).toEqual([
@@ -1029,10 +1034,10 @@ describe("Config pull request setting", () => {
     const filePath = settingsPath();
 
     writeVerificationOpensPullRequestSetting(filePath, true);
-    writeAgentSetting(filePath, AGENT_CLAUDE);
+    writeAgentsSetting(filePath, { implement: AGENT_CLAUDE });
 
     expect(await readSettingsFile()).toBe(
-      '{"agent":"claude","verificationOpensPullRequest":true}\n',
+      '{"agents":{"implement":"claude"},"verificationOpensPullRequest":true}\n',
     );
   });
 });
@@ -1070,12 +1075,12 @@ describe("models setting", () => {
   });
 
   it("keeps the other choices when the models are written", async () => {
-    writeAgentSetting(filePath, AGENT_VIBE);
+    writeAgentsSetting(filePath, { review: AGENT_VIBE });
 
     writeModelsSetting(filePath, { review: "my-review-model" });
 
     expect(await readSettingsFile()).toBe(
-      '{"agent":"vibe","models":{"review":"my-review-model"}}\n',
+      '{"agents":{"review":"vibe"},"models":{"review":"my-review-model"}}\n',
     );
   });
 
@@ -1143,6 +1148,37 @@ describe("models setting", () => {
   });
 });
 
+describe("agents setting", () => {
+  let filePath: string;
+
+  beforeEach(async () => {
+    filePath = path.join(
+      await makeTempDir(),
+      PROJECT_DIR,
+      "yaawn-settings.json",
+    );
+  });
+
+  it("saves an allow-listed agent per stage beside the models, dropping unknown stages and agents", async () => {
+    writeModelsSetting(filePath, { review: "my-review-model" });
+
+    writeAgentsSetting(filePath, {
+      implement: AGENT_CLAUDE,
+      review: AGENT_CODEX,
+      fix: "/bin/sh",
+      plan: AGENT_VIBE,
+    } as unknown as AgentsSetting);
+
+    expect(readAgentsSetting(filePath)).toEqual({
+      implement: AGENT_CLAUDE,
+      review: AGENT_CODEX,
+    });
+    expect(await fs.readFile(filePath, "utf8")).toBe(
+      '{"agents":{"implement":"claude","review":"codex"},"models":{"review":"my-review-model"}}\n',
+    );
+  });
+});
+
 describe("effort setting", () => {
   let filePath: string;
 
@@ -1191,10 +1227,10 @@ describe("effort setting", () => {
     writeEffortSetting(filePath, {
       review: { models: { "my-review-model": "low" } },
     });
-    writeAgentSetting(filePath, AGENT_CLAUDE);
+    writeAgentsSetting(filePath, { review: AGENT_CLAUDE });
 
     expect(await readSettingsFile()).toBe(
-      '{"agent":"claude","models":{"review":"my-review-model"},"effort":{"review":{"models":{"my-review-model":"low"}}}}\n',
+      '{"agents":{"review":"claude"},"models":{"review":"my-review-model"},"effort":{"review":{"models":{"my-review-model":"low"}}}}\n',
     );
   });
 
@@ -1312,12 +1348,13 @@ describe("readVerificationOpensPullRequestSetting", () => {
       filePath,
       JSON.stringify({
         agent: "claude",
+        agents: { review: "claude" },
         verificationOpensPullRequest: enabled,
       }),
     );
 
     expect(readProjectSettings(filePath)).toEqual({
-      agent: AGENT_CLAUDE,
+      agents: { review: AGENT_CLAUDE },
       verificationOpensPullRequest: enabled,
     });
   });
@@ -1387,15 +1424,15 @@ describe("readContextLimitSetting", () => {
     expect(() => readContextLimitSetting(filePath)).toThrow(filePath);
   });
 
-  it("keeps the limit when the agent is saved again on a re-install", async () => {
+  it("keeps the limit when the stage agents are saved again on a re-install", async () => {
     const filePath = await settingsFileWith(
-      '{"agent":"copilot","verificationOpensPullRequest":true,"contextLimitTokens":200000}',
+      '{"agents":{"implement":"copilot"},"verificationOpensPullRequest":true,"contextLimitTokens":200000}',
     );
 
-    writeAgentSetting(filePath, AGENT_CLAUDE);
+    writeAgentsSetting(filePath, { implement: AGENT_CLAUDE });
 
     expect(await fs.readFile(filePath, "utf8")).toBe(
-      '{"agent":"claude","verificationOpensPullRequest":true,"contextLimitTokens":200000}\n',
+      '{"agents":{"implement":"claude"},"verificationOpensPullRequest":true,"contextLimitTokens":200000}\n',
     );
     expect(readContextLimitSetting(filePath)).toBe(200_000);
   });
@@ -1403,9 +1440,11 @@ describe("readContextLimitSetting", () => {
   it("drops an invalid limit on the next write", async () => {
     const filePath = await settingsFileWith('{"contextLimitTokens":0}');
 
-    writeAgentSetting(filePath, AGENT_CLAUDE);
+    writeAgentsSetting(filePath, { implement: AGENT_CLAUDE });
 
-    expect(await fs.readFile(filePath, "utf8")).toBe('{"agent":"claude"}\n');
+    expect(await fs.readFile(filePath, "utf8")).toBe(
+      '{"agents":{"implement":"claude"}}\n',
+    );
   });
 });
 

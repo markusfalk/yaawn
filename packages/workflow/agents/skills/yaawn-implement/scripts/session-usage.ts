@@ -19,10 +19,14 @@ import {
 } from "./peak.js";
 import type { SessionHandle, SessionSpec } from "./session-specs.js";
 import type { RunOutcome } from "./target-run.js";
-import { readSessionUsage, removeUsageReport } from "./usage.js";
+import {
+  type SessionUsage,
+  readSessionUsage,
+  removeUsageReport,
+} from "./usage.js";
 
-// Token usage, peak context and duration of every session, recorded in the
-// lane's metrics file. A Codex session's usage and peak come from its own
+// Token usage, peak context, duration and agent of every session, recorded in
+// the lane's metrics file. A Codex session's usage and peak come from its own
 // rollout, found by the lane's worktree and the session's start.
 
 export function clearUsageReport(spec: SessionSpec, tail: string[]): void {
@@ -57,21 +61,31 @@ export function recordUsage(
   const sessions = handle.usage.get(spec.target.number) ?? [];
   handle.usage.set(spec.target.number, sessions);
   const peakContext = readPeakContext(spec, claudePeak, tail, durationMs);
+  sessions.push({
+    session: spec.label,
+    usage: readUsageOrNull(spec, resultEvent, durationMs, tail),
+    peakContext,
+    durationMs,
+    agent: spec.agent,
+  });
+}
+
+function readUsageOrNull(
+  spec: SessionSpec,
+  resultEvent: unknown,
+  durationMs: number,
+  tail: string[],
+): SessionUsage {
   try {
-    sessions.push({
-      session: spec.label,
-      usage: readSessionUsage(
-        spec.agent,
-        spec.usagePath,
-        resultEvent,
-        codexSession(durationMs),
-      ),
-      peakContext,
-      durationMs,
-    });
+    return readSessionUsage(
+      spec.agent,
+      spec.usagePath,
+      resultEvent,
+      codexSession(durationMs),
+    );
   } catch (error) {
-    sessions.push({ session: spec.label, usage: null, peakContext, durationMs });
     tail.push(`no usage from the ${spec.label} session: ${errorMessage(error)}`);
+    return null;
   }
 }
 
@@ -118,7 +132,7 @@ export function writeLaneFile(
   writeLaneMetric(laneMetricsPath(handle.laneIssue), {
     issue: handle.laneIssue,
     state,
-    agent: handle.agent,
+    agent: handle.laneAgent,
     sessions: handle.usage.get(handle.laneIssue) ?? [],
   });
 }

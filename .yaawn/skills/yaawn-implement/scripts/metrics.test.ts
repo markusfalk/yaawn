@@ -342,6 +342,24 @@ describe("parseLaneSessions", () => {
     }
   });
 
+  it("keeps the agent that ran each session and drops one that is no known agent, keeping the session", () => {
+    const perStage = [
+      { session: "overnight-session-1", usage: null, agent: "copilot" },
+      { session: "review-1", usage: null, agent: "claude" },
+      { session: "fix-session-blocking", usage: null, agent: "/bin/sh" },
+      { session: "verify-fix-1", usage: null, agent: 7 },
+    ];
+    const parsed = parseLaneSessions({ issue: 106, sessions: perStage }, 106);
+    expect(parsed.map((session) => session.agent)).toEqual([
+      "copilot",
+      "claude",
+      undefined,
+      undefined,
+    ]);
+    expect(parsed[2]).not.toHaveProperty("agent");
+    expect(parsed[3]).not.toHaveProperty("agent");
+  });
+
   it("rejects a record for another issue", () => {
     expect(() => parseLaneSessions({ issue: 107, sessions }, 106)).toThrow(
       "expected #106",

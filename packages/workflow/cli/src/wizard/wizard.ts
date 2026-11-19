@@ -1,12 +1,10 @@
 import {
   type Agent,
-  AGENT_SECTION_ID,
+  type AgentsSetting,
   CHOICE_NO,
   CHOICE_YES,
   type EffortSetting,
   isAgent,
-  isEffortAgent,
-  MODEL_STAGES,
   type ModelsSetting,
   PULL_REQUEST_SECTION_ID,
 } from "../config/index.js";
@@ -26,23 +24,22 @@ export interface FileChange {
 
 /** What the user chose in the wizard; the caller writes it once the wizard completes. */
 export interface WizardResult {
-  /** The coding agent that runs the overnight sessions; always one of repoAgents. */
-  readonly agent: Agent;
-  /** The coding agents the project is linked for. */
+  /** The coding agents the project is linked for; every agent in agents is one of them. */
   readonly repoAgents: readonly Agent[];
+  /** The agent per overnight stage chosen in the stage-choices section; undefined without one. */
+  readonly agents?: AgentsSetting;
   readonly verificationOpensPullRequest: boolean;
   readonly changes: readonly FileChange[];
   readonly projectNames: readonly string[];
   readonly languages: readonly string[];
-  /** The models per stage that differ from the defaults; undefined without a models-list section. */
+  /** The models per stage that differ from the defaults of the stage's agent; undefined without a stage-choices section asking models. */
   readonly models?: ModelsSetting;
-  /** The thinking efforts per stage and model that differ from the defaults; undefined without an effort-list section or when the overnight agent takes no effort. */
+  /** The thinking efforts per stage and model that differ from the defaults of the stage's agent; undefined without a stage-choices section asking efforts. */
   readonly effort?: EffortSetting;
 }
 
-/** What the result uses when the wizard has no section for a choice. */
+/** What the result uses when the wizard has no section for a choice; there is no fallback for the stage choices, which then stay as saved. */
 export interface WizardFallback {
-  readonly agent: Agent;
   readonly repoAgents: readonly Agent[];
   readonly verificationOpensPullRequest: boolean;
   readonly languages: readonly string[];
@@ -101,22 +98,6 @@ export class Wizard {
     );
   }
 
-  /** The single-select agent section, if the wizard has one. */
-  agentSection(): Section | undefined {
-    return this.singleSelect(AGENT_SECTION_ID);
-  }
-
-  /** Selects agent in the agent section; values that are not one of its options leave the selection unchanged. */
-  selectAgent(agent: string): void {
-    this.agentSection()?.setSelected([agent]);
-  }
-
-  /** The agent chosen in the agent section, or fallback when the wizard has none or nothing valid is selected. */
-  selectedAgent<Fallback extends string>(fallback: Fallback): Agent | Fallback {
-    const agent = this.agentSection()?.selectedValue();
-    return isAgent(agent) ? agent : fallback;
-  }
-
   /** The agents-multiselect section, if the wizard has one. */
   repoAgentsSection(): Section | undefined {
     return this.sections.find((section) => section.isAgentsMultiselect());
@@ -130,63 +111,17 @@ export class Wizard {
     return checked.length > 0 ? checked : [...fallback];
   }
 
-  /** Narrows the agent section to the agents checked so far, as the overnight agent must be linked; other sections stay as they are. */
+  /** Narrows the stage-choices section to the agents checked so far, as a stage's agent must be linked; other sections stay as they are. */
   narrow(section: Section): void {
     const checked = this.repoAgentsSection()?.selectedValues() ?? [];
-    if (section === this.agentSection() && checked.length > 0) {
+    if (section.isStageChoices() && checked.length > 0) {
       section.keepOptions(checked);
     }
   }
 
-  /**
-   * Shows the defaults of the overnight agent chosen so far in a
-   * models-list or effort-list section, and the models resolved so far in
-   * an effort-list section; other sections stay as they are.
-   */
-  applySelectedAgent(section: Section): void {
-    const agent = this.agentSection()?.selectedValue();
-    if ((section.isModelsList() || section.isEffortList()) && isAgent(agent)) {
-      section.useAgent(agent);
-    }
-    if (section.isEffortList()) {
-      section.useModels(this.resolvedModels());
-    }
-  }
-
-  /** The model of every stage shown as current in the models-list section; empty without one. */
-  private resolvedModels(): ModelsSetting {
-    const models: ModelsSetting = {};
-    const section = this.modelsSection();
-    if (section !== undefined) {
-      for (const stage of MODEL_STAGES) {
-        models[stage] = section.currentModel(stage);
-      }
-    }
-    return models;
-  }
-
-  /** The models-list section, if the wizard has one. */
-  modelsSection(): Section | undefined {
-    return this.sections.find((section) => section.isModelsList());
-  }
-
-  /** The effort-list section, if the wizard has one. */
-  effortSection(): Section | undefined {
-    return this.sections.find((section) => section.isEffortList());
-  }
-
-  /** Whether section is left out because it does not apply: the effort-list section while the overnight agent chosen so far takes no thinking effort. */
-  isSkipped(section: Section): boolean {
-    if (!section.isEffortList()) {
-      return false;
-    }
-    const selected = this.agentSection()?.selectedValue();
-    return !isEffortAgent(isAgent(selected) ? selected : section.agent());
-  }
-
-  /** The sections that are asked, given the choices made so far. */
-  askedSections(): Section[] {
-    return this.sections.filter((section) => !this.isSkipped(section));
+  /** The stage-choices section, if the wizard has one. */
+  stageChoicesSection(): Section | undefined {
+    return this.sections.find((section) => section.isStageChoices());
   }
 
   /** Whether verification opens a pull request: yes is true, no is false, fallback without the section or a valid selection. */
@@ -233,30 +168,25 @@ export class Wizard {
     return names;
   }
 
-  private chosenEffort(): EffortSetting | undefined {
-    const section = this.effortSection();
-    return section === undefined || this.isSkipped(section)
-      ? undefined
-      : section.chosenEffort();
-  }
-
-  /** The plain result the caller passes on to the install; the overnight agent is linked even when it was not checked. */
+  /** The plain result the caller passes on to the install; every stage agent is linked, even when it was not checked. */
   result(fallback: WizardFallback): WizardResult {
-    const agent = this.selectedAgent(fallback.agent);
+    const stages = this.stageChoicesSection();
+    const agents = stages?.chosenAgents();
     const repoAgents = this.selectedRepoAgents(fallback.repoAgents);
-    const models = this.modelsSection()?.chosenModels();
-    const effort = this.chosenEffort();
+    const unchecked = [
+      ...new Set(Object.values(agents ?? {}).filter(isAgent)),
+    ].filter((agent) => !repoAgents.includes(agent));
+    const models = stages?.asksModels() ? stages.chosenModels() : undefined;
+    const effort = stages?.hasEffort() ? stages.chosenEffort() : undefined;
     return {
-      agent,
-      repoAgents: repoAgents.includes(agent)
-        ? repoAgents
-        : [...repoAgents, agent],
+      repoAgents: [...repoAgents, ...unchecked],
       verificationOpensPullRequest: this.selectedVerificationOpensPullRequest(
         fallback.verificationOpensPullRequest,
       ),
       changes: this.changes(),
       projectNames: this.projectNames(),
       languages: this.selectedLanguages(fallback.languages),
+      ...(agents === undefined ? {} : { agents }),
       ...(models === undefined ? {} : { models }),
       ...(effort === undefined ? {} : { effort }),
     };

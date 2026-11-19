@@ -20,10 +20,14 @@ export const KIND_PROJECTS_LIST = "projects-list";
 export const KIND_ROLES_LIST = "roles-list";
 /** Picks every coding agent the project is linked for; its options are agents. */
 export const KIND_AGENTS_MULTISELECT = "agents-multiselect";
-/** Asks one free-text model name per overnight stage; saved as models in the settings file. */
-export const KIND_MODELS_LIST = "models-list";
-/** Asks one free-text thinking effort per overnight stage, plus one for the model of a stage whose model differs from the agent's default; saved as effort in the settings file. */
-export const KIND_EFFORT_LIST = "effort-list";
+/**
+ * Asks per overnight stage its agent among the linked ones, then that
+ * agent's model, then its thinking effort when the agent takes one, plus
+ * the effort for a model that differs from the agent's default; saved as
+ * agents, models and effort in the settings file. Its options are agents;
+ * it has no default, as a stage without a saved agent preselects none.
+ */
+export const KIND_STAGE_CHOICES = "stage-choices";
 const SECTION_KINDS = [
   KIND_TEXT_LIST,
   KIND_MULTISELECT,
@@ -31,24 +35,26 @@ const SECTION_KINDS = [
   KIND_PROJECTS_LIST,
   KIND_ROLES_LIST,
   KIND_AGENTS_MULTISELECT,
-  KIND_MODELS_LIST,
-  KIND_EFFORT_LIST,
+  KIND_STAGE_CHOICES,
 ] as const;
 const SINGLETON_KINDS = [
   KIND_MULTISELECT,
   KIND_PROJECTS_LIST,
   KIND_ROLES_LIST,
   KIND_AGENTS_MULTISELECT,
-  KIND_MODELS_LIST,
-  KIND_EFFORT_LIST,
+  KIND_STAGE_CHOICES,
 ] as const;
 const CHOICE_KINDS: readonly SectionKind[] = [
   KIND_SINGLE_SELECT,
   KIND_AGENTS_MULTISELECT,
+  KIND_STAGE_CHOICES,
+];
+/** The kinds whose options are agents. */
+const AGENT_KINDS: readonly SectionKind[] = [
+  KIND_AGENTS_MULTISELECT,
+  KIND_STAGE_CHOICES,
 ];
 
-/** Id of the single-select section that picks the coding agent of overnight runs. */
-export const AGENT_SECTION_ID = "agent";
 /** Id of the single-select section that decides whether verification opens a pull request. */
 export const PULL_REQUEST_SECTION_ID = "verification-opens-pull-request";
 export const CHOICE_YES = "yes";
@@ -58,9 +64,9 @@ const YES_NO_CHOICES: readonly string[] = [CHOICE_YES, CHOICE_NO];
 export type SectionKind = (typeof SECTION_KINDS)[number];
 
 /**
- * One choice of a single-select or agents-multiselect section. The agent
- * sections' values are agents; the pull-request section's values are yes
- * or no.
+ * One choice of a single-select, agents-multiselect or stage-choices
+ * section. The agent sections' values are agents; the pull-request
+ * section's values are yes or no.
  */
 export interface SectionOption {
   readonly value: string;
@@ -68,8 +74,9 @@ export interface SectionOption {
 }
 
 /**
- * One wizard step as configured in wizard.json. options and default are
- * only set on single-select and agents-multiselect sections; targetFile
+ * One wizard step as configured in wizard.json. options are only set on
+ * single-select, agents-multiselect and stage-choices sections, default
+ * only on the first two; targetFile
  * names an outputFileNames key for a text-list section, an outputDirNames
  * key for a roles-list section, and is empty for every other section.
  */
@@ -207,7 +214,7 @@ function validateSection(
     throw at
       .key("options")
       .error(
-        `are only allowed on a ${KIND_SINGLE_SELECT} or ${KIND_AGENTS_MULTISELECT} section`,
+        `are only allowed on a ${KIND_SINGLE_SELECT}, ${KIND_AGENTS_MULTISELECT} or ${KIND_STAGE_CHOICES} section`,
       );
   }
 }
@@ -250,8 +257,9 @@ function validateTargetFile(
 
 /**
  * Requires a non-empty, unique set of allowed values and a default that is
- * one of them. The agent sections allow only agents and the pull-request
- * section only yes and no.
+ * one of them; a stage-choices section must have no default instead. The
+ * agent sections allow only agents and the pull-request section only yes
+ * and no.
  */
 function validateChoices(section: Section, at: JsonLocation): void {
   if (section.targetFile !== "") {
@@ -274,6 +282,14 @@ function validateChoices(section: Section, at: JsonLocation): void {
       throw optionAt.key("label").error("is required");
     }
   });
+  if (section.kind === KIND_STAGE_CHOICES) {
+    if (section.default !== "") {
+      throw at
+        .key("default")
+        .error(`must be empty for a ${KIND_STAGE_CHOICES} section`);
+    }
+    return;
+  }
   if (!seen.has(section.default)) {
     throw at.key("default").error("must be the value of one of the options");
   }
@@ -284,10 +300,7 @@ function validateOptionValue(
   value: string,
   at: JsonLocation,
 ): void {
-  if (
-    section.id === AGENT_SECTION_ID ||
-    section.kind === KIND_AGENTS_MULTISELECT
-  ) {
+  if (AGENT_KINDS.includes(section.kind)) {
     if (!isAgent(value)) {
       throw at.error(`must be one of ${quoted(agents())}`);
     }
@@ -308,12 +321,19 @@ function quoted(values: readonly string[]): string {
   return values.map((name) => `"${name}"`).join(", ");
 }
 
-/** Returns the single-select section with id, the agent section by default, if configured. */
+/** Returns the single-select section with id, if configured. */
 export function singleSelectSection(
   wizard: Wizard,
-  id: string = AGENT_SECTION_ID,
+  id: string,
 ): Section | undefined {
   return wizard.sections.find(
     (section) => section.kind === KIND_SINGLE_SELECT && section.id === id,
+  );
+}
+
+/** Returns the agents-multiselect section, if configured. */
+export function agentsMultiselectSection(wizard: Wizard): Section | undefined {
+  return wizard.sections.find(
+    (section) => section.kind === KIND_AGENTS_MULTISELECT,
   );
 }

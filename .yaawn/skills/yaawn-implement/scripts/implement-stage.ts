@@ -30,12 +30,9 @@ async function runImplementChunk(
   const chunk = nextChunk(before);
   if (chunk === null) return "finished";
   if (!(await refreshLlmPlan(target.number, tail))) return "stuck";
-  const code = await runSession(
-    implementSession(target, handle.agent, chunk),
-    tail,
-    handle,
-  );
-  recordExitCode(code, `${handle.agent} chunk ${chunk.index}`, tail);
+  const spec = implementSession(target, chunk);
+  const code = await runSession(spec, tail, handle);
+  recordExitCode(code, `${spec.agent} chunk ${chunk.index}`, tail);
   const after = readProgressLog(target.number);
   if (madeProgress(before, after)) return "progressed";
   tail.push(
@@ -79,7 +76,7 @@ export async function summarizeTarget(
     tail.push(`could not remove the summary file: ${errorMessage(error)}`);
   }
   const code = await runSession(
-    summarizeSession(target, handle.agent),
+    summarizeSession(target),
     tail,
     handle,
   );

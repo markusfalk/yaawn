@@ -12,7 +12,7 @@ import {
   fastForwardWorktree,
   mainCopy,
 } from "../../../lib/yaawn-worktrees.js";
-import { readAgent } from "./agent.js";
+import { readStageAgents, stagesByAgent } from "./agent.js";
 import { keepAwakeWhileRunning, printWalkAwayBanner } from "./keep-awake.js";
 import { recordRunMetric } from "./lane-metric.js";
 import { commitMetricsChanges } from "./metrics-commit.js";
@@ -47,12 +47,14 @@ import {
 } from "./stages.js";
 
 // Every launch: one lane per issue, each in its own git worktree, each
-// running `overnight.ts lane <issue> --agent <name>` there.
+// running `overnight.ts lane <issue>` there. Every stage of a lane reads its
+// own saved agent from the main copy's settings file.
 
 type LaneState = LaneOutcomeState;
 
 export interface LaneRun {
   lane: TitledLane;
+  // The lane's agent in its metric record: the implement stage's.
   agent: AgentName;
   // Forwarded to the lane so its result reports token usage only on --debug.
   debug: boolean;
@@ -106,24 +108,23 @@ function keepStdinOpen(child: ChildProcess, run: LaneRun): void {
   });
 }
 
+// No agent goes along: each stage reads its own from the main copy's settings.
+export function laneProcessArgs(run: LaneRun): string[] {
+  return [
+    "tsx",
+    laneScriptPath(run.worktree),
+    "lane",
+    String(run.lane.issue),
+    ...(run.debug ? [debugFlag] : []),
+  ];
+}
+
 function startLaneProcess(run: LaneRun): ChildProcess {
-  const child = spawn(
-    "npx",
-    [
-      "tsx",
-      laneScriptPath(run.worktree),
-      "lane",
-      String(run.lane.issue),
-      "--agent",
-      run.agent,
-      ...(run.debug ? [debugFlag] : []),
-    ],
-    {
-      cwd: run.worktree,
-      env: { ...process.env, NO_COLOR: "1" },
-      stdio: ["pipe", "pipe", "pipe"],
-    },
-  );
+  const child = spawn("npx", laneProcessArgs(run), {
+    cwd: run.worktree,
+    env: { ...process.env, NO_COLOR: "1" },
+    stdio: ["pipe", "pipe", "pipe"],
+  });
   keepStdinOpen(child, run);
   watchStages(run, child.stdout);
   keepTail(child.stdout, run.tail);
@@ -349,13 +350,12 @@ function newLaneRun(
   };
 }
 
-export async function runMany(
-  request: LaunchRequest,
-  agentOption: string | null,
-): Promise<boolean> {
-  const choice = readAgent(agentOption);
-  const checked = await checkedLanes(request, choice);
-  if (checked === null || !choice.ok) return false;
+// The stage agents are read once here for the pre-flight; the pre-flight
+// prints an incomplete setup as a failure.
+export async function runMany(request: LaunchRequest): Promise<boolean> {
+  const stageAgents = readStageAgents();
+  const checked = await checkedLanes(request, stageAgents);
+  if (checked === null || !stageAgents.ok) return false;
   // Once, before any lane's worktree exists, so every lane starts from it.
   const sync = await syncMainCopy();
   if (!sync.ok) {
@@ -363,11 +363,13 @@ export async function runMany(
     return false;
   }
   const { lanes } = checked;
-  const { agent } = choice;
-  const runs = lanes.map((lane) => newLaneRun(lane, agent, request.debug));
+  const { agents } = stageAgents;
+  const runs = lanes.map((lane) =>
+    newLaneRun(lane, agents.implement, request.debug),
+  );
   runs.forEach(removeEarlierResult);
   await keepAwakeWhileRunning();
-  printWalkAwayBanner(agent);
+  printWalkAwayBanner([...stagesByAgent(agents).keys()]);
   const children = new Set<ChildProcess>();
   const shutdown: Shutdown = { stopping: false };
   stopLanesOnSignal(runs, children, shutdown);

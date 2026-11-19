@@ -491,6 +491,35 @@ describe("readMetricsLog: step", () => {
   });
 });
 
+describe("readMetricsLog: session agent", () => {
+  it("reads the agent of each session, a session without one, or with no bounded text, as unknown", async () => {
+    const logPath = path.join(projectRoot, METRICS_LOG);
+    const withAgent = (label: string, agent: unknown): unknown => ({ ...(session(label, 100, 0, 0) as object), agent });
+    await fs.writeFile(
+      logPath,
+      `${runLine(140, "done", "2026-11-07T12:00:00.000Z", [
+        withAgent("overnight-session-1", "copilot"),
+        withAgent("review-1", "claude"),
+        session("summarize", 100, 0, 0),
+        withAgent("review-2", 42),
+        withAgent("fix-session-blocking", ""),
+        withAgent("verify-fix-1", "x".repeat(101)),
+      ])}\n`,
+    );
+
+    const log = await readMetricsLog(logPath);
+
+    expect(log.runs[0]?.sessions.map((loggedSession) => loggedSession.agent)).toEqual([
+      "copilot",
+      "claude",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+});
+
 describe("runMetrics: issue picker", () => {
   it("clears the screen before each picked issue, so only its details show after the report", async () => {
     const stdout = await stdoutPicking(["#106", "#107"]);
@@ -621,6 +650,29 @@ describe("runMetrics: issue details", () => {
     ]);
     expect(lines).toContainEqual(expect.stringMatching(/^ {4}plan step 1\s+1\.6k\s+1\.4k\s+300\s+3\.3k\s+87%\s+-$/));
     expect(lines.join("\n")).not.toContain("retry");
+  });
+
+  it("names the agent that ran each stage beside it, a stage whose sessions recorded none without one", async () => {
+    const withAgent = (label: string, agent: string): unknown => ({ ...(session(label, 100, 0, 0) as object), agent });
+    await writeLog([
+      runLine(140, "done", "2026-11-07T12:00:00.000Z", [
+        withAgent("overnight-session-1", "copilot"),
+        session("summarize", 100, 0, 0),
+        withAgent("review-1", "claude"),
+        session("review-2", 100, 0, 0),
+        withAgent("fix-session-blocking", "codex"),
+      ]),
+    ]);
+
+    const { header, cells: lines } = await detailsOf("#140");
+
+    expect(header).toContain("Agents: copilot, claude, codex");
+    expect(lines.filter((line) => /^ {2}\S/.test(line))).toEqual([
+      expect.stringMatching(/^ {2}implement \(copilot\)\s+100\s/),
+      expect.stringMatching(/^ {2}summarize\s+100\s/),
+      expect.stringMatching(/^ {2}review \(claude, unknown\)\s+200\s/),
+      expect.stringMatching(/^ {2}fix \(codex\)\s+100\s/),
+    ]);
   });
 
   it("lists other labels sanitized on one line and labels that are missing or not text as one unnamed row", async () => {

@@ -16,7 +16,13 @@ import {
   uncommittedChanges,
 } from "../../../lib/yaawn-worktrees.js";
 import { activeRunFailures, otherActiveRuns, output } from "./active-runs.js";
-import { type AgentChoice, agentToolFailure, readAgent } from "./agent.js";
+import {
+  type SessionKind,
+  type StageAgentsRead,
+  agentToolFailure,
+  readStageAgents,
+  stagesByAgent,
+} from "./agent.js";
 import { codexQuotaWarnings } from "./codex-quota.js";
 import { implementationGroups } from "./group-labels.js";
 import { filesToChange, filesToChangeHeading } from "./groups.js";
@@ -53,19 +59,37 @@ async function toolFailure(
   return (await succeeds(command, args)) ? null : failure;
 }
 
-async function toolFailures(choice: AgentChoice): Promise<string[]> {
-  const failures = await Promise.all([
+const isFailure = (failure: string | null): failure is string => failure !== null;
+
+const stagesLabel = (stages: SessionKind[]): string =>
+  `${stages.join(", ")} stage${stages.length === 1 ? "" : "s"}`;
+
+// One check per distinct agent; a failure names every stage saved for it.
+async function stageAgentFailures(stageAgents: StageAgentsRead): Promise<string[]> {
+  if (!stageAgents.ok) return [stageAgents.failure];
+  const failures = await Promise.all(
+    [...stagesByAgent(stageAgents.agents)].map(async ([agent, stages]) => {
+      const failure = await agentToolFailure(agent);
+      return failure === null ? null : `${stagesLabel(stages)}: agent ${agent} — ${failure}`;
+    }),
+  );
+  return failures.filter(isFailure);
+}
+
+async function toolFailures(stageAgents: StageAgentsRead): Promise<string[]> {
+  const [gh, agents, worktree] = await Promise.all([
     toolFailure("gh not authenticated", "gh", ["auth", "status"]),
-    agentToolFailure(choice),
-    detectKeepAwakeTool() === undefined ? noKeepAwakeToolMessage : null,
+    stageAgentFailures(stageAgents),
     toolFailure("git worktree not available", "git", ["worktree", "list"]),
   ]);
-  return failures.filter((failure): failure is string => failure !== null);
+  const keepAwake = detectKeepAwakeTool() === undefined ? noKeepAwakeToolMessage : null;
+  return [gh, ...agents, keepAwake, worktree].filter(isFailure);
 }
 
 // Advisory: a quota close to its cap warns but never blocks the launch.
-function printQuotaWarnings(choice: AgentChoice): void {
-  const warnings = choice.ok && choice.agent === "codex" ? codexQuotaWarnings() : [];
+function printQuotaWarnings(stageAgents: StageAgentsRead): void {
+  const usesCodex = stageAgents.ok && stagesByAgent(stageAgents.agents).has("codex");
+  const warnings = usesCodex ? codexQuotaWarnings() : [];
   warnings.forEach((warning) => console.log(`WARN ${warning}`));
 }
 
@@ -150,9 +174,9 @@ function printLanes(
 }
 
 // Independent checks run in parallel; results print in a fixed order.
-async function parallelChecks(choice: AgentChoice) {
+async function parallelChecks(stageAgents: StageAgentsRead) {
   const [tools, layout, mainCopy, activeRuns, changes] = await Promise.all([
-    toolFailures(choice),
+    toolFailures(stageAgents),
     bareLayoutFailures(),
     fetchMainCopy(),
     lookup(otherActiveRuns(), [], "could not check for active overnight runs"),
@@ -212,27 +236,27 @@ function launchFailures(
 function printPreflight(
   lanes: TitledLane[],
   request: LaunchRequest,
-  choice: AgentChoice,
+  stageAgents: StageAgentsRead,
   failures: string[],
 ): void {
   printLanes(lanes, request.maxParallel, failures.length > 0);
-  printQuotaWarnings(choice);
+  printQuotaWarnings(stageAgents);
   printFailures(failures);
 }
 
 // Prints the pre-flight and returns the lanes only when every check passes.
 export async function checkedLanes(
   request: LaunchRequest,
-  choice: AgentChoice,
+  stageAgents: StageAgentsRead,
 ): Promise<CheckedLaunch | null> {
-  const checks = await parallelChecks(choice);
+  const checks = await parallelChecks(stageAgents);
   const lanes = await launchableLanes(request, checks);
   if (lanes === null) return null;
   const conflicts = crossLaneConflicts(lanes);
   const failures = launchFailures(lanes, checks, conflicts);
   const leftoversCleared =
     failures.length === 0 && (await leftoverSessionsCleared(lanes));
-  printPreflight(lanes, request, choice, failures);
+  printPreflight(lanes, request, stageAgents, failures);
   // Labeling the implementation groups is a GitHub side effect, not output.
   const groups = await implementationGroups(request, lanes);
   if (failures.length > 0) {
@@ -260,13 +284,11 @@ async function confirmedUncommittedChanges(): Promise<boolean> {
   }
 }
 
-// The agent is read in the main copy: a lane worktree branches from HEAD and
-// may lack an uncommitted settings file, so each lane gets it as --agent.
-export async function preflightMany(
-  request: LaunchRequest,
-  agentOption: string | null,
-): Promise<boolean> {
-  const checked = await checkedLanes(request, readAgent(agentOption));
+// The stage agents are read from the main copy's settings file — the same
+// file every lane reads, as a lane's worktree has no copy of the gitignored
+// file.
+export async function preflightMany(request: LaunchRequest): Promise<boolean> {
+  const checked = await checkedLanes(request, readStageAgents());
   if (checked === null) return false;
   return checked.changes.trim() ? confirmedUncommittedChanges() : true;
 }

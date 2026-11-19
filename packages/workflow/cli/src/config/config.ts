@@ -1,17 +1,19 @@
 import path from "node:path";
 import {
   type Agent,
+  type AgentsSetting,
   createSettingsDir,
   DEFAULT_AGENT,
   type EffortSetting,
   isAgent,
+  MODEL_STAGES,
   type ModelsSetting,
   PROJECT_DIR,
-  readAgentSetting,
+  readAgentsSetting,
   readEffortSetting,
   readModelsSetting,
   readVerificationOpensPullRequestSetting,
-  writeAgentSetting,
+  writeAgentsSetting,
   writeEffortSetting,
   writeModelsSetting,
   writeVerificationOpensPullRequestSetting,
@@ -47,7 +49,7 @@ import {
   validateInstallTasks,
 } from "./tasks.js";
 import {
-  AGENT_SECTION_ID,
+  agentsMultiselectSection,
   CHOICE_YES,
   decodeWizard,
   PULL_REQUEST_SECTION_ID,
@@ -164,26 +166,34 @@ export class Config {
     return contain(projectRoot, PROJECT_DIR, this.settings.settingsFileName);
   }
 
-  /** The agent saved in the project's settings file; undefined whenever it cannot be read safely. */
-  previousAgent(projectRoot: string): Agent | undefined {
+  /** The agent saved per overnight stage in the project's settings file; undefined whenever it cannot be read safely. */
+  previousAgents(projectRoot: string): AgentsSetting | undefined {
     try {
-      return readAgentSetting(this.agentSettingsPath(projectRoot));
+      return readAgentsSetting(this.agentSettingsPath(projectRoot));
     } catch {
       return undefined;
     }
   }
 
   /**
-   * Writes agent to the project's settings file, creating .yaawn/ when
-   * missing. The path is contained before and after the directory is
-   * created, so a symlink planted on the way cannot redirect the write.
+   * Writes the agent per overnight stage to the project's settings file,
+   * replacing the saved ones and keeping the other choices; throws
+   * UnknownAgentError before anything is written when a stage names an
+   * agent outside the allow-list. Creates .yaawn/ when missing. The path
+   * is contained before and after the directory is created, so a symlink
+   * planted on the way cannot redirect the write.
    */
-  saveAgent(projectRoot: string, agent: string): void {
-    if (!isAgent(agent)) {
-      throw new UnknownAgentError(agent);
+  saveAgents(projectRoot: string, stageAgents: AgentsSetting): void {
+    for (const stage of MODEL_STAGES) {
+      const agent: unknown = Object.hasOwn(stageAgents, stage)
+        ? stageAgents[stage]
+        : undefined;
+      if (agent !== undefined && !isAgent(agent)) {
+        throw new UnknownAgentError(String(agent));
+      }
     }
     createSettingsDir(this.agentSettingsPath(projectRoot));
-    writeAgentSetting(this.agentSettingsPath(projectRoot), agent);
+    writeAgentsSetting(this.agentSettingsPath(projectRoot), stageAgents);
   }
 
   /** Whether the project's settings file enables pull requests after verification; undefined whenever it cannot be read safely. */
@@ -201,7 +211,7 @@ export class Config {
 
   /**
    * Writes whether verification opens a pull request to the project's
-   * settings file, keeping the saved agent. Contained like saveAgent.
+   * settings file, keeping the other choices. Contained like saveAgents.
    */
   saveVerificationOpensPullRequest(
     projectRoot: string,
@@ -225,7 +235,7 @@ export class Config {
 
   /**
    * Writes the models per stage to the project's settings file, replacing
-   * the saved ones and keeping the other choices. Contained like saveAgent.
+   * the saved ones and keeping the other choices. Contained like saveAgents.
    */
   saveModels(projectRoot: string, models: ModelsSetting): void {
     createSettingsDir(this.agentSettingsPath(projectRoot));
@@ -254,7 +264,7 @@ export class Config {
   /**
    * Writes the thinking effort per stage to the project's settings file,
    * replacing the saved one and keeping the other choices. Contained like
-   * saveAgent.
+   * saveAgents.
    */
   saveEffort(projectRoot: string, effort: EffortSetting): void {
     createSettingsDir(this.agentSettingsPath(projectRoot));
@@ -271,12 +281,9 @@ export class Config {
     );
   }
 
-  /** The default of the agent section, or DEFAULT_AGENT without one. */
+  /** The default of the agents-multiselect section, or DEFAULT_AGENT without one. */
   agentDefault(): Agent {
-    const fallback = singleSelectSection(
-      this.wizard,
-      AGENT_SECTION_ID,
-    )?.default;
+    const fallback = agentsMultiselectSection(this.wizard)?.default;
     return isAgent(fallback) ? fallback : DEFAULT_AGENT;
   }
 

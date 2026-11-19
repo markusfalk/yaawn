@@ -5,10 +5,9 @@ import {
   AGENT_VIBE,
   type EffortDefaults,
   type EffortSetting,
-  KIND_EFFORT_LIST,
-  KIND_MODELS_LIST,
   KIND_MULTISELECT,
   KIND_ROLES_LIST,
+  KIND_STAGE_CHOICES,
   KIND_TEXT_LIST,
   type ModelDefaults,
   type ModelsSetting,
@@ -205,23 +204,69 @@ const MODEL_DEFAULTS: ModelDefaults = {
   codex: { implement: "x-model", summarize: "x-model", review: "x-model", fix: "x-model", verify: "x-model" },
 };
 
+const STAGE_AGENT_OPTIONS = [AGENT_COPILOT, AGENT_CLAUDE, AGENT_VIBE].map(option);
+
+const ALL_COPILOT = {
+  implement: AGENT_COPILOT,
+  summarize: AGENT_COPILOT,
+  review: AGENT_COPILOT,
+  fix: AGENT_COPILOT,
+  verify: AGENT_COPILOT,
+} as const;
+
 function modelsSection(previous?: ModelsSetting): Section {
-  return new Section(spec(KIND_MODELS_LIST), {
-    models: { defaults: MODEL_DEFAULTS, previous, agent: AGENT_COPILOT },
+  return new Section(spec(KIND_STAGE_CHOICES), {
+    options: STAGE_AGENT_OPTIONS,
+    models: { defaults: MODEL_DEFAULTS, previous },
+    previousAgents: ALL_COPILOT,
   });
 }
 
-describe("Section models", () => {
-  it("is a models-list section", () => {
-    expect(modelsSection().isModelsList()).toBe(true);
+describe("Section stage agents", () => {
+  it("is a stage-choices section", () => {
+    expect(modelsSection().isStageChoices()).toBe(true);
   });
 
-  it("shows the overnight agent's default model as current", () => {
+  it("preselects only a saved agent that is still an option", () => {
+    const section = new Section(spec(KIND_STAGE_CHOICES), {
+      options: [option(AGENT_CLAUDE)],
+      previousAgents: { implement: AGENT_CLAUDE, review: AGENT_COPILOT },
+    });
+
+    expect(section.preselectedAgent("implement")).toBe(AGENT_CLAUDE);
+    expect(section.preselectedAgent("review")).toBeUndefined();
+    expect(section.preselectedAgent("fix")).toBeUndefined();
+  });
+
+  it("takes only an offered agent per stage and chooses the agent of every stage that has one", () => {
+    const section = new Section(spec(KIND_STAGE_CHOICES), {
+      options: STAGE_AGENT_OPTIONS,
+      previousAgents: { fix: AGENT_VIBE },
+    });
+
+    section.setStageAgent("implement", AGENT_CLAUDE);
+    section.setStageAgent("review", "codex");
+    section.setStageAgent("summarize", "nope");
+
+    expect(section.chosenAgents()).toEqual({ implement: AGENT_CLAUDE, fix: AGENT_VIBE });
+  });
+});
+
+describe("Section models", () => {
+  it("asks the models with default models", () => {
+    expect(modelsSection().asksModels()).toBe(true);
+  });
+
+  it("does not ask the models without default models", () => {
+    expect(new Section(spec(KIND_STAGE_CHOICES), { options: STAGE_AGENT_OPTIONS }).asksModels()).toBe(false);
+  });
+
+  it("shows the stage agent's default model as current", () => {
     const section = modelsSection();
 
     expect(section.currentModel("review")).toBe("c-review");
 
-    section.useAgent(AGENT_CLAUDE);
+    section.setStageAgent("review", AGENT_CLAUDE);
 
     expect(section.defaultModel("review")).toBe("sonnet");
     expect(section.currentModel("review")).toBe("sonnet");
@@ -244,7 +289,7 @@ describe("Section models", () => {
     expect(section.currentModel("fix")).toBe("no-such-model");
   });
 
-  it("chooses only the models that differ from the overnight agent's defaults", () => {
+  it("chooses only the models that differ from the stage agent's defaults", () => {
     const section = modelsSection({ review: "saved-review", fix: "c-fix" });
 
     section.setModel("implement", "my-model");
@@ -261,31 +306,38 @@ const EFFORT_DEFAULTS: EffortDefaults = {
 };
 
 function effortSection(previous?: EffortSetting): Section {
-  const section = new Section(spec(KIND_EFFORT_LIST), {
-    models: { defaults: MODEL_DEFAULTS, agent: AGENT_COPILOT },
-    effort: { defaults: EFFORT_DEFAULTS, previous, agent: AGENT_COPILOT },
+  return new Section(spec(KIND_STAGE_CHOICES), {
+    options: STAGE_AGENT_OPTIONS,
+    models: { defaults: MODEL_DEFAULTS },
+    effort: { defaults: EFFORT_DEFAULTS, previous },
+    previousAgents: ALL_COPILOT,
   });
-  section.useModels({ review: "c-review", fix: "c-fix" });
-  return section;
 }
 
 describe("Section effort", () => {
-  it("is an effort-list section", () => {
-    expect(effortSection().isEffortList()).toBe(true);
+  it("asks the effort of a stage whose agent takes one", () => {
+    expect(effortSection().asksEffort("review")).toBe(true);
   });
 
-  it("shows the overnight agent's default effort for the stage and its model", () => {
+  it("does not ask the effort of a stage whose agent takes none", () => {
+    const section = effortSection();
+    section.setStageAgent("fix", AGENT_VIBE);
+
+    expect(section.asksEffort("fix")).toBe(false);
+  });
+
+  it("shows the stage agent's default effort for the stage and its model", () => {
     const section = effortSection();
 
     expect(section.currentEffort("review")).toBe("medium");
     expect(section.currentModelEffort("review")).toBe("medium");
-    section.useAgent(AGENT_CLAUDE);
+    section.setStageAgent("review", AGENT_CLAUDE);
     expect(section.currentEffort("review")).toBe("high");
-    section.useAgent(AGENT_VIBE);
+    section.setStageAgent("review", AGENT_VIBE);
     expect(section.defaultEffort("review")).toBe("");
   });
 
-  it("shows the saved efforts as current, keyed by the resolved model", () => {
+  it("shows the saved efforts as current, keyed by the current model", () => {
     const section = effortSection({
       review: { default: "low", models: { "c-review": "xhigh", other: "high" } },
       fix: { models: { other: "high" } },
@@ -298,25 +350,25 @@ describe("Section effort", () => {
 
   it("ignores a saved model effort for a model named like an Object member", () => {
     const section = effortSection();
-    section.useModels({ review: "toString" });
+    section.setModel("review", "toString");
 
     expect(section.currentModelEffort("review")).toBe("medium");
   });
 
-  it("offers the model effort only for a resolved model that differs from the agent's default", () => {
+  it("offers the model effort only for a current model that differs from the stage agent's default", () => {
     const section = effortSection();
 
-    expect(section.customModel("review")).toBe(""); // resolved c-review is the default
-    expect(section.customModel("fix")).toBe(""); // resolved c-fix is the default
-    expect(section.customModel("implement")).toBe(""); // no resolved model
+    expect(section.customModel("review")).toBe(""); // current c-review is the default
+    expect(section.customModel("fix")).toBe(""); // current c-fix is the default
 
-    section.useModels({ review: "my-review", fix: "c-fix" });
+    section.setModel("review", "my-review");
+    section.setModel("fix", "c-fix");
     expect(section.customModel("review")).toBe("my-review");
     expect(section.customModel("fix")).toBe("");
 
-    section.useAgent(AGENT_CLAUDE);
+    section.setStageAgent("review", AGENT_CLAUDE);
     expect(section.customModel("review")).toBe("my-review"); // claude's default is sonnet
-    section.useModels({ review: "sonnet" });
+    section.setModel("review", "sonnet");
     expect(section.customModel("review")).toBe(""); // now the default
   });
 
