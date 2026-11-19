@@ -17,9 +17,10 @@ import {
 } from "../../../lib/yaawn-verification.js";
 import { emptyReviewReport } from "./review-report.js";
 import { alreadyDone, run } from "./target-run.js";
+import { laneResultPath } from "./targets.js";
 
 // Only the run's system boundaries are faked, at node:child_process: the
-// agent CLI (copilot), the gh CLI and the keep-awake tool. The project's
+// agent CLIs, `which`, the gh CLI and the keep-awake tool. The project's
 // modules, git and the verification commands all run for real.
 const boundary = vi.hoisted(() => {
   // Acts out one agent session from its prompt; returns its exit code.
@@ -28,6 +29,8 @@ const boundary = vi.hoisted(() => {
     actOut,
     issueLabels: [] as string[],
     agentPrompts: [] as string[],
+    // The agent binaries `which` finds.
+    installed: ["copilot"] as string[],
   };
 });
 
@@ -77,15 +80,26 @@ vi.mock("node:child_process", async (importOriginal) => {
     });
   };
 
+  const which = (args: readonly string[]): { stdout: string; stderr: string } => {
+    if (!boundary.installed.includes(String(args[0]))) {
+      throw new Error(`which: ${args[0]} not found`);
+    }
+    return { stdout: `/usr/bin/${args[0]}\n`, stderr: "" };
+  };
+
   const execFileAsync = promisify(actual.execFile);
   const fakeExecFileAsync = async (
     file: string,
     args: readonly string[],
     options?: object,
-  ): Promise<unknown> =>
-    file === "gh"
-      ? { stdout: ghIssueView(args), stderr: "" }
-      : Reflect.apply(execFileAsync, undefined, [file, args, options]);
+  ): Promise<unknown> => {
+    if (file === "gh") return { stdout: ghIssueView(args), stderr: "" };
+    if (file === "which") return which(args);
+    return Reflect.apply(execFileAsync, undefined, [file, args, options]);
+  };
+
+  // No real agent CLI ever starts, whichever stage agent is saved.
+  const agentBinaries = ["copilot", "claude", "vibe", "codex"];
 
   return {
     ...actual,
@@ -94,7 +108,7 @@ vi.mock("node:child_process", async (importOriginal) => {
     }),
     spawn: (command: string, ...rest: unknown[]): ChildProcess => {
       if (command === "caffeinate") return keepAwakeProcess();
-      if (command !== "copilot") {
+      if (!agentBinaries.includes(command)) {
         return Reflect.apply(actual.spawn, undefined, [command, ...rest]);
       }
       const args = rest[0] as string[];
@@ -178,6 +192,17 @@ describe("alreadyDone", () => {
   });
 });
 
+// Every stage runs on the copilot the boundary acts out.
+const copilotStages = {
+  agents: {
+    implement: "copilot",
+    summarize: "copilot",
+    review: "copilot",
+    fix: "copilot",
+    verify: "copilot",
+  },
+};
+
 describe("run", () => {
   const commands = ["true", "echo passing", "exit 0"];
   const recordPath = ".yaawn/plans/yaawn-97-verify-overnight.json";
@@ -236,15 +261,26 @@ describe("run", () => {
   const sessionsOf = (kind: string): string[] =>
     boundary.agentPrompts.filter((prompt) => prompt.startsWith(`${kind} `));
 
+  const saveAgents = (agents: Record<string, string>): void => {
+    writeFileSync(".yaawn/yaawn-settings.json", JSON.stringify({ agents }));
+  };
+
+  const printedLines = (): string[] =>
+    vi.mocked(console.log).mock.calls.map(([line]) => String(line));
+
   beforeEach(() => {
     boundary.issueLabels = [];
     boundary.agentPrompts = [];
     boundary.actOut = actLikeAgent;
+    boundary.installed = ["copilot"];
     previousCwd = process.cwd();
     dir = mkdtempSync(path.join(tmpdir(), "yaawn-run-"));
     process.chdir(dir);
     // Peak context is read from here, never from the user's own sessions.
     vi.stubEnv("COPILOT_HOME", dir);
+    // Signed in through the environment, so no sign-in probe reaches the system.
+    vi.stubEnv("COPILOT_GITHUB_TOKEN", "test-token");
+    vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
     git(["init", "-q"]);
     mkdirSync(assetsDir, { recursive: true });
     Object.entries(promptStubs).forEach(([name, prompt]) =>
@@ -252,6 +288,7 @@ describe("run", () => {
     );
     mkdirSync(".yaawn/plans", { recursive: true });
     writeFileSync(".yaawn/plans/yaawn-97-progress.md", "- [x] Step 1\n");
+    writeFileSync(".yaawn/yaawn-settings.json", JSON.stringify(copilotStages));
     commitAll();
     // The implemented change the review covers.
     writeFileSync("feature.txt", "implemented\n");
@@ -273,7 +310,7 @@ describe("run", () => {
   });
 
   it("runs every verification command after review and records each as passed", async () => {
-    const succeeded = await run(97, "copilot", false);
+    const succeeded = await run(97, false);
 
     const record = JSON.parse(
       readFileSync(".yaawn/plans/yaawn-97-verify-overnight.json", "utf-8"),
@@ -291,7 +328,7 @@ describe("run", () => {
 
   it("relaunches a failed verification without implementing or reviewing again", async () => {
     writeCommands([`touch ${marker}`]);
-    expect(await run(97, "copilot", false)).toBe(true);
+    expect(await run(97, false)).toBe(true);
     writeFileSync(
       recordPath,
       JSON.stringify({ ...readRecord(), outcome: "failed" }),
@@ -299,7 +336,7 @@ describe("run", () => {
     rmSync(marker);
     boundary.agentPrompts = [];
 
-    const succeeded = await run(97, "copilot", false);
+    const succeeded = await run(97, false);
 
     expect(boundary.agentPrompts).toEqual([]);
     expect(existsSync(marker)).toBe(true);
@@ -309,10 +346,10 @@ describe("run", () => {
 
   it("relaunches no stage when a passed record still matches the code", async () => {
     writeCommands([`touch ${marker}`]);
-    await run(97, "copilot", false);
+    await run(97, false);
     rmSync(marker);
 
-    const succeeded = await run(97, "copilot", false);
+    const succeeded = await run(97, false);
 
     expect(existsSync(marker)).toBe(false);
     expect(succeeded).toBe(true);
@@ -320,12 +357,12 @@ describe("run", () => {
 
   it("verifies again on relaunch when the code changed after a pass", async () => {
     writeCommands([`touch ${marker}`]);
-    await run(97, "copilot", false);
+    await run(97, false);
     rmSync(marker);
     writeFileSync("changed.txt", "edited after the pass\n");
     boundary.agentPrompts = [];
 
-    await run(97, "copilot", false);
+    await run(97, false);
 
     expect(boundary.agentPrompts).toEqual([]);
     expect(existsSync(marker)).toBe(true);
@@ -335,7 +372,7 @@ describe("run", () => {
     boundary.issueLabels = ["Yaawn: Prototype"];
     writeCommands([`touch ${marker}`]);
 
-    const succeeded = await run(97, "copilot", false);
+    const succeeded = await run(97, false);
 
     expect(existsSync(marker)).toBe(false);
     expect(existsSync(recordPath)).toBe(false);
@@ -345,10 +382,37 @@ describe("run", () => {
   it("runs as before without the commands file", async () => {
     rmSync(suitesPath);
 
-    const succeeded = await run(97, "copilot", false);
+    const succeeded = await run(97, false);
 
     expect(sessionsOf("review")).toHaveLength(1);
     expect(existsSync(recordPath)).toBe(false);
     expect(succeeded).toBe(true);
+  });
+
+  it("stops at run start with a re-run-setup hint when a stage has no saved agent", async () => {
+    const { review: _unsaved, ...agents } = copilotStages.agents;
+    saveAgents(agents);
+
+    const succeeded = await run(97, false);
+
+    expect(succeeded).toBe(false);
+    expect(boundary.agentPrompts).toEqual([]);
+    expect(printedLines()).toContainEqual(
+      expect.stringMatching(/^FAIL .*review stage.*re-run the setup/),
+    );
+  });
+
+  it("stops before the review stage naming the stage and its agent when that agent is not installed", async () => {
+    saveAgents({ ...copilotStages.agents, review: "claude" });
+
+    const succeeded = await run(97, false);
+
+    const failure = "review stage not started: agent claude not ready — claude not installed";
+    expect(succeeded).toBe(false);
+    expect(sessionsOf("summarize")).toHaveLength(1);
+    expect(sessionsOf("review")).toEqual([]);
+    expect(printedLines()).not.toContain("yaawn-stage: 97 review");
+    expect(printedLines()).toContain(`FAIL ${failure}`);
+    expect(readFileSync(laneResultPath(97), "utf-8")).toContain(failure);
   });
 });

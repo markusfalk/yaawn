@@ -125,10 +125,11 @@ describe("verifyTarget fix loop", () => {
     mkdirSync(path.dirname(verifyFixPromptPath), { recursive: true });
     writeFileSync(verifyFixPromptPath, verifyFixPrompt);
     mkdirSync(".yaawn/plans", { recursive: true });
+    writeFileSync(settingsPath, JSON.stringify({ agents: { verify: "copilot" } }));
     writeCommands(["true", failingCommand]);
     tail = [];
     handle = {
-      agent: "copilot",
+      laneAgent: "copilot",
       laneIssue: issue,
       usage: new Map(),
       current: null,
@@ -249,7 +250,10 @@ describe("verifyTarget fix loop", () => {
   it("runs a fix session on the model configured for the verify stage", async () => {
     writeFileSync(
       settingsPath,
-      JSON.stringify({ models: { fix: "fix-model", verify: "verify-model" } }),
+      JSON.stringify({
+        agents: { verify: "copilot" },
+        models: { fix: "fix-model", verify: "verify-model" },
+      }),
     );
     fixSessionWith("own\nreason: the file was missing\n", () =>
       writeFileSync("fixed", ""),

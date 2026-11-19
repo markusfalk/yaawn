@@ -1,15 +1,16 @@
 import {
   type Agent,
+  type AgentsSetting,
   type EffortDefaults,
   type EffortSetting,
+  isAgent,
   isEffortAgent,
   KIND_AGENTS_MULTISELECT,
-  KIND_EFFORT_LIST,
-  KIND_MODELS_LIST,
   KIND_MULTISELECT,
   KIND_PROJECTS_LIST,
   KIND_ROLES_LIST,
   KIND_SINGLE_SELECT,
+  KIND_STAGE_CHOICES,
   KIND_TEXT_LIST,
   MODEL_STAGES,
   type ModelDefaults,
@@ -92,7 +93,7 @@ export type RoleDescriptionCheck =
   | { readonly status: "empty" }
   | { readonly status: "control-character" };
 
-/** One choice of a multiselect, agents-multiselect or single-select section. */
+/** One choice of a multiselect, agents-multiselect, stage-choices or single-select section. */
 export interface Option {
   readonly value: string;
   readonly label: string;
@@ -132,18 +133,16 @@ const NO_DIR: SectionDir = {
   },
 };
 
-/** What a models-list section shows: the default models, the saved ones and the overnight agent whose defaults apply. */
+/** The models a stage-choices section shows: every agent's default models and the saved ones. */
 export interface SectionModels {
   readonly defaults: ModelDefaults;
   readonly previous?: ModelsSetting | undefined;
-  readonly agent: Agent;
 }
 
-/** What an effort-list section shows: the default efforts, the saved ones and the overnight agent whose defaults apply. */
+/** The thinking efforts a stage-choices section shows: every agent's default efforts and the saved ones. */
 export interface SectionEffort {
   readonly defaults: EffortDefaults;
   readonly previous?: EffortSetting | undefined;
-  readonly agent: Agent;
 }
 
 /** The value of key in record, ignoring inherited keys, so a model named like an Object member stays plain data. */
@@ -189,8 +188,8 @@ export class Section {
   private readonly typedEfforts: Partial<Record<ModelStage, string>> = {};
   private readonly typedModelEfforts: Partial<Record<ModelStage, string>> =
     {};
-  private resolvedModels: ModelsSetting = {};
-  private overnightAgent: Agent | undefined;
+  private readonly previousAgents: AgentsSetting;
+  private readonly typedAgents: AgentsSetting = {};
 
   constructor(
     spec: SectionSpec,
@@ -201,6 +200,7 @@ export class Section {
       readonly dir?: SectionDir;
       readonly models?: SectionModels;
       readonly effort?: SectionEffort;
+      readonly previousAgents?: AgentsSetting;
     } = {},
   ) {
     this.id = spec.id;
@@ -216,7 +216,7 @@ export class Section {
     this.previousModels = state.models?.previous ?? {};
     this.effortDefaults = state.effort?.defaults;
     this.previousEffort = state.effort?.previous ?? {};
-    this.overnightAgent = state.models?.agent ?? state.effort?.agent;
+    this.previousAgents = state.previousAgents ?? {};
   }
 
   /** The output file a text-list section appends to. */
@@ -251,32 +251,73 @@ export class Section {
     return this.kind === KIND_ROLES_LIST;
   }
 
-  /** Whether the section asks one model name per overnight stage. */
-  isModelsList(): boolean {
-    return this.kind === KIND_MODELS_LIST;
+  /** Whether the section asks per overnight stage its agent, then that agent's model and thinking effort. */
+  isStageChoices(): boolean {
+    return this.kind === KIND_STAGE_CHOICES;
   }
 
-  /** Whether the section asks one thinking effort per overnight stage, plus one per stage whose model differs from the overnight agent's default. */
-  isEffortList(): boolean {
-    return this.kind === KIND_EFFORT_LIST;
+  /** The saved agent of stage when it is one of the options left, else undefined, so a stage preselects no unlinked agent. */
+  preselectedAgent(stage: ModelStage): Agent | undefined {
+    const agent = Object.hasOwn(this.previousAgents, stage)
+      ? this.previousAgents[stage]
+      : undefined;
+    return this.isAgentOption(agent) ? agent : undefined;
   }
 
-  /** Shows the defaults of agent from now on. */
-  useAgent(agent: Agent): void {
-    this.overnightAgent = agent;
+  /** The agent of stage: chosen in this run, else the preselected one, else undefined. */
+  stageAgent(stage: ModelStage): Agent | undefined {
+    return Object.hasOwn(this.typedAgents, stage)
+      ? this.typedAgents[stage]
+      : this.preselectedAgent(stage);
   }
 
-  /** The overnight agent whose defaults are shown, if known. */
-  agent(): Agent | undefined {
-    return this.overnightAgent;
+  /** Takes agent for stage when it is one of the options; any other value leaves the stage's agent unchanged. */
+  setStageAgent(stage: ModelStage, agent: string): void {
+    if (this.isAgentOption(agent)) {
+      this.typedAgents[stage] = agent;
+    }
   }
 
-  /** The overnight agent's default model of stage, or "" without default models. */
+  /** The agent of every stage that has one. */
+  chosenAgents(): AgentsSetting {
+    const chosen: AgentsSetting = {};
+    for (const stage of MODEL_STAGES) {
+      const agent = this.stageAgent(stage);
+      if (agent !== undefined) {
+        chosen[stage] = agent;
+      }
+    }
+    return chosen;
+  }
+
+  private isAgentOption(value: string | undefined): value is Agent {
+    return isAgent(value) && this.hasOption(value);
+  }
+
+  /** Whether the section asks the model of each stage: only with default models. */
+  asksModels(): boolean {
+    return this.modelDefaults !== undefined;
+  }
+
+  /** Whether the section asks the thinking effort of stage: only with default efforts and when the stage's agent takes one. */
+  asksEffort(stage: ModelStage): boolean {
+    return (
+      this.effortDefaults !== undefined && isEffortAgent(this.stageAgent(stage))
+    );
+  }
+
+  /** Whether the section has default efforts, so its efforts are part of the result. */
+  hasEffort(): boolean {
+    return this.effortDefaults !== undefined;
+  }
+
+  /** The default model of stage's agent, or "" without default models or agent. */
   defaultModel(stage: ModelStage): string {
-    if (this.modelDefaults === undefined || this.overnightAgent === undefined) {
+    const agent = this.stageAgent(stage);
+    if (this.modelDefaults === undefined || agent === undefined) {
       return "";
     }
-    return this.modelDefaults[this.overnightAgent][stage];
+    return this.modelDefaults[agent][stage];
   }
 
   /** The model shown as current for stage: typed in this run, else saved, else the default. */
@@ -296,7 +337,7 @@ export class Section {
     }
   }
 
-  /** The current model of every stage that differs from the overnight agent's default. */
+  /** The current model of every stage that differs from the default of that stage's agent. */
   chosenModels(): ModelsSetting {
     const chosen: ModelsSetting = {};
     for (const stage of MODEL_STAGES) {
@@ -308,31 +349,19 @@ export class Section {
     return chosen;
   }
 
-  /** Asks the effort of the given model per stage from now on; a stage without one, or whose model is the overnight agent's default, asks only its stage effort. */
-  useModels(models: ModelsSetting): void {
-    this.resolvedModels = { ...models };
-  }
-
-  /** The model the overnight agent uses in stage, or "" when it is not known. */
-  resolvedModel(stage: ModelStage): string {
-    return ownStageValue(this.resolvedModels, stage) ?? "";
-  }
-
-  /** The resolved model of stage when it differs from the overnight agent's default model, else "" — only such a custom model's effort is asked besides the stage's. */
+  /** The current model of stage when it differs from the default of the stage's agent, else "" — only such a custom model's effort is asked besides the stage's. */
   customModel(stage: ModelStage): string {
-    const model = this.resolvedModel(stage);
+    const model = this.currentModel(stage);
     return model !== "" && model !== this.defaultModel(stage) ? model : "";
   }
 
-  /** The overnight agent's default effort of stage, or "" without default efforts or for an agent that takes none. */
+  /** The default effort of stage's agent, or "" without default efforts or for an agent that takes none. */
   defaultEffort(stage: ModelStage): string {
-    if (
-      this.effortDefaults === undefined ||
-      !isEffortAgent(this.overnightAgent)
-    ) {
+    const agent = this.stageAgent(stage);
+    if (this.effortDefaults === undefined || !isEffortAgent(agent)) {
       return "";
     }
-    return this.effortDefaults[this.overnightAgent][stage];
+    return this.effortDefaults[agent][stage];
   }
 
   /** The effort shown as current for stage: typed in this run, else saved, else the default. */
@@ -344,14 +373,14 @@ export class Section {
     );
   }
 
-  /** The effort shown as current for the resolved model of stage: typed in this run, else saved for that model, else the stage's current effort. */
+  /** The effort shown as current for the current model of stage: typed in this run, else saved for that model, else the stage's current effort. */
   currentModelEffort(stage: ModelStage): string {
     return (
       ownStageValue(this.typedModelEfforts, stage) ??
       nonEmpty(
         ownEntry(
           this.savedStageEffort(stage)?.models,
-          this.resolvedModel(stage),
+          this.currentModel(stage),
         ),
       ) ??
       this.currentEffort(stage)
@@ -366,7 +395,7 @@ export class Section {
     }
   }
 
-  /** Takes a typed effort for the resolved model of stage unchecked, trimmed; an empty answer keeps the current effort. */
+  /** Takes a typed effort for the current model of stage unchecked, trimmed; an empty answer keeps the current effort. */
   setModelEffort(stage: ModelStage, effort: string): void {
     const trimmed = effort.trim();
     if (trimmed !== "") {
@@ -376,8 +405,8 @@ export class Section {
 
   /**
    * The efforts to save: per stage the current effort when it differs from
-   * the overnight agent's default, and the resolved model's current effort
-   * when it differs from the stage's. Saved efforts of other models are
+   * the default of the stage's agent, and the current model's effort when
+   * it differs from the stage's. Saved efforts of other models are
    * kept, as they apply once a stage uses that model again.
    */
   chosenEffort(): EffortSetting {
@@ -413,7 +442,7 @@ export class Section {
         models[model] = effort;
       }
     }
-    const model = this.resolvedModel(stage);
+    const model = this.currentModel(stage);
     if (model !== "") {
       delete models[model];
       const modelEffort = this.currentModelEffort(stage);
@@ -435,6 +464,7 @@ export class Section {
     return (
       this.isMultiselect() ||
       this.isAgentsMultiselect() ||
+      this.isStageChoices() ||
       this.isSingleSelect()
     );
   }

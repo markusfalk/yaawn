@@ -197,7 +197,7 @@ async function runFixSession(
   const verdictPath = verifyFixVerdictPath(target.number, fix);
   rmSync(verdictPath, { force: true });
   const before = snapshotFiles();
-  const spec = verifyFixSession(target, handle.agent, {
+  const spec = verifyFixSession(target, {
     index: fix,
     ...failure,
   });

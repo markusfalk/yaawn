@@ -1,16 +1,16 @@
 import fs from "node:fs";
 
 import {
-  AGENT_SECTION_ID,
+  type AgentsSetting,
   type Config,
   KIND_AGENTS_MULTISELECT,
-  KIND_EFFORT_LIST,
-  KIND_MODELS_LIST,
   KIND_MULTISELECT,
   KIND_PROJECTS_LIST,
   KIND_ROLES_LIST,
   KIND_SINGLE_SELECT,
+  KIND_STAGE_CHOICES,
   KIND_TEXT_LIST,
+  MODEL_STAGES,
   type Section as SectionSpec,
 } from "../config/index.js";
 import { formatFor, parseItems } from "./items.js";
@@ -56,11 +56,11 @@ export interface BuildInput {
   readonly requestedAgent?: string | undefined;
   /** The agents whose yaawn links exist in the project; committed, so they survive a teammate's re-run. */
   readonly linkedAgents?: readonly string[] | undefined;
-  /** The overnight agent saved in the project's settings file. */
-  readonly previousAgent?: string | undefined;
-  /** The default and saved models of the models-list section; it is left out without them. */
+  /** The agent saved per overnight stage in the project's settings file; prefills the stage-choices section. */
+  readonly previousAgents?: AgentsSetting | undefined;
+  /** The default and saved models of the stage-choices section; it asks no model without them. */
   readonly models?: SectionModels | undefined;
-  /** The default and saved thinking efforts of the effort-list section; it is left out without them. */
+  /** The default and saved thinking efforts of the stage-choices section; it asks no effort without them. */
   readonly effort?: SectionEffort | undefined;
   /** The saved value of each other single-select section, keyed by section id. */
   readonly previousChoices?:
@@ -77,17 +77,13 @@ export interface BuildOutput {
  * The multiselect section is left out when there are no options; a
  * text-list section is left out when its file is missing. The
  * agents-multiselect section checks only the requested agent, else the
- * linked agents, else the saved agent, else its configured default.
- * The agent section preselects the requested agent, else a linked agent
- * (the saved one when it is linked), else the saved agent, else its
- * configured default; every other single-select section preselects its
- * previous choice, else its default. The projects-list section is bound
- * to no file; the roles-list section is bound to its directory. The
- * models-list section shows the saved models, else the defaults of the
- * given agent, and is left out without models. The effort-list section
- * likewise shows the saved efforts, else the defaults of the given agent,
- * and is left out without efforts; it also gets the model defaults, so it
- * can tell a stage's custom model from the agent's default.
+ * linked agents, else the saved stage agents, else its configured
+ * default. A single-select section preselects its previous choice, else
+ * its default. The projects-list section is bound to no file; the
+ * roles-list section is bound to its directory. The stage-choices section
+ * gets the saved stage agents, models and efforts and the default models
+ * and efforts of every agent, as each stage resolves them against its
+ * own agent.
  */
 export function buildWizard(config: Config, input: BuildInput): BuildOutput {
   const sections: Section[] = [];
@@ -103,19 +99,8 @@ export function buildWizard(config: Config, input: BuildInput): BuildOutput {
       case KIND_PROJECTS_LIST:
         sections.push(new Section(spec));
         break;
-      case KIND_MODELS_LIST:
-        if (input.models !== undefined) {
-          sections.push(new Section(spec, { models: input.models }));
-        }
-        break;
-      case KIND_EFFORT_LIST:
-        if (input.effort !== undefined) {
-          // The model defaults come along, so the section can tell a stage's
-          // custom model from the overnight agent's default.
-          sections.push(
-            new Section(spec, { effort: input.effort, models: input.models }),
-          );
-        }
+      case KIND_STAGE_CHOICES:
+        sections.push(newStageChoices(spec, input));
         break;
       case KIND_MULTISELECT:
         if (input.languages.length > 0) {
@@ -156,18 +141,11 @@ export function buildWizard(config: Config, input: BuildInput): BuildOutput {
   return { wizard: new Wizard(sections), skipped };
 }
 
-/** The values to try before the default, in priority order. */
+/** The saved value to try before the default. */
 function previousSelections(
   spec: SectionSpec,
   input: BuildInput,
 ): (string | undefined)[] {
-  if (spec.id === AGENT_SECTION_ID) {
-    const linked = input.linkedAgents ?? [];
-    const previous = input.previousAgent;
-    const linkedFirst =
-      previous !== undefined && linked.includes(previous) ? [previous] : linked;
-    return [input.requestedAgent, ...linkedFirst, previous];
-  }
   const choices = input.previousChoices ?? {};
   return [Object.hasOwn(choices, spec.id) ? choices[spec.id] : undefined];
 }
@@ -176,23 +154,32 @@ function newSingleSelect(
   spec: SectionSpec,
   previous: readonly (string | undefined)[],
 ): Section {
-  const options = spec.options.map((option) => ({
-    value: option.value,
-    label: option.label,
-    selected: false,
-  }));
-  const section = new Section(spec, { options });
+  const section = new Section(spec, { options: optionsOf(spec) });
   section.setSelected([...previous, spec.default]);
   return section;
 }
 
-function newAgentsMultiselect(spec: SectionSpec, input: BuildInput): Section {
-  const options = spec.options.map((option) => ({
+function newStageChoices(spec: SectionSpec, input: BuildInput): Section {
+  return new Section(spec, {
+    options: optionsOf(spec),
+    ...(input.models === undefined ? {} : { models: input.models }),
+    ...(input.effort === undefined ? {} : { effort: input.effort }),
+    ...(input.previousAgents === undefined
+      ? {}
+      : { previousAgents: input.previousAgents }),
+  });
+}
+
+function optionsOf(spec: SectionSpec): Option[] {
+  return spec.options.map((option) => ({
     value: option.value,
     label: option.label,
     selected: false,
   }));
-  const section = new Section(spec, { options });
+}
+
+function newAgentsMultiselect(spec: SectionSpec, input: BuildInput): Section {
+  const section = new Section(spec, { options: optionsOf(spec) });
   section.setSelected(repoAgentsPreselection(input));
   if (section.selectedValues().length === 0) {
     section.setSelected([spec.default]);
@@ -205,7 +192,16 @@ function repoAgentsPreselection(input: BuildInput): (string | undefined)[] {
     return [input.requestedAgent];
   }
   const linked = input.linkedAgents ?? [];
-  return linked.length > 0 ? [...linked] : [input.previousAgent];
+  return linked.length > 0 ? [...linked] : savedStageAgents(input);
+}
+
+/** The distinct agents saved for the stages, in stage order. */
+function savedStageAgents(input: BuildInput): string[] {
+  const saved = input.previousAgents ?? {};
+  const stageAgents = MODEL_STAGES.map((stage) =>
+    Object.hasOwn(saved, stage) ? saved[stage] : undefined,
+  ).filter((agent) => agent !== undefined);
+  return [...new Set(stageAgents)];
 }
 
 function newTextList(

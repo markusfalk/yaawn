@@ -2,7 +2,7 @@ import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import type { Issue } from "../../../lib/yaawn-issues.js";
-import type { SessionKind } from "./agent.js";
+import { type SessionKind, sessionAgent } from "./agent.js";
 import type { LaneSession } from "./metrics.js";
 import type { PeakContext } from "./peak.js";
 import { type ImplementChunk, sanitizeStepText } from "./progress-log.js";
@@ -25,7 +25,7 @@ import {
 } from "./session-files.js";
 
 // What a session is: its agent, target, prompt and files. One builder per
-// session kind.
+// session kind; each reads its stage's saved agent at session start.
 
 // The running session and how to read its peak, so the stop path can
 // record it too.
@@ -36,7 +36,9 @@ interface InFlightSession {
 }
 
 export interface SessionHandle {
-  readonly agent: AgentName;
+  // The lane's agent in its metric record: the implement stage's. Each
+  // session runs on its own spec's agent.
+  readonly laneAgent: AgentName;
   readonly laneIssue: number;
   // Per target, one entry per session that ran.
   readonly usage: Map<number, LaneSession[]>;
@@ -105,9 +107,9 @@ export function sessionName({ number, title }: Issue): string {
 
 export function implementSession(
   target: Issue,
-  agent: AgentName,
   chunk: ImplementChunk,
 ): SessionSpec {
+  const agent = sessionAgent("implement");
   return {
     agent,
     target,
@@ -126,7 +128,8 @@ export function implementSession(
   };
 }
 
-export function summarizeSession(target: Issue, agent: AgentName): SessionSpec {
+export function summarizeSession(target: Issue): SessionSpec {
+  const agent = sessionAgent("summarize");
   return {
     agent,
     target,
@@ -162,9 +165,9 @@ export function reviewPlaceholders(
 // checked against safePathPattern, so they cannot break out of the list.
 export function reviewSession(
   target: Issue,
-  agent: AgentName,
   chunk: ReviewChunk,
 ): SessionSpec {
+  const agent = sessionAgent("review");
   return {
     agent,
     target,
@@ -183,11 +186,8 @@ export function reviewSession(
   };
 }
 
-export function fixSession(
-  target: Issue,
-  agent: AgentName,
-  pass: FixPass,
-): SessionSpec {
+export function fixSession(target: Issue, pass: FixPass): SessionSpec {
+  const agent = sessionAgent("fix");
   return {
     agent,
     target,
@@ -215,11 +215,8 @@ export interface VerifyFix {
 
 // The command comes only from the commands file; it is still sanitized to a
 // single line without backticks so it cannot close the prompt's fence.
-export function verifyFixSession(
-  target: Issue,
-  agent: AgentName,
-  fix: VerifyFix,
-): SessionSpec {
+export function verifyFixSession(target: Issue, fix: VerifyFix): SessionSpec {
+  const agent = sessionAgent("verify");
   const label = verifyFixSessionLabel(fix.index);
   return {
     agent,

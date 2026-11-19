@@ -18,7 +18,7 @@ import {
   runsInOwnWorktree,
   worktreePath,
 } from "../../../lib/yaawn-worktrees.js";
-import { type AgentArguments, agentArguments, readAgent } from "./agent.js";
+import { rejectAgentFlag } from "./agent.js";
 import {
   type LaunchRequest,
   parseLaunchRequest,
@@ -28,13 +28,13 @@ import { printBlocked } from "./lane-output.js";
 import { readyLaneIssues } from "./lanes.js";
 import { runMany } from "./parallel.js";
 import { preflightMany } from "./preflight.js";
-import { runWithAgent } from "./target-run.js";
+import { run } from "./target-run.js";
 
 const scriptPath = ".yaawn/skills/yaawn-implement/scripts/overnight.ts";
 
 const usage = [
-  `Usage: npx tsx ${scriptPath} <questions|preflight|run> <issue> [<issue>...] [--max-parallel N] [--debug] [--agent copilot|claude|vibe]`,
-  `       npx tsx ${scriptPath} <questions|preflight|run> --ready [--max-parallel N] [--debug] [--agent copilot|claude|vibe]`,
+  `Usage: npx tsx ${scriptPath} <questions|preflight|run> <issue> [<issue>...] [--max-parallel N] [--debug]`,
+  `       npx tsx ${scriptPath} <questions|preflight|run> --ready [--max-parallel N] [--debug]`,
 ].join("\n");
 
 // Fail closed when the loaded orchestrator is not this worktree's own copy: a
@@ -49,14 +49,12 @@ function runsOwnScript(): boolean {
   }
 }
 
-// Internal: parallel.ts starts `lane <issue> --agent <name>` inside the
-// issue's worktree, so the work never lands in the main copy.
-async function runLaneCommand(
-  args: string[],
-  agentOption: string | null,
-): Promise<void> {
-  // parallel.ts appends --debug after --agent when the launch was a --debug
-  // run, so the lane reports the recorded token usage in its result.
+// Internal: parallel.ts starts `lane <issue>` inside the issue's worktree, so
+// the work never lands in the main copy. Run by hand, it is the manual
+// single-lane run; either way each stage reads its own saved agent.
+async function runLaneCommand(args: string[]): Promise<void> {
+  // parallel.ts appends --debug when the launch was a --debug run, so the
+  // lane reports the recorded token usage in its result.
   const { debug, rest } = splitDebugFlag(args);
   if (rest.length !== 1 || !/^\d+$/.test(rest[0])) throw new Error(usage);
   const parent = Number(rest[0]);
@@ -72,8 +70,7 @@ async function runLaneCommand(
     );
   }
   mkdirSync(plansDir, { recursive: true });
-  const choice = readAgent(agentOption);
-  process.exitCode = (await runWithAgent(parent, choice, debug)) ? 0 : 1;
+  process.exitCode = (await run(parent, debug)) ? 0 : 1;
 }
 
 function launchRequest(args: string[]): LaunchRequest {
@@ -84,18 +81,14 @@ function launchRequest(args: string[]): LaunchRequest {
   }
 }
 
-async function launch(
-  command: string,
-  args: string[],
-  agentOption: string | null,
-): Promise<void> {
+async function launch(command: string, args: string[]): Promise<void> {
   const request = launchRequest(args);
   mkdirSync(plansDir, { recursive: true });
 
   if (command === "preflight")
-    process.exitCode = (await preflightMany(request, agentOption)) ? 0 : 1;
+    process.exitCode = (await preflightMany(request)) ? 0 : 1;
   else if (command === "run")
-    process.exitCode = (await runMany(request, agentOption)) ? 0 : 1;
+    process.exitCode = (await runMany(request)) ? 0 : 1;
   else throw new Error(usage);
 }
 
@@ -156,20 +149,13 @@ export async function listQuestions(args: string[]): Promise<void> {
   else questions.forEach((question) => console.log(question));
 }
 
-function splitAgentArguments(args: string[]): AgentArguments {
-  try {
-    return agentArguments(args);
-  } catch (error) {
-    throw new Error(`${errorMessage(error)}\n${usage}`);
-  }
-}
-
-async function main(): Promise<void> {
-  const [command, ...args] = process.argv.slice(2);
-  const { agentOption, rest } = splitAgentArguments(args);
-  if (command === "lane") await runLaneCommand(rest, agentOption);
-  else if (command === "questions") await listQuestions(rest);
-  else await launch(command, rest, agentOption);
+// Every command refuses the removed --agent before doing anything.
+export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
+  const [command, ...args] = argv;
+  rejectAgentFlag(args);
+  if (command === "lane") await runLaneCommand(args);
+  else if (command === "questions") await listQuestions(args);
+  else await launch(command, args);
 }
 
 // Only the script entry point runs main, so tests can import the parsers.

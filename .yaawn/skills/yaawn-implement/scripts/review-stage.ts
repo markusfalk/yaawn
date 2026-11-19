@@ -44,7 +44,7 @@ async function reviewChunk(
   rmSync(reviewChunkReportPath(target.number, chunk.index), { force: true });
   const before = treeSnapshot();
   const code = await runSession(
-    reviewSession(target, handle.agent, chunk),
+    reviewSession(target, chunk),
     tail,
     handle,
   );
@@ -113,7 +113,7 @@ async function runFixPass(
   handle: SessionHandle,
 ): Promise<void> {
   const code = await runSession(
-    fixSession(target, handle.agent, pass),
+    fixSession(target, pass),
     tail,
     handle,
   );

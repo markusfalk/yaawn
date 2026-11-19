@@ -7,6 +7,7 @@ import {
   AGENT_VIBE,
   CHOICE_NO,
   fill,
+  isAgent,
   MODEL_STAGES,
 } from "../config/index.js";
 import { MODE_INSTALL } from "../display/index.js";
@@ -60,32 +61,48 @@ const decliningPullRequestPrompts: Prompts = {
     firstChoice(config.choices),
 };
 
+/** The same agent for every overnight stage, listed independently of MODEL_STAGES. */
+function everyStage(agent: string): Record<string, string> {
+  return {
+    implement: agent,
+    summarize: agent,
+    review: agent,
+    fix: agent,
+    verify: agent,
+  };
+}
+
+/** The settings text of the same agent for every overnight stage. */
+function everyStageJson(agent: string): string {
+  return JSON.stringify(everyStage(agent));
+}
+
 describe("run: pull request choice", () => {
   it.each<[string, string | undefined, string]>([
     [
       "default yes",
       undefined,
-      '{"agent":"copilot","verificationOpensPullRequest":true}\n',
+      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true}\n`,
     ],
     [
       "previous no kept",
-      '{"agent":"claude","verificationOpensPullRequest":false}',
-      '{"agent":"claude","verificationOpensPullRequest":false}\n',
+      `{"agents":${everyStageJson("claude")},"verificationOpensPullRequest":false}`,
+      `{"agents":${everyStageJson("claude")},"verificationOpensPullRequest":false}\n`,
     ],
     [
       "previous yes kept",
       '{"verificationOpensPullRequest":true}',
-      '{"agent":"copilot","verificationOpensPullRequest":true}\n',
+      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true}\n`,
     ],
     [
       "non-boolean previous falls back to yes",
-      '{"agent":"vibe","verificationOpensPullRequest":"false"}',
-      '{"agent":"vibe","verificationOpensPullRequest":true}\n',
+      `{"agents":${everyStageJson("vibe")},"verificationOpensPullRequest":"false"}`,
+      `{"agents":${everyStageJson("vibe")},"verificationOpensPullRequest":true}\n`,
     ],
     [
-      "unknown keys dropped",
+      "unknown keys and the old agent key dropped",
       '{"agent":"claude","verificationOpensPullRequest":false,"extra":1}',
-      '{"agent":"claude","verificationOpensPullRequest":false}\n',
+      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":false}\n`,
     ],
   ])("saves the choice: %s", async (_name, previous, expected) => {
     if (previous !== undefined) {
@@ -98,10 +115,10 @@ describe("run: pull request choice", () => {
     expect(await harness.savedSettingsText()).toBe(expected);
   });
 
-  it("saves no when the user declines, keeping the agent", async () => {
+  it("saves no when the user declines, keeping the stage agents", async () => {
     await harness.writeProjectFile(
       SETTINGS_PATH,
-      '{"agent":"claude","verificationOpensPullRequest":true}',
+      `{"agents":${everyStageJson("claude")},"verificationOpensPullRequest":true}`,
     );
 
     const outcome = await harness.run([], {
@@ -111,14 +128,14 @@ describe("run: pull request choice", () => {
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(await harness.savedSettingsText()).toBe(
-      '{"agent":"claude","verificationOpensPullRequest":false}\n',
+      `{"agents":${everyStageJson("claude")},"verificationOpensPullRequest":false}\n`,
     );
   });
 
   it("keeps the saved choice when --agent changes the agent", async () => {
     await harness.writeProjectFile(
       SETTINGS_PATH,
-      '{"agent":"claude","verificationOpensPullRequest":false}',
+      `{"agents":${everyStageJson("claude")},"verificationOpensPullRequest":false}`,
     );
 
     const outcome = await harness.run(["--agent", "vibe"], {
@@ -127,7 +144,7 @@ describe("run: pull request choice", () => {
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(await harness.savedSettingsText()).toBe(
-      '{"agent":"vibe","verificationOpensPullRequest":false}\n',
+      `{"agents":${everyStageJson("vibe")},"verificationOpensPullRequest":false}\n`,
     );
   });
 });
@@ -151,7 +168,7 @@ describe("run: models choice", () => {
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(await harness.savedSettingsText()).toBe(
-      '{"agent":"copilot","verificationOpensPullRequest":true,"models":{"implement":"no-such-model","summarize":"no-such-model","review":"no-such-model","fix":"no-such-model","verify":"no-such-model"}}\n',
+      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true,"models":{"implement":"no-such-model","summarize":"no-such-model","review":"no-such-model","fix":"no-such-model","verify":"no-such-model"}}\n`,
     );
   });
 });
@@ -164,7 +181,7 @@ describe("run: effort choice", () => {
         STAGE_EFFORT_PROMPT.test(config.message) ? "xhigh" : "",
     };
     const savedSettings =
-      '{"agent":"copilot","verificationOpensPullRequest":true,"effort":{"implement":{"default":"xhigh"},"summarize":{"default":"xhigh"},"review":{"default":"xhigh"},"fix":{"default":"xhigh"},"verify":{"default":"xhigh"}}}\n';
+      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true,"effort":{"implement":{"default":"xhigh"},"summarize":{"default":"xhigh"},"review":{"default":"xhigh"},"fix":{"default":"xhigh"},"verify":{"default":"xhigh"}}}\n`;
 
     const first = await harness.run([], {
       mode: MODE_INSTALL,
@@ -225,14 +242,14 @@ describe("run: effort choice", () => {
       }),
     );
     expect(await harness.savedSettingsText()).toBe(
-      '{"agent":"copilot","verificationOpensPullRequest":true,"models":{"review":"my-review-model"}}\n',
+      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true,"models":{"review":"my-review-model"}}\n`,
     );
   });
 
-  it("skips the effort section and keeps the saved efforts for vibe", async () => {
+  it("skips the effort questions and keeps the saved efforts for vibe", async () => {
     await harness.writeProjectFile(
       SETTINGS_PATH,
-      '{"agent":"vibe","effort":{"review":{"default":"low"}}}',
+      `{"agents":${everyStageJson("vibe")},"effort":{"review":{"default":"low"}}}`,
     );
     const messages: string[] = [];
 
@@ -252,8 +269,66 @@ describe("run: effort choice", () => {
       [],
     );
     expect(await harness.savedSettingsText()).toBe(
-      '{"agent":"vibe","verificationOpensPullRequest":true,"effort":{"review":{"default":"low"}}}\n',
+      `{"agents":${everyStageJson("vibe")},"verificationOpensPullRequest":true,"effort":{"review":{"default":"low"}}}\n`,
     );
+  });
+});
+
+describe("run: stage choices", () => {
+  it("saves the agent, model and effort chosen per stage and drops the old agent key", async () => {
+    await harness.writeProjectFile(SETTINGS_PATH, '{"agent":"copilot"}');
+    let agentSelects = 0;
+    const prompts: Prompts = {
+      ...acceptingPrompts,
+      select: async <Value>(config: {
+        choices: readonly SelectChoice<Value>[];
+        default?: Value;
+      }) => {
+        if (!config.choices.every((choice) => isAgent(choice.value))) {
+          return config.default ?? firstChoice(config.choices);
+        }
+        const stage = MODEL_STAGES[agentSelects];
+        agentSelects += 1;
+        const wanted = stage === "review" ? AGENT_CLAUDE : AGENT_COPILOT;
+        return (
+          config.choices.find((choice) => choice.value === wanted)?.value ??
+          firstChoice(config.choices)
+        );
+      },
+      input: async (config: { message: string }) => {
+        if (config.message === "review model") {
+          return "my-review-model";
+        }
+        return config.message === "implement thinking effort" ? "low" : "";
+      },
+      checkbox: async <Value>(config: {
+        choices: readonly CheckboxChoice<Value>[];
+      }) =>
+        config.choices
+          .filter(
+            (choice) =>
+              !isAgent(choice.value) ||
+              choice.value === AGENT_COPILOT ||
+              choice.value === AGENT_CLAUDE,
+          )
+          .map((choice) => choice.value),
+    };
+
+    const outcome = await harness.run([], { mode: MODE_INSTALL, prompts });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(await harness.savedSettings()).toEqual({
+      verificationOpensPullRequest: true,
+      agents: {
+        implement: AGENT_COPILOT,
+        summarize: AGENT_COPILOT,
+        review: AGENT_CLAUDE,
+        fix: AGENT_COPILOT,
+        verify: AGENT_COPILOT,
+      },
+      models: { review: "my-review-model" },
+      effort: { implement: { default: "low" } },
+    });
   });
 });
 
@@ -262,15 +337,21 @@ describe("run: agent selection", () => {
     ["default copilot", undefined, [], AGENT_COPILOT],
     ["flag claude", undefined, ["--agent", "claude"], AGENT_CLAUDE],
     ["flag with equals", undefined, ["--agent=claude"], AGENT_CLAUDE],
-    ["previous kept", '{"agent":"vibe"}', [], AGENT_VIBE],
+    ["previous kept", `{"agents":${everyStageJson("vibe")}}`, [], AGENT_VIBE],
     [
       "flag overrides previous",
-      '{"agent":"claude"}',
+      `{"agents":${everyStageJson("claude")}}`,
       ["--agent", "copilot"],
       AGENT_COPILOT,
     ],
-    ["broken previous falls back", '{"agent":"vim"}', [], AGENT_COPILOT],
-  ])("saves the agent: %s", async (_name, previous, args, expected) => {
+    [
+      "broken previous falls back",
+      '{"agents":{"implement":"vim"}}',
+      [],
+      AGENT_COPILOT,
+    ],
+    ["old agent key ignored", '{"agent":"vibe"}', [], AGENT_COPILOT],
+  ])("saves the stage agents: %s", async (_name, previous, args, expected) => {
     if (previous !== undefined) {
       await harness.writeProjectFile(SETTINGS_PATH, previous);
     }
@@ -278,23 +359,28 @@ describe("run: agent selection", () => {
     const outcome = await harness.run(args, { mode: MODE_INSTALL });
 
     expect(outcome.code).toBe(EXIT_OK);
-    expect((await harness.savedSettings()).agent).toBe(expected);
+    const saved = await harness.savedSettings();
+    expect(saved.agents).toEqual(everyStage(expected));
+    expect(saved).not.toHaveProperty("agent");
   });
 
-  it("preselects the linked agent over the saved one", async () => {
+  it("preselects the linked agent over the saved stage agents", async () => {
     expect((await harness.run(["--agent", "claude"])).code).toBe(EXIT_OK);
-    await harness.writeProjectFile(SETTINGS_PATH, '{"agent":"vibe"}');
+    await harness.writeProjectFile(
+      SETTINGS_PATH,
+      `{"agents":${everyStageJson("vibe")}}`,
+    );
 
     const outcome = await harness.run([], { mode: MODE_INSTALL });
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(await harness.savedSettings()).toEqual({
-      agent: AGENT_CLAUDE,
+      agents: everyStage(AGENT_CLAUDE),
       verificationOpensPullRequest: true,
     });
   });
 
-  it("links every checked agent and saves the overnight one", async () => {
+  it("links every checked agent and saves the stage agents", async () => {
     const prompts: Prompts = {
       ...acceptingPrompts,
       select: async <Value>(config: {
@@ -320,7 +406,9 @@ describe("run: agent selection", () => {
       "../../.yaawn/instructions",
     );
     await harness.expectRemoved([".vibe"]);
-    expect((await harness.savedSettings()).agent).toBe(AGENT_CLAUDE);
+    expect((await harness.savedSettings()).agents).toEqual(
+      everyStage(AGENT_CLAUDE),
+    );
   });
 
   it("keeps the links of every agent still linked on a re-run", async () => {
@@ -343,7 +431,9 @@ describe("run: agent selection", () => {
     expect(await harness.readProjectFile(".vibe/config.toml")).toContain(
       ".yaawn/skills",
     );
-    expect((await harness.savedSettings()).agent).toBe(AGENT_COPILOT);
+    expect((await harness.savedSettings()).agents).toEqual(
+      everyStage(AGENT_COPILOT),
+    );
   });
 
   it.each([
@@ -486,7 +576,9 @@ describe("run: install", () => {
     expect(outcome.stdout + outcome.stderr).toContain(
       fill(harness.messages().linksFailed, { count: "" }).trim(),
     );
-    expect((await harness.savedSettings()).agent).toBe(AGENT_CLAUDE);
+    expect((await harness.savedSettings()).agents).toEqual(
+      everyStage(AGENT_CLAUDE),
+    );
   });
 
   it("fails after reporting a taken link path with its ln -s command", async () => {

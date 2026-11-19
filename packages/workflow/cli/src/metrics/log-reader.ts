@@ -34,7 +34,8 @@ export interface RecordedPeak {
  * One session of a run; usage is undefined when the session logged none, label when it is not a string.
  * hasPeakContext tells whether the session has a peakContext key at all, whatever its value; peak is
  * undefined unless that value is a valid recorded peak. durationMs is undefined unless it is a non-negative whole
- * number of milliseconds.
+ * number of milliseconds. agent is the agent that ran the session; undefined ("unknown") unless it is non-empty text
+ * of at most MAX_NAME_LENGTH characters, as on lines written before each stage had its own agent.
  */
 export interface LoggedSession {
   readonly label: string | undefined;
@@ -42,6 +43,7 @@ export interface LoggedSession {
   readonly hasPeakContext: boolean;
   readonly peak: RecordedPeak | undefined;
   readonly durationMs: number | undefined;
+  readonly agent: string | undefined;
 }
 
 /**
@@ -489,6 +491,7 @@ function parseSession(session: Readonly<Record<string, unknown>>): LoggedSession
     hasPeakContext: "peakContext" in session,
     peak: parsePeak(session["peakContext"]),
     durationMs: isCount(durationMs) ? durationMs : undefined,
+    agent: boundedText(session["agent"], MAX_NAME_LENGTH),
   };
 }
 

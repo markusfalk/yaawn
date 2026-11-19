@@ -9,7 +9,7 @@ import {
   writeSync,
 } from "node:fs";
 import path from "node:path";
-import type { AgentName } from "../../../lib/yaawn-agents.js";
+import { type AgentName, agentNames } from "../../../lib/yaawn-agents.js";
 import type { PeakContext } from "./peak.js";
 import type { LaneOutcomeState, StageLabel } from "./stages.js";
 import { valueLabelPrefix, yaawnLabelPrefix } from "../../../lib/yaawn-labels.js";
@@ -50,9 +50,12 @@ export type RunStep = (typeof runSteps)[number];
 // peakContext means "not recorded"; log lines written before peaks existed
 // have no peakContext key at all. durationMs is the session's wall-clock
 // time; it is absent when not recorded, as on lines written before it existed.
+// agent is the agent that ran the session, i.e. its stage's agent; it is
+// absent on lines written before stages had their own agent, and on step lines.
 export interface LaneSession extends NamedSessionUsage {
   peakContext: PeakContext | null;
   durationMs?: number;
+  agent?: AgentName;
 }
 
 // What the lane writes into its own metrics file.
@@ -366,6 +369,13 @@ function durationOf(value: unknown): { durationMs?: number } {
   return valid ? { durationMs: value } : {};
 }
 
+// Only a known agent name is kept: anything else is dropped, never trusted,
+// and never loses the session.
+function sessionAgentOf(value: unknown): { agent?: AgentName } {
+  const agent = agentNames.find((name) => name === value);
+  return agent === undefined ? {} : { agent };
+}
+
 function sessionOf(value: unknown, label: string): LaneSession {
   const fields = fieldsOf(value, label);
   if (typeof fields.session !== "string" || !sessionLabelPattern.test(fields.session)) {
@@ -378,6 +388,7 @@ function sessionOf(value: unknown, label: string): LaneSession {
     usage,
     peakContext: peakContextOf(fields.peakContext),
     ...durationOf(fields.durationMs),
+    ...sessionAgentOf(fields.agent),
   };
 }
 

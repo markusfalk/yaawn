@@ -1,22 +1,58 @@
+import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import { type AgentSession, agentCli, agentToolFailure } from "./agent.js";
+import {
+  type AgentCommand,
+  type AgentSession,
+  agentCli,
+  agentToolFailure,
+  readStageAgents,
+} from "./agent.js";
+import {
+  type SessionSpec,
+  fixSession,
+  implementSession,
+  reviewSession,
+  summarizeSession,
+} from "./session-specs.js";
 
-const { execFileMock, succeedsMock, settings } = vi.hoisted(() => ({
+const { execFileMock, spawnMock, succeedsMock, settings } = vi.hoisted(() => ({
   execFileMock: vi.fn(),
+  spawnMock: vi.fn(),
   succeedsMock: vi.fn(),
   settings: { text: null as string | null },
 }));
 
+const mainCopyPath = "/project/main";
+
+// git as a lane worktree sees it: the settings file is read from the main
+// copy on the default branch, not from the lane.
+const gitAnswers = vi.hoisted(
+  () =>
+    new Map<string, string>([
+      [
+        "worktree list --porcelain",
+        [
+          "worktree /project/.git\nbare\n",
+          "worktree /project/yaawn-142-lane\nHEAD 1111111111111111111111111111111111111111\nbranch refs/heads/yaawn-142-lane\n",
+          "worktree /project/main\nHEAD 2222222222222222222222222222222222222222\nbranch refs/heads/main\n",
+        ].join("\n"),
+      ],
+      ["rev-parse --path-format=absolute --git-common-dir", "/project/.git\n"],
+      ["--git-dir /project/.git symbolic-ref --quiet --short HEAD", "main\n"],
+    ]),
+);
+
 vi.mock("node:fs", async (importOriginal) => {
   const fs = await importOriginal<typeof import("node:fs")>();
+  const { join } = await import("node:path");
   const { settingsPath } = await import("../../../lib/yaawn-paths.js");
   return {
     ...fs,
     readFileSync: ((path: unknown, ...rest: unknown[]) => {
-      if (path !== settingsPath)
+      if (path !== join(mainCopyPath, settingsPath))
         return (fs.readFileSync as (...args: unknown[]) => unknown)(path, ...rest);
       if (settings.text === null)
         throw Object.assign(new Error("missing"), { code: "ENOENT" });
@@ -25,10 +61,20 @@ vi.mock("node:fs", async (importOriginal) => {
   };
 });
 
-vi.mock("node:child_process", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("node:child_process")>()),
-  execFile: execFileMock,
-}));
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  function execFileSync(file: unknown, ...rest: unknown[]): unknown {
+    const [args] = rest;
+    const answer = file === "git" && Array.isArray(args) ? gitAnswers.get(args.join(" ")) : undefined;
+    return answer ?? (actual.execFileSync as (...all: unknown[]) => unknown)(file, ...rest);
+  }
+  return {
+    ...actual,
+    execFile: execFileMock,
+    execFileSync: execFileSync as typeof actual.execFileSync,
+    spawn: spawnMock,
+  };
+});
 
 vi.mock("../../../lib/yaawn-gh.js", () => ({ succeeds: succeedsMock }));
 
@@ -252,8 +298,83 @@ describe("agentCli: codex", () => {
   });
 });
 
-describe("agentToolFailure", () => {
+describe("per-stage agent", () => {
+  const target = { number: 142, title: "t", body: "", labels: [], blockedBy: [] };
+
   afterEach(() => {
+    settings.text = null;
+  });
+
+  function commandOf(spec: SessionSpec): AgentCommand {
+    return agentCli(spec.agent, { ...session, kind: spec.kind });
+  }
+
+  it("starts each stage with the agent and model saved for that stage", () => {
+    settings.text = JSON.stringify({
+      agents: {
+        implement: "claude",
+        summarize: "copilot",
+        review: "codex",
+        fix: "vibe",
+        verify: "copilot",
+      },
+      models: { implement: "impl-model", review: "review-model" },
+    });
+
+    const implement = commandOf(
+      implementSession(target, { index: 1, step: "Step 1" }),
+    );
+    const review = commandOf(
+      reviewSession(target, { index: 1, count: 1, files: [] }),
+    );
+
+    expect(implement.binary).toBe("claude");
+    expect(valueAfter(implement.args, "--model")).toBe("impl-model");
+    expect(review.binary).toBe("codex");
+    expect(valueAfter(review.args, "-m")).toBe("review-model");
+    expect(commandOf(summarizeSession(target)).binary).toBe("copilot");
+    expect(commandOf(fixSession(target, "blocking")).binary).toBe("vibe");
+  });
+
+  it.each([
+    ["missing", { review: "claude" }],
+    ["not an allow-listed agent", { implement: "/bin/sh" }],
+  ])("stops a stage whose saved agent is %s, with a hint to re-run the setup", (_case, agents) => {
+    settings.text = JSON.stringify({ agents });
+
+    expect(() => implementSession(target, { index: 1, step: "Step 1" })).toThrow(
+      /implement stage.*re-run the setup/,
+    );
+  });
+});
+
+describe("readStageAgents", () => {
+  afterEach(() => {
+    settings.text = null;
+  });
+
+  it("names every stage without a usable saved agent in one failure with the re-run-setup hint", () => {
+    settings.text = JSON.stringify({
+      agents: { implement: "claude", summarize: "copilot", fix: "/bin/sh", verify: "codex" },
+    });
+
+    expect(readStageAgents()).toEqual({
+      ok: false,
+      failure:
+        '.yaawn/yaawn-settings.json: no agent saved for the review stage; unknown agent "/bin/sh" for the fix stage (expected one of: copilot, claude, vibe, codex) — re-run the setup (npx @yaawn/workflow)',
+    });
+  });
+});
+
+describe("agentToolFailure", () => {
+  beforeEach(() => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+    vi.stubEnv("COPILOT_GITHUB_TOKEN", "test-token");
+    vi.stubEnv("MISTRAL_API_KEY", "test-key");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
     execFileMock.mockReset();
     succeedsMock.mockReset();
   });
@@ -271,7 +392,7 @@ describe("agentToolFailure", () => {
   it("fails a claude older than 2.1.211", async () => {
     claudeVersion("2.1.210 (Claude Code)\n");
 
-    expect(await agentToolFailure({ ok: true, agent: "claude" })).toBe(
+    expect(await agentToolFailure("claude")).toBe(
       "claude 2.1.211+ needed (found 2.1.210)",
     );
     expect(execFileMock).toHaveBeenCalledWith(
@@ -285,13 +406,13 @@ describe("agentToolFailure", () => {
   it("passes claude 2.1.211", async () => {
     claudeVersion("2.1.211 (Claude Code)\n");
 
-    expect(await agentToolFailure({ ok: true, agent: "claude" })).toBeNull();
+    expect(await agentToolFailure("claude")).toBeNull();
   });
 
   it("fails an unparsable claude version", async () => {
     claudeVersion("Claude Code nightly\n");
 
-    expect(await agentToolFailure({ ok: true, agent: "claude" })).toMatch(
+    expect(await agentToolFailure("claude")).toMatch(
       /unreadable claude version/,
     );
   });
@@ -299,15 +420,15 @@ describe("agentToolFailure", () => {
   it("fails an agent that is not installed", async () => {
     succeedsMock.mockResolvedValue(false);
 
-    expect(await agentToolFailure({ ok: true, agent: "vibe" })).toBe("vibe not installed");
+    expect(await agentToolFailure("vibe")).toBe("vibe not installed");
     expect(succeedsMock).toHaveBeenCalledWith("which", ["vibe"]);
   });
 
   it("never probes the version of copilot or vibe", async () => {
     installed();
 
-    expect(await agentToolFailure({ ok: true, agent: "copilot" })).toBeNull();
-    expect(await agentToolFailure({ ok: true, agent: "vibe" })).toBeNull();
+    expect(await agentToolFailure("copilot")).toBeNull();
+    expect(await agentToolFailure("vibe")).toBeNull();
     expect(execFileMock).not.toHaveBeenCalled();
   });
 });
@@ -336,13 +457,13 @@ describe("agentToolFailure: codex", () => {
   it("fails codex until it is signed in, then passes it with no version probe", async () => {
     succeedsMock.mockResolvedValue(true);
 
-    expect(await agentToolFailure({ ok: true, agent: "codex" })).toBe(
+    expect(await agentToolFailure("codex")).toBe(
       `codex not signed in: no readable ${path.join(codexHome, "auth.json")} (run codex login)`,
     );
 
     signIn();
 
-    expect(await agentToolFailure({ ok: true, agent: "codex" })).toBeNull();
+    expect(await agentToolFailure("codex")).toBeNull();
     expect(succeedsMock).toHaveBeenCalledWith("which", ["codex"]);
     expect(execFileMock).not.toHaveBeenCalled();
   });
@@ -350,7 +471,7 @@ describe("agentToolFailure: codex", () => {
   it("names both missing pieces when codex is neither installed nor signed in", async () => {
     succeedsMock.mockResolvedValue(false);
 
-    expect(await agentToolFailure({ ok: true, agent: "codex" })).toBe(
+    expect(await agentToolFailure("codex")).toBe(
       `codex not installed; codex not signed in: no readable ${path.join(codexHome, "auth.json")} (run codex login)`,
     );
   });
@@ -359,7 +480,7 @@ describe("agentToolFailure: codex", () => {
     succeedsMock.mockResolvedValue(true);
     mkdirSync(path.join(codexHome, "auth.json"));
 
-    expect(await agentToolFailure({ ok: true, agent: "codex" })).toMatch(
+    expect(await agentToolFailure("codex")).toMatch(
       /^codex not signed in/,
     );
   });
@@ -369,8 +490,104 @@ describe("agentToolFailure: codex", () => {
     vi.stubEnv("CODEX_HOME", "");
     vi.stubEnv("HOME", codexHome);
 
-    expect(await agentToolFailure({ ok: true, agent: "codex" })).toBe(
+    expect(await agentToolFailure("codex")).toBe(
       `codex not signed in: no readable ${path.join(codexHome, ".codex", "auth.json")} (run codex login)`,
+    );
+  });
+});
+
+describe("agentToolFailure: claude, copilot and vibe sign-in", () => {
+  let home: string;
+
+  // Every probe the check spawns exits with this code unless a test says otherwise.
+  const probesExit = (exitCode: (command: string, args: string[]) => number) =>
+    spawnMock.mockImplementation((command: string, args: string[]) => {
+      const probe = new EventEmitter();
+      queueMicrotask(() => probe.emit("close", exitCode(command, args)));
+      return probe;
+    });
+
+  beforeEach(() => {
+    home = mkdtempSync(path.join(tmpdir(), "yaawn-agent-home-"));
+    vi.stubEnv("HOME", home);
+    [
+      "CLAUDE_CONFIG_DIR", "COPILOT_HOME", "VIBE_HOME",
+      "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN",
+      "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
+      "COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "MISTRAL_API_KEY",
+    ].forEach((name) => vi.stubEnv(name, ""));
+    succeedsMock.mockResolvedValue(true);
+    execFileMock.mockImplementation(
+      (_command: string, _args: string[], _options: unknown, callback: (error: Error | null, result: { stdout: string; stderr: string }) => void) =>
+        callback(null, { stdout: "2.1.211 (Claude Code)\n", stderr: "" }),
+    );
+    probesExit(() => 1);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(home, { recursive: true, force: true });
+    execFileMock.mockReset();
+    spawnMock.mockReset();
+    succeedsMock.mockReset();
+  });
+
+  const writeHomeFile = (relativePath: string, text: string) => {
+    mkdirSync(path.dirname(path.join(home, relativePath)), { recursive: true });
+    writeFileSync(path.join(home, relativePath), text);
+  };
+
+  it("fails a signed-out claude naming where it looked and how to sign in", async () => {
+    expect(await agentToolFailure("claude")).toBe(
+      `claude not signed in: no ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN, no readable ${path.join(home, ".claude", ".credentials.json")}, no keychain login and claude auth status fails (run claude, then /login)`,
+    );
+  });
+
+  it("passes claude once claude auth status reports a login", async () => {
+    probesExit((command, args) => (command === "claude" && args.join(" ") === "auth status" ? 0 : 1));
+
+    expect(await agentToolFailure("claude")).toBeNull();
+  });
+
+  it("fails a signed-out copilot naming where it looked and how to sign in", async () => {
+    expect(await agentToolFailure("copilot")).toBe(
+      `copilot not signed in: no COPILOT_GITHUB_TOKEN, GH_TOKEN or GITHUB_TOKEN, no logged-in user in ${path.join(home, ".copilot", "config.json")} and no gh login (run copilot login)`,
+    );
+  });
+
+  it("passes copilot with a logged-in user in its config", async () => {
+    writeHomeFile(
+      ".copilot/config.json",
+      '// written by copilot\n{ "lastLoggedInUser": { "host": "https://github.com", "login": "octocat" } }\n',
+    );
+
+    expect(await agentToolFailure("copilot")).toBeNull();
+  });
+
+  it("does not count copilot's empty login-user list as signed in", async () => {
+    writeHomeFile(".copilot/config.json", '{ "loggedInUsers": [] }\n');
+
+    expect(await agentToolFailure("copilot")).toMatch(/^copilot not signed in/);
+  });
+
+  it("fails a signed-out vibe naming where it looked and how to sign in", async () => {
+    expect(await agentToolFailure("vibe")).toBe(
+      `vibe not signed in: no MISTRAL_API_KEY, no readable ${path.join(home, ".vibe", ".env")} and no keychain key (run vibe --setup)`,
+    );
+  });
+
+  it("passes vibe with the key variable its provider config names", async () => {
+    writeHomeFile(".vibe/config.toml", '[[providers]]\napi_key_env_var = "OTHER_PROVIDER_KEY"\n');
+    vi.stubEnv("OTHER_PROVIDER_KEY", "test-key");
+
+    expect(await agentToolFailure("vibe")).toBeNull();
+  });
+
+  it("discards the output of every sign-in probe, so no credential reaches the run", async () => {
+    await Promise.all([agentToolFailure("claude"), agentToolFailure("copilot"), agentToolFailure("vibe")]);
+
+    expect(spawnMock.mock.calls.map(([, , options]) => options)).toEqual(
+      spawnMock.mock.calls.map(() => expect.objectContaining({ stdio: "ignore" })),
     );
   });
 });

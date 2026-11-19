@@ -1,11 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import { LoadError, UnknownAgentError, ValidationError } from "./errors.js";
+import { LoadError, ValidationError } from "./errors.js";
 
 /**
  * Coding agents the installer can set up. They are the only values
- * accepted for --agent, the wizard's agent section and the project's
+ * accepted for --agent, the wizard's agent sections and the project's
  * settings file.
  */
 export const AGENT_COPILOT = "copilot";
@@ -39,7 +39,7 @@ export function isAgent(value: unknown): value is Agent {
 }
 
 /** The keys of the settings file; any other key is dropped on the next write. */
-export const SETTING_AGENT = "agent";
+export const SETTING_AGENTS = "agents";
 export const SETTING_VERIFICATION_OPENS_PULL_REQUEST =
   "verificationOpensPullRequest";
 export const SETTING_CONTEXT_LIMIT_TOKENS = "contextLimitTokens";
@@ -56,6 +56,9 @@ export const MODEL_STAGES = [
 ] as const;
 
 export type ModelStage = (typeof MODEL_STAGES)[number];
+
+/** The agent chosen per stage; a stage is absent when no agent is saved for it. */
+export type AgentsSetting = Partial<Record<ModelStage, Agent>>;
 
 /** The model chosen per stage; a stage is absent when the agent's default model applies. */
 export type ModelsSetting = Partial<Record<ModelStage, string>>;
@@ -74,7 +77,7 @@ export const DEFAULT_CONTEXT_LIMIT_TOKENS = 120_000;
 
 /** The allow-listed choices the settings file holds; a key is absent when no valid choice is saved. */
 export interface ProjectSettings {
-  readonly agent?: Agent;
+  readonly agents?: AgentsSetting;
   readonly verificationOpensPullRequest?: boolean;
   readonly contextLimitTokens?: number;
   readonly models?: ModelsSetting;
@@ -82,12 +85,12 @@ export interface ProjectSettings {
 }
 
 /**
- * Returns the agent saved in the settings file at filePath, or undefined
- * when the file is missing, not a regular file, oversized, unparsable or
- * names an agent outside the allow-list, so callers fall back safely.
+ * Returns the agent saved per stage in the settings file at filePath, or
+ * undefined when the file cannot be read safely or holds no valid stage
+ * agent. Unknown stage keys and agents outside the allow-list are left out.
  */
-export function readAgentSetting(filePath: string): Agent | undefined {
-  return readProjectSettings(filePath).agent;
+export function readAgentsSetting(filePath: string): AgentsSetting | undefined {
+  return readProjectSettings(filePath).agents;
 }
 
 /**
@@ -173,16 +176,16 @@ function allowListed(document: object | undefined): ProjectSettings {
   if (document === undefined) {
     return {};
   }
-  const agent = ownValue(document, SETTING_AGENT);
   const verificationOpensPullRequest = ownValue(
     document,
     SETTING_VERIFICATION_OPENS_PULL_REQUEST,
   );
   const contextLimitTokens = ownValue(document, SETTING_CONTEXT_LIMIT_TOKENS);
+  const stageAgents = allowListedAgents(ownValue(document, SETTING_AGENTS));
   const models = allowListedModels(ownValue(document, SETTING_MODELS));
   const effort = allowListedEffort(ownValue(document, SETTING_EFFORT));
   return {
-    ...(isAgent(agent) ? { agent } : {}),
+    ...(stageAgents === undefined ? {} : { agents: stageAgents }),
     ...(typeof verificationOpensPullRequest === "boolean"
       ? { verificationOpensPullRequest }
       : {}),
@@ -190,6 +193,21 @@ function allowListed(document: object | undefined): ProjectSettings {
     ...(models === undefined ? {} : { models }),
     ...(effort === undefined ? {} : { effort }),
   };
+}
+
+/** The known stages of value with an allow-listed agent, or undefined when none is left. */
+function allowListedAgents(value: unknown): AgentsSetting | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const stageAgents: AgentsSetting = {};
+  for (const stage of MODEL_STAGES) {
+    const agent = ownValue(value, stage);
+    if (isAgent(agent)) {
+      stageAgents[stage] = agent;
+    }
+  }
+  return Object.keys(stageAgents).length === 0 ? undefined : stageAgents;
 }
 
 /** The known stages of value with a non-empty string model, or undefined when none is left. */
@@ -379,18 +397,6 @@ function parseObject(text: string): object | undefined {
 }
 
 /**
- * Saves agent in the settings file at filePath, keeping its other
- * allow-listed choices. The caller must have contained filePath inside
- * the project.
- */
-export function writeAgentSetting(filePath: string, agent: string): void {
-  if (!isAgent(agent)) {
-    throw new UnknownAgentError(agent);
-  }
-  updateProjectSettings(filePath, { agent });
-}
-
-/**
  * Saves whether verification opens a pull request in the settings file at
  * filePath, keeping its other allow-listed choices. The caller must have
  * contained filePath inside the project.
@@ -405,6 +411,22 @@ export function writeVerificationOpensPullRequestSetting(
     );
   }
   updateProjectSettings(filePath, { verificationOpensPullRequest: enabled });
+}
+
+/**
+ * Saves the agent per stage in the settings file at filePath, replacing the
+ * saved agents and keeping its other allow-listed choices. Unknown stage
+ * keys and agents outside the allow-list are dropped. The caller must have
+ * contained filePath inside the project.
+ */
+export function writeAgentsSetting(
+  filePath: string,
+  stageAgents: AgentsSetting,
+): void {
+  writeProjectSettings(filePath, {
+    ...readProjectSettings(filePath),
+    agents: allowListedAgents(stageAgents),
+  });
 }
 
 /**
@@ -514,7 +536,7 @@ function writeProjectSettings(
 /** The settings in a stable key order, so the file does not churn between writes. */
 function orderedSettings(settings: ProjectSettings): ProjectSettings {
   return {
-    ...(settings.agent === undefined ? {} : { agent: settings.agent }),
+    ...(settings.agents === undefined ? {} : { agents: settings.agents }),
     ...(settings.verificationOpensPullRequest === undefined
       ? {}
       : {

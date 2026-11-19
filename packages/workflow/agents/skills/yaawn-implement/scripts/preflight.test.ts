@@ -3,8 +3,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { StageAgents, StageAgentsRead } from "./agent.js";
 import type { LaunchRequest } from "./launch-request.js";
-import { checkedLanes } from "./preflight.js";
+import { settingsPath } from "../../../lib/yaawn-paths.js";
+import { checkedLanes, preflightMany } from "./preflight.js";
 
 interface FakeIssue {
   ready: boolean;
@@ -175,7 +177,8 @@ vi.mock("../../../lib/yaawn-main-copy-sync.js", async (importOriginal) => ({
   fetchMainCopy: async () => ({ ok: true, state: { kind: "up-to-date" } }),
 }));
 
-vi.mock("../../../lib/yaawn-worktrees.js", () => ({
+vi.mock("../../../lib/yaawn-worktrees.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/yaawn-worktrees.js")>()),
   uncommittedChanges: async () => "",
   registeredWorktrees: () => new Set<string>(),
   laneWorktreeAndBranch: (issue: number) => ({
@@ -186,15 +189,22 @@ vi.mock("../../../lib/yaawn-worktrees.js", () => ({
 
 const readyLaunch: LaunchRequest = { issues: [], ready: true, maxParallel: null, debug: false };
 const explicitLaunch = (...issues: number[]): LaunchRequest => ({ ...readyLaunch, issues, ready: false });
-const agent = { ok: true, agent: "copilot" } as const;
+const stagesOn = (agents: Partial<StageAgents>): Extract<StageAgentsRead, { ok: true }> => ({
+  ok: true,
+  agents: { implement: "copilot", summarize: "copilot", review: "copilot", fix: "copilot", verify: "copilot", ...agents },
+});
+const agent = stagesOn({});
 
 // The bare-repo layout: the project root holds the bare .git.
 let projectRoot: string;
+// The main copy of the bare-repo layout, where the settings file lives.
+let mainCopyDir: string;
 let printed: string[] = [];
 
 beforeAll(() => {
   projectRoot = mkdtempSync(path.join(tmpdir(), "yaawn-preflight-project-"));
   execFileSync("git", ["init", "--bare", "-q", path.join(projectRoot, ".git")], { stdio: "ignore" });
+  mainCopyDir = path.join(projectRoot, "main");
 });
 
 afterAll(() => {
@@ -209,6 +219,9 @@ beforeEach(() => {
     { pid: 424242, executable: "/usr/local/bin/copilot", cwd: "/elsewhere/another-project" },
   ];
   vi.stubEnv("GIT_DIR", path.join(projectRoot, ".git"));
+  // Signed in through the environment, so no sign-in probe reaches the system.
+  vi.stubEnv("COPILOT_GITHUB_TOKEN", "test-token");
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
   vi.spyOn(console, "log").mockImplementation((line: unknown) => {
     printed.push(String(line));
   });
@@ -221,6 +234,34 @@ afterEach(() => {
 
 const laneIssues = (checked: Awaited<ReturnType<typeof checkedLanes>>): number[] | null =>
   checked?.lanes.map((lane) => lane.issue) ?? null;
+
+describe("pre-flight of the stage agents", () => {
+  beforeEach(() => {
+    fakeRepository.issues = new Map<number, FakeIssue>([
+      [5, { ready: true, state: "OPEN", blockedBy: [], assignee: "me" }],
+    ]);
+  });
+
+  it("fails with the re-run-setup hint when a stage has no saved agent in the main copy's settings", async () => {
+    const { review: _unsaved, ...agents } = stagesOn({}).agents;
+    mkdirSync(path.join(mainCopyDir, ".yaawn"), { recursive: true });
+    writeFileSync(path.join(mainCopyDir, settingsPath), JSON.stringify({ agents }));
+
+    const launched = await preflightMany(readyLaunch);
+
+    expect(launched).toBe(false);
+    expect(printed).toEqual([
+      `FAIL ${settingsPath}: no agent saved for the review stage — re-run the setup (npx @yaawn/workflow)`,
+    ]);
+  });
+
+  it("checks each distinct stage agent's tool and names the stages of one that is not ready", async () => {
+    const checked = await checkedLanes(readyLaunch, stagesOn({ summarize: "claude", fix: "claude" }));
+
+    expect(checked).toBeNull();
+    expect(printed).toEqual(["FAIL summarize, fix stages: agent claude — unreadable claude version"]);
+  });
+});
 
 describe("pre-flight with native blocking links", () => {
   it("skips blocked ready issues, names their blockers and the chain, and launches the rest", async () => {
@@ -393,7 +434,7 @@ function writeRollout(
 
 describe("pre-flight with codex", () => {
   let codexHome: string;
-  const codex = { ok: true, agent: "codex" } as const;
+  const codex = stagesOn({ implement: "codex", summarize: "codex", review: "codex", fix: "codex", verify: "codex" });
 
   beforeEach(() => {
     codexHome = mkdtempSync(path.join(tmpdir(), "yaawn-codex-home-"));
@@ -413,7 +454,7 @@ describe("pre-flight with codex", () => {
 
     expect(blocked).toBeNull();
     expect(printed).toContain(
-      `FAIL codex not signed in: no readable ${path.join(codexHome, "auth.json")} (run codex login)`,
+      `FAIL implement, summarize, review, fix, verify stages: agent codex — codex not signed in: no readable ${path.join(codexHome, "auth.json")} (run codex login)`,
     );
 
     printed = [];

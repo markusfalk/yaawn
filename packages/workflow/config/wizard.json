@@ -28,10 +28,10 @@
       "default": "copilot"
     },
     {
-      "id": "agent",
-      "title": "Overnight Agent",
-      "description": "What coding agent should run the overnight sessions? Overnight runs use only one.",
-      "kind": "single-select",
+      "id": "stage-choices",
+      "title": "Overnight Stages",
+      "description": "What agent, model and thinking effort should each overnight stage use? Asked per stage in order (implement, summarize, review, fix, verify): first its agent, offering only the agents checked above, then that agent's model, then its thinking effort when the agent takes one. A stage whose model differs from the agent's default model also asks the effort for that model. Each shows its current choice: the saved one, else the agent's default model and effort; a stage without a saved agent preselects none. Valid levels differ per agent and model, so any level is taken as typed.",
+      "kind": "stage-choices",
       "targetFile": "",
       "placeholder": "",
       "options": [
@@ -51,24 +51,7 @@
           "value": "codex",
           "label": "OpenAI Codex"
         }
-      ],
-      "default": "copilot"
-    },
-    {
-      "id": "models",
-      "title": "Overnight Models",
-      "description": "What model should the overnight agent use for each stage? Each stage shows its current model: the saved one, else the overnight agent's default.",
-      "kind": "models-list",
-      "targetFile": "",
-      "placeholder": ""
-    },
-    {
-      "id": "effort",
-      "title": "Overnight Thinking Effort",
-      "description": "How much should the overnight agent think in each stage? Asked per stage right after that stage's model. A stage whose model differs from the agent's default model also asks the effort for that model. Each shows its current effort: the saved one, else the overnight agent's default. Valid levels differ per agent and model, so any level is taken as typed.",
-      "kind": "effort-list",
-      "targetFile": "",
-      "placeholder": ""
+      ]
     },
     {
       "id": "definition-of-done",
@@ -131,7 +114,7 @@
     }
   ],
   "messages": {
-    "help": "@yaawn/workflow v{version} — installs .yaawn/ skills, instructions and config and .github/ issue templates\n\nUsage:\n  npx @yaawn/workflow [options]\n  npx @yaawn/workflow metrics\n\nCommands:\n  metrics          Print the token trend and the peak context limit check\n                   of the runs in .yaawn/metrics/runs/*.jsonl, then\n                   let you pick an issue to see its token details over\n                   all its runs; takes no arguments and needs a terminal\n\nOptions:\n  --agent <name>   Coding agent to preselect: copilot, claude, vibe or\n                   codex; the only agent checked for the project and the\n                   preselected overnight agent. Omitted: the agents\n                   whose yaawn links already exist, else the saved\n                   choice, else copilot. Other values exit with code 1\n  --uninstall      Remove the yaawn files after listing them and asking\n  -v, --version    Print the version\n  -h, --help       Show this help\n\nThe setup asks, one question after another, for the coding agents your\nteam uses in the project (check one or more), the one of them that runs\novernight sessions (only one, as overnight runs can only use one; saved\nin .yaawn/yaawn-settings.json), then for each overnight stage in order\n(implement, summarize, review, fix and verify) the model it uses and,\nright after it, the thinking effort it uses, and for the model of a stage\nwhen that model differs from the agent's default (enter keeps the shown\nmodel or effort, levels are not checked, and only models and efforts\nthat differ from the agent's defaults are saved in\n.yaawn/yaawn-settings.json), your team's definition of done,\nyour verification commands, whether a\npassing verification opens a pull request (default yes; saved in\n.yaawn/yaawn-settings.json), the user roles your stories are written for\n(one file per role in .yaawn/roles/; none listed means Developer), the GitHub\nprojects new issues are added to (written to the projects line of the\n.github/ issue templates), and which languages your project uses. Only\nthe matching language-tagged instructions (yaawn-*.<lang>.instructions.md)\nare installed. Nothing is written until the setup is complete; ctrl+c\ncancels without writing anything. The installer needs a terminal and\nstops with an error without one.\n\nThen .yaawn/ is linked for every checked agent, and only for them:\nCopilot gets .github/instructions/yaawn and .github/skills, Claude Code\ngets .claude/rules/yaawn and one link per skill and output style in\n.claude/skills/ and .claude/output-styles/, Vibe gets \".yaawn/skills\"\nin skill_paths of .vibe/config.toml, and Codex gets one link per skill\nin .agents/skills/ and a root AGENTS.md link to\n.yaawn/instructions/yaawn-codex.instructions.md. The links of the\nunchecked agents are removed. yaawn never edits or overwrites a file of\nyour own: an existing AGENTS.md or CLAUDE.md and your own skills in\n.agents/skills/ stay untouched. A link that cannot be created, such as\nAGENTS.md when the project already has one, is reported with the ln -s\ncommand to run by hand, and the installer exits with an error.\n\nWhen yaawn is already installed, the installer first asks whether to\ninstall / update or uninstall. Uninstall removes only the files and\nagent links yaawn installed, keeps .yaawn/plans/, .yaawn/roles/,\n.yaawn/adr/ and your answers, and is cancelled unless you confirm.",
+    "help": "@yaawn/workflow v{version} — installs .yaawn/ skills, instructions and config and .github/ issue templates\n\nUsage:\n  npx @yaawn/workflow [options]\n  npx @yaawn/workflow metrics\n\nCommands:\n  metrics          Print the token trend and the peak context limit check\n                   of the runs in .yaawn/metrics/runs/*.jsonl, then\n                   let you pick an issue to see its token details over\n                   all its runs; takes no arguments and needs a terminal\n\nOptions:\n  --agent <name>   Coding agent to check for the project: copilot, claude,\n                   vibe or codex; the only agent checked and so the only\n                   one offered for the overnight stages. Omitted: the\n                   agents whose yaawn links already exist, else the\n                   saved stage agents, else copilot. Other values exit\n                   with code 1\n  --uninstall      Remove the yaawn files after listing them and asking\n  -v, --version    Print the version\n  -h, --help       Show this help\n\nThe setup asks, one question after another, for the coding agents your\nteam uses in the project (check one or more), then for each overnight\nstage in order (implement, summarize, review, fix and verify) the agent\nthat runs it (one of the checked agents), the model that agent uses and,\nright after it, the thinking effort it uses (not asked for an agent that takes none, such as Mistral\nVibe), and for the model of a stage when that model\ndiffers from the agent's default (enter keeps the shown model or\neffort, levels are not checked; the agent of every stage and only models and efforts that\ndiffer from the agent's defaults are saved in\n.yaawn/yaawn-settings.json), your team's definition of done,\nyour verification commands, whether a\npassing verification opens a pull request (default yes; saved in\n.yaawn/yaawn-settings.json), the user roles your stories are written for\n(one file per role in .yaawn/roles/; none listed means Developer), the GitHub\nprojects new issues are added to (written to the projects line of the\n.github/ issue templates), and which languages your project uses. Only\nthe matching language-tagged instructions (yaawn-*.<lang>.instructions.md)\nare installed. Nothing is written until the setup is complete; ctrl+c\ncancels without writing anything. The installer needs a terminal and\nstops with an error without one.\n\nThen .yaawn/ is linked for every checked agent, and only for them:\nCopilot gets .github/instructions/yaawn and .github/skills, Claude Code\ngets .claude/rules/yaawn and one link per skill and output style in\n.claude/skills/ and .claude/output-styles/, Vibe gets \".yaawn/skills\"\nin skill_paths of .vibe/config.toml, and Codex gets one link per skill\nin .agents/skills/ and a root AGENTS.md link to\n.yaawn/instructions/yaawn-codex.instructions.md. The links of the\nunchecked agents are removed. yaawn never edits or overwrites a file of\nyour own: an existing AGENTS.md or CLAUDE.md and your own skills in\n.agents/skills/ stay untouched. A link that cannot be created, such as\nAGENTS.md when the project already has one, is reported with the ln -s\ncommand to run by hand, and the installer exits with an error.\n\nWhen yaawn is already installed, the installer first asks whether to\ninstall / update or uninstall. Uninstall removes only the files and\nagent links yaawn installed, keeps .yaawn/plans/, .yaawn/roles/,\n.yaawn/adr/ and your answers, and is cancelled unless you confirm.",
     "version": "@yaawn/workflow v{version}",
     "headerTitle": "yaawn setup",
     "introTitle": "yaawn",
@@ -171,8 +154,9 @@
     "onlyOption": "{option} is the only choice, so it is selected.",
     "selectedCount": "{count} selected",
     "noneSelected": "none selected",
+    "stageAgentPrompt": "{stage} agent",
     "modelPrompt": "{stage} model",
-    "modelsKeepHint": "Press enter to keep the shown model, or type another model name. Only models that differ from the overnight agent's defaults are saved in .yaawn/yaawn-settings.json.",
+    "modelsKeepHint": "Press enter to keep the shown model, or type another model name. Only models that differ from the stage agent's defaults are saved in .yaawn/yaawn-settings.json.",
     "effortPrompt": "{stage} thinking effort",
     "modelEffortPrompt": "{stage} thinking effort with {model}",
     "effortKeepHint": "Press enter to keep the shown effort, or type another level. Levels are not checked here; the agent reports one it does not support when a session starts. Only efforts that differ from the defaults are saved in .yaawn/yaawn-settings.json.",
@@ -274,6 +258,7 @@
     "metricsShare": "{percent}%",
     "metricsDetailsRuns": "Runs from {first} to {latest}: {runs}",
     "metricsDetailsAgents": "Agents: {agents}",
+    "metricsDetailsStageAgents": "{stage} ({agents})",
     "metricsAgentUnknown": "unknown",
     "metricsColumnName": "stage / session",
     "metricsColumnFresh": "fresh",

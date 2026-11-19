@@ -1,6 +1,6 @@
-import { execFile } from "node:child_process";
-import { constants, readFileSync } from "node:fs";
-import { access, stat } from "node:fs/promises";
+import { execFile, spawn } from "node:child_process";
+import { type Stats, constants, readFileSync } from "node:fs";
+import { access, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -8,13 +8,11 @@ import { type AgentName, agentNames } from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import { succeeds } from "../../../lib/yaawn-gh.js";
 import { settingsPath } from "../../../lib/yaawn-paths.js";
+import { mainCopy } from "../../../lib/yaawn-worktrees.js";
 
-// The coding agent CLI that runs the sessions. The binary only ever comes
-// from this fixed allow-list — never from the settings file or a flag as
-// free text — and is spawned with an argument array, never through a shell.
-
-export type AgentChoice =
-  { ok: true; agent: AgentName } | { ok: false; failure: string };
+// The coding agent CLI that runs each stage's sessions. The binary only ever
+// comes from this fixed allow-list — never from the settings file as free
+// text — and is spawned with an argument array, never through a shell.
 
 export type SessionKind =
   "implement" | "summarize" | "review" | "fix" | "verify";
@@ -45,14 +43,8 @@ export interface AgentCommand {
   stdin: string | null;
 }
 
-export interface AgentArguments {
-  agentOption: string | null;
-  rest: string[];
-}
-
 const execFileAsync = promisify(execFile);
-const defaultAgent: AgentName = "copilot";
-const agentFlag = "--agent";
+const removedAgentFlag = "--agent";
 const maxShownValueLength = 40;
 
 // Per agent and stage defaults; the settings file's `models` overrides them.
@@ -94,17 +86,9 @@ function shownValue(value: unknown): string {
     : "none";
 }
 
-function agentFrom(value: unknown, source: string): AgentChoice {
-  if (isAgentName(value)) return { ok: true, agent: value };
-  return {
-    ok: false,
-    failure: `${source}: unknown agent ${shownValue(value)} (expected one of: ${agentNames.join(", ")})`,
-  };
-}
-
-function readSettingsText(): string | null {
+function readSettingsText(file: string): string | null {
   try {
-    return readFileSync(settingsPath, "utf-8");
+    return readFileSync(file, "utf-8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
@@ -114,11 +98,13 @@ function readSettingsText(): string | null {
 type SettingsRead =
   { ok: true; settings: unknown } | { ok: false; failure: string };
 
-// A missing settings file reads as undefined settings.
+// The settings file is gitignored, so only the main copy has it: a lane's
+// worktree reads the main copy's. A missing settings file reads as undefined
+// settings; a main copy that cannot be found fails like an unreadable file.
 function readSettings(): SettingsRead {
   let text: string | null;
   try {
-    text = readSettingsText();
+    text = readSettingsText(path.join(mainCopy(), settingsPath));
   } catch (error) {
     return {
       ok: false,
@@ -139,34 +125,6 @@ function ownValue(record: unknown, key: string): unknown {
     Object.hasOwn(record, key)
     ? (record as Record<string, unknown>)[key]
     : undefined;
-}
-
-function settingsAgent(): AgentChoice {
-  const read = readSettings();
-  if (!read.ok) return read;
-  if (read.settings === undefined) return { ok: true, agent: defaultAgent };
-  return agentFrom(ownValue(read.settings, "agent"), settingsPath);
-}
-
-// --agent overrides the settings file; a missing settings file means copilot.
-// Never throws: a bad choice comes back as a failure for the pre-flight.
-export function readAgent(agentOption: string | null): AgentChoice {
-  return agentOption === null
-    ? settingsAgent()
-    : agentFrom(agentOption, agentFlag);
-}
-
-export function agentArguments(args: string[]): AgentArguments {
-  const index = args.indexOf(agentFlag);
-  if (index === -1) return { agentOption: null, rest: args };
-  const value = args[index + 1];
-  if (value === undefined || value.startsWith("-")) {
-    throw new Error(`${agentFlag} needs a value: ${agentNames.join(" or ")}`);
-  }
-  const rest = [...args.slice(0, index), ...args.slice(index + 2)];
-  if (rest.includes(agentFlag))
-    throw new Error(`${agentFlag} given more than once`);
-  return { agentOption: value, rest };
 }
 
 const claudeMinimumVersion = [2, 1, 211] as const;
@@ -203,17 +161,65 @@ async function claudeVersionProbeFailure(): Promise<string | null> {
   }
 }
 
-async function isReadableFile(filePath: string): Promise<boolean> {
+async function readableStats(filePath: string): Promise<Stats | null> {
   try {
     await access(filePath, constants.R_OK);
-    return (await stat(filePath)).isFile();
+    return await stat(filePath);
   } catch {
-    return false;
+    return null;
   }
 }
 
-// Only the auth file's presence and read permission count as signed in: the
-// credentials in it are never read, so they can never reach a log.
+async function isReadableFile(filePath: string): Promise<boolean> {
+  return (await readableStats(filePath))?.isFile() ?? false;
+}
+
+// Vibe also reads its .env from a named pipe, as secret managers provide it.
+async function isReadableFileOrPipe(filePath: string): Promise<boolean> {
+  const stats = await readableStats(filePath);
+  return stats !== null && (stats.isFile() || stats.isFIFO());
+}
+
+function hasEnvValue(names: readonly string[]): boolean {
+  return names.some((name) => Boolean(process.env[name]));
+}
+
+async function anySignal(signals: Promise<boolean>[]): Promise<boolean> {
+  return (await Promise.all(signals)).some(Boolean);
+}
+
+const signInProbeTimeoutMs = 10_000;
+
+// The output is discarded unread — `gh auth token` prints a credential — so
+// only the exit code is ever seen. A probe that fails to run or outlasts the
+// timeout counts as not signed in.
+function exitsCleanly(command: string, args: string[]): Promise<boolean> {
+  return new Promise((resolve) => {
+    try {
+      const probe = spawn(command, args, {
+        stdio: "ignore",
+        timeout: signInProbeTimeoutMs,
+      });
+      probe.on("error", () => resolve(false));
+      probe.on("close", (code) => resolve(code === 0));
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+// Asks only whether the item exists: without -w, security never reads the
+// secret itself.
+function keyringHas(service: string): Promise<boolean> {
+  if (process.platform === "darwin")
+    return exitsCleanly("/usr/bin/security", ["find-generic-password", "-s", service]);
+  if (process.platform === "linux")
+    return exitsCleanly("secret-tool", ["lookup", "service", service]);
+  return Promise.resolve(false);
+}
+
+// Only presence signals count as signed in: no credential is ever read, so
+// none can reach a log.
 async function codexSignInFailure(): Promise<string | null> {
   const codexHome = process.env.CODEX_HOME || path.join(homedir(), ".codex");
   const authPath = path.join(codexHome, "auth.json");
@@ -222,23 +228,105 @@ async function codexSignInFailure(): Promise<string | null> {
     : `codex not signed in: no readable ${authPath} (run codex login)`;
 }
 
-// Names every missing piece at once; codex has no version gate.
-async function codexToolFailure(): Promise<string | null> {
-  const [installed, signInFailure] = await Promise.all([
-    succeeds("which", ["codex"]),
-    codexSignInFailure(),
+const claudeSignInEnvNames = [
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_AUTH_TOKEN",
+  "CLAUDE_CODE_OAUTH_TOKEN",
+  "CLAUDE_CODE_USE_BEDROCK",
+  "CLAUDE_CODE_USE_VERTEX",
+  "CLAUDE_CODE_USE_FOUNDRY",
+];
+
+async function claudeSignInFailure(): Promise<string | null> {
+  if (hasEnvValue(claudeSignInEnvNames)) return null;
+  const configDir = process.env.CLAUDE_CONFIG_DIR || path.join(homedir(), ".claude");
+  const credentialsPath = path.join(configDir, ".credentials.json");
+  const signedIn = await anySignal([
+    isReadableFile(credentialsPath),
+    keyringHas("Claude Code-credentials"),
+    exitsCleanly("claude", ["auth", "status"]),
   ]);
-  const failures = [installed ? null : "codex not installed", signInFailure];
-  const missing = failures.filter((failure): failure is string => failure !== null);
-  return missing.length > 0 ? missing.join("; ") : null;
+  return signedIn
+    ? null
+    : `claude not signed in: no ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN, no readable ${credentialsPath}, no keychain login and claude auth status fails (run claude, then /login)`;
 }
 
-// choice.agent comes from the allow-list, so `which` never gets free text.
-export async function agentToolFailure(choice: AgentChoice): Promise<string | null> {
-  if (!choice.ok) return choice.failure;
-  if (choice.agent === "codex") return codexToolFailure();
-  if (!(await succeeds("which", [choice.agent]))) return `${choice.agent} not installed`;
-  return choice.agent === "claude" ? claudeVersionProbeFailure() : null;
+const copilotTokenEnvNames = ["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"];
+const copilotLoginUserPattern =
+  /"(?:lastLoggedInUser|last_logged_in_user|loggedInUsers|logged_in_users)"\s*:\s*\[?\s*\{/;
+
+// Matches the shape of the login-user key only; the config's token fields,
+// present when tokens are stored in plain text, are never looked at.
+async function hasCopilotLoginUser(configPath: string): Promise<boolean> {
+  try {
+    return copilotLoginUserPattern.test(await readFile(configPath, "utf-8"));
+  } catch {
+    return false;
+  }
+}
+
+// Copilot falls back to the gh CLI's login when it has none of its own.
+async function copilotSignInFailure(): Promise<string | null> {
+  if (hasEnvValue(copilotTokenEnvNames)) return null;
+  const copilotHome = process.env.COPILOT_HOME || path.join(homedir(), ".copilot");
+  const configPath = path.join(copilotHome, "config.json");
+  const signedIn = await anySignal([
+    hasCopilotLoginUser(configPath),
+    exitsCleanly("gh", ["auth", "token"]),
+  ]);
+  return signedIn
+    ? null
+    : `copilot not signed in: no COPILOT_GITHUB_TOKEN, GH_TOKEN or GITHUB_TOKEN, no logged-in user in ${configPath} and no gh login (run copilot login)`;
+}
+
+const vibeDefaultKeyEnvName = "MISTRAL_API_KEY";
+const vibeKeyEnvNamePattern =
+  /^\s*api_key_env_var\s*=\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/gm;
+
+// config.toml only names the variables a provider's key is read from; it
+// holds no key.
+async function hasConfiguredVibeKeyEnv(vibeHome: string): Promise<boolean> {
+  try {
+    const config = await readFile(path.join(vibeHome, "config.toml"), "utf-8");
+    return hasEnvValue([...config.matchAll(vibeKeyEnvNamePattern)].map(([, name]) => name));
+  } catch {
+    return false;
+  }
+}
+
+async function vibeSignInFailure(): Promise<string | null> {
+  if (hasEnvValue([vibeDefaultKeyEnvName])) return null;
+  const vibeHome = process.env.VIBE_HOME || path.join(homedir(), ".vibe");
+  const envFilePath = path.join(vibeHome, ".env");
+  const signedIn = await anySignal([
+    hasConfiguredVibeKeyEnv(vibeHome),
+    isReadableFileOrPipe(envFilePath),
+    keyringHas("ai.mistral.vibe"),
+    keyringHas("vibe"),
+  ]);
+  return signedIn
+    ? null
+    : `vibe not signed in: no ${vibeDefaultKeyEnvName}, no readable ${envFilePath} and no keychain key (run vibe --setup)`;
+}
+
+const signInFailures: Record<AgentName, () => Promise<string | null>> = {
+  copilot: copilotSignInFailure,
+  claude: claudeSignInFailure,
+  vibe: vibeSignInFailure,
+  codex: codexSignInFailure,
+};
+
+// The agent comes from the allow-list, so `which` never gets free text.
+async function installFailure(agent: AgentName): Promise<string | null> {
+  if (!(await succeeds("which", [agent]))) return `${agent} not installed`;
+  return agent === "claude" ? claudeVersionProbeFailure() : null;
+}
+
+// Names every missing piece at once.
+export async function agentToolFailure(agent: AgentName): Promise<string | null> {
+  const failures = await Promise.all([installFailure(agent), signInFailures[agent]()]);
+  const missing = failures.filter((failure): failure is string => failure !== null);
+  return missing.length > 0 ? missing.join("; ") : null;
 }
 
 export function transcriptExtension(agent: AgentName): string {
@@ -306,6 +394,86 @@ export function sessionEffort(agent: AgentName, kind: SessionKind): string {
     configuredEffort(sessionModel(agent, kind), kind) ??
     defaultFor(effortDefaultsUrl, "effort", agent, kind)
   );
+}
+
+const rerunSetupHint = "re-run the setup (npx @yaawn/workflow)";
+
+export const sessionKinds: readonly SessionKind[] = [
+  "implement",
+  "summarize",
+  "review",
+  "fix",
+  "verify",
+];
+
+export type StageAgents = Record<SessionKind, AgentName>;
+
+export type StageAgentsRead =
+  { ok: true; agents: StageAgents } | { ok: false; failure: string };
+
+type SavedAgent = { ok: true; agent: AgentName } | { ok: false; problem: string };
+
+// Only a name from the allow-list passes; the problem never says how to fix it.
+function savedAgent(settings: unknown, kind: SessionKind): SavedAgent {
+  const value = ownValue(ownValue(settings, "agents"), kind);
+  if (isAgentName(value)) return { ok: true, agent: value };
+  return {
+    ok: false,
+    problem:
+      value === undefined
+        ? `no agent saved for the ${kind} stage`
+        : `unknown agent ${shownValue(value)} for the ${kind} stage (expected one of: ${agentNames.join(", ")})`,
+  };
+}
+
+function stageAgentsFailure(problems: string[]): string {
+  return `${settingsPath}: ${problems.join("; ")} — ${rerunSetupHint}`;
+}
+
+// The agent saved for the stage, read at every session start like
+// sessionModel. A missing or unknown entry throws, so a stage never silently
+// runs on another agent.
+export function sessionAgent(kind: SessionKind): AgentName {
+  const saved = savedAgent(settingsOrThrow(), kind);
+  if (saved.ok) return saved.agent;
+  throw new Error(stageAgentsFailure([saved.problem]));
+}
+
+// Every stage's saved agent, read at run start so an incomplete setup fails
+// before any session. Never throws: one failure names every unusable stage.
+export function readStageAgents(): StageAgentsRead {
+  const read = readSettings();
+  if (!read.ok) return read;
+  const saved = sessionKinds.map(
+    (kind) => [kind, savedAgent(read.settings, kind)] as const,
+  );
+  const problems = saved.flatMap(([, entry]) => (entry.ok ? [] : [entry.problem]));
+  if (problems.length > 0)
+    return { ok: false, failure: stageAgentsFailure(problems) };
+  const agents = Object.fromEntries(
+    saved.flatMap(([kind, entry]) => (entry.ok ? [[kind, entry.agent]] : [])),
+  );
+  return { ok: true, agents: agents as StageAgents };
+}
+
+// Each agent with the stages saved for it, in stage order.
+export function stagesByAgent(agents: StageAgents): Map<AgentName, SessionKind[]> {
+  const distinct = [...new Set(sessionKinds.map((kind) => agents[kind]))];
+  return new Map(
+    distinct.map((agent) => [
+      agent,
+      sessionKinds.filter((kind) => agents[kind] === agent),
+    ]),
+  );
+}
+
+// The run-wide --agent is gone: one source of truth, the setup's per-stage
+// choice. A removed flag keeps erroring with a hint instead of being ignored.
+export function rejectAgentFlag(args: readonly string[]): void {
+  if (args.some((arg) => arg === removedAgentFlag || arg.startsWith(`${removedAgentFlag}=`)))
+    throw new Error(
+      `${removedAgentFlag} is no longer supported: each stage's agent is chosen in the setup — ${rerunSetupHint}`,
+    );
 }
 
 function copilotArgs(session: AgentSession): string[] {

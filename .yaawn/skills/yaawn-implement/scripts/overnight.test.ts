@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { listQuestions } from "./overnight.js";
+import { listQuestions, main } from "./overnight.js";
 
 interface FakeIssue {
   state: "OPEN" | "CLOSED";
@@ -95,5 +95,15 @@ describe("questions overview with native blocking links", () => {
     expect(printed).toContain("#10 — blocked by open #5 (picked up once #5 closes)");
     expect(printed).toContain("#5 1 Which port?");
     expect(printed.join("\n")).not.toMatch(/Which colour\?|FAIL/);
+  });
+});
+
+describe("the removed --agent flag", () => {
+  it("errors with a hint to re-run the setup instead of choosing a run-wide agent", async () => {
+    fakeRepository.issues = new Map<number, FakeIssue>();
+
+    await expect(main(["questions", "--ready", "--agent", "claude"])).rejects.toThrow(
+      /--agent is no longer supported.*re-run the setup \(npx @yaawn\/workflow\)/,
+    );
   });
 });

@@ -178,6 +178,12 @@ export const cancellingPrompts: Prompts = {
   checkbox: () => Promise.reject(cancellation()),
 };
 
+/** The parsed settings file; agents holds the agent per overnight stage. */
+export interface SavedSettings {
+  readonly agents?: Record<string, string>;
+  readonly [key: string]: unknown;
+}
+
 export class Harness {
   constructor(
     readonly packageRoot: string,
@@ -231,10 +237,10 @@ export class Harness {
     }
   }
 
-  async savedSettings(): Promise<{ agent: string }> {
+  async savedSettings(): Promise<SavedSettings> {
     return JSON.parse(
       await fs.readFile(this.project(SETTINGS_PATH), "utf8"),
-    ) as { agent: string };
+    ) as SavedSettings;
   }
 
   async savedSettingsText(): Promise<string> {

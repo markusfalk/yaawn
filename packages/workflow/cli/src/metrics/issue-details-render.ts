@@ -93,7 +93,8 @@ interface DetailsLayout {
 /**
  * The lines of the picked issue's details: the title, a header with the first and latest run date, the runs by
  * state, the agents used and the bar legend, then a table of all five workflow steps and the issue total. Below
- * the implement step its stages are indented with their sessions indented further; below every other step its
+ * the implement step its stages, each named with the agents that ran it (stageRowName), are indented with their
+ * sessions indented further; below every other step its
  * runs are indented, each named by its step and local date and time. Each row with usage gets a stacked bar scaled
  * to the largest of them; session and run bars are coloured by their highest recorded peak context against the
  * context limit (levelPaint), step and stage bars and rows without a recorded peak keep the brand colour. Laid out like the all-runs report: name, bar, numbers.
@@ -306,14 +307,32 @@ function runsLine(issue: IssueRuns, messages: Messages): string {
   });
 }
 
-/** The distinct agents of the runs in first-seen order; a run without one counts as "unknown". */
+/**
+ * The distinct agents of the runs and of their sessions in first-seen order; a run without one counts as "unknown",
+ * a session without one adds none, since its run's agent ran it.
+ */
 function agentsOf(runs: readonly LoggedRun[], messages: Messages): string {
-  const unknown = oneLine(messages.metricsAgentUnknown);
-  const agents = runs.map((run) => {
-    const agent = run.agent === undefined ? "" : oneLine(run.agent);
-    return agent === "" ? unknown : agent;
-  });
+  const agents = runs.flatMap((run) => [
+    agentName(run.agent, messages),
+    ...run.sessions.flatMap((session) => (session.agent === undefined ? [] : [agentName(session.agent, messages)])),
+  ]);
   return [...new Set(agents)].join(AGENT_SEPARATOR);
+}
+
+/** An agent from the log on one line; "unknown" when there is none. */
+function agentName(agent: string | undefined, messages: Messages): string {
+  const name = agent === undefined ? "" : oneLine(agent);
+  return name === "" ? oneLine(messages.metricsAgentUnknown) : name;
+}
+
+/** The stage's name with the agents that ran it; the bare name when none of its sessions recorded one. */
+function stageRowName(stage: StageDetails, messages: Messages): string {
+  const name = stageNameOf(stage.stage, messages);
+  if (stage.agents.every((agent) => agent === undefined)) {
+    return oneLine(name);
+  }
+  const agents = [...new Set(stage.agents.map((agent) => agentName(agent, messages)))].join(AGENT_SEPARATOR);
+  return oneLine(fill(messages.metricsDetailsStageAgents, { stage: name, agents }));
 }
 
 /** The step's subtotal row, then its stages and sessions (implement) or its runs (every other step). */
@@ -349,7 +368,7 @@ function stageRows(stage: StageDetails, messages: Messages): DetailsRow[] {
   return [
     {
       indent: STAGE_INDENT,
-      name: oneLine(stageNameOf(stage.stage, messages)),
+      name: stageRowName(stage, messages),
       partial: false,
       cells: tokenCells(stage.subtotal, messages),
       duration: formatDuration(stage.durationMs),
