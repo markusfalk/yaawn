@@ -1,8 +1,25 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, it, expect, vi } from "vitest";
+import type { RecordedOutcome } from "../../yaawn-implement/scripts/metrics-commit.js";
+import {
+  head,
+  initGitRepo,
+  initRemote,
+  lastMessage,
+  pushedHead,
+  rejectPushes,
+} from "../../yaawn-implement/scripts/temp-git.fixture.js";
 import {
   type PushedState,
   createPullRequest,
@@ -129,9 +146,11 @@ describe("createPullRequest", () => {
 describe("recordPullRequestOutcome", () => {
   const url = "https://github.com/markusfalk/yaawn/pull/42";
   const now = new Date("2026-11-17T10:00:00.000Z");
-  let worktree: string | undefined;
+  let tempDir: string | undefined;
 
-  const recordIn = (dir: string): Promise<string | null> =>
+  // The folder holding the worktree stands in for the main copy: it only
+  // has to exist and differ from the worktree.
+  const recordIn = (dir: string): Promise<RecordedOutcome> =>
     recordPullRequestOutcome({
       issue: 25,
       url,
@@ -139,10 +158,17 @@ describe("recordPullRequestOutcome", () => {
       verifyResult: "passed",
       worktree: dir,
       now,
+      mainCopyOf: () => path.dirname(dir),
     });
 
+  // A git worktree whose branch tracks a bare remote, so a recording can
+  // commit and push.
   const createWorktree = (): string => {
-    worktree = mkdtempSync(path.join(tmpdir(), "yaawn-pr-outcome-"));
+    tempDir = realpathSync(mkdtempSync(path.join(tmpdir(), "yaawn-pr-outcome-")));
+    const worktree = path.join(tempDir, "yaawn-25-worktree");
+    initGitRepo(worktree);
+    initRemote(worktree);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
     return worktree;
   };
 
@@ -150,18 +176,19 @@ describe("recordPullRequestOutcome", () => {
     path.join(dir, ".yaawn", "metrics", "runs", "yaawn-25.jsonl");
 
   afterEach(() => {
-    if (worktree) rmSync(worktree, { recursive: true, force: true });
-    worktree = undefined;
+    vi.restoreAllMocks();
+    if (tempDir) rmSync(tempDir, { recursive: true, force: true });
+    tempDir = undefined;
   });
 
   it("records the opened pull request with its number, branch, open time and verification result in the issue's log", async () => {
     const dir = createWorktree();
     ghMock.mockResolvedValue('{"number":42,"createdAt":"2026-11-10T09:00:00Z"}\n');
 
-    const written = await recordIn(dir);
+    const recorded = await recordIn(dir);
 
     expect(ghMock).toHaveBeenCalledWith(["pr", "view", url, "--json", "number,createdAt"]);
-    expect(written).toBe(logPathIn(dir));
+    expect(recorded).toEqual({ logPath: logPathIn(dir), pushed: true, failure: null });
     const lines = readFileSync(logPathIn(dir), "utf-8").trim().split("\n");
     expect(lines.map((line) => JSON.parse(line))).toEqual([
       {
@@ -183,7 +210,31 @@ describe("recordPullRequestOutcome", () => {
     writeFileSync(logPathIn(dir), content);
   };
 
-  it("does not record the pull request again when its log already holds it", async () => {
+  it("commits and pushes the recorded line to the branch's upstream", async () => {
+    const dir = createWorktree();
+    ghMock.mockResolvedValue('{"number":42,"createdAt":"2026-11-10T09:00:00Z"}\n');
+
+    await recordIn(dir);
+
+    expect(lastMessage(dir)).toBe("chore(yaawn): record pull request outcome for #25\n\nrefs #25");
+    expect(pushedHead(dir)).toBe(head(dir));
+  });
+
+  it("reports the line as not pushed, with the reason, when the remote rejects the push", async () => {
+    const dir = createWorktree();
+    rejectPushes(dir);
+    const before = pushedHead(dir);
+    ghMock.mockResolvedValue('{"number":42,"createdAt":"2026-11-10T09:00:00Z"}\n');
+
+    expect(await recordIn(dir)).toEqual({
+      logPath: logPathIn(dir),
+      pushed: false,
+      failure: "auto-push skipped (remote: push rejected)",
+    });
+    expect(pushedHead(dir)).toBe(before);
+  });
+
+  it("does not record the pull request again when its log already holds it, but commits and pushes the line an earlier finish left behind", async () => {
     const dir = createWorktree();
     const existing =
       '{"type":"run","timestamp":"2026-11-09T08:00:00.000Z","issue":25}\n' +
@@ -191,8 +242,10 @@ describe("recordPullRequestOutcome", () => {
     writeLog(dir, existing);
     ghMock.mockResolvedValue('{"number":42,"createdAt":"2026-11-10T09:00:00Z"}\n');
 
-    expect(await recordIn(dir)).toBeNull();
+    expect(await recordIn(dir)).toEqual({ logPath: logPathIn(dir), pushed: true, failure: null });
     expect(readFileSync(logPathIn(dir), "utf-8")).toBe(existing);
+    expect(lastMessage(dir)).toBe("chore(yaawn): record verify usage for #25\n\nrefs #25");
+    expect(pushedHead(dir)).toBe(head(dir));
   });
 
   it("completes a pull request line that lacks the branch, open time and verification result", async () => {
@@ -203,7 +256,7 @@ describe("recordPullRequestOutcome", () => {
     );
     ghMock.mockResolvedValue('{"number":42,"createdAt":"2026-11-10T09:00:00Z"}\n');
 
-    expect(await recordIn(dir)).toBe(logPathIn(dir));
+    expect((await recordIn(dir)).logPath).toBe(logPathIn(dir));
   });
 
   it("records the pull request when its only line lacks the issue and timestamp", async () => {
@@ -211,7 +264,7 @@ describe("recordPullRequestOutcome", () => {
     writeLog(dir, '{"type":"outcome","kind":"pr","number":42,"branch":"yaawn/25","openedAt":"2026-11-10T09:00:00Z","verifyResult":"passed"}\n');
     ghMock.mockResolvedValue('{"number":42,"createdAt":"2026-11-10T09:00:00Z"}\n');
 
-    expect(await recordIn(dir)).toBe(logPathIn(dir));
+    expect((await recordIn(dir)).logPath).toBe(logPathIn(dir));
   });
 
   it("records the pull request when its only line names another issue", async () => {
@@ -222,7 +275,7 @@ describe("recordPullRequestOutcome", () => {
     );
     ghMock.mockResolvedValue('{"number":42,"createdAt":"2026-11-10T09:00:00Z"}\n');
 
-    expect(await recordIn(dir)).toBe(logPathIn(dir));
+    expect((await recordIn(dir)).logPath).toBe(logPathIn(dir));
   });
 
   it("records the pull request again when the verification result changed", async () => {
@@ -233,7 +286,7 @@ describe("recordPullRequestOutcome", () => {
     );
     ghMock.mockResolvedValue('{"number":42,"createdAt":"2026-11-10T09:00:00Z"}\n');
 
-    expect(await recordIn(dir)).toBe(logPathIn(dir));
+    expect((await recordIn(dir)).logPath).toBe(logPathIn(dir));
   });
 
   it.skipIf(process.platform === "win32")(

@@ -3,7 +3,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type LaneRun, commitLaneMetrics, laneProcessArgs, laneScriptPath } from "./parallel.js";
-import { committedFiles, head, initGitRepo, lastMessage, warnings } from "./temp-git.fixture.js";
+import {
+  committedFiles,
+  head,
+  initGitRepo,
+  initRemote,
+  lastMessage,
+  pushedHead,
+  warnings,
+} from "./temp-git.fixture.js";
 
 describe("laneScriptPath", () => {
   afterEach(() => {
@@ -67,6 +75,11 @@ describe("commitLaneMetrics", () => {
 
   const initRepo = (repo: string): void => initGitRepo(repo, { "notes.md": "notes\n" });
 
+  const initLane = (repo: string): void => {
+    initRepo(repo);
+    initRemote(repo);
+  };
+
   const writeRunLine = (repo: string, issue: number): void => {
     const runs = path.join(repo, ".yaawn", "metrics", "runs");
     mkdirSync(runs, { recursive: true });
@@ -85,11 +98,11 @@ describe("commitLaneMetrics", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("commits each lane's run line as an implement commit in the lane's own worktree", () => {
+  it("commits each lane's run line as an implement commit in the lane's own worktree and pushes it", () => {
     const first = path.join(dir, "yaawn-115-lane");
     const second = path.join(dir, "yaawn-116-lane");
-    initRepo(first);
-    initRepo(second);
+    initLane(first);
+    initLane(second);
     writeRunLine(first, 115);
     writeRunLine(second, 116);
 
@@ -99,12 +112,14 @@ describe("commitLaneMetrics", () => {
     expect(committedFiles(first)).toBe(".yaawn/metrics/runs/yaawn-115.jsonl");
     expect(lastMessage(second)).toBe("chore(yaawn): record implement usage for #116\n\nrefs #116");
     expect(committedFiles(second)).toBe(".yaawn/metrics/runs/yaawn-116.jsonl");
+    expect(pushedHead(first)).toBe(head(first));
+    expect(pushedHead(second)).toBe(head(second));
     expect(warnings()).toEqual([]);
   });
 
   it("skips a lane without a worktree quietly and still commits the other lanes", () => {
     const lane = path.join(dir, "yaawn-115-lane");
-    initRepo(lane);
+    initLane(lane);
     writeRunLine(lane, 115);
 
     commitLaneMetrics(

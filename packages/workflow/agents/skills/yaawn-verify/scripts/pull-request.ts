@@ -12,15 +12,21 @@ import { gh } from "../../../lib/yaawn-gh.js";
 import { git } from "../../../lib/yaawn-git.js";
 import { readyLabel, removeLabel } from "../../../lib/yaawn-labels.js";
 import { titleSlug } from "../../../lib/yaawn-worktree-names.js";
+import { mainCopy } from "../../../lib/yaawn-worktrees.js";
 import {
   type PrOutcomeMetric,
-  appendIssueOutcome,
   issueMetricsLogPath,
   outcomeMetricOf,
 } from "../../yaawn-implement/scripts/metrics.js";
+import {
+  type RecordedOutcome,
+  pushMetricsChanges,
+  recordIssueOutcome,
+} from "../../yaawn-implement/scripts/metrics-commit.js";
 
 // Decisions and gh/git wiring for `verify.ts finish <issue>`: it opens a
-// pull request for the issue's branch — it never commits or pushes.
+// pull request for the issue's branch. It commits and pushes nothing but the
+// metrics folder, once the pull request outcome is recorded.
 
 export type VerifyResult = "passed" | "failed" | "missing";
 
@@ -144,8 +150,13 @@ export interface PullRequestOutcomeInput {
   readonly verifyResult: VerifyResult;
   readonly worktree: string;
   readonly now?: Date;
+  readonly mainCopyOf?: () => string;
 }
 
+// Records through the metrics seam, which commits and pushes the line and
+// returns a failure for the caller's one warning. An outcome already in the
+// log is not appended again, but its commit and push still run, so a line an
+// earlier finish left behind is pushed now.
 export async function recordPullRequestOutcome({
   issue,
   url,
@@ -153,7 +164,8 @@ export async function recordPullRequestOutcome({
   verifyResult,
   worktree,
   now = new Date(),
-}: PullRequestOutcomeInput): Promise<string | null> {
+  mainCopyOf = mainCopy,
+}: PullRequestOutcomeInput): Promise<RecordedOutcome> {
   const { number, createdAt } = await pullRequestFacts(url);
   const outcome: PrOutcomeMetric = {
     type: "outcome",
@@ -166,8 +178,13 @@ export async function recordPullRequestOutcome({
     openedAt: createdAt,
     verifyResult,
   };
-  if (logRecordsPullRequest(readLogLines(worktree, issue), outcome)) return null;
-  return appendIssueOutcome(worktree, issue, outcome);
+  if (logRecordsPullRequest(readLogLines(worktree, issue), outcome)) {
+    return {
+      logPath: path.join(worktree, issueMetricsLogPath(issue)),
+      ...pushMetricsChanges(worktree, "verify", issue, mainCopyOf),
+    };
+  }
+  return recordIssueOutcome(worktree, issue, outcome, mainCopyOf);
 }
 
 interface PullRequestFacts {

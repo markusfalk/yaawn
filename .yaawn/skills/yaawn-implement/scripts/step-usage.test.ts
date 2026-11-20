@@ -25,7 +25,15 @@ import {
   runStepUsage,
   startStep,
 } from "./step-usage.js";
-import { committedFiles, gitIn, initGitRepo, lastMessage } from "./temp-git.fixture.js";
+import {
+  committedFiles,
+  gitIn,
+  head,
+  initGitRepo,
+  initRemote,
+  lastMessage,
+  pushedHead,
+} from "./temp-git.fixture.js";
 
 const sessionId = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const startedAt = new Date("2026-11-07T10:00:00.000Z");
@@ -354,8 +362,10 @@ describe("step usage hardening", () => {
 });
 
 describe("step usage auto-commit", () => {
-  it("commits the appended run line as a metrics-only commit in the issue worktree", async () => {
+  it("commits the appended run line as a metrics-only commit in the issue worktree and pushes it", async () => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
     initGitRepo(worktree);
+    initRemote(worktree);
     writeFileSync(path.join(worktree, "notes.md"), "the human's work\n");
     startStep("design", context(startedAt));
     oneRecordInWindow();
@@ -366,6 +376,9 @@ describe("step usage auto-commit", () => {
     expect(lastMessage(worktree)).toBe("chore(yaawn): record design usage for #115\n\nrefs #115");
     expect(committedFiles(worktree)).toBe(".yaawn/metrics/runs/yaawn-115.jsonl");
     expect(gitIn(worktree, ["status", "--porcelain"])).toBe("?? notes.md\n");
+    expect(pushedHead(worktree)).toBe(head(worktree));
+    expect(stderr).not.toHaveBeenCalled();
+    stderr.mockRestore();
   });
 });
 

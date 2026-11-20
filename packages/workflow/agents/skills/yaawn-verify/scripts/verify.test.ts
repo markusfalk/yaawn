@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -23,15 +24,31 @@ import {
   writeVerifyOvernight,
 } from "../../../lib/yaawn-verification.js";
 import type { WorktreeCheck } from "../../../lib/yaawn-worktree-check.js";
-import type {
-  RemovalFacts,
-  WorktreeRemoval,
+import {
+  type RemovalFacts,
+  type WorktreeRemoval,
+  readWorktreeState,
 } from "../../../lib/yaawn-worktree-removal.js";
-import { currentToplevel } from "../../../lib/yaawn-worktrees.js";
+import {
+  currentToplevel,
+  uncommittedChanges,
+} from "../../../lib/yaawn-worktrees.js";
+import {
+  allowPushes,
+  committedFiles,
+  gitIn,
+  head,
+  initGitRepo,
+  initRemote,
+  lastMessage,
+  pushedHead,
+  rejectPushes,
+} from "../../yaawn-implement/scripts/temp-git.fixture.js";
 import {
   createPullRequest,
   currentBranch,
   openPullRequestUrl,
+  readPushedState,
   removeReadyLabel,
 } from "./pull-request.js";
 import { readPullRequestSetting } from "./settings.js";
@@ -889,9 +906,6 @@ describe("finish: pull request setting", () => {
         verifyResult: "passed",
       },
     ]);
-    expect(printed(log)).toContain(
-      "pull request outcome recorded: .yaawn/metrics/runs/yaawn-80.jsonl",
-    );
   });
 
   it("does not record the pull request outcome again when finish runs a second time", async () => {
@@ -907,7 +921,6 @@ describe("finish: pull request setting", () => {
     );
 
     expect(readFileSync(outcomeLog(), "utf-8")).toBe(recorded);
-    expect(printed(log)).not.toContain("pull request outcome recorded");
     expect(printed(log)).toContain(
       `worktree removal: removable — ${worktreePath} (local branch ${branch})`,
     );
@@ -989,6 +1002,190 @@ describe("finish: pull request setting", () => {
 
     expect(opensPullRequest).not.toHaveBeenCalled();
     expect(printed(log)).not.toContain(pullRequestNotEnabledNotice);
+  });
+});
+
+// A real main copy with a linked issue worktree on branch yaawn/80 and a
+// bare remote: finish reads the branch, its pushed state and the main copy
+// from git. Only gh and the worktree's resolution by name stay faked.
+describe("finish: outcome commit and push", () => {
+  const pullRequestUrl = "https://github.com/owner/repo/pull/81";
+  const outcomeLog = ".yaawn/metrics/runs/yaawn-80.jsonl";
+  const outcomePushed = `pull request outcome recorded, committed and pushed: ${outcomeLog}`;
+  let cwd: string;
+  let root: string;
+  let main: string;
+  let worktree: string;
+
+  beforeEach(async () => {
+    cwd = process.cwd();
+    root = realpathSync(mkdtempSync(path.join(tmpdir(), "yaawn-finish-push-")));
+    main = path.join(root, "main");
+    worktree = path.join(root, "yaawn-80");
+    initGitRepo(main, {
+      [suitesPath]: "# Verification commands\n\n- `true`\n",
+      [summaryPath(issue.number)]: "# Verification\n\nResult: passed\n",
+      "notes.md": "the human's notes\n",
+    });
+    gitIn(main, ["branch", "-q", "-M", "main"]);
+    initRemote(main);
+    gitIn(main, ["worktree", "add", "-q", "-b", branch, worktree]);
+    gitIn(worktree, ["push", "-q", "-u", "origin", "HEAD"]);
+    process.chdir(main);
+
+    const pullRequest =
+      await vi.importActual<typeof import("./pull-request.js")>("./pull-request.js");
+    const worktrees = await vi.importActual<
+      typeof import("../../../lib/yaawn-worktrees.js")
+    >("../../../lib/yaawn-worktrees.js");
+    vi.mocked(currentBranch).mockImplementation(pullRequest.currentBranch);
+    vi.mocked(readPushedState).mockImplementation(pullRequest.readPushedState);
+    vi.mocked(currentToplevel).mockImplementation(worktrees.currentToplevel);
+    vi.mocked(uncommittedChanges).mockImplementation(worktrees.uncommittedChanges);
+    vi.mocked(gh).mockResolvedValue(
+      '{"number":81,"createdAt":"2026-11-17T09:00:00Z"}\n',
+    );
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    process.chdir(cwd);
+    vi.mocked(currentBranch).mockReset();
+    vi.mocked(readPushedState).mockReset();
+    vi.mocked(currentToplevel).mockReset();
+    vi.mocked(uncommittedChanges).mockReset();
+    vi.mocked(gh).mockReset();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const switchToWorktree = (): WorktreeSwitch => ({
+    check: vi.fn(() => ({ status: "ok" as const, path: worktree, message: "" })),
+    chdir: (dir: string) => process.chdir(dir),
+  });
+
+  // The offer reads the worktree's real git state from the main copy.
+  const probeOfWorktree = (): RemovalProbe =>
+    probeWith({
+      toplevel: vi.fn(() => main),
+      facts: vi.fn(() => ({
+        issue: issue.number,
+        check: { status: "ok" as const, path: worktree, message: "" },
+        mainCopy: main,
+        toplevel: main,
+        state: readWorktreeState(worktree),
+      })),
+    });
+
+  const finishInWorktree = (): Promise<boolean> =>
+    finish(issue.number, switchToWorktree(), probeOfWorktree(), pullRequestOn);
+
+  const removable = (): string =>
+    `worktree removal: removable — ${worktree} (local branch ${branch})`;
+
+  // Warnings on both channels: the one warning a failure may print.
+  const warningLines = (): string[] => [
+    ...printed(log).split("\n").filter((line) => line.startsWith("WARN")),
+    ...vi.mocked(console.error).mock.calls.map((call) => String(call[0])),
+  ];
+
+  const status = (): string =>
+    gitIn(worktree, ["status", "--porcelain", "--untracked-files=all"]).trim();
+
+  const outcomeLine = JSON.stringify({
+    type: "outcome",
+    timestamp: "2026-11-17T10:00:00.000Z",
+    issue: 80,
+    kind: "pr",
+    number: 81,
+    branch,
+    state: "open",
+    openedAt: "2026-11-17T09:00:00Z",
+    verifyResult: "passed",
+  });
+
+  const writeLeftoverOutcome = (): void => {
+    mkdirSync(path.join(worktree, ".yaawn", "metrics", "runs"), { recursive: true });
+    writeFileSync(path.join(worktree, outcomeLog), `${outcomeLine}\n`);
+  };
+
+  it("offers the worktree removal in the same finish run once the outcome is committed and pushed", async () => {
+    expect(await finishInWorktree()).toBe(true);
+
+    expect(pushedHead(worktree)).toBe(head(worktree));
+    expect(committedFiles(worktree)).toBe(outcomeLog);
+    expect(printed(log)).toContain(outcomePushed);
+    expect(printed(log)).toContain(removable());
+  });
+
+  it("warns once with the reason and keeps the removal blocked when the outcome cannot be pushed", async () => {
+    rejectPushes(main);
+
+    expect(await finishInWorktree()).toBe(true);
+
+    expect(warningLines()).toEqual([
+      `WARN pull request outcome not committed and pushed: ${outcomeLog} — auto-push skipped (remote: push rejected) — the worktree removal stays blocked until a finish run pushes it`,
+    ]);
+    expect(printed(log)).toContain(
+      `worktree removal: stays — worktree ${worktree} stays — branch ${branch} has 1 commit not pushed yet`,
+    );
+  });
+
+  it("pushes the outcome a rejected finish left behind once the next finish runs", async () => {
+    rejectPushes(main);
+    await finishInWorktree();
+    allowPushes(main);
+    log.mockClear();
+    vi.mocked(console.error).mockClear();
+    vi.mocked(openPullRequestUrl).mockResolvedValueOnce(pullRequestUrl);
+
+    expect(await finishInWorktree()).toBe(true);
+
+    expect(pushedHead(worktree)).toBe(head(worktree));
+    expect(warningLines()).toEqual([]);
+    expect(printed(log)).toContain(outcomePushed);
+    expect(printed(log)).toContain(removable());
+  });
+
+  it("commits and pushes an outcome line an earlier finish left uncommitted", async () => {
+    writeLeftoverOutcome();
+    vi.mocked(openPullRequestUrl).mockResolvedValueOnce(pullRequestUrl);
+
+    expect(await finishInWorktree()).toBe(true);
+
+    expect(lastMessage(worktree)).toBe(
+      "chore(yaawn): record pending metrics for #80\n\nrefs #80",
+    );
+    expect(pushedHead(worktree)).toBe(head(worktree));
+    expect(status()).toBe("");
+    expect(printed(log)).toContain(outcomePushed);
+    expect(printed(log)).toContain(removable());
+  });
+
+  it("never pushes an unpushed commit of the human's work", async () => {
+    writeFileSync(path.join(worktree, "notes.md"), "the human's edit\n");
+    gitIn(worktree, ["commit", "-q", "-am", "the human's work"]);
+    const remoteBefore = pushedHead(worktree);
+
+    expect(await finishInWorktree()).toBe(false);
+
+    expect(pushedHead(worktree)).toBe(remoteBefore);
+    expect(printed(log)).toContain(
+      "FAIL 1 commit(s) not pushed — push them, then run again",
+    );
+  });
+
+  it("commits only the pending metrics and still refuses the human's uncommitted change", async () => {
+    writeLeftoverOutcome();
+    writeFileSync(path.join(worktree, "notes.md"), "the human's edit\n");
+
+    expect(await finishInWorktree()).toBe(false);
+
+    expect(committedFiles(worktree)).toBe(outcomeLog);
+    expect(pushedHead(worktree)).toBe(head(worktree));
+    expect(status()).toBe("M notes.md");
+    expect(printed(log)).toContain(
+      "FAIL uncommitted changes outside .yaawn/plans — commit and push them, then run again",
+    );
   });
 });
 

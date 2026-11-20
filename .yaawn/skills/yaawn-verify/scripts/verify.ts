@@ -3,7 +3,7 @@ import path from "node:path";
 import { agentNames } from "../../../lib/yaawn-agents.js";
 import { errorMessage, firstLine } from "../../../lib/yaawn-errors.js";
 import { succeeds } from "../../../lib/yaawn-gh.js";
-import { git } from "../../../lib/yaawn-git.js";
+import { git, gitErrorReason } from "../../../lib/yaawn-git.js";
 import {
   type Issue,
   isDone,
@@ -67,6 +67,10 @@ import {
   removeReadyLabel,
 } from "./pull-request.js";
 import { issueMetricsLogPath } from "../../yaawn-implement/scripts/metrics.js";
+import {
+  type MetricsPush,
+  recoverPendingMetrics,
+} from "../../yaawn-implement/scripts/metrics-commit.js";
 import { verificationOpensPullRequest } from "./settings.js";
 
 export type {
@@ -362,10 +366,29 @@ function summaryGuardFailures(issue: number): string[] {
       ];
 }
 
-async function branchFailures(): Promise<string[]> {
+// Metrics an earlier finish left uncommitted or unpushed are recovered first,
+// so they never block the retry; the pushed-state check then reads the
+// branch again and still refuses everything else.
+async function branchFailures(issue: number): Promise<string[]> {
   const failure = defaultBranchFailure(currentBranch(), await defaultBranch());
   if (failure) return [failure];
+  recoverPendingMetricsOrWarn(issue);
   return pushedStateFailures(readPushedState(await uncommittedChanges()));
+}
+
+function pendingMetricsFailure(issue: number): string | null {
+  try {
+    return recoverPendingMetrics(currentToplevel(), issue).failure;
+  } catch (error) {
+    return gitErrorReason(error);
+  }
+}
+
+function recoverPendingMetricsOrWarn(issue: number): void {
+  const failure = pendingMetricsFailure(issue);
+  if (failure !== null) {
+    console.log(`WARN pending metrics not committed and pushed: ${failure}`);
+  }
 }
 
 async function openOrFindPullRequest(issue: number): Promise<void> {
@@ -389,16 +412,26 @@ async function recordOutcomeOrWarn(issue: number, url: string, branch: string): 
       verifyResult: readVerifyResult(summaryPath(issue)),
       worktree: currentToplevel(),
     });
-    if (recorded) {
-      console.log(
-        `pull request outcome recorded: ${issueMetricsLogPath(issue)} — commit and push it, then run finish again to be offered the worktree removal`,
-      );
-    }
+    printOutcomeCommit(issueMetricsLogPath(issue), recorded);
   } catch (error) {
     console.log(
       `WARN could not record the pull request outcome for #${issue}: ${firstLine(errorMessage(error))}`,
     );
   }
+}
+
+// The one warning for a failed commit or push names its redacted reason. An
+// unpushed line keeps the removal offer blocked: the offer re-reads the
+// worktree's git state and fails closed on anything not pushed.
+function printOutcomeCommit(logPath: string, { pushed, failure }: MetricsPush): void {
+  if (pushed) {
+    console.log(`pull request outcome recorded, committed and pushed: ${logPath}`);
+    return;
+  }
+  const reason = failure === null ? "" : ` — ${failure}`;
+  console.log(
+    `WARN pull request outcome not committed and pushed: ${logPath}${reason} — the worktree removal stays blocked until a finish run pushes it`,
+  );
 }
 
 async function removeWorkflowLabels(issue: number): Promise<void> {
@@ -454,8 +487,9 @@ function printRemovalOffer(eligibility: RemovalEligibility): void {
 }
 
 // Opens a pull request for the issue's branch only when setup enabled it;
-// never commits or pushes. The session's folder is read before the worktree
-// check moves into the worktree.
+// commits and pushes only the metrics folder: leftover metrics before the
+// branch checks, then the recorded outcome. The session's folder is read
+// before the worktree check moves into the worktree.
 export async function finish(
   issue: number,
   worktreeSwitch: WorktreeSwitch = gitWorktreeSwitch,
@@ -465,7 +499,7 @@ export async function finish(
   const toplevel = sessionToplevel(probe);
   const targets = await resolveTargets(issue);
   if (!worktreeCheckPasses(targets[0], worktreeSwitch)) return false;
-  const failures = [...summaryGuardFailures(issue), ...(await branchFailures())];
+  const failures = [...summaryGuardFailures(issue), ...(await branchFailures(issue))];
   if (failures.length > 0) {
     printFailures(failures);
     return false;

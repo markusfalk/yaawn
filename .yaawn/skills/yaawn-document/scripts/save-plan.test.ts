@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, it, expect, vi } from "vitest";
@@ -13,6 +13,15 @@ import {
   recordValueClass,
   resolvePlanDir,
 } from "./save-plan.js";
+import {
+  head,
+  initGitRepo,
+  initRemote,
+  lastMessage,
+  pushedHead,
+  rejectPushes,
+  warnings,
+} from "../../yaawn-implement/scripts/temp-git.fixture.js";
 
 const { ghMock } = vi.hoisted(() => ({
   ghMock: vi.fn(),
@@ -293,13 +302,38 @@ describe("recordValueClass", () => {
   const silenceConsole = (): void => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
   };
+
+  const loggedWarnings = (): string[] =>
+    vi
+      .mocked(console.log)
+      .mock.calls.map((call) => String(call[0]))
+      .filter((line) => line.startsWith("WARN"));
 
   afterEach(() => {
     ghMock.mockReset();
     vi.restoreAllMocks();
     if (worktree) rmSync(worktree, { recursive: true, force: true });
     worktree = "";
+  });
+
+  it("commits the value-class line and pushes it to the branch's upstream", async () => {
+    worktree = realpathSync(mkdtempSync(path.join(tmpdir(), "yaawn-value-class-")));
+    const repo = path.join(worktree, "yaawn-55-worktree");
+    initGitRepo(repo);
+    initRemote(repo);
+    silenceConsole();
+    ghMock.mockResolvedValue("");
+
+    await recordValueClass(55, { before: undecided, after: bodyDeciding("Customer") }, repo, now);
+
+    expect(lastMessage(repo)).toBe("chore(yaawn): record value class outcome for #55\n\nrefs #55");
+    expect(pushedHead(repo)).toBe(head(repo));
+    expect(warnings()).toEqual([]);
+    expect(console.log).toHaveBeenCalledWith(
+      `value class recorded, committed and pushed: ${path.join(repo, ".yaawn", "metrics", "runs", "yaawn-55.jsonl")}`,
+    );
   });
 
   it("labels the issue with its value class, creating the label, and records it in the issue's log", async () => {
@@ -316,6 +350,24 @@ describe("recordValueClass", () => {
     expect(calls).toContainEqual(["issue", "edit", "55", "--add-label", "Yaawn: Value: Customer"]);
     expect(calls).toContainEqual(["issue", "edit", "55", "--remove-label", "Yaawn: Value: Efficiency"]);
     expect(loggedLines()).toEqual([valueClassLine("Yaawn: Value: Customer")]);
+  });
+
+  it("keeps the value-class line and warns once when the push is rejected", async () => {
+    worktree = realpathSync(mkdtempSync(path.join(tmpdir(), "yaawn-value-class-")));
+    const repo = path.join(worktree, "yaawn-55-worktree");
+    initGitRepo(repo);
+    initRemote(repo);
+    rejectPushes(repo);
+    silenceConsole();
+    ghMock.mockResolvedValue("");
+
+    await recordValueClass(55, { before: undecided, after: bodyDeciding("Customer") }, repo, now);
+
+    expect(lastMessage(repo)).toBe("chore(yaawn): record value class outcome for #55\n\nrefs #55");
+    expect(pushedHead(repo)).not.toBe(head(repo));
+    expect([...warnings(), ...loggedWarnings()]).toEqual([
+      `WARN value class recorded, not committed and pushed: ${path.join(repo, ".yaawn", "metrics", "runs", "yaawn-55.jsonl")} — auto-push skipped (remote: push rejected)`,
+    ]);
   });
 
   it("still records the value class when the label cannot be set", async () => {
