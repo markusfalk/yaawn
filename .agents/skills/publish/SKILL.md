@@ -1,6 +1,6 @@
 ---
 name: publish
-description: "Cut a new release of the yaawn project in this repo only (no sync to other copies or registries): summarize the git log since the last workflow-v* tag into a new changelog entry at the top of the changelog in index.html, hand the changelog commit to the developer to push to main (agents must not commit or push in this repo), then dispatch the 'Publish @yaawn/workflow' GitHub workflow (publish-workflow.yml) with the matching version bump. Use when: cutting or publishing a new yaawn release, adding a release changelog entry to the website, starting the release workflow for @yaawn/workflow."
+description: "Cut a new release of the yaawn project in this repo only (no sync to other copies or registries): sync the explanatory sections of index.html with the payload the release ships, summarize the git log since the last workflow-v* tag into a new changelog entry at the top of the changelog, hand the index.html commit to the developer to push to main (agents must not commit or push in this repo), then dispatch the 'Publish @yaawn/workflow' GitHub workflow (publish-workflow.yml) with the matching version bump. Use when: cutting or publishing a new yaawn release, updating the website to the current state of the project, adding a release changelog entry to the website, starting the release workflow for @yaawn/workflow."
 argument-hint: "[patch|minor|major]"
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
@@ -9,7 +9,7 @@ metadata:
 
 # Publish
 
-Cut a new release of the yaawn project from this repository only. Do not sync skills, docs, or anything else to other copies, registries, or websites — the only website change is the changelog entry in step 2.
+Cut a new release of the yaawn project from this repository only. Do not sync skills, docs, or anything else to other copies, registries, or websites — the only website changes are the two `index.html` edits in steps 2 and 3, committed together in step 4.
 
 Run all commands from the repository root.
 
@@ -17,14 +17,40 @@ Run all commands from the repository root.
 
 - [ ] On `main` with a clean working tree
 - [ ] `gh` is authenticated (`gh auth status`)
-- [ ] Version bump known — ask if not given: `patch` (default), `minor`, or `major`. The same bump must be passed to the release workflow in step 4, so the changelog entry and the release tag stay in sync.
+- [ ] Version bump known — ask if not given: `patch` (default), `minor`, or `major`. The same bump must be passed to the release workflow in step 5, so the changelog entry and the release tag stay in sync.
 
 ## 1. Collect changes since the last release
 
 - Find the last release tag: `git tag --sort=-creatordate --list 'workflow-v*' | head -1`
 - Read the changes on the current HEAD since that tag: `git log <tag>..HEAD` — use full commit messages, not just `--oneline`, to write the summary. Summarize the actual changes, not the merge-commit boilerplate.
 
-## 2. Add the changelog entry to the website
+## 2. Sync the website's explanatory sections with the shipped payload
+
+`index.html` documents what the release ships — what the user experiences, not how it is built. This step is the release-time catch-up for drift that slipped past the plan-time website sync (`.yaawn/adr/website/yaawn-0002-create-plan-keeps-the-website-in-sync.adr.md`). Compare every explanatory section of `index.html` against the payload in `packages/workflow/` on the current HEAD and fix the drift in `index.html`, reusing the existing markup and classes. Touch `styles.css` only when a section's structure changes.
+
+| Website section | Source of truth in `packages/workflow/` |
+| --- | --- |
+| Hero features | the concepts the payload teaches — change only when a concept changed |
+| `#workflow` stages and `flow-*` templates | the five pipeline skills `agents/skills/yaawn-{refine,design,document,implement,verify}/SKILL.md` |
+| `#skills` tree and grids | `agents/skills/*/SKILL.md` frontmatter (`name`, `description`), `agents/instructions/`, `agents/output-styles/`, `agents/personas/`, shared `agents/yaawn-*.md` docs, seeded `yaawn/` docs, `config/settings.json` |
+| `#installation` | `package.json` (`name`, `bin`) |
+| `#prerequisites` | `package.json` `engines.node`; `config/wizard.json` (agent options, overnight stage choices); `agents/lib/yaawn-agents.ts`, `yaawn-model-defaults.json`, `yaawn-effort-defaults.json`; `github/ISSUE_TEMPLATE/` (labels); `agents/yaawn-worktrees.md` (worktree layout) |
+
+How to compare:
+
+- List what ships: `ls packages/workflow/agents/skills packages/workflow/agents/instructions packages/workflow/agents/output-styles packages/workflow/agents/personas packages/workflow/yaawn packages/workflow/github/ISSUE_TEMPLATE`
+- Every shipped entry must appear exactly once on the site, and every site card must map to a shipped file. Anchor rule: `skill-<basename>` with `.md` dropped and remaining dots as hyphens — `yaawn-refine` → `id="skill-yaawn-refine"`, `yaawn-eli5.instructions.md` → `id="skill-yaawn-eli5-instructions"`; `roles/*.role.md` stays the single `skill-yaawn-user-roles` card. Check payload to site — every line must print `1`:
+
+  ```sh
+  for d in packages/workflow/agents/skills/*/; do n=$(basename "$d"); echo "$n $(grep -c "id=\"skill-$n\"" index.html)"; done
+  for f in packages/workflow/agents/instructions/*.md packages/workflow/agents/output-styles/*.md packages/workflow/agents/personas/*.md packages/workflow/agents/yaawn-*.md packages/workflow/yaawn/*.md; do n=$(basename "$f" .md | tr . -); echo "$n $(grep -c "id=\"skill-$n\"" index.html)"; done
+  ```
+
+- Check site to payload: `grep -o 'id="skill-[^"]*"' index.html | sort -u` must list no anchor without a matching payload file.
+- Check the lists that drift silently: the five `flow-*` templates (`grep -o '<template id="flow-' index.html | wc -l` prints 5) against the pipeline skills; the agent options and per-stage model and effort choices in the implement flow against `config/wizard.json` and `agents/lib/yaawn-model-defaults.json`; the Node versions against `engines.node`; the label table against `github/ISSUE_TEMPLATE/`; the install commands against `package.json` `bin`.
+- Rewrite the copy where shipped behavior differs — wording, lists, commands, file names — keeping the site's voice and the existing HTML structure.
+
+## 3. Add the changelog entry to the website
 
 - Read the current version from `packages/workflow/package.json` and apply the bump to get the new version (e.g. `0.11.1` + patch = `0.11.2`).
 - In `index.html`, insert a new entry at the top of `<div class="changelog-list">` — right after that opening tag, before the current newest entry — matching the existing markup exactly:
@@ -49,9 +75,9 @@ Run all commands from the repository root.
 - Summarize the changes from step 1 grouped by conventional-commit type: `feat` → "Features", `fix` → "Bug fixes", anything else that package users experience → "Other changes". Skip purely internal commits (e.g. `chore(yaawn):` usage recording, metrics) unless they change what users of the package see. Wrap file names and code identifiers in `<code>` like the existing entries.
 - Validate the edit before moving on: `grep -n 'id="changelog-v0-11-2"' index.html` (use the real new version) must return exactly one match, directly after the `<div class="changelog-list">` opening tag and before the previous newest entry.
 
-## 3. Prepare the changelog commit — do not commit or push
+## 4. Prepare the website commit — do not commit or push
 
-This repo's `AGENTS.md` forbids agents from running `git commit` or `git push`; the developer does that manually. Leave the `index.html` change in the working tree and hand the developer the exact commands:
+This repo's `AGENTS.md` forbids agents from running `git commit` or `git push`; the developer does that manually. Leave the `index.html` changes from steps 2 and 3 in the working tree — one `git add index.html` picks up both — and hand the developer the exact commands:
 
 ```sh
 git add index.html
@@ -59,7 +85,7 @@ git commit -m "chore(website): changelog for v0.11.2"   # use the real new versi
 git push origin main                                       # the release workflow only runs from main
 ```
 
-## 4. Start the release workflow
+## 5. Start the release workflow
 
 Once the developer has pushed the changelog commit to `main`, dispatch the publish workflow for the yaawn package with the same bump and a real (non-dry) run — the workflow's `dry-run` input defaults to `true`, so it must be set explicitly:
 
