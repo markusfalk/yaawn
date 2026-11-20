@@ -82,8 +82,7 @@
  ,___,
  (◉,◉)
  (   )
- -"-"- </pre
-          >
+ -"-"- </pre>
           <h1 id="hero-title">Yet another agentic workflow, nice!</h1>
           <div class="hero-feature-list">
             <div class="terminal-bar">
@@ -640,8 +639,8 @@
                   </li>
                   <li>
                     <strong>What you get:</strong> working code on its own
-                    branch, all review feedback worked through, summarized in
-                    the morning.
+                    branch, all review feedback worked through, and a morning
+                    summary with one row per stage.
                   </li>
                 </ul>
               </article>
@@ -729,7 +728,10 @@
               <li>
                 <p>
                   Story: persona, Given/When/Then acceptance criteria, INVEST
-                  check, value type.
+                  check, value type — plus, for every type except a spike, the
+                  rollout flag decision, recorded as the issue's
+                  <code>Rollout flag</code> row in
+                  <code>### Design Decisions</code>.
                 </p>
               </li>
               <li>
@@ -853,10 +855,15 @@
             </ul>
           </li>
           <li class="flow-step">
-            <span class="flow-label">Choose the rollout strategy</span>
+            <span class="flow-label"
+              >Turn the recorded flag decision into the rollout strategy</span
+            >
             <p>
-              Branch by abstraction with a feature flag, a feature flag only, or
-              shipping directly.
+              Reads the <code>Rollout flag</code> row that
+              <code>/yaawn-refine</code> saved on the issue and never asks it
+              again: <code>flag: yes</code> — branch by abstraction with a
+              feature flag, or a feature flag only; <code>flag: no</code> — ship
+              directly.
             </p>
           </li>
           <li class="flow-step flow-outcome">
@@ -938,21 +945,25 @@
           </li>
           <li class="flow-step">
             <span class="flow-label"
-              >Which model does the work — depends on your setup</span
+              >Which agent, model and effort each stage uses — set up per
+              stage</span
             >
             <p>
-              <code>npx @yaawn/workflow</code> asks which of the agents your
-              team checked runs overnight — overnight runs can only use one —
-              and saves the choice as <code>agent</code> in
-              <code>.yaawn/yaawn-settings.json</code> —
-              <code>copilot</code> (the default), <code>claude</code>, or
-              <code>vibe</code>. Each agent maps to different models:
+              <code>npx @yaawn/workflow</code> asks which agents your team uses,
+              then for each of the five overnight stages —
+              <code>implement</code>, <code>summarize</code>,
+              <code>review</code>, <code>fix</code>, <code>verify</code> — which
+              of the checked agents runs the stage, the model it runs on, and
+              its thinking effort when the agent takes one. Saved per stage as
+              <code>agents</code>, <code>models</code> and
+              <code>effort</code> in <code>.yaawn/yaawn-settings.json</code>.
+              The default models per stage:
             </p>
             <ul class="flow-nodes">
               <li>
                 <span class="flow-label">Copilot</span>
                 <p>
-                  Implement and fix sessions run on
+                  Implement, fix and verify sessions run on
                   <code>claude-opus-5.5</code>, summaries on
                   <code>claude-haiku-5.5</code>; review sessions on
                   <code>gpt-6.1-sol</code> — a different model family, so the
@@ -962,21 +973,28 @@
               <li>
                 <span class="flow-label">Claude</span>
                 <p>
-                  Implement and fix sessions run on <code>opus</code>, summaries
-                  on <code>haiku</code>; reviews on <code>sonnet</code> — the
-                  reviewer differs from the implementer.
+                  Implement, fix and verify sessions run on <code>opus</code>,
+                  summaries on <code>haiku</code>; reviews on
+                  <code>sonnet</code> — the reviewer differs from the
+                  implementer.
                 </p>
               </li>
               <li>
                 <span class="flow-label">Vibe</span>
                 <p>
-                  yaawn sets no model: every session uses the
-                  <code>active_model</code> from
-                  <code>~/.vibe/config.toml</code> (<code
-                    >VIBE_ACTIVE_MODEL</code
-                  >
-                  overrides it), so reviews run on the same model as the
-                  implementer.
+                  Every stage runs on <code>mistral-large-latest</code>, set per
+                  session through <code>VIBE_ACTIVE_MODEL</code>; Vibe takes no
+                  thinking effort.
+                </p>
+              </li>
+              <li>
+                <span class="flow-label">Codex</span>
+                <p>
+                  Implement, fix and verify sessions run on
+                  <code>gpt-6.1-sol</code>, summaries on
+                  <code>gpt-6-luna</code>; reviews on
+                  <code>gpt-6.1-terra</code> — a different model family, so the
+                  review is independent.
                 </p>
               </li>
             </ul>
@@ -986,7 +1004,7 @@
             <p>
               One issue or several in parallel, each in its own
               <code>yaawn-&lt;issue&gt;-&lt;slug&gt;</code> worktree — stages:
-              implement, summarize, review, fix.
+              implement, summarize, review, fix, verify.
             </p>
           </li>
           <li class="flow-step">
@@ -1022,8 +1040,9 @@
           <li class="flow-step flow-outcome">
             <span class="flow-label">Working code on its own branch</span>
             <p>
-              Never commits or pushes. All review feedback worked through and
-              summarized for you in the morning.
+              Never commits or pushes the code — only its own metrics lines. All
+              review feedback worked through, and the morning summary shows one
+              row per stage with its result.
             </p>
           </li>
         </ol>
@@ -1962,8 +1981,8 @@
               <h3 class="prereq-title">Sign in to your agent</h3>
 
               <p class="prereq-desc">
-                Setup asks which agents your team uses and which one runs the
-                overnight sessions. Install and sign in to at least one:
+                Setup asks which agents your team uses and which agent runs each
+                overnight stage. Install and sign in to at least one:
               </p>
 
               <p class="prereq-desc"><strong>GitHub CLI</strong></p>
@@ -2190,6 +2209,68 @@
                 </svg>
                 claude
               </button>
+
+              <p class="prereq-desc"><strong>OpenAI Codex</strong></p>
+              <button
+                class="command"
+                type="button"
+                data-copy="npm install -g @openai/codex"
+                title="Click to copy"
+              >
+                <svg
+                  class="copy-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="8"
+                    height="8"
+                    rx="1.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                npm install -g @openai/codex
+              </button>
+              <button
+                class="command"
+                type="button"
+                data-copy="codex login"
+                title="Click to copy"
+              >
+                <svg
+                  class="copy-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="8"
+                    height="8"
+                    rx="1.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                codex login
+              </button>
             </article>
 
             <article class="prereq-card reveal">
@@ -2406,6 +2487,8 @@
                 Overnight run requires -yolo flags for agents to enable
                 autonomous operation but could be a security risk if misused.
               </li>
+              <li>Drop support for Copilot.</li>
+              <li>Add support for migration issues.</li>
             </ul>
           </article>
         </div>
@@ -2419,97 +2502,83 @@
           </div>
 
           <div class="changelog-list">
-            <article class="changelog-entry reveal" id="changelog-v0-11-1">
+            <article class="changelog-entry reveal" id="changelog-v0-12-0">
               <header class="changelog-header">
-                <h3 class="changelog-version">v0.11.1</h3>
-                <span class="changelog-date">2026-11-17</span>
+                <h3 class="changelog-version">v0.12.0</h3>
+                <span class="changelog-date">2026-11-20</span>
                 <span class="changelog-package">@yaawn/workflow</span>
               </header>
               <div class="changelog-group">
-                <h4 class="changelog-group-title">Bug fixes</h4>
+                <h4 class="changelog-group-title">Breaking changes</h4>
                 <ul class="changelog-items">
                   <li>
-                    Verification metrics writing no longer fails when
-                    <code>.yaawn/plans</code> is gitignored: the working-tree
-                    fingerprint stages all files and removes the excluded paths
-                    from the scratch index with
-                    <code>--ignore-unmatch</code> instead of
-                    <code>:(exclude)</code> pathspecs, which
-                    <code>git add</code> rejects for gitignored paths.
+                    The five pipeline skills were renamed:
+                    <ul>
+                      <li>
+                        <code>/yaawn-prepare-plan</code> →
+                        <code>/yaawn-refine</code>
+                      </li>
+                      <li>
+                        <code>/yaawn-create-plan</code> →
+                        <code>/yaawn-design</code>
+                      </li>
+                      <li>
+                        <code>/yaawn-save-plan</code> →
+                        <code>/yaawn-document</code>
+                      </li>
+                      <li>
+                        <code>/yaawn-implement-plan</code> →
+                        <code>/yaawn-implement</code>
+                      </li>
+                      <li>
+                        <code>/yaawn-verify-executed-plan</code> →
+                        <code>/yaawn-verify</code>
+                      </li>
+                    </ul>
                   </li>
                 </ul>
               </div>
-            </article>
-
-            <article class="changelog-entry reveal" id="changelog-v0-11-0">
-              <header class="changelog-header">
-                <h3 class="changelog-version">v0.11.0</h3>
-                <span class="changelog-date">2026-11-15</span>
-                <span class="changelog-package">@yaawn/workflow</span>
-              </header>
               <div class="changelog-group">
                 <h4 class="changelog-group-title">Features</h4>
                 <ul class="changelog-items">
                   <li>
-                    OpenAI Codex support (experimental) — in the project and for
-                    overnight sessions: skills link into
-                    <code>.agents/skills/</code>, a root
-                    <code>AGENTS.md</code> links
-                    <code>yaawn-codex.instructions.md</code> so Codex loads the
-                    instructions it skips on its own, and overnight sessions run
-                    as <code>codex exec</code> on the stage's model and effort,
-                    tokens read from Codex's rollout files.
+                    Each overnight stage — <code>implement</code>,
+                    <code>summarize</code>, <code>review</code>,
+                    <code>fix</code>, <code>verify</code> — now gets its own
+                    coding agent, model and thinking effort, chosen per stage in
+                    the setup and saved as <code>agents</code>,
+                    <code>models</code> and <code>effort</code> in
+                    <code>.yaawn/yaawn-settings.json</code>. The old single
+                    <code>agent</code> choice and the <code>--agent</code> flag
+                    are gone.
                   </li>
                   <li>
-                    The model of each overnight stage — implement, summarize,
-                    review, fix, verify — is configurable via
-                    <code>models</code> in
-                    <code>.yaawn/yaawn-settings.json</code>. The shipped
-                    defaults are per job: strong model for implement/fix/verify,
-                    small one for summarize, a different family for review.
+                    The overnight result now shows each step: a
+                    <code>## Stages</code> table with one row per stage and its
+                    final state — unresolved review findings, the fix count, the
+                    verification commands passed.
                   </li>
                   <li>
-                    The thinking effort per stage (and per model within a stage)
-                    is configurable via <code>effort</code> in
-                    <code>.yaawn/yaawn-settings.json</code>:
-                    <code>--effort</code> for Copilot/Claude,
-                    <code>-c model_reasoning_effort=&lt;level&gt;</code> for
-                    Codex; Vibe unchanged.
+                    Metrics are committed automatically: when a step finishes,
+                    it commits the run log
+                    <code>.yaawn/metrics/runs/yaawn-&lt;issue&gt;.jsonl</code>
+                    in a metrics-only commit and pushes the branch when it has
+                    an upstream, so token usage and failures stay observable
+                    even when plans are deleted.
                   </li>
                   <li>
-                    Issue dependencies now use GitHub's native blocking links
-                    instead of a <code>**Depends on:**</code> line: blocked by
-                    an open issue means skipped, not failed; a closed blocker
-                    counts as satisfied.
+                    Run logs now record the business outcome of an issue — its
+                    pull request (opened, merged, review rounds), deployment,
+                    and value-class label — as outcome lines next to the run
+                    lines, reported by
+                    <code>npx @yaawn/workflow metrics</code>.
                   </li>
                   <li>
-                    <code>--ready</code> now runs only ready issues assigned to
-                    you (<code>@me</code>) — not ones a teammate may already be
-                    implementing.
-                  </li>
-                  <li>
-                    The rollout-flag decision moved to
-                    <code>/yaawn-refine</code>; <code>/yaawn-design</code> reads
-                    the recorded decision instead of asking again.
-                  </li>
-                </ul>
-              </div>
-              <div class="changelog-group">
-                <h4 class="changelog-group-title">Bug fixes</h4>
-                <ul class="changelog-items">
-                  <li>
-                    Overnight verification commands no longer have a time limit;
-                    only an interrupted command counts as failed, never as
-                    passed.
-                  </li>
-                  <li>
-                    A ready issue with no assignee now fails the pre-flight by
-                    name instead of being silently skipped — and never assigns
-                    you to get past it.
-                  </li>
-                  <li>
-                    The published installer is executable again (bin mode fixed
-                    in the publish workflow).
+                    Issue branches now carry the title slug: branch
+                    <code>yaawn/&lt;issue&gt;-&lt;slug&gt;</code> shares one
+                    name with the worktree folder
+                    <code>yaawn-&lt;issue&gt;-&lt;slug&gt;</code> and the pull
+                    request's source branch.
                   </li>
                 </ul>
               </div>
@@ -2517,6 +2586,104 @@
 
             <details class="changelog-older">
               <summary class="changelog-toggle">Show older releases</summary>
+
+              <article class="changelog-entry reveal" id="changelog-v0-11-1">
+                <header class="changelog-header">
+                  <h3 class="changelog-version">v0.11.1</h3>
+                  <span class="changelog-date">2026-11-17</span>
+                  <span class="changelog-package">@yaawn/workflow</span>
+                </header>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Bug fixes</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      Verification metrics writing no longer fails when
+                      <code>.yaawn/plans</code> is gitignored: the working-tree
+                      fingerprint stages all files and removes the excluded
+                      paths from the scratch index with
+                      <code>--ignore-unmatch</code> instead of
+                      <code>:(exclude)</code> pathspecs, which
+                      <code>git add</code> rejects for gitignored paths.
+                    </li>
+                  </ul>
+                </div>
+              </article>
+
+              <article class="changelog-entry reveal" id="changelog-v0-11-0">
+                <header class="changelog-header">
+                  <h3 class="changelog-version">v0.11.0</h3>
+                  <span class="changelog-date">2026-11-15</span>
+                  <span class="changelog-package">@yaawn/workflow</span>
+                </header>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Features</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      OpenAI Codex support (experimental) — in the project and
+                      for overnight sessions: skills link into
+                      <code>.agents/skills/</code>, a root
+                      <code>AGENTS.md</code> links
+                      <code>yaawn-codex.instructions.md</code> so Codex loads
+                      the instructions it skips on its own, and overnight
+                      sessions run as <code>codex exec</code> on the stage's
+                      model and effort, tokens read from Codex's rollout files.
+                    </li>
+                    <li>
+                      The model of each overnight stage — implement, summarize,
+                      review, fix, verify — is configurable via
+                      <code>models</code> in
+                      <code>.yaawn/yaawn-settings.json</code>. The shipped
+                      defaults are per job: strong model for
+                      implement/fix/verify, small one for summarize, a different
+                      family for review.
+                    </li>
+                    <li>
+                      The thinking effort per stage (and per model within a
+                      stage) is configurable via <code>effort</code> in
+                      <code>.yaawn/yaawn-settings.json</code>:
+                      <code>--effort</code> for Copilot/Claude,
+                      <code>-c model_reasoning_effort=&lt;level&gt;</code> for
+                      Codex; Vibe unchanged.
+                    </li>
+                    <li>
+                      Issue dependencies now use GitHub's native blocking links
+                      instead of a <code>**Depends on:**</code> line: blocked by
+                      an open issue means skipped, not failed; a closed blocker
+                      counts as satisfied.
+                    </li>
+                    <li>
+                      <code>--ready</code> now runs only ready issues assigned
+                      to you (<code>@me</code>) — not ones a teammate may
+                      already be implementing.
+                    </li>
+                    <li>
+                      The rollout-flag decision moved to
+                      <code>/yaawn-refine</code>;
+                      <code>/yaawn-design</code> reads the recorded decision
+                      instead of asking again.
+                    </li>
+                  </ul>
+                </div>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Bug fixes</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      Overnight verification commands no longer have a time
+                      limit; only an interrupted command counts as failed, never
+                      as passed.
+                    </li>
+                    <li>
+                      A ready issue with no assignee now fails the pre-flight by
+                      name instead of being silently skipped — and never assigns
+                      you to get past it.
+                    </li>
+                    <li>
+                      The published installer is executable again (bin mode
+                      fixed in the publish workflow).
+                    </li>
+                  </ul>
+                </div>
+              </article>
 
               <article class="changelog-entry reveal" id="changelog-v0-10-0">
                 <header class="changelog-header">
@@ -3015,8 +3182,7 @@
 ,___,
 (♥,♥)
 (   )
--"-"-</pre
-      >
+-"-"-</pre>
       <a
         class="footer-link"
         href="https://www.markus-falk.com"
