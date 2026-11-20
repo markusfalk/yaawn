@@ -573,7 +573,7 @@ describe("laneResult without a lane result file", () => {
     agent: "copilot",
     debug: false,
     worktree: "/nonexistent",
-    branch: "yaawn/97",
+    branch: "yaawn/97-slug",
     state: "failed",
     stage,
     tail: ["review crashed"],

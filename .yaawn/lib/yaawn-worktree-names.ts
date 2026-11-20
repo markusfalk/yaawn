@@ -39,14 +39,26 @@ export function prototypeBranchPrefix(issue: number): string {
   return `${prototypeDir}/yaawn-${issue}-`;
 }
 
+// The trailing dash pins the issue number: `yaawn/3-` never matches
+// `yaawn/31-*`.
+export function issueBranchPrefix(issue: number): string {
+  assertIssueNumber(issue);
+  return `yaawn/${issue}-`;
+}
+
+// An issue branch shares its worktree folder's name — `yaawn/<n>-<slug>`
+// beside `yaawn-<n>-<slug>` — because a folder name cannot carry the slash.
 export function branchName(
   issue: number,
   labels: readonly string[] = [],
   title = "",
 ): string {
-  return isPrototype(labels)
-    ? `${prototypeBranchPrefix(issue)}${prototypeSlug(title)}`
-    : `yaawn/${issue}`;
+  if (isPrototype(labels)) {
+    return `${prototypeBranchPrefix(issue)}${prototypeSlug(title)}`;
+  }
+  assertIssueNumber(issue);
+  const slug = titleSlug(title);
+  return slug ? `yaawn/${issue}-${slug}` : `yaawn/${issue}`;
 }
 
 export function worktreeName(

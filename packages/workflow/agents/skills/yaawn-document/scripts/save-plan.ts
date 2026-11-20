@@ -66,7 +66,7 @@ const usage =
 
 const issuePattern = /^[1-9]\d*$/;
 const planFilePattern = /^yaawn-([1-9]\d*)-plan\.md$/;
-const issueBranchPattern = /^(yaawn\/[1-9]\d*|prototype\/yaawn-[1-9]\d*-.+)$/;
+const issueBranchPattern = /^(yaawn\/[1-9]\d*(?:-.+)?|prototype\/yaawn-[1-9]\d*-.+)$/;
 
 export type Resolution<T> =
   { ok: true; value: T } | { ok: false; reason: string };

@@ -182,19 +182,19 @@ describe("run: metrics statistics and trend", () => {
     const lines = [
       runLine({
         issue: 107,
-        branch: "yaawn/107",
+        branch: "yaawn/107-slug",
         timestamp: "2026-11-01T08:00:00.000Z",
         sessions: [usageSession("overnight-session-1", 1000)],
       }),
       runLine({
         issue: 108,
-        branch: "yaawn/108",
+        branch: "yaawn/108-slug",
         timestamp: "2026-11-02T08:00:00.000Z",
         sessions: [usageSession("overnight-session-1", 1000), usageSession("overnight-session-2", 1000)],
       }),
       runLine({
         issue: 108,
-        branch: "yaawn/108",
+        branch: "yaawn/108-slug",
         timestamp: "2026-11-03T08:00:00.000Z",
         sessions: [usageSession("overnight-session-3", 1000)],
       }),
@@ -218,13 +218,13 @@ describe("run: metrics statistics and trend", () => {
     const lines = [
       runLine({
         issue: 108,
-        branch: "yaawn/108",
+        branch: "yaawn/108-slug",
         timestamp: "2026-11-02T08:00:00.000Z",
         sessions: [usageSession("overnight-session-1", 1500), usageSession("overnight-session-2", 1500)],
       }),
       runLine({
         issue: 108,
-        branch: "yaawn/108",
+        branch: "yaawn/108-slug",
         timestamp: "2026-11-03T08:00:00.000Z",
         sessions: [usageSession("overnight-session-2", 1500), usageSession("overnight-session-3", 1500)],
       }),
@@ -245,21 +245,21 @@ describe("run: metrics statistics and trend", () => {
     const lines = [
       runLine({
         issue: 108,
-        branch: "yaawn/108",
+        branch: "yaawn/108-slug",
         state: "failed",
         timestamp: "2026-11-01T08:00:00.000Z",
         sessions: [usageSession("overnight-session-1", 2000), { session: "overnight-session-2" }],
       }),
       runLine({
         issue: 108,
-        branch: "yaawn/108",
+        branch: "yaawn/108-slug",
         state: "stopped",
         timestamp: "2026-11-02T08:00:00.000Z",
         sessions: [usageSession("overnight-session-2", 500)],
       }),
       runLine({
         issue: 108,
-        branch: "yaawn/108",
+        branch: "yaawn/108-slug",
         timestamp: "2026-11-03T08:00:00.000Z",
         sessions: [usageSession("overnight-session-2", 1000)],
       }),

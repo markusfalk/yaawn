@@ -66,12 +66,26 @@ describe("worktreeName", () => {
 });
 
 describe("branchName", () => {
-  it("names the issue branch yaawn/<n>", () => {
+  it("names the issue branch yaawn/<n>-<slug>", () => {
+    expect(branchName(25, ["Yaawn: Ready To Implement"], title)).toBe(
+      "yaawn/25-move-worktree-creation-inside-project",
+    );
+  });
+
+  it("shares the worktree folder's name, with a slash instead of the first dash", () => {
+    expect(branchName(25, [], title).replace("/", "-")).toBe(worktreeName(25, title));
+  });
+
+  it("falls back to yaawn/<n> when the title has no slug", () => {
     expect(branchName(25)).toBe("yaawn/25");
   });
 
-  it("keeps yaawn/<n> for an issue without the prototype label", () => {
-    expect(branchName(25, ["Yaawn: Ready To Implement"], title)).toBe("yaawn/25");
+  it("keeps a traversal title out of the issue branch", () => {
+    expect(branchName(25, [], "../../-escape..")).toBe("yaawn/25-escape");
+  });
+
+  it("rejects an invalid issue number", () => {
+    expect(() => branchName(0, [], title)).toThrow();
   });
 
   it("names a prototype branch prototype/yaawn-<n>-<slug>", () => {

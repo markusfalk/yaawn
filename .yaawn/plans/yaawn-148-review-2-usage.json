@@ -1,0 +1,141 @@
+{
+  "totalPremiumRequestCost": 1,
+  "totalUserRequests": 1,
+  "totalNanoAiu": 16920210000,
+  "aiCreditsStatus": "complete",
+  "tokenDetails": {
+    "input": {
+      "tokenCount": 21
+    },
+    "cache_read": {
+      "tokenCount": 254101
+    },
+    "cache_write": {
+      "tokenCount": 48372
+    },
+    "output": {
+      "tokenCount": 2282
+    }
+  },
+  "totalApiDurationMs": 34490,
+  "sessionStartTime": "2026-11-20T12:45:20.684Z",
+  "codeChanges": {
+    "linesAdded": 12,
+    "linesRemoved": 0,
+    "filesModifiedCount": 1,
+    "filesModified": [
+      "/Users/markusfalk/projects/yaawn/yaawn-148-issue-branches-carry-the-same-name-as-th/.yaawn/plans/yaawn-148-review-2.md"
+    ]
+  },
+  "modelMetrics": {
+    "gpt-6.1-sol": {
+      "requests": {
+        "count": 7,
+        "cost": 1
+      },
+      "usage": {
+        "inputTokens": 302494,
+        "outputTokens": 2282,
+        "cacheReadTokens": 254101,
+        "cacheWriteTokens": 48372,
+        "reasoningTokens": 536
+      },
+      "cacheExpiresAt": "2026-11-20T13:15:58.240Z",
+      "totalNanoAiu": 16920210000,
+      "aiCreditsStatus": "complete",
+      "tokenDetails": {
+        "input": {
+          "tokenCount": 21
+        },
+        "cache_read": {
+          "tokenCount": 254101
+        },
+        "cache_write": {
+          "tokenCount": 48372
+        },
+        "output": {
+          "tokenCount": 2282
+        }
+      }
+    }
+  },
+  "agentMetrics": {
+    "main": {
+      "totalApiDurationMs": 34490,
+      "totalNanoAiu": 16920210000,
+      "modelMetrics": {
+        "gpt-6.1-sol": {
+          "requests": {
+            "count": 7,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 302494,
+            "outputTokens": 2282,
+            "cacheReadTokens": 254101,
+            "cacheWriteTokens": 48372,
+            "reasoningTokens": 536
+          },
+          "totalNanoAiu": 16920210000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 21
+            },
+            "cache_read": {
+              "tokenCount": 254101
+            },
+            "cache_write": {
+              "tokenCount": 48372
+            },
+            "output": {
+              "tokenCount": 2282
+            }
+          }
+        }
+      }
+    }
+  },
+  "providerModelMetrics": [
+    {
+      "provider": {
+        "id": "copilot",
+        "label": "GitHub Copilot",
+        "kind": "copilot"
+      },
+      "modelId": "gpt-6.1-sol",
+      "metrics": {
+        "requests": {
+          "count": 7,
+          "cost": 1
+        },
+        "usage": {
+          "inputTokens": 302494,
+          "outputTokens": 2282,
+          "cacheReadTokens": 254101,
+          "cacheWriteTokens": 48372,
+          "reasoningTokens": 536
+        },
+        "totalNanoAiu": 16920210000,
+        "aiCreditsStatus": "complete",
+        "tokenDetails": {
+          "input": {
+            "tokenCount": 21
+          },
+          "cache_read": {
+            "tokenCount": 254101
+          },
+          "cache_write": {
+            "tokenCount": 48372
+          },
+          "output": {
+            "tokenCount": 2282
+          }
+        }
+      },
+      "modelDisplayName": "GPT-6.1 Sol"
+    }
+  ],
+  "currentModel": "gpt-6.1-sol",
+  "lastCallInputTokens": 59425,
+  "lastCallOutputTokens": 33
+}

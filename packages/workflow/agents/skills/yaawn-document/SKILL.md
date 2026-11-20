@@ -30,7 +30,7 @@ Out of scope: changing the plan beyond answering its open questions, grilling it
 npx tsx .yaawn/skills/yaawn-document/scripts/save-plan.ts find [issue]
 ```
 
-The plan file may live in another git worktree than the one this session runs in, so the script searches the worktrees in order: the issue's own worktree (the one on branch `yaawn/<issue>` or `prototype/yaawn-<issue>-*`) — where `/yaawn-design` writes the plan — then the current worktree, then the main copy. It prints the issue, the plan file, and the summary path.
+The plan file may live in another git worktree than the one this session runs in, so the script searches the worktrees in order: the issue's own worktree (the one on branch `yaawn/<issue>-<slug>` — or any `yaawn/<issue>-*` after a title change — or `prototype/yaawn-<issue>-*`) — where `/yaawn-design` writes the plan — then the current worktree, then the main copy. It prints the issue, the plan file, and the summary path.
 
 - The first worktree in that order holds the plan: it wins.
 - Exactly one other worktree holds it: that plan is used.
@@ -38,7 +38,7 @@ The plan file may live in another git worktree than the one this session runs in
 - No worktree holds it: stop and tell the user to start a new session and run `/yaawn-design <issue>` first. Never rebuild a plan from a conversation.
 - `git worktree list` fails (no git, no repository): only the current directory is searched.
 
-If no issue is given, the script infers it from the `yaawn-<issue>-plan.md` files in `.yaawn/plans/` of the current worktree, every `yaawn/<n>` and `prototype/yaawn-<n>-*` worktree and the main copy together. Exactly one match: it is used. Several matches: the script lists them — ask which one. No match: ask for the issue number.
+If no issue is given, the script infers it from the `yaawn-<issue>-plan.md` files in `.yaawn/plans/` of the current worktree, every `yaawn/<n>-*` and `prototype/yaawn-<n>-*` worktree and the main copy together. Exactly one match: it is used. Several matches: the script lists them — ask which one. No match: ask for the issue number.
 
 ## 2. Answer the open questions
 

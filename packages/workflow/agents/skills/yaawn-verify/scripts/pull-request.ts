@@ -11,7 +11,7 @@ import path from "node:path";
 import { gh } from "../../../lib/yaawn-gh.js";
 import { git } from "../../../lib/yaawn-git.js";
 import { readyLabel, removeLabel } from "../../../lib/yaawn-labels.js";
-import { titleSlug } from "../../../lib/yaawn-worktree-names.js";
+import { branchName } from "../../../lib/yaawn-worktree-names.js";
 import { mainCopy } from "../../../lib/yaawn-worktrees.js";
 import {
   type PrOutcomeMetric,
@@ -120,9 +120,11 @@ async function issueTitle(issue: number): Promise<string> {
   return (await gh(["issue", "view", String(issue), "--json", "title", "--jq", ".title"])).trim();
 }
 
+// Built with the branch naming from the issue's current title, so it differs
+// from a branch created before a title change; prototypes never open one, so
+// no labels are passed.
 export function pullRequestTitle(issue: number, title: string): string {
-  const slug = titleSlug(title);
-  return slug ? `yaawn/${issue}-${slug}` : `yaawn/${issue}`;
+  return branchName(issue, [], title);
 }
 
 export async function createPullRequest(

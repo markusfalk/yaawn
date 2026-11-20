@@ -31,7 +31,20 @@ const porcelain = [
   "",
   `worktree ${ownWorktree}`,
   "HEAD 2222222222222222222222222222222222222222",
-  "branch refs/heads/yaawn/25",
+  "branch refs/heads/yaawn/25-move-worktree-creation-inside-project",
+  "",
+].join("\n");
+
+const ownBranch = "yaawn/25-move-worktree-creation-inside-project";
+
+const renamedWorktree = `${projectRoot}/yaawn-25-new-title`;
+
+const porcelainWithRenamedCheckout = [
+  porcelain,
+  "",
+  `worktree ${renamedWorktree}`,
+  "HEAD 4444444444444444444444444444444444444444",
+  "branch refs/heads/yaawn/25-new-title",
   "",
 ].join("\n");
 
@@ -58,7 +71,7 @@ describe("entriesFromPorcelain", () => {
   });
 
   it("reads the branch of a worktree", () => {
-    expect(entriesFromPorcelain(porcelain)[2].branch).toBe("yaawn/25");
+    expect(entriesFromPorcelain(porcelain)[2].branch).toBe(ownBranch);
   });
 
   it("has no branch for the bare repository", () => {
@@ -114,7 +127,7 @@ describe("mainCopyFromPorcelain", () => {
   });
 
   it("prefers the given default branch", () => {
-    const withTrunk = porcelain.replace("refs/heads/yaawn/25", "refs/heads/trunk");
+    const withTrunk = porcelain.replace(`refs/heads/${ownBranch}`, "refs/heads/trunk");
     expect(mainCopyFromPorcelain(withTrunk, ["trunk", "main"])).toBe(ownWorktree);
   });
 
@@ -130,7 +143,7 @@ describe("mainCopyFromPorcelain", () => {
 
 describe("branchWorktreeFromPorcelain", () => {
   it("returns the worktree that has the branch checked out", () => {
-    expect(branchWorktreeFromPorcelain(porcelain, "yaawn/25")).toBe(ownWorktree);
+    expect(branchWorktreeFromPorcelain(porcelain, ownBranch)).toBe(ownWorktree);
   });
 
   it("returns null when no worktree has the branch checked out", () => {
@@ -181,8 +194,27 @@ describe("issueWorktreeFromPorcelain", () => {
     "",
   ].join("\n");
 
-  it("finds a non-prototype issue's worktree by yaawn/<n>", () => {
-    expect(issueWorktreeFromPorcelain(prototypePorcelain, 25)).toBe(ownWorktree);
+  it("finds a non-prototype issue's worktree by its exact yaawn/<n>-<slug> branch", () => {
+    expect(issueWorktreeFromPorcelain(prototypePorcelain, 25, [], title)).toBe(ownWorktree);
+  });
+
+  it("finds a non-prototype issue's worktree on a branch from an earlier title", () => {
+    expect(issueWorktreeFromPorcelain(prototypePorcelain, 25, [], "New title")).toBe(ownWorktree);
+  });
+
+  it("prefers the exact slugged branch over another yaawn/<n>-* branch", () => {
+    expect(
+      issueWorktreeFromPorcelain(porcelainWithRenamedCheckout, 25, [], "New title"),
+    ).toBe(renamedWorktree);
+  });
+
+  it("does not match a yaawn/<n>-* branch of an issue with a longer number", () => {
+    expect(issueWorktreeFromPorcelain(prototypePorcelain, 2, [], "Other")).toBeNull();
+  });
+
+  it("does not match an old-style slugless yaawn/<n> branch", () => {
+    const oldStyle = porcelain.replace(`refs/heads/${ownBranch}`, "refs/heads/yaawn/25");
+    expect(issueWorktreeFromPorcelain(oldStyle, 25, [], title)).toBeNull();
   });
 
   it("finds a prototype's worktree on a branch from an earlier title", () => {
@@ -214,10 +246,26 @@ describe("issueWorktreeAndBranchFromPorcelain", () => {
   ].join("\n");
 
   it("returns both path and branch for a non-prototype issue", () => {
-    expect(issueWorktreeAndBranchFromPorcelain(prototypePorcelain, 25)).toEqual({
+    expect(issueWorktreeAndBranchFromPorcelain(prototypePorcelain, 25, [], title)).toEqual({
       path: ownWorktree,
-      branch: "yaawn/25",
+      branch: ownBranch,
     });
+  });
+
+  it("returns the actual branch for a renamed non-prototype issue", () => {
+    expect(
+      issueWorktreeAndBranchFromPorcelain(prototypePorcelain, 25, [], "New title"),
+    ).toEqual({ path: ownWorktree, branch: ownBranch });
+  });
+
+  it("prefers the exact slugged branch over an earlier yaawn/<n>-* branch", () => {
+    expect(
+      issueWorktreeAndBranchFromPorcelain(porcelainWithRenamedCheckout, 25, [], "New title"),
+    ).toEqual({ path: renamedWorktree, branch: "yaawn/25-new-title" });
+  });
+
+  it("does not match a yaawn/<n>-* branch of an issue with a longer number", () => {
+    expect(issueWorktreeAndBranchFromPorcelain(prototypePorcelain, 2, [], "Other")).toBeNull();
   });
 
   it("returns the actual branch for a renamed prototype", () => {
@@ -274,5 +322,34 @@ describe("anyIssueWorktreeFromPorcelain", () => {
 
   it("does not match an issue with a longer number", () => {
     expect(anyIssueWorktreeFromPorcelain(withPrototype, 3)).toBeNull();
+    expect(anyIssueWorktreeFromPorcelain(withPrototype, 2)).toBeNull();
+  });
+
+  it("finds a worktree on the slugless yaawn/<n> branch of a title without a slug", () => {
+    const slugless = porcelain.replace(`refs/heads/${ownBranch}`, "refs/heads/yaawn/25");
+    expect(anyIssueWorktreeFromPorcelain(slugless, 25)).toBe(ownWorktree);
+  });
+
+  it("prefers a slugged branch over a slugless yaawn/<n> branch", () => {
+    const sluglessWorktree = `${projectRoot}/yaawn-25`;
+    const sluglessFirst = [
+      `worktree ${projectRoot}`,
+      "bare",
+      "",
+      `worktree ${sluglessWorktree}`,
+      "HEAD 4444444444444444444444444444444444444444",
+      "branch refs/heads/yaawn/25",
+      "",
+      `worktree ${ownWorktree}`,
+      "HEAD 2222222222222222222222222222222222222222",
+      `branch refs/heads/${ownBranch}`,
+      "",
+    ].join("\n");
+    expect(anyIssueWorktreeFromPorcelain(sluglessFirst, 25)).toBe(ownWorktree);
+  });
+
+  it("does not match a slugless branch of an issue with a longer number", () => {
+    const longer = porcelain.replace(`refs/heads/${ownBranch}`, "refs/heads/yaawn/25");
+    expect(anyIssueWorktreeFromPorcelain(longer, 2)).toBeNull();
   });
 });

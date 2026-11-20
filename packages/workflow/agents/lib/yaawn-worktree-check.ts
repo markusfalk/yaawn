@@ -27,8 +27,8 @@ export interface WorktreeLayout {
   issue: number;
   mainCopy: string;
   registered: Iterable<string>;
-  // Resolved by branch (yaawn/<issue>, or prototype/yaawn-<issue>-*), not by
-  // the title-derived path.
+  // Resolved by branch (yaawn/<issue>-*, or prototype/yaawn-<issue>-*), not
+  // by the title-derived path.
   ownWorktree?: string | null;
   locked?: Iterable<string>;
   // Registered, but git marks them prunable or their directory is gone.

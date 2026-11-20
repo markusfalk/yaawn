@@ -3,6 +3,7 @@ import type { GitRunner } from "./yaawn-git.js";
 import {
   type RemovalFacts,
   type WorktreeState,
+  checkedOutBranch,
   classifyRemoval,
   readWorktreeState,
   removeIssueWorktree,
@@ -11,6 +12,8 @@ import {
 const mainCopy = "/home/dev/repo/main";
 
 const ownWorktree = "/home/dev/repo/yaawn-25-move-worktree-creation-inside-project";
+
+const ownBranch = "yaawn/25-move-worktree-creation-inside-project";
 
 const gitFailure = (status: number, stderr = ""): Error =>
   Object.assign(new Error("Command failed"), { status, stderr });
@@ -39,6 +42,7 @@ const removalFacts = (overrides: Partial<RemovalFacts>): RemovalFacts => ({
   check: { status: "ok", path: ownWorktree, message: "" },
   mainCopy,
   toplevel: mainCopy,
+  branch: ownBranch,
   state: cleanState,
   ...overrides,
 });
@@ -50,7 +54,36 @@ describe("classifyRemoval", () => {
   it("offers a clean, pushed worktree for removal", () => {
     expect(classifyRemoval(removalFacts({}))).toEqual({
       kind: "removable",
+      worktree: { path: ownWorktree, branch: ownBranch, mainCopy },
+    });
+  });
+
+  it("offers the branch the worktree has checked out, even from an earlier title", () => {
+    const branch = "yaawn/25-an-earlier-title";
+    expect(classifyRemoval(removalFacts({ branch }))).toEqual({
+      kind: "removable",
+      worktree: { path: ownWorktree, branch, mainCopy },
+    });
+  });
+
+  it("offers an old-style worktree on its slugless branch", () => {
+    expect(classifyRemoval(removalFacts({ branch: "yaawn/25" }))).toEqual({
+      kind: "removable",
       worktree: { path: ownWorktree, branch: "yaawn/25", mainCopy },
+    });
+  });
+
+  it("keeps a worktree that has no branch checked out", () => {
+    expect(classifyRemoval(removalFacts({ branch: null }))).toEqual({
+      kind: "stays",
+      reason: `#25's worktree ${ownWorktree} has no branch checked out — it stays`,
+    });
+  });
+
+  it("keeps a worktree whose branch is not the issue's", () => {
+    expect(classifyRemoval(removalFacts({ branch: "yaawn/250-other-issue" }))).toEqual({
+      kind: "stays",
+      reason: `#25's worktree ${ownWorktree} is on branch yaawn/250-other-issue, which is not #25's — it stays`,
     });
   });
 
@@ -101,14 +134,14 @@ describe("classifyRemoval", () => {
   it("keeps a worktree whose branch has no upstream", () => {
     expect(removalWith({ hasUpstream: false })).toEqual({
       kind: "stays",
-      reason: `worktree ${ownWorktree} stays — branch yaawn/25 has no upstream, so its commits exist only here`,
+      reason: `worktree ${ownWorktree} stays — branch ${ownBranch} has no upstream, so its commits exist only here`,
     });
   });
 
   it("keeps a worktree with unpushed commits", () => {
     expect(removalWith({ unpushed: 2 })).toEqual({
       kind: "stays",
-      reason: `worktree ${ownWorktree} stays — branch yaawn/25 has 2 commits not pushed yet`,
+      reason: `worktree ${ownWorktree} stays — branch ${ownBranch} has 2 commits not pushed yet`,
     });
   });
 
@@ -155,20 +188,86 @@ describe("readWorktreeState", () => {
   });
 });
 
+describe("checkedOutBranch", () => {
+  const porcelain = [
+    `worktree ${mainCopy}`,
+    "HEAD 1111111111111111111111111111111111111111",
+    "branch refs/heads/main",
+    "",
+    `worktree ${ownWorktree}`,
+    "HEAD 2222222222222222222222222222222222222222",
+    `branch refs/heads/${ownBranch}`,
+    "",
+    "worktree /home/dev/repo/detached",
+    "HEAD 3333333333333333333333333333333333333333",
+    "detached",
+    "",
+  ].join("\n");
+
+  it("reads the branch the worktree actually has checked out", () => {
+    expect(checkedOutBranch(ownWorktree, fakeGit({ worktree: porcelain }))).toBe(ownBranch);
+  });
+
+  it("finds the worktree under a path spelled differently", () => {
+    expect(
+      checkedOutBranch(`${ownWorktree}/`, fakeGit({ worktree: porcelain })),
+    ).toBe(ownBranch);
+  });
+
+  it("returns null for a detached worktree", () => {
+    expect(
+      checkedOutBranch("/home/dev/repo/detached", fakeGit({ worktree: porcelain })),
+    ).toBeNull();
+  });
+
+  it("returns null for a path git does not list", () => {
+    expect(
+      checkedOutBranch("/home/dev/repo/elsewhere", fakeGit({ worktree: porcelain })),
+    ).toBeNull();
+  });
+});
+
 describe("removeIssueWorktree", () => {
-  const target = { path: ownWorktree, mainCopy };
+  const target = { path: ownWorktree, branch: ownBranch, mainCopy };
 
   it("removes the worktree and its branch from the main copy", () => {
     const calls: string[][] = [];
     expect(removeIssueWorktree(25, target, fakeGit({}, calls))).toEqual({
       kind: "removed",
       worktree: ownWorktree,
-      branch: "yaawn/25",
+      branch: ownBranch,
     });
     expect(calls).toEqual([
       ["-C", mainCopy, "worktree", "remove", ownWorktree],
-      ["-C", mainCopy, "branch", "-d", "yaawn/25"],
+      ["-C", mainCopy, "branch", "-d", ownBranch],
     ]);
+  });
+
+  it("deletes the branch the worktree has checked out, not a computed name", () => {
+    const calls: string[][] = [];
+    const branch = "yaawn/25-an-earlier-title";
+    expect(removeIssueWorktree(25, { ...target, branch }, fakeGit({}, calls))).toEqual({
+      kind: "removed",
+      worktree: ownWorktree,
+      branch,
+    });
+    expect(calls).toContainEqual(["-C", mainCopy, "branch", "-d", branch]);
+  });
+
+  it("refuses to delete a branch that is not the issue's", () => {
+    const calls: string[][] = [];
+    const result = removeIssueWorktree(
+      25,
+      { ...target, branch: "main" },
+      fakeGit({}, calls),
+    );
+    expect(result).toEqual({
+      kind: "worktree-kept",
+      worktree: ownWorktree,
+      branch: "main",
+      reason: "branch main is not #25's",
+    });
+    expect(calls).toEqual([]);
   });
 
   it("never forces the removal", () => {
@@ -189,7 +288,7 @@ describe("removeIssueWorktree", () => {
     expect(removeIssueWorktree(25, target, run)).toEqual({
       kind: "worktree-kept",
       worktree: ownWorktree,
-      branch: "yaawn/25",
+      branch: ownBranch,
       reason: "fatal: contains modified or untracked files",
     });
     expect(calls.some((args) => args.includes("branch"))).toBe(false);
@@ -200,21 +299,21 @@ describe("removeIssueWorktree", () => {
     expect(removeIssueWorktree(25, target, run)).toEqual({
       kind: "branch-kept",
       worktree: ownWorktree,
-      branch: "yaawn/25",
+      branch: ownBranch,
       reason: "error: the branch is not fully merged",
     });
   });
 
   it("refuses to remove the main copy", () => {
     const calls: string[][] = [];
-    const result = removeIssueWorktree(25, { path: mainCopy, mainCopy }, fakeGit({}, calls));
+    const result = removeIssueWorktree(25, { path: mainCopy, branch: ownBranch, mainCopy }, fakeGit({}, calls));
     expect(result.kind).toBe("worktree-kept");
     expect(calls).toEqual([]);
   });
 
   it("refuses a relative worktree path", () => {
     const calls: string[][] = [];
-    const result = removeIssueWorktree(25, { path: "yaawn-25", mainCopy }, fakeGit({}, calls));
+    const result = removeIssueWorktree(25, { path: "yaawn-25", branch: ownBranch, mainCopy }, fakeGit({}, calls));
     expect(result.kind).toBe("worktree-kept");
     expect(calls).toEqual([]);
   });
