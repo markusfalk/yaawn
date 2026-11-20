@@ -127,10 +127,10 @@ The product owner decides here whether the change ships behind a feature flag �
 
 **The flag question:** ask through the ask tool "Does this change need a feature flag?" with two answers, each with its cost in plain language:
 
-- **`flag: yes`** — the change can be switched off at runtime without a deploy, but the flag and the old path must be removed later: a follow-up cleanup issue is created for it.
-- **`flag: no`** — the change ships directly; rolling it back means reverting it.
+- **Releases with Feature Flag (Follow up issue removes old code later).**
+- **Release with No Feature Flag.**
 
-Then ask for the reason in one line.
+Record the first answer as `flag: yes` and the second as `flag: no` — these tokens are internal logic and never part of the question or its answers. Then ask for the reason in one line.
 
 **Passing it to the save:** add the decision as one more line to the grill's `## Decisions` section — `- Rollout flag: flag: yes — <reason>` or `- Rollout flag: flag: no — <reason>` — so the writer saves it as a `Rollout flag` row in the same `--body-file` write as the rest of the body; never save it in a second write. On an existing issue with a recorded row: a kept decision adds no line, so the row stays as it is; a changed decision tells the writer to replace that row's Choice and Rationale in place — never add a second `Rollout flag` row.
 
