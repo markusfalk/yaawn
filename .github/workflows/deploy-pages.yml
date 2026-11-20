@@ -1,8 +1,12 @@
 name: Deploy to GitHub Pages
 
 on:
+  # Never on pushes to main: the site must only ever show a released state.
+  # A release pushes the tag workflow-v<version> (see publish-workflow.yml);
+  # workflow_dispatch stays because the release workflow dispatches this
+  # run right after a successful npm publish.
   push:
-    branches: [main]
+    tags: ['workflow-v*']
   workflow_dispatch:
 
 permissions:
