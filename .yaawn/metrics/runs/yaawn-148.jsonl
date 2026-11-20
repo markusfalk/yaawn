@@ -1,2 +1,3 @@
 {"timestamp":"2026-11-20T12:02:48.010Z","issue":148,"step":"refine","state":"done","agent":"vibe","durationMs":1424934,"sessions":[{"session":"refine","usage":{"allAgents":{"inputTokens":951452,"cachedTokens":915456,"outputTokens":16050}},"peakContext":{"tokens":61230,"kind":"peak"},"durationMs":1424934}]}
 {"timestamp":"2026-11-20T12:27:56.074Z","issue":148,"step":"design","state":"done","agent":"vibe","durationMs":1419372,"sessions":[{"session":"design","usage":{"allAgents":{"inputTokens":1358133,"cachedTokens":1327104,"outputTokens":20492}},"peakContext":{"tokens":98315,"kind":"peak"},"durationMs":1419372}]}
+{"type":"outcome","timestamp":"2026-11-20T12:30:27.663Z","issue":148,"kind":"value-class","label":"Yaawn: Value: Efficiency"}
