@@ -241,7 +241,7 @@ Reporting is read-only: never start, stop, or relaunch the run, never edit the i
 
 - Review the diff in the lane's worktree, and the unresolved review findings listed in each target's result.
 - Do the manual checks listed in each summary.
-- **done** lanes (not prototypes): in the lane's worktree (`<worktree path>`), commit and push the `yaawn/<issue>` branch. Then start a new session **in the main copy** and run `/yaawn-verify <issue>` there once — it verifies the lane's worktree, opens the pull request, and then offers to remove the worktree. Never switch into the worktree to verify. The run itself never commits or pushes.
+- **done** lanes (not prototypes): in the lane's worktree (`<worktree path>`), commit and push the `yaawn/<issue>` branch. Then start a new session **in the main copy** and run `/yaawn-verify <issue>` there once — it verifies the lane's worktree, opens the pull request, and then offers to remove the worktree. Never switch into the worktree to verify. The run itself commits only its metrics lines, and pushes them only when the branch already has an upstream.
 - **done** lanes of issues labelled `Yaawn: Prototype` (their result carries a `prototype:` line): commit and push the `prototype/yaawn-<issue>-<slug>` branch, test the prototype with customers, then run `/yaawn-extract-learnings <issue>` — **not** `/yaawn-verify <issue>`. The branch is never merged to main and no pull request is opened.
 - **failed** lanes: the lane's result and the progress logs in its worktree show why; launching again resumes it in the same worktree.
 - **stopped** lanes (`#<issue> stopped in <stage>`): the run was stopped in that stage; launching again resumes it in the same worktree.

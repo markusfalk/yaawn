@@ -23,6 +23,65 @@ export function gitUnattended(args: string[]): string {
   });
 }
 
+// A push that still waits past this is killed and fails like a rejection.
+const pushTimeoutMs = 120_000;
+
+// Git's own lookup order: GIT_SSH_COMMAND, then core.sshCommand.
+function configuredSshCommand(worktree: string): string | null {
+  if (process.env.GIT_SSH_COMMAND) return process.env.GIT_SSH_COMMAND;
+  try {
+    const command = gitUnattended(["-C", worktree, "config", "--get", "core.sshCommand"]).trim();
+    return command === "" ? null : command;
+  } catch (error) {
+    if (exitCodeOf(error) === 1) return null;
+    throw error;
+  }
+}
+
+// Only the fixed literal is appended to the shell command git runs; ssh keeps
+// the first value of an option, so a BatchMode the user set stays in force.
+// GIT_SSH names a program run without a shell, so options cannot be added to
+// it: it is left as is, and the timeout bounds it.
+function sshCommandInBatchMode(worktree: string): string | null {
+  const configured = configuredSshCommand(worktree);
+  if (configured !== null) return `${configured} -o BatchMode=yes`;
+  return process.env.GIT_SSH ? null : "ssh -o BatchMode=yes";
+}
+
+// An empty GIT_ASKPASS also keeps git from core.askPass and SSH_ASKPASS.
+function noninteractivePushEnv(sshCommand: string | null): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_ASKPASS: "",
+    SSH_ASKPASS_REQUIRE: "never",
+    GCM_INTERACTIVE: "never",
+    ...(sshCommand === null ? {} : { GIT_SSH_COMMAND: sshCommand }),
+  };
+}
+
+const timedOut = (error: unknown): boolean =>
+  typeof error === "object" && error !== null && "code" in error && error.code === "ETIMEDOUT";
+
+// Runs `git push <pushArgs>` in the worktree without ever waiting for a
+// human: no terminal, askpass, credential-manager, passphrase, or host-key
+// prompt, and killed after a bounded time. Throws on failure.
+export function gitPushUnattended(worktree: string, pushArgs: string[]): string {
+  const args = ["-c", "credential.interactive=never", "-C", worktree, "push", ...pushArgs];
+  try {
+    return execFileSync("git", args, {
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "pipe"],
+      env: noninteractivePushEnv(sshCommandInBatchMode(worktree)),
+      timeout: pushTimeoutMs,
+      killSignal: "SIGKILL",
+    });
+  } catch (error) {
+    if (timedOut(error)) throw new Error(`push timed out after ${pushTimeoutMs / 1000} s`);
+    throw error;
+  }
+}
+
 export function exitCodeOf(error: unknown): number | null {
   if (typeof error !== "object" || error === null || !("status" in error)) {
     return null;

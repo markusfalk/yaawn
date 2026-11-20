@@ -40,7 +40,10 @@ import {
   defaultBranches,
   listPorcelain,
 } from "../../../lib/yaawn-worktrees.js";
-import { appendIssueOutcome } from "../../yaawn-implement/scripts/metrics.js";
+import {
+  type RecordedOutcome,
+  recordIssueOutcome,
+} from "../../yaawn-implement/scripts/metrics-commit.js";
 import {
   answerOpenQuestions,
   buildBody,
@@ -436,11 +439,19 @@ function recordedBlockedBy(file: string): number[] | null {
   }
 }
 
+// One line per recording: a failed commit or push is the one warning and
+// names its redacted reason; the main copy is skipped quietly.
+function valueClassCommitLine({ logPath, pushed, failure }: RecordedOutcome): string {
+  if (pushed) return `value class recorded, committed and pushed: ${logPath}`;
+  if (failure === null) return `value class recorded, not committed and pushed: ${logPath}`;
+  return `WARN value class recorded, not committed and pushed: ${logPath} — ${failure}`;
+}
+
 // Runs after the body is saved: labels the issue with the value type its
 // plan decided — carried forward from the body before the save when the new
 // plan has no "Value type" row — and appends a value-class line to the
-// issue's log in the plan's worktree. Neither failure fails the save, and one
-// never skips the other. The label comes from the fixed list of value types,
+// issue's log in the plan's worktree, then commits and pushes it. Neither
+// failure fails the save, and one never skips the other. The label comes from the fixed list of value types,
 // never from the body's text.
 export async function recordValueClass(
   issue: number,
@@ -464,14 +475,14 @@ export async function recordValueClass(
     console.warn(`warning: could not add label "${label}" — add it manually: ${firstLine(errorMessage(error))}`);
   }
   try {
-    const log = appendIssueOutcome(worktree, issue, {
+    const recorded = recordIssueOutcome(worktree, issue, {
       type: "outcome",
       timestamp: now.toISOString(),
       issue,
       kind: "value-class",
       label,
     });
-    console.log(`value class recorded: ${log}`);
+    console.log(valueClassCommitLine(recorded));
   } catch (error) {
     console.log(`WARN could not record the value class of #${issue}: ${firstLine(errorMessage(error))}`);
   }
