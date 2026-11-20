@@ -12,6 +12,7 @@ import {
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import { plansDir } from "../../../lib/yaawn-paths.js";
 import { transcriptExtension, usageExtension } from "./agent.js";
+import type { Stage } from "./stages.js";
 
 // Where every per-target session file lives, and the safe way to read or
 // write a file a --yolo session may have touched.
@@ -79,6 +80,24 @@ export const verifyFixTranscriptPath = (
 
 export const verifyFixVerdictPath = (issue: number, fix: number): string =>
   `${plansDir}/yaawn-${issue}-${verifyFixSessionLabel(fix)}-verdict.md`;
+
+// The stage each session label above belongs to; a label of no stage
+// matches none.
+const sessionStages: [RegExp, Stage][] = [
+  [/^overnight-session-\d+$/, "implement"],
+  [/^summarize$/, "summarize"],
+  [/^review-\d+$/, "review"],
+  [/^fix-session-(blocking|non-blocking)$/, "fix"],
+  [/^verify-fix-\d+$/, "verify"],
+];
+
+// A retried session is recorded as "<label> retry <n>" (see runSession).
+const retrySuffix = / retry [1-9]\d*$/;
+
+export function stageOfSession(label: string): Stage | undefined {
+  const baseLabel = label.replace(retrySuffix, "");
+  return sessionStages.find(([pattern]) => pattern.test(baseLabel))?.[1];
+}
 
 export const usageReportPath = (
   issue: number,

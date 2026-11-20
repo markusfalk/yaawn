@@ -190,6 +190,13 @@ function parseChunkReport(report: string): ChunkReport {
   return { counts, assessment: assessmentOf(report), findings };
 }
 
+// A fix session may rewrite the report after the merge checked it, so a
+// reader re-checks it: both sections present, verdict counts matching the
+// findings listed.
+export function checkedReviewCounts(report: string): ReviewCounts {
+  return parseChunkReport(report).counts;
+}
+
 function parseChunkReports(reports: string[]): ChunkReport[] {
   return reports.map((report, index) => {
     try {

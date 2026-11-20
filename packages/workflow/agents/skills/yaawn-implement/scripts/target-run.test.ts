@@ -15,8 +15,12 @@ import {
   readStepStates,
   suitesPath,
 } from "../../../lib/yaawn-verification.js";
+import { laneResult as failedLaneResult } from "./lane-results.js";
+import type { LaneRun } from "./parallel.js";
 import { emptyReviewReport } from "./review-report.js";
-import { alreadyDone, run } from "./target-run.js";
+import { summaryPath } from "./session-files.js";
+import type { SessionHandle } from "./session-specs.js";
+import { alreadyDone, run, runInOrder } from "./target-run.js";
 import { laneResultPath } from "./targets.js";
 
 // Only the run's system boundaries are faked, at node:child_process: the
@@ -251,9 +255,11 @@ describe("run", () => {
   const readRecord = (): { outcome: string } =>
     JSON.parse(readFileSync(recordPath, "utf-8")) as { outcome: string };
 
-  // A clean review: the session writes an empty report where its prompt says.
+  // A summary and a clean review: the summarize session writes its summary,
+  // the review session an empty report where its prompt says.
   const actLikeAgent = (prompt: string): number => {
     const [kind, file] = prompt.trim().split(" ");
+    if (kind === "summarize") writeFileSync(summaryPath(97), "# Summary\n");
     if (kind === "review") writeFileSync(file, emptyReviewReport(97));
     return 0;
   };
@@ -414,5 +420,203 @@ describe("run", () => {
     expect(printedLines()).not.toContain("yaawn-stage: 97 review");
     expect(printedLines()).toContain(`FAIL ${failure}`);
     expect(readFileSync(laneResultPath(97), "utf-8")).toContain(failure);
+  });
+
+  describe("stage progress", () => {
+    const laneResult = (): string => readFileSync(laneResultPath(97), "utf-8");
+    const progressPath = ".yaawn/plans/yaawn-97-progress.md";
+
+    const target = (number: number, blockedBy: number[] = []): Issue => ({
+      number,
+      title: "t",
+      body: "",
+      labels: [],
+      blockedBy,
+    });
+
+    const laneHandle = (): SessionHandle => ({
+      laneAgent: "copilot",
+      laneIssue: 97,
+      usage: new Map(),
+      current: null,
+      inFlight: null,
+    });
+
+    const allStagesNotRun = (reason: string): object[] =>
+      Array(5).fill({ ran: false, reason });
+
+    it("records why a prototype's review, fix, and verify did not run", async () => {
+      boundary.issueLabels = ["Yaawn: Prototype"];
+      // A checked prototype counts as done at launch: implement checks the step.
+      writeFileSync(progressPath, "- [ ] Step 1\n");
+      boundary.actOut = (prompt) => {
+        if (prompt.startsWith("implement "))
+          writeFileSync(progressPath, "- [x] Step 1\n");
+        return actLikeAgent(prompt);
+      };
+
+      await run(97, false);
+
+      expect(laneResult()).toContain(
+        [
+          "| review | not run — prototypes skip review, fix, and verify |",
+          "| fix | not run — prototypes skip review, fix, and verify |",
+          "| verify | not run — prototypes skip review, fix, and verify |",
+        ].join("\n"),
+      );
+    });
+
+    it("records that verify did not run without verification commands", async () => {
+      rmSync(suitesPath);
+
+      await run(97, false);
+
+      expect(laneResult()).toContain(
+        "| verify | not run — no verification commands configured |",
+      );
+    });
+
+    it("records that fix did not run when the review found nothing", async () => {
+      await run(97, false);
+
+      expect(laneResult()).toContain("| fix | not run — no findings |");
+    });
+
+    it("records the stages done at launch as not run when only verify reruns", async () => {
+      await run(97, false);
+      writeFileSync(
+        recordPath,
+        JSON.stringify({ ...readRecord(), outcome: "failed" }),
+      );
+
+      await run(97, false);
+
+      expect(laneResult()).toContain(
+        [
+          "| implement | not run — already done at launch |",
+          "| summarize | not run — already done at launch |",
+          "| review | not run — already done at launch |",
+          "| fix | not run — already done at launch |",
+          "| verify | passed — 3/3 commands passed |",
+        ].join("\n"),
+      );
+    });
+
+    it("marks the stage a failed target stopped in as failed and the later stages as not run", async () => {
+      writeFileSync(progressPath, "- [ ] Step 1\n");
+
+      await run(97, false);
+
+      expect(laneResult()).toContain(
+        [
+          "| implement | failed — stopped with 1 unchecked progress-log step(s) |",
+          "| summarize | not run — lane failed in implement |",
+          "| review | not run — lane failed in implement |",
+          "| fix | not run — lane failed in implement |",
+          "| verify | not run — lane failed in implement |",
+        ].join("\n"),
+      );
+    });
+
+    it("notes on the review row that a stopped review wrote no valid report", async () => {
+      boundary.actOut = () => 0;
+
+      await run(97, false);
+
+      expect(laneResult()).toContain(
+        "| review | failed — stopped: the review wrote no valid report |",
+      );
+    });
+
+    it("records a stage whose agent was not ready as not run", async () => {
+      saveAgents({ ...copilotStages.agents, review: "claude" });
+
+      await run(97, false);
+
+      expect(laneResult()).toContain(
+        [
+          "| implement | passed |",
+          "| summarize | passed |",
+          "| review | not run — stage agent not ready |",
+          "| fix | not run — lane failed in review |",
+          "| verify | not run — lane failed in review |",
+        ].join("\n"),
+      );
+    });
+
+    it("records every stage of a target blocked by a failed target as skipped", async () => {
+      const outcome = await runInOrder(
+        [target(98), target(99, [98])],
+        laneHandle(),
+      );
+
+      expect([...(outcome.progress.get(99)?.values() ?? [])]).toEqual(
+        allStagesNotRun("target skipped: blocked by #98"),
+      );
+    });
+
+    it("records every stage of a target after a stopped run as skipped", async () => {
+      saveAgents({ ...copilotStages.agents, review: "claude" });
+
+      const outcome = await runInOrder([target(97), target(98)], laneHandle());
+
+      expect([...(outcome.progress.get(98)?.values() ?? [])]).toEqual(
+        allStagesNotRun("target skipped: run stopped"),
+      );
+    });
+  });
+});
+
+describe("laneResult without a lane result file", () => {
+  const failedLane = (stage: LaneRun["stage"]): LaneRun => ({
+    lane: { issue: 97, targets: [], title: "Issue 97", labels: [] },
+    agent: "copilot",
+    debug: false,
+    worktree: "/nonexistent",
+    branch: "yaawn/97",
+    state: "failed",
+    stage,
+    tail: ["review crashed"],
+    result: "",
+    startedAt: null,
+  });
+
+  it("marks the stage the lane died in unresolved, next to its failure tail", () => {
+    const result = failedLaneResult(failedLane("review"), null);
+
+    expect(result).toBe(
+      [
+        "#97 failed",
+        "",
+        "## Stages",
+        "",
+        "| Stage | State |",
+        "| --- | --- |",
+        "| implement | passed |",
+        "| summarize | passed |",
+        "| review | unresolved |",
+        "| fix | not run — lane failed in review |",
+        "| verify | not run — lane failed in review |",
+        "",
+        "last 1 output lines:",
+        "```",
+        "review crashed",
+        "```",
+      ].join("\n"),
+    );
+  });
+
+  it("shows every stage as not run when the lane died before its first stage", () => {
+    const result = failedLaneResult(failedLane("started"), null);
+
+    expect(result).toContain(
+      [
+        "| implement | not run — lane failed before its first stage |",
+        "| summarize | not run — lane failed before its first stage |",
+        "| review | not run — lane failed before its first stage |",
+        "| fix | not run — lane failed before its first stage |",
+        "| verify | not run — lane failed before its first stage |",
+      ].join("\n"),
+    );
   });
 });

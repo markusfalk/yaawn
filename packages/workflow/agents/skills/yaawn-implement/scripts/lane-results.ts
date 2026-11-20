@@ -17,7 +17,16 @@ import { failureLines } from "./lane-output.js";
 import { prototypeNote } from "./lanes.js";
 import { realDirBelow } from "./metrics.js";
 import type { LaneRun } from "./parallel.js";
-import { runningResult, runResultLine as outcomeResultLine } from "./stages.js";
+import { stageTable } from "./stage-overview.js";
+import { laneFailedIn, notRunReasons } from "./stage-progress.js";
+import {
+  laneStartedLabel,
+  runningResult,
+  runResultLine as outcomeResultLine,
+  STAGES,
+  type Stage,
+  type StageLabel,
+} from "./stages.js";
 import { laneResultPath, resultPath } from "./targets.js";
 
 // Each lane's result file in its worktree, and the combined summary.
@@ -76,12 +85,33 @@ export function laneReport(run: LaneRun, body: string): string {
   ].join("\n\n");
 }
 
+// A lane that wrote no result file still shows its stages from its last
+// stage marker: that stage is unresolved, the lane moved past the stages
+// before it, and the stages after it never ran.
+function failedLaneState(stage: Stage, failedIn: StageLabel): string {
+  if (failedIn === laneStartedLabel)
+    return `not run — ${notRunReasons.laneFailedBeforeStages}`;
+  const position = STAGES.indexOf(stage) - STAGES.indexOf(failedIn);
+  if (position < 0) return "passed";
+  if (position === 0) return "unresolved";
+  return `not run — ${laneFailedIn(failedIn)}`;
+}
+
+// Blank lines keep the table a markdown block of its own.
+function failedLaneResult(run: LaneRun): string {
+  const rows = STAGES.map((stage) => ({
+    stage,
+    state: failedLaneState(stage, run.stage),
+  }));
+  return [
+    `#${run.lane.issue} ${run.state}`,
+    stageTable(rows),
+    failureLines(run.tail),
+  ].join("\n\n");
+}
+
 export function laneResult(run: LaneRun, worktreeResult: string | null): string {
-  return laneReport(
-    run,
-    worktreeResult ??
-      `#${run.lane.issue} ${run.state}\n${failureLines(run.tail)}`,
-  );
+  return laneReport(run, worktreeResult ?? failedLaneResult(run));
 }
 
 const resultFileOf = (run: LaneRun): string =>

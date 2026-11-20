@@ -4,6 +4,7 @@ import { errorMessage } from "../../../lib/yaawn-errors.js";
 import {
   type Issue,
   isDone,
+  issueRefs,
   resolveTargets,
 } from "../../../lib/yaawn-issues.js";
 import { isPrototype } from "../../../lib/yaawn-worktree-names.js";
@@ -18,11 +19,21 @@ import { implementTarget, summarizeTarget } from "./implement-stage.js";
 import { keepAwakeWhileRunning, printWalkAwayBanner } from "./keep-awake.js";
 import { printFailures } from "./lane-output.js";
 import { type LaneSession, laneMetricsPath } from "./metrics.js";
+import { parseUncheckedSteps, readProgressLog } from "./progress-log.js";
 import { readReviewReport, reviewCounts } from "./review-report.js";
 import { fixTarget, reviewTarget } from "./review-stage.js";
 import { reportFinalResult } from "./run-result.js";
 import type { SessionHandle } from "./session-specs.js";
 import { announceStage, stopSessionOnShutdown } from "./sessions.js";
+import {
+  type StageProgress,
+  StageRecorder,
+  notRunReasons,
+  openStepsNote,
+  stopNotes,
+  targetSkipped,
+} from "./stage-progress.js";
+import { STAGES } from "./stages.js";
 import { laneResultPath } from "./targets.js";
 import {
   verificationConfigured,
@@ -38,6 +49,15 @@ export interface RunOutcome {
   states: Map<number, RunState>;
   tails: Map<number, string[]>;
   usage: Map<number, LaneSession[]>;
+  progress: Map<number, StageProgress>;
+}
+
+// One target's pass through its stages: the output tail every stage appends
+// to, the lane's session handle, and the stage progress the result renders.
+interface TargetLane {
+  tail: string[];
+  handle: SessionHandle;
+  stages: StageRecorder;
 }
 
 // A stage whose agent is not ready never starts: the whole run stops there.
@@ -58,61 +78,79 @@ async function stageAgentFailure(stage: SessionKind): Promise<string | null> {
     : `${stage} stage not started: agent ${agent} not ready — ${failure}`;
 }
 
-async function startStage(
-  stage: SessionKind,
-  tail: string[],
-  handle: SessionHandle,
-): Promise<void> {
+async function startStage(stage: SessionKind, lane: TargetLane): Promise<void> {
   const failure = await stageAgentFailure(stage);
   if (failure !== null) {
-    tail.push(failure);
+    lane.tail.push(failure);
     printFailures([failure]);
+    lane.stages.notStarted(stage);
     throw new StageNotStarted(failure);
   }
-  announceStage(handle, stage);
+  lane.stages.start(stage);
+  announceStage(lane.handle, stage);
 }
 
-async function runTarget(
-  target: Issue,
-  tail: string[],
-  handle: SessionHandle,
-): Promise<boolean> {
-  await startStage("implement", tail, handle);
-  if (!(await implementTarget(target, tail, handle))) return false;
-  if (!isDone(target.number)) return false;
-  await startStage("summarize", tail, handle);
+// The final state of a stage that stopped on open steps: how many steps the
+// progress log still lists unchecked. Fails closed to a generic note, so no
+// path or parser message reaches the stage row.
+function openStepsStopNote(issue: number): string {
+  let log: string | null;
+  try {
+    log = readProgressLog(issue);
+  } catch {
+    return stopNotes.progressLogUnreadable;
+  }
+  const open = log === null ? 0 : parseUncheckedSteps(log).length;
+  return open > 0 ? openStepsNote(open) : stopNotes.seeFailureOutput;
+}
+
+async function runTarget(target: Issue, lane: TargetLane): Promise<boolean> {
+  const { tail, handle } = lane;
+  await startStage("implement", lane);
+  const implemented = await implementTarget(target, tail, handle);
+  if (!implemented || !isDone(target.number)) {
+    lane.stages.stop(openStepsStopNote(target.number));
+    return false;
+  }
+  await startStage("summarize", lane);
   await summarizeTarget(target, tail, handle);
   // Prototypes skip the review: throwaway code carries no code-quality
   // requirements, so a review would be wasted effort.
-  if (isPrototype(target.labels)) return true;
-  if (!(await reviewAndFix(target, tail, handle))) return false;
-  // A project without verification commands skips the stage and its record.
-  if (!verificationConfigured()) return true;
-  return runVerify(target, tail, handle);
-}
-
-async function runVerify(
-  target: Issue,
-  tail: string[],
-  handle: SessionHandle,
-): Promise<boolean> {
-  await startStage("verify", tail, handle);
-  return verifyTarget(target, tail, handle);
-}
-
-async function reviewAndFix(
-  target: Issue,
-  tail: string[],
-  handle: SessionHandle,
-): Promise<boolean> {
-  await startStage("review", tail, handle);
-  const counts = await reviewTarget(target, tail, handle);
-  if (counts === null) return false;
-  if (counts.findings > 0) {
-    await startStage("fix", tail, handle);
-    await fixTarget(target, counts, tail, handle);
+  if (isPrototype(target.labels)) {
+    lane.stages.skip(["review", "fix", "verify"], notRunReasons.prototype);
+    return true;
   }
-  return isDone(target.number);
+  if (!(await reviewAndFix(target, lane))) return false;
+  // A project without verification commands skips the stage and its record.
+  if (!verificationConfigured()) {
+    lane.stages.skip(["verify"], notRunReasons.noVerification);
+    return true;
+  }
+  return runVerify(target, lane);
+}
+
+async function runVerify(target: Issue, lane: TargetLane): Promise<boolean> {
+  await startStage("verify", lane);
+  return verifyTarget(target, lane.tail, lane.handle);
+}
+
+async function reviewAndFix(target: Issue, lane: TargetLane): Promise<boolean> {
+  const { tail, handle } = lane;
+  await startStage("review", lane);
+  const counts = await reviewTarget(target, tail, handle);
+  if (counts === null) {
+    lane.stages.stop(stopNotes.noReviewReport);
+    return false;
+  }
+  if (counts.findings > 0) {
+    await startStage("fix", lane);
+    await fixTarget(target, counts, tail, handle);
+  } else {
+    lane.stages.skip(["fix"], notRunReasons.noFindings);
+  }
+  if (isDone(target.number)) return true;
+  lane.stages.stop(openStepsStopNote(target.number));
+  return false;
 }
 
 // A target counts as done at launch only when its review stage completed
@@ -130,53 +168,103 @@ export function alreadyDone(target: Issue): boolean {
   }
 }
 
+// The bookkeeping of one ordered run: each target's state, output tail, and
+// stage recorder. A target done at launch reruns at most its verify stage.
+class TargetRuns {
+  readonly states: Map<number, RunState>;
+  private readonly tails = new Map<number, string[]>();
+  private readonly recorders: Map<number, StageRecorder>;
+  private readonly handle: SessionHandle;
+
+  constructor(ordered: Issue[], handle: SessionHandle) {
+    this.handle = handle;
+    this.states = new Map<number, RunState>(
+      ordered.map((issue) => [
+        issue.number,
+        alreadyDone(issue) ? "done" : "pending",
+      ]),
+    );
+    this.recorders = new Map(
+      ordered.map((issue) => [issue.number, new StageRecorder()]),
+    );
+    [...this.states]
+      .filter(([, state]) => state === "done")
+      .forEach(([issue]) =>
+        this.stagesOf(issue).skip(STAGES, notRunReasons.alreadyDone),
+      );
+  }
+
+  skip(issue: number, why: string): void {
+    this.setState(issue, "skipped");
+    this.stagesOf(issue).skip(STAGES, targetSkipped(why));
+  }
+
+  // False when a stage could not start, so the run must stop. Any other
+  // error propagates unchanged.
+  async track(target: Issue, stages: typeof runTarget): Promise<boolean> {
+    this.setState(target.number, "running");
+    const tail: string[] = [];
+    this.tails.set(target.number, tail);
+    const lane = {
+      tail,
+      handle: this.handle,
+      stages: this.stagesOf(target.number),
+    };
+    try {
+      const succeeded = await stages(target, lane);
+      lane.stages.finish(succeeded);
+      this.setState(target.number, succeeded ? "done" : "failed");
+      return true;
+    } catch (error) {
+      if (!(error instanceof StageNotStarted)) throw error;
+      lane.stages.finish(false);
+      this.setState(target.number, "failed");
+      return false;
+    }
+  }
+
+  outcome(): RunOutcome {
+    const progress = new Map(
+      [...this.recorders].map(([issue, recorder]) => [
+        issue,
+        recorder.progress,
+      ]),
+    );
+    return {
+      states: this.states,
+      tails: this.tails,
+      usage: this.handle.usage,
+      progress,
+    };
+  }
+
+  private setState(issue: number, state: RunState): void {
+    this.states.set(issue, state);
+    console.log(`#${issue} ${state}`);
+  }
+
+  private stagesOf(issue: number): StageRecorder {
+    return this.recorders.get(issue) ?? new StageRecorder();
+  }
+}
+
 // One session at a time, in dependency order. A failed target skips its
 // dependents; independent targets still run. A stage that could not start
 // stops the run: every target still pending, or done but with its
 // verification pending, is skipped. Stage markers carry
 // the lane issue, which the parent matches exactly.
-async function runInOrder(
+export async function runInOrder(
   ordered: Issue[],
   handle: SessionHandle,
 ): Promise<RunOutcome> {
-  const states = new Map<number, RunState>(
-    ordered.map((issue) => [
-      issue.number,
-      alreadyDone(issue) ? "done" : "pending",
-    ]),
-  );
-  const tails = new Map<number, string[]>();
-
-  const setState = (issue: number, state: RunState): void => {
-    states.set(issue, state);
-    console.log(`#${issue} ${state}`);
-  };
-
-  // False when a stage could not start, so the run must stop.
-  const runTracked = async (
-    target: Issue,
-    stages: typeof runTarget,
-  ): Promise<boolean> => {
-    setState(target.number, "running");
-    const tail: string[] = [];
-    tails.set(target.number, tail);
-    try {
-      const succeeded = await stages(target, tail, handle);
-      setState(target.number, succeeded ? "done" : "failed");
-      return true;
-    } catch (error) {
-      if (!(error instanceof StageNotStarted)) throw error;
-      setState(target.number, "failed");
-      return false;
-    }
-  };
-
+  const runs = new TargetRuns(ordered, handle);
+  const { states } = runs;
   let stopped = false;
   for (const target of ordered) {
     if (stopped) {
       const state = states.get(target.number);
       if (state === "pending" || (state === "done" && verificationPending(target)))
-        setState(target.number, "skipped");
+        runs.skip(target.number, "run stopped");
       continue;
     }
     if (states.get(target.number) === "done") {
@@ -184,22 +272,21 @@ async function runInOrder(
       // verification reruns only the verify stage, from command 1 with a
       // fresh fix budget.
       if (verificationPending(target))
-        stopped = !(await runTracked(target, runVerify));
+        stopped = !(await runs.track(target, runVerify));
       continue;
     }
     // Only a blocker that is a target of this run gates it: pre-flight already
     // dropped every lane an open blocker outside the run holds back.
-    if (
-      target.blockedBy.some(
-        (blocker) => states.has(blocker) && states.get(blocker) !== "done",
-      )
-    ) {
-      setState(target.number, "skipped");
+    const openBlockers = target.blockedBy.filter(
+      (blocker) => states.has(blocker) && states.get(blocker) !== "done",
+    );
+    if (openBlockers.length > 0) {
+      runs.skip(target.number, `blocked by ${issueRefs(openBlockers)}`);
       continue;
     }
-    stopped = !(await runTracked(target, runTarget));
+    stopped = !(await runs.track(target, runTarget));
   }
-  return { states, tails, usage: handle.usage };
+  return runs.outcome();
 }
 
 // An incomplete stage setup fails closed before any side effect, so no
