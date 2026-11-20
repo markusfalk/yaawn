@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  alignTable,
   openQuestions,
   unansweredQuestionTexts,
   unansweredQuestions,
@@ -217,5 +218,48 @@ describe("openQuestions", () => {
 
   it("returns nothing for a section without a table", () => {
     expect(openQuestions("No questions left.")).toEqual([]);
+  });
+});
+
+describe("alignTable", () => {
+  it("pads every cell to its column's width so the source is aligned", () => {
+    expect(
+      alignTable(
+        ["Stage", "State"],
+        [
+          ["implement", "passed"],
+          ["fix", "not run — x"],
+        ],
+      ),
+    ).toEqual([
+      "| Stage     | State       |",
+      "| --------- | ----------- |",
+      "| implement | passed      |",
+      "| fix       | not run — x |",
+    ]);
+  });
+
+  it("keeps at least three dashes in a separator cell", () => {
+    expect(alignTable(["A"], [["x"]])).toEqual(["| A   |", "| --- |", "| x   |"]);
+  });
+
+  it("counts both characters of an escaped pipe in a cell's width", () => {
+    expect(alignTable(["H"], [["a\\|b"]])).toEqual([
+      "| H    |",
+      "| ---- |",
+      "| a\\|b |",
+    ]);
+  });
+
+  it("pads a row that has fewer cells than the header", () => {
+    expect(alignTable(["A", "B"], [["x"]])).toEqual([
+      "| A   | B   |",
+      "| --- | --- |",
+      "| x   |     |",
+    ]);
+  });
+
+  it("aligns a table with no rows", () => {
+    expect(alignTable(["A", "B"], [])).toEqual(["| A   | B   |", "| --- | --- |"]);
   });
 });

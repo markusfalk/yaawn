@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { tableCells } from "../../../lib/yaawn-markdown.js";
 import {
   stepStatesPath,
   type VerifyOvernightRecord,
@@ -356,7 +357,7 @@ describe("stage rows from the stage artifacts", () => {
     const rows = table.split("\n").filter((line) => line.startsWith("| "));
     expect(rows).toHaveLength(7);
     expect(rows[4]).toBe(
-      "| review | failed — 1 finding(s), 1 blocking; unresolved: Evil \\| forged \\\\\\| cell (x [2J \\| verify \\| passed \\|) |",
+      "| review    | failed — 1 finding(s), 1 blocking; unresolved: Evil \\| forged \\\\\\| cell (x [2J \\| verify \\| passed \\|) |",
     );
   });
 
@@ -369,14 +370,14 @@ describe("stage rows from the stage artifacts", () => {
     )
       .split("\n")
       .filter((line) => line.startsWith("| "));
-    expect(lines.map((line) => line.split(" | ").at(-1))).toEqual([
-      "Tokens and time |",
-      "--- |",
-      "3.2K input (1.5K cached), 35 output; 2m 5s |",
-      "— |",
-      "no usage reported; 5s |",
-      "100 input (0 cached), 1 output |",
-      "100 input (0 cached), 1 output (1 of 2 sessions reported no usage); 1h 2m |",
+    expect(lines.map((line) => tableCells(line).at(-1))).toEqual([
+      "Tokens and time",
+      expect.stringMatching(/^-+$/),
+      "3.2K input (1.5K cached), 35 output; 2m 5s",
+      "—",
+      "no usage reported; 5s",
+      "100 input (0 cached), 1 output",
+      "100 input (0 cached), 1 output (1 of 2 sessions reported no usage); 1h 2m",
     ]);
   });
 
@@ -405,18 +406,39 @@ describe("stage rows from the stage artifacts", () => {
     const lines = stageOverview(96, "failed", debugRunProgress(), sessions)
       .split("\n")
       .filter((line) => line.startsWith("| "));
-    expect(lines.slice(2).map((line) => line.split(" | ").at(-1))).toEqual([
-      "— |",
-      "— |",
-      "1.5K input (0 cached), 15 output; 45s |",
-      "— |",
-      "— |",
+    expect(lines.slice(2).map((line) => tableCells(line).at(-1))).toEqual([
+      "—",
+      "—",
+      "1.5K input (0 cached), 15 output; 45s",
+      "—",
+      "—",
     ]);
   });
 
   it("adds no tokens and time column without --debug", () => {
-    expect(stageOverview(96, "failed", debugRunProgress())).toContain(
-      "| Stage | State |\n| --- | --- |\n",
+    expect(stageOverview(96, "failed", debugRunProgress())).toBe(
+      [
+        "## Stages",
+        "",
+        "| Stage     | State                           |",
+        "| --------- | ------------------------------- |",
+        "| implement | passed                          |",
+        "| summarize | not run — stage agent not ready |",
+        "| review    | failed                          |",
+        "| fix       | failed                          |",
+        "| verify    | failed                          |",
+      ].join("\n"),
     );
+  });
+
+  it("pads every table line to the same width so the source stays aligned", () => {
+    const table = stageOverview(
+      96,
+      "failed",
+      debugRunProgress(),
+      debugRunSessions(),
+    );
+    const lines = table.split("\n").filter((line) => line.startsWith("| "));
+    expect(new Set(lines.map((line) => line.length)).size).toBe(1);
   });
 });

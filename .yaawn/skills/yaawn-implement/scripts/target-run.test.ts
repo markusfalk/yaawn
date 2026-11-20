@@ -459,9 +459,9 @@ describe("run", () => {
 
       expect(laneResult()).toContain(
         [
-          "| review | not run — prototypes skip review, fix, and verify |",
-          "| fix | not run — prototypes skip review, fix, and verify |",
-          "| verify | not run — prototypes skip review, fix, and verify |",
+          "| review    | not run — prototypes skip review, fix, and verify |",
+          "| fix       | not run — prototypes skip review, fix, and verify |",
+          "| verify    | not run — prototypes skip review, fix, and verify |",
         ].join("\n"),
       );
     });
@@ -472,14 +472,16 @@ describe("run", () => {
       await run(97, false);
 
       expect(laneResult()).toContain(
-        "| verify | not run — no verification commands configured |",
+        "| verify    | not run — no verification commands configured |",
       );
     });
 
     it("records that fix did not run when the review found nothing", async () => {
       await run(97, false);
 
-      expect(laneResult()).toContain("| fix | not run — no findings |");
+      expect(laneResult()).toContain(
+        "| fix       | not run — no findings        |",
+      );
     });
 
     it("records the stages done at launch as not run when only verify reruns", async () => {
@@ -495,9 +497,9 @@ describe("run", () => {
         [
           "| implement | not run — already done at launch |",
           "| summarize | not run — already done at launch |",
-          "| review | not run — already done at launch |",
-          "| fix | not run — already done at launch |",
-          "| verify | passed — 3/3 commands passed |",
+          "| review    | not run — already done at launch |",
+          "| fix       | not run — already done at launch |",
+          "| verify    | passed — 3/3 commands passed     |",
         ].join("\n"),
       );
     });
@@ -510,10 +512,10 @@ describe("run", () => {
       expect(laneResult()).toContain(
         [
           "| implement | failed — stopped with 1 unchecked progress-log step(s) |",
-          "| summarize | not run — lane failed in implement |",
-          "| review | not run — lane failed in implement |",
-          "| fix | not run — lane failed in implement |",
-          "| verify | not run — lane failed in implement |",
+          "| summarize | not run — lane failed in implement                     |",
+          "| review    | not run — lane failed in implement                     |",
+          "| fix       | not run — lane failed in implement                     |",
+          "| verify    | not run — lane failed in implement                     |",
         ].join("\n"),
       );
     });
@@ -524,7 +526,7 @@ describe("run", () => {
       await run(97, false);
 
       expect(laneResult()).toContain(
-        "| review | failed — stopped: the review wrote no valid report |",
+        "| review    | failed — stopped: the review wrote no valid report |",
       );
     });
 
@@ -535,11 +537,11 @@ describe("run", () => {
 
       expect(laneResult()).toContain(
         [
-          "| implement | passed |",
-          "| summarize | passed |",
-          "| review | not run — stage agent not ready |",
-          "| fix | not run — lane failed in review |",
-          "| verify | not run — lane failed in review |",
+          "| implement | passed                          |",
+          "| summarize | passed                          |",
+          "| review    | not run — stage agent not ready |",
+          "| fix       | not run — lane failed in review |",
+          "| verify    | not run — lane failed in review |",
         ].join("\n"),
       );
     });
@@ -590,13 +592,13 @@ describe("laneResult without a lane result file", () => {
         "",
         "## Stages",
         "",
-        "| Stage | State |",
-        "| --- | --- |",
-        "| implement | passed |",
-        "| summarize | passed |",
-        "| review | unresolved |",
-        "| fix | not run — lane failed in review |",
-        "| verify | not run — lane failed in review |",
+        "| Stage     | State                           |",
+        "| --------- | ------------------------------- |",
+        "| implement | passed                          |",
+        "| summarize | passed                          |",
+        "| review    | unresolved                      |",
+        "| fix       | not run — lane failed in review |",
+        "| verify    | not run — lane failed in review |",
         "",
         "last 1 output lines:",
         "```",
@@ -613,9 +615,9 @@ describe("laneResult without a lane result file", () => {
       [
         "| implement | not run — lane failed before its first stage |",
         "| summarize | not run — lane failed before its first stage |",
-        "| review | not run — lane failed before its first stage |",
-        "| fix | not run — lane failed before its first stage |",
-        "| verify | not run — lane failed before its first stage |",
+        "| review    | not run — lane failed before its first stage |",
+        "| fix       | not run — lane failed before its first stage |",
+        "| verify    | not run — lane failed before its first stage |",
       ].join("\n"),
     );
   });

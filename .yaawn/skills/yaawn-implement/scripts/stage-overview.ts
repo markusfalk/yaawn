@@ -1,3 +1,4 @@
+import { alignTable } from "../../../lib/yaawn-markdown.js";
 import {
   allPassed,
   parseStepStates,
@@ -232,17 +233,21 @@ export function tableCell(text: string): string {
     .replace(/[\\|]/g, (char) => `\\${char}`);
 }
 
-// A row without usage gets an empty debug cell, so the table stays even.
+// Cells are padded to their column's width, so the table source itself is
+// aligned in a terminal or a raw file; renderers still see a normal GFM
+// table. A row without usage gets an empty debug cell, so the table stays
+// even.
 export function stageTable(rows: StageRow[]): string {
   const debug = rows.some((row) => row.usage !== undefined);
   const header = debug
-    ? ["| Stage | State | Tokens and time |", "| --- | --- | --- |"]
-    : ["| Stage | State |", "| --- | --- |"];
-  const row = ({ stage, state, usage }: StageRow): string =>
+    ? ["Stage", "State", "Tokens and time"]
+    : ["Stage", "State"];
+  const body = rows.map(({ stage, state, usage }) =>
     debug
-      ? `| ${tableCell(stage)} | ${tableCell(state)} | ${tableCell(usage ?? "")} |`
-      : `| ${tableCell(stage)} | ${tableCell(state)} |`;
-  return ["## Stages", "", ...header, ...rows.map(row)].join("\n");
+      ? [tableCell(stage), tableCell(state), tableCell(usage ?? "")]
+      : [tableCell(stage), tableCell(state)],
+  );
+  return ["## Stages", "", ...alignTable(header, body)].join("\n");
 }
 
 // Compact wall-clock time, e.g. "45s", "2m 5s", "1h 2m".

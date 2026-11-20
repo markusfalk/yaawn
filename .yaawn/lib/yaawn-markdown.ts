@@ -142,6 +142,26 @@ export function tableCells(row: string): string[] {
 export const isSeparatorRow = (cells: string[]): boolean =>
   cells.every((cell) => /^:?-+:?$/.test(cell));
 
+// A GFM table with every cell padded to its column's width: renderers still
+// see a normal table, but the raw source already reads as an aligned table
+// in a terminal or a plain file. Separator cells keep at least three dashes.
+// Widths count UTF-16 code units, so a wide glyph can offset its row by one.
+export function alignTable(header: string[], rows: string[][]): string[] {
+  const widths = header.map((cell, column) =>
+    Math.max(
+      3,
+      cell.length,
+      ...rows.map((row) => (row[column] ?? "").length),
+    ),
+  );
+  const line = (cells: string[]): string =>
+    `| ${widths
+      .map((width, column) => (cells[column] ?? "").padEnd(width))
+      .join(" | ")} |`;
+  const separator = widths.map((width) => "-".repeat(width));
+  return [line(header), line(separator), ...rows.map(line)];
+}
+
 export function columnIndex(
   header: string[],
   name: string,
