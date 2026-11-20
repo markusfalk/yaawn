@@ -27,6 +27,7 @@ import type { WorktreeCheck } from "../../../lib/yaawn-worktree-check.js";
 import {
   type RemovalFacts,
   type WorktreeRemoval,
+  checkedOutBranch,
   readWorktreeState,
 } from "../../../lib/yaawn-worktree-removal.js";
 import {
@@ -94,7 +95,7 @@ vi.mock("../../../lib/yaawn-labels.js", async (importOriginal) => ({
 
 vi.mock("./pull-request.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  currentBranch: vi.fn(() => "yaawn/80"),
+  currentBranch: vi.fn(() => "yaawn/80-verify-executed-plan-works-from-any-worktree"),
   defaultBranch: vi.fn(async () => "main"),
   readPushedState: vi.fn(() => ({
     uncommittedChanges: "",
@@ -601,13 +602,14 @@ describe("verification steps", () => {
 });
 
 const mainCopy = "/home/dev/repo/main";
-const branch = "yaawn/80";
+const branch = "yaawn/80-verify-executed-plan-works-from-any-worktree";
 
 const cleanFacts: RemovalFacts = {
   issue: issue.number,
   check: { status: "ok", path: worktreePath, message: `using ${worktreePath}` },
   mainCopy,
   toplevel: worktreePath,
+  branch,
   state: { untracked: [], uncommitted: [], hasUpstream: true, unpushed: 0 },
 };
 
@@ -900,7 +902,7 @@ describe("finish: pull request setting", () => {
         issue: 80,
         kind: "pr",
         number: 81,
-        branch: "yaawn/80",
+        branch,
         state: "open",
         openedAt: "2026-11-17T09:00:00Z",
         verifyResult: "passed",
@@ -1005,7 +1007,7 @@ describe("finish: pull request setting", () => {
   });
 });
 
-// A real main copy with a linked issue worktree on branch yaawn/80 and a
+// A real main copy with a linked issue worktree on branch yaawn/80-<slug> and a
 // bare remote: finish reads the branch, its pushed state and the main copy
 // from git. Only gh and the worktree's resolution by name stay faked.
 describe("finish: outcome commit and push", () => {
@@ -1072,6 +1074,7 @@ describe("finish: outcome commit and push", () => {
         check: { status: "ok" as const, path: worktree, message: "" },
         mainCopy: main,
         toplevel: main,
+        branch: checkedOutBranch(worktree),
         state: readWorktreeState(worktree),
       })),
     });
@@ -1304,14 +1307,14 @@ describe("removeWorktree", () => {
       kind: "branch-kept",
       worktree: worktreePath,
       branch,
-      reason: "the branch 'yaawn/80' is not fully merged",
+      reason: `the branch '${branch}' is not fully merged`,
     }));
 
     expect(await removeWorktree(issue.number, removerWith({ remove }))).toBe(
       false,
     );
     expect(printed(log)).toBe(
-      `FAIL the worktree ${worktreePath} was removed, but the local branch ${branch} stays — the branch 'yaawn/80' is not fully merged`,
+      `FAIL the worktree ${worktreePath} was removed, but the local branch ${branch} stays — the branch '${branch}' is not fully merged`,
     );
   });
 });

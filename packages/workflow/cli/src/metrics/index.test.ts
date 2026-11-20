@@ -80,7 +80,7 @@ function runLine(
     state,
     agent,
     worktree: `/path/yaawn-${String(issue)}-slug`,
-    branch: `yaawn/${String(issue)}`,
+    branch: `yaawn/${String(issue)}-slug`,
     sessions,
   });
 }
@@ -978,7 +978,7 @@ describe("runMetrics: pull request outcome", () => {
       runLine(180, "done", localTimestamp(2026, 1, 4, 12), [session("overnight-session-1", 1000, 0, 0)]),
       outcomeLine(180, openedAt, "pr", {
         number: 42,
-        branch: "yaawn/180",
+        branch: "yaawn/180-slug",
         state: "open",
         openedAt,
         verifyResult: "passed",
@@ -1042,7 +1042,7 @@ describe("runMetrics: lifecycle timeline", () => {
       runLine(181, "done", localTimestamp(2026, 1, 4, 12), [session("overnight-session-1", 1000, 0, 0)]),
       outcomeLine(181, localTimestamp(2026, 1, 5, 12), "pr", {
         number: 42,
-        branch: "yaawn/181",
+        branch: "yaawn/181-slug",
         state: "open",
         openedAt: localTimestamp(2026, 1, 5, 12),
       }),
@@ -1095,7 +1095,7 @@ describe("runMetrics: lifecycle timeline", () => {
     const openedAt = localTimestamp(2026, 1, 5, 12);
     await writeLog([
       runLine(182, "done", localTimestamp(2026, 1, 4, 12), [session("overnight-session-1", 1000, 0, 0)]),
-      outcomeLine(182, openedAt, "pr", { number: 43, branch: "yaawn/182", state: "open", openedAt }),
+      outcomeLine(182, openedAt, "pr", { number: 43, branch: "yaawn/182-slug", state: "open", openedAt }),
     ]);
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 0, 7, 15, 30));

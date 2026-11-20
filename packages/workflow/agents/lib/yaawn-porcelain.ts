@@ -1,6 +1,7 @@
 import path from "node:path";
 import {
   branchName,
+  issueBranchPrefix,
   isPrototype,
   prototypeBranchPrefix,
   prototypeDir,
@@ -88,24 +89,38 @@ export function branchWorktreeFromPorcelain(
   return checkout?.path ?? null;
 }
 
-// A prototype's checkout on any `prototype/yaawn-<issue>-*` branch counts, so
-// a relaunch resumes it even after the issue was renamed.
+const checkedOutBranches = (porcelain: string): WorktreeEntry[] =>
+  entriesFromPorcelain(porcelain).filter(
+    (entry) => !entry.bare && entry.branch !== null,
+  );
+
+const ownBranchPrefix = (issue: number, labels: readonly string[]): string =>
+  isPrototype(labels) ? prototypeBranchPrefix(issue) : issueBranchPrefix(issue);
+
+// The exact branch wins; otherwise any branch with the issue's prefix counts,
+// so a relaunch resumes the checkout even after the issue was renamed.
+function issueEntryFromPorcelain(
+  porcelain: string,
+  issue: number,
+  labels: readonly string[],
+  title: string,
+): WorktreeEntry | undefined {
+  const checkouts = checkedOutBranches(porcelain);
+  const exact = branchName(issue, labels, title);
+  const prefix = ownBranchPrefix(issue, labels);
+  return (
+    checkouts.find((entry) => entry.branch === exact) ??
+    checkouts.find((entry) => entry.branch?.startsWith(prefix) === true)
+  );
+}
+
 export function issueWorktreeFromPorcelain(
   porcelain: string,
   issue: number,
   labels: readonly string[] = [],
   title = "",
 ): string | null {
-  const exact = branchWorktreeFromPorcelain(
-    porcelain,
-    branchName(issue, labels, title),
-  );
-  if (exact !== null || !isPrototype(labels)) return exact;
-  const prefix = prototypeBranchPrefix(issue);
-  const checkout = entriesFromPorcelain(porcelain).find(
-    (entry) => !entry.bare && entry.branch?.startsWith(prefix) === true,
-  );
-  return checkout?.path ?? null;
+  return issueEntryFromPorcelain(porcelain, issue, labels, title)?.path ?? null;
 }
 
 // Both the worktree path and its actual branch, so a relaunch after a
@@ -116,33 +131,27 @@ export function issueWorktreeAndBranchFromPorcelain(
   labels: readonly string[] = [],
   title = "",
 ): { path: string; branch: string } | null {
-  const entry = entriesFromPorcelain(porcelain).find((candidate) => {
-    if (candidate.bare || candidate.branch === null) return false;
-    if (candidate.branch === branchName(issue, labels, title)) return true;
-    return (
-      isPrototype(labels) &&
-      candidate.branch.startsWith(prototypeBranchPrefix(issue))
-    );
-  });
+  const entry = issueEntryFromPorcelain(porcelain, issue, labels, title);
   if (entry === undefined || entry.branch === null) return null;
   return { path: entry.path, branch: entry.branch };
 }
 
-// The issue's checkout on `yaawn/<issue>` or on any
-// `prototype/yaawn-<issue>-*` branch — found without the issue's labels or
-// title, so a script that knows only the number still finds a prototype's.
+// The issue's checkout on any `yaawn/<issue>-*` or `prototype/yaawn-<issue>-*`
+// branch — found without the issue's labels or title, so a script that knows
+// only the number still finds it. A slugged branch wins; otherwise the
+// slugless `yaawn/<issue>` that `branchName` builds for a title without a slug
+// counts too — by name alone indistinguishable from an old-style branch.
 export function anyIssueWorktreeFromPorcelain(
   porcelain: string,
   issue: number,
 ): string | null {
-  const own = branchName(issue);
-  const prototypePrefix = prototypeBranchPrefix(issue);
-  const checkout = entriesFromPorcelain(porcelain).find(
-    (entry) =>
-      !entry.bare &&
-      entry.branch !== null &&
-      (entry.branch === own || entry.branch.startsWith(prototypePrefix)),
-  );
+  const checkouts = checkedOutBranches(porcelain);
+  const prefixes = [issueBranchPrefix(issue), prototypeBranchPrefix(issue)];
+  const emptySlugBranch = branchName(issue);
+  const checkout =
+    checkouts.find((entry) =>
+      prefixes.some((prefix) => entry.branch?.startsWith(prefix) === true),
+    ) ?? checkouts.find((entry) => entry.branch === emptySlugBranch);
   return checkout?.path ?? null;
 }
 

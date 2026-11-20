@@ -42,7 +42,7 @@ const laneRun = (
   agent: "copilot",
   debug: false,
   worktree,
-  branch: `yaawn/${issue}`,
+  branch: `yaawn/${issue}-issue-${issue}`,
   state: "done",
   stage: "verify",
   tail: [],

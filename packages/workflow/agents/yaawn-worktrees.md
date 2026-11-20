@@ -10,19 +10,20 @@ The project root holds a bare `.git` repository. The main working copy is a norm
 <project>/
 ├── .git/                          bare repository (core.bare = true)
 ├── main/                          main working copy, on the default branch
-└── yaawn-<issue>-<slug>/          one worktree per issue, on branch yaawn/<issue>
+└── yaawn-<issue>-<slug>/          one worktree per issue, on branch yaawn/<issue>-<slug>
 ```
 
-- `<slug>` is the issue title, lowercased, with only `a-z`, `0-9`, and `-`, at most 40 characters — for example `yaawn-39-move-worktree-creation-inside-the`.
+- `<slug>` is the issue title, lowercased, with only `a-z`, `0-9`, and `-`, at most 40 characters — for example `yaawn-39-move-worktree-creation-inside-the`. When the title yields no slug, the name is `yaawn-<issue>` and `yaawn/<issue>`.
+- **One shared name** — the issue number and the title slug name the branch `yaawn/<issue>-<slug>`, the worktree folder `yaawn-<issue>-<slug>`, and the pull request's source branch. The folder uses a dash where the branch has its slash, because a folder name cannot contain a slash. The name is fixed when the worktree is created; a later title change does not rename it. Lookup matches the exact name first, then any branch starting with `yaawn/<issue>-`, so a renamed issue still finds its worktree. A script that knows only the issue number prefers a `yaawn/<issue>-` branch, then also accepts the slugless `yaawn/<issue>` of a title without a slug — by name alone that fallback is indistinguishable from an old-style branch. An old-style `yaawn/<issue>` branch of an issue whose title has a slug is no longer found by a lookup that knows the title; cleanup still removes their worktrees, because it deletes the branch the worktree actually has checked out.
 - **Main copy** — the registered worktree on the default branch; if none is, `<project>/main`. Start plan, grill, and launch sessions there. The runs never change it: every file a run writes for an issue — plan, decision log, body snapshots, run result, metrics — goes to the issue's worktree. Only the git-ignored step markers stay in the main copy.
 - No `.gitignore` entry is needed: the worktrees are not inside any working copy.
 
 ## Workflow
 
-1. The issue's worktree `<project>/yaawn-<issue>-<slug>` on branch `yaawn/<issue>` is created when `/yaawn-refine` finishes or `/yaawn-design` starts (`issue-worktree.ts <issue>`), so the planning files land there. `/yaawn-implement <issue>` reuses it (or creates it) and runs the lane there. Before the lane, a worktree whose branch has no commits of its own and no changes outside `.yaawn/plans` and `.yaawn/metrics` is fast-forwarded to the main copy's HEAD; otherwise it stays on its base and the launch says why. Relaunching reuses the worktree and resumes. When the local branch does not exist, it looks up `yaawn/<issue>` on the remote of the main copy's upstream: found there, the new local branch tracks the pushed one; not there, it starts from HEAD; remote unreachable, the lane fails with the reason — it never silently starts fresh.
-2. In the worktree, commit and push `yaawn/<issue>`.
+1. The issue's worktree `<project>/yaawn-<issue>-<slug>` on branch `yaawn/<issue>-<slug>` is created when `/yaawn-refine` finishes or `/yaawn-design` starts (`issue-worktree.ts <issue>`), so the planning files land there. `/yaawn-implement <issue>` reuses it (or creates it) and runs the lane there. Before the lane, a worktree whose branch has no commits of its own and no changes outside `.yaawn/plans` and `.yaawn/metrics` is fast-forwarded to the main copy's HEAD; otherwise it stays on its base and the launch says why. Relaunching reuses the worktree and resumes. When the local branch does not exist, it looks up `yaawn/<issue>-<slug>` on the remote of the main copy's upstream: found there, the new local branch tracks the pushed one; not there, it starts from HEAD; remote unreachable, the lane fails with the reason — it never silently starts fresh.
+2. In the worktree, commit and push `yaawn/<issue>-<slug>`.
 3. Start a new session **in the main copy** and run `/yaawn-verify <issue>` — it verifies the issue's worktree and opens the pull request. Do not switch into the worktree to verify.
-4. Once the pull request is open, verification offers to remove the issue's worktree and its local branch `yaawn/<issue>`. It is offered only when the session runs in the main copy and the worktree has no untracked files, no uncommitted changes, an upstream, and nothing unpushed; otherwise it says why the worktree stays. Git-ignored files (`node_modules`, build output, `.env`) never block and go with the worktree. Removal uses plain `git worktree remove` and `git branch -d` — never forced. Restore it from the pushed branch with `git worktree add <path> yaawn/<issue>`.
+4. Once the pull request is open, verification offers to remove the issue's worktree and its local branch — the branch the worktree has checked out, `yaawn/<issue>-<slug>`. It is offered only when the session runs in the main copy and the worktree has no untracked files, no uncommitted changes, an upstream, and nothing unpushed; otherwise it says why the worktree stays. Git-ignored files (`node_modules`, build output, `.env`) never block and go with the worktree. Removal uses plain `git worktree remove` and `git branch -d` — never forced. Restore it from the pushed branch with `git worktree add <path> yaawn/<issue>-<slug>`.
 
 Pre-flight fails closed until the project uses this layout: it prints a `FAIL` pointing here and launches nothing. Projects that do not convert stay on the previous `@yaawn/workflow` version.
 
@@ -65,7 +66,9 @@ Run once, from the parent folder of the project. `<name>` is the project folder'
 6. Recreate each existing issue worktree inside the project:
 
    ```sh
-   git worktree add yaawn-<issue>-<slug> yaawn/<issue>
+   git worktree add yaawn-<issue>-<slug> yaawn/<issue>-<slug>
    ```
+
+   An issue still on an old-style `yaawn/<issue>` branch keeps that branch name here; finish it by hand, because yaawn no longer looks it up.
 
 7. Copy over untracked files you still need (for example `.env` or `.yaawn/plans/`), then delete `<name>-old` and its old worktrees once everything is verified.

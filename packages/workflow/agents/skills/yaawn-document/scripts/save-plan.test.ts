@@ -44,11 +44,11 @@ const porcelain = [
   "",
   `worktree ${ownWorktree}`,
   "HEAD 2222222222222222222222222222222222222222",
-  "branch refs/heads/yaawn/55",
+  "branch refs/heads/yaawn/55-save-plan",
   "",
   `worktree ${otherWorktree}`,
   "HEAD 3333333333333333333333333333333333333333",
-  "branch refs/heads/yaawn/7",
+  "branch refs/heads/yaawn/7-other-issue",
   "",
 ].join("\n");
 

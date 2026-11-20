@@ -58,7 +58,7 @@ const record = (overrides: Partial<RunMetric> = {}): RunMetric => ({
   debug: false,
   prototype: false,
   worktree: "/tmp/yaawn-106-slug",
-  branch: "yaawn/106",
+  branch: "yaawn/106-slug",
   sessions,
   ...overrides,
 });
@@ -144,7 +144,7 @@ describe("appendIssueOutcome", () => {
     issue: 106,
     kind: "pr",
     number: 412,
-    branch: "yaawn/106",
+    branch: "yaawn/106-slug",
     state: "open",
     openedAt: "2026-11-06T09:00:00.000Z",
     verifyResult: "passed",
@@ -211,7 +211,7 @@ describe("appendIssueOutcome", () => {
     ["negative additions", { ...prOutcome, additions: -1 }],
     ["infinite comments", { ...prOutcome, comments: Number.POSITIVE_INFINITY }],
     ["an empty branch", { ...prOutcome, branch: "" }],
-    ["a branch with a newline", { ...prOutcome, branch: "yaawn/106\n- injected" }],
+    ["a branch with a newline", { ...prOutcome, branch: "yaawn/106-slug\n- injected" }],
     ["an overlong branch", { ...prOutcome, branch: "b".repeat(256) }],
     ["a deploy without deployedAt", { ...prOutcome, kind: "deploy", deployedAt: undefined }],
     [

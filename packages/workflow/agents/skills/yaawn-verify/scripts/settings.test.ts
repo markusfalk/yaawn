@@ -57,14 +57,14 @@ const porcelainFor = (mainBranch: string): string =>
     "",
     `worktree ${worktree}`,
     "HEAD 2222222222222222222222222222222222222222",
-    "branch refs/heads/yaawn/100",
+    "branch refs/heads/yaawn/100-pull-request-setting",
     "",
   ].join("\n");
 
 beforeEach(() => {
   projectRoot = mkdtempSync(path.join(tmpdir(), "yaawn-settings-"));
   mainCopy = path.join(projectRoot, "main");
-  worktree = path.join(projectRoot, "yaawn-100");
+  worktree = path.join(projectRoot, "yaawn-100-pull-request-setting");
   mkdirSync(mainCopy);
   mkdirSync(worktree);
   gitAnswers.worktreeList = () => porcelainFor("main");

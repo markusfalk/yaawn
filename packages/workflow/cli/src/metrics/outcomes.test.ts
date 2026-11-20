@@ -43,11 +43,11 @@ function implementRun(issue: number, branch: string): string {
   });
 }
 
-/** Pull request 42 of branch yaawn/200 as gh reports it, merged. */
+/** Pull request 42 of branch yaawn/200-slug as gh reports it, merged. */
 const MERGED_PR = {
   number: 42,
   state: "MERGED",
-  headRefName: "yaawn/200",
+  headRefName: "yaawn/200-slug",
   createdAt: "2026-11-04T09:00:00Z",
   mergedAt: "2026-11-06T10:00:00Z",
   additions: 120,
@@ -66,7 +66,7 @@ const MERGED_AND_DEPLOYED: Readonly<Record<string, unknown>> = {
     closedAt: "2026-11-06T11:00:00Z",
     labels: [{ name: "Yaawn: Story" }, { name: "help wanted" }],
   },
-  [`pr list --head yaawn/200 --state all --json ${PR_FIELDS} --limit 1`]: [MERGED_PR],
+  [`pr list --head yaawn/200-slug --state all --json ${PR_FIELDS} --limit 1`]: [MERGED_PR],
   [`pr view 42 --json ${PR_FIELDS}`]: MERGED_PR,
   [DEPLOYMENTS]: [{ id: 7, environment: "production" }],
   [statusesPage(7, 1)]: [
@@ -90,7 +90,7 @@ const CACHED_CLOSED_ISSUE = outcomeLine("issue", {
 /** Pull request 42 as cached, with the fields MERGED_PR reports. */
 const CACHED_MERGED_PR = outcomeLine("pr", {
   number: 42,
-  branch: "yaawn/200",
+  branch: "yaawn/200-slug",
   state: "merged",
   openedAt: "2026-11-04T09:00:00.000Z",
   mergedAt: "2026-11-06T10:00:00.000Z",
@@ -136,7 +136,7 @@ async function appendedLines(issue: number, before: string): Promise<unknown[]> 
 
 describe("enrichOutcomes", () => {
   it("caches the merged pull request, its deployment and the issue's lifecycle in the issue's log", async () => {
-    const log = await writeLog(200, [implementRun(200, "yaawn/200")]);
+    const log = await writeLog(200, [implementRun(200, "yaawn/200-slug")]);
 
     await enrichOutcomes(projectRoot, log, fakeGh(MERGED_AND_DEPLOYED).runner, NOW);
 
@@ -153,7 +153,7 @@ describe("enrichOutcomes", () => {
         ...base,
         kind: "pr",
         number: 42,
-        branch: "yaawn/200",
+        branch: "yaawn/200-slug",
         state: "merged",
         openedAt: Date.parse("2026-11-04T09:00:00Z"),
         mergedAt: Date.parse("2026-11-06T10:00:00Z"),
@@ -174,7 +174,7 @@ describe("enrichOutcomes", () => {
   });
 
   it("returns the learned outcomes as the issue's log reads them back", async () => {
-    const log = await writeLog(200, [implementRun(200, "yaawn/200")]);
+    const log = await writeLog(200, [implementRun(200, "yaawn/200-slug")]);
 
     const { outcomes } = await enrichOutcomes(projectRoot, log, fakeGh(MERGED_AND_DEPLOYED).runner, NOW);
 
@@ -182,7 +182,7 @@ describe("enrichOutcomes", () => {
   });
 
   it("stops at the first failing gh call and leaves the logs untouched", async () => {
-    const log = await writeLog(200, [implementRun(200, "yaawn/200")]);
+    const log = await writeLog(200, [implementRun(200, "yaawn/200-slug")]);
     const before = await fs.readFile(logPathOf(200), "utf8");
     const gh = fakeGh({});
 
@@ -196,12 +196,12 @@ describe("enrichOutcomes", () => {
   });
 
   it("never caches invalid gh answers or fields", async () => {
-    const log = await writeLog(200, [implementRun(200, "yaawn/200")]);
+    const log = await writeLog(200, [implementRun(200, "yaawn/200-slug")]);
     const before = await fs.readFile(logPathOf(200), "utf8");
     const gh = fakeGh({
       [OPEN_ISSUES]: [],
       [`issue view 200 ${ISSUE_FIELDS}`]: { createdAt: "yesterday", closedAt: 17, labels: "Yaawn: Story" },
-      [`pr list --head yaawn/200 --state all --json ${PR_FIELDS} --limit 1`]: [
+      [`pr list --head yaawn/200-slug --state all --json ${PR_FIELDS} --limit 1`]: [
         {
           number: 43,
           state: "DRAFTED",
@@ -227,7 +227,7 @@ describe("enrichOutcomes", () => {
   });
 
   it("ends polling as offline when gh answers no JSON and still caches what it learned before", async () => {
-    const log = await writeLog(200, [implementRun(200, "yaawn/200")]);
+    const log = await writeLog(200, [implementRun(200, "yaawn/200-slug")]);
     const before = await fs.readFile(logPathOf(200), "utf8");
     const gh = fakeGh({
       ...MERGED_AND_DEPLOYED,
@@ -264,7 +264,7 @@ describe("enrichOutcomes", () => {
       ...MERGED_AND_DEPLOYED,
       [OPEN_ISSUES]: [{ number: 201, createdAt: "2026-11-02T08:00:00Z", labels: [{ name: "Yaawn: Story" }] }],
     });
-    await enrichOutcomes(projectRoot, await writeLog(200, [implementRun(200, "yaawn/200")]), gh.runner, NOW);
+    await enrichOutcomes(projectRoot, await writeLog(200, [implementRun(200, "yaawn/200-slug")]), gh.runner, NOW);
     const firstRun = await Promise.all([200, 201].map((issue) => fs.readFile(logPathOf(issue), "utf8")));
     const cached = await readMetricsLog(logPathOf(200));
     const backlog = await readMetricsLog(logPathOf(201));
@@ -277,14 +277,14 @@ describe("enrichOutcomes", () => {
 
   it("never writes through a log that is a symbolic link and reports it as a cache failure", async () => {
     const target = path.join(projectRoot, "elsewhere.jsonl");
-    await fs.writeFile(target, `${implementRun(200, "yaawn/200")}\n`);
+    await fs.writeFile(target, `${implementRun(200, "yaawn/200-slug")}\n`);
     await fs.symlink(target, logPathOf(200));
     const log = await readMetricsLog(target);
 
     const { cacheFailures } = await enrichOutcomes(projectRoot, log, fakeGh(MERGED_AND_DEPLOYED).runner, NOW);
 
     const written = { failed: cacheFailures.map((failure) => failure.path), target: await fs.readFile(target, "utf8") };
-    expect(written).toEqual({ failed: [logPathOf(200)], target: `${implementRun(200, "yaawn/200")}\n` });
+    expect(written).toEqual({ failed: [logPathOf(200)], target: `${implementRun(200, "yaawn/200-slug")}\n` });
   });
 
   it("never writes through a folder above the logs that is a symbolic link and reports it as a cache failure", async () => {
@@ -294,7 +294,7 @@ describe("enrichOutcomes", () => {
     await fs.rm(path.join(projectRoot, ".yaawn", "metrics"), { recursive: true });
     await fs.symlink(external, path.join(projectRoot, ".yaawn", "metrics"), "dir");
     const source = path.join(projectRoot, "source.jsonl");
-    await fs.writeFile(source, `${implementRun(200, "yaawn/200")}\n`);
+    await fs.writeFile(source, `${implementRun(200, "yaawn/200-slug")}\n`);
     const log = await readMetricsLog(source);
 
     const { cacheFailures } = await enrichOutcomes(projectRoot, log, fakeGh(MERGED_AND_DEPLOYED).runner, NOW);
@@ -307,7 +307,7 @@ describe("enrichOutcomes", () => {
   });
 
   it("caches an open backlog issue with its yaawn labels and its value class", async () => {
-    const log = await writeLog(200, [implementRun(200, "yaawn/200")]);
+    const log = await writeLog(200, [implementRun(200, "yaawn/200-slug")]);
     const gh = fakeGh({
       ...MERGED_AND_DEPLOYED,
       [OPEN_ISSUES]: [
@@ -417,7 +417,7 @@ describe("enrichOutcomes", () => {
   });
 
   it("lists no open backlog when GitHub has more open issues than are read, and still asks for logged issues outside the listed ones", async () => {
-    const log = await writeLog(200, [implementRun(200, "yaawn/200")]);
+    const log = await writeLog(200, [implementRun(200, "yaawn/200-slug")]);
     const openIssues = Array.from({ length: 501 }, (_, at) => ({
       number: 1000 + at,
       createdAt: "2026-11-08T08:00:00Z",
@@ -436,7 +436,7 @@ describe("enrichOutcomes", () => {
 
   it("asks again for a pull request cached as closed and caches it as merged once GitHub reports it merged", async () => {
     const log = await writeLog(200, [
-      implementRun(200, "yaawn/200"),
+      implementRun(200, "yaawn/200-slug"),
       CACHED_CLOSED_ISSUE,
       outcomeLine("pr", { number: 42, state: "closed" }),
     ]);
@@ -451,7 +451,7 @@ describe("enrichOutcomes", () => {
         issue: 200,
         kind: "pr",
         number: 42,
-        branch: "yaawn/200",
+        branch: "yaawn/200-slug",
         state: "merged",
         openedAt: "2026-11-04T09:00:00.000Z",
         mergedAt: "2026-11-06T10:00:00.000Z",
@@ -465,7 +465,7 @@ describe("enrichOutcomes", () => {
 
   it("learns a production deployment of a merged pull request whose staging deployment is already cached", async () => {
     const log = await writeLog(200, [
-      implementRun(200, "yaawn/200"),
+      implementRun(200, "yaawn/200-slug"),
       CACHED_CLOSED_ISSUE,
       CACHED_MERGED_PR,
       outcomeLine("deploy", {
@@ -501,7 +501,7 @@ describe("enrichOutcomes", () => {
   });
 
   it("caches the earliest valid success among all pages of a deployment's statuses, whatever their order", async () => {
-    const log = await writeLog(200, [implementRun(200, "yaawn/200"), CACHED_CLOSED_ISSUE, CACHED_MERGED_PR]);
+    const log = await writeLog(200, [implementRun(200, "yaawn/200-slug"), CACHED_CLOSED_ISSUE, CACHED_MERGED_PR]);
     const before = await fs.readFile(logPathOf(200), "utf8");
     const gh = fakeGh({
       ...MERGED_AND_DEPLOYED,
@@ -532,7 +532,7 @@ describe("enrichOutcomes", () => {
   });
 
   it("never caches a deployment whose statuses span more pages than are read", async () => {
-    const log = await writeLog(200, [implementRun(200, "yaawn/200"), CACHED_CLOSED_ISSUE, CACHED_MERGED_PR]);
+    const log = await writeLog(200, [implementRun(200, "yaawn/200-slug"), CACHED_CLOSED_ISSUE, CACHED_MERGED_PR]);
     const before = await fs.readFile(logPathOf(200), "utf8");
     const gh = fakeGh({
       ...MERGED_AND_DEPLOYED,

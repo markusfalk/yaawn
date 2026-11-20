@@ -262,7 +262,7 @@ describe("recordIssueOutcome", () => {
     issue: 115,
     kind: "pr",
     number: 412,
-    branch: "yaawn/115",
+    branch: "yaawn/115-worktree",
     state: "open",
     openedAt: "2026-11-19T09:00:00.000Z",
     verifyResult: "passed",

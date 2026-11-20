@@ -1,9 +1,15 @@
 import path from "node:path";
 import { type GitRunner, git, gitErrorReason } from "./yaawn-git.js";
 import { commits } from "./yaawn-main-copy-sync.js";
+import { entriesFromPorcelain } from "./yaawn-porcelain.js";
 import { type WorktreeCheck, checkWorktree } from "./yaawn-worktree-check.js";
-import { assertIssueNumber, branchName } from "./yaawn-worktree-names.js";
-import { currentToplevel, mainCopy, normalized } from "./yaawn-worktrees.js";
+import {
+  assertIssueNumber,
+  branchName,
+  issueBranchPrefix,
+  prototypeBranchPrefix,
+} from "./yaawn-worktree-names.js";
+import { currentToplevel, mainCopy, normalized, samePath } from "./yaawn-worktrees.js";
 
 // Removes an issue's worktree and branch once nothing would be lost.
 
@@ -15,12 +21,14 @@ export interface WorktreeState {
   unpushed: number;
 }
 
-// `state` is null when the check resolved no worktree of the issue's own.
+// `branch` and `state` are null when the check resolved no worktree of the
+// issue's own; `branch` is also null when that worktree has no branch checked out.
 export interface RemovalFacts {
   issue: number;
   check: WorktreeCheck;
   mainCopy: string;
   toplevel: string;
+  branch: string | null;
   state: WorktreeState | null;
 }
 
@@ -40,6 +48,13 @@ export type WorktreeRemoval =
   | { kind: "branch-kept"; worktree: string; branch: string; reason: string };
 
 const stays = (reason: string): RemovalEligibility => ({ kind: "stays", reason });
+
+// The old-style slugless `yaawn/<issue>` still counts, so an old worktree
+// removes cleanly.
+const isIssueBranch = (issue: number, branch: string): boolean =>
+  branch === branchName(issue) ||
+  branch.startsWith(issueBranchPrefix(issue)) ||
+  branch.startsWith(prototypeBranchPrefix(issue));
 
 const isInside = (child: string, parent: string): boolean => {
   const relative = path.relative(normalized(parent), normalized(child));
@@ -70,12 +85,19 @@ function stateReason(
 // Fails closed: anything that is not the issue's own, clean, fully pushed
 // worktree stays.
 export function classifyRemoval(facts: RemovalFacts): RemovalEligibility {
-  const { issue, check, mainCopy, toplevel, state } = facts;
+  const { issue, check, mainCopy, toplevel, branch, state } = facts;
   if (check.status === "fail" || check.path === null) return stays(check.message);
   if (check.status === "warn") {
     return stays(`#${issue} has no worktree of its own — the main copy ${check.path} stays`);
   }
-  const branch = branchName(issue);
+  if (branch === null) {
+    return stays(`#${issue}'s worktree ${check.path} has no branch checked out — it stays`);
+  }
+  if (!isIssueBranch(issue, branch)) {
+    return stays(
+      `#${issue}'s worktree ${check.path} is on branch ${branch}, which is not #${issue}'s — it stays`,
+    );
+  }
   if (isInside(toplevel, check.path)) {
     return stays(
       `this session runs inside #${issue}'s worktree ${check.path} — run from the main copy ${mainCopy} to be offered its removal`,
@@ -125,18 +147,27 @@ export function readWorktreeState(
   return { untracked, uncommitted, hasUpstream, unpushed };
 }
 
+// The branch git really has checked out in the worktree — never a name
+// computed from the issue, which may differ after a rename or for an
+// old-style worktree. Null when the worktree is detached or not listed.
+export function checkedOutBranch(worktree: string, run: GitRunner = git): string | null {
+  const entry = entriesFromPorcelain(run(["worktree", "list", "--porcelain"])).find(
+    (candidate) => !candidate.bare && samePath(candidate.path, worktree),
+  );
+  return entry?.branch ?? null;
+}
+
 export function readRemovalFacts(issue: number, run: GitRunner = git): RemovalFacts {
   assertIssueNumber(issue);
   const check = checkWorktree(issue);
+  const own = check.status === "ok" ? check.path : null;
   return {
     issue,
     check,
     mainCopy: mainCopy(),
     toplevel: currentToplevel(),
-    state:
-      check.status === "ok" && check.path !== null
-        ? readWorktreeState(check.path, run)
-        : null,
+    branch: own === null ? null : checkedOutBranch(own, run),
+    state: own === null ? null : readWorktreeState(own, run),
   };
 }
 
@@ -152,20 +183,24 @@ export function checkRemoval(issue: number, run: GitRunner = git): RemovalEligib
 
 // Runs from the main copy and never forces: git refuses to remove a dirty
 // worktree (`remove` without `--force`) or an unmerged branch (`-d`, not `-D`).
+// Deletes the branch the worktree has checked out, and only when it is the
+// issue's own.
 export function removeIssueWorktree(
   issue: number,
-  target: { path: string; mainCopy: string },
+  target: RemovableWorktree,
   run: GitRunner = git,
 ): WorktreeRemoval {
   assertIssueNumber(issue);
-  const branch = branchName(issue);
-  const { path: worktree, mainCopy } = target;
+  const { path: worktree, branch, mainCopy } = target;
   const kept = (reason: string): WorktreeRemoval => ({
     kind: "worktree-kept",
     worktree,
     branch,
     reason,
   });
+  if (!isIssueBranch(issue, branch)) {
+    return kept(`branch ${branch} is not #${issue}'s`);
+  }
   if (!path.isAbsolute(worktree) || !path.isAbsolute(mainCopy)) {
     return kept("the worktree and the main copy must be absolute paths");
   }

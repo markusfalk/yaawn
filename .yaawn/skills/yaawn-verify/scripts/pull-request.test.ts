@@ -29,6 +29,7 @@ import {
   pushedStateFailures,
   recordPullRequestOutcome,
 } from "./pull-request.js";
+import { branchName } from "../../../lib/yaawn-worktree-names.js";
 
 const { ghMock } = vi.hoisted(() => ({
   ghMock: vi.fn(),
@@ -75,7 +76,7 @@ describe("defaultBranchFailure", () => {
   });
 
   it("accepts a feature branch", () => {
-    expect(defaultBranchFailure("yaawn/25", "main")).toBeNull();
+    expect(defaultBranchFailure("yaawn/25-verify-executed-plan-works", "main")).toBeNull();
   });
 
   it("refuses a detached HEAD", () => {
@@ -111,17 +112,30 @@ describe("pullRequestTitle", () => {
   it("falls back to yaawn/<issue> when the title has no slug", () => {
     expect(pullRequestTitle(25, "✨")).toBe("yaawn/25");
   });
+
+  it("shares one name with the issue's source branch", () => {
+    const title = "Verify: executed plan works!";
+    const sharedName = "yaawn/25-verify-executed-plan-works";
+    expect(pullRequestTitle(25, title)).toBe(sharedName);
+    expect(branchName(25, [], title)).toBe(sharedName);
+  });
+
+  it("refuses an issue number that is not a positive integer", () => {
+    expect(() => pullRequestTitle(0, "Verify executed plan works")).toThrow(
+      "issue must be a positive integer",
+    );
+  });
 });
 
 describe("createPullRequest", () => {
-  it("assigns the pull request to the current GitHub user", async () => {
+  it("opens the pull request from the slugged source branch, titled with the same name and assigned to the current GitHub user", async () => {
     ghMock.mockImplementation(async (args: readonly string[]) =>
       args[0] === "issue"
         ? "Verify executed plan works\n"
         : "https://github.com/markusfalk/yaawn/pull/25\n",
     );
 
-    const url = await createPullRequest(25, "yaawn/25", "main");
+    const url = await createPullRequest(25, "yaawn/25-verify-executed-plan-works", "main");
 
     expect(url).toBe("https://github.com/markusfalk/yaawn/pull/25");
     expect(ghMock).toHaveBeenCalledWith(
@@ -137,7 +151,7 @@ describe("createPullRequest", () => {
         "--base",
         "main",
         "--head",
-        "yaawn/25",
+        "yaawn/25-verify-executed-plan-works",
       ],
     );
   });

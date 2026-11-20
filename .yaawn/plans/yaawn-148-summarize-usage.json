@@ -1,0 +1,141 @@
+{
+  "totalPremiumRequestCost": 1,
+  "totalUserRequests": 1,
+  "totalNanoAiu": 830315000,
+  "aiCreditsStatus": "complete",
+  "tokenDetails": {
+    "input": {
+      "tokenCount": 10
+    },
+    "cache_read": {
+      "tokenCount": 114940
+    },
+    "cache_write": {
+      "tokenCount": 49442
+    },
+    "output": {
+      "tokenCount": 1945
+    }
+  },
+  "totalApiDurationMs": 11796,
+  "sessionStartTime": "2026-11-20T12:41:50.223Z",
+  "codeChanges": {
+    "linesAdded": 3,
+    "linesRemoved": 0,
+    "filesModifiedCount": 1,
+    "filesModified": [
+      "/Users/markusfalk/projects/yaawn/yaawn-148-issue-branches-carry-the-same-name-as-th/.yaawn/plans/yaawn-148-summary.md"
+    ]
+  },
+  "modelMetrics": {
+    "claude-haiku-5.5": {
+      "requests": {
+        "count": 4,
+        "cost": 1
+      },
+      "usage": {
+        "inputTokens": 164392,
+        "outputTokens": 1945,
+        "cacheReadTokens": 114940,
+        "cacheWriteTokens": 49442,
+        "reasoningTokens": 793
+      },
+      "cacheExpiresAt": "2026-11-20T12:47:04.002Z",
+      "totalNanoAiu": 830315000,
+      "aiCreditsStatus": "complete",
+      "tokenDetails": {
+        "input": {
+          "tokenCount": 10
+        },
+        "cache_read": {
+          "tokenCount": 114940
+        },
+        "cache_write": {
+          "tokenCount": 49442
+        },
+        "output": {
+          "tokenCount": 1945
+        }
+      }
+    }
+  },
+  "agentMetrics": {
+    "main": {
+      "totalApiDurationMs": 11796,
+      "totalNanoAiu": 830315000,
+      "modelMetrics": {
+        "claude-haiku-5.5": {
+          "requests": {
+            "count": 4,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 164392,
+            "outputTokens": 1945,
+            "cacheReadTokens": 114940,
+            "cacheWriteTokens": 49442,
+            "reasoningTokens": 793
+          },
+          "totalNanoAiu": 830315000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 10
+            },
+            "cache_read": {
+              "tokenCount": 114940
+            },
+            "cache_write": {
+              "tokenCount": 49442
+            },
+            "output": {
+              "tokenCount": 1945
+            }
+          }
+        }
+      }
+    }
+  },
+  "providerModelMetrics": [
+    {
+      "provider": {
+        "id": "copilot",
+        "label": "GitHub Copilot",
+        "kind": "copilot"
+      },
+      "modelId": "claude-haiku-5.5",
+      "metrics": {
+        "requests": {
+          "count": 4,
+          "cost": 1
+        },
+        "usage": {
+          "inputTokens": 164392,
+          "outputTokens": 1945,
+          "cacheReadTokens": 114940,
+          "cacheWriteTokens": 49442,
+          "reasoningTokens": 793
+        },
+        "totalNanoAiu": 830315000,
+        "aiCreditsStatus": "complete",
+        "tokenDetails": {
+          "input": {
+            "tokenCount": 10
+          },
+          "cache_read": {
+            "tokenCount": 114940
+          },
+          "cache_write": {
+            "tokenCount": 49442
+          },
+          "output": {
+            "tokenCount": 1945
+          }
+        }
+      },
+      "modelDisplayName": "Claude Haiku 5.5"
+    }
+  ],
+  "currentModel": "claude-haiku-5.5",
+  "lastCallInputTokens": 49444,
+  "lastCallOutputTokens": 138
+}
