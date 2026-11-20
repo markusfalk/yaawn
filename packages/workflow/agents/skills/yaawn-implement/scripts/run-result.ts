@@ -2,70 +2,35 @@ import { writeFileSync } from "node:fs";
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import { issueRefs } from "../../../lib/yaawn-issues.js";
-import {
-  oneLine,
-  readStepStates,
-  readVerifyOvernight,
-  stepName,
-  suiteResults,
-} from "../../../lib/yaawn-verification.js";
 import { failureLines } from "./lane-output.js";
-import { readReviewReport, shortReview } from "./review-report.js";
 import {
   maxSessionFileBytes,
   readSessionFile,
   summaryPath,
 } from "./session-files.js";
 import { reportLaneMetric } from "./session-usage.js";
+import { type StageSession, stageOverview } from "./stage-overview.js";
+import type { StageProgress } from "./stage-progress.js";
 import type { RunOutcome, RunState } from "./target-run.js";
 import { laneResultPath } from "./targets.js";
-import {
-  type NamedSessionUsage,
-  sessionUsageBlock,
-  usageBlock,
-} from "./usage.js";
+import { sessionUsageBlock, usageBlock } from "./usage.js";
 
 // The lane's final result: one short block per target and the run result line.
 // No yaawn-owned file path appears anywhere in it.
 
-// The review block is one verdict line plus the findings the fix passes left
-// unresolved — fixed findings are noise in the morning.
-function reviewResult(issue: number): string {
-  try {
-    return shortReview(readReviewReport(issue));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
-    return `review: could not read the report: ${errorMessage(error)}`;
-  }
-}
-
-// Verification collapses to one line; on failure the failed command and its
-// state are named, still without any log path. No record (prototype, no
-// commands, or never run): no line.
-function verificationResult(issue: number): string {
-  const record = readVerifyOvernight(issue);
-  if (record === null) return "";
-  const suites = record.commands.map((command, index) => ({
-    name: stepName(index + 1),
-    command,
-  }));
-  const results = suiteResults(suites, readStepStates(issue));
-  const passed = results.filter(({ state }) => state === "passed").length;
-  const line = `verification: ${passed}/${results.length} passed`;
-  const { failure } = record;
-  if (!failure) return line;
-  const cause =
-    failure.cause === "foreign" ? " — cause outside the issue" : "";
-  return `${line} — ${stepName(failure.step)} failed — ${oneLine(failure.command)}${cause}`;
-}
+export type TargetResultOptions = {
+  tail?: string[];
+  sessions?: StageSession[];
+  debug?: boolean;
+  progress?: StageProgress;
+};
 
 export function targetResult(
   issue: number,
   state: RunState,
-  tail: string[] = [],
-  sessions: NamedSessionUsage[] = [],
-  debug = false,
+  options: TargetResultOptions = {},
 ): string {
+  const { tail = [], sessions = [], debug = false, progress } = options;
   const parts = [`#${issue} ${state}`];
   // Usage is always recorded; only a --debug run reports it in the result.
   const tokens = debug ? sessionUsageBlock("tokens", sessions) : null;
@@ -80,13 +45,14 @@ export function targetResult(
       parts.push(`could not read the summary: ${errorMessage(error)}`);
     }
   }
-  const review = reviewResult(issue);
-  if (review) parts.push(review);
-  const verification = verificationResult(issue);
-  if (verification) parts.push(verification);
+  // The blank line keeps the table a markdown block of its own. Only a
+  // --debug run adds the per-stage tokens and time column.
+  const debugSessions = debug ? sessions : undefined;
+  // The stage rows carry the review and verification results.
+  parts.push(`\n${stageOverview(issue, state, progress, debugSessions)}`);
   // A failed target keeps its captured output tail — the only actionable
-  // detail in the morning.
-  if (state === "failed") parts.push(failureLines(tail));
+  // detail in the morning. The blank line keeps it out of the table.
+  if (state === "failed") parts.push(`\n${failureLines(tail)}`);
   return parts.join("\n");
 }
 
@@ -127,13 +93,12 @@ export function runLines(outcome: RunOutcome, debug: boolean): string {
 
 function finalResult(outcome: RunOutcome, debug: boolean): string {
   const targets = [...outcome.states].map(([issue, state]) =>
-    targetResult(
-      issue,
-      state,
-      outcome.tails.get(issue),
-      outcome.usage.get(issue),
+    targetResult(issue, state, {
+      tail: outcome.tails.get(issue),
+      sessions: outcome.usage.get(issue),
       debug,
-    ),
+      progress: outcome.progress.get(issue),
+    }),
   );
   return ["--- summary", ...targets, runLines(outcome, debug)].join("\n\n");
 }

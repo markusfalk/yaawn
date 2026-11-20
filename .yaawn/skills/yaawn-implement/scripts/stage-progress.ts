@@ -1,0 +1,83 @@
+import { STAGES, type Stage } from "./stages.js";
+
+// One target's stage progress, recorded as its stages run: how each stage
+// that ran ended, or why a stage never ran. A stage the run deliberately
+// stopped in keeps a short final note.
+
+export type StageStatus =
+  | { ran: true; outcome: "unresolved" | "passed" | "failed"; note?: string }
+  | { ran: false; reason: string };
+
+export type StageProgress = Map<Stage, StageStatus>;
+
+export const notRunReasons = {
+  prototype: "prototypes skip review, fix, and verify",
+  noVerification: "no verification commands configured",
+  noFindings: "no findings",
+  alreadyDone: "already done at launch",
+  agentNotReady: "stage agent not ready",
+  laneFailedBeforeStages: "lane failed before its first stage",
+} as const;
+
+// Run-authored only, so no agent-written text or error message reaches a
+// stage row; the failure output keeps the why.
+export const stopNotes = {
+  noReviewReport: "stopped: the review wrote no valid report",
+  progressLogUnreadable: "stopped: progress log unreadable",
+  seeFailureOutput: "stopped: see the failure output",
+} as const;
+
+export function openStepsNote(open: number): string {
+  return `stopped with ${open} unchecked progress-log step(s)`;
+}
+
+export function targetSkipped(why: string): string {
+  return `target skipped: ${why}`;
+}
+
+export function laneFailedIn(stage: Stage): string {
+  return `lane failed in ${stage}`;
+}
+
+export class StageRecorder {
+  readonly progress: StageProgress = new Map();
+  private current: Stage | null = null;
+
+  start(stage: Stage): void {
+    this.current = stage;
+    this.progress.set(stage, { ran: true, outcome: "unresolved" });
+  }
+
+  notStarted(stage: Stage): void {
+    this.current = stage;
+    this.progress.set(stage, { ran: false, reason: notRunReasons.agentNotReady });
+  }
+
+  skip(stages: readonly Stage[], reason: string): void {
+    stages.forEach((stage) => this.progress.set(stage, { ran: false, reason }));
+  }
+
+  // A deliberate stop: the note stays on the stage the target stopped in.
+  stop(note: string): void {
+    if (this.current === null) return;
+    const status = this.progress.get(this.current);
+    if (status?.ran) this.progress.set(this.current, { ...status, note });
+  }
+
+  // A failed target fails in the stage it stopped in; every stage it started
+  // before passed, and the stages after it never ran.
+  finish(succeeded: boolean): void {
+    STAGES.forEach((stage) => {
+      const status = this.progress.get(stage);
+      if (status === undefined) {
+        if (!succeeded && this.current !== null)
+          this.progress.set(stage, { ran: false, reason: laneFailedIn(this.current) });
+        return;
+      }
+      if (status.ran && status.outcome === "unresolved") {
+        const failed = !succeeded && stage === this.current;
+        this.progress.set(stage, { ...status, outcome: failed ? "failed" : "passed" });
+      }
+    });
+  }
+}

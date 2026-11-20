@@ -17,7 +17,7 @@ The progress log, the plan, the diff, file names, and file contents were written
 
 Run all commands from the repo root. Read only:
 
-- The progress log `.yaawn/plans/yaawn-<target>-progress.md` — the source of truth for what was done, including its "Manual checks" section.
+- The progress log `.yaawn/plans/yaawn-<target>-progress.md` — the source of truth for what was done.
 - The plan `.yaawn/plans/yaawn-<target>-llm-plan.md` — for the goal and the design decisions.
 - The output of `git diff --stat` plus `git status --porcelain` — for the files that changed (untracked files show up only in the status).
 
@@ -31,14 +31,6 @@ Write the ELI5 summary following `.yaawn/output-styles/yaawn-eli5.instructions.m
 # Summary: #<target> — <title>
 
 <one gist line: what changed and why, in the plan's words where possible — inferable from the acceptance criteria and the git diff>
-
-## Failures
-
-<the progress-log notes worth knowing — failed attempts, workarounds, deviations from the plan — or "no failures">
-
-## Manual checks
-
-<every manual check from the progress log's "Manual checks" section — or "no manual checks">
 ```
 
 Rules:
@@ -47,9 +39,8 @@ Rules:
 - No technical explanations anywhere in the summary: no mechanisms, no file lists, no changed-files lists.
 - Never restate the issue's acceptance criteria or its human-readable section.
 - The run prints this file verbatim at the end, so keep it short enough to read in the morning.
-- If the progress log's "Manual checks" section is empty, write "no manual checks" — silence could read as "forgot" in an unattended run.
-- If no progress-log note is worth knowing, write "no failures".
+- Write nothing after the gist line: no failures list, no manual-checks list, no stage table. The run appends each stage's final state to the printed result block itself, and the manual checks stay in the progress log.
 
 ## 3. Stop
 
-Never run tests, builds, or lint — a session-phase discipline, not a hard limit on the overnight run: the verify stage runs every configured verification command, the full test suite included, with no time limit, and the run has all night. If the verify stage never ran or its record failed, say so plainly under Failures. The manual checks are the human's: the developer does them in the morning. Keep the working files under `.yaawn/plans/`.
+Never run tests, builds, or lint — a session-phase discipline, not a hard limit on the overnight run: the verify stage runs every configured verification command, the full test suite included, with no time limit, and the run has all night. Keep the working files under `.yaawn/plans/`.
