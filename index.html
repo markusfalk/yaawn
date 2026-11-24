@@ -1778,10 +1778,10 @@
               <p>
                 The Codex bridge: linked as the project's root
                 <code>AGENTS.md</code> when it has none, or pointed to by one
-                line in the project's own <code>AGENTS.md</code>, so Codex
-                reads yaawn's and the project's instructions and follows each
-                one whose <code>applyTo</code> matches. Every other agent
-                ignores it.
+                line in the project's own <code>AGENTS.md</code>, so Codex reads
+                yaawn's and the project's instructions and follows each one
+                whose <code>applyTo</code> matches. Every other agent ignores
+                it.
               </p>
               <span class="where">Codex only</span>
             </article>
@@ -2504,83 +2504,27 @@
           </div>
 
           <div class="changelog-list">
-            <article class="changelog-entry reveal" id="changelog-v0-12-0">
+            <article class="changelog-entry reveal" id="changelog-v0-12-1">
               <header class="changelog-header">
-                <h3 class="changelog-version">v0.12.0</h3>
-                <span class="changelog-date">2026-11-20</span>
+                <h3 class="changelog-version">v0.12.1</h3>
+                <span class="changelog-date">2026-11-24</span>
                 <span class="changelog-package">@yaawn/workflow</span>
               </header>
               <div class="changelog-group">
-                <h4 class="changelog-group-title">Breaking changes</h4>
+                <h4 class="changelog-group-title">Bug fixes</h4>
                 <ul class="changelog-items">
                   <li>
-                    The five pipeline skills were renamed:
-                    <ul>
-                      <li>
-                        <code>/yaawn-prepare-plan</code> →
-                        <code>/yaawn-refine</code>
-                      </li>
-                      <li>
-                        <code>/yaawn-create-plan</code> →
-                        <code>/yaawn-design</code>
-                      </li>
-                      <li>
-                        <code>/yaawn-save-plan</code> →
-                        <code>/yaawn-document</code>
-                      </li>
-                      <li>
-                        <code>/yaawn-implement-plan</code> →
-                        <code>/yaawn-implement</code>
-                      </li>
-                      <li>
-                        <code>/yaawn-verify-executed-plan</code> →
-                        <code>/yaawn-verify</code>
-                      </li>
-                    </ul>
-                  </li>
-                </ul>
-              </div>
-              <div class="changelog-group">
-                <h4 class="changelog-group-title">Features</h4>
-                <ul class="changelog-items">
-                  <li>
-                    Each overnight stage — <code>implement</code>,
-                    <code>summarize</code>, <code>review</code>,
-                    <code>fix</code>, <code>verify</code> — now gets its own
-                    coding agent, model and thinking effort, chosen per stage in
-                    the setup and saved as <code>agents</code>,
-                    <code>models</code> and <code>effort</code> in
-                    <code>.yaawn/yaawn-settings.json</code>. The old single
-                    <code>agent</code> choice and the <code>--agent</code> flag
-                    are gone.
+                    A project with its own <code>AGENTS.md</code> no longer
+                    fails the install: the file is kept, and the installer
+                    either confirms it already points Codex to
+                    <code>.yaawn/instructions/yaawn-codex.instructions.md</code>
+                    or warns with the one line to add by hand.
                   </li>
                   <li>
-                    The overnight result now shows each step: a
-                    <code>## Stages</code> table with one row per stage and its
-                    final state — unresolved review findings, the fix count, the
-                    verification commands passed.
-                  </li>
-                  <li>
-                    Metrics are committed automatically: when a step finishes,
-                    it commits the run log
-                    <code>.yaawn/metrics/runs/yaawn-&lt;issue&gt;.jsonl</code>
-                    in a metrics-only commit and pushes the branch when it has
-                    an upstream, so token usage and failures stay observable
-                    even when plans are deleted.
-                  </li>
-                  <li>
-                    Run logs now record the business outcome of an issue — its
-                    pull request (opened, merged, review rounds), deployment,
-                    and value-class label — as outcome lines next to the run
-                    lines, reported by
-                    <code>npx @yaawn/workflow metrics</code>.
-                  </li>
-                  <li>
-                    Issue branches now carry the title slug: branch
-                    <code>yaawn/&lt;issue&gt;-&lt;slug&gt;</code> shares one
-                    name with the worktree folder
-                    <code>yaawn-&lt;issue&gt;-&lt;slug&gt;</code> and the pull
-                    request's source branch.
+                    The setup asks each overnight stage's thinking effort only
+                    once — the extra effort question for a stage whose model
+                    differs from the agent's default is gone. An effort saved
+                    for the stage's model is replaced by the stage's effort.
                   </li>
                 </ul>
               </div>
@@ -2588,6 +2532,88 @@
 
             <details class="changelog-older">
               <summary class="changelog-toggle">Show older releases</summary>
+
+              <article class="changelog-entry reveal" id="changelog-v0-12-0">
+                <header class="changelog-header">
+                  <h3 class="changelog-version">v0.12.0</h3>
+                  <span class="changelog-date">2026-11-20</span>
+                  <span class="changelog-package">@yaawn/workflow</span>
+                </header>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Breaking changes</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      The five pipeline skills were renamed:
+                      <ul>
+                        <li>
+                          <code>/yaawn-prepare-plan</code> →
+                          <code>/yaawn-refine</code>
+                        </li>
+                        <li>
+                          <code>/yaawn-create-plan</code> →
+                          <code>/yaawn-design</code>
+                        </li>
+                        <li>
+                          <code>/yaawn-save-plan</code> →
+                          <code>/yaawn-document</code>
+                        </li>
+                        <li>
+                          <code>/yaawn-implement-plan</code> →
+                          <code>/yaawn-implement</code>
+                        </li>
+                        <li>
+                          <code>/yaawn-verify-executed-plan</code> →
+                          <code>/yaawn-verify</code>
+                        </li>
+                      </ul>
+                    </li>
+                  </ul>
+                </div>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Features</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      Each overnight stage — <code>implement</code>,
+                      <code>summarize</code>, <code>review</code>,
+                      <code>fix</code>, <code>verify</code> — now gets its own
+                      coding agent, model and thinking effort, chosen per stage
+                      in the setup and saved as <code>agents</code>,
+                      <code>models</code> and <code>effort</code> in
+                      <code>.yaawn/yaawn-settings.json</code>. The old single
+                      <code>agent</code> choice and the
+                      <code>--agent</code> flag are gone.
+                    </li>
+                    <li>
+                      The overnight result now shows each step: a
+                      <code>## Stages</code> table with one row per stage and
+                      its final state — unresolved review findings, the fix
+                      count, the verification commands passed.
+                    </li>
+                    <li>
+                      Metrics are committed automatically: when a step finishes,
+                      it commits the run log
+                      <code>.yaawn/metrics/runs/yaawn-&lt;issue&gt;.jsonl</code>
+                      in a metrics-only commit and pushes the branch when it has
+                      an upstream, so token usage and failures stay observable
+                      even when plans are deleted.
+                    </li>
+                    <li>
+                      Run logs now record the business outcome of an issue — its
+                      pull request (opened, merged, review rounds), deployment,
+                      and value-class label — as outcome lines next to the run
+                      lines, reported by
+                      <code>npx @yaawn/workflow metrics</code>.
+                    </li>
+                    <li>
+                      Issue branches now carry the title slug: branch
+                      <code>yaawn/&lt;issue&gt;-&lt;slug&gt;</code> shares one
+                      name with the worktree folder
+                      <code>yaawn-&lt;issue&gt;-&lt;slug&gt;</code> and the pull
+                      request's source branch.
+                    </li>
+                  </ul>
+                </div>
+              </article>
 
               <article class="changelog-entry reveal" id="changelog-v0-11-1">
                 <header class="changelog-header">

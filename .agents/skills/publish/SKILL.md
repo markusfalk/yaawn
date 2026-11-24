@@ -1,6 +1,6 @@
 ---
 name: publish
-description: "Cut a new release of the yaawn project in this repo only (no sync to other copies or registries): sync the explanatory sections of index.html with the payload the release ships, summarize the git log since the last workflow-v* tag into a new changelog entry at the top of the changelog, hand the index.html commit to the developer to push to main (agents must not commit or push in this repo), then dispatch the 'Publish @yaawn/workflow' GitHub workflow (publish-workflow.yml) with the matching version bump. Use when: cutting or publishing a new yaawn release, updating the website to the current state of the project, adding a release changelog entry to the website, starting the release workflow for @yaawn/workflow."
+description: "Cut a new release of the yaawn project in this repo only (no sync to other copies or registries): sync the explanatory sections of index.html with the payload the release ships, summarize the git log since the last workflow-v* tag into a new changelog entry at the top of the changelog and collapse every older entry, hand the index.html commit to the developer to push to main (agents must not commit or push in this repo), then dispatch the 'Publish @yaawn/workflow' GitHub workflow (publish-workflow.yml) with the matching version bump. Use when: cutting or publishing a new yaawn release, updating the website to the current state of the project, adding a release changelog entry to the website, starting the release workflow for @yaawn/workflow."
 argument-hint: "[patch|minor|major]"
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
@@ -73,7 +73,10 @@ How to compare:
 
 - Entry id: `changelog-v` + version with dots replaced by hyphens (`0.11.2` → `changelog-v0-11-2`). Date: today, `YYYY-MM-DD`. Package: `@yaawn/workflow`.
 - Summarize the changes from step 1 grouped by conventional-commit type: `feat` → "Features", `fix` → "Bug fixes", anything else that package users experience → "Other changes". Skip purely internal commits (e.g. `chore(yaawn):` usage recording, metrics) unless they change what users of the package see. Wrap file names and code identifiers in `<code>` like the existing entries.
-- Validate the edit before moving on: `grep -n 'id="changelog-v0-11-2"' index.html` (use the real new version) must return exactly one match, directly after the `<div class="changelog-list">` opening tag and before the previous newest entry.
+- Only the newest entry stays visible; every older entry is collapsed inside `<details class="changelog-older">` ("Show older releases"). Move the previous newest entry into that block — cut it from above the `<details>`, paste it as the first entry right after `<summary class="changelog-toggle">Show older releases</summary>`, and indent it two more spaces to match the other collapsed entries. Never add a second `<details>` block.
+- Validate the edit before moving on (use the real new and previous versions):
+  - `grep -n 'id="changelog-v0-11-2"' index.html` returns exactly one match, directly after the `<div class="changelog-list">` opening tag.
+  - `grep -n 'class="changelog-entry' index.html | head -2` and `grep -n '<details class="changelog-older">' index.html` show exactly one entry — the new one — before the `<details>` line; the previous newest entry (`changelog-v0-11-1`) comes first after it.
 
 ## 4. Prepare the website commit — do not commit or push
 
