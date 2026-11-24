@@ -231,18 +231,18 @@ describe("loadConfig", () => {
     expect(stageChoices?.targetFile).toBe("");
   });
 
-  it("describes the per-model effort question as only for a model that differs from the agent's default", () => {
+  it("describes one effort question per stage, with no extra one per model", () => {
     const config = loadConfig(packageRoot);
 
-    expect(config.wizard.sections[STAGE_CHOICES_INDEX]?.description).toContain(
-      "differs from the agent's default model",
+    expect(
+      config.wizard.sections[STAGE_CHOICES_INDEX]?.description,
+    ).not.toContain("effort for that model");
+    expect(config.wizard.messages.help).not.toContain(
+      "for the model of a stage",
     );
-    expect(config.wizard.messages.help).toContain(
-      "differs from the agent's default",
-    );
-    expect(config.wizard.messages.modelEffortPrompt).toBe(
-      "{stage} thinking effort with {model}",
-    );
+    expect(
+      (config.wizard.messages as Record<string, unknown>)["modelEffortPrompt"],
+    ).toBeUndefined();
   });
 
   it("defaults the pull-request choice to the section default", async () => {

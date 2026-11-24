@@ -186,8 +186,6 @@ export class Section {
   private readonly effortDefaults: EffortDefaults | undefined;
   private readonly previousEffort: EffortSetting;
   private readonly typedEfforts: Partial<Record<ModelStage, string>> = {};
-  private readonly typedModelEfforts: Partial<Record<ModelStage, string>> =
-    {};
   private readonly previousAgents: AgentsSetting;
   private readonly typedAgents: AgentsSetting = {};
 
@@ -349,12 +347,6 @@ export class Section {
     return chosen;
   }
 
-  /** The current model of stage when it differs from the default of the stage's agent, else "" — only such a custom model's effort is asked besides the stage's. */
-  customModel(stage: ModelStage): string {
-    const model = this.currentModel(stage);
-    return model !== "" && model !== this.defaultModel(stage) ? model : "";
-  }
-
   /** The default effort of stage's agent, or "" without default efforts or for an agent that takes none. */
   defaultEffort(stage: ModelStage): string {
     const agent = this.stageAgent(stage);
@@ -364,26 +356,22 @@ export class Section {
     return this.effortDefaults[agent][stage];
   }
 
-  /** The effort shown as current for stage: typed in this run, else saved, else the default. */
+  /**
+   * The effort shown as current for stage: typed in this run, else the one
+   * a session of the stage runs with — saved for the stage's current model,
+   * else saved for the stage — else the default.
+   */
   currentEffort(stage: ModelStage): string {
     return (
       ownStageValue(this.typedEfforts, stage) ??
-      nonEmpty(this.savedStageEffort(stage)?.default) ??
-      this.defaultEffort(stage)
-    );
-  }
-
-  /** The effort shown as current for the current model of stage: typed in this run, else saved for that model, else the stage's current effort. */
-  currentModelEffort(stage: ModelStage): string {
-    return (
-      ownStageValue(this.typedModelEfforts, stage) ??
       nonEmpty(
         ownEntry(
           this.savedStageEffort(stage)?.models,
           this.currentModel(stage),
         ),
       ) ??
-      this.currentEffort(stage)
+      nonEmpty(this.savedStageEffort(stage)?.default) ??
+      this.defaultEffort(stage)
     );
   }
 
@@ -395,19 +383,12 @@ export class Section {
     }
   }
 
-  /** Takes a typed effort for the current model of stage unchecked, trimmed; an empty answer keeps the current effort. */
-  setModelEffort(stage: ModelStage, effort: string): void {
-    const trimmed = effort.trim();
-    if (trimmed !== "") {
-      this.typedModelEfforts[stage] = trimmed;
-    }
-  }
-
   /**
    * The efforts to save: per stage the current effort when it differs from
-   * the default of the stage's agent, and the current model's effort when
-   * it differs from the stage's. Saved efforts of other models are
-   * kept, as they apply once a stage uses that model again.
+   * the default of the stage's agent. A saved effort of the stage's current
+   * model is dropped, as the stage's effort now stands for it; saved
+   * efforts of other models are kept, as they apply once a stage uses that
+   * model again.
    */
   chosenEffort(): EffortSetting {
     const chosen: EffortSetting = {};
@@ -422,7 +403,7 @@ export class Section {
 
   private chosenStageEffort(stage: ModelStage): StageEffort | undefined {
     const effort = this.currentEffort(stage);
-    const models = this.chosenModelEfforts(stage, effort);
+    const models = this.otherModelEfforts(stage);
     const stageEffort: StageEffort = {
       ...(effort === this.defaultEffort(stage) ? {} : { default: effort }),
       ...(models === undefined ? {} : { models }),
@@ -430,9 +411,9 @@ export class Section {
     return Object.keys(stageEffort).length === 0 ? undefined : stageEffort;
   }
 
-  private chosenModelEfforts(
+  /** The saved efforts of the models other than the stage's current one. */
+  private otherModelEfforts(
     stage: ModelStage,
-    stageEffort: string,
   ): Record<string, string> | undefined {
     const models = Object.create(null) as Record<string, string>;
     for (const [model, effort] of Object.entries(
@@ -442,14 +423,7 @@ export class Section {
         models[model] = effort;
       }
     }
-    const model = this.currentModel(stage);
-    if (model !== "") {
-      delete models[model];
-      const modelEffort = this.currentModelEffort(stage);
-      if (modelEffort !== stageEffort) {
-        models[model] = modelEffort;
-      }
-    }
+    delete models[this.currentModel(stage)];
     return Object.keys(models).length === 0 ? undefined : models;
   }
 

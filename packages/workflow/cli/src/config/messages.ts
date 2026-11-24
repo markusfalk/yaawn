@@ -49,7 +49,6 @@ const MESSAGE_KEYS = [
   "modelPrompt",
   "modelsKeepHint",
   "effortPrompt",
-  "modelEffortPrompt",
   "effortKeepHint",
   "modeTitle",
   "modeInstall",

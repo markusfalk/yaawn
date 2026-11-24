@@ -314,10 +314,8 @@ class PromptSession {
 
   /**
    * Asks per stage in MODEL_STAGES order its agent, then the model of that
-   * agent, then — when the agent takes one — the stage's thinking effort
-   * and, for a model that differs from the agent's default, the effort for
-   * that model. Every stage asks its agent, even with a sole agent
-   * option. Models are asked only with default models, efforts only with
+   * agent, then — when the agent takes one — the stage's thinking effort.
+   * Every stage asks its agent, even with a sole agent option. Models are asked only with default models, efforts only with
    * default efforts.
    */
   private async askStageChoices(section: Section): Promise<void> {
@@ -380,10 +378,9 @@ class PromptSession {
   }
 
   /**
-   * Asks one stage's effort, then the effort of the stage's current model
-   * when that model differs from the default of the stage's agent, each
-   * showing the current one; an empty answer keeps it and any other level
-   * is taken unchecked, as valid levels differ per agent and model.
+   * Asks one stage's effort showing the current one; an empty answer keeps
+   * it and any other level is taken unchecked, as valid levels differ per
+   * agent and model.
    */
   private async askStageEffort(
     section: Section,
@@ -397,20 +394,6 @@ class PromptSession {
       this.context,
     );
     section.setEffort(stage, effort);
-    const model = section.customModel(stage);
-    if (model === "") {
-      return;
-    }
-    const modelEffort = await this.prompts.input(
-      {
-        message: sanitize(
-          fill(this.messages.modelEffortPrompt, { stage, model }),
-        ),
-        default: section.currentModelEffort(stage),
-      },
-      this.context,
-    );
-    section.setModelEffort(stage, modelEffort);
   }
 
   /**

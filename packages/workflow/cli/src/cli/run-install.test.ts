@@ -209,7 +209,7 @@ describe("run: effort choice", () => {
     expect(await harness.savedSettingsText()).toBe(savedSettings);
   });
 
-  it("asks each stage's effort right after its model, the model effort only for a custom model", async () => {
+  it("asks each stage's effort right after its model, once, also for a custom model", async () => {
     const inputMessages: string[] = [];
 
     const outcome = await harness.run([], {
@@ -233,13 +233,10 @@ describe("run: effort choice", () => {
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(modelEffortMessages).toEqual(
-      MODEL_STAGES.flatMap((stage) => {
-        const modelMessage = `${stage} model`;
-        const effortMessage = `${stage} thinking effort`;
-        return stage === "review"
-          ? [modelMessage, effortMessage, `${effortMessage} with my-review-model`]
-          : [modelMessage, effortMessage];
-      }),
+      MODEL_STAGES.flatMap((stage) => [
+        `${stage} model`,
+        `${stage} thinking effort`,
+      ]),
     );
     expect(await harness.savedSettingsText()).toBe(
       `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true,"models":{"review":"my-review-model"}}\n`,

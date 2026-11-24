@@ -22,9 +22,8 @@ export const KIND_ROLES_LIST = "roles-list";
 export const KIND_AGENTS_MULTISELECT = "agents-multiselect";
 /**
  * Asks per overnight stage its agent among the linked ones, then that
- * agent's model, then its thinking effort when the agent takes one, plus
- * the effort for a model that differs from the agent's default; saved as
- * agents, models and effort in the settings file. Its options are agents;
+ * agent's model, then its thinking effort when the agent takes one; saved
+ * as agents, models and effort in the settings file. Its options are agents;
  * it has no default, as a stage without a saved agent preselects none.
  */
 export const KIND_STAGE_CHOICES = "stage-choices";
