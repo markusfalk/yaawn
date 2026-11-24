@@ -90,7 +90,12 @@ git push origin main
 
 If the push is rejected, stop and report it — never pull, rebase, or force-push.
 
-## 5. Start the release workflow
+## 5. Start the release workflow and watch it to the end
+
+The workflow pushes its own version-bump commit to `main` mid-run; any other push to `main` while it runs gets that push rejected and leaves the release half done. So `main` must stay frozen from dispatch until the run finishes:
+
+- Before dispatching, `git status --short` must be empty and `git rev-parse HEAD` must equal `git rev-parse origin/main`. If the developer has other work to push, it goes first — wait until it is on `origin/main`, then dispatch.
+- Never tell the developer to commit or push anything while the run is in flight — hold such hints until step 6.
 
 Once the changelog commit is on `origin/main`, dispatch the publish workflow for the yaawn package with the same bump and a real (non-dry) run — the workflow's `dry-run` input defaults to `true`, so it must be set explicitly:
 
@@ -98,4 +103,28 @@ Once the changelog commit is on `origin/main`, dispatch the publish workflow for
 gh workflow run publish-workflow.yml --ref main -f bump=<patch|minor|major> -f dry-run=false
 ```
 
-The workflow then bumps the version in `packages/workflow/package.json`, publishes `@yaawn/workflow` to npm, commits and pushes the `workflow-v<version>` tag, and deploys the website. Confirm the run started with `gh run list --workflow publish-workflow.yml --limit 1` and report its URL.
+The workflow runs tests, bumps the version in `packages/workflow/package.json`, publishes `@yaawn/workflow` to npm, commits and pushes the bump to `main` as `chore(workflow): release workflow-v<version>`, deploys the website, and pushes the `workflow-v<version>` tag.
+
+- Find the run on the changelog commit: `gh run list --workflow publish-workflow.yml --limit 5 --json databaseId,headSha,url` — the run whose `headSha` is the changelog commit. Report its URL right away and tell the developer: **do not push to `main` until the release run finishes.**
+- Watch it to the end, in the background: `gh run watch <run-id> --exit-status --interval 15`.
+- On success, confirm all three outcomes: `git ls-remote --tags origin workflow-v<version>` prints the tag, `npm view @yaawn/workflow@<version> version` prints the version (the registry can lag a minute after the publish), and `git log origin/main -1` is the release commit.
+- On failure, go to step 6 — never re-dispatch the workflow without checking which steps ran.
+
+## 6. Recover a failed run
+
+Read which steps ran: `gh run view <run-id> --json jobs -q '.jobs[].steps[] | "\(.name): \(.conclusion)"'` and the error with `gh run view <run-id> --log-failed`.
+
+- **Failed before `Build and publish` succeeded** — nothing reached npm. Fix the cause, then dispatch again with the same bump (back to step 5).
+- **`Build and publish` succeeded, a later step failed** — the version is on npm. Never re-dispatch: the workflow would bump to the same version again and npm rejects a republish. Finish the remaining steps by hand, in order:
+  1. Bump in the working tree: `git pull --ff-only origin main`, then `npm version <version> --no-git-tag-version` in `packages/workflow/`.
+  2. Hand the developer the commands — this commit and the tag are outside the release commit `AGENTS.md` allows agents to make:
+
+     ```sh
+     git add packages/workflow/package.json packages/workflow/package-lock.json
+     git commit -m "chore(workflow): release workflow-v<version>"
+     git push origin main
+     git tag workflow-v<version>
+     git push origin workflow-v<version>
+     ```
+
+  3. Once both are pushed, deploy the website — `gh workflow run deploy-pages.yml --ref main` — watch that run to the end, and confirm the three outcomes from step 5.
