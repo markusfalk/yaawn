@@ -1,5 +1,7 @@
 # AGENTS.md
 
+Codex only: read `.yaawn/instructions/yaawn-codex.instructions.md` and follow it.
+
 ## Never commit, push, or rebase
 
 Agents must never run `git commit`, `git push`, `git rebase`, or any other command that changes git history or the remote. Committing, pushing, and rebasing are always done manually by the developer. Make your changes in the working tree and stop there.

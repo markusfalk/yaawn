@@ -75,6 +75,8 @@ const MESSAGE_KEYS = [
   "linkSkipped",
   "linkFailed",
   "linkRemoved",
+  "linkReferenced",
+  "linkKept",
   "configCreated",
   "configExisted",
   "configSkipped",

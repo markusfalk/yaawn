@@ -18,6 +18,8 @@ import {
   LINK_CREATED,
   LINK_EXISTED,
   LINK_FAILED,
+  LINK_KEPT,
+  LINK_REFERENCED,
   LINK_REMOVED,
   LINK_SKIPPED,
   linkAgents,
@@ -481,22 +483,83 @@ describe("linkAgents: Codex", () => {
     await expectMissing(root, ".github");
   });
 
-  it("keeps the project's own skills and AGENTS.md and reports the ln -s command", async () => {
+  it("keeps the project's own skills and AGENTS.md without failing the install", async () => {
     const root = await newProject();
 
     const results = await install(root, [AGENT_CODEX]);
 
     expectResult(results, ".agents/skills/yaawn-a", LINK_CREATED);
     expect(results.get("AGENTS.md")).toMatchObject({
-      status: LINK_SKIPPED,
-      manualCommand: "ln -s .yaawn/instructions/yaawn-codex.instructions.md AGENTS.md",
+      status: LINK_KEPT,
+      target: ".yaawn/instructions/yaawn-codex.instructions.md",
     });
-    expect(countLinkFailures([...results.values()])).toBe(1);
+    expect(results.get("AGENTS.md")?.manualCommand).toBeUndefined();
+    expect(countLinkFailures([...results.values()])).toBe(0);
     expect(await readText(root, "AGENTS.md")).toBe("# Team\n");
     expect(await readText(root, ".agents/skills/mine/SKILL.md")).toBe("mine");
     expect(
       await readText(root, ".agents/instructions/team.instructions.md"),
     ).toBe("team");
+  });
+
+  it("reports the project's own AGENTS.md as referenced once it names the codex instructions", async () => {
+    const root = await newProject();
+    const own =
+      "# Team\n\nCodex only: read `.yaawn/instructions/yaawn-codex.instructions.md` and follow it.\n";
+    await write(inside(root, "AGENTS.md"), own);
+
+    const results = await install(root, [AGENT_CODEX]);
+
+    expectResult(
+      results,
+      "AGENTS.md",
+      LINK_REFERENCED,
+      ".yaawn/instructions/yaawn-codex.instructions.md",
+    );
+    expect(countLinkFailures([...results.values()])).toBe(0);
+    expect(await readText(root, "AGENTS.md")).toBe(own);
+  });
+
+  it("reads an AGENTS.md symlinked to a file of the project, without touching either", async () => {
+    const root = await newProject();
+    await fs.rm(inside(root, "AGENTS.md"));
+    await write(
+      inside(root, "CLAUDE.md"),
+      "See .yaawn/instructions/yaawn-codex.instructions.md\n",
+    );
+    await symlink("CLAUDE.md", inside(root, "AGENTS.md"));
+
+    const results = await install(root, [AGENT_CODEX]);
+
+    expectResult(results, "AGENTS.md", LINK_REFERENCED);
+    expect(await fs.readlink(inside(root, "AGENTS.md"))).toBe("CLAUDE.md");
+  });
+
+  it("skips an AGENTS.md symlinked to a file outside the project", async () => {
+    const root = await newProject();
+    const outside = path.join(await makeTempDir(), "AGENTS.md");
+    await write(outside, ".yaawn/instructions/yaawn-codex.instructions.md\n");
+    await fs.rm(inside(root, "AGENTS.md"));
+    await symlink(outside, inside(root, "AGENTS.md"));
+
+    const results = await install(root, [AGENT_CODEX]);
+
+    expect(results.get("AGENTS.md")).toMatchObject({
+      status: LINK_SKIPPED,
+      manualCommand:
+        "ln -s .yaawn/instructions/yaawn-codex.instructions.md AGENTS.md",
+    });
+    expect(countLinkFailures([...results.values()])).toBe(1);
+  });
+
+  it("skips a folder named AGENTS.md", async () => {
+    const root = await newProject();
+    await fs.rm(inside(root, "AGENTS.md"));
+    await fs.mkdir(inside(root, "AGENTS.md"));
+
+    const results = await install(root, [AGENT_CODEX]);
+
+    expectResult(results, "AGENTS.md", LINK_SKIPPED);
   });
 
   it("finds the codex links and removes only them when codex is deselected", async () => {

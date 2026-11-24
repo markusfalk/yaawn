@@ -1,8 +1,11 @@
 import {
   mkdir,
   readdir,
+  readFile,
   readlink,
+  realpath,
   rmdir,
+  stat,
   symlink,
   unlink,
 } from "node:fs/promises";
@@ -29,6 +32,8 @@ import {
   LINK_CREATED,
   LINK_EXISTED,
   LINK_FAILED,
+  LINK_KEPT,
+  LINK_REFERENCED,
   LINK_REMOVED,
   LINK_SKIPPED,
   type LinkEntry,
@@ -241,6 +246,9 @@ export class Linker {
       group.path,
       `${YAAWN_DIR}/${group.source}`,
     );
+    if (isFile && (await this.keepOwnFile(group))) {
+      return;
+    }
     if (group.mode === "folder" || isFile) {
       await this.placeLink(group.path, folderTarget, isFile ? "file" : "dir");
       return;
@@ -259,6 +267,65 @@ export class Linker {
     } else {
       await this.recordGroup(group, LINK_SKIPPED);
     }
+  }
+
+  /**
+   * Keeps the project's own file at the path of a "file" group, such as a
+   * team AGENTS.md, instead of skipping the link: records it as referenced
+   * when it already names the group's .yaawn file and as kept otherwise,
+   * so the report can name the line to add. Returns false when the path
+   * is not such a file and the link is placed as usual.
+   */
+  private async keepOwnFile(group: LinkGroup): Promise<boolean> {
+    const pointer = `${YAAWN_DIR}/${group.source}`;
+    let text: string | undefined;
+    try {
+      if ((await this.stateOf(group.path)) !== "foreign") {
+        return false;
+      }
+      text = await this.ownFileText(group.path);
+    } catch (error) {
+      this.record(LINK_FAILED, group.path, pointer, error);
+      return true;
+    }
+    if (text === undefined) {
+      return false;
+    }
+    this.record(
+      text.includes(pointer) ? LINK_REFERENCED : LINK_KEPT,
+      group.path,
+      pointer,
+    );
+    return true;
+  }
+
+  /**
+   * The text of the project's own file at relative: a regular file, or a
+   * symlink that resolves to a regular file inside the project, such as
+   * AGENTS.md → CLAUDE.md. Undefined for anything else.
+   */
+  private async ownFileText(relative: string): Promise<string | undefined> {
+    const filePath = containEntry(this.root, relative);
+    const stats = await lstatIfExists(filePath);
+    if (stats === undefined) {
+      return undefined;
+    }
+    if (stats.isSymbolicLink()) {
+      let resolved: string;
+      try {
+        resolved = await realpath(filePath);
+      } catch {
+        return undefined;
+      }
+      if (
+        !isWithin(await realpath(this.root), resolved) ||
+        !(await stat(resolved)).isFile()
+      ) {
+        return undefined;
+      }
+      return readFile(resolved, "utf8");
+    }
+    return stats.isFile() ? readFile(filePath, "utf8") : undefined;
   }
 
   /** Records the folder link of an "either" group, or each entry link of an "entries" group, with status. */

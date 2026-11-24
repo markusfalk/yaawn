@@ -7,6 +7,8 @@ import {
   KIND_CONFIG,
   LINK_CREATED,
   LINK_EXISTED,
+  LINK_KEPT,
+  LINK_REFERENCED,
   LINK_REMOVED,
   LINK_SKIPPED,
   type LinkResult,
@@ -109,7 +111,7 @@ export class InstallReport {
     }
   }
 
-  /** Reports every link; a skipped or failed symlink line carries the command to run by hand. */
+  /** Reports every link; a skipped or failed symlink line carries the command to run by hand, a kept file the line to add. */
   links(results: readonly LinkResult[]): void {
     results.forEach((result) => this.link(result));
   }
@@ -133,6 +135,12 @@ export class InstallReport {
         return;
       case LINK_SKIPPED:
         this.reporter.warn(fill(templates.skipped, values));
+        return;
+      case LINK_REFERENCED:
+        this.reporter.info(fill(this.messages.linkReferenced, values));
+        return;
+      case LINK_KEPT:
+        this.reporter.warn(fill(this.messages.linkKept, values));
         return;
       default:
         this.reporter.warn(

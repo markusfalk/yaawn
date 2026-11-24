@@ -8,6 +8,10 @@ export const LINK_EXISTED = "existed";
 export const LINK_SKIPPED = "skipped";
 export const LINK_FAILED = "failed";
 export const LINK_REMOVED = "removed";
+/** A file link whose path is the project's own file, which already names the link's .yaawn file. */
+export const LINK_REFERENCED = "referenced";
+/** A file link whose path is the project's own file, kept untouched; it does not name the link's .yaawn file yet. */
+export const LINK_KEPT = "kept";
 
 /** The outcome of one link or of the Vibe skill_paths entry. */
 export type LinkStatus =
@@ -15,7 +19,9 @@ export type LinkStatus =
   | typeof LINK_EXISTED
   | typeof LINK_SKIPPED
   | typeof LINK_FAILED
-  | typeof LINK_REMOVED;
+  | typeof LINK_REMOVED
+  | typeof LINK_REFERENCED
+  | typeof LINK_KEPT;
 
 export const KIND_SYMLINK = "symlink";
 export const KIND_CONFIG = "config";
@@ -32,7 +38,8 @@ export interface LinkResult {
   /**
    * The slash-separated link target relative to the link's folder, as
    * `ln -s <target> <path>` run from the project root would create it;
-   * for the config file, the skill_paths entry.
+   * for the config file, the skill_paths entry; for a referenced or kept
+   * file, the project-relative .yaawn file its own file should name.
    */
   readonly target: string;
   /** For a skipped or failed symlink, the command that creates it by hand from the project root. */
@@ -55,7 +62,11 @@ export function hasLinkFailure(results: readonly LinkResult[]): boolean {
   return countLinkFailures(results) > 0;
 }
 
-/** Counts the skipped and failed links: both leave the agent without a yaawn file and fail the install. */
+/**
+ * Counts the skipped and failed links: both leave the agent without a
+ * yaawn file and fail the install. A kept file is not counted: the
+ * project's own file stays in place and the report names the line to add.
+ */
 export function countLinkFailures(results: readonly LinkResult[]): number {
   return results.filter(
     (result) => result.status === LINK_FAILED || result.status === LINK_SKIPPED,

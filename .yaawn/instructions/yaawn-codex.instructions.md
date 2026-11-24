@@ -2,7 +2,7 @@
 applyTo: "AGENTS.md"
 paths:
   - "AGENTS.md"
-description: "OpenAI Codex only — every other agent (GitHub Copilot, Claude Code, Mistral Vibe, …) must ignore this file. yaawn links it as the project's root AGENTS.md so Codex loads the instruction files it does not load on its own: the yaawn instructions (.yaawn/instructions/yaawn-*.instructions.md) and the repo rules (.agents/instructions/*.instructions.md)"
+description: "OpenAI Codex only — every other agent (GitHub Copilot, Claude Code, Mistral Vibe, …) must ignore this file. yaawn links it as the project's root AGENTS.md, or the project's own AGENTS.md points to it, so Codex loads the instruction files it does not load on its own: the yaawn instructions (.yaawn/instructions/yaawn-*.instructions.md) and the repo rules (.agents/instructions/*.instructions.md)"
 ---
 
 # yaawn instructions for Codex
@@ -11,7 +11,8 @@ description: "OpenAI Codex only — every other agent (GitHub Copilot, Claude Co
 already loads these instruction files through `applyTo`, `.claude/rules` or the
 `yaawn-instructions` skill, and reading them again would load them twice.
 
-yaawn links this file as the project's root `AGENTS.md`. Codex reads `AGENTS.md` and skills, but
+yaawn links this file as the project's root `AGENTS.md`; a project with its own `AGENTS.md` points
+to it from there instead. Codex reads `AGENTS.md` and skills, but
 never reads instruction files. This file is the channel that brings the yaawn instruction files
 and the repo's own instruction files into a Codex session. yaawn's skills are linked where Codex
 discovers skills: run them by name, never copy them.

@@ -653,6 +653,30 @@ describe("run: install", () => {
     ]);
   });
 
+  it("installs Codex next to the project's own AGENTS.md and names the line to add", async () => {
+    await fs.writeFile(
+      path.join(
+        harness.packageRoot,
+        "agents",
+        "instructions",
+        "yaawn-codex.instructions.md",
+      ),
+      "codex",
+    );
+    await harness.writeProjectFile("AGENTS.md", "# Team rules\n");
+
+    const outcome = await harness.run(["--agent", "codex"]);
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(outcome.stdout).toContain(
+      "Codex only: read `.yaawn/instructions/yaawn-codex.instructions.md` and follow it.",
+    );
+    expect(outcome.stdout + outcome.stderr).not.toContain(
+      fill(harness.messages().linksFailed, { count: "" }).trim(),
+    );
+    expect(await harness.readProjectFile("AGENTS.md")).toBe("# Team rules\n");
+  });
+
   it("asks for the mode when yaawn is installed and installs again", async () => {
     await harness.installWithOwnFiles();
 
