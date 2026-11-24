@@ -1,6 +1,6 @@
 ---
 name: publish
-description: "Cut a new release of the yaawn project in this repo only (no sync to other copies or registries): sync the explanatory sections of index.html with the payload the release ships, summarize the git log since the last workflow-v* tag into a new changelog entry at the top of the changelog and collapse every older entry, hand the index.html commit to the developer to push to main (agents must not commit or push in this repo), then dispatch the 'Publish @yaawn/workflow' GitHub workflow (publish-workflow.yml) with the matching version bump. Use when: cutting or publishing a new yaawn release, updating the website to the current state of the project, adding a release changelog entry to the website, starting the release workflow for @yaawn/workflow."
+description: "Cut a new release of the yaawn project in this repo only (no sync to other copies or registries): sync the explanatory sections of index.html with the payload the release ships, summarize the git log since the last workflow-v* tag into a new changelog entry at the top of the changelog and collapse every older entry, commit index.html with a conventional commit and push it to main, then dispatch the 'Publish @yaawn/workflow' GitHub workflow (publish-workflow.yml) with the matching version bump. Use when: cutting or publishing a new yaawn release, updating the website to the current state of the project, adding a release changelog entry to the website, starting the release workflow for @yaawn/workflow."
 argument-hint: "[patch|minor|major]"
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
@@ -78,19 +78,21 @@ How to compare:
   - `grep -n 'id="changelog-v0-11-2"' index.html` returns exactly one match, directly after the `<div class="changelog-list">` opening tag.
   - `grep -n 'class="changelog-entry' index.html | head -2` and `grep -n '<details class="changelog-older">' index.html` show exactly one entry — the new one — before the `<details>` line; the previous newest entry (`changelog-v0-11-1`) comes first after it.
 
-## 4. Prepare the website commit — do not commit or push
+## 4. Commit and push the website changes
 
-This repo's `AGENTS.md` forbids agents from running `git commit` or `git push`; the developer does that manually. Leave the `index.html` changes from steps 2 and 3 in the working tree — one `git add index.html` picks up both — and hand the developer the exact commands:
+Always commit and push the `index.html` changes from steps 2 and 3 yourself — the release workflow only runs from `main`, so the changelog must reach it before step 5. This is the one commit and push `AGENTS.md` allows agents to make. Stage `index.html` only — one `git add index.html` picks up both edits; never stage other files — and use a conventional commit message:
 
 ```sh
 git add index.html
 git commit -m "chore(website): changelog for v0.11.2"   # use the real new version
-git push origin main                                       # the release workflow only runs from main
+git push origin main
 ```
+
+If the push is rejected, stop and report it — never pull, rebase, or force-push.
 
 ## 5. Start the release workflow
 
-Once the developer has pushed the changelog commit to `main`, dispatch the publish workflow for the yaawn package with the same bump and a real (non-dry) run — the workflow's `dry-run` input defaults to `true`, so it must be set explicitly:
+Once the changelog commit is on `origin/main`, dispatch the publish workflow for the yaawn package with the same bump and a real (non-dry) run — the workflow's `dry-run` input defaults to `true`, so it must be set explicitly:
 
 ```sh
 gh workflow run publish-workflow.yml --ref main -f bump=<patch|minor|major> -f dry-run=false
