@@ -55,6 +55,7 @@ import {
   uncommittedChanges,
 } from "../../../lib/yaawn-worktrees.js";
 import {
+  assignIfUnassigned,
   createPullRequest,
   currentBranch,
   defaultBranch,
@@ -399,7 +400,17 @@ async function openOrFindPullRequest(issue: number): Promise<void> {
   console.log(
     `${existing ? "pull request already open" : "pull request opened"}: ${url}`,
   );
+  if (existing) await assignOrWarn(existing);
   await recordOutcomeOrWarn(issue, url, branch);
+}
+
+// Assigning never blocks finish: the pull request and labels are unaffected.
+async function assignOrWarn(url: string): Promise<void> {
+  try {
+    if (await assignIfUnassigned(url)) console.log(`pull request assigned to you: ${url}`);
+  } catch (error) {
+    console.log(`WARN could not assign the pull request to you: ${firstLine(errorMessage(error))}`);
+  }
 }
 
 // Recording never blocks finish: the pull request and labels are unaffected.
