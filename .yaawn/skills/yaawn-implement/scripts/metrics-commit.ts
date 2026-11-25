@@ -12,6 +12,7 @@ import {
   gitPushUnattended,
   gitUnattended,
 } from "../../../lib/yaawn-git.js";
+import { issuePattern, stepPattern } from "../../../lib/yaawn-step-push.js";
 import { mainCopy } from "../../../lib/yaawn-worktrees.js";
 
 // Commits the pending .yaawn/metrics changes of the copy a workflow step ran
@@ -27,9 +28,6 @@ export interface MetricsPush {
   pushed: boolean;
   failure: string | null;
 }
-
-const stepPattern = /^[a-z]+$/;
-const issuePattern = /^[1-9][0-9]{0,8}$/;
 
 const outcomeNames: Record<OutcomeKind, string> = {
   pr: "pull request outcome",
@@ -281,16 +279,30 @@ function unpushedCommitPaths(worktree: string): string[][] {
     .map((names) => names.split("\n").filter((name) => name !== ""));
 }
 
+const keptLocally = failed(
+  "push",
+  "unpushed commits outside the metrics folder; metrics kept locally",
+);
+
+// Why the unpushed commits stay local, or null when they may be pushed.
 // Fails closed: a merge, an empty commit, or any path outside the metrics
-// folder among the unpushed commits keeps them all local. A missing
-// upstream is skipped quietly: finish's pushed-state check reports it.
+// folder among them keeps them all local. A missing upstream, or nothing
+// to push, is skipped quietly: a step that did not end green never sets one,
+// and finish's pushed-state check reports it.
+function heldBack(worktree: string): MetricsPush | null {
+  if (!hasUpstream(worktree)) return skippedQuietly;
+  const commits = unpushedCommitPaths(worktree);
+  if (commits.length === 0) return skippedQuietly;
+  if (hasUnpushedMerge(worktree) || !commits.every(touchesMetricsOnly)) return keptLocally;
+  return null;
+}
+
+// Pushes the branch only when every unpushed commit touches the metrics
+// folder alone, so no other commit is ever published with the metrics.
 function pushedMetricsCommits(worktree: string): MetricsPush {
   try {
-    if (!hasUpstream(worktree)) return skippedQuietly;
-    const commits = unpushedCommitPaths(worktree);
-    if (commits.length === 0 || hasUnpushedMerge(worktree) || !commits.every(touchesMetricsOnly)) {
-      return skippedQuietly;
-    }
+    const reason = heldBack(worktree);
+    if (reason !== null) return reason;
   } catch (error) {
     return failed("push", gitErrorReason(error));
   }
@@ -309,5 +321,23 @@ export function recoverPendingMetrics(
 ): MetricsPush {
   if (invalidIssue(issue)) return failed("commit", "invalid issue");
   const target = committedWorktree(worktree, pendingMetricsCommitMessage(issue), mainCopyOf);
-  return typeof target === "string" ? pushedMetricsCommits(target) : target;
+  if (typeof target !== "string") return target;
+  const result = pushedMetricsCommits(target);
+  return result === keptLocally ? skippedQuietly : result;
+}
+
+// The metrics commit of a step or lane that did not end green: commits the
+// pending metrics changes like commitMetricsChanges, but pushes only through
+// the metrics-only guard, so a commit the step's agent made locally is never
+// published. Warns once when the guard keeps the metrics local.
+export function commitFailedStepMetrics(
+  worktree: string,
+  step: string,
+  issue?: number,
+  mainCopyOf: () => string = mainCopy,
+): boolean {
+  const invalid = invalidInput(step, issue);
+  if (invalid) return warnOnFailure(failed("commit", invalid));
+  const target = committedWorktree(worktree, stepCommitMessage(step, issue), mainCopyOf);
+  return warnOnFailure(typeof target === "string" ? pushedMetricsCommits(target) : target);
 }

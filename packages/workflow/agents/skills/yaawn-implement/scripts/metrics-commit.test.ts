@@ -12,6 +12,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrOutcomeMetric } from "./metrics.js";
 import {
+  commitFailedStepMetrics,
   commitMetricsChanges,
   recordIssueOutcome,
   recoverPendingMetrics,
@@ -107,6 +108,8 @@ describe("commitMetricsChanges", () => {
   });
 
   it("warns once and never throws when another run holds the index lock", () => {
+    // git localizes its messages; the C locale keeps the "fatal:" prefix stable.
+    vi.stubEnv("LC_ALL", "C");
     writeFileSync(path.join(worktree, ".git", "index.lock"), "");
     writeRunLine(worktree);
     const before = head(worktree);
@@ -371,5 +374,51 @@ describe("recoverPendingMetrics", () => {
 
     expect(recover()).toEqual({ pushed: false, failure: null });
     expect(pushedHead(worktree)).toBe(remoteBefore);
+  });
+});
+
+describe("commitFailedStepMetrics", () => {
+  const commitFailedStep = (): boolean =>
+    commitFailedStepMetrics(worktree, "design", 115, () => mainCopy);
+
+  it("commits and pushes the metrics when no other commit waits to be pushed", () => {
+    writeRunLine(worktree);
+
+    commitFailedStep();
+
+    expect(pushedHead(worktree)).toBe(head(worktree));
+  });
+
+  it("never pushes a commit the failed step made outside the metrics folder", () => {
+    writeFileSync(path.join(worktree, "notes.md"), "the failed step's work\n");
+    gitIn(worktree, ["commit", "-q", "-am", "the failed step's work"]);
+    const remoteBefore = pushedHead(worktree);
+    writeRunLine(worktree);
+
+    commitFailedStep();
+
+    expect(pushedHead(worktree)).toBe(remoteBefore);
+  });
+
+  it("keeps the metrics commit locally when another commit waits to be pushed", () => {
+    writeFileSync(path.join(worktree, "notes.md"), "the failed step's work\n");
+    gitIn(worktree, ["commit", "-q", "-am", "the failed step's work"]);
+    writeRunLine(worktree);
+
+    commitFailedStep();
+
+    expect(lastMessage(worktree)).toBe("chore(yaawn): record design usage for #115\n\nrefs #115");
+  });
+
+  it("warns once with a fixed reason when another commit waits to be pushed", () => {
+    writeFileSync(path.join(worktree, "notes.md"), "the failed step's work\n");
+    gitIn(worktree, ["commit", "-q", "-am", "the failed step's work"]);
+    writeRunLine(worktree);
+
+    commitFailedStep();
+
+    expect(warnings()).toEqual([
+      "metrics-commit: auto-push skipped (unpushed commits outside the metrics folder; metrics kept locally)",
+    ]);
   });
 });

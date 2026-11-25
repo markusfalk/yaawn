@@ -82,7 +82,7 @@ function localBranchExists(branch: string, run: GitRunner): boolean {
   }
 }
 
-function gitConfigValue(key: string, run: GitRunner): string | null {
+export function gitConfigValue(key: string, run: GitRunner): string | null {
   try {
     return run(["config", "--get", key]).trim() || null;
   } catch (error) {

@@ -1038,11 +1038,14 @@
             <p>On the final code, fixing what fails in up to 3 fix sessions.</p>
           </li>
           <li class="flow-step flow-outcome">
-            <span class="flow-label">Working code on its own branch</span>
+            <span class="flow-label"
+              >Working code, pushed to its own branch</span
+            >
             <p>
-              Never commits or pushes the code — only its own metrics lines. All
-              review feedback worked through, and the morning summary shows one
-              row per stage with its result.
+              A run that ends green commits all changes and pushes the issue's
+              branch; a failed run commits and pushes only its metrics lines.
+              All review feedback worked through, and the morning summary shows
+              one row per stage with its result.
             </p>
           </li>
         </ol>
@@ -1381,7 +1384,8 @@
                 in parallel, each in its own git worktree inside the project
                 folder (<code>yaawn-&lt;issue&gt;-&lt;slug&gt;</code>, next to
                 <code>main/</code>). Runs on the coding agent picked for the
-                sessions during setup. Never commits or pushes.
+                sessions during setup. Commits and pushes the issue's branch
+                when its run ends green — never the main copy.
               </p>
               <span class="where">Overnight</span>
             </article>
@@ -1850,6 +1854,10 @@
                 terms, and ADRs — goes to that issue's worktree, never the main
                 copy, so it arrives with the pull request.
                 Pre-flight refuses to launch until the project uses this layout.
+                Every step that ends green commits all changes in the issue's
+                worktree and pushes its branch, setting the upstream on the
+                first push; a failed step commits and pushes only its metrics.
+                The main copy is never committed or pushed automatically.
               </p>
               <span class="where">Overnight</span>
             </article>

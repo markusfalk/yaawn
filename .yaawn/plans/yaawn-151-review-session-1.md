@@ -1,0 +1,1 @@
+Review report written to [.yaawn/plans/yaawn-151-review-1.md](/Users/markusfalk/Projekte/yaawn/yaawn-151-automatically-commit-and-push-issue-work/.yaawn/plans/yaawn-151-review-1.md). It contains four blocking findings.
