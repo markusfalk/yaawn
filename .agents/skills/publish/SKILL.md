@@ -80,7 +80,7 @@ How to compare:
 
 ## 4. Commit and push the website changes
 
-Always commit and push the `index.html` changes from steps 2 and 3 yourself — the release workflow only runs from `main`, so the changelog must reach it before step 5. This is the one commit and push `AGENTS.md` allows agents to make. Stage `index.html` only — one `git add index.html` picks up both edits; never stage other files — and use a conventional commit message:
+Always commit and push the `index.html` changes from steps 2 and 3 yourself — the release workflow only runs from `main`, so the changelog must reach it before step 5. Stage `index.html` only — one `git add index.html` picks up both edits; never stage other files — and use a conventional commit message:
 
 ```sh
 git add index.html
@@ -117,7 +117,7 @@ Read which steps ran: `gh run view <run-id> --json jobs -q '.jobs[].steps[] | "\
 - **Failed before `Build and publish` succeeded** — nothing reached npm. Fix the cause, then dispatch again with the same bump (back to step 5).
 - **`Build and publish` succeeded, a later step failed** — the version is on npm. Never re-dispatch: the workflow would bump to the same version again and npm rejects a republish. Finish the remaining steps by hand, in order:
   1. Bump in the working tree: `git pull --ff-only origin main`, then `npm version <version> --no-git-tag-version` in `packages/workflow/`.
-  2. Hand the developer the commands — this commit is outside the release commit `AGENTS.md` allows agents to make:
+  2. Hand the developer the commands — this recovery commit is theirs to make, never the agent's:
 
      ```sh
      git add packages/workflow/package.json packages/workflow/package-lock.json

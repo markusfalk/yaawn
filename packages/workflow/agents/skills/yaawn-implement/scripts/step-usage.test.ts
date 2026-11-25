@@ -33,6 +33,7 @@ import {
   initRemote,
   lastMessage,
   pushedHead,
+  warnings,
 } from "./temp-git.fixture.js";
 
 const sessionId = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -353,7 +354,9 @@ describe("step usage hardening", () => {
     symlinkSync(path.join(dir, "outside.jsonl"), logPath());
 
     await expect(runStepUsage(["finish", "document", "--issue", "x"], () => context(finishedAt))).resolves.toBeUndefined();
-    await expect(runStepUsage(["finish", "document", "--issue", "115"], () => context(finishedAt))).resolves.toBeUndefined();
+    await expect(
+      runStepUsage(["finish", "document", "--issue", "115", "--outcome", "failed"], () => context(finishedAt)),
+    ).resolves.toBeUndefined();
 
     expect(stderr).toHaveBeenCalledTimes(2);
     expect(existsSync(path.join(dir, "outside.jsonl"))).toBe(false);
@@ -378,6 +381,143 @@ describe("step usage auto-commit", () => {
     expect(gitIn(worktree, ["status", "--porcelain"])).toBe("?? notes.md\n");
     expect(pushedHead(worktree)).toBe(head(worktree));
     expect(stderr).not.toHaveBeenCalled();
+    stderr.mockRestore();
+  });
+
+  it("commits all changes of a green step and pushes the issue branch, setting its upstream", async () => {
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
+    const branch = "yaawn/115-auto-push";
+    initGitRepo(mainCopy);
+    initRemote(mainCopy);
+    gitIn(mainCopy, ["worktree", "add", "-q", "-b", branch, worktree]);
+    writeFileSync(path.join(worktree, "notes.md"), "the step's work\n");
+    startStep("design", context(startedAt));
+    oneRecordInWindow();
+
+    await runStepUsage(
+      ["finish", "design", "--issue", "115", "--outcome", "done"],
+      () => context(finishedAt),
+    );
+
+    const remote = `${mainCopy}.git`;
+    const remoteBranch = `refs/heads/${branch}`;
+    const pushed = (args: string[]): string =>
+      gitIn(remote, args.map((arg) => arg.replace("BRANCH", remoteBranch))).trim();
+    expect(pushed(["for-each-ref", "--format=%(refname)", "BRANCH"])).toBe(remoteBranch);
+    expect(pushed(["log", "--format=%s", `${head(mainCopy)}..BRANCH`])).toBe("chore(yaawn): design step for #115");
+    expect(pushed(["log", "-1", "--format=%b", "BRANCH"])).toBe("Refs #115");
+    expect(pushed(["show", "--name-only", "--format=", "BRANCH"]).split("\n").sort()).toEqual([
+      ".yaawn/metrics/runs/yaawn-115.jsonl",
+      "notes.md",
+    ]);
+    expect(pushed(["rev-parse", "BRANCH"])).toBe(head(worktree));
+    expect(gitIn(worktree, ["rev-parse", "--abbrev-ref", "@{u}"]).trim()).toBe(`origin/${branch}`);
+    expect(gitIn(worktree, ["status", "--porcelain"])).toBe("");
+    const shortSha = gitIn(worktree, ["rev-parse", "--short", "HEAD"]).trim();
+    expect(stdout).toHaveBeenCalledWith(`step-push: pushed design for #115 to ${branch} (${shortSha})`);
+    stdout.mockRestore();
+  });
+});
+
+describe("step usage on a step that did not end green", () => {
+  const outcomeMissing = "step-usage: --outcome missing — treated as failed";
+
+  const finishDesign = (outcomeFlags: string[]): Promise<void> =>
+    runStepUsage(["finish", "design", "--issue", "115", ...outcomeFlags], () => context(finishedAt));
+
+  const expectMetricsOnlyCommit = (): void => {
+    expect(loggedLines()).toHaveLength(1);
+    expect(lastMessage(worktree)).toBe("chore(yaawn): record design usage for #115\n\nrefs #115");
+    expect(committedFiles(worktree)).toBe(".yaawn/metrics/runs/yaawn-115.jsonl");
+    expect(gitIn(worktree, ["status", "--porcelain"])).toBe("?? notes.md\n");
+    expect(pushedHead(worktree)).toBe(head(worktree));
+  };
+
+  it("commits and pushes only the metrics of a failed step and leaves its other changes uncommitted", async () => {
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    initGitRepo(worktree);
+    initRemote(worktree);
+    writeFileSync(path.join(worktree, "notes.md"), "the failed step's work\n");
+    startStep("design", context(startedAt));
+    oneRecordInWindow();
+
+    await finishDesign(["--outcome", "failed"]);
+
+    expectMetricsOnlyCommit();
+    expect(stdout).not.toHaveBeenCalled();
+    expect(stderr).not.toHaveBeenCalled();
+    stdout.mockRestore();
+    stderr.mockRestore();
+  });
+
+  it("keeps the metrics local and warns once when the failed step's agent committed its work", async () => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    initGitRepo(worktree);
+    initRemote(worktree);
+    const remoteBefore = pushedHead(worktree);
+    writeFileSync(path.join(worktree, "notes.md"), "the failed step's work\n");
+    gitIn(worktree, ["add", "notes.md"]);
+    gitIn(worktree, ["commit", "-q", "-m", "the failed step's work"]);
+    startStep("design", context(startedAt));
+    oneRecordInWindow();
+
+    await finishDesign(["--outcome", "failed"]);
+
+    expect(lastMessage(worktree)).toBe("chore(yaawn): record design usage for #115\n\nrefs #115");
+    expect(pushedHead(worktree)).toBe(remoteBefore);
+    expect(warnings()).toEqual([
+      "metrics-commit: auto-push skipped (unpushed commits outside the metrics folder; metrics kept locally)",
+    ]);
+    stderr.mockRestore();
+  });
+
+  it.each([
+    ["no --outcome", []],
+    ["an --outcome without a value", ["--outcome"]],
+    ["an unknown --outcome", ["--outcome", "green"]],
+  ])("treats %s as failed and warns", async (_case, outcomeFlags) => {
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    initGitRepo(worktree);
+    initRemote(worktree);
+    writeFileSync(path.join(worktree, "notes.md"), "the step's work\n");
+    startStep("design", context(startedAt));
+    oneRecordInWindow();
+
+    await finishDesign(outcomeFlags);
+
+    expectMetricsOnlyCommit();
+    expect(stdout).not.toHaveBeenCalled();
+    expect(warnings()).toEqual([outcomeMissing]);
+    stdout.mockRestore();
+    stderr.mockRestore();
+  });
+
+  it.each([
+    ["done", ["--outcome", "done"]],
+    ["failed", ["--outcome", "failed"]],
+    ["missing", []],
+  ])("never commits or pushes the main copy on a %s outcome", async (_case, outcomeFlags) => {
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    initGitRepo(mainCopy);
+    initRemote(mainCopy);
+    writeFileSync(path.join(mainCopy, "notes.md"), "the human's work\n");
+    const before = head(mainCopy);
+    startStep("design", context(startedAt));
+    oneRecordInWindow();
+
+    await runStepUsage(
+      ["finish", "design", "--issue", "115", ...outcomeFlags],
+      () => context(finishedAt, mainCopy),
+    );
+
+    expect(head(mainCopy)).toBe(before);
+    expect(pushedHead(mainCopy)).toBe(before);
+    expect(gitIn(mainCopy, ["diff", "--cached", "--name-only"])).toBe("");
+    expect(gitIn(mainCopy, ["status", "--porcelain"])).toContain("?? notes.md");
+    stdout.mockRestore();
     stderr.mockRestore();
   });
 });

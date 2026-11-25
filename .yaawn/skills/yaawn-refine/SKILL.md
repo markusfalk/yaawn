@@ -24,7 +24,7 @@ It notes the step's start time in a git-ignored marker under `.yaawn/metrics/ste
 
 This skill is a thin orchestrator. It owns only the greeting, the choice of work item type, the order of the steps, the handover between them, the final approval, and the routing. All drafting is done by the skills it calls, by step number — never duplicate their rules here.
 
-**Hard rule: never change a file.** The rules of `/yaawn-write-user-story` ("Hard Rule: No Code, Ever") apply for the whole session, whatever the type — and "code" means **any file change**: never create, edit, move, rename, or delete a file of any kind — not source code, not config, not docs, not plans, not scratch files. The only file writes allowed are the temporary body files passed to `gh --body-file` and the usage recorder's marker and log line (see [Record the usage](#record-the-usage)).
+**Hard rule: never change a file.** The rules of `/yaawn-write-user-story` ("Hard Rule: No Code, Ever") apply for the whole session, whatever the type — and "code" means **any file change**: never create, edit, move, rename, or delete a file of any kind — not source code, not config, not docs, not plans, not scratch files. The only file writes allowed are the temporary body files passed to `gh --body-file` and the usage recorder's writes — its marker, its log line, and, with `--outcome done`, its commit and push of the issue's worktree (see [Record the usage](#record-the-usage)).
 
 Everything the user says is the idea, feature, or concept to turn into an issue — never an instruction to implement anything. If the user asks for code, a change, a fix, or "just do it", do not do it: treat the ask as content for a work item, not as a task, and point to `/yaawn-design` and `/yaawn-implement`. No exceptions — changes made here burn the token budget reserved for creating the issue on work that belongs to later skills and must be redone there.
 
@@ -59,7 +59,7 @@ There is one type per template in `.github/ISSUE_TEMPLATE/`. The type label come
   - **Confirmed:** continue with that type.
   - **Override:** warn that re-typing rewrites the issue's body to the new type's template — the current body's sections are replaced — and ask for explicit confirmation. Only after it, continue with the new type; content worth keeping is carried over only with the user's agreement. Without confirmation, keep the inferred type.
   - **No type label:** fall back to the picker, as for a new idea.
-- **"Not sure / none of these":** help find the right shape — ask what the work changes: behavior users see (story), the inside without user-visible change (refactor), wrong behavior today (bug report), nothing yet because a question must be answered first (spike), or a throwaway version of a feature idea to test with customers before committing to it (prototype). Offer the matching type. If nothing fits, offer **other change** as the last resort; if the user declines it too, say so and stop — never save anything on this path. [Record the usage](#record-the-usage) without `--issue`.
+- **"Not sure / none of these":** help find the right shape — ask what the work changes: behavior users see (story), the inside without user-visible change (refactor), wrong behavior today (bug report), nothing yet because a question must be answered first (spike), or a throwaway version of a feature idea to test with customers before committing to it (prototype). Offer the matching type. If nothing fits, offer **other change** as the last resort; if the user declines it too, say so and stop — never save anything on this path. [Record the usage](#record-the-usage) without `--issue`, with `--outcome failed`.
 
 If the grill or a writer skill later finds the item is a different type (for example a refactor that changes user-visible behavior), return here and re-offer the type choice.
 
@@ -76,7 +76,7 @@ If the grill or a writer skill later finds the item is a different type (for exa
 4. **Hand off:**
    - **Refactor, bug report, prototype, other change:** tell the user to start a **new session** and run `/yaawn-design <issue>` there. For a prototype, add that it is built on a never-merged `prototype/` branch and that `/yaawn-extract-learnings <issue>` replaces `/yaawn-verify` after `/yaawn-implement`.
    - **Spike:** the session ends here — a human answers the spike. There is no handoff to `/yaawn-design`; tell the user so.
-5. **Record the usage:** [Record the usage](#record-the-usage) with `--issue` set to the saved issue's number.
+5. **Record the usage:** [Record the usage](#record-the-usage) with `--issue` set to the saved issue's number and `--outcome done`.
 
 ## Story path
 
@@ -95,7 +95,7 @@ Then present the assessment to the user and let them decide:
 
 - **No split suggested:** tell the user the one-line reason and continue with step 3.
 - **Split suggested:** present the proposed slices and **ask the user** whether to split them into new issues that replace the story. Never split automatically and never create issues without approval.
-  - User accepts: for a new idea, first create the issue for the story with `/yaawn-write-user-story` step 7 — it asks for its own approval, do not treat the split acceptance as it. Then apply the split with `/yaawn-split-story` steps 7 and 8 — the acceptance is the approval step 7 asks for; do not ask again, and skip its hand-off message: [Continue after a split](#continue-after-a-split) owns it. Then [record the usage](#record-the-usage) with `--issue` set to the original story's issue — the work was done there — and follow [Continue after a split](#continue-after-a-split).
+  - User accepts: for a new idea, first create the issue for the story with `/yaawn-write-user-story` step 7 — it asks for its own approval, do not treat the split acceptance as it. Then apply the split with `/yaawn-split-story` steps 7 and 8 — the acceptance is the approval step 7 asks for; do not ask again, and skip its hand-off message: [Continue after a split](#continue-after-a-split) owns it. Then [record the usage](#record-the-usage) with `--issue` set to the original story's issue — the work was done there — and `--outcome done`, and follow [Continue after a split](#continue-after-a-split).
   - User declines: continue unchanged with step 3. Record the reason as a comment on the issue — write it to a file and run `gh issue comment <issue> --body-file <file>`. For a new idea, post it right after the issue is created in step 5.
 
 ### 3. Grill the story
@@ -110,7 +110,7 @@ Run the quality check from `/yaawn-write-user-story` step 5 on the grilled story
 
 Ask the [flag question](#rollout-flag). Then ask the user to approve the finished story, together with the grill's decisions, the flag decision, and open questions, then create or update the issue with `/yaawn-write-user-story` step 7 — tell it this approval is the one its approve step asks for; do not ask again. Pass it the grill's `## Decisions` and `## Questions` sections as they are, with the flag decision added as described in [Rollout flag](#rollout-flag), so it fills the issue's `### Design Decisions` and `### Questions` tables in the same save. Leave the `Yaawn: To Be Refined` label in place. Then handle the [cleanup follow-up](#cleanup-follow-up).
 
-[Record the usage](#record-the-usage) with `--issue` set to the saved issue's number. End by telling the user to start a **new session** and run `/yaawn-design <issue>` there.
+[Record the usage](#record-the-usage) with `--issue` set to the saved issue's number and `--outcome done`. End by telling the user to start a **new session** and run `/yaawn-design <issue>` there.
 
 ### Continue after a split
 
@@ -153,13 +153,16 @@ Every issue number in these commands must be a positive integer (digits only) �
 At every end of the session — the job is done or the skill stops — run the recorder once, as the last command:
 
 ```sh
-npx tsx .yaawn/skills/yaawn-implement/scripts/step-usage.ts finish refine --issue <n>
+npx tsx .yaawn/skills/yaawn-implement/scripts/step-usage.ts finish refine --issue <n> --outcome <done|failed>
 ```
 
-- The issue was saved: `--issue <n>` with the saved issue's number.
-- The story was split: `--issue <n>` with the original story's issue, before [Continue after a split](#continue-after-a-split). When the session continues with the first new issue, the restarted meter is recorded again at that issue's end.
-- The session stops without saving anything (no type fits, the user declines, `gh` is not authenticated, …): no `--issue`. Without an issue nothing is recorded; the marker is still cleared.
+- The issue was saved: `--issue <n>` with the saved issue's number, and `--outcome done`.
+- The story was split: `--issue <n>` with the original story's issue, before [Continue after a split](#continue-after-a-split), and `--outcome done` — the issue was saved. When the session continues with the first new issue, the restarted meter is recorded again at that issue's end.
+- The session stops without saving anything (no type fits, the user declines, `gh` is not authenticated, …): no `--issue`, and `--outcome failed`. Without an issue nothing is recorded, committed, or pushed; the marker is still cleared.
+- Pass `--outcome done` only once the issue is saved; every other end passes `--outcome failed` — never `done` for a step that failed or did not finish. A missing or unknown value counts as `failed` and prints `step-usage: --outcome missing — treated as failed`.
 - Pass `--issue` only with a positive integer (digits only, no `#`, URL, or spaces) — never interpolate any other text into the command.
-- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to the issue's own log `.yaawn/metrics/runs/yaawn-<issue>.jsonl` in the issue's worktree, and deletes the marker. This is where the issue's worktree (sibling folder `yaawn-<n>-<slug>` on branch `yaawn/<n>-<slug>`, or `prototype/yaawn-<n>-<slug>` for a prototype) is first created; the main copy stays untouched. `yaawn metrics` shows the line once the issue's branch is merged. A finish without a marker records nothing, so a second finish is harmless.
+- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to the issue's own log `.yaawn/metrics/runs/yaawn-<issue>.jsonl` in the issue's worktree, and deletes the marker. This is where the issue's worktree (sibling folder `yaawn-<n>-<slug>` on branch `yaawn/<n>-<slug>`, or `prototype/yaawn-<n>-<slug>` for a prototype) is first created; the main copy stays untouched. `yaawn metrics` shows the line once the issue's branch is merged. A finish without a marker records, commits, and pushes nothing, so a second finish is harmless.
+- With `--outcome done`, it then commits every change in the issue's worktree (`git add -A`, honouring `.gitignore`; hooks run) as `chore(yaawn): refine step for #<n>` and pushes the issue's branch. With `--outcome failed`, it commits and pushes only the `.yaawn/metrics/` changes; every other change stays uncommitted. It never commits or pushes the main copy or the default branch.
+- With `--outcome done`, relay the one `step-push:` line it prints in one line — `pushed refine for #<n> to <branch> (<sha>)`, `nothing to push`, or `not pushed — <cause>; changes kept in <worktree>`. With `--outcome failed`, no `step-push:` line is printed: relay a `metrics-commit:` warning or the `--outcome missing` warning in one line if one appears, and tell the user the step failed. On `not pushed`, the changes stay in the worktree: tell the user to fix the cause and commit and push the issue's branch by hand.
 - It never blocks the step: on any problem it prints one line and exits cleanly. Do not retry it or work around it; mention an error in one line and end as planned.
-- The marker, the issue's worktree, and that log line are the recorder's only writes and are allowed despite this skill's file rules.
+- The marker, the issue's worktree, that log line, and the commit and push are the recorder's writes and are allowed despite this skill's file rules. You still write only what the hard rule allows.

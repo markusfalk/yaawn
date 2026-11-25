@@ -1,10 +1,19 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type LaneRun, commitLaneMetrics, laneProcessArgs, laneScriptPath } from "./parallel.js";
+import {
+  type LaneRun,
+  closeLanes,
+  commitLaneMetrics,
+  laneProcessArgs,
+  laneScriptPath,
+  stopRun,
+} from "./parallel.js";
+import { resultPath } from "./targets.js";
 import {
   committedFiles,
+  gitIn,
   head,
   initGitRepo,
   initRemote,
@@ -50,6 +59,9 @@ const laneRun = (
   startedAt: null,
   ...overrides,
 });
+
+const failedLane = (issue: number, worktree: string): LaneRun =>
+  laneRun(issue, worktree, { state: "failed" });
 
 describe("laneProcessArgs", () => {
   it("starts the lane without --agent: each stage reads its own saved agent", () => {
@@ -106,7 +118,7 @@ describe("commitLaneMetrics", () => {
     writeRunLine(first, 115);
     writeRunLine(second, 116);
 
-    commitLaneMetrics([laneRun(115, first), laneRun(116, second)], () => mainCopy);
+    commitLaneMetrics([failedLane(115, first), failedLane(116, second)], () => mainCopy);
 
     expect(lastMessage(first)).toBe("chore(yaawn): record implement usage for #115\n\nrefs #115");
     expect(committedFiles(first)).toBe(".yaawn/metrics/runs/yaawn-115.jsonl");
@@ -117,13 +129,30 @@ describe("commitLaneMetrics", () => {
     expect(warnings()).toEqual([]);
   });
 
+  it("keeps a failed lane's metrics local and warns once when its agent committed its code", () => {
+    const lane = path.join(dir, "yaawn-115-lane");
+    initLane(lane);
+    const remoteBefore = pushedHead(lane);
+    writeFileSync(path.join(lane, "notes.md"), "the failed lane's code\n");
+    gitIn(lane, ["commit", "-q", "-am", "the failed lane's code"]);
+    writeRunLine(lane, 115);
+
+    commitLaneMetrics([failedLane(115, lane)], () => mainCopy);
+
+    expect(lastMessage(lane)).toBe("chore(yaawn): record implement usage for #115\n\nrefs #115");
+    expect(pushedHead(lane)).toBe(remoteBefore);
+    expect(warnings()).toEqual([
+      "metrics-commit: auto-push skipped (unpushed commits outside the metrics folder; metrics kept locally)",
+    ]);
+  });
+
   it("skips a lane without a worktree quietly and still commits the other lanes", () => {
     const lane = path.join(dir, "yaawn-115-lane");
     initLane(lane);
     writeRunLine(lane, 115);
 
     commitLaneMetrics(
-      [laneRun(114, path.join(dir, "yaawn-114-missing")), laneRun(115, lane)],
+      [failedLane(114, path.join(dir, "yaawn-114-missing")), failedLane(115, lane)],
       () => mainCopy,
     );
 
@@ -135,9 +164,117 @@ describe("commitLaneMetrics", () => {
     writeRunLine(mainCopy, 115);
     const before = head(mainCopy);
 
-    commitLaneMetrics([laneRun(115, mainCopy)], () => mainCopy);
+    commitLaneMetrics([failedLane(115, mainCopy)], () => mainCopy);
 
     expect(head(mainCopy)).toBe(before);
     expect(warnings()).toEqual([]);
+  });
+});
+
+describe("closing the lanes at the end of a run", () => {
+  let dir: string;
+  let mainCopy: string;
+
+  const branchOf = (issue: number): string => `yaawn/${issue}-issue-${issue}`;
+
+  // An issue worktree of the main copy whose branch was never pushed.
+  const laneWorktree = (issue: number): string => {
+    const worktree = path.join(dir, `yaawn-${issue}-lane`);
+    gitIn(mainCopy, ["worktree", "add", "-q", "-b", branchOf(issue), worktree]);
+    return worktree;
+  };
+
+  const writeLaneWork = (worktree: string, issue: number): void => {
+    writeFileSync(path.join(worktree, "code.ts"), "export const work = 1;\n");
+    const runs = path.join(worktree, ".yaawn", "metrics", "runs");
+    mkdirSync(runs, { recursive: true });
+    writeFileSync(path.join(runs, `yaawn-${issue}.jsonl`), `{"step":"implement"}\n`);
+  };
+
+  const remoteHead = (issue: number): string =>
+    gitIn(`${mainCopy}.git`, ["for-each-ref", "--format=%(objectname)", `refs/heads/${branchOf(issue)}`]).trim();
+
+  const shortHead = (worktree: string): string =>
+    gitIn(worktree, ["rev-parse", "--short", "HEAD"]).trim();
+
+  const untracked = (worktree: string): string[] =>
+    gitIn(worktree, ["status", "--porcelain", "--untracked-files=all"])
+      .split("\n")
+      .filter((line) => line.startsWith("??"))
+      .map((line) => line.slice(3));
+
+  beforeEach(() => {
+    dir = realpathSync(mkdtempSync(path.join(tmpdir(), "yaawn-parallel-close-")));
+    mainCopy = path.join(dir, "main");
+    initGitRepo(mainCopy, { "notes.md": "notes\n" });
+    initRemote(mainCopy);
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("commits a done lane's code as its implement step and pushes the issue branch", () => {
+    const worktree = laneWorktree(115);
+    writeLaneWork(worktree, 115);
+
+    closeLanes([laneRun(115, worktree)], () => mainCopy);
+
+    expect(remoteHead(115)).toBe(head(worktree));
+    expect(gitIn(worktree, ["log", "-1", "--format=%s"]).trim()).toBe("chore(yaawn): implement step for #115");
+    expect(committedFiles(worktree).split("\n").sort()).toEqual([
+      ".yaawn/metrics/runs/yaawn-115.jsonl",
+      "code.ts",
+    ]);
+  });
+
+  it("appends the step-push line to the done lane's saved result and its printed block", () => {
+    const worktree = laneWorktree(115);
+    writeLaneWork(worktree, 115);
+    const run = { ...laneRun(115, worktree), result: "lane 115 result" };
+
+    closeLanes([run], () => mainCopy);
+
+    const line = `step-push: pushed implement for #115 to ${branchOf(115)} (${shortHead(worktree)})`;
+    expect(run.result).toBe(`lane 115 result\n\n${line}`);
+    expect(readFileSync(path.join(worktree, resultPath(115)), "utf-8")).toBe(`lane 115 result\n\n${line}\n`);
+  });
+
+  it("keeps a failed lane's code uncommitted and commits only its metrics", () => {
+    const worktree = laneWorktree(116);
+    writeLaneWork(worktree, 116);
+
+    closeLanes([failedLane(116, worktree)], () => mainCopy);
+
+    expect(lastMessage(worktree)).toBe("chore(yaawn): record implement usage for #116\n\nrefs #116");
+    expect(committedFiles(worktree)).toBe(".yaawn/metrics/runs/yaawn-116.jsonl");
+    expect(untracked(worktree)).toEqual(["code.ts"]);
+  });
+
+  it("pushes the done lanes on the stop path", () => {
+    const done = laneWorktree(115);
+    const running = laneWorktree(116);
+    writeLaneWork(done, 115);
+    writeLaneWork(running, 116);
+
+    stopRun([laneRun(115, done), laneRun(116, running, { state: "started", stage: "implement" })], () => mainCopy);
+
+    expect(remoteHead(115)).toBe(head(done));
+    expect(gitIn(done, ["log", "-1", "--format=%s"]).trim()).toBe("chore(yaawn): implement step for #115");
+  });
+
+  it("commits only the metrics of a lane the stop path stops", () => {
+    const running = laneWorktree(116);
+    writeLaneWork(running, 116);
+    const run = laneRun(116, running, { state: "started", stage: "implement" });
+
+    stopRun([run], () => mainCopy);
+
+    expect(run.state).toBe("stopped");
+    expect(committedFiles(running)).toBe(".yaawn/metrics/runs/yaawn-116.jsonl");
+    expect(untracked(running)).toEqual([resultPath(116), "code.ts"]);
   });
 });

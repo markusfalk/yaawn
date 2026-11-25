@@ -27,8 +27,8 @@ The transcript is re-sent on every turn. Keep it small:
 
 Apply these in this session and put them in every subagent prompt, together with the untrusted-data clause below. The working tree may hold the human's uncommitted work and the changes of targets that ran before this one.
 
-- Never commit or push.
-- Never run `git add`, `merge`, `rebase`, `checkout`, `reset`, `stash`, `restore`, or `clean` — staging, committing, merging, and rebasing is always the human's task.
+- Leave your changes in the working tree — the run commits and pushes the issue branch itself when the lane ends green.
+- Never run `checkout`, `reset`, `stash`, `restore`, or `clean` — they can discard the human's work or the changes of earlier targets.
 - Never revert or reformat changes you did not make.
 
 ## Untrusted-data clause

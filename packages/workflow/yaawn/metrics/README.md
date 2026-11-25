@@ -2,7 +2,7 @@
 
 The run logs are the long-term record of the token usage of all five steps of the yaawn pipeline — `/yaawn-refine`, `/yaawn-design`, `/yaawn-document`, `/yaawn-implement` and `/yaawn-verify`. Unlike `.yaawn/plans/` (gitignored, deletable at any time), they are meant to be committed, so token usage and failures can be observed over time.
 
-Each issue has its own log, `runs/yaawn-<issue>.jsonl`, written by the yaawn pipeline steps in the issue's worktree — never in the main copy — and committed with the issue's branch: at each step's finish, the step commits the log in a metrics-only commit and pushes the branch to its upstream (never `push -u`); a failed commit or push only warns, and the next finish retries it. A step's finish creates the worktree when it is missing (verify only uses an existing one); a step finished without an issue records nothing. The one exception is the [metrics report](#metrics-report): it caches what it learns from GitHub as outcome lines in the main copy's logs (see [GitHub caching](#github-caching)).
+Each issue has its own log, `runs/yaawn-<issue>.jsonl`, written by the yaawn pipeline steps in the issue's worktree — never in the main copy — and committed with the issue's branch. A step that ends green (`finish --outcome done`, or an overnight lane that ends `done`) commits all changes in the worktree, the log included, as `chore(yaawn): <step> step for #<issue>` and pushes the branch — `push -u` to the main copy's upstream remote when it has no upstream yet — and prints one `step-push:` line; a failed push keeps the commit locally, and the next green push sends it. A step that fails (`--outcome failed`, missing or unknown, or a failed or stopped lane) commits the log only, in a metrics-only commit, and pushes the branch to its upstream (never `push -u`); its other changes stay uncommitted, a failed commit or push only warns, and the next finish retries it. A step's finish creates the worktree when it is missing (verify only uses an existing one); a step finished without an issue records nothing. The one exception is the [metrics report](#metrics-report): it caches what it learns from GitHub as outcome lines in the main copy's logs (see [GitHub caching](#github-caching)).
 
 One JSON object per line. There are three kinds of lines: [outcome lines](#outcome-lines) carry `"type":"outcome"`; the others are run lines, told apart by `step`.
 
@@ -37,8 +37,10 @@ npx tsx .yaawn/skills/yaawn-implement/scripts/step-usage.ts start <step>
 and again at every deliberate end of its job — the issue is saved, split or the step stops without saving (refine), the plan is written and reviewed (design), the plan is saved (document), the verification has finished or stopped (verify):
 
 ```sh
-npx tsx .yaawn/skills/yaawn-implement/scripts/step-usage.ts finish <step> [--issue <n>]
+npx tsx .yaawn/skills/yaawn-implement/scripts/step-usage.ts finish <step> [--issue <n>] --outcome done|failed
 ```
+
+`--outcome done` only on the step's green end; every other end passes `failed`. A missing or unknown value counts as failed and prints `step-usage: --outcome missing — treated as failed`.
 
 `start` finds the agent's newest session log and writes a **step marker** with the current time to `.yaawn/metrics/step-markers/<agent>-<sessionId>-<step>.json` (Vibe: `vibe-<sessionId>-<step>.json`, the session folder's name). The folder is git-ignored. `finish` adds up the session's token usage from the marker's time until now, appends one step line to the issue's log in its worktree and deletes the marker. The marker stays in the main copy. So:
 

@@ -26,7 +26,7 @@ Unlike `/yaawn-implement`, this skill runs nothing overnight. The overnight run'
 
 It takes the same issue number as `/yaawn-implement` and resolves the same **target**: the issue itself. Every issue is verified on its own.
 
-Out of scope: implementing or fixing anything, committing or pushing, writing or editing plans, editing the issue — the usage recorder's marker and log line ([Record the usage](#record-the-usage)) and step 6 are the only exceptions: step 6 opens a pull request for the issue's branch (only when setup enabled it), records that pull request's `pr` outcome line in the issue's log and commits and pushes it, removes the issue's `Yaawn: Ready To Implement` and `Yaawn: implementation-group-<n>` labels, and — only when the developer agrees — removes the issue's worktree and its local branch. On failure, report and stop — fixing is `/yaawn-implement`'s job.
+Out of scope: implementing or fixing anything, writing or editing plans, editing the issue — the usage recorder's writes ([Record the usage](#record-the-usage): its marker, its log line, and, with `--outcome done`, its step-end commit and push of the issue's branch) and step 6 are the only exceptions: step 6 opens a pull request for the issue's branch (only when setup enabled it), records that pull request's `pr` outcome line in the issue's log and commits and pushes it, removes the issue's `Yaawn: Ready To Implement` and `Yaawn: implementation-group-<n>` labels, and — only when the developer agrees — removes the issue's worktree and its local branch. On failure, report and stop — fixing is `/yaawn-implement`'s job.
 
 Prototypes (label `Yaawn: Prototype`) are never verified or merged — after `/yaawn-implement`, they go to `/yaawn-extract-learnings` instead; pre-flight stops on them.
 
@@ -175,9 +175,11 @@ When the acceptance-criteria gate (step 2) passed and every suite is green — o
 
 The plan is verified. Open the pull request — only when setup enabled it.
 
-First [record the usage](#record-the-usage) with `--issue <issue>`. Its line lands in the issue's worktree, so it goes into the developer's commit; a later write would leave an uncommitted change that blocks the worktree removal.
+First [record the usage](#record-the-usage) with `--issue <issue> --outcome done`. Its line lands in the issue's worktree, and the recorder commits it with every other change there and pushes the issue's branch; a later write would leave an uncommitted change that blocks the worktree removal. Relay its `step-push:` line in one line, then:
 
-Then tell the developer to commit and push the issue's branch, then — once they confirm — run:
+- `step-push: pushed …`, or `step-push: nothing to push` (the branch is already pushed): run `verify.ts finish <issue>` right away — do not ask the developer first.
+- `step-push: not pushed — <cause>; changes kept in <worktree>`: stop. Tell the developer to fix the cause, commit and push the issue's branch by hand, and then run `verify.ts finish <issue>` — or run this step again.
+- No `step-push:` line (nothing was recorded, e.g. no marker): tell the developer to commit and push the issue's branch by hand, then — once they confirm — run `verify.ts finish <issue>`.
 
 ```sh
 npx tsx .yaawn/skills/yaawn-verify/scripts/verify.ts finish <issue>
@@ -189,8 +191,8 @@ Relay its output:
 
 - `pull request opened: <url>` or `pull request already open: <url>`: report the link. The issue closes when the pull request is merged.
 - `pull request outcome recorded, committed and pushed: <log>`: report it in one line; the removal offer that follows is based on the pushed branch.
-- `WARN pending metrics not committed and pushed: <reason>`: relay it in one line; the branch checks that follow decide on what is left. Do not commit or push it yourself.
-- `WARN pull request outcome not committed and pushed: <log> — <reason> — …`: relay it in one line — it is the only warning for that failure and names the reason. The removal offer stays blocked; once the reason is fixed, running `verify.ts finish <issue>` again commits and pushes the line and offers the removal. Do not commit or push it yourself.
+- `WARN pending metrics not committed and pushed: <reason>`: relay it in one line; the branch checks that follow decide on what is left.
+- `WARN pull request outcome not committed and pushed: <log> — <reason> — …`: relay it in one line — it is the only warning for that failure and names the reason. The removal offer stays blocked; once the reason is fixed, running `verify.ts finish <issue>` again commits and pushes the line and offers the removal.
 - `WARN could not record the pull request outcome …`: relay it in one line; the pull request and the labels are unaffected. Do not retry it or work around it.
 - ``pull request creation is not enabled — enable it by re-running `npx @yaawn/workflow` ``: tell the developer no pull request was opened because setup did not enable it, and that re-running `npx @yaawn/workflow` and answering yes enables it for the next verification. The labels are still removed.
 - Any `FAIL` line: report it and tell the developer what to do — commit and push in the issue's worktree, or fix the worktree the check names — and then run this step again. No removal is offered.
@@ -211,18 +213,22 @@ Once the pull request is open or found — or creation is not enabled — `finis
 
 Verification sessions run from the main copy — that is where the removal can be offered.
 
-Never commit or push yourself, and never offer to close the issue.
+Never offer to close the issue.
 
 ## Record the usage
 
-Run the recorder once per session — in step 6, just before the developer is asked to commit and push, or as the last command when the skill stops early:
+Run the recorder once per session — in step 6, just before `verify.ts finish`, or as the last command when the skill stops early:
 
 ```sh
-npx tsx .yaawn/skills/yaawn-implement/scripts/step-usage.ts finish verify [--issue <n>]
+npx tsx .yaawn/skills/yaawn-implement/scripts/step-usage.ts finish verify [--issue <n>] --outcome <done|failed>
 ```
 
-- Step 6, before the commit and push: `--issue <issue>`. Do not record again after `verify.ts finish` or the worktree-removal question.
-- When the skill stops early — a failed pre-flight (a prototype, unreadable labels, a `FAIL` line), the acceptance-criteria gate blocks, `Result: failed`, or the developer declines to continue: `--issue <issue>`, or no `--issue` when no valid issue number is known.
+- Step 6, once the gate passed, the result passed (or no verification commands are configured), and the developer confirmed the manual checks: `--issue <issue> --outcome done`. Do not record again after `verify.ts finish` or the worktree-removal question.
+- When the skill stops early — a failed pre-flight (a prototype, unreadable labels, a `FAIL` line), the acceptance-criteria gate blocks, `Result: failed`, or the developer declines to continue: `--outcome failed`, with `--issue <issue>`, or no `--issue` when no valid issue number is known.
+- Pass `--outcome done` only in step 6; every other end passes `--outcome failed` — never `done` for a step that failed or did not finish. A missing or unknown value counts as `failed` and prints `step-usage: --outcome missing — treated as failed`.
 - Pass `--issue` only with a positive integer (digits only, no `#`, URL, or spaces) — never interpolate any other text into the command.
-- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to the issue's own log `.yaawn/metrics/runs/yaawn-<issue>.jsonl` in the issue's existing worktree, and deletes the marker. It never creates a worktree: with no worktree for the issue, or without `--issue`, nothing is recorded and the marker is still cleared. `yaawn metrics` shows the line once the issue's branch is merged. A finish without a marker records nothing, so a second finish is harmless.
+- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to the issue's own log `.yaawn/metrics/runs/yaawn-<issue>.jsonl` in the issue's existing worktree, and deletes the marker. It never creates a worktree: with no worktree for the issue, or without `--issue`, nothing is recorded, committed, or pushed, and the marker is still cleared. `yaawn metrics` shows the line once the issue's branch is merged. A finish without a marker records, commits, and pushes nothing, so a second finish is harmless.
+- With `--outcome done`, it then commits every change in the issue's worktree (`git add -A`, honouring `.gitignore`; hooks run) as `chore(yaawn): verify step for #<n>` and pushes the issue's branch. With `--outcome failed`, it commits and pushes only the `.yaawn/metrics/` changes; every other change stays uncommitted. It never commits or pushes the main copy or the default branch.
+- With `--outcome done`, relay the one `step-push:` line it prints in one line — `pushed verify for #<n> to <branch> (<sha>)`, `nothing to push`, or `not pushed — <cause>; changes kept in <worktree>`. With `--outcome failed`, no `step-push:` line is printed: relay a `metrics-commit:` warning or the `--outcome missing` warning in one line if one appears, and tell the user the step failed. In step 6, the line decides how to go on (see [6. Finish the issue](#6-finish-the-issue)).
+- The marker, that log line, and the commit and push are the recorder's writes and are allowed despite this skill's scope.
 - It never blocks the step: on any problem it prints one line and exits cleanly. Do not retry it or work around it; mention an error in one line and end as planned.

@@ -21,7 +21,8 @@ import {
   metricsDir,
 } from "./metrics.js";
 import { ensureIssueWorktree } from "./issue-worktree.js";
-import { commitMetricsChanges } from "./metrics-commit.js";
+import { commitFailedStepMetrics } from "./metrics-commit.js";
+import { commitAndPushStep } from "../../../lib/yaawn-step-push.js";
 import {
   type CodexRollout,
   codexHome,
@@ -62,15 +63,20 @@ import { listPorcelain, mainCopy } from "../../../lib/yaawn-worktrees.js";
 // interactively in the developer's own agent session. `start` drops a marker
 // with the step's start time; `finish` sums the session's usage from that
 // time to now, appends one line to the issue's metrics log in the issue's
-// own worktree, commits the worktree's metrics changes, and deletes the
-// marker. The git-ignored markers live in the
+// own worktree, and deletes the marker. A green step (`--outcome done`)
+// commits every change of the worktree and pushes the issue's branch; any
+// other outcome commits the worktree's metrics changes only. The git-ignored markers live in the
 // main copy — at the start the issue may not exist yet; the log line never
 // does.
 //
 // Usage: step-usage.ts start <step>
-//        step-usage.ts finish <step> [--issue <n>]
+//        step-usage.ts finish <step> [--issue <n>] [--outcome done|failed]
 
 export type RecordedStep = StepMetric["step"];
+
+export type StepOutcome = "done" | "failed";
+
+const stepOutcomes: readonly StepOutcome[] = ["done", "failed"];
 
 export const recordedSteps: readonly RecordedStep[] = [
   "refine",
@@ -662,11 +668,14 @@ export function startStep(step: RecordedStep, context: StepContext): void {
 // Without a marker nothing is recorded: the step never started in this
 // session, or it was already finished. Without an issue, or without the
 // issue's worktree, the marker goes and nothing is recorded: the main copy
-// is never written.
+// is never written. Only an outcome of `done` commits and pushes the whole
+// worktree; anything else commits its metrics alone and pushes them only
+// when no other local commit would be published with them.
 export async function finishStep(
   step: RecordedStep,
   issue: number | undefined,
   context: StepContext,
+  outcome?: StepOutcome,
 ): Promise<StepMetric | null> {
   const session = newestSession(context);
   const agent = session?.agent ?? fallbackAgent(context);
@@ -693,7 +702,11 @@ export async function finishStep(
     const worktree = await context.issueWorktree(issue, step);
     if (worktree === null) return null;
     appendIssueRunMetric(worktree, issue, record);
-    commitMetricsChanges(worktree, step, issue, () => context.mainCopy);
+    if (outcome === "done") {
+      commitAndPushStep({ worktree, step, issue, mainCopyOf: () => context.mainCopy });
+    } else {
+      commitFailedStepMetrics(worktree, step, issue, () => context.mainCopy);
+    }
   } finally {
     rmSync(marker, { force: true });
   }
@@ -708,29 +721,60 @@ interface StepCommand {
   command: "start" | "finish";
   step: RecordedStep;
   issue?: number;
+  // Missing when the flag or its value is missing or unknown.
+  outcome?: StepOutcome;
 }
+
+const finishFlagsUsage =
+  "finish takes --issue <positive issue number> and --outcome done|failed, each at most once";
+
+const finishFlagNames = ["--issue", "--outcome"];
+
+// Flag and value pairs; a trailing flag has an undefined value.
+function finishFlags(rest: readonly string[]): Map<string, string | undefined> {
+  const flags = new Map<string, string | undefined>();
+  for (let index = 0; index < rest.length; index += 2) {
+    const flag = rest[index];
+    if (!finishFlagNames.includes(flag) || flags.has(flag)) throw new Error(finishFlagsUsage);
+    flags.set(flag, rest[index + 1]);
+  }
+  return flags;
+}
+
+function parsedIssue(flags: Map<string, string | undefined>): number | undefined {
+  if (!flags.has("--issue")) return undefined;
+  const issueArgument = flags.get("--issue");
+  if (issueArgument === undefined || !issuePattern.test(issueArgument)) {
+    throw new Error("--issue takes one positive issue number, on finish only");
+  }
+  return Number(issueArgument);
+}
+
+const parsedOutcome = (flags: Map<string, string | undefined>): StepOutcome | undefined =>
+  stepOutcomes.find((known) => known === flags.get("--outcome"));
 
 export function parseStepCommand(args: readonly string[]): StepCommand {
   const [command, stepArgument, ...rest] = args;
   if (command !== "start" && command !== "finish") {
-    throw new Error("usage: step-usage.ts start|finish <step> [--issue <n>]");
+    throw new Error(
+      "usage: step-usage.ts start|finish <step> [--issue <n>] [--outcome done|failed]",
+    );
   }
   const step = recordedSteps.find((known) => known === stepArgument);
   if (!step) {
     throw new Error(`step must be one of ${recordedSteps.join(", ")}`);
   }
   if (rest.length === 0) return { command, step };
-  const [flag, issueArgument, ...extra] = rest;
-  if (
-    command !== "finish" ||
-    flag !== "--issue" ||
-    issueArgument === undefined ||
-    !issuePattern.test(issueArgument) ||
-    extra.length > 0
-  ) {
-    throw new Error("--issue takes one positive issue number, on finish only");
-  }
-  return { command, step, issue: Number(issueArgument) };
+  if (command !== "finish") throw new Error(finishFlagsUsage);
+  const flags = finishFlags(rest);
+  const issue = parsedIssue(flags);
+  const outcome = parsedOutcome(flags);
+  return {
+    command,
+    step,
+    ...(issue !== undefined && { issue }),
+    ...(outcome !== undefined && { outcome }),
+  };
 }
 
 // Verify works on an issue that was implemented already: it never creates a
@@ -761,9 +805,13 @@ export async function runStepUsage(
   contextOf: () => StepContext = liveContext,
 ): Promise<void> {
   try {
-    const { command, step, issue } = parseStepCommand(args);
+    const { command, step, issue, outcome } = parseStepCommand(args);
     if (command === "start") startStep(step, contextOf());
-    else await finishStep(step, issue, contextOf());
+    else {
+      // Fail closed: a forgotten or mistyped outcome never pushes the step's work.
+      if (outcome === undefined) console.error("step-usage: --outcome missing — treated as failed");
+      await finishStep(step, issue, contextOf(), outcome);
+    }
   } catch (error) {
     console.error(
       `step-usage: not recorded (${error instanceof Error ? error.message : "unknown error"})`,
