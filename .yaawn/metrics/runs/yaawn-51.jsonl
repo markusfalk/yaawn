@@ -1,5 +1,12 @@
 {"timestamp":"2026-10-20T19:07:19.557Z","issue":51,"step":"implement","state":"done","worktree":"/Users/markusfalk/Projekte/yaawn/yaawn-51-bug-overnight-yaawn-implement-plan-run-l","branch":"yaawn/51","sessions":[]}
+<<<<<<< Updated upstream
 {"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":51,"kind":"issue","createdAt":"2026-10-20T18:31:35.000Z","closedAt":"2026-10-20T19:18:59.000Z","labels":["Yaawn: Bug"]}
 {"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":51,"kind":"pr","number":53,"branch":"yaawn/51","state":"merged","openedAt":"2026-10-20T19:18:16.000Z","mergedAt":"2026-10-20T19:18:58.000Z","additions":1086,"deletions":162,"reviewRounds":0,"comments":0}
 {"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":51,"kind":"deploy","deployedAt":"2026-10-20T19:27:19.000Z","environment":"npm","source":"github-deployments"}
 {"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":51,"kind":"deploy","deployedAt":"2026-10-20T19:19:22.000Z","environment":"github-pages","source":"github-deployments"}
+=======
+{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":51,"kind":"issue","createdAt":"2026-10-20T18:31:35.000Z","closedAt":"2026-10-20T19:18:59.000Z","labels":["Yaawn: Bug"]}
+{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":51,"kind":"pr","number":53,"branch":"yaawn/51","state":"merged","openedAt":"2026-10-20T19:18:16.000Z","mergedAt":"2026-10-20T19:18:58.000Z","additions":1086,"deletions":162,"reviewRounds":0,"comments":0}
+{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":51,"kind":"deploy","deployedAt":"2026-10-20T19:27:19.000Z","environment":"npm","source":"github-deployments"}
+{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":51,"kind":"deploy","deployedAt":"2026-10-20T19:19:22.000Z","environment":"github-pages","source":"github-deployments"}
+>>>>>>> Stashed changes

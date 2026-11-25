@@ -1,4 +1,10 @@
 {"timestamp":"2026-10-30T07:32:55.187Z","issue":94,"step":"implement","state":"done","worktree":"/Users/markusfalk/Projekte/yaawn/yaawn-94-run-verification-right-away-in-the-conve","branch":"yaawn/94","sessions":[{"session":"run","usage":{"mainAgent":{"inputTokens":1800000,"cachedTokens":1600000,"outputTokens":13600},"subagents":{"inputTokens":0,"cachedTokens":0,"outputTokens":0}}}]}
+<<<<<<< Updated upstream
 {"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":94,"kind":"issue","createdAt":"2026-10-30T07:08:25.000Z","closedAt":"2026-10-30T07:52:08.000Z","labels":["Yaawn: Story"]}
 {"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":94,"kind":"pr","number":95,"branch":"yaawn/94","state":"merged","openedAt":"2026-10-30T07:51:02.000Z","mergedAt":"2026-10-30T07:52:07.000Z","additions":1081,"deletions":353,"reviewRounds":0,"comments":0}
 {"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":94,"kind":"deploy","deployedAt":"2026-10-30T07:52:53.000Z","environment":"github-pages","source":"github-deployments"}
+=======
+{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":94,"kind":"issue","createdAt":"2026-10-30T07:08:25.000Z","closedAt":"2026-10-30T07:52:08.000Z","labels":["Yaawn: Story"]}
+{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":94,"kind":"pr","number":95,"branch":"yaawn/94","state":"merged","openedAt":"2026-10-30T07:51:02.000Z","mergedAt":"2026-10-30T07:52:07.000Z","additions":1081,"deletions":353,"reviewRounds":0,"comments":0}
+{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":94,"kind":"deploy","deployedAt":"2026-10-30T07:52:53.000Z","environment":"github-pages","source":"github-deployments"}
+>>>>>>> Stashed changes
