@@ -386,6 +386,26 @@ describe("parseLaneSessions", () => {
       "session label",
     );
   });
+
+  it("accepts the label of a retried session next to the session it retried", () => {
+    const labels = ["overnight-session-1", "overnight-session-1 retry 1", "review-2 retry 3"];
+    const retried = labels.map((session) => ({ session, usage: null }));
+    const parsed = parseLaneSessions({ issue: 106, sessions: retried }, 106);
+    expect(parsed.map(({ session }) => session)).toEqual(labels);
+  });
+
+  it.each([
+    ["a space outside the retry suffix", "review 1"],
+    ["a retry suffix without a number", "review-1 retry"],
+    ["a retry numbered zero", "review-1 retry 0"],
+    ["a retry suffix without a label", " retry 1"],
+    ["text after the retry suffix", "review-1 retry 1 x"],
+  ])("rejects a session label with %s", (_, session) => {
+    const bad = [{ session, usage: null }];
+    expect(() => parseLaneSessions({ issue: 106, sessions: bad }, 106)).toThrow(
+      "session label",
+    );
+  });
 });
 
 describe("readLaneSessions", () => {

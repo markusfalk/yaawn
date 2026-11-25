@@ -60,7 +60,7 @@ Use established design patterns (Strategy, Observer, Factory, Decorator, etc.) w
 
 Follow the team's established conventions consistently. Inconsistent style makes code appear to be written by disagreeing individuals and increases cognitive load.
 
-> **Project convention:** This codebase follows the conventions defined in `AGENTS.md`, `.editorconfig`, and `eslint.config.mjs`.
+> **Project convention:** Follow the conventions the project defines — for example in `AGENTS.md`, `.editorconfig`, and its linter configuration.
 
 ## Fail Fast
 

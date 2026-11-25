@@ -22,7 +22,7 @@ It notes the step's start time in a git-ignored marker under `.yaawn/metrics/ste
 
 **Step 0 — use the Developer persona. Read `.yaawn/personas/yaawn-developer.md` first, right after starting the usage meter and before any other work, and work in that persona for the whole session. This skill plans; it does not code.**
 
-**Hard rule: plan only, no code.** Write only under `<worktree>/.yaawn/plans/` — the decision log, the plan file, exploration briefs — plus the issue's worktree that `issue-worktree.ts` creates and the usage recorder's marker and log line (see [Record the usage](#record-the-usage)). Never touch a source file, config, or doc outside `<worktree>/.yaawn/plans/`, and never write to the main copy's `.yaawn/plans/`. Never run builds, tests, or lint. Code is `/yaawn-implement`'s job.
+**Hard rule: plan only, no code.** Write only in the issue's worktree: under `<worktree>/.yaawn/plans/` — the decision log, the plan file, exploration briefs — and the two things the grill keeps current there, the project glossary `<worktree>/.yaawn/yaawn-project-glossary.md` and confirmed ADRs under `<worktree>/.yaawn/adr/<domain>/` (see [2. Grill](#2-grill)). The only other writes are the issue's worktree that `issue-worktree.ts` creates and the usage recorder's marker and log line (see [Record the usage](#record-the-usage)). Never touch any other source file, config, or doc, and never write a file in the main copy yourself — a change there is on no issue's branch and never reaches the pull request. Never run builds, tests, or lint. Code is `/yaawn-implement`'s job.
 
 **The plan file is the deliverable.** It is the only handover to `/yaawn-document`, which reads nothing but that file. Once the grill (step 2) is done, never end the session — no final turn, no confirmation question, no waiting for the user — until `<worktree>/.yaawn/plans/yaawn-<issue>-plan.md` exists on disk and has been reviewed (step 4). A session that ends with only the decision log is a failed handover.
 
@@ -73,6 +73,10 @@ Run a `/yaawn-grill-design` session on the issue's implementation design. Start 
 
 Tell `/yaawn-grill-design` that every `(from issue)` decision in the log is settled — must-ask topics and the `Rollout flag` row included; a `flag: yes` decision still triggers the seam exploration.
 
+Tell it too that `<worktree>` is the issue's worktree: it reads and writes the project glossary and the ADRs there — `<worktree>/.yaawn/yaawn-project-glossary.md` and `<worktree>/.yaawn/adr/<domain>/` — never in the main copy, so they ship with the issue's pull request.
+
+The grill reads the accepted ADRs of the issue's domain — that domain only, as `.yaawn/yaawn-adr.md` describes. Tell it to log each of them that constrains this issue's plan the moment it is read, in the format of [references/decision-log.md](./references/decision-log.md): `- <topic>: <what the ADR requires for this issue> — settled by <ADR file name> (from ADR)`. The plan is built from the log, so only a logged ADR reaches the plan. A `(from ADR)` decision is settled like a `(from issue)` one: never re-ask it, and when an answer contradicts it, ask whether the ADR should be reversed.
+
 Keep each round tight: log every decision from a round before asking the next round. Do not re-litigate resolved questions — the log has them. Decisions marked `(from issue)` were settled in `/yaawn-refine`: never re-ask them; build on them, and raise one only when the codebase contradicts it. When a question needs code exploration beyond a quick read, delegate it to an exploration subagent and log the findings. The domain and seam explorations go out just in time — read [references/exploration.md](./references/exploration.md) the first time the grill needs domain facts or the rollout strategy is settled with a feature flag (`flag: yes`).
 
 Do not draft the plan during the grill. The grill is done when every branch of the design tree is resolved. Override the grill skill's ending, which waits for the user to confirm before writing anything: here the plan file **is** the confirmation. In the same turn as the last grill answer — after logging it — write the plan file (step 3). Do not end your turn, do not ask the user to confirm, do not wait for a follow-up message. If the user says "done", "looks good", or similar, that is the signal to write the plan file now, not to stop. The same applies when a resumed session finds the frontier already empty: go straight to step 3.
@@ -93,6 +97,7 @@ A prototype (label `Yaawn: Prototype`) is a throwaway build of a feature idea, t
 
 - **Grill:** skip the design checklist's _Verification_ branch and every clean-code or code-quality question. Log them as `- Verification: n/a — prototype` and `- Clean code: n/a — prototype`, so a resumed session does not raise them.
 - **Plan:** use the same template (step 3), but the `### LLM Plan` steps never include test steps or code-quality requirements, and the `### Design Decisions` table gets a `No tests` row reading `prototype` and a `Learnings` row (see step 3).
+- **Glossary and ADRs:** tell `/yaawn-grill-design` to write none. The `prototype/` branch is never merged, so they would never reach the default branch. Log a new term or an ADR-worthy decision in the decision log instead, the latter marked ` [ADR]`.
 
 ## 3. Write the plan
 
@@ -130,6 +135,6 @@ npx tsx .yaawn/skills/yaawn-implement/scripts/step-usage.ts finish design --issu
 
 - Record after step 4's review, before the hand-off, with `--issue <issue>`. Later changes and a second review record nothing more — the marker is gone.
 - Pass `--issue` only with a positive integer (digits only, no `#`, URL, or spaces) — never interpolate any other text into the command.
-- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to the issue's own log `.yaawn/metrics/runs/yaawn-<issue>.jsonl` in the issue's worktree — creating the worktree if it is missing — and deletes the marker. Without `--issue` nothing is recorded; the marker is still cleared. `yaawn metrics` shows the line once the issue's branch is merged. A finish without a marker records nothing, so a second finish is harmless.
+- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to the issue's own log `.yaawn/metrics/runs/yaawn-<issue>.jsonl` in the issue's worktree — creating the worktree if it is missing — and deletes the marker. Without `--issue` nothing is recorded; the marker is still cleared. `npx @yaawn/workflow metrics` shows the line once the issue's branch is merged. A finish without a marker records nothing, so a second finish is harmless.
 - It never blocks the step: on any problem it prints one line and exits cleanly. Do not retry it or work around it; mention an error in one line and end as planned.
 - The marker and that log line are the recorder's only writes and are allowed despite this skill's file rules.

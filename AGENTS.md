@@ -12,11 +12,6 @@ Exception: when cutting a release with the `publish` skill (`.agents/skills/publ
 
 When a prompt contains multiple tasks separated by commas or semicolons, delegate each task to a newly spawned subagent instead of handling them in the main session. Subagents keep the main transcript small, which saves tokens — the main agent only collects their short results.
 
-## Architecture decisions
+## Edit the agent payload only in `packages/workflow/agents/`
 
-Settled architecture decisions are recorded as ADRs in `.yaawn/adr/<domain>/` — format, gates, and workflow in [`.yaawn/yaawn-adr.md`](.yaawn/yaawn-adr.md). Migrated out of this file:
-
-- [The agent payload is maintained in two copies](.yaawn/adr/package/yaawn-0001-agent-payload-is-maintained-in-two-copies.adr.md)
-- [Create-plan keeps the website in sync](.yaawn/adr/website/yaawn-0002-create-plan-keeps-the-website-in-sync.adr.md)
-- [The plan skill is the only contact point](.yaawn/adr/workflow/yaawn-0001-the-plan-skill-is-the-only-contact-point.adr.md)
-- [All owl art lives in owl.md](.yaawn/adr/owl/yaawn-0001-all-owl-art-lives-in-owl-md.adr.md)
+Skills, instructions, output styles, personas, `lib/`, and the shared `yaawn-*.md` docs are edited only in `packages/workflow/agents/`. Never edit their copies in `.yaawn/` — the next sync overwrites them. After every payload change, run `npm run sync:self`; `npm test` fails while the two copies differ.

@@ -3,11 +3,11 @@ status: accepted
 date: 2026-10-31
 ---
 
-# Create-plan keeps the website in sync
+# The design skill keeps the website in sync
 
 ## Context and Problem Statement
 
-The website at the repository root (`index.html`, styled by `styles.css`) documents the workflow and the skills. If a change to the workflow's concepts — what the user experiences, not how it is built — does not update the website in the same change, the site drifts from reality. The rule in `AGENTS.md`: whenever `/yaawn-design` works on an issue that changes a concept, `index.html` is added to the plan's `### Files to Change` (`styles.css` only when the design is part of the issue). `/yaawn-implement` never considers the website, because the files list is fixed once the plan is saved.
+The website at the repository root (`index.html`, styled by `styles.css`) documents the workflow and the skills. If a change to the workflow's concepts — what the user experiences, not how it is built — does not update the website in the same change, the site drifts from reality. The rule: whenever `/yaawn-design` works on an issue that changes a concept, `index.html` is added to the plan's `### Files to Change` (`styles.css` only when the design is part of the issue). `/yaawn-implement` never considers the website, because the files list is fixed once the plan is saved.
 
 ## Considered Options
 

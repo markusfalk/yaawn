@@ -1,1 +1,5 @@
 {"timestamp":"2026-10-27T12:24:08.323Z","issue":84,"step":"implement","state":"done","worktree":"/Users/markusfalk/Projekte/yaawn/yaawn-84-keep-the-computer-awake-during-overnight","branch":"yaawn/84","sessions":[]}
+{"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":84,"kind":"issue","createdAt":"2026-10-27T11:08:24.000Z","closedAt":"2026-10-27T12:49:28.000Z","labels":["Yaawn: Story"]}
+{"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":84,"kind":"pr","number":85,"branch":"yaawn/84","state":"merged","openedAt":"2026-10-27T12:49:02.000Z","mergedAt":"2026-10-27T12:49:27.000Z","additions":887,"deletions":214,"reviewRounds":0,"comments":0}
+{"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":84,"kind":"deploy","deployedAt":"2026-10-27T12:50:27.000Z","environment":"npm","source":"github-deployments"}
+{"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":84,"kind":"deploy","deployedAt":"2026-10-27T12:49:53.000Z","environment":"github-pages","source":"github-deployments"}

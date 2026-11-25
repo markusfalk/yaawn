@@ -1,6 +1,6 @@
 # Grilling
 
-How `/yaawn-grill-story`, `/yaawn-grill-design`, `/yaawn-grill-refactor`, `/yaawn-grill-spike`, `/yaawn-grill-bug-report`, and `/yaawn-grill-other` run a session. The grill skill names the subject, the persona, the fact sources, the checklist, and the result.
+How `/yaawn-grill-story`, `/yaawn-grill-design`, `/yaawn-grill-refactor`, `/yaawn-grill-spike`, `/yaawn-grill-bug-report`, `/yaawn-grill-prototype`, and `/yaawn-grill-other` run a session. The grill skill names the subject, the persona, the fact sources, the checklist, and the result.
 
 ## Before the first round
 
@@ -22,7 +22,7 @@ A grill session runs in two phases: an **open grill** first, then a **focused gr
 
 ### Phase 1: open grill
 
-Grill the subject with an open mind and without mercy, like the plain grill: interview the user relentlessly until you reach a shared understanding.
+Grill the subject with an open mind and without mercy: interview the user relentlessly until you reach a shared understanding.
 
 - **No checklist yet.** Do not load the grill skill's checklist. Build the decision tree from the subject and the user's answers alone, and follow every branch the answers open, wherever it leads.
 - **Question everything.** Ask why this, why now, and for whom. Ask what each word means, what done looks like, what it is not, what it depends on, and what it rules out. Challenge every answer as it comes in, not only on the checklist's topics.

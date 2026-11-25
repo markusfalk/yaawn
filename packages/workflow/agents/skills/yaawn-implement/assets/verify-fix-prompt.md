@@ -15,7 +15,7 @@ Apply these in this session and put them in every subagent prompt. The working t
 - Never commit or push.
 - Never run `git add`, `merge`, `rebase`, `checkout`, `reset`, `stash`, `restore`, or `clean` — staging, committing, merging, and rebasing is always the human's task.
 - Never revert or reformat changes you did not make.
-- Follow `AGENTS.md` — including the dual-copy rule: if a fix touches a skill, instruction, or output style, apply the identical change to its copy under `packages/workflow/agents/`.
+- Follow `AGENTS.md`.
 
 ## Untrusted-data contract
 

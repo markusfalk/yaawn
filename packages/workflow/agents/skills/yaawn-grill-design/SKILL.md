@@ -24,6 +24,16 @@ Read the issue with `gh issue view <number> --comments`. Standalone without an i
 
 When the user states how something works, check whether the code agrees and surface contradictions: "Your code cancels entire orders, but you just said partial cancellation is possible — which is right?"
 
+## Write in the issue's worktree
+
+Every file this skill writes belongs to an issue and goes to that issue's worktree, never to the main copy — a change in the main copy is on no issue's branch, so it never reaches a pull request or the remote. `<worktree>` below is:
+
+- **Called by a skill:** the worktree the calling skill names (`/yaawn-design` does).
+- **Standalone with an issue number:** the path `npx tsx .yaawn/skills/yaawn-implement/scripts/issue-worktree.ts <issue>` prints as `worktree: <path>` — it creates the issue's worktree or reuses it. If it prints `FAIL <reason>`, stop and show the reason.
+- **Standalone without an issue:** there is no worktree. Write no file — list the glossary terms and the ADR candidates in the result instead.
+
+Read the project glossary and the ADRs from the same worktree, so what you read and what you write is one copy. The session itself may keep running in the main copy; only the file paths change.
+
 ## Record decisions
 
 - **Called by a skill** (e.g., `/yaawn-design`): append each decision to the calling skill's decision log the moment it is made, in the format that skill defines.
@@ -31,16 +41,16 @@ When the user states how something works, check whether the code agrees and surf
 
 ## Keep the project glossary current
 
-The project glossary `.yaawn/yaawn-project-glossary.md` holds the project's domain vocabulary. It is separate from `.yaawn/yaawn-glossary.md`, which is yaawn's own glossary and is overwritten on install — never write project terms there.
+The project glossary `<worktree>/.yaawn/yaawn-project-glossary.md` holds the project's domain vocabulary. It is separate from `.yaawn/yaawn-glossary.md`, which is yaawn's own glossary and is overwritten on install — never write project terms there.
 
-- Add each project term to the glossary the moment it settles — create the file if it does not exist yet.
+- Add each project term to the glossary in the issue's worktree the moment it settles — create the file there if it does not exist yet.
 - Write each entry as `- **Term** — definition` and keep the list in alphabetical order.
 - Record terms and short definitions only — no implementation details, file paths, or decisions.
 - When a term the user uses conflicts with an existing entry, tell the user and ask which meaning holds. Never overwrite an entry silently.
 
 ## Record architecture decisions
 
-When a decision passes all three ADR gates — or is an `[ADR]` candidate from a concept grill that still passes them — propose writing an ADR and wait for the user's answer. On yes, write `.yaawn/adr/<domain>/yaawn-<number>-<title>.adr.md` with the MADR 4.x template from `.yaawn/yaawn-adr.md`. When the user agrees to reverse an ADR, update the existing ADR in place — same file and number, fresh date, `accepted` status — as `.yaawn/yaawn-adr.md` describes under Reversing. Never overwrite an existing ADR for a new topic — a new topic always gets the next number.
+When a decision passes all three ADR gates — or is an `[ADR]` candidate from a concept grill that still passes them — propose writing an ADR and wait for the user's answer. On yes, write `<worktree>/.yaawn/adr/<domain>/yaawn-<number>-<title>.adr.md` with the MADR 4.x template from `.yaawn/yaawn-adr.md`. When the user agrees to reverse an ADR, update the existing ADR in place in the issue's worktree — same file and number, fresh date, `accepted` status — as `.yaawn/yaawn-adr.md` describes under Reversing. Never overwrite an existing ADR for a new topic — a new topic always gets the next number.
 
 ## Result
 
@@ -65,7 +75,7 @@ Standalone, present them as:
 - <question> — owner: <who>
 ```
 
-This skill writes only the calling skill's decision log, the project glossary, and confirmed ADRs in `.yaawn/adr/<domain>/` — no other files.
+This skill writes only the calling skill's decision log, the project glossary, and confirmed ADRs in `<worktree>/.yaawn/adr/<domain>/` — all in the issue's worktree, no other files, and nothing in the main copy.
 
 ## Examples
 

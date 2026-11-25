@@ -1,1 +1,5 @@
 {"timestamp":"2026-10-20T14:59:22.546Z","issue":45,"step":"implement","state":"done","worktree":"/Users/markusfalk/Projekte/yaawn/yaawn-45-accessibility-instructions-for-html-css","branch":"yaawn/45","sessions":[]}
+{"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":45,"kind":"issue","createdAt":"2026-10-20T13:35:57.000Z","closedAt":"2026-10-20T15:31:57.000Z","labels":["Yaawn: Story"]}
+{"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":45,"kind":"pr","number":46,"branch":"yaawn/45","state":"merged","openedAt":"2026-10-20T15:19:43.000Z","mergedAt":"2026-10-20T15:31:56.000Z","additions":566,"deletions":5,"reviewRounds":0,"comments":0}
+{"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":45,"kind":"deploy","deployedAt":"2026-10-20T16:34:05.000Z","environment":"npm","source":"github-deployments"}
+{"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":45,"kind":"deploy","deployedAt":"2026-10-20T15:32:19.000Z","environment":"github-pages","source":"github-deployments"}

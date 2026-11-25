@@ -15,6 +15,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type StepContext,
+  agentHomes,
   detectAgent,
   finishStep,
   newestClaudeSession,
@@ -160,6 +161,35 @@ const oneRecordInWindow = (): void =>
     `${usageRecord("2026-11-07T10:01:00.000Z", { input: 1_000, cached: 400, output: 50 })}\n`,
   );
 
+// A second Copilot session whose log changed after the first one's: from
+// now on it is the newest agent session on the machine.
+const newerCopilotSession = (): void => {
+  utimesSync(eventsPath, new Date(0), new Date(0));
+  const newerDir = path.join(
+    copilotHome,
+    "session-state",
+    "9b7e6a5f-4d3c-4b2a-8f1e-d9c8b7a69584",
+  );
+  mkdirSync(newerDir, { recursive: true });
+  writeFileSync(path.join(newerDir, "events.jsonl"), "");
+};
+
+describe("agent homes", () => {
+  it("reads Claude's sessions from the folder CLAUDE_CONFIG_DIR names", () => {
+    expect(agentHomes({ CLAUDE_CONFIG_DIR: "/custom/claude" }, "/home/dev").claudeHome).toBe(
+      "/custom/claude",
+    );
+  });
+
+  it("falls back to each agent's default folder below the home folder", () => {
+    expect(agentHomes({}, "/home/dev")).toEqual({
+      copilotHome: "/home/dev/.copilot",
+      claudeHome: "/home/dev/.claude",
+      vibeHome: "/home/dev/.vibe",
+    });
+  });
+});
+
 describe("step usage hardening", () => {
   it("records nothing when the step has no start marker", async () => {
     oneRecordInWindow();
@@ -233,6 +263,41 @@ describe("step usage hardening", () => {
 
     expect(loggedLines()).toEqual([]);
     expect(markers()).toEqual([]);
+  });
+
+  it("says so when another agent session became the newest since the step started", async () => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    startStep("document", context(startedAt));
+    newerCopilotSession();
+
+    await finishStep("document", 115, context(finishedAt));
+
+    expect(stderr).toHaveBeenCalledWith(
+      expect.stringMatching(/^step-usage: not recorded \(the document step was started in another session/),
+    );
+    stderr.mockRestore();
+  });
+
+  it("stays silent on a finish when no session started the step", async () => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    startStep("design", context(startedAt));
+    newerCopilotSession();
+
+    await finishStep("document", 115, context(finishedAt));
+
+    expect(stderr).not.toHaveBeenCalled();
+    stderr.mockRestore();
+  });
+
+  it("stays silent about a marker another session left more than twelve hours ago", async () => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    startStep("document", context(new Date("2026-11-06T22:04:59.000Z")));
+    newerCopilotSession();
+
+    await finishStep("document", 115, context(finishedAt));
+
+    expect(stderr).not.toHaveBeenCalled();
+    stderr.mockRestore();
   });
 
   it.skipIf(process.getuid?.() === 0)(
@@ -602,18 +667,15 @@ describe("step usage for Claude and Vibe", () => {
     expect(markerNames()).toEqual([`vibe-${vibeSessionId}-document.json`]);
   });
 
-  it("detects the agent from the newest session, then the settings, then unknown", async () => {
+  it("detects the agent from the newest session", () => {
     writeFileSync(path.join(claudeProject(), `${claudeSessionId}.jsonl`), "");
+
     expect(detectAgent(context(finishedAt))).toBe("claude");
+  });
 
-    rmSync(claudeHome, { recursive: true });
+  it("names the agent unknown when no session log is found", () => {
     rmSync(copilotHome, { recursive: true });
-    mkdirSync(path.join(mainCopy, ".yaawn"), { recursive: true });
-    const settings = path.join(mainCopy, ".yaawn", "yaawn-settings.json");
-    writeFileSync(settings, JSON.stringify({ agent: "vibe" }));
-    expect(detectAgent(context(finishedAt))).toBe("vibe");
 
-    writeFileSync(settings, JSON.stringify({ agent: "../bash" }));
     expect(detectAgent(context(finishedAt))).toBe("unknown");
   });
 

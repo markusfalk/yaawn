@@ -3,11 +3,11 @@ status: accepted
 date: 2026-10-31
 ---
 
-# The plan skill is the only contact point
+# The yaawn pipeline is the only contact point
 
 ## Context and Problem Statement
 
-yaawn ships many skills — for refining, grilling, writing, splitting, designing, implementing and verifying work — but users should meet the workflow through a single entry point. The rule in `AGENTS.md`: the contact point for users of this workflow is always only the yaawn pipeline, entered at its first step; all other skills are used by the pipeline steps under the hood. Pointing users at other skills directly is not intended, but not forbidden.
+yaawn ships many skills — for refining, grilling, writing, splitting, designing, implementing and verifying work — but users should meet the workflow through a single entry point. The rule: the contact point for users of this workflow is always only the yaawn pipeline, entered at its first step; all other skills are used by the pipeline steps under the hood. Pointing users at other skills directly is not intended, but not forbidden.
 
 ## Considered Options
 

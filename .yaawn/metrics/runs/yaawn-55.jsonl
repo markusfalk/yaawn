@@ -1,1 +1,4 @@
 {"timestamp":"2026-10-20T23:36:12.834Z","issue":55,"step":"implement","state":"done","worktree":"/Users/markusfalk/Projekte/yaawn/yaawn-55-save-plan-finds-the-plan-file-s-worktree","branch":"yaawn/55","sessions":[]}
+{"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":55,"kind":"issue","createdAt":"2026-10-20T20:04:19.000Z","closedAt":"2026-10-20T23:54:46.000Z","labels":["Yaawn: Story"]}
+{"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":55,"kind":"pr","number":58,"branch":"yaawn/55","state":"merged","openedAt":"2026-10-20T23:54:20.000Z","mergedAt":"2026-10-20T23:54:44.000Z","additions":926,"deletions":80,"reviewRounds":0,"comments":0}
+{"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":55,"kind":"deploy","deployedAt":"2026-10-20T23:55:08.000Z","environment":"github-pages","source":"github-deployments"}
