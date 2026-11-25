@@ -1,5 +1,5 @@
 ---
-about: Work that matches none of the four types.
+about: Work that matches none of the other five types.
 assignees: ""
 labels: ["Yaawn: Other", "Yaawn: To Be Refined"]
 name: Yaawn Other

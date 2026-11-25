@@ -258,7 +258,7 @@ function openLog(logPath: string): number | undefined {
   }
 }
 
-// Folds the issue's valid lines for this pull request like `yaawn metrics`
+// Folds the issue's valid lines for this pull request like `npx @yaawn/workflow metrics`
 // does — log order, later fields winning — and counts it as recorded only
 // when the fold already holds the branch, an open time, and the current
 // verification result. Any open time counts: enrichment may rewrite it in

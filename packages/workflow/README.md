@@ -148,11 +148,11 @@ The limit is 120,000 tokens. Set `contextLimitTokens` in `.yaawn/yaawn-settings.
 - **Always overwrites, except your answers.** The package is the source of truth — after `npm update @yaawn/workflow`, re-run `npx @yaawn/workflow` to sync the latest versions into your project. The exceptions are `.yaawn/yaawn-definition-of-done.md`, `.yaawn/yaawn-verification-commands.md`, and `.yaawn/yaawn-project-glossary.md`: they are only written when missing, so your team's answers survive updates. User role files in `.yaawn/roles/` are only ever created, never overwritten.
 - **Deletes yaawn files first.** Before copying, the command deletes the `yaawn-*` entries in `.yaawn/skills/`, `.yaawn/lib/`, `.yaawn/instructions/`, `.yaawn/output-styles/`, `.yaawn/personas/`, and `.github/ISSUE_TEMPLATE/`, so skills and templates the package no longer ships disappear. Do not put your own changes into `yaawn-*` files — they are replaced on every sync. Everything else (your own templates and workflows, and in `.yaawn/` your answers, roles, ADRs and plans) is left alone.
 - **Language-tagged instructions.** Instruction files named `yaawn-*.<lang>.instructions.md` (for example `yaawn-clean-code.typescript.instructions.md`) install only for the languages selected in the setup. Unchecking a language on a later run removes its instructions again.
-- **Tracked by git.** The command never touches your root `.gitignore` — `.yaawn/` is meant to be committed, so plans, logs, your definition of done, and your verification commands are shared with the team. The exception is `yaawn-settings.json`: the command writes `.yaawn/.gitignore` (replaced on every sync) to keep each developer's coding-agent choice out of git.
+- **Tracked by git.** The command never touches your root `.gitignore` — `.yaawn/` is meant to be committed, so plans, logs, your definition of done, and your verification commands are shared with the team. The exception is `yaawn-settings.json`: the command writes `.yaawn/.gitignore` (replaced on every sync) to keep each developer's coding-agent choice out of git. Committing `.yaawn/plans/` is how a yaawn session is shared with others; a project that does not want that adds `.yaawn/plans/` to its own `.gitignore`.
 - **Non-destructive.** Existing `.yaawn/` and `.github/` folders are kept — only the shipped `yaawn-*` files are replaced in them, and missing folders are created.
 - **Idempotent.** Running the install command again with the same answers changes no file and no link.
-- **Non-blocking.** If the sync fails for any reason, the command reports the error but does not fail.
-- **Interactive only.** Without a terminal, the command exits with code 1 and an error, and writes nothing. `--help`, `--version` and [`metrics`](#metrics-report) run without one.
+- **Fails visibly.** If the sync fails, the command reports the error together with what was already written, and exits with code 1.
+- **Interactive only.** Without a terminal, the command exits with code 1 and an error, and writes nothing. `--help` and `--version` run without one; [`metrics`](#metrics-report) needs a terminal too.
 - **Plain Node.js.** The installer is written in TypeScript and ships compiled in the package; `npx @yaawn/workflow` runs it directly. See [Supported platforms](#supported-platforms).
 
 ## Known limitations
@@ -168,7 +168,7 @@ The limit is 120,000 tokens. Set `contextLimitTokens` in `.yaawn/yaawn-settings.
 - **Instructions** — instruction files scoped by `applyTo:` (Copilot) and a matching `paths:` list (Claude Code); always-on files carry no `paths:`
 - **Output styles** — predefined output formatting styles
 - **Agent personas** — `.yaawn/personas/yaawn-*.md`: Developer (default), Reviewer, and Product Owner. The always-on `yaawn-personas` instruction picks the persona per task; you never choose one
-- **Issue templates** — `yaawn-*` templates for bugs, refactors, spikes, and stories; they no longer reference the Definition of Done
+- **Issue templates** — `yaawn-*` templates for stories, refactors, spikes, bug reports, prototypes, and other changes; they no longer reference the Definition of Done
 - **Definition of Done** — `.yaawn/yaawn-definition-of-done.md`, the standard checklist and its single source of truth; `/yaawn-implement` and `/yaawn-verify` read it directly
 - **Verification commands** — `.yaawn/yaawn-verification-commands.md`, the commands `/yaawn-verify` runs
 - **User roles** — `.yaawn/roles/<role-name>.role.md`, one file per role the story skills write for; Developer when the folder is missing or empty
@@ -190,7 +190,7 @@ All three are validated strictly on load. An unknown key, a missing field, or a 
 
 ## Development
 
-The installer source is TypeScript in `cli/src/`, one directory per module (`cli`, `config`, `wizard`, `sync`, `link`, `display`); the tests sit next to the code as `*.test.ts`. From the repository root:
+The installer source is TypeScript in `cli/src/`, one directory per module (`cli`, `config`, `wizard`, `sync`, `link`, `display`, `metrics`); the tests sit next to the code as `*.test.ts`. From the repository root:
 
 ```bash
 npm ci
@@ -208,7 +208,7 @@ The agent payload is edited only in `agents/`. This repository uses its own copy
 
 To release, open **Actions → Publish @yaawn/workflow → Run workflow** on `main` ([`publish-workflow.yml`](../../.github/workflows/publish-workflow.yml)), pick the version bump (`patch`, `minor`, `major`), and uncheck **dry-run**. Publishing runs only in this workflow — [the ADR](../../.yaawn/adr/release/yaawn-0001-publishing-runs-only-in-github-actions.adr.md) records why.
 
-The workflow installs the dependencies, runs the tests, audits the installer's dependencies with `npm audit`, bumps `version` in `package.json`, and runs a single `npm publish` — its `prepublishOnly` script builds `dist/`. No Go toolchain, no cross-compiling, and no platform packages. After a successful publish, the workflow deploys the website, commits `package.json` and `package-lock.json` to `main`, and pushes the tag `workflow-v<version>`.
+The workflow installs the dependencies, runs the tests, audits the installer's dependencies with `npm audit`, bumps `version` in `package.json`, and runs a single `npm publish` — its `prepublishOnly` script builds `dist/`. After a successful publish, the workflow deploys the website, commits `package.json` and `package-lock.json` to `main`, and pushes the tag `workflow-v<version>`.
 
 With **dry-run** checked, the workflow builds and runs `npm publish --dry-run` without committing or tagging.
 

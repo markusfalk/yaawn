@@ -24,6 +24,5 @@ Outside the pipeline, pick the persona that fits the task, read its file, and wo
 | Writing, refining, grilling (conceptual), or splitting work items (story, refactor, spike, bug report, other change) | Product Owner | `.yaawn/personas/yaawn-product-owner.md` |
 | Everything else — implementing, fixing, refactoring, planning, technical grilling, explaining                        | Developer     | `.yaawn/personas/yaawn-developer.md`     |
 
-- **No default persona.** If no skill forces a persona and no task row fits, ask the user which persona to use.
 - A skill that names a persona wins over this table.
 - A persona sets the mindset only. It never overrides the user's request, `AGENTS.md`, or other instructions.

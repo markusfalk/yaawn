@@ -7,7 +7,7 @@ date: 2026-10-31
 
 ## Context and Problem Statement
 
-The owl mascot appears in several places — the installer terminal and the website — and each appearance may need a different emotion. The rule in `AGENTS.md`: `owl.md` at the repository root is the single source of truth for all owl ASCII art; whenever the owl needs to be rendered, animated, or given a new emotion, `owl.md` is read first, and owl art is never invented from scratch — new emotions are added to `owl.md` following the existing format.
+The owl mascot appears in several places — the installer terminal and the website — and each appearance may need a different emotion. The rule: `owl.md` at the repository root is the single source of truth for all owl ASCII art; whenever the owl needs to be rendered, animated, or given a new emotion, `owl.md` is read first, and owl art is never invented from scratch — new emotions are added to `owl.md` following the existing format.
 
 ## Considered Options
 

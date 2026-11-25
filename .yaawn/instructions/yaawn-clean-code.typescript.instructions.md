@@ -33,7 +33,7 @@ description: "This document outlines the clean code principles and best practice
 
 ### 4. Comments and Documentation
 
-- See the Comments section of `AGENTS.md` — it is the single source of truth for when to comment and how to tag one
+- See `.yaawn/skills/yaawn-clean-code/references/comments.md` — it is the single source of truth for when to comment
 
 ### 5. Error Handling
 

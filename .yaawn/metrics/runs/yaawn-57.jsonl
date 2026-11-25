@@ -1,1 +1,12 @@
 {"timestamp":"2026-10-21T00:11:48.905Z","issue":57,"step":"implement","state":"done","worktree":"/Users/markusfalk/Projekte/yaawn/yaawn-57-make-the-recorded-coding-agent-choice-lo","branch":"yaawn/57","sessions":[]}
+<<<<<<< Updated upstream
+{"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":57,"kind":"issue","createdAt":"2026-10-20T23:43:22.000Z","closedAt":"2026-10-21T05:17:38.000Z","labels":["Yaawn: Refactor"]}
+{"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":57,"kind":"pr","number":59,"branch":"yaawn/57","state":"merged","openedAt":"2026-10-21T05:17:15.000Z","mergedAt":"2026-10-21T05:17:36.000Z","additions":157,"deletions":21,"reviewRounds":0,"comments":0}
+{"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":57,"kind":"deploy","deployedAt":"2026-10-21T05:21:37.000Z","environment":"npm","source":"github-deployments"}
+{"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":57,"kind":"deploy","deployedAt":"2026-10-21T05:18:00.000Z","environment":"github-pages","source":"github-deployments"}
+=======
+{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":57,"kind":"issue","createdAt":"2026-10-20T23:43:22.000Z","closedAt":"2026-10-21T05:17:38.000Z","labels":["Yaawn: Refactor"]}
+{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":57,"kind":"pr","number":59,"branch":"yaawn/57","state":"merged","openedAt":"2026-10-21T05:17:15.000Z","mergedAt":"2026-10-21T05:17:36.000Z","additions":157,"deletions":21,"reviewRounds":0,"comments":0}
+{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":57,"kind":"deploy","deployedAt":"2026-10-21T05:21:37.000Z","environment":"npm","source":"github-deployments"}
+{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":57,"kind":"deploy","deployedAt":"2026-10-21T05:18:00.000Z","environment":"github-pages","source":"github-deployments"}
+>>>>>>> Stashed changes

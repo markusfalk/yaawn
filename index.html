@@ -1542,7 +1542,7 @@
               <p>
                 Split oversized stories into vertical, independently deployable
                 slices with the SPIDER technique — created as standalone issues
-                once you approve, linked with <code>**Depends on:**</code>
+                once you approve, linked with native GitHub blocking links
                 where one slice needs another.
               </p>
               <span class="where">Refinement</span>
@@ -1850,6 +1850,9 @@
                 How overnight skills lay out git worktrees: a bare repository at
                 the project root, the main copy at <code>main/</code>, and one
                 worktree per issue inside the project folder — never next to it.
+                Every file a step writes for an issue — plans, metrics, glossary
+                terms, and ADRs — goes to that issue's worktree, never the main
+                copy, so it arrives with the pull request.
                 Pre-flight refuses to launch until the project uses this layout.
                 Every step that ends green commits all changes in the issue's
                 worktree and pushes its branch, setting the upstream on the

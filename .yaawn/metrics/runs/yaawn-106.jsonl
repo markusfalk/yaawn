@@ -1,1 +1,10 @@
 {"timestamp":"2026-11-06T09:32:48.223Z","issue":106,"step":"implement","state":"done","worktree":"/Users/markusfalk/Projekte/yaawn/yaawn-106-adopt-sharper-tdd-loop-practices-from-th","branch":"yaawn/106","sessions":[]}
+<<<<<<< Updated upstream
+{"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":106,"kind":"issue","createdAt":"2026-11-06T08:59:10.000Z","closedAt":"2026-11-06T11:40:43.000Z","labels":["Yaawn: Story"]}
+{"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":106,"kind":"pr","number":107,"branch":"yaawn/106","state":"merged","openedAt":"2026-11-06T11:39:08.000Z","mergedAt":"2026-11-06T11:40:42.000Z","additions":153,"deletions":18,"reviewRounds":0,"comments":0}
+{"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":106,"kind":"deploy","deployedAt":"2026-11-06T11:41:05.000Z","environment":"github-pages","source":"github-deployments"}
+=======
+{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":106,"kind":"issue","createdAt":"2026-11-06T08:59:10.000Z","closedAt":"2026-11-06T11:40:43.000Z","labels":["Yaawn: Story"]}
+{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":106,"kind":"pr","number":107,"branch":"yaawn/106","state":"merged","openedAt":"2026-11-06T11:39:08.000Z","mergedAt":"2026-11-06T11:40:42.000Z","additions":153,"deletions":18,"reviewRounds":0,"comments":0}
+{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":106,"kind":"deploy","deployedAt":"2026-11-06T11:41:05.000Z","environment":"github-pages","source":"github-deployments"}
+>>>>>>> Stashed changes

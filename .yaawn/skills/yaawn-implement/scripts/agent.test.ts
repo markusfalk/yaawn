@@ -147,6 +147,24 @@ describe("agentCli", () => {
     expect(valueAfter(args, "--effort")).toBe("low");
   });
 
+  it("treats an empty model name as absent and runs on the default model", () => {
+    settings.text = JSON.stringify({ models: { implement: "" } });
+
+    const { args } = agentCli("copilot", session);
+
+    expect(valueAfter(args, "--model")).toBe("claude-opus-5.5");
+  });
+
+  it("treats an empty effort entry as absent", () => {
+    settings.text = JSON.stringify({
+      effort: { implement: { default: "low", models: { "claude-opus-5.5": "" } } },
+    });
+
+    const { args } = agentCli("copilot", session);
+
+    expect(valueAfter(args, "--effort")).toBe("low");
+  });
+
   it("passes an unsupported effort through unchanged", () => {
     settings.text = JSON.stringify({ effort: { implement: { default: "warp-speed" } } });
 
