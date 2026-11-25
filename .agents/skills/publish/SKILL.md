@@ -117,14 +117,17 @@ Read which steps ran: `gh run view <run-id> --json jobs -q '.jobs[].steps[] | "\
 - **Failed before `Build and publish` succeeded** — nothing reached npm. Fix the cause, then dispatch again with the same bump (back to step 5).
 - **`Build and publish` succeeded, a later step failed** — the version is on npm. Never re-dispatch: the workflow would bump to the same version again and npm rejects a republish. Finish the remaining steps by hand, in order:
   1. Bump in the working tree: `git pull --ff-only origin main`, then `npm version <version> --no-git-tag-version` in `packages/workflow/`.
-  2. Hand the developer the commands — this commit and the tag are outside the release commit `AGENTS.md` allows agents to make:
+  2. Hand the developer the commands — this commit is outside the release commit `AGENTS.md` allows agents to make:
 
      ```sh
      git add packages/workflow/package.json packages/workflow/package-lock.json
      git commit -m "chore(workflow): release workflow-v<version>"
      git push origin main
-     git tag workflow-v<version>
-     git push origin workflow-v<version>
      ```
 
-  3. Once both are pushed, deploy the website — `gh workflow run deploy-pages.yml --ref main` — watch that run to the end, and confirm the three outcomes from step 5.
+  3. Once it is pushed, deploy the website — `gh workflow run deploy-pages.yml --ref main` — and watch that run to the end.
+  4. Leave the tag alone (see below). If the failed run skipped `Tag release`, report that `workflow-v<version>` is missing and that the next release's changelog (step 1) will reach back to the previous tag — the developer decides what to do about it.
+
+## Tags belong to the pipeline
+
+`workflow-v*` tags are created only by the release workflow's `Tag release` step. Never create, move, delete, or push a tag — not in recovery, not on the developer's request inside this skill — and never hand the developer tag commands. Reading tags (step 1, the success check in step 5) is fine.
