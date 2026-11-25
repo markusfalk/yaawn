@@ -1,11 +1,12 @@
-export { ConfigTooLargeError, UnmanagedLinkError } from "./errors.js";
+export { UnmanagedLinkError } from "./errors.js";
 export { linkAgents } from "./install.js";
 export {
   countLinkFailures,
   failureReason,
   hasLinkFailure,
-  KIND_CONFIG,
   KIND_SYMLINK,
+  LINK_ACTION_CREATE,
+  LINK_ACTION_REMOVE,
   LINK_CREATED,
   LINK_EXISTED,
   LINK_FAILED,
@@ -14,6 +15,7 @@ export {
   LINK_REMOVED,
   LINK_SKIPPED,
   YAAWN_DIR,
+  type LinkAction,
   type LinkEntry,
   type LinkKind,
   type LinkResult,
@@ -27,5 +29,3 @@ export {
   type LinkRemovalFailure,
   type LinkRemovalResult,
 } from "./uninstall.js";
-export { VIBE_SKILL_PATH } from "./vibe-skill-paths.js";
-export { VIBE_CONFIG } from "./vibe.js";

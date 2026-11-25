@@ -29,6 +29,8 @@ import {
 import { isSafeName, isWithin, relativeTarget } from "./names.js";
 import {
   KIND_SYMLINK,
+  LINK_ACTION_CREATE,
+  LINK_ACTION_REMOVE,
   LINK_CREATED,
   LINK_EXISTED,
   LINK_FAILED,
@@ -39,6 +41,7 @@ import {
   type LinkEntry,
   type LinkResult,
   type LinkStatus,
+  VIBE_SKILLS_LINK,
   YAAWN_DIR,
 } from "./types.js";
 
@@ -63,9 +66,15 @@ interface LinkGroup {
   readonly entryIsDir: boolean;
   /** Entry names that are never linked. */
   readonly exclude: readonly string[];
+  /**
+   * Whether the link at path is yaawn's own only while it resolves exactly
+   * to .yaawn/<source>; otherwise any link into .yaawn is own. A pinned
+   * link pointing anywhere else is never replaced or removed.
+   */
+  readonly pinsTarget: boolean;
 }
 
-/** The Vibe bridge skill; Vibe reads it through skill_paths, Claude Code must not list it. */
+/** The Vibe bridge skill; Vibe reads it through the .vibe/skills link, Claude Code must not list it. */
 const VIBE_BRIDGE_SKILL = "yaawn-instructions";
 
 /** The ELI5 output style; skills read it by path, Claude Code must not list it. */
@@ -74,7 +83,7 @@ const ELI5_OUTPUT_STYLE = "yaawn-eli5.instructions.md";
 /** The instructions Codex reads as the project's root AGENTS.md. */
 const CODEX_INSTRUCTIONS = "instructions/yaawn-codex.instructions.md";
 
-/** Every yaawn link per agent. Vibe has none: it reads .yaawn/skills through skill_paths. */
+/** Every yaawn link per agent. */
 const LAYOUT: Readonly<Record<Agent, readonly LinkGroup[]>> = {
   [AGENT_COPILOT]: [
     {
@@ -83,6 +92,7 @@ const LAYOUT: Readonly<Record<Agent, readonly LinkGroup[]>> = {
       mode: "folder",
       entryIsDir: true,
       exclude: [],
+      pinsTarget: false,
     },
     {
       path: ".github/skills",
@@ -90,6 +100,7 @@ const LAYOUT: Readonly<Record<Agent, readonly LinkGroup[]>> = {
       mode: "either",
       entryIsDir: true,
       exclude: [],
+      pinsTarget: false,
     },
   ],
   [AGENT_CLAUDE]: [
@@ -99,6 +110,7 @@ const LAYOUT: Readonly<Record<Agent, readonly LinkGroup[]>> = {
       mode: "folder",
       entryIsDir: true,
       exclude: [],
+      pinsTarget: false,
     },
     {
       path: ".claude/skills",
@@ -106,6 +118,7 @@ const LAYOUT: Readonly<Record<Agent, readonly LinkGroup[]>> = {
       mode: "entries",
       entryIsDir: true,
       exclude: [VIBE_BRIDGE_SKILL],
+      pinsTarget: false,
     },
     {
       path: ".claude/output-styles",
@@ -113,9 +126,19 @@ const LAYOUT: Readonly<Record<Agent, readonly LinkGroup[]>> = {
       mode: "entries",
       entryIsDir: false,
       exclude: [ELI5_OUTPUT_STYLE],
+      pinsTarget: false,
     },
   ],
-  [AGENT_VIBE]: [],
+  [AGENT_VIBE]: [
+    {
+      path: VIBE_SKILLS_LINK,
+      source: "skills",
+      mode: "folder",
+      entryIsDir: true,
+      exclude: [],
+      pinsTarget: true,
+    },
+  ],
   [AGENT_CODEX]: [
     {
       path: ".agents/skills",
@@ -123,6 +146,7 @@ const LAYOUT: Readonly<Record<Agent, readonly LinkGroup[]>> = {
       mode: "entries",
       entryIsDir: true,
       exclude: [VIBE_BRIDGE_SKILL],
+      pinsTarget: false,
     },
     {
       path: "AGENTS.md",
@@ -130,6 +154,7 @@ const LAYOUT: Readonly<Record<Agent, readonly LinkGroup[]>> = {
       mode: "file",
       entryIsDir: false,
       exclude: [],
+      pinsTarget: false,
     },
   ],
 };
@@ -145,11 +170,19 @@ function linksPath(group: LinkGroup): boolean {
 }
 
 /**
- * missing: nothing there; own: a symlink into .yaawn; realDir: a real
- * folder; foreign: anything else; blocked: a folder on the way is a
- * symlink, which is never looked or written through.
+ * missing: nothing there; own: a symlink into .yaawn, or for a group that
+ * pins its target, exactly to its .yaawn source; realDir: a real folder;
+ * foreign: anything else; blocked: a folder on the way is a symlink,
+ * which is never looked or written through.
  */
 type LinkState = "missing" | "own" | "realDir" | "foreign" | "blocked";
+
+/** The .yaawn source the link at relative must resolve to exactly, for a group that pins its target. */
+function pinnedSource(relative: string): string | undefined {
+  return Object.values(LAYOUT)
+    .flat()
+    .find((group) => group.pinsTarget && group.path === relative)?.source;
+}
 
 /** The agent whose links live at relative, a link path or an entry directly inside a folder of links. */
 export function managingAgent(relative: string): Agent | undefined {
@@ -173,8 +206,9 @@ export function managingAgent(relative: string): Agent | undefined {
 /**
  * Places, finds and removes the yaawn links of one project. Every link is
  * relative and points directly at a real folder or file in .yaawn. It
- * never removes, overwrites or writes through anything that is not a link
- * into .yaawn.
+ * never removes, overwrites or writes through anything that is not its
+ * own link: a link into .yaawn, or for a group that pins its target, a
+ * link exactly to its .yaawn source.
  */
 export class Linker {
   private readonly yaawnDir: string;
@@ -207,7 +241,7 @@ export class Linker {
     return this.results.splice(0);
   }
 
-  /** Lists the links of agent that point into .yaawn; it only reads the file system. */
+  /** Lists the own links of agent; it only reads the file system. */
   async installed(agent: Agent): Promise<LinkEntry[]> {
     const entries: LinkEntry[] = [];
     for (const group of LAYOUT[agent]) {
@@ -219,9 +253,9 @@ export class Linker {
   }
 
   /**
-   * Removes the link at relative only while it still points into .yaawn,
-   * then removes the folders that removal left empty. Returns the target
-   * the link pointed at, or undefined when nothing was removed.
+   * Removes the link at relative only while it is still own, then
+   * removes the folders that removal left empty. Returns the target the
+   * link pointed at, or undefined when nothing was removed.
    */
   async removeOwn(relative: string): Promise<string | undefined> {
     if ((await this.stateOf(relative)) !== "own") {
@@ -446,6 +480,7 @@ export class Linker {
         this.results.push({
           kind: KIND_SYMLINK,
           status: LINK_REMOVED,
+          action: LINK_ACTION_REMOVE,
           path: relative,
           target,
         });
@@ -454,6 +489,7 @@ export class Linker {
       this.results.push({
         kind: KIND_SYMLINK,
         status: LINK_FAILED,
+        action: LINK_ACTION_REMOVE,
         path: relative,
         target: "",
         manualCommand: `rm ${relative}`,
@@ -475,6 +511,7 @@ export class Linker {
     this.results.push({
       kind: KIND_SYMLINK,
       status,
+      action: LINK_ACTION_CREATE,
       path: relative,
       target,
       ...manual,
@@ -523,7 +560,7 @@ export class Linker {
       return "missing";
     }
     if (stats.isSymbolicLink()) {
-      return (await this.pointsIntoYaawn(linkPath)) ? "own" : "foreign";
+      return (await this.isOwnLink(relative, linkPath)) ? "own" : "foreign";
     }
     return stats.isDirectory() ? "realDir" : "foreign";
   }
@@ -544,18 +581,26 @@ export class Linker {
     return false;
   }
 
-  /** Resolves the link's target text against the link's folder, without touching the target, and checks it lies in .yaawn. */
-  private async pointsIntoYaawn(linkPath: string): Promise<boolean> {
-    let target: string;
-    try {
-      target = await readlink(linkPath);
-    } catch {
-      return false;
+  /**
+   * Whether the link at relative is own: it resolves exactly to its pinned
+   * .yaawn source when its group pins one, and into .yaawn otherwise.
+   */
+  private async isOwnLink(
+    relative: string,
+    linkPath: string,
+  ): Promise<boolean> {
+    const pinned = pinnedSource(relative);
+    if (pinned === undefined) {
+      return this.pointsIntoYaawn(linkPath);
     }
-    return isWithin(
-      this.yaawnDir,
-      path.resolve(path.dirname(linkPath), target),
-    );
+    const resolved = await resolveLinkTarget(linkPath);
+    return resolved === path.join(this.yaawnDir, ...pinned.split("/"));
+  }
+
+  /** Checks that the link's target, resolved without touching it, lies in .yaawn. */
+  private async pointsIntoYaawn(linkPath: string): Promise<boolean> {
+    const resolved = await resolveLinkTarget(linkPath);
+    return resolved !== undefined && isWithin(this.yaawnDir, resolved);
   }
 
   /** Removes relativeDir and its parents while they are empty real folders, stopping at the project root. */
@@ -574,6 +619,20 @@ export class Linker {
       await rmdir(dir);
       current = path.posix.dirname(current);
     }
+  }
+}
+
+/**
+ * Resolves the link's target text against the link's folder, without
+ * touching the target; undefined when the link cannot be read.
+ */
+async function resolveLinkTarget(
+  linkPath: string,
+): Promise<string | undefined> {
+  try {
+    return path.resolve(path.dirname(linkPath), await readlink(linkPath));
+  } catch {
+    return undefined;
   }
 }
 
