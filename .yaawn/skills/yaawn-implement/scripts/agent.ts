@@ -343,9 +343,8 @@ function settingsOrThrow(): unknown {
   return read.settings;
 }
 
-// An empty string reads as absent, as the setup treats it when it saves.
 function stringOrAbsent(value: unknown): string | undefined {
-  return typeof value === "string" && value !== "" ? value : undefined;
+  return typeof value === "string" ? value : undefined;
 }
 
 function configuredModel(kind: SessionKind): string | undefined {

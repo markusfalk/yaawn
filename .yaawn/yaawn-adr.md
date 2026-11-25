@@ -21,8 +21,6 @@ When the domain folder does not exist or holds no `*.adr.md` files, the grill ru
 2. **Slugify the domain:** lowercase kebab-case, only `a-z`, `0-9`, and `-` — no path separators, no `..`, no leading or trailing `-`.
 3. **List** the `*.adr.md` files in `.yaawn/adr/<domain>/`. Never read or write ADRs outside `.yaawn/adr/`.
 
-**Which copy.** When the grill works on an issue that has a worktree — the one the calling skill names, or the one `/yaawn-grill-design` opens for its issue — `.yaawn/adr/` means the folder in that worktree, `<worktree>/.yaawn/adr/`, for reading and for writing. Never write or change an ADR in the main copy: a change there is on no issue's branch, so it never reaches a pull request or the remote.
-
 ## Reading
 
 Read each ADR before the first round. An ADR is MADR 4.x markdown: YAML front matter with `status` and `date`, a `#` title, then `## Context and Problem Statement`, `## Considered Options`, and `## Decision Outcome` with its `### Consequences`.
@@ -59,7 +57,7 @@ Concept grills never write ADR files. Append ` [ADR]` to a line in the `## Decis
 
 Only `/yaawn-grill-design` writes ADRs. For each new topic that passes the gates — including each `[ADR]` candidate it meets — propose writing the ADR and wait for the user's answer. Write only on yes.
 
-- **Path:** `<worktree>/.yaawn/adr/<domain>/yaawn-<number>-<title>.adr.md`, in the issue's worktree (see [Detection](#detection)). Create the folder if it does not exist. Without an issue there is no worktree: write no ADR and list the candidates in the result instead.
+- **Path:** `.yaawn/adr/<domain>/yaawn-<number>-<title>.adr.md`. Create the folder if it does not exist.
 - **Number:** the highest number in that domain folder plus one, zero-padded to four digits — `0001` for the first ADR.
 - **Title:** the decision's title slugified like the domain — e.g. `yaawn-0004-cache-sessions-in-redis.adr.md`.
 - **Never overwrite** an existing file when writing a new topic; take the next number instead. Reversing an existing decision follows [Reversing](#reversing).
@@ -97,6 +95,6 @@ Chosen option: "<Option 1>", because <reason>.
 
 A reversed decision updates its existing ADR in place — exactly one record per topic. Only `/yaawn-grill-design` reverses, and only after the user confirms.
 
-1. Edit the existing ADR file in the issue's worktree — keep its file name and number. Never write a second ADR for the same topic.
+1. Edit the existing ADR file — keep its file name and number. Never write a second ADR for the same topic.
 2. Rewrite its content with the template for the new decision: set `status` to `accepted` and `date` to today.
 3. Do not keep the earlier wording in the file. Git version history holds it.

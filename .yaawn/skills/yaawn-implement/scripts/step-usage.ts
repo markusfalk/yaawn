@@ -30,7 +30,8 @@ import {
   newestCodexDayFolders,
   sumRolloutTokens,
 } from "./codex-rollout.js";
-import { type AgentName } from "../../../lib/yaawn-agents.js";
+import { type AgentName, agentNames } from "../../../lib/yaawn-agents.js";
+import { settingsPath } from "../../../lib/yaawn-paths.js";
 import {
   type PeakContext,
   claudeWindowPeak,
@@ -130,9 +131,7 @@ type Fields = Record<string, unknown>;
 
 const markersDir = `${metricsDir}/step-markers`;
 const maxMarkerBytes = 4 * 1024;
-// A marker older than this is a leftover of an earlier day's session, not a
-// step still running in another session.
-const takeoverWindowMs = 12 * 60 * 60 * 1000;
+const maxSettingsBytes = 64 * 1024;
 const usageRecordMarker = '"session.usage_record"';
 const jsonlExtension = ".jsonl";
 // Plain names only: no leading dot, so never "." or ".."; a leading "-" is
@@ -288,9 +287,28 @@ function newestSession(context: StepContext): RunningSession | null {
   );
 }
 
-// The newest session's owner, else "unknown".
+// The settings file is read like any untrusted file: bounded, no symlink,
+// and only a known agent name passes.
+function settingsAgent(mainCopy: string): AgentName | null {
+  try {
+    const settings = fieldsOf(
+      JSON.parse(
+        readBoundedRegularFile(path.join(mainCopy, settingsPath), maxSettingsBytes),
+      ),
+    );
+    return agentNames.find((agent) => agent === settings?.agent) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function fallbackAgent(context: StepContext): DetectedAgent {
+  return settingsAgent(context.mainCopy) ?? "unknown";
+}
+
+// The newest session's owner, else the settings agent, else "unknown".
 export function detectAgent(context: StepContext): DetectedAgent {
-  return newestSession(context)?.agent ?? "unknown";
+  return newestSession(context)?.agent ?? fallbackAgent(context);
 }
 
 function markerName(
@@ -631,38 +649,14 @@ function stepSession(
   };
 }
 
-// Without a session, the marker names the agent as "unknown", so the step is
-// still logged with its duration as "no data".
+// Without a session, the marker names only the agent from the settings (or
+// "unknown"), so the step is still logged with its duration as "no data".
 export function startStep(step: RecordedStep, context: StepContext): void {
   const session = newestSession(context);
-  const agent = session?.agent ?? "unknown";
+  const agent = session?.agent ?? fallbackAgent(context);
   writeMarker(markerPath(context.mainCopy, markerName(session, agent, step)), {
     startedAt: context.now,
   });
-}
-
-// A recent marker for this step that is not this session's own means the
-// step did start, but another agent session on the machine has been written
-// to since: the newest session is no longer the one that started the step.
-function startedInAnotherSession(step: RecordedStep, context: StepContext): boolean {
-  const dir = path.join(context.mainCopy, markersDir);
-  if (!realEntry(dir)?.isDirectory) return false;
-  return readdirSync(dir)
-    .filter((name) => name.endsWith(`-${step}.json`))
-    .map((name) => readMarker(path.join(dir, name)))
-    .some(
-      (marker) =>
-        marker !== null &&
-        context.now.getTime() - marker.startedAt.getTime() < takeoverWindowMs,
-    );
-}
-
-// Nothing is recorded either way; the line keeps the miss from being silent.
-function reportTakeover(step: RecordedStep, context: StepContext): void {
-  if (!startedInAnotherSession(step, context)) return;
-  console.error(
-    `step-usage: not recorded (the ${step} step was started in another session — a different agent session on this machine was written to more recently than the one that started the step)`,
-  );
 }
 
 // Without a marker nothing is recorded: the step never started in this
@@ -675,13 +669,10 @@ export async function finishStep(
   context: StepContext,
 ): Promise<StepMetric | null> {
   const session = newestSession(context);
-  const agent = session?.agent ?? "unknown";
+  const agent = session?.agent ?? fallbackAgent(context);
   const marker = markerPath(context.mainCopy, markerName(session, agent, step));
   const started = readMarker(marker);
-  if (!started) {
-    reportTakeover(step, context);
-    return null;
-  }
+  if (!started) return null;
   const durationMs = Math.max(
     0,
     context.now.getTime() - started.startedAt.getTime(),
@@ -752,24 +743,13 @@ async function liveIssueWorktree(
   return anyIssueWorktreeFromPorcelain(listPorcelain(), issue);
 }
 
-// Where each agent keeps its session logs: the folder its own environment
-// variable names, else its default below the user's home.
-export function agentHomes(
-  env: NodeJS.ProcessEnv,
-  home: string,
-): Pick<StepContext, "copilotHome" | "claudeHome" | "vibeHome"> {
-  return {
-    copilotHome: env.COPILOT_HOME || path.join(home, ".copilot"),
-    claudeHome: env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"),
-    vibeHome: env.VIBE_HOME || path.join(home, ".vibe"),
-  };
-}
-
 function liveContext(): StepContext {
   return {
     mainCopy: mainCopy(),
     issueWorktree: liveIssueWorktree,
-    ...agentHomes(process.env, homedir()),
+    copilotHome: process.env.COPILOT_HOME || path.join(homedir(), ".copilot"),
+    claudeHome: path.join(homedir(), ".claude"),
+    vibeHome: process.env.VIBE_HOME || path.join(homedir(), ".vibe"),
     codexHome: codexHome(),
     now: new Date(),
   };

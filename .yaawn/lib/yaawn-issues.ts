@@ -2,7 +2,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { errorMessage, firstLine } from "./yaawn-errors.js";
 import { gh, ghGraphql, ghRepositoryGraphql } from "./yaawn-gh.js";
 import { progressPath } from "./yaawn-paths.js";
-import { allStepsChecked } from "./yaawn-progress.js";
 
 // The issues a skill works on: fetched with gh, with their native GitHub
 // blocking links.
@@ -54,7 +53,8 @@ export async function resolveTargets(parent: number): Promise<Issue[]> {
 
 export function isDone(issue: number): boolean {
   if (!existsSync(progressPath(issue))) return false;
-  return allStepsChecked(readFileSync(progressPath(issue), "utf-8"));
+  const progress = readFileSync(progressPath(issue), "utf-8");
+  return progress.includes("- [x]") && !progress.includes("- [ ]");
 }
 
 type IssueState = "OPEN" | "CLOSED";

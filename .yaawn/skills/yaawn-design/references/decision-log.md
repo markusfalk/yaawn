@@ -10,7 +10,6 @@ The decision log at `<worktree>/.yaawn/plans/yaawn-<issue>-decisions.md` is the 
 - Append every resolved grill question immediately, before asking the next round — one line each under `## Decisions`: `- <topic>: <decision> — <reason>`. Decisions accepted in a bulk round are logged the same way, marked `(bulk)`.
 - Also record the rollout strategy, domain ownership per change, and — where the strategy uses them — the chosen seam with its call sites and the flag key under `## Decisions`.
 - Log every checklist branch that does not apply as `- <topic>: n/a — <reason>`, so a resumed session does not raise it again. The same holds for every skipped exploration (see [exploration.md](./exploration.md)).
-- Log every accepted ADR that constrains the plan under `## Decisions` as `- <topic>: <what the ADR requires for this issue> — settled by <ADR file name> (from ADR)`. It is settled input, like a `(from issue)` decision.
 - Record every open question with its owner under `## Questions`.
 - Never rewrite earlier entries. If a decision changes, append the new one and mark the old one `(superseded)`.
 

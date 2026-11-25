@@ -1,6 +1,6 @@
 ---
 name: yaawn-grill-other
-description: Grilling session that stress-tests an "other change" issue — work that matches none of story, refactor, spike, bug report, or prototype — over its goal, why now, and done means, in rounds of questions, until the user and agent share an understanding of what changes and why now, and no assumption stays unstated. Use when the user wants to stress-test such a change before finalizing it. For how the change will be built, use /yaawn-grill-design.
+description: Grilling session that stress-tests an "other change" issue — work that matches none of story, refactor, spike, or bug report — over its goal, why now, and done means, in rounds of questions, until the user and agent share an understanding of what changes and why now, and no assumption stays unstated. Use when the user wants to stress-test such a change before finalizing it. For how the change will be built, use /yaawn-grill-design.
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
   author: markusfalk
@@ -16,7 +16,7 @@ Load [`.yaawn/yaawn-grilling.md`](../../../.yaawn/yaawn-grilling.md) and follow 
 
 Load [`.yaawn/yaawn-adr.md`](../../../.yaawn/yaawn-adr.md) and follow it for a concept grill — infer the domain, read its Architecture Decision Records before the first round, surface the accepted ones a question touches, and ask whether one an answer contradicts should be reversed — updated in place. Never write ADR files.
 
-**Re-route:** if an answer reveals that the work matches a story, a refactor, a spike, a bug report, or a prototype, it is not an other change. Stop grilling, say which type it matches, and send it back to the type picker — `/yaawn-refine` routes it.
+**Re-route:** if an answer reveals that the work matches a story, a refactor, a spike, or a bug report, it is not an other change. Stop grilling, say which type it matches, and send it back to the type picker — `/yaawn-refine` routes it.
 
 ## Fact sources
 

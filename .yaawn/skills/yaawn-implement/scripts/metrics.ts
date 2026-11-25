@@ -25,7 +25,7 @@ import {
 // .yaawn/plans/ may be deleted at any time, so every run and step record is
 // appended to the issue's own JSONL log in its worktree, which is meant to be
 // committed: token usage and failures can then be observed over time. Read
-// the logs with `npx @yaawn/workflow metrics` or any tool, e.g. jq.
+// the logs with `yaawn metrics` or any tool, e.g. jq.
 
 export const metricsDir = ".yaawn/metrics";
 export const issueMetricsDir = `${metricsDir}/runs`;
@@ -100,7 +100,7 @@ export interface StepMetric {
 
 // Outcome lines record what an issue's work produced, next to its run lines
 // in the same log: the pull request, its deployment, the issue's value class
-// and lifecycle. `npx @yaawn/workflow metrics` folds them per issue in log order, later
+// and lifecycle. `yaawn metrics` folds them per issue in log order, later
 // recorded fields winning, so a line only carries the fields it knows.
 export const outcomeKinds = ["pr", "deploy", "value-class", "issue"] as const;
 export type OutcomeKind = (typeof outcomeKinds)[number];
@@ -158,7 +158,7 @@ export type OutcomeMetric =
 // One line of the issue's metrics log.
 type MetricLine = RunMetric | StepMetric | OutcomeMetric;
 
-// Outcome lines must read back in `npx @yaawn/workflow metrics`, so they are validated
+// Outcome lines must read back in `yaawn metrics`, so they are validated
 // field by field before they are written, and bounded like the report reads
 // them: a bogus field fails the append instead of landing in the log.
 const maxBranchLength = 255;
@@ -310,9 +310,7 @@ export function outcomeMetricOf(value: unknown): OutcomeMetric {
 // untrusted: never follow a symlink, never read unbounded, never accept a
 // file that did not parse and validate.
 const maxLaneMetricBytes = 1024 * 1024;
-// A retried Codex session runs as "<label> retry <n>" (sessions.ts), the
-// name the metrics report folds back into the session it retried.
-const sessionLabelPattern = /^[A-Za-z0-9._-]{1,100}(?: retry [1-9]\d{0,2})?$/;
+const sessionLabelPattern = /^[A-Za-z0-9._-]{1,100}$/;
 
 type Fields = Record<string, unknown>;
 

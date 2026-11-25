@@ -2,7 +2,7 @@
 about: Do some limited research.
 assignees: ""
 labels: ["Yaawn: Spike", "Yaawn: To Be Refined"]
-name: Yaawn Spike
+name: Yawn Spike
 projects: []
 title: ""
 ---

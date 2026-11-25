@@ -5,7 +5,6 @@ The two checks of `/yaawn-design` step 4. Read it right after the plan file is w
 **Self-check** — a property of the text, checked against the decision log the plan was built from:
 
 - [ ] Every open question is phrased as a question
-- [ ] Every `(from ADR)` decision in the log is reflected in the plan: as a `### Design Decisions` row, and — where the ADR requires a file to change — in `### Files to Change` and a `### LLM Plan` step
 - [ ] Every path mentioned in the `### LLM Plan` steps is listed in `### Files to Change`, and every entry there is repo-relative (no `..`, no absolute path)
 - [ ] The `Rollout strategy` row comes first and matches the decision log; for ship directly, it records a reason
 - [ ] The `Rollout strategy` row follows the recorded flag decision: `flag: yes` → branch by abstraction + feature flag or feature flag only; `flag: no` or no `Rollout flag` row → ship directly; a decision the codebase contradicts has an open question owned by the product owner

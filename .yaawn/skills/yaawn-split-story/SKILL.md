@@ -133,7 +133,7 @@ Create the new issues **in delivery order** (step 5), so every dependency alread
    | Bug        | `yaawn-bug-report.md` | Summary, steps to reproduce, current behavior, expected behavior      |
    | Refactor   | `yaawn-refactor.md`   | The goal under `## Goal`                                              |
 
-2. Write the body to a temporary file created with `mktemp` — never to a file in the repository — and remove it after step 3: the template's body (without its frontmatter) with the slice's content filled in per the table above. Keep every other template section as it is. Do not add a `## Dependencies` section or a `**Depends on:**` line — the script sets native blocking links instead.
+2. Write the body to a file: the template's body (without its frontmatter) with the slice's content filled in per the table above. Keep every other template section as it is. Do not add a `## Dependencies` section or a `**Depends on:**` line — the script sets native blocking links instead.
 3. Run:
 
    ```sh
@@ -150,7 +150,7 @@ Then tell the user to start a **new session** for each new issue and run `/yaawn
 
 ### 8. Comment the Rationale and Close the Original
 
-Post a comment on the original issue that records **why** the story was split this way, so the split decision can be reconstructed later. Write it to a temporary file created with `mktemp` — never to a file in the repository — post it with `gh issue comment <original> --body-file <file>`, and remove the file afterwards.
+Post a comment on the original issue that records **why** the story was split this way, so the split decision can be reconstructed later.
 
 The comment must cover:
 

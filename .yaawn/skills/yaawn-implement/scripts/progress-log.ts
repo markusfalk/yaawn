@@ -1,26 +1,37 @@
 import { progressPath } from "../../../lib/yaawn-paths.js";
 import {
-  checkedStepCount,
-  parseUncheckedSteps,
-  progressLines,
-} from "../../../lib/yaawn-progress.js";
-import {
   maxSessionFileBytes,
   readSessionFile,
   writeReportFile,
 } from "./session-files.js";
 
 // Reads the progress log a session writes: which steps are checked, and
-// which step the next implement chunk works. What counts as a step is
-// defined once, in lib/yaawn-progress.ts.
-export { checkedStepCount, parseUncheckedSteps };
+// which step the next implement chunk works.
 
 const maxChunkStepLength = 500;
 const firstChunkStep =
   "No progress log exists yet: create it, then work its first unchecked step.";
+const uncheckedStepPattern = /^\s*- \[ \] (.*)$/;
+const checkedStepPattern = /^\s*- \[x\]/;
 const uncheckedBlockingFixPattern = /^\s*- \[ \] Fix \d+ — blocking —/m;
 const verificationFixesHeading = "## Verification fixes";
 const sectionHeadingPattern = /^## /;
+
+function progressLines(progressLog: string): string[] {
+  return progressLog.replace(/\r\n/g, "\n").split("\n");
+}
+
+export function parseUncheckedSteps(progressLog: string): string[] {
+  return progressLines(progressLog)
+    .map((line) => uncheckedStepPattern.exec(line)?.[1].trim())
+    .filter((step): step is string => step !== undefined && step !== "");
+}
+
+export function checkedStepCount(progressLog: string): number {
+  return progressLines(progressLog).filter((line) =>
+    checkedStepPattern.test(line),
+  ).length;
+}
 
 function isControlCharacter(character: string): boolean {
   const code = character.codePointAt(0) ?? 0;
