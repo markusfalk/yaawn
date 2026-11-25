@@ -136,12 +136,12 @@ Once pre-flight lists no unanswered question for a target, mark it ready and ass
 
 ```sh
 gh label create "Yaawn: Ready To Implement" --description "Plan saved, open questions answered" # only if the label does not exist yet
-gh issue edit "<target>" --add-label "Yaawn: Ready To Implement" --assignee @me
+gh issue edit "<target>" --add-label "Yaawn: Ready To Implement" --add-assignee @me
 ```
 
 Check whether the label exists with `gh label list --search "Yaawn: Ready To Implement"`.
 
-Assigning yourself is the claim that follows a planning session for that one issue — it is fine there. But a `--ready` launch never assigns anything: it implements only issues already assigned to you and stops on unassigned ready issues (the `FAIL` above). Never run the `--assignee @me` command for other ready issues or to make a `--ready` launch pick them up — the human decides who claims them, or removes the label.
+Assigning yourself is the claim that follows a planning session for that one issue — it is fine there. But a `--ready` launch never assigns anything: it implements only issues already assigned to you and stops on unassigned ready issues (the `FAIL` above). Never run the `--add-assignee @me` command for other ready issues or to make a `--ready` launch pick them up — the human decides who claims them, or removes the label.
 
 ## 4. Launch
 
