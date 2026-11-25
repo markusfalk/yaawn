@@ -877,6 +877,50 @@ describe("finish: pull request setting", () => {
     );
   });
 
+  describe("an already-open pull request without assignee", () => {
+    const openUrl = "https://github.com/owner/repo/pull/90";
+
+    const ghAnswering = (edit: () => Promise<string>): void => {
+      vi.mocked(gh).mockImplementation(async (args: string[]) => {
+        if (args.includes("assignees")) return "0\n";
+        if (args[1] === "edit") return edit();
+        return '{"number":90,"createdAt":"2026-11-17T09:00:00Z"}\n';
+      });
+    };
+
+    beforeEach(() => {
+      vi.mocked(openPullRequestUrl).mockResolvedValueOnce(openUrl);
+    });
+
+    it("is assigned to the developer", async () => {
+      ghAnswering(async () => "");
+
+      await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+
+      expect(gh).toHaveBeenCalledWith(["pr", "edit", openUrl, "--add-assignee", "@me"]);
+    });
+
+    it("still finishes and warns when the assignment fails", async () => {
+      ghAnswering(async () => {
+        throw new Error("HTTP 502: 502 Bad Gateway");
+      });
+
+      expect(await finish(issue.number, okSwitch(), probeWith(), pullRequestOn)).toBe(
+        true,
+      );
+
+      expect(printed(log)).toContain(
+        "WARN could not assign the pull request to you: HTTP 502: 502 Bad Gateway",
+      );
+    });
+  });
+
+  it("never checks the assignee of a pull request it just opened", async () => {
+    await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+
+    expect(vi.mocked(gh).mock.calls.flat(2)).not.toContain("assignees");
+  });
+
   it("removes the labels and offers the removal after opening the pull request", async () => {
     await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
 

@@ -145,6 +145,17 @@ export async function createPullRequest(
   return url;
 }
 
+// A create that GitHub carried out but answered with an error (say, a 502)
+// can leave the pull request without its assignee, and the retry only finds
+// it. Assigns the developer then; a pull request someone already assigned is
+// left as it is. True when it assigned.
+export async function assignIfUnassigned(url: string): Promise<boolean> {
+  const assignees = await gh(["pr", "view", url, "--json", "assignees", "--jq", ".assignees | length"]);
+  if (assignees.trim() !== "0") return false;
+  await gh(["pr", "edit", url, "--add-assignee", "@me"]);
+  return true;
+}
+
 export interface PullRequestOutcomeInput {
   readonly issue: number;
   readonly url: string;

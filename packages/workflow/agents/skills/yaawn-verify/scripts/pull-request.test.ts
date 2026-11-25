@@ -22,6 +22,7 @@ import {
 } from "../../yaawn-implement/scripts/temp-git.fixture.js";
 import {
   type PushedState,
+  assignIfUnassigned,
   createPullRequest,
   defaultBranchFailure,
   parseVerifyResult,
@@ -154,6 +155,26 @@ describe("createPullRequest", () => {
         "yaawn/25-verify-executed-plan-works",
       ],
     );
+  });
+});
+
+describe("assignIfUnassigned", () => {
+  const url = "https://github.com/owner/repo/pull/90";
+
+  it("assigns the current GitHub user to a pull request without assignee", async () => {
+    ghMock.mockResolvedValueOnce("0\n").mockResolvedValueOnce("");
+
+    await assignIfUnassigned(url);
+
+    expect(ghMock).toHaveBeenLastCalledWith(["pr", "edit", url, "--add-assignee", "@me"]);
+  });
+
+  it("leaves a pull request that already has an assignee as it is", async () => {
+    ghMock.mockResolvedValueOnce("1\n");
+
+    await assignIfUnassigned(url);
+
+    expect(ghMock).toHaveBeenCalledOnce();
   });
 });
 
