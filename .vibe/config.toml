@@ -1,1 +1,4 @@
+# Project skills live in .yaawn/skills; .vibe/skills is a symlink to ../.yaawn/skills,
+# which Vibe discovers natively (project scope). skill_paths entries resolve against the
+# process cwd, not the project, so they don't work from Vibe Desktop.
 skill_paths = [".yaawn/skills"]
