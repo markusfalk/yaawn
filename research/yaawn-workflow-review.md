@@ -297,7 +297,7 @@ Each line is sized as one issue.
 
 1. **Are plans and transcripts committed?** The docs disagree. Recommendation: commit the small files a later step reads, ignore the rest (3.2). **Decided 2026-11-25: each project decides; committing them shares a session. See the decision log.**
 2. **May scripts commit and push?** If yes, `AGENTS.md` needs the exception and every push needs the metrics-only check. If no, option A in 3.3. **Decided 2026-11-25: yes, for every pipeline step; see the decision log and story #151.**
-3. **Twelve type-specific grill and writer skills, or two with an argument?** Recommendation: two, but only after the type table exists.
+3. **Twelve type-specific grill and writer skills, or two with an argument?** Recommendation: two, but only after the type table exists. **Decided 2026-11-25: the twelve skills stay; the type list with tests is issue #155.**
 4. **Keep ADR installer-0002 (runtime JSON config)?** Recommendation: supersede it; nothing benefits from "no rebuild".
 5. **Should `/yaawn-extract-learnings` and prototypes appear in the metrics at all?** Today they cannot. Option A or B in 3.3 decides this as a side effect.
 
@@ -325,6 +325,7 @@ Decisions taken while walking through the findings one by one, starting 2026-11-
 | Document contradictions (section 1.2) and the smaller leftovers | Accepted as one batch ("fix all"). A: Developer is the default persona. B: as recommended. C and D: the proposed defaults. | 2026-11-25 | Applied; details below. Synced; templates and metrics README identical in both copies. Full suite passes with git's language pinned to English (69 files, 2,066 tests); lint, typecheck and the CLI type check pass. |
 | ADRs in `AGENTS.md` (item 11 of the document batch) | Owner's instruction: remove ADR from `AGENTS.md` | 2026-11-25 | Applied. The section "Rules from architecture decisions" and the ADR link in the payload section were removed; `AGENTS.md` mentions no ADR. Section 3.4's suggestion to put always-on rules back into `AGENTS.md` is thereby declined, except for the payload rule. |
 | ADRs in the design step (section 2, point F) | Owner's instruction: the design skill reads the ADRs of its own domain only | 2026-11-25 | Applied in the payload, synced. `/yaawn-design` now says that its grill reads the accepted ADRs of the issue's domain, and tells it to log each one that constrains the plan as a `(from ADR)` decision; the decision-log format names that entry, and the plan review checks that every such decision is reflected in the plan, including a file the ADR requires to change. A first version also read the ADR titles of other domains; it was withdrawn on the owner's instruction, so reading stays limited to the inferred domain for every grill. |
+| Section 5, decision 3: twelve type-specific grill and writer skills, or two | Keep the twelve skills. Create an issue for one list of work-item types with tests. | 2026-11-25 | No code change. Created refactor [#155](https://github.com/markusfalk/yaawn/issues/155): the types are listed once with template, label, writer, grill and next step, and tests fail when another place names a different set. Merging the skills is not planned; the list would be its precondition if that changes. |
 
 ### Found during the walkthrough
 
