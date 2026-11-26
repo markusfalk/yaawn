@@ -1,0 +1,1 @@
+{"timestamp":"2026-11-26T13:17:27.397Z","issue":167,"step":"refine","state":"done","agent":"claude","durationMs":850097,"sessions":[{"session":"refine","usage":{"allAgents":{"inputTokens":2704269,"cachedTokens":2661463,"outputTokens":21266}},"peakContext":{"tokens":154949,"kind":"peak"},"durationMs":850097}]}
