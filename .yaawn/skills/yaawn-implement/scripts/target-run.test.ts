@@ -15,10 +15,10 @@ import {
   readStepStates,
   suitesPath,
 } from "../../../lib/yaawn-verification.js";
-import { laneResult as failedLaneResult } from "./lane-results.js";
+import { failedLaneCause, laneResult as failedLaneResult } from "./lane-results.js";
 import type { LaneRun } from "./parallel.js";
 import { emptyReviewReport } from "./review-report.js";
-import { reportFinalResult } from "./run-result.js";
+import { reportFinalResult, targetCause } from "./run-result.js";
 import { workingTreeFingerprint } from "../../../lib/yaawn-verification.js";
 import { summaryPath } from "./session-files.js";
 import type { SessionHandle } from "./session-specs.js";
@@ -357,6 +357,17 @@ describe("run", () => {
     blockers: new Map(),
   });
 
+  // The cause id the run hands on for target 97, and the last line of its
+  // block in the lane result the run wrote.
+  const handedOnCause = async (): Promise<{ id: string | null; line: string | undefined }> => {
+    const outcome = await runInOrder([target(97)], laneHandle());
+    reportFinalResult(97, outcome, "copilot", false);
+    return {
+      id: targetCause(outcome.states.get(97) ?? "pending", outcome.blockers.get(97)),
+      line: lastLineOf(laneResultText(), 97),
+    };
+  };
+
   beforeEach(() => {
     boundary.issueLabels = [];
     boundary.agentPrompts = [];
@@ -510,6 +521,15 @@ describe("run", () => {
     );
   });
 
+  it("hands on the agent-not-ready cause its To-unblock line names when a stage's agent is not installed", async () => {
+    saveAgents({ ...copilotStages.agents, review: "claude" });
+
+    expect(await handedOnCause()).toEqual({
+      id: "agent-not-ready",
+      line: "**To unblock:** the review stage's agent claude is not ready — install it or log in to it again, then relaunch the lane",
+    });
+  });
+
   describe("implement repairs", () => {
     const progressPath = ".yaawn/plans/yaawn-97-progress.md";
     // The repair block stub is "repair <repair-verdict>": appended to the
@@ -638,6 +658,26 @@ describe("run", () => {
       expect(lastLineOf(laneResultText(), 97)).toBe(
         "**To unblock:** plan step 1 is still unchecked — finish it by hand, then relaunch the lane",
       );
+    });
+
+    it("hands on the gave-up cause its To-unblock line names after giving up on a plan step", async () => {
+      boundary.actOut = stuckUntilRepaired(() => undefined);
+
+      expect(await handedOnCause()).toEqual({
+        id: "gave-up",
+        line: "**To unblock:** plan step 1 is still unchecked — finish it by hand, then relaunch the lane",
+      });
+    });
+
+    it("hands on the gh-login cause its To-unblock line names when gh's login expired", async () => {
+      boundary.planFetchError =
+        "the token for github.com has expired; please run 'gh auth login' to re-authenticate";
+      boundary.issueViews = 1;
+
+      expect(await handedOnCause()).toEqual({
+        id: "gh-login",
+        line: "**To unblock:** gh login expired — re-authentication needed: run `gh auth login` on this machine, then relaunch the run",
+      });
     });
 
     it("skips the lane's next target after an outside cause and ends both results with the same To-unblock line", async () => {
@@ -947,6 +987,15 @@ describe("run", () => {
         succeeded,
         unblockLine: lastLineOf(laneResult(), 97),
       }).toEqual({ succeeded: false, unblockLine: weakenedUnblockLine("fix") });
+    });
+
+    it("hands on the weakened-test cause its To-unblock line names when a fix repair weakened a test", async () => {
+      boundary.actOut = fixRepairedWith(loosenTest);
+
+      expect(await handedOnCause()).toEqual({
+        id: "weakened-test",
+        line: weakenedUnblockLine("fix"),
+      });
     });
 
     it("passes the lane after one repair review when the fix repair weakened no test", async () => {
@@ -1340,6 +1389,16 @@ describe("run", () => {
         mergeCommitParents: 2,
         shared: "ours\ntheirs\n",
       });
+    });
+
+    it("hands on the main-conflict cause its To-unblock line names when the conflict session leaves conflict markers", async () => {
+      laneCommits({ "shared.txt": "ours\n" });
+      writeCommands(["grep -q theirs shared.txt"]);
+      commitIn(".", "verification command");
+      mainMovesAhead("shared.txt", "theirs\n");
+      boundary.actOut = resolvingConflicts(() => undefined);
+
+      expect(await handedOnCause()).toEqual({ id: "main-conflict", line: conflictUnblockLine });
     });
 
     it("aborts the merge and fails the lane naming the conflicting files when the conflict session leaves conflict markers", async () => {
@@ -1741,6 +1800,35 @@ describe("laneResult without a lane result file", () => {
     const result = failedLaneResult(failedLane("verify"), allDoneResult);
 
     expect(result.startsWith(`${allDoneResult}\n\n`)).toBe(true);
+  });
+
+  it("hands on the unknown cause of a lane that ended without a result, whose To-unblock line names no cause", () => {
+    const lane = failedLane("review");
+
+    expect({
+      id: failedLaneCause(lane, null),
+      line: failedLaneResult(lane, null).split("\n").at(-1),
+    }).toEqual({
+      id: "unknown",
+      line: "**To unblock:** the lane ended without a result in the review stage — relaunch the lane",
+    });
+  });
+
+  it("hands on the unknown cause of a lane that failed after its all-done result", () => {
+    expect(failedLaneCause(failedLane("verify"), allDoneResult)).toBe("unknown");
+  });
+
+  it("hands on no cause for a failed result the lane wrote, which names its own causes", () => {
+    const written = ["--- summary", "#97 failed", "run result: 0 done, 1 failed (#97), 0 skipped"].join("\n\n");
+
+    expect(failedLaneCause(failedLane("implement"), written)).toBeNull();
+  });
+
+  it("hands on no cause for a done lane", () => {
+    const lane = failedLane("verify");
+    lane.state = "done";
+
+    expect(failedLaneCause(lane, allDoneResult)).toBeNull();
   });
 
   it("returns a failed result the lane wrote unchanged", () => {

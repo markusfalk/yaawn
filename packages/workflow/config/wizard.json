@@ -312,6 +312,25 @@
     "metricsAggregatesPrOpen": "PR open",
     "metricsAggregatesPrClosed": "closed",
     "metricsAggregatesNoPr": "no PR",
-    "metricsAggregatesPrUnknown": "PR state unknown"
+    "metricsAggregatesPrUnknown": "PR state unknown",
+    "metricsFailureCausesTitle": "Failure causes",
+    "metricsFailedLanes": "Failed lanes: {count}",
+    "metricsCauseAgentLogin": "expired agent login",
+    "metricsCauseGhLogin": "expired gh login",
+    "metricsCauseUndeclaredTool": "undeclared tool",
+    "metricsCauseDiskFull": "full disk",
+    "metricsCauseAgentOutage": "agent service outage",
+    "metricsCauseGithubOutage": "GitHub outage",
+    "metricsCauseAgentNotReady": "agent not ready",
+    "metricsCauseMainConflict": "unresolvable conflict with main",
+    "metricsCauseWeakenedTest": "weakened test",
+    "metricsCauseBlockedStep": "blocked step",
+    "metricsCauseGaveUp": "gave up",
+    "metricsCauseUnknown": "cause unknown",
+    "metricsCauseNotRecorded": "cause not recorded",
+    "metricsCauseInside": "inside",
+    "metricsCauseOutside": "outside",
+    "metricsAgentComparisonTitle": "Agent comparison (failed/ran stages)",
+    "metricsNoLaneFailed": "No lane has failed."
   }
 }

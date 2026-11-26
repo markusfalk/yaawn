@@ -8,6 +8,7 @@ import {
   type AgentSession,
   agentCli,
   agentToolFailure,
+  failedStageFields,
   readLaneTimeouts,
   readStageAgents,
 } from "./agent.js";
@@ -472,6 +473,30 @@ describe("readStageAgents", () => {
       failure:
         '.yaawn/yaawn-settings.json: no agent saved for the review stage; unknown agent "/bin/sh" for the fix stage (expected one of: copilot, claude, vibe, codex) — re-run the setup (npx @yaawn/workflow)',
     });
+  });
+});
+
+describe("failedStageFields", () => {
+  afterEach(() => {
+    settings.text = null;
+  });
+
+  it("names the failed stage with the agent the settings assign to it", () => {
+    settings.text = JSON.stringify({ agents: { review: "codex" } });
+
+    expect(failedStageFields("review")).toEqual({ stage: "review", stageAgent: "codex" });
+  });
+
+  it("keeps the stage and leaves out an agent the settings cannot name", () => {
+    settings.text = JSON.stringify({ agents: { review: "/bin/sh" } });
+
+    expect(failedStageFields("review")).toEqual({ stage: "review" });
+  });
+
+  it("records neither stage nor agent when no stage started", () => {
+    settings.text = JSON.stringify({ agents: { review: "codex" } });
+
+    expect(failedStageFields(undefined)).toEqual({});
   });
 });
 

@@ -179,3 +179,122 @@ describe("run: metrics issue picker", () => {
     expect(outcome.stderr).toBe(`${fill(messages.metricsPickerFailed, { error: "tty lost really" })}\n`);
   });
 });
+
+describe("run: metrics issue details failures", () => {
+  it("shows a failed run's local date, stage and cause name under the runs line", async () => {
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      [
+        usageRunLine(301, { timestamp: "2026-11-01T08:00:00.000Z" }),
+        failedLane(301, "2026-11-03T12:00:00.000Z", { cause: "disk-full", stage: "review", stageAgent: "claude" }),
+      ].join("\n") + "\n",
+    );
+
+    const outcome = await harness.run(["metrics"], { prompts: pickingIssue(301) });
+
+    expect(failureRows(outcome.stdout, 301)).toEqual([
+      [localDateOf("2026-11-03T12:00:00.000Z"), "review", "full disk"],
+    ]);
+  });
+
+  it("lists the failed runs oldest first, an older one without a cause or stage as cause not recorded", async () => {
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      [
+        failedLane(302, "2026-11-04T12:00:00.000Z", { cause: "gave-up", stage: "fix" }),
+        failedLane(302, "2026-11-02T12:00:00.000Z"),
+      ].join("\n") + "\n",
+    );
+
+    const outcome = await harness.run(["metrics"], { prompts: pickingIssue(302) });
+
+    expect(failureRows(outcome.stdout, 302)).toEqual([
+      [localDateOf("2026-11-02T12:00:00.000Z"), "-", "cause not recorded"],
+      [localDateOf("2026-11-04T12:00:00.000Z"), "fix", "gave up"],
+    ]);
+  });
+
+  it("shows cause unknown for an unknown or unlisted cause, never the id from the log", async () => {
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      [
+        failedLane(303, "2026-11-02T12:00:00.000Z", { cause: "unknown", stage: "implement" }),
+        failedLane(303, "2026-11-03T12:00:00.000Z", { cause: "rm-rf-everything", stage: "verify" }),
+      ].join("\n") + "\n",
+    );
+
+    const outcome = await harness.run(["metrics"], { prompts: pickingIssue(303) });
+
+    expect({ rows: failureRows(outcome.stdout, 303), rawId: outcome.stdout.includes("rm-rf-everything") }).toEqual({
+      rows: [
+        [localDateOf("2026-11-02T12:00:00.000Z"), "implement", "cause unknown"],
+        [localDateOf("2026-11-03T12:00:00.000Z"), "verify", "cause unknown"],
+      ],
+      rawId: false,
+    });
+  });
+
+  it("shows no failures block for an issue without failed implement runs", async () => {
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      [
+        usageRunLine(304, { timestamp: "2026-11-01T08:00:00.000Z" }),
+        runLine({ issue: 304, timestamp: "2026-11-02T08:00:00.000Z", state: "stopped", stage: "review" }),
+        runLine({ issue: 304, step: "verify", timestamp: "2026-11-03T08:00:00.000Z", state: "failed", cause: "gave-up" }),
+        failedLane(305, "2026-11-04T12:00:00.000Z", { cause: "disk-full", stage: "review" }),
+      ].join("\n") + "\n",
+    );
+
+    const outcome = await harness.run(["metrics"], { prompts: pickingIssue(304) });
+
+    expect(failureRows(outcome.stdout, 304)).toEqual([]);
+  });
+
+  it("fits each failure row into 40 columns, shortening the cause before the date or stage", async () => {
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      `${failedLane(306, "2026-11-03T12:00:00.000Z", { cause: "main-conflict", stage: "summarize" })}\n`,
+    );
+
+    const outcome = await harness.run(["metrics"], { prompts: pickingIssue(306), columns: 40 });
+
+    const lines = failureLines(outcome.stdout, 306);
+    expect({
+      widths: lines.map((line) => Array.from(line).length <= 40),
+      cells: failureRows(outcome.stdout, 306).map(([date, stage, cause]) => [date, stage, /^unresolvable.*…$/.test(cause ?? "")]),
+    }).toEqual({
+      widths: [true],
+      cells: [[localDateOf("2026-11-03T12:00:00.000Z"), "summarize", true]],
+    });
+  });
+});
+
+/** A failed implement run of the issue at the given time. */
+function failedLane(issue: number, timestamp: string, fields: Readonly<Record<string, unknown>> = {}): string {
+  return runLine({ issue, timestamp, state: "failed", ...fields });
+}
+
+/** A picker that opens the issue's details once, then quits. */
+function pickingIssue(issue: number): Prompts {
+  return scriptedPicker([`#${String(issue)}`, harness.messages().metricsQuit], []);
+}
+
+/** The local date of an ISO timestamp as YYYY-MM-DD. */
+function localDateOf(timestamp: string): string {
+  return localMinute(timestamp).slice(0, "YYYY-MM-DD".length);
+}
+
+/** The lines of the issue's details between its runs line and its agents line. */
+function failureLines(stdout: string, issue: number): readonly string[] {
+  const lines = stdout.split("\n");
+  const title = lines.findIndex((line) => line.includes(fill(harness.messages().metricsIssueDetailsTitle, { issue: `#${String(issue)}` })));
+  expect(title).toBeGreaterThanOrEqual(0);
+  const runs = title + 1;
+  const agents = lines.findIndex((line, index) => index > runs && line.startsWith("Agents:"));
+  return lines.slice(runs + 1, agents);
+}
+
+/** The cells of each failure row, split at the two-space column gaps. */
+function failureRows(stdout: string, issue: number): readonly (readonly string[])[] {
+  return failureLines(stdout, issue).map((line) => line.trim().split(/ {2,}/));
+}

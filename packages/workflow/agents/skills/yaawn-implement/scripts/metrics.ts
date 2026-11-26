@@ -10,8 +10,9 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { type AgentName, agentNames } from "../../../lib/yaawn-agents.js";
+import { type RecordedCause, UNKNOWN_CAUSE, isFailureCause } from "./failure-causes.js";
 import type { PeakContext } from "./peak.js";
-import type { LaneOutcomeState, StageLabel } from "./stages.js";
+import { type LaneOutcomeState, STAGES, type Stage, type StageLabel } from "./stages.js";
 import { valueLabelPrefix, yaawnLabelPrefix } from "../../../lib/yaawn-labels.js";
 import { plansDir } from "../../../lib/yaawn-paths.js";
 import type { TokenCount } from "../../../lib/yaawn-tokens.js";
@@ -58,8 +59,19 @@ export interface LaneSession extends NamedSessionUsage {
   agent?: AgentName;
 }
 
-// What the lane writes into its own metrics file.
-export interface LaneMetric {
+// Why a lane failed, recorded on failed lines only: the cause id its
+// To-unblock line names ("unknown" when no path names one), the stage it
+// failed in (absent when no stage started) and the agent the settings assign
+// to that stage. Only ids and names from fixed lists: never message content.
+export interface LaneFailure {
+  cause: RecordedCause;
+  stage?: Stage;
+  stageAgent?: AgentName;
+}
+
+// What the lane writes into its own metrics file. A failed lane's final
+// write adds its failure; the progress writes after each session never do.
+export interface LaneMetric extends Partial<LaneFailure> {
   issue: number;
   state: RunMetricState;
   agent: AgentName;
@@ -74,8 +86,13 @@ export interface RunMetric {
   issue?: number;
   step: "implement";
   state: RunMetricState;
-  // Only for stopped lanes: the stage the lane was stopped in.
+  // Only for failed lanes: why the lane failed (see LaneFailure).
+  cause?: RecordedCause;
+  // For stopped lanes: the stage the lane was stopped in. For failed lanes:
+  // the stage it failed in, absent when no stage started.
   stage?: StageLabel;
+  // Only for failed lanes: the agent the settings assign to the failed stage.
+  stageAgent?: AgentName;
   agent: AgentName;
   debug: boolean;
   prototype: boolean;
@@ -412,6 +429,24 @@ export function parseLaneSessions(value: unknown, issue: number): LaneSession[] 
   );
 }
 
+// The failure a lane's final write recorded, read as untrusted data: a
+// listed cause id is kept, any other cause becomes "unknown"; an unknown
+// stage or agent is dropped. null when the lane recorded no failure — a
+// done lane, a lane that died before its final write, or a malformed file.
+export function parseLaneFailure(value: unknown, issue: number): LaneFailure | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const fields = value as Fields;
+  if (fields.issue !== issue || fields.state !== "failed") return null;
+  if (!Object.hasOwn(fields, "cause")) return null;
+  const stage = STAGES.find((known) => known === fields.stage);
+  const stageAgent = agentNames.find((name) => name === fields.stageAgent);
+  return {
+    cause: isFailureCause(fields.cause) ? fields.cause : UNKNOWN_CAUSE,
+    ...(stage === undefined ? {} : { stage }),
+    ...(stageAgent === undefined ? {} : { stageAgent }),
+  };
+}
+
 // Appends one line. O_NOFOLLOW: never append through a symlink planted at
 // the log path; the whole line goes out in one write.
 export function appendRunMetric(
@@ -509,17 +544,30 @@ function readBoundedJson(file: string, maxBytes: number): unknown {
   }
 }
 
-// Reads the lane's metrics file from its worktree. Anything unreadable or
-// malformed yields no sessions, never a failure: the log records the run
-// either way.
-export function readLaneSessions(
-  file: string,
-  issue: number,
-): LaneSession[] {
-  try {
-    return parseLaneSessions(readBoundedJson(file, maxLaneMetricBytes), issue);
-  } catch {
-    return [];
-  }
+export interface LaneRecord {
+  sessions: LaneSession[];
+  failure: LaneFailure | null;
 }
+
+// Reads the lane's metrics file from its worktree, once. Anything unreadable
+// or malformed yields no sessions and no failure, never a failed append: the
+// log records the run either way.
+export function readLaneRecord(file: string, issue: number): LaneRecord {
+  let value: unknown;
+  try {
+    value = readBoundedJson(file, maxLaneMetricBytes);
+  } catch {
+    return { sessions: [], failure: null };
+  }
+  let sessions: LaneSession[];
+  try {
+    sessions = parseLaneSessions(value, issue);
+  } catch {
+    sessions = [];
+  }
+  return { sessions, failure: parseLaneFailure(value, issue) };
+}
+
+export const readLaneSessions = (file: string, issue: number): LaneSession[] =>
+  readLaneRecord(file, issue).sessions;
 

@@ -19,6 +19,7 @@ import {
 } from "../wizard/index.js";
 import { aggregatesOf } from "./aggregates.js";
 import { renderAggregates } from "./aggregates-render.js";
+import { isFailedLane } from "./failures.js";
 import { renderIssueDetails } from "./issue-details-render.js";
 import { type IssueRuns, issuesOf, pickerLabel } from "./issue-picker.js";
 import {
@@ -164,9 +165,12 @@ async function pickIssues(
   }
 }
 
-/** The log has something to report: a run with token data, or a logged outcome even when no run has token data. */
+/**
+ * The log has something to report: a run with token data, a failed lane, whose cause matters even without usage, or
+ * a logged outcome even when no run has token data.
+ */
 function hasReportableData(log: MetricsLog): boolean {
-  return log.runs.some(hasTokenData) || log.outcomes.length > 0;
+  return log.runs.some(hasTokenData) || log.runs.some(isFailedLane) || log.outcomes.length > 0;
 }
 
 /** The log with the outcomes learned from GitHub after its logged ones, as the logs will read them. */

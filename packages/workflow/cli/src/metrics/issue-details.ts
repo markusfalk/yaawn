@@ -1,4 +1,6 @@
+import { type CauseBucket, causeBucketOf, isFailedLane } from "./failures.js";
 import {
+  type LaneStage,
   type LoggedOutcome,
   type LoggedRun,
   type LoggedSession,
@@ -107,6 +109,15 @@ export interface IssueDetails {
   readonly absentPr: AbsentPr | undefined;
   /** The issue's lifecycle milestones, oldest first. */
   readonly timeline: Timeline;
+  /** The issue's failed implement runs (lanes), oldest first; failed runs of other steps are left out. */
+  readonly failedRuns: readonly FailedRun[];
+}
+
+/** One failed lane of an issue: when it failed, the stage it failed in (undefined for none) and its cause. */
+export interface FailedRun {
+  readonly time: number;
+  readonly stage: LaneStage | undefined;
+  readonly cause: CauseBucket;
 }
 
 /** What a missing pull request means for an issue whose type expects that. */
@@ -177,7 +188,16 @@ export function issueDetailsOf(
     pr,
     absentPr: pr === undefined ? absentPrOf(outcomes) : undefined,
     timeline: timelineOf(runs, outcomes, pr, now),
+    failedRuns: failedRunsOf(runs),
   };
+}
+
+/** The failed lanes oldest first (ties: file order), each with its stage and the cause it counts under. */
+function failedRunsOf(runs: readonly LoggedRun[]): readonly FailedRun[] {
+  return runs
+    .filter(isFailedLane)
+    .sort((a, b) => a.time - b.time)
+    .map((run) => ({ time: run.time, stage: run.stage, cause: causeBucketOf(run) }));
 }
 
 /** A spike's missing pull request is its expected outcome, a prototype's means it was never merged. */

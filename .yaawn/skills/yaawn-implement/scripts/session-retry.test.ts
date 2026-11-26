@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import {
   type CauseCheckOptions,
-  type FailureCause,
+  type ClassifiedCause,
   type SessionOutput,
   classifyCommandFailure,
   classifyGhFailure,
@@ -14,6 +14,9 @@ import {
   isOutsideCause,
   minFreeDiskBytes,
   missingToolName,
+  type OutsideCause,
+  outsideCauseId,
+  outsideCauseLine,
   parseResetTime,
   toolDeclaration,
 } from "./session-retry.js";
@@ -167,13 +170,13 @@ const claudeResult = (fields: Record<string, unknown>) => ({
   ...fields,
 });
 
-const usageLimit = (resetAt: number | null): FailureCause => ({ kind: "usage-limit", resetAt });
-const outage: FailureCause = { kind: "outage" };
-const fullDisk: FailureCause = { kind: "full-disk" };
-const expiredLogin = (tool: AgentName | "gh"): FailureCause => ({ kind: "expired-login", tool });
+const usageLimit = (resetAt: number | null): ClassifiedCause => ({ kind: "usage-limit", resetAt });
+const outage: ClassifiedCause = { kind: "outage" };
+const fullDisk: ClassifiedCause = { kind: "full-disk" };
+const expiredLogin = (tool: AgentName | "gh"): ClassifiedCause => ({ kind: "expired-login", tool });
 
 describe("classifySession for claude", () => {
-  it.each<[string, SessionOutput, FailureCause]>([
+  it.each<[string, SessionOutput, ClassifiedCause]>([
     [
       "a 5-hour limit in the result event",
       failed({ resultEvent: claudeResult({ result: claudeFiveHourLimit, api_error_status: 429, api_error: "usage_limit_reached" }) }),
@@ -248,7 +251,7 @@ describe("classifySession for claude", () => {
 });
 
 describe("classifySession for codex", () => {
-  it.each<[string, string[], FailureCause]>([
+  it.each<[string, string[], ClassifiedCause]>([
     ["a usage limit that resets today", [codexUsageLimitToday], usageLimit(at(10, 26, 15, 5))],
     ["a usage limit that resets on a date", [codexUsageLimitLater], usageLimit(at(10, 28, 15, 5))],
     ["a 429 after retries", [codexRetryLimit429], usageLimit(null)],
@@ -277,7 +280,7 @@ describe("classifySession for codex", () => {
 });
 
 describe("classifySession for copilot", () => {
-  it.each<[string, string[], FailureCause]>([
+  it.each<[string, string[], ClassifiedCause]>([
     ["a rate limit that resets in hours", [copilotRateLimitInHours], usageLimit(now + 125 * minutes)],
     ["a rate limit that resets on a date", [copilotRateLimitOnDate], usageLimit(at(10, 28, 15, 5))],
     ["a rate limit that resets in under a minute", [copilotRateLimitUnderAMinute], usageLimit(now + 60_000)],
@@ -299,7 +302,7 @@ describe("classifySession for copilot", () => {
 });
 
 describe("classifySession for vibe", () => {
-  it.each<[string, string[], FailureCause]>([
+  it.each<[string, string[], ClassifiedCause]>([
     ["exceeded rate limits", [vibeRateLimit], usageLimit(null)],
     ["a provider 429", [vibeStatus429], usageLimit(null)],
     ["an invalid API key", [vibeInvalidApiKey], expiredLogin("vibe")],
@@ -386,7 +389,7 @@ describe("classifySession check order and limits", () => {
 });
 
 describe("classifyGhFailure", () => {
-  it.each<[string, string[], FailureCause]>([
+  it.each<[string, string[], ClassifiedCause]>([
     ["an expired token", [ghTokenExpired], expiredLogin("gh")],
     ["bad credentials", [ghBadCredentials], expiredLogin("gh")],
     ["no login", ghNotLoggedIn, expiredLogin("gh")],
@@ -413,7 +416,7 @@ describe("classifyGhFailure", () => {
 });
 
 describe("isOutsideCause", () => {
-  it.each<[FailureCause, boolean]>([
+  it.each<[ClassifiedCause, boolean]>([
     [expiredLogin("gh"), true],
     [fullDisk, true],
     [{ kind: "undeclared-tool", tool: "vitest" }, true],
@@ -784,4 +787,21 @@ describe("parseResetTime", () => {
       expect(parseResetTime(text, now)).toBeNull();
     },
   );
+});
+
+describe("outsideCauseId", () => {
+  it.each<[string, OutsideCause, string, string]>([
+    ["claude's expired login", { kind: "expired-login", tool: "claude" }, "agent-login", "claude login expired"],
+    ["codex's expired login", { kind: "expired-login", tool: "codex" }, "agent-login", "codex authentication expired"],
+    ["gh's expired login", { kind: "expired-login", tool: "gh" }, "gh-login", "gh login expired"],
+    ["an agent's lasting outage", { kind: "lasting-outage", tool: "copilot" }, "agent-outage", "copilot stayed unreachable"],
+    ["gh's lasting outage", { kind: "lasting-outage", tool: "gh" }, "github-outage", "gh stayed unreachable"],
+    ["a full disk", { kind: "full-disk" }, "disk-full", "the disk is full"],
+    ["an undeclared tool", { kind: "undeclared-tool", tool: "shellcheck" }, "undeclared-tool", "needs shellcheck, which the project declares nowhere"],
+  ])("hands on the same cause for %s that its line names", (_name, cause, id, named) => {
+    expect({ id: outsideCauseId(cause), named: outsideCauseLine(cause).includes(named) }).toEqual({
+      id,
+      named: true,
+    });
+  });
 });

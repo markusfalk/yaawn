@@ -17,6 +17,11 @@ export const RUN_STEPS = ["refine", "design", "document", "implement", "verify"]
 
 export type RunStep = (typeof RUN_STEPS)[number];
 
+/** The stages of an overnight lane, in run order; a failed or stopped line names the one it ended in. */
+const LANE_STAGES = ["implement", "summarize", "review", "fix", "verify"] as const;
+
+export type LaneStage = (typeof LANE_STAGES)[number];
+
 /** The token counts of one agent, or of all agents together, in one session. */
 export interface AgentUsage {
   readonly inputTokens: number;
@@ -50,6 +55,11 @@ export interface LoggedSession {
  * One logged run of a workflow step. issue is undefined when it is not a number, branch and agent when not a string,
  * durationMs when it is not a non-negative whole number of milliseconds. unassigned is true only when the line says
  * the session that ran the step could not be named with certainty, so its usage was not assigned to any session.
+ * cause is read on failed lines only: undefined when the line has no cause key (not recorded), UNKNOWN_CAUSE when
+ * its value is not non-empty text of at most MAX_NAME_LENGTH characters, else the recorded text, still unchecked.
+ * stage is the lane stage a failed or stopped line ended in; undefined unless it is one of LANE_STAGES. stageAgent
+ * is read on failed lines only: the agent the settings assign to that stage, undefined unless it is non-empty text
+ * of at most MAX_NAME_LENGTH characters. A bad value is dropped and the line stays readable.
  */
 export interface LoggedRun {
   readonly time: number;
@@ -58,6 +68,9 @@ export interface LoggedRun {
   readonly branch: string | undefined;
   readonly agent: string | undefined;
   readonly state: RunState;
+  readonly cause: string | undefined;
+  readonly stage: LaneStage | undefined;
+  readonly stageAgent: string | undefined;
   readonly durationMs: number | undefined;
   readonly unassigned: boolean;
   readonly sessions: readonly LoggedSession[];
@@ -467,10 +480,21 @@ function parseRun(value: Readonly<Record<string, unknown>>): LoggedRun | undefin
     branch: typeof branch === "string" ? branch : undefined,
     agent: typeof agent === "string" ? agent : undefined,
     state,
+    cause: state === "failed" ? causeOf(value) : undefined,
+    stage: state === "done" ? undefined : LANE_STAGES.find((known) => known === value["stage"]),
+    stageAgent: state === "failed" ? boundedText(value["stageAgent"], MAX_NAME_LENGTH) : undefined,
     durationMs: isCount(durationMs) ? durationMs : undefined,
     unassigned: value["unassigned"] === true,
     sessions: sessions.filter(isRecord).map(parseSession),
   };
+}
+
+/** The cause id a failed line uses when the lane could not tell why it failed; a bad cause value reads as it too. */
+export const UNKNOWN_CAUSE = "unknown";
+
+/** A bad cause value never makes the line unreadable; only an absent cause key reads as not recorded. */
+function causeOf(value: Readonly<Record<string, unknown>>): string | undefined {
+  return "cause" in value ? (boundedText(value["cause"], MAX_NAME_LENGTH) ?? UNKNOWN_CAUSE) : undefined;
 }
 
 function parseJson(line: string): unknown {

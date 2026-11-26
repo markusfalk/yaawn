@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import type { AgentName } from "../../../lib/yaawn-agents.js";
+import { type FailureCause, type UnblockCall, unblockText } from "./failure-causes.js";
 
 // How long the lane waits before it reruns a session (or a gh call) that hit
 // a usage limit or an outage.
@@ -57,41 +58,48 @@ export type OutsideCause =
   // Set by the run, never by the classifier: an outage outlasted its waits.
   | { readonly kind: "lasting-outage"; readonly tool: AgentName | "gh" };
 
-export type FailureCause =
+export type ClassifiedCause =
   | { readonly kind: "usage-limit"; readonly resetAt: number | null }
   | { readonly kind: "outage" }
   | OutsideCause;
 
-export const isOutsideCause = (cause: FailureCause): cause is OutsideCause =>
+export const isOutsideCause = (cause: ClassifiedCause): cause is OutsideCause =>
   cause.kind === "expired-login" ||
   cause.kind === "full-disk" ||
   cause.kind === "undeclared-tool" ||
   cause.kind === "lasting-outage";
 
-const loginCommands: Record<AgentName | "gh", string> = {
-  claude: "run `claude auth login`",
-  codex: "run `codex login`",
-  copilot: "run `copilot`, then `/login`",
-  vibe: "run `vibe --setup`",
-  gh: "run `gh auth login`",
-};
+// The id and To-unblock parameters of an outside cause. The tool names come
+// from a fixed set, or passed missingToolName's allow-list. <subject> is
+// what needs the undeclared tool.
+export function outsideUnblockCall(
+  cause: OutsideCause,
+  subject = "the run",
+): UnblockCall<FailureCause> {
+  switch (cause.kind) {
+    case "expired-login":
+      return cause.tool === "gh"
+        ? { cause: "gh-login", params: {} }
+        : { cause: "agent-login", params: { agent: cause.tool } };
+    case "lasting-outage":
+      return cause.tool === "gh"
+        ? { cause: "github-outage", params: {} }
+        : { cause: "agent-outage", params: { agent: cause.tool } };
+    case "full-disk":
+      return { cause: "disk-full", params: {} };
+    case "undeclared-tool":
+      return { cause: "undeclared-tool", params: { tool: cause.tool, subject } };
+  }
+}
+
+// The classifier hands on this id; the tool stays out of it.
+export const outsideCauseId = (cause: OutsideCause): FailureCause =>
+  outsideUnblockCall(cause).cause;
 
 // The one line that names an outside cause and how to remove it. It carries
-// no raw output: the tool names come from a fixed set, or passed
-// missingToolName's allow-list. <subject> is what needs the undeclared tool.
-export function outsideCauseLine(cause: OutsideCause, subject = "the run"): string {
-  if (cause.kind === "full-disk") {
-    return "the disk is full — free space on this machine, then relaunch the run";
-  }
-  if (cause.kind === "lasting-outage") {
-    return `${cause.tool} stayed unreachable for about an hour — check its service status and this machine's network, then relaunch the run`;
-  }
-  if (cause.kind === "undeclared-tool") {
-    return `${subject} needs ${cause.tool}, which the project declares nowhere — install it, then relaunch the lane`;
-  }
-  const expired = cause.tool === "codex" ? "codex authentication expired" : `${cause.tool} login expired`;
-  return `${expired} — re-authentication needed: ${loginCommands[cause.tool]} on this machine, then relaunch the run`;
-}
+// no raw output.
+export const outsideCauseLine = (cause: OutsideCause, subject?: string): string =>
+  unblockText(outsideUnblockCall(cause, subject));
 
 export interface SessionOutput {
   // null: killed by a signal — the stop or timeout path, never classified.
@@ -157,7 +165,7 @@ export function classifySession(
   agent: AgentName,
   output: SessionOutput,
   options: CauseCheckOptions,
-): FailureCause | null {
+): ClassifiedCause | null {
   if (output.code === 0 || output.code === null) return null;
   try {
     return causeOf(sessionEvidence(agent, output), agent, options);
@@ -169,7 +177,7 @@ export function classifySession(
 export function classifyGhFailure(
   lines: readonly string[],
   options: CauseCheckOptions,
-): FailureCause | null {
+): ClassifiedCause | null {
   try {
     return causeOf({ lines: tailOf(lines), signals: [] }, "gh", options);
   } catch {
@@ -201,7 +209,7 @@ function causeOf(
   evidence: Evidence,
   tool: AgentName | "gh",
   options: CauseCheckOptions,
-): FailureCause | null {
+): ClassifiedCause | null {
   if (diskIsFull(evidence.lines, options.freeBytes)) return { kind: "full-disk" };
   const signals = new Set([...evidence.signals, ...lineSignals(evidence.lines)]);
   if (signals.has("expired-login")) return { kind: "expired-login", tool };

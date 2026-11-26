@@ -1,12 +1,18 @@
+import {
+  type GaveUpWording,
+  type RecordedCause,
+  type UnblockCall,
+  unblockText,
+} from "./failure-causes.js";
 import { namedFiles, plainText } from "./result-text.js";
 import type {
   RepairReviewStage,
   RepairStatus,
   RepairVerdict,
 } from "./session-files.js";
-import { type OutsideCause, outsideCauseLine } from "./session-retry.js";
+import { type OutsideCause, outsideUnblockCall } from "./session-retry.js";
 import type { SessionHandle } from "./session-specs.js";
-import { type Stage, type StageLabel, laneStartedLabel } from "./stages.js";
+import type { Stage, StageLabel } from "./stages.js";
 
 // What stopped a failed target, and the one run-written line that tells the
 // Developer how to unblock it. Every agent- or command-derived part of the
@@ -52,8 +58,6 @@ export type Blocker =
 
 const unblockLead = "**To unblock:** ";
 const maxFieldLength = 150;
-const relaunchLane = "then relaunch the lane";
-const checkReviewAgent = `check the review agent's output in the session log, ${relaunchLane}`;
 
 function field(text: string): string {
   const plain = plainText(text);
@@ -80,81 +84,89 @@ function stuckPointName(at: StuckPoint): string {
   }
 }
 
-function gaveUpText(at: StuckPoint): string {
-  const name = stuckPointName(at);
+function gaveUpWording(at: StuckPoint): GaveUpWording {
   switch (at.kind) {
     case "plan-step":
-      return `${name} is still unchecked — finish it by hand, ${relaunchLane}`;
+      return "unchecked";
     case "fix-step":
-      return at.step === null
-        ? `${name} are still unchecked — finish them by hand, ${relaunchLane}`
-        : `${name} is still unchecked — finish it by hand, ${relaunchLane}`;
+      return at.step === null ? "all-unchecked" : "unchecked";
     case "verification-command":
-      return `${name} still fails — fix it by hand, ${relaunchLane}`;
+      return "still-fails";
     case "review-chunk":
     case "repair-review":
-      return `${name} has no readable report — ${checkReviewAgent}`;
+      return "no-report";
   }
 }
 
 // The tool an outside cause names is plain too: a verdict's comes from an
 // agent.
-function outsideText(cause: OutsideCause, subject: string | undefined): string {
+function outsideCall(cause: OutsideCause, subject: string | undefined): UnblockCall {
   const plainCause =
     cause.kind === "undeclared-tool" ? { ...cause, tool: field(cause.tool) } : cause;
-  return subject === undefined
-    ? outsideCauseLine(plainCause)
-    : outsideCauseLine(plainCause, field(subject));
+  return outsideUnblockCall(plainCause, subject === undefined ? undefined : field(subject));
 }
 
-function outsideVerdictText(verdict: OutsideVerdict): string {
-  if (verdict.cause === "undeclared tool")
-    return outsideText({ kind: "undeclared-tool", tool: verdict.tool }, "a repair");
-  return verdict.cause === "expired login"
-    ? `a repair found an expired login — log in to the coding agent again, ${relaunchLane}`
-    : outsideCauseLine({ kind: "full-disk" });
-}
-
-function laneEndedText(stage: StageLabel): string {
-  const where =
-    stage === laneStartedLabel ? "before its first stage" : `in the ${stage} stage`;
-  return `the lane ended without a result ${where} — relaunch the lane`;
-}
-
-function conflictText(blocker: Extract<Blocker, { kind: "conflict" }>): string {
-  const conflicts = `merging main into the branch conflicts in ${filesField(blocker.files)}`;
-  return blocker.aborted
-    ? `${conflicts} — the run aborted that merge: merge ${field(blocker.ref)} into the branch again, resolve the conflicts by hand, commit the merge, ${relaunchLane}`
-    : `${conflicts} — resolve the conflict by hand, commit the merge, ${relaunchLane}`;
-}
-
-function blockerText(blocker: Blocker): string {
-  switch (blocker.kind) {
-    case "outside":
-      return outsideText(blocker.cause, blocker.subject);
-    case "outside-verdict":
-      return outsideVerdictText(blocker.verdict);
-    case "conflict":
-      return conflictText(blocker);
-    case "weakened-test":
-      return `a repair weakened a test in ${filesField(blocker.files)} — restore its checks by hand, delete the ${blocker.stage} stage's saved repair diffs in .yaawn/plans/, ${relaunchLane}`;
-    case "blocked":
-      return `${stuckPointName(blocker.at)} cannot pass — rework the plan`;
-    case "gave-up":
-      return gaveUpText(blocker.at);
-    case "agent-not-ready":
-      return `the ${blocker.stage} stage's agent ${field(blocker.agent)} is not ready — install it or log in to it again, ${relaunchLane}`;
-    case "stage-failed":
-      return `the ${blocker.stage} stage failed — fix the cause, ${relaunchLane}`;
-    case "lane-ended":
-      return laneEndedText(blocker.stage);
-    case "lane-failed-after-result":
-      return `the lane failed after its result reported every target done — check the lane's output for the error, ${relaunchLane}`;
+function outsideVerdictCall(verdict: OutsideVerdict): UnblockCall {
+  switch (verdict.cause) {
+    case "undeclared tool":
+      return outsideCall({ kind: "undeclared-tool", tool: verdict.tool }, "a repair");
+    case "full disk":
+      return outsideUnblockCall({ kind: "full-disk" });
+    case "expired login":
+      return { cause: "agent-login", params: { agent: null } };
   }
 }
 
+// Every agent- or command-derived part is sanitized here, before it reaches
+// a template.
+function blockerCall(blocker: Blocker): UnblockCall {
+  switch (blocker.kind) {
+    case "outside":
+      return outsideCall(blocker.cause, blocker.subject);
+    case "outside-verdict":
+      return outsideVerdictCall(blocker.verdict);
+    case "conflict":
+      return {
+        cause: "main-conflict",
+        params: {
+          files: filesField(blocker.files),
+          ref: field(blocker.ref),
+          aborted: blocker.aborted,
+        },
+      };
+    case "weakened-test":
+      return {
+        cause: "weakened-test",
+        params: { files: filesField(blocker.files), stage: blocker.stage },
+      };
+    case "blocked":
+      return { cause: "blocked-step", params: { point: stuckPointName(blocker.at) } };
+    case "gave-up":
+      return {
+        cause: "gave-up",
+        params: { point: stuckPointName(blocker.at), wording: gaveUpWording(blocker.at) },
+      };
+    case "agent-not-ready":
+      return {
+        cause: "agent-not-ready",
+        params: { stage: blocker.stage, agent: field(blocker.agent) },
+      };
+    case "stage-failed":
+      return { cause: "unknown", params: { where: "stage-failed", stage: blocker.stage } };
+    case "lane-ended":
+      return { cause: "unknown", params: { where: "lane-ended", stage: blocker.stage } };
+    case "lane-failed-after-result":
+      return { cause: "unknown", params: { where: "after-result" } };
+  }
+}
+
+// The cause id a failure path hands on: the same one its To-unblock line
+// names.
+export const blockerCause = (blocker: Blocker): RecordedCause =>
+  blockerCall(blocker).cause;
+
 export const unblockLine = (blocker: Blocker): string =>
-  `${unblockLead}${blockerText(blocker)}`;
+  `${unblockLead}${unblockText(blockerCall(blocker))}`;
 
 // A cause outside the project: the lane's remaining targets would meet it
 // too, so they are not run.

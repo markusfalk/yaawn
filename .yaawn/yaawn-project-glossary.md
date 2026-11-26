@@ -2,9 +2,11 @@
 
 The project's own settled terms. Technical grilling (`/yaawn-grill-design`) adds each term here the moment it settles, as `- **Term** — definition`, in alphabetical order — terms and short definitions only, no implementation details.
 - **ADR** — an Architecture Decision Record: a permanent document capturing one significant architectural decision with its context, rationale, and consequences. Stored in `.yaawn/adr/<domain>/` and written by design grills when a decision passes all three ADR gates.
+- **Agent comparison** — the part of the run statistics that shows, for each coding agent, how many of the stages it ran failed with a cause tied to it, out of all the stages it ran, and that share in percent.
 - **Context limit** — the context size, in tokens, above which a session is considered at risk of working less well; 120,000 unless the project settings set another value.
 - **Declarative code** — code that states the desired outcome (the what) instead of the step-by-step control flow (the how)
 - **Duration** — the wall-clock time a run or a session took, from its start to its end, recorded for every run state (done, failed, stopped). Runs logged before durations were recorded have none and show "-".
+- **Failure cause** — the named reason an overnight lane failed, from a fixed list; the lane's "To unblock:" line and its run-metrics line name the same cause. Each cause lies inside or outside the project; causes inside the project and the agent's own expired login or service outage are tied to the agent of the stage that failed. A failed lane logged before causes were recorded shows "cause not recorded", a newer one without a listed cause "cause unknown".
 - **GitHub project** — a GitHub Projects board. Issue templates name the boards their issues are added to in the frontmatter `projects` field.
 - **Give-up rule** — the rule that ends a stage of the overnight run as failed: after 2 repair sessions in a row without progress, or after 10 repair sessions in that stage.
 - **Installer** — the `@yaawn/workflow` command (`npx @yaawn/workflow`) that syncs yaawn's agent files into a consumer project and runs the setup wizard.

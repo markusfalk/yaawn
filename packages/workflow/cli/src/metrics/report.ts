@@ -12,6 +12,7 @@ import {
   type UnreadableLine,
   YAAWN_LABEL_PREFIX,
 } from "./log-reader.js";
+import { type AgentShare, agentSharesOf, type FailureCauses, failureCausesOf } from "./failures.js";
 
 /** A pull request with every field its outcome lines recorded, folded in log order; undefined is not recorded. */
 export type PrOutcome = Omit<PrOutcomeLine, "kind" | "time" | "issue">;
@@ -171,8 +172,8 @@ export interface RunEntry {
 }
 
 /**
- * How many runs the log holds by state, with token data and with peaks, its unreadable line numbers, and every
- * run, the newest first.
+ * How many runs the log holds by state, with token data and with peaks, its unreadable line numbers, why its failed
+ * lanes failed, how the agents' stages failed, and every run, the newest first.
  */
 export interface RunStatistics {
   readonly runs: number;
@@ -180,6 +181,8 @@ export interface RunStatistics {
   readonly withTokenData: number;
   readonly withPeaks: number;
   readonly unreadableLines: readonly UnreadableLine[];
+  readonly failureCauses: FailureCauses;
+  readonly agentShares: readonly AgentShare[];
   readonly runList: readonly RunEntry[];
 }
 
@@ -347,6 +350,8 @@ function statisticsOf(log: MetricsLog): RunStatistics {
     withTokenData: log.runs.filter(hasTokenData).length,
     withPeaks: log.runs.filter(hasPeaks).length,
     unreadableLines: log.unreadableLines,
+    failureCauses: failureCausesOf(log.runs),
+    agentShares: agentSharesOf(log.runs),
     runList: [...log.runs]
       .sort((a, b) => b.time - a.time)
       .map(({ time, issue, state, durationMs }) => ({ time, issue, state, durationMs })),
