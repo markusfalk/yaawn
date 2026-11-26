@@ -362,7 +362,7 @@ describe("pre-flight with native blocking links", () => {
 
     expect(checked).toBeNull();
     expect(printed).toContain(
-      'FAIL nothing to launch: open issues labelled "Yaawn: Ready To Implement" with no assignee: #10, #12 — assign each one first',
+      'FAIL nothing to launch: open issues labelled "Yaawn: To Be Implemented" with no assignee: #10, #12 — run /yaawn-implement <issue> for each one first',
     );
   });
 

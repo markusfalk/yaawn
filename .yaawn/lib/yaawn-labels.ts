@@ -1,5 +1,6 @@
 import { errorMessage, firstLine } from "./yaawn-errors.js";
 import { gh } from "./yaawn-gh.js";
+import { prototypeLabel } from "./yaawn-worktree-names.js";
 
 // The GitHub labels the yaawn skills set and reset on issues.
 
@@ -9,7 +10,6 @@ export interface LabelAction {
   kind: "add" | "remove";
 }
 
-export const readyLabel = "Yaawn: Ready To Implement";
 const groupLabelPrefix = "Yaawn: implementation-group-";
 const groupLabelPattern = /^Yaawn: implementation-group-([1-9]\d*)$/;
 const groupLabelColor = "5319E7";
@@ -45,6 +45,73 @@ export function valueLabelChanges(issue: number, labels: string[], type: ValueTy
   const additions: LabelAction[] = labels.includes(wanted) ? [] : [{ issue, label: wanted, kind: "add" }];
   const removals = labels
     .filter((label) => label.startsWith(valueLabelPrefix) && label !== wanted)
+    .map((label): LabelAction => ({ issue, label, kind: "remove" }));
+  return [...additions, ...removals];
+}
+
+// --- state labels
+
+// Every issue carries one state label: it names the pipeline step the issue
+// waits for next. A step moves it forward when it finishes; a send-back
+// moves it back to the step the issue waits for again.
+export const pipelineSteps = ["refine", "design", "document", "implement", "verify", "extract"] as const;
+export type PipelineStep = (typeof pipelineSteps)[number];
+
+export const isPipelineStep = (value: string): value is PipelineStep =>
+  (pipelineSteps as readonly string[]).includes(value);
+
+const stateLabels: Record<PipelineStep, string> = {
+  refine: `${yaawnLabelPrefix}To Be Refined`,
+  design: `${yaawnLabelPrefix}To Be Designed`,
+  document: `${yaawnLabelPrefix}To Be Documented`,
+  implement: `${yaawnLabelPrefix}To Be Implemented`,
+  verify: `${yaawnLabelPrefix}To Be Verified`,
+  extract: `${yaawnLabelPrefix}To Be Extracted`,
+};
+const stateSkills: Record<PipelineStep, string> = {
+  refine: "/yaawn-refine",
+  design: "/yaawn-design",
+  document: "/yaawn-document",
+  implement: "/yaawn-implement",
+  verify: "/yaawn-verify",
+  extract: "/yaawn-extract-learnings",
+};
+const stateLabelColor = "febc2e";
+const spikeLabel = `${yaawnLabelPrefix}Spike`;
+
+// The label of an issue that waits for the step — the label a send-back sets.
+export const stateLabelFor = (step: PipelineStep): string => stateLabels[step];
+
+export const isStateLabel = (label: string): boolean =>
+  Object.values(stateLabels).includes(label);
+
+const stateStepOf = (label: string): PipelineStep | undefined =>
+  pipelineSteps.find((step) => stateLabels[step] === label);
+
+// The state label after the step finished, or null when the issue leaves the
+// pipeline. A refined spike keeps To Be Refined — a human answers it; an
+// implemented prototype waits for /yaawn-extract-learnings, not verification.
+export function nextStateLabel(finishedStep: PipelineStep, labels: string[]): string | null {
+  const next: Record<PipelineStep, PipelineStep | null> = {
+    refine: labels.includes(spikeLabel) ? "refine" : "design",
+    design: "document",
+    document: "implement",
+    implement: labels.includes(prototypeLabel) ? "extract" : "verify",
+    verify: null,
+    extract: null,
+  };
+  const step = next[finishedStep];
+  return step === null ? null : stateLabels[step];
+}
+
+// Makes the wanted label the issue's only state label — none when null. The
+// new label is added before the others go, so the issue never has zero state
+// labels in between. Touches no type, value or group label.
+export function stateLabelChanges(issue: number, labels: string[], wanted: string | null): LabelAction[] {
+  const additions: LabelAction[] =
+    wanted === null || labels.includes(wanted) ? [] : [{ issue, label: wanted, kind: "add" }];
+  const removals = labels
+    .filter((label) => isStateLabel(label) && label !== wanted)
     .map((label): LabelAction => ({ issue, label, kind: "remove" }));
   return [...additions, ...removals];
 }
@@ -95,11 +162,71 @@ export async function ensureGroupLabel(label: string): Promise<void> {
 export async function applyValueLabel(issue: number, type: ValueType): Promise<LabelAction[]> {
   await ensureLabel(valueLabel(type), valueLabelColor, valueLabelDescription(type));
   const changes = valueLabelChanges(issue, await issueLabels(issue), type);
-  for (const { label, kind } of changes) {
+  await applyLabelChanges(changes);
+  return changes;
+}
+
+async function applyLabelChanges(changes: LabelAction[]): Promise<void> {
+  for (const { issue, label, kind } of changes) {
     if (kind === "add") await addLabel(issue, label);
     else await removeLabel(issue, label);
   }
+}
+
+// Creates the state label if missing and makes it the issue's only one.
+// Idempotent. Returns the changes made.
+export async function setStateLabel(issue: number, label: string): Promise<LabelAction[]> {
+  const step = stateStepOf(label);
+  if (step === undefined) throw new Error(`not a state label: ${JSON.stringify(label)}`);
+  await ensureLabel(label, stateLabelColor, `Waiting for ${stateSkills[step]}`);
+  const changes = stateLabelChanges(issue, await issueLabels(issue), label);
+  await applyLabelChanges(changes);
   return changes;
+}
+
+// Removes every state label: the issue left the pipeline.
+export async function clearStateLabels(issue: number): Promise<LabelAction[]> {
+  const changes = stateLabelChanges(issue, await issueLabels(issue), null);
+  await applyLabelChanges(changes);
+  return changes;
+}
+
+export type StateMove = { finished: PipelineStep } | { back: PipelineStep };
+
+const stateMoveArguments = (move: StateMove): string =>
+  "finished" in move ? move.finished : `back ${move.back}`;
+
+// The command that redoes the move — named in the warning when it fails.
+export const stateLabelCommand = (issue: number, move: StateMove): string =>
+  `npx tsx .yaawn/skills/yaawn-implement/scripts/state-label.ts ${issue} ${stateMoveArguments(move)}`;
+
+// Moves the state label after a step finished (or back to a step that runs
+// again) and prints the new state. It only warns: GitHub cannot save a body
+// and its labels together, so a failed move never fails the step that already
+// saved — the warning names the exact command to rerun. Returns that printed
+// warning, or null once the label moved, so a caller can also save it.
+export async function moveStateLabel(issue: number, move: StateMove): Promise<string | null> {
+  if (!Number.isSafeInteger(issue) || issue < 1) {
+    return warnStateLabel(`invalid issue ${JSON.stringify(issue)}`);
+  }
+  try {
+    const wanted =
+      "finished" in move ? nextStateLabel(move.finished, await issueLabels(issue)) : stateLabelFor(move.back);
+    if (wanted === null) await clearStateLabels(issue);
+    else await setStateLabel(issue, wanted);
+    console.log(`state label: #${issue} → ${wanted ?? "none"}`);
+    return null;
+  } catch (error) {
+    return warnStateLabel(
+      `${firstLine(errorMessage(error))}; rerun: ${stateLabelCommand(issue, move)}`,
+    );
+  }
+}
+
+function warnStateLabel(reason: string): string {
+  const warning = `WARN state label not moved — ${reason}`;
+  console.log(warning);
+  return warning;
 }
 
 // The one reset of the implementation-group labels, shared by every skill that

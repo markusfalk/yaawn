@@ -10,7 +10,7 @@ import {
   resolveTargets,
   withBlockedBy,
 } from "../../../lib/yaawn-issues.js";
-import { readyLabel } from "../../../lib/yaawn-labels.js";
+import { stateLabelFor } from "../../../lib/yaawn-labels.js";
 import { laneWorktreeAndBranch } from "../../../lib/yaawn-worktrees.js";
 import type { Lane } from "./groups.js";
 import { type LaunchRequest, toIssueNumber } from "./launch-request.js";
@@ -57,11 +57,13 @@ const noBlocking: BlockingLookup = {
 
 export const issueListLimit = "1000";
 
+const toBeImplementedLabel = stateLabelFor("implement");
+
 const readyIssuesArgs = [
   "issue",
   "list",
   "--label",
-  readyLabel,
+  toBeImplementedLabel,
   "--assignee",
   "@me",
   "--state",
@@ -80,7 +82,7 @@ const unassignedReadyIssuesArgs = [
   "issue",
   "list",
   "--label",
-  readyLabel,
+  toBeImplementedLabel,
   "--state",
   "open",
   "--json",
@@ -114,7 +116,7 @@ const unassignedReadyFailure = (issues: number[]): string[] =>
   issues.length === 0
     ? []
     : [
-        `nothing to launch: open issues labelled "${readyLabel}" with no assignee: ${issueRefs(issues)} — assign each one first`,
+        `nothing to launch: open issues labelled "${toBeImplementedLabel}" with no assignee: ${issueRefs(issues)} — run /yaawn-implement <issue> for each one first`,
       ];
 
 export async function resolvedLane(
@@ -196,14 +198,14 @@ export async function resolveLanes(
     ? await lookup(
         readyLaneIssues(),
         [],
-        `could not list "${readyLabel}" issues`,
+        `could not list "${toBeImplementedLabel}" issues`,
       )
     : { value: request.issues, failures: [] };
   const unassigned = request.ready
     ? await lookup(
         unassignedReadyIssues(),
         [],
-        `could not list unassigned "${readyLabel}" issues`,
+        `could not list unassigned "${toBeImplementedLabel}" issues`,
       )
     : { value: [] as number[], failures: [] };
   const blocking = await lookedUpBlocking(laneIssues.value);

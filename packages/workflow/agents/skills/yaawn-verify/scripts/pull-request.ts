@@ -10,7 +10,6 @@ import {
 import path from "node:path";
 import { gh } from "../../../lib/yaawn-gh.js";
 import { git } from "../../../lib/yaawn-git.js";
-import { readyLabel, removeLabel } from "../../../lib/yaawn-labels.js";
 import { branchName } from "../../../lib/yaawn-worktree-names.js";
 import { mainCopy } from "../../../lib/yaawn-worktrees.js";
 import {
@@ -71,11 +70,6 @@ export function readVerifyResult(summaryPath: string): VerifyResult {
 }
 
 // --- gh/git wiring
-
-function stderrOf(error: unknown): string {
-  const stderr = (error as { stderr?: unknown }).stderr;
-  return typeof stderr === "string" ? stderr : String(stderr ?? "");
-}
 
 export const currentBranch = (): string => git(["branch", "--show-current"]).trim();
 
@@ -296,16 +290,5 @@ function prOutcomeOf(line: string): PrOutcomeMetric | undefined {
     return outcome.kind === "pr" ? outcome : undefined;
   } catch {
     return undefined;
-  }
-}
-
-// A label that is already gone (or never existed) is not an error.
-export async function removeReadyLabel(issue: number): Promise<void> {
-  try {
-    await removeLabel(issue, readyLabel);
-  } catch (error) {
-    if (!/not found/i.test(stderrOf(error))) {
-      throw new Error(`could not remove label "${readyLabel}" from #${issue}`);
-    }
   }
 }

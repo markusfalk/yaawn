@@ -8,6 +8,7 @@ import {
   commitLaneMetrics,
   laneProcessArgs,
   laneScriptPath,
+  moveLaneStateLabel,
   stopRun,
 } from "./parallel.js";
 import { resultPath } from "./targets.js";
@@ -21,6 +22,16 @@ import {
   pushedHead,
   warnings,
 } from "./temp-git.fixture.js";
+import { fakeIssue } from "../../../lib/yaawn-gh.fixture.js";
+
+const { ghMock } = vi.hoisted(() => ({
+  ghMock: vi.fn(),
+}));
+
+vi.mock("../../../lib/yaawn-gh.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/yaawn-gh.js")>()),
+  gh: ghMock,
+}));
 
 describe("laneScriptPath", () => {
   afterEach(() => {
@@ -276,5 +287,81 @@ describe("closing the lanes at the end of a run", () => {
     expect(run.state).toBe("stopped");
     expect(committedFiles(running)).toBe(".yaawn/metrics/runs/yaawn-116.jsonl");
     expect(untracked(running)).toEqual([resultPath(116), "code.ts"]);
+  });
+});
+
+describe("moveLaneStateLabel", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    ghMock.mockReset();
+    vi.restoreAllMocks();
+  });
+
+  it("moves the issue of a done lane to To Be Verified", async () => {
+    const labels = fakeIssue(ghMock, ["Yaawn: Story", "Yaawn: To Be Implemented"]);
+
+    await moveLaneStateLabel(laneRun(115, "/repo/yaawn-115-lane", { state: "done" }));
+
+    expect(labels).toEqual(["Yaawn: Story", "Yaawn: To Be Verified"]);
+  });
+
+  it("moves the prototype issue of a done lane to To Be Extracted", async () => {
+    const labels = fakeIssue(ghMock, ["Yaawn: Prototype", "Yaawn: To Be Implemented"]);
+
+    await moveLaneStateLabel(laneRun(115, "/repo/yaawn-115-lane", { state: "done" }));
+
+    expect(labels).toEqual(["Yaawn: Prototype", "Yaawn: To Be Extracted"]);
+  });
+
+  it("keeps To Be Implemented on the issue of a failed lane", async () => {
+    const labels = fakeIssue(ghMock, ["Yaawn: Story", "Yaawn: To Be Implemented"]);
+
+    await moveLaneStateLabel(laneRun(115, "/repo/yaawn-115-lane", { state: "failed" }));
+
+    expect(labels).toEqual(["Yaawn: Story", "Yaawn: To Be Implemented"]);
+  });
+
+  it("never calls GitHub for a stopped lane", async () => {
+    fakeIssue(ghMock, ["Yaawn: Story", "Yaawn: To Be Implemented"]);
+
+    await moveLaneStateLabel(laneRun(115, "/repo/yaawn-115-lane", { state: "stopped" }));
+
+    expect(ghMock).not.toHaveBeenCalled();
+  });
+
+  it("warns and keeps going when the label cannot be moved", async () => {
+    const printed: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((line: string) => void printed.push(line));
+    ghMock.mockRejectedValue(new Error("gh: HTTP 502\nretry later"));
+
+    await moveLaneStateLabel(laneRun(115, "/repo/yaawn-115-lane", { state: "done" }));
+
+    expect(printed).toContain(
+      "WARN state label not moved — gh: HTTP 502; rerun: npx tsx .yaawn/skills/yaawn-implement/scripts/state-label.ts 115 implement",
+    );
+  });
+
+  it("adds a failed move's warning and rerun command to the done lane's result", async () => {
+    ghMock.mockRejectedValue(new Error("gh: HTTP 502\nretry later"));
+    const run = { ...laneRun(115, "/repo/yaawn-115-lane", { state: "done" }), result: "#115 done" };
+
+    await moveLaneStateLabel(run);
+
+    expect(run.result).toBe(
+      "#115 done\n\nWARN state label not moved — gh: HTTP 502; rerun: npx tsx .yaawn/skills/yaawn-implement/scripts/state-label.ts 115 implement",
+    );
+    expect(run.state).toBe("done");
+  });
+
+  it("leaves the result of a done lane unchanged once the label moved", async () => {
+    fakeIssue(ghMock, ["Yaawn: Story", "Yaawn: To Be Implemented"]);
+    const run = { ...laneRun(115, "/repo/yaawn-115-lane", { state: "done" }), result: "#115 done" };
+
+    await moveLaneStateLabel(run);
+
+    expect(run.result).toBe("#115 done");
   });
 });

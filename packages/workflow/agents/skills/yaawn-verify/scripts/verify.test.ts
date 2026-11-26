@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { gh, succeeds } from "../../../lib/yaawn-gh.js";
+import { fakeIssue } from "../../../lib/yaawn-gh.fixture.js";
 import type { Issue } from "../../../lib/yaawn-issues.js";
 import { removeGroupLabels } from "../../../lib/yaawn-labels.js";
 import { plansDir } from "../../../lib/yaawn-paths.js";
@@ -50,7 +51,6 @@ import {
   currentBranch,
   openPullRequestUrl,
   readPushedState,
-  removeReadyLabel,
 } from "./pull-request.js";
 import { readPullRequestSetting } from "./settings.js";
 import {
@@ -104,7 +104,6 @@ vi.mock("./pull-request.js", async (importOriginal) => ({
   })),
   openPullRequestUrl: vi.fn(async () => null),
   createPullRequest: vi.fn(async () => "https://github.com/owner/repo/pull/81"),
-  removeReadyLabel: vi.fn(async () => undefined),
 }));
 
 vi.mock("../../../lib/yaawn-worktrees.js", async (importOriginal) => ({
@@ -458,6 +457,10 @@ describe("verification steps", () => {
   });
 
   describe("summary", () => {
+    afterEach(() => {
+      vi.mocked(gh).mockReset();
+    });
+
     it("passes when every command passed", async () => {
       configure("true", "true");
       writeFileSync(statesFile, "step-1 passed\nstep-2 passed\n");
@@ -491,6 +494,36 @@ describe("verification steps", () => {
 
       expect(await summary(issue.number, okSwitch())).toBe(false);
       expect(read(summaryFile)).toContain("Result: failed");
+    });
+
+    it("moves a failed issue back to To Be Implemented", async () => {
+      const labels = fakeIssue(vi.mocked(gh), ["Yaawn: Story", "Yaawn: To Be Verified"]);
+      configure("true", "false");
+      writeFileSync(statesFile, "step-1 passed\nstep-2 failed\n");
+
+      await summary(issue.number, okSwitch());
+
+      expect(labels).toEqual(["Yaawn: Story", "Yaawn: To Be Implemented"]);
+    });
+
+    it("keeps the state label when every command passed", async () => {
+      const labels = fakeIssue(vi.mocked(gh), ["Yaawn: Story", "Yaawn: To Be Verified"]);
+      configure("true");
+      writeFileSync(statesFile, "step-1 passed\n");
+
+      await summary(issue.number, okSwitch());
+
+      expect(labels).toEqual(["Yaawn: Story", "Yaawn: To Be Verified"]);
+    });
+
+    it("still fails and warns with the rerun command when the label cannot be moved", async () => {
+      configure("false");
+      writeFileSync(statesFile, "step-1 failed\n");
+
+      expect(await summary(issue.number, okSwitch())).toBe(false);
+      expect(printed(log)).toContain(
+        "WARN state label not moved — gh is not available in tests; rerun: npx tsx .yaawn/skills/yaawn-implement/scripts/state-label.ts 80 back implement",
+      );
     });
 
     it("prints one line per command and the result", async () => {
@@ -805,7 +838,6 @@ describe("finish: pull request setting", () => {
     );
     vi.mocked(createPullRequest).mockClear();
     vi.mocked(openPullRequestUrl).mockClear();
-    vi.mocked(removeReadyLabel).mockClear();
     vi.mocked(removeGroupLabels).mockClear();
   });
 
@@ -841,7 +873,7 @@ describe("finish: pull request setting", () => {
     expect(createPullRequest).not.toHaveBeenCalled();
     expect(openPullRequestUrl).not.toHaveBeenCalled();
     expect(printed(log)).toContain(pullRequestNotEnabledNotice);
-    expect(removeReadyLabel).toHaveBeenCalledWith(issue.number);
+    expect(printed(log)).toContain("state label: #80 → none");
     expect(removeGroupLabels).toHaveBeenCalledWith(issue.number);
     expect(printed(log)).toContain(
       `worktree removal: removable — ${worktreePath} (local branch ${branch})`,
@@ -924,7 +956,7 @@ describe("finish: pull request setting", () => {
   it("removes the labels and offers the removal after opening the pull request", async () => {
     await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
 
-    expect(removeReadyLabel).toHaveBeenCalledWith(issue.number);
+    expect(printed(log)).toContain("state label: #80 → none");
     expect(removeGroupLabels).toHaveBeenCalledWith(issue.number);
     expect(printed(log)).toContain(
       `worktree removal: removable — ${worktreePath} (local branch ${branch})`,
@@ -980,10 +1012,31 @@ describe("finish: pull request setting", () => {
     );
 
     expect(existsSync(outcomeLog())).toBe(false);
-    expect(removeReadyLabel).toHaveBeenCalledWith(issue.number);
+    expect(printed(log)).toContain("state label: #80 → none");
     expect(removeGroupLabels).toHaveBeenCalledWith(issue.number);
     expect(printed(log)).toContain(
       "WARN could not record the pull request outcome for #80: gh failed",
+    );
+  });
+
+  it("removes every state label of the verified issue", async () => {
+    const labels = fakeIssue(vi.mocked(gh), [
+      "Yaawn: Story",
+      "Yaawn: To Be Verified",
+      "Yaawn: Value: Efficiency",
+    ]);
+
+    await finish(issue.number, okSwitch(), probeWith(), pullRequestOff);
+
+    expect(labels).toEqual(["Yaawn: Story", "Yaawn: Value: Efficiency"]);
+  });
+
+  it("still finishes and warns with the rerun command when the state label cannot be removed", async () => {
+    vi.mocked(gh).mockRejectedValue(new Error("HTTP 502: 502 Bad Gateway"));
+
+    expect(await finish(issue.number, okSwitch(), probeWith(), pullRequestOff)).toBe(true);
+    expect(printed(log)).toContain(
+      "WARN state label not moved — HTTP 502: 502 Bad Gateway; rerun: npx tsx .yaawn/skills/yaawn-implement/scripts/state-label.ts 80 verify",
     );
   });
 

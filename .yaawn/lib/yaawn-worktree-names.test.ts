@@ -67,7 +67,7 @@ describe("worktreeName", () => {
 
 describe("branchName", () => {
   it("names the issue branch yaawn/<n>-<slug>", () => {
-    expect(branchName(25, ["Yaawn: Ready To Implement"], title)).toBe(
+    expect(branchName(25, ["Yaawn: To Be Implemented"], title)).toBe(
       "yaawn/25-move-worktree-creation-inside-project",
     );
   });
