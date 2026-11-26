@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   anyIssueWorktreeFromPorcelain,
   branchWorktreeFromPorcelain,
+  designatedMainCopyFromPorcelain,
   entriesFromPorcelain,
   isBareLayout,
   issueWorktreeAndBranchFromPorcelain,
@@ -138,6 +139,38 @@ describe("mainCopyFromPorcelain", () => {
 
   it("falls back to <project>/main without a default-branch worktree", () => {
     expect(mainCopyFromPorcelain(`worktree ${projectRoot}\nbare\n`)).toBe(mainCopy);
+  });
+});
+
+describe("designatedMainCopyFromPorcelain", () => {
+  it("returns the checkout at <project>/main", () => {
+    expect(designatedMainCopyFromPorcelain(porcelain, "main")).toBe(mainCopy);
+  });
+
+  it("keeps <project>/main when an issue worktree holds the default branch", () => {
+    const swapped = porcelain
+      .replace("branch refs/heads/main", "branch refs/heads/feature")
+      .replace(`branch refs/heads/${ownBranch}`, "branch refs/heads/main");
+    expect(designatedMainCopyFromPorcelain(swapped, "main")).toBe(mainCopy);
+  });
+
+  it("returns <project>/<default branch> without a <project>/main checkout", () => {
+    const trunk = "/home/dev/repo/trunk";
+    const onTrunk = porcelain.replace(`worktree ${mainCopy}\n`, `worktree ${trunk}\n`);
+    expect(designatedMainCopyFromPorcelain(onTrunk, "trunk")).toBe(trunk);
+  });
+
+  it("returns null when no checkout sits at the main copy's place", () => {
+    const moved = porcelain.replace(`worktree ${mainCopy}\n`, "worktree /home/dev/repo/elsewhere\n");
+    expect(designatedMainCopyFromPorcelain(moved, "main")).toBeNull();
+  });
+
+  it("ignores a prunable checkout whose folder is gone", () => {
+    const prunable = porcelain.replace(
+      "branch refs/heads/main\n",
+      "branch refs/heads/main\nprunable gitdir file points to non-existent location\n",
+    );
+    expect(designatedMainCopyFromPorcelain(prunable, "main")).toBeNull();
   });
 });
 

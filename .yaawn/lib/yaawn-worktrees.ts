@@ -19,6 +19,9 @@ import {
 } from "./yaawn-start-point.js";
 import { branchName } from "./yaawn-worktree-names.js";
 
+const inFolder = (folder?: string): string[] =>
+  folder === undefined ? [] : ["-C", folder];
+
 // Shared by yaawn-implement (creates one git worktree per issue),
 // yaawn-verify (resolves the issue's worktree to verify in) and
 // yaawn-document (finds the worktree holding the plan).
@@ -30,24 +33,42 @@ import { branchName } from "./yaawn-worktree-names.js";
 // `<project>/prototype/yaawn-<issue>-<slug>` on branch
 // `prototype/yaawn-<issue>-<slug>`, which is never merged.
 
-export const listPorcelain = (): string => git(["worktree", "list", "--porcelain"]);
+// Reads the worktree list in `folder` when given, else in the current folder.
+export const listPorcelain = (folder?: string): string =>
+  git([...inFolder(folder), "worktree", "list", "--porcelain"]);
 export const currentToplevel = (): string =>
   git(["rev-parse", "--show-toplevel"]).trim();
 
-// The planning and run files under .yaawn/plans/ are not the human's changes.
-export async function uncommittedChanges(): Promise<string> {
+// Uncommitted changes outside .yaawn/plans/: in an issue worktree, the
+// planning and run files there are the run's own, not the human's. Lists them in `folder` when given, else in the current folder.
+export async function uncommittedChanges(folder?: string): Promise<string> {
   const { stdout } = await execFileAsync(
     "git",
-    ["status", "--short", "--", ".", `:!${plansDir}`],
+    [...inFolder(folder), "status", "--short", "--", ".", `:!${plansDir}`],
+    { encoding: "utf-8" },
+  );
+  return stdout;
+}
+
+// Every uncommitted change in the main copy, .yaawn/plans/ included: a plan
+// file there is the human's own work, so it blocks the main copy's update
+// like any other change. Untracked files are always listed, whatever
+// status.showUntrackedFiles says, so the check never reports a dirty main
+// copy as clean.
+export async function mainCopyUncommittedChanges(folder: string): Promise<string> {
+  const { stdout } = await execFileAsync(
+    "git",
+    ["-C", folder, "status", "--short", "--untracked-files=all"],
     { encoding: "utf-8" },
   );
   return stdout;
 }
 
 // The bare repository's HEAD names the default branch it was cloned with.
-function bareHeadBranch(): string | null {
+function bareHeadBranch(folder?: string): string | null {
   try {
     const commonDir = git([
+      ...inFolder(folder),
       "rev-parse",
       "--path-format=absolute",
       "--git-common-dir",
@@ -66,8 +87,8 @@ function bareHeadBranch(): string | null {
   }
 }
 
-export function defaultBranches(): string[] {
-  const head = bareHeadBranch();
+export function defaultBranches(folder?: string): string[] {
+  const head = bareHeadBranch(folder);
   return [...new Set([...(head ? [head] : []), ...fallbackDefaultBranches])];
 }
 
@@ -75,9 +96,14 @@ export function defaultBranches(): string[] {
 export const mainCopy = (): string =>
   mainCopyFromPorcelain(listPorcelain(), defaultBranches());
 
-export function usesBareLayout(): boolean {
-  return isBareLayout(listPorcelain());
+export function usesBareLayout(folder?: string): boolean {
+  return isBareLayout(listPorcelain(folder));
 }
+
+// Why a project without the bare-repo layout stops: worktrees live inside
+// the project only in that layout.
+export const bareLayoutRequired =
+  "this repository does not use the bare-repo layout (project root = bare .git, main copy in <project>/main) — set it up as described in .yaawn/yaawn-worktrees.md, or stay on the previous @yaawn/workflow version";
 
 export function worktreePath(
   issue: number,

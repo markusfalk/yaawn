@@ -79,6 +79,25 @@ export function mainCopyFromPorcelain(
   );
 }
 
+// The checkout at the main copy's place in the bare-repo layout:
+// `<project>/main`, or `<project>/<default branch>` for a project set up
+// under its default branch's name. Found by location only, so an issue
+// worktree that checked out the default branch is never taken for it.
+export function designatedMainCopyFromPorcelain(
+  porcelain: string,
+  defaultBranch: string,
+): string | null {
+  const projectRoot = projectRootFromPorcelain(porcelain);
+  const checkouts = entriesFromPorcelain(porcelain)
+    .filter((entry) => !entry.bare && !entry.prunable)
+    .map((entry) => entry.path);
+  return (
+    [fallbackMainCopyName, defaultBranch]
+      .map((name) => path.join(projectRoot, name))
+      .find((candidate) => checkouts.includes(candidate)) ?? null
+  );
+}
+
 export function branchWorktreeFromPorcelain(
   porcelain: string,
   branch: string,
