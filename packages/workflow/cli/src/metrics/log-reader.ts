@@ -48,7 +48,8 @@ export interface LoggedSession {
 
 /**
  * One logged run of a workflow step. issue is undefined when it is not a number, branch and agent when not a string,
- * durationMs when it is not a non-negative whole number of milliseconds.
+ * durationMs when it is not a non-negative whole number of milliseconds. unassigned is true only when the line says
+ * the session that ran the step could not be named with certainty, so its usage was not assigned to any session.
  */
 export interface LoggedRun {
   readonly time: number;
@@ -58,6 +59,7 @@ export interface LoggedRun {
   readonly agent: string | undefined;
   readonly state: RunState;
   readonly durationMs: number | undefined;
+  readonly unassigned: boolean;
   readonly sessions: readonly LoggedSession[];
 }
 
@@ -466,6 +468,7 @@ function parseRun(value: Readonly<Record<string, unknown>>): LoggedRun | undefin
     agent: typeof agent === "string" ? agent : undefined,
     state,
     durationMs: isCount(durationMs) ? durationMs : undefined,
+    unassigned: value["unassigned"] === true,
     sessions: sessions.filter(isRecord).map(parseSession),
   };
 }

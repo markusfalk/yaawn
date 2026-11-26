@@ -928,6 +928,28 @@ describe("runMetrics: issue details steps", () => {
     ]);
   });
 
+  it("shows unassigned for a run whose session could not be named, instead of no data", async () => {
+    await writeLog([
+      JSON.stringify({
+        timestamp: "2026-11-05T12:00:00.000Z",
+        issue: 175,
+        step: "verify",
+        state: "done",
+        agent: "unknown",
+        durationMs: 60_000,
+        unassigned: true,
+        sessions: [{ session: "verify", usage: null, peakContext: null, durationMs: 60_000 }],
+      }),
+      runLine(175, "done", "2026-11-04T12:00:00.000Z", [session("overnight-session-1", 500, 0, 0)]),
+    ]);
+
+    const { cells: lines } = await detailsOf("#175");
+
+    expect(lines).toContainEqual(
+      expect.stringMatching(runRow("verify", "2026-11-05T12:00:00.000Z", "unassigned\\s+1m")),
+    );
+  });
+
   it("shows a legacy issue's implement usage and no data for the other four steps", async () => {
     await writeLog([runLine(173, "done", "2026-11-04T12:00:00.000Z", [session("overnight-session-1", 1000, 0, 0)])]);
 
