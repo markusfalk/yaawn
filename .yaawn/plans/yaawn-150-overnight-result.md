@@ -16,3 +16,5 @@ Vibe's desktop app now shows the yaawn skills right after install, like the Vibe
 | verify    | passed — 5/5 commands passed                 |
 
 run result: all 1 targets done
+
+step-push: pushed implement for #150 to yaawn/150-vibe-desktop-app-does-not-list-yaawn-ski (3f23a34)
