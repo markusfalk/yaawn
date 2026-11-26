@@ -1855,6 +1855,12 @@
                 terms, and ADRs — goes to that issue's worktree, never the main
                 copy, so it arrives with the pull request.
                 Pre-flight refuses to launch until the project uses this layout.
+                Every workflow step starts from the latest shared main: it
+                first fast-forwards the main copy, silently, and stops with a
+                clear reason — before any work — when that is not safe
+                (uncommitted changes, a diverged or off-branch main copy, no
+                upstream, or an unreachable remote). A second step waits up to
+                3 minutes for a running update.
                 Every step that ends green commits all changes in the issue's
                 worktree and pushes its branch, setting the upstream on the
                 first push; a failed step commits and pushes only its metrics.
@@ -2472,7 +2478,9 @@
               <p class="prereq-desc">
                 Start your sessions in <code>main/</code>.
                 <code>/yaawn-implement</code> creates each issue's worktree
-                itself.
+                itself. Every workflow step first brings <code>main/</code> up
+                to date with the shared main branch and stops with a clear
+                reason when it cannot do that safely.
               </p>
               <p class="prereq-desc">
                 Every agent loads from two folders in the working copy:

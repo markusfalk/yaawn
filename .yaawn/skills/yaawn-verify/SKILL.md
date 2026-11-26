@@ -12,7 +12,15 @@ metadata:
 
 The last skill of the yaawn pipeline: `/yaawn-refine` → `/yaawn-design` → `/yaawn-document` → `/yaawn-implement` → `/yaawn-verify`. Start it in a new session: it works only from the issue and the files under `.yaawn/plans/`, never from an earlier conversation. The developer runs it after `/yaawn-implement` has finished.
 
-**First action — start the usage meter.** Before Step 0 and any other work, run:
+**First action — bring the main copy up to date.** Before anything else, run:
+
+```sh
+npx tsx .yaawn/skills/yaawn-implement/scripts/main-copy-sync.ts
+```
+
+It prints nothing and exits 0 when the main copy is up to date or was brought up to date — only then go on, and never mention it. If it prints `FAIL <reason>`, exits nonzero, or cannot start, stop the step: show the reason — or the command's error output when no `FAIL` line was printed — start no usage meter, record no usage, change no issue, and open no worktree.
+
+**Second action — start the usage meter.** Right after the main copy sync and before Step 0 and any other work, run:
 
 ```sh
 npx tsx .yaawn/skills/yaawn-implement/scripts/step-usage.ts start verify
@@ -26,7 +34,7 @@ Unlike `/yaawn-implement`, this skill runs nothing overnight. The overnight run'
 
 It takes the same issue number as `/yaawn-implement` and resolves the same **target**: the issue itself. Every issue is verified on its own.
 
-Out of scope: implementing or fixing anything, writing or editing plans, editing the issue — the usage recorder's writes ([Record the usage](#record-the-usage): its marker, its log line, and, with `--outcome done`, its step-end commit and push of the issue's branch), the state label's move back to `Yaawn: To Be Implemented` when the acceptance-criteria gate blocks or the result is failed, and step 6 are the only exceptions: step 6 opens a pull request for the issue's branch (only when setup enabled it), records that pull request's `pr` outcome line in the issue's log and commits and pushes it, removes the issue's state label (`Yaawn: To Be Verified`) and its `Yaawn: implementation-group-<n>` labels, and — only when the developer agrees — removes the issue's worktree and its local branch. On failure, report and stop — fixing is `/yaawn-implement`'s job.
+Out of scope: implementing or fixing anything, writing or editing plans, editing the issue — the main copy sync's fast-forward of the main copy (first action), the usage recorder's writes ([Record the usage](#record-the-usage): its marker, its log line, and, with `--outcome done`, its step-end commit and push of the issue's branch), the state label's move back to `Yaawn: To Be Implemented` when the acceptance-criteria gate blocks or the result is failed, and step 6 are the only exceptions: step 6 opens a pull request for the issue's branch (only when setup enabled it), records that pull request's `pr` outcome line in the issue's log and commits and pushes it, removes the issue's state label (`Yaawn: To Be Verified`) and its `Yaawn: implementation-group-<n>` labels, and — only when the developer agrees — removes the issue's worktree and its local branch. On failure, report and stop — fixing is `/yaawn-implement`'s job.
 
 Prototypes (label `Yaawn: Prototype`) are never verified or merged — after `/yaawn-implement`, they go to `/yaawn-extract-learnings` instead; pre-flight stops on them.
 
