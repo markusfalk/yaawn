@@ -1,5 +1,7 @@
 import {
+  existsSync,
   lstatSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -10,15 +12,27 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  earlierRepairDiffPath,
   fixTranscriptPath,
   implementTranscriptPath,
+  keepEarlierRepairDiffs,
+  readRepairVerdict,
   readSessionFile,
+  removeRepairDiff,
+  removeSavedRepairDiffs,
+  repairReviewReportPath,
+  repairReviewRetryTranscriptPath,
+  repairReviewSessionLabel,
+  repairReviewTranscriptPath,
+  repairVerdictPath,
   reviewChunkReportPath,
   reviewTranscriptPath,
+  saveRepairDiff,
+  savedRepairDiffs,
+  stageOfSession,
   usageReportPath,
   verifyFixSessionLabel,
   verifyFixTranscriptPath,
-  verifyFixVerdictPath,
   writeReportFile,
 } from "./session-files.js";
 
@@ -51,13 +65,16 @@ describe("per-session naming", () => {
     );
   });
 
-  it("names a verification fix session verify-fix-<i> with its transcript and verdict", () => {
+  it("names a verification fix session verify-fix-<i> with its transcript", () => {
     expect(verifyFixSessionLabel(2)).toBe("verify-fix-2");
     expect(verifyFixTranscriptPath(96, 2, "claude")).toBe(
       ".yaawn/plans/yaawn-96-verify-fix-2.jsonl",
     );
-    expect(verifyFixVerdictPath(96, 2)).toBe(
-      ".yaawn/plans/yaawn-96-verify-fix-2-verdict.md",
+  });
+
+  it("names a repair verdict yaawn-<n>-<stage>-repair-<i>-verdict.md", () => {
+    expect(repairVerdictPath(96, "verify", 2)).toBe(
+      ".yaawn/plans/yaawn-96-verify-repair-2-verdict.md",
     );
   });
 
@@ -68,6 +85,239 @@ describe("per-session naming", () => {
     expect(usageReportPath(96, "fix-session-blocking", "vibe")).toBe(
       ".yaawn/plans/yaawn-96-fix-session-blocking-usage",
     );
+  });
+});
+
+describe("repair review naming", () => {
+  it("labels a stage's repair review <stage>-repair-review", () => {
+    expect(repairReviewSessionLabel("fix")).toBe("fix-repair-review");
+  });
+
+  it("names a repair review's transcript after its label", () => {
+    expect(repairReviewTranscriptPath(96, "verify", "claude")).toBe(
+      ".yaawn/plans/yaawn-96-verify-repair-review.jsonl",
+    );
+  });
+
+  it("names a repair review rerun's transcript with the dash retry form", () => {
+    expect(repairReviewRetryTranscriptPath(96, "fix", 2, "copilot")).toBe(
+      ".yaawn/plans/yaawn-96-fix-repair-review-retry-2.md",
+    );
+  });
+
+  it("names a repair review report yaawn-<n>-<stage>-repair-review.md", () => {
+    expect(repairReviewReportPath(96, "fix")).toBe(
+      ".yaawn/plans/yaawn-96-fix-repair-review.md",
+    );
+  });
+});
+
+describe("stageOfSession", () => {
+  it.each([
+    ["implement-conflict-1", "implement"],
+    ["fix-conflict-2", "fix"],
+    ["verify-conflict-3", "verify"],
+    ["verify-conflict-3 retry 1", "verify"],
+  ])("maps the conflict session %s to its stage", (label, stage) => {
+    expect(stageOfSession(label)).toBe(stage);
+  });
+
+  it.each([
+    ["fix-repair-review", "fix"],
+    ["verify-repair-review", "verify"],
+    ["fix-repair-review retry 2", "fix"],
+  ])("maps the repair review %s to its stage", (label, stage) => {
+    expect(stageOfSession(label)).toBe(stage);
+  });
+
+  it.each([
+    ["overnight-session-3 retry 1", "implement"],
+    ["review-2 retry 2", "review"],
+    ["fix-session-blocking retry 1", "fix"],
+    ["verify-fix-4", "verify"],
+  ])("keeps a repair session %s in its stage", (label, stage) => {
+    expect(stageOfSession(label)).toBe(stage);
+  });
+
+  it.each(["review-conflict-1", "implement-repair-review", "summarize-conflict-1"])(
+    "maps no stage to %s, a label the run never writes",
+    (label) => {
+      expect(stageOfSession(label)).toBeUndefined();
+    },
+  );
+});
+
+describe("saved repair diffs", () => {
+  let dir: string;
+  let previousCwd: string;
+
+  const plansFiles = [
+    "yaawn-96-fix-repair-10.diff",
+    "yaawn-96-fix-repair-2.diff",
+    "yaawn-96-fix-repair-2-verdict.md",
+    "yaawn-96-verify-repair-1.diff",
+    "yaawn-96-implement-repair-1.diff",
+    "yaawn-960-fix-repair-1.diff",
+    "yaawn-96-fix-repair-x.diff",
+  ];
+  const fixDiff = (repair: number): string =>
+    `.yaawn/plans/yaawn-96-fix-repair-${repair}.diff`;
+
+  beforeEach(() => {
+    previousCwd = process.cwd();
+    dir = mkdtempSync(path.join(tmpdir(), "yaawn-repair-diffs-"));
+    process.chdir(dir);
+    mkdirSync(".yaawn/plans", { recursive: true });
+  });
+
+  afterEach(() => {
+    removeSavedRepairDiffs(96, "fix");
+    removeSavedRepairDiffs(96, "verify");
+    process.chdir(previousCwd);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  describe("saved this run", () => {
+    beforeEach(() => {
+      saveRepairDiff(fixDiff(10), "diff 10\n");
+      saveRepairDiff(fixDiff(2), "diff 2\n");
+      saveRepairDiff(".yaawn/plans/yaawn-96-verify-repair-1.diff", "verify\n");
+    });
+
+    it("lists only the stage's saved repair diffs, by repair number", () => {
+      expect(savedRepairDiffs(96, "fix")).toEqual([fixDiff(2), fixDiff(10)]);
+    });
+
+    it("fails closed when a later session deleted a saved diff", () => {
+      rmSync(fixDiff(2));
+
+      expect(() => savedRepairDiffs(96, "fix")).toThrow(
+        `the saved repair diff ${fixDiff(2)} is gone or no regular file`,
+      );
+    });
+
+    it("fails closed when a later session rewrote a saved diff", () => {
+      writeFileSync(fixDiff(10), "nothing to see\n");
+
+      expect(() => savedRepairDiffs(96, "fix")).toThrow(
+        `the saved repair diff ${fixDiff(10)} changed after the run saved it`,
+      );
+    });
+
+    it("fails closed when a later session replaced a saved diff with a symlink", () => {
+      writeFileSync("elsewhere.diff", "diff 2\n");
+      rmSync(fixDiff(2));
+      symlinkSync(path.resolve("elsewhere.diff"), fixDiff(2));
+
+      expect(() => savedRepairDiffs(96, "fix")).toThrow("is not a regular file");
+    });
+
+    it("forgets a diff the guard removed", () => {
+      removeRepairDiff(fixDiff(2));
+
+      expect(savedRepairDiffs(96, "fix")).toEqual([fixDiff(10)]);
+    });
+
+    it("removes only the stage's diffs once reviewed", () => {
+      removeSavedRepairDiffs(96, "fix");
+
+      expect({
+        listed: savedRepairDiffs(96, "fix"),
+        onDisk: [fixDiff(2), fixDiff(10)].filter((diff) => existsSync(diff)),
+        verify: existsSync(".yaawn/plans/yaawn-96-verify-repair-1.diff"),
+      }).toEqual({ listed: [], onDisk: [], verify: true });
+    });
+  });
+
+  describe("left by an earlier run", () => {
+    beforeEach(() => {
+      plansFiles.forEach((name) =>
+        writeFileSync(`.yaawn/plans/${name}`, `${name}\n`),
+      );
+    });
+
+    it("keeps the stage's leftover diffs as one earlier-repairs diff, by repair number", () => {
+      keepEarlierRepairDiffs(96, "fix");
+
+      expect(readFileSync(earlierRepairDiffPath(96, "fix"), "utf-8")).toBe(
+        "yaawn-96-fix-repair-2.diff\nyaawn-96-fix-repair-10.diff\n",
+      );
+    });
+
+    it("lists the earlier-repairs diff for the repair review", () => {
+      keepEarlierRepairDiffs(96, "fix");
+
+      expect(savedRepairDiffs(96, "fix")).toEqual([
+        ".yaawn/plans/yaawn-96-fix-earlier-repairs.diff",
+      ]);
+    });
+
+    it("lists the earlier-repairs diff before this run's diffs", () => {
+      keepEarlierRepairDiffs(96, "fix");
+      saveRepairDiff(fixDiff(1), "diff 1\n");
+
+      expect(savedRepairDiffs(96, "fix")).toEqual([
+        earlierRepairDiffPath(96, "fix"),
+        fixDiff(1),
+      ]);
+    });
+
+    it("leaves every other file in the plans directory", () => {
+      keepEarlierRepairDiffs(96, "fix");
+
+      expect(
+        plansFiles.filter((name) => existsSync(`.yaawn/plans/${name}`)),
+      ).toEqual([
+        "yaawn-96-fix-repair-2-verdict.md",
+        "yaawn-96-verify-repair-1.diff",
+        "yaawn-96-implement-repair-1.diff",
+        "yaawn-960-fix-repair-1.diff",
+        "yaawn-96-fix-repair-x.diff",
+      ]);
+    });
+
+    it("merges an earlier run's earlier-repairs diff in again on the next relaunch", () => {
+      keepEarlierRepairDiffs(96, "fix");
+      writeFileSync(fixDiff(1), "diff 1\n");
+
+      keepEarlierRepairDiffs(96, "fix");
+
+      expect(readFileSync(earlierRepairDiffPath(96, "fix"), "utf-8")).toBe(
+        "yaawn-96-fix-repair-2.diff\nyaawn-96-fix-repair-10.diff\ndiff 1\n",
+      );
+    });
+
+    it("keeps no earlier-repairs diff when no repair diff was left", () => {
+      keepEarlierRepairDiffs(96, "verify");
+      removeSavedRepairDiffs(96, "verify");
+
+      keepEarlierRepairDiffs(96, "verify");
+
+      expect(existsSync(earlierRepairDiffPath(96, "verify"))).toBe(false);
+    });
+
+    describe("with a leftover diff that is a symlink", () => {
+      beforeEach(() => {
+        writeFileSync("elsewhere.diff", "diff\n");
+        symlinkSync(path.resolve("elsewhere.diff"), fixDiff(3));
+      });
+
+      it("fails the stage start", () => {
+        expect(() => keepEarlierRepairDiffs(96, "fix")).toThrow(
+          `the saved repair diff ${fixDiff(3)} is no regular file`,
+        );
+      });
+
+      it("removes no leftover diff", () => {
+        try {
+          keepEarlierRepairDiffs(96, "fix");
+        } catch {
+          // The stage start fails; the leftover diffs must survive it.
+        }
+
+        expect(existsSync(fixDiff(2))).toBe(true);
+      });
+    });
   });
 });
 
@@ -116,6 +366,124 @@ describe("readSessionFile", () => {
     expect(() => readSessionFile(report, 1024)).toThrow(
       `${report} is 1025 bytes (limit 1024)`,
     );
+  });
+});
+
+describe("readRepairVerdict", () => {
+  let dir: string;
+  let verdict: string;
+
+  const readWith = (content: string) => {
+    writeFileSync(verdict, content);
+    return readRepairVerdict(verdict);
+  };
+
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "yaawn-repair-verdict-"));
+    verdict = path.join(dir, "yaawn-96-verify-repair-1-verdict.md");
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it.each([
+    ["repaired", { status: "repaired" }],
+    ["\n  Repaired  \n", { status: "repaired" }],
+    ["outside: expired login", { status: "outside", cause: "expired login" }],
+    ["OUTSIDE: Full Disk", { status: "outside", cause: "full disk" }],
+    [
+      "outside: undeclared tool shellcheck",
+      { status: "outside", cause: "undeclared tool", tool: "shellcheck" },
+    ],
+    [
+      "blocked: the step asks for an API the library lacks",
+      {
+        status: "blocked",
+        reason: "the step asks for an API the library lacks",
+      },
+    ],
+  ])("reads the status line %j", (content, status) => {
+    expect(readWith(content)).toEqual({ ...status, outOfIssue: [] });
+  });
+
+  it.each([
+    ["an unknown status", "own\nreason: x"],
+    ["an unknown outside cause", "outside: a flaky upstream service"],
+    ["an invalid tool name", "outside: undeclared tool rm -rf /"],
+    ["a blocked line without a reason", "blocked:   "],
+    ["an empty file", ""],
+  ])("reads %s as no verdict", (_, content) => {
+    expect(readWith(`${content}\nout-of-issue: fixed a lint rule`)).toEqual({
+      status: "none",
+      outOfIssue: [],
+    });
+  });
+
+  it("reads a missing file as no verdict", () => {
+    expect(readRepairVerdict(verdict)).toEqual({
+      status: "none",
+      outOfIssue: [],
+    });
+  });
+
+  it("never follows a symlinked verdict", () => {
+    const target = path.join(dir, "elsewhere.md");
+    writeFileSync(target, "repaired");
+    symlinkSync(target, verdict);
+
+    expect(readRepairVerdict(verdict)).toEqual({
+      status: "none",
+      outOfIssue: [],
+    });
+  });
+
+  it("reads an oversized verdict as no verdict", () => {
+    expect(readWith(`repaired\n${"x".repeat(16 * 1024)}`)).toEqual({
+      status: "none",
+      outOfIssue: [],
+    });
+  });
+
+  it("collects every out-of-issue line as one sanitized line, cut to length", () => {
+    const parsed = readWith(
+      [
+        "repaired",
+        "some note the run ignores",
+        "out-of-issue: restored the lockfile's   declared packages",
+        "Out-of-Issue: fixed\u0007 a\u202e lint rule",
+        "out-of-issue:    ",
+        `out-of-issue: ${"y".repeat(300)}`,
+      ].join("\n"),
+    );
+
+    expect(parsed).toEqual({
+      status: "repaired",
+      outOfIssue: [
+        "restored the lockfile's declared packages",
+        "fixed a lint rule",
+        "y".repeat(200),
+      ],
+    });
+  });
+
+  it("keeps at most 20 out-of-issue lines", () => {
+    const lines = Array.from(
+      { length: 25 },
+      (_, index) => `out-of-issue: fix ${index}`,
+    );
+
+    expect(
+      readWith(["repaired", ...lines].join("\n")).outOfIssue,
+    ).toHaveLength(20);
+  });
+
+  it("sanitizes a blocked reason to one line, cut to length", () => {
+    expect(readWith(`blocked: ${"z".repeat(300)}\tend`)).toEqual({
+      status: "blocked",
+      reason: "z".repeat(200),
+      outOfIssue: [],
+    });
   });
 });
 

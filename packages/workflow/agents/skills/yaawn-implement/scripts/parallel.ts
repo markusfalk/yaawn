@@ -31,7 +31,6 @@ import {
   laneResult,
   printSummary,
   readWorktreeResult,
-  recordExitCode,
   removeEarlierResult,
   saveLaneResult,
   saveRunningResult,
@@ -309,7 +308,6 @@ function stopLanesOnSignal(
 }
 
 function finishLane(run: LaneRun, code: number | null): void {
-  recordExitCode(code, run.tail);
   const worktreeResult = readWorktreeResult(run);
   run.state = isLaneDone(code, worktreeResult) ? "done" : "failed";
   run.result = laneResult(run, worktreeResult);

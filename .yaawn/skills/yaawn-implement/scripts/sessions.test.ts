@@ -2,10 +2,16 @@ import { type ChildProcess, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { plansDir, settingsPath } from "../../../lib/yaawn-paths.js";
 import type { SessionHandle, SessionSpec } from "./session-specs.js";
-import { type RetryClock, runSession, startStopwatch } from "./sessions.js";
+import {
+  CauseWaiter,
+  type RetryClock,
+  runSession,
+  startStopwatch,
+} from "./sessions.js";
 
 const spawned = vi.hoisted(() => ({
   env: [] as (NodeJS.ProcessEnv | undefined)[],
@@ -13,7 +19,9 @@ const spawned = vi.hoisted(() => ({
   stdio: [] as unknown[],
   stdin: [] as string[],
   // One per spawn, in order; a spawn past the end exits 0 with no output.
-  outcomes: [] as { code: number; stdout?: string; stderr?: string }[],
+  // A hanging spawn never exits on its own — only when it is killed.
+  outcomes: [] as { code: number; stdout?: string; stderr?: string; hang?: boolean }[],
+  hanging: null as ChildProcess | null,
 }));
 
 vi.mock("node:child_process", async (importOriginal) => {
@@ -34,13 +42,17 @@ vi.mock("node:child_process", async (importOriginal) => {
       const received: Buffer[] = [];
       stdin.on("data", (chunk: Buffer) => received.push(chunk));
       stdin.on("end", () => spawned.stdin.push(Buffer.concat(received).toString()));
+      const outcome = spawned.outcomes.shift() ?? { code: 0 };
       const child = Object.assign(new EventEmitter(), {
-        pid: undefined,
+        pid: outcome.hang ? 424_242 : undefined,
         stdin,
         stdout: new PassThrough(),
         stderr: new PassThrough(),
       });
-      const outcome = spawned.outcomes.shift() ?? { code: 0 };
+      if (outcome.hang) {
+        spawned.hanging = child as unknown as ChildProcess;
+        return spawned.hanging;
+      }
       setImmediate(() => {
         child.stdout.end(outcome.stdout ?? "");
         child.stderr.end(outcome.stderr ?? "");
@@ -115,6 +127,10 @@ describe("runSession", () => {
     usage: new Map(),
     current: null,
     inFlight: null,
+    timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 120 * 60_000 },
+    stop: new AbortController(),
+    outOfIssue: new Map(),
+    blockers: new Map(),
     ...overrides,
   });
 
@@ -133,9 +149,11 @@ describe("runSession", () => {
     spawned.stdio = [];
     spawned.stdin = [];
     spawned.outcomes = [];
+    spawned.hanging = null;
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllEnvs();
     process.chdir(previousCwd);
     rmSync(dir, { recursive: true, force: true });
@@ -168,9 +186,11 @@ describe("runSession", () => {
 
   describe("codex failures", () => {
     const now = new Date(2026, 10, 14, 1, 0).getTime();
-    const rateLimited = "stream error: exceeded retry limit, last status: 429 Too Many Requests";
+    // codex exec prints its fatal errors as "ERROR: <message>" on stderr.
+    const rateLimited =
+      "ERROR: stream error: exceeded retry limit, last status: 429 Too Many Requests";
     const authExpired =
-      "Your access token could not be refreshed because your refresh token has expired. Please log out and sign in again.";
+      "ERROR: Your access token could not be refreshed because your refresh token has expired. Please log out and sign in again.";
     let waits: number[];
     let clock: RetryClock;
 
@@ -185,26 +205,26 @@ describe("runSession", () => {
       };
     });
 
-    it("retries a rate-limited codex session 3 times with growing waits, then reports the failure", async () => {
-      spawned.outcomes = Array.from({ length: 4 }, () => ({
-        code: 1,
-        stderr: rateLimited,
-      }));
+    it("probes a usage limit without a stated reset with pauses of 5, 10, 20, then 30 minutes, with no cap on the retries", async () => {
+      spawned.outcomes = [
+        ...Array.from({ length: 6 }, () => ({ code: 1, stderr: rateLimited })),
+        { code: 0 },
+      ];
       const handle = handleOf("codex");
-      const tail: string[] = [];
 
-      const code = await runSession(sessionOf("codex"), tail, handle, clock);
+      const code = await runSession(sessionOf("codex"), [], handle, clock);
 
-      expect(code).toBe(1);
-      expect(spawned.args).toHaveLength(4);
-      expect(waits).toEqual([60_000, 120_000, 240_000]);
+      expect(code).toBe(0);
+      expect(waits).toEqual([5, 10, 20, 30, 30, 30].map((minutes) => minutes * 60_000));
       expect(handle.usage.get(134)?.map(({ session }) => session)).toEqual([
         "implement",
         "implement retry 1",
         "implement retry 2",
         "implement retry 3",
+        "implement retry 4",
+        "implement retry 5",
+        "implement retry 6",
       ]);
-      expect(tail.at(-1)).toMatch(/implement failed after 3 retries/);
     });
 
     it("waits until the reset time a codex rate-limit error states, then runs again", async () => {
@@ -212,9 +232,9 @@ describe("runSession", () => {
         {
           code: 1,
           stderr:
-            "You've hit your usage limit. Upgrade to Pro or try again at Nov 14th, 2026 3:45 AM.",
+            "ERROR: You've hit your usage limit. Upgrade to Pro or try again at Nov 14th, 2026 3:45 AM.",
         },
-        { code: 1, stderr: "You've hit your usage limit. Try again in 1 hour 5 minutes." },
+        { code: 1, stderr: "ERROR: You've hit your usage limit. Try again in 1 hour 5 minutes." },
         { code: 0 },
       ];
 
@@ -228,17 +248,74 @@ describe("runSession", () => {
       ]);
     });
 
-    it("fails at once when the stated reset is more than 5 hours away", async () => {
+    it("waits out a stated reset more than 5 hours away, then runs the session again", async () => {
       spawned.outcomes = [
-        { code: 1, stderr: "You've hit your usage limit. Try again in 2 days 3 hours." },
+        { code: 1, stderr: "ERROR: You've hit your usage limit. Try again in 2 days 3 hours." },
+        { code: 0 },
       ];
+
+      const code = await runSession(sessionOf("codex"), [], handleOf("codex"), clock);
+
+      expect(code).toBe(0);
+      expect(spawned.args).toHaveLength(2);
+      expect(waits).toEqual([51 * 60 * 60_000 + 30_000]);
+    });
+
+    it("waits out an outage 1, 2, 4, 8, 15, then 30 minutes, then stops the lane as an outside cause", async () => {
+      spawned.outcomes = Array.from({ length: 7 }, () => ({
+        code: 1,
+        stderr: "ERROR: exceeded retry limit, last status: 503 Service Unavailable",
+      }));
+      const handle = handleOf("codex");
       const tail: string[] = [];
 
-      await runSession(sessionOf("codex"), tail, handleOf("codex"), clock);
+      const code = await runSession(sessionOf("codex"), tail, handle, clock);
+      const later = await runSession(sessionOf("codex"), tail, handle, clock);
 
+      expect(code).toBe(1);
+      expect(later).not.toBe(0);
+      expect(spawned.args).toHaveLength(7);
+      expect(waits).toEqual([1, 2, 4, 8, 15, 30].map((minutes) => minutes * 60_000));
+      expect(handle.outsideCause).toEqual({ kind: "lasting-outage", tool: "codex" });
+      expect(tail).toContain(
+        "codex stayed unreachable for about an hour — check its service status and this machine's network, then relaunch the run",
+      );
+    });
+
+    it("numbers a wait's rerun of a repair session after the repair's own retry number", async () => {
+      spawned.outcomes = [{ code: 1, stderr: rateLimited }, { code: 0 }];
+      const handle = handleOf("codex");
+
+      await runSession(
+        sessionOf("codex", { label: "overnight-session-1 retry 2" }),
+        [],
+        handle,
+        clock,
+      );
+
+      expect(handle.usage.get(134)?.map(({ session }) => session)).toEqual([
+        "overnight-session-1 retry 2",
+        "overnight-session-1 retry 3",
+      ]);
+    });
+
+    it("ends a wait at once on a stop signal and starts no further session", async () => {
+      spawned.outcomes = [{ code: 1, stderr: rateLimited }, { code: 0 }];
+      const handle = handleOf("codex");
+      const tail: string[] = [];
+      const stoppingClock: RetryClock = {
+        now: () => now,
+        wait: () => {
+          handle.stop.abort();
+          return Promise.resolve();
+        },
+      };
+
+      const code = await runSession(sessionOf("codex"), tail, handle, stoppingClock);
+
+      expect(code).toBeNull();
       expect(spawned.args).toHaveLength(1);
-      expect(waits).toEqual([]);
-      expect(tail.at(-1)).toMatch(/implement failed: codex's limit resets .* not retried/);
+      expect(tail.at(-1)).toBe("implement stopped while waiting: the lane is stopping");
     });
 
     it("fails the lane with a re-authentication message when codex's sign-in expired, never retrying", async () => {
@@ -259,23 +336,215 @@ describe("runSession", () => {
 
     it("retries only a failed codex session whose error output names a recoverable cause", async () => {
       spawned.outcomes = [
-        { code: 1, stderr: rateLimited },
         { code: 0, stderr: rateLimited },
         { code: 1, stdout: "the report mentions a rate limit" },
-        { code: 1, stderr: "error: the model refused" },
+        { code: 1, stderr: "ERROR: the model refused" },
         { code: 1, stderr: rateLimited },
         { code: 0 },
       ];
 
-      await runSession(sessionOf("claude"), [], handleOf("claude"), clock);
       await runSession(sessionOf("codex"), [], handleOf("codex"), clock);
       await runSession(sessionOf("codex"), [], handleOf("codex"), clock);
       await runSession(sessionOf("codex"), [], handleOf("codex"), clock);
-      expect(spawned.args).toHaveLength(4);
+      expect(spawned.args).toHaveLength(3);
       await runSession(sessionOf("codex"), [], handleOf("codex"), clock);
 
-      expect(spawned.args).toHaveLength(6);
-      expect(waits).toEqual([60_000]);
+      expect(spawned.args).toHaveLength(5);
+      expect(waits).toEqual([5 * 60_000]);
+    });
+  });
+
+  describe("every agent's failures", () => {
+    const now = new Date(2026, 10, 14, 1, 0).getTime();
+    let waits: number[];
+    let clock: RetryClock;
+
+    beforeEach(() => {
+      waits = [];
+      clock = {
+        now: () => now,
+        wait: (ms) => {
+          waits.push(ms);
+          return Promise.resolve();
+        },
+      };
+    });
+
+    it("stops the lane with a claude re-authentication line when claude's result event says its login expired, skipping later sessions", async () => {
+      spawned.outcomes = [
+        {
+          code: 1,
+          stdout: `${JSON.stringify({
+            type: "result",
+            subtype: "success",
+            is_error: true,
+            result: "Login expired · Please run /login",
+            api_error_status: 401,
+          })}\n`,
+        },
+      ];
+      const handle = handleOf("claude");
+      const tail: string[] = [];
+
+      await runSession(sessionOf("claude"), tail, handle, clock);
+      const later = await runSession(sessionOf("claude"), tail, handle, clock);
+
+      expect(handle.outsideCause).toEqual({ kind: "expired-login", tool: "claude" });
+      expect(tail).toContain(
+        "claude login expired — re-authentication needed: run `claude auth login` on this machine, then relaunch the run",
+      );
+      expect(spawned.args).toHaveLength(1);
+      expect(waits).toEqual([]);
+      expect(later).not.toBe(0);
+    });
+
+    it("waits out a copilot rate limit until its stated reset, then runs the session again", async () => {
+      spawned.outcomes = [
+        {
+          code: 1,
+          stderr:
+            "You've hit your rate limit. Please wait for your limit to reset in 2 hours 5 minutes or switch to auto model to continue.",
+        },
+        { code: 0 },
+      ];
+
+      const code = await runSession(sessionOf("copilot"), [], handleOf("copilot"), clock);
+
+      expect(code).toBe(0);
+      expect(spawned.args).toHaveLength(2);
+      expect(waits).toEqual([125 * 60_000 + 30_000]);
+    });
+
+    it("finds a full disk in a vibe session's error output even when more than 20 diagnostic lines follow it", async () => {
+      const diagnostics = Array.from({ length: 40 }, (_, line) => `  at frame ${line}`);
+      spawned.outcomes = [
+        {
+          code: 1,
+          stderr: ["OSError: [Errno 28] No space left on device", ...diagnostics].join("\n"),
+        },
+      ];
+      const handle = handleOf("vibe");
+
+      await runSession(sessionOf("vibe"), [], handle, clock);
+
+      expect(handle.outsideCause).toEqual({ kind: "full-disk" });
+    });
+
+    it("stops the lane with a full-disk line when a vibe session ran out of disk space", async () => {
+      spawned.outcomes = [
+        { code: 1, stderr: "OSError: [Errno 28] No space left on device" },
+      ];
+      const handle = handleOf("vibe");
+      const tail: string[] = [];
+
+      await runSession(sessionOf("vibe"), tail, handle, clock);
+
+      expect(handle.outsideCause).toEqual({ kind: "full-disk" });
+      expect(tail).toContain(
+        "the disk is full — free space on this machine, then relaunch the run",
+      );
+      expect(spawned.args).toHaveLength(1);
+    });
+  });
+
+  describe("session timeout", () => {
+    const groupGone = (): never => {
+      throw Object.assign(new Error("no such process group"), { code: "ESRCH" });
+    };
+    const endHanging = (code: number | null, signal?: string | number): void => {
+      const child = spawned.hanging;
+      spawned.hanging = null;
+      if (!child) return;
+      (child.stdout as PassThrough | null)?.end();
+      (child.stderr as PassThrough | null)?.end();
+      child.emit("exit", code, signal);
+    };
+    const timingOut = (sessionMs: number): SessionHandle =>
+      handleOf("codex", { timeouts: { verifyCommandMs: 60 * 60_000, sessionMs } });
+
+    it("stops a session that runs past the session timeout and returns a failed attempt without rerunning it", async () => {
+      spawned.outcomes = [{ code: 0, hang: true }];
+      const signals: (string | number | undefined)[] = [];
+      vi.spyOn(process, "kill").mockImplementation((_pid, signal) => {
+        if (signal === 0) return spawned.hanging ? true : groupGone();
+        signals.push(signal);
+        endHanging(null, signal);
+        return true;
+      });
+      const tail: string[] = [];
+
+      const code = await runSession(sessionOf("codex"), tail, timingOut(20));
+
+      expect({ code, sessions: spawned.args.length, signals }).toEqual({
+        code: null,
+        sessions: 1,
+        signals: ["SIGTERM"],
+      });
+      expect(tail).toContain("implement ran past the session timeout of 20 ms and was stopped");
+    });
+
+    it("sends SIGKILL to a timed-out session's process group after the grace period when a member outlives its leader, before the session settles", async () => {
+      spawned.outcomes = [{ code: 0, hang: true }];
+      const signals: (string | number | undefined)[] = [];
+      vi.spyOn(process, "kill").mockImplementation((_pid, signal) => {
+        if (signal === 0) return signals.includes("SIGKILL") ? groupGone() : true;
+        signals.push(signal);
+        endHanging(null, signal);
+        return true;
+      });
+      let now = 0;
+      const graceClock: RetryClock = {
+        now: () => now,
+        wait: (ms) => {
+          now += ms;
+          return Promise.resolve();
+        },
+      };
+
+      await runSession(sessionOf("codex"), [], timingOut(20), graceClock);
+
+      expect({ signals, waitedMs: now }).toEqual({
+        signals: ["SIGTERM", "SIGKILL"],
+        waitedMs: 10_000,
+      });
+    });
+
+    it("never fires a session timeout above the 2^31-1 ms timer limit early", async () => {
+      spawned.outcomes = [{ code: 0, hang: true }];
+      vi.spyOn(process, "kill").mockImplementation(() => true);
+      setTimeout(() => endHanging(0), 50);
+      const tail: string[] = [];
+
+      const code = await runSession(sessionOf("codex"), tail, timingOut(36_000 * 60_000));
+
+      expect({ code, timedOut: tail.some((line) => line.includes("session timeout")) }).toEqual({
+        code: 0,
+        timedOut: false,
+      });
+    });
+  });
+
+  describe("CauseWaiter", () => {
+    it("stops the lane naming gh when a gh outage outlasts the outage waits", async () => {
+      const waits: number[] = [];
+      const clock: RetryClock = {
+        now: () => 0,
+        wait: (ms) => {
+          waits.push(ms);
+          return Promise.resolve();
+        },
+      };
+      const handle = handleOf("codex");
+      const tail: string[] = [];
+      const waiter = new CauseWaiter(handle, tail, clock);
+
+      const reruns: boolean[] = [];
+      for (let i = 0; i < 7; i += 1) {
+        reruns.push(await waiter.waitOut({ kind: "outage" }, "gh", "plan fetch"));
+      }
+
+      expect(reruns).toEqual([true, true, true, true, true, true, false]);
+      expect(handle.outsideCause).toEqual({ kind: "lasting-outage", tool: "gh" });
     });
   });
 });

@@ -29,11 +29,20 @@ export function printBlocked(blocked: BlockedIssue[], chains: string[]): void {
   chains.forEach((chain) => console.log(`  ${chain}`));
 }
 
-export function keepTail(stream: Readable | null, tail: string[]): void {
+export interface TailLimits {
+  readonly maxLines: number;
+  readonly maxLineLength?: number;
+}
+
+export function keepTail(
+  stream: Readable | null,
+  tail: string[],
+  limits: TailLimits = { maxLines: failureTailLines },
+): void {
   if (!stream) return;
   createInterface({ input: stream }).on("line", (line) => {
-    tail.push(line);
-    if (tail.length > failureTailLines) tail.shift();
+    tail.push(line.slice(0, limits.maxLineLength));
+    if (tail.length > limits.maxLines) tail.shift();
   });
 }
 

@@ -38,6 +38,8 @@ import {
   readProjectSettings,
   readVerificationOpensPullRequestSetting,
   SETTING_CONTEXT_LIMIT_TOKENS,
+  SETTING_SESSION_TIMEOUT_MINUTES,
+  SETTING_VERIFY_COMMAND_TIMEOUT_MINUTES,
   SETTINGS_FILE,
   UnknownAgentError,
   ValidationError,
@@ -1445,6 +1447,75 @@ describe("readContextLimitSetting", () => {
     expect(await fs.readFile(filePath, "utf8")).toBe(
       '{"agents":{"implement":"claude"}}\n',
     );
+  });
+});
+
+describe("overnight timeout settings", () => {
+  async function settingsFileWith(content: string): Promise<string> {
+    const filePath = path.join(await makeTempDir(), "yaawn-settings.json");
+    await fs.writeFile(filePath, content);
+    return filePath;
+  }
+
+  it("reads positive whole numbers of minutes for both timeouts", async () => {
+    const filePath = await settingsFileWith(
+      '{"verifyCommandTimeoutMinutes":90,"sessionTimeoutMinutes":180}',
+    );
+
+    expect(readProjectSettings(filePath)).toEqual({
+      verifyCommandTimeoutMinutes: 90,
+      sessionTimeoutMinutes: 180,
+    });
+  });
+
+  it.each([
+    ["a string", '"60"'],
+    ["zero", "0"],
+    ["a negative number", "-1"],
+    ["a decimal", "1.5"],
+    ["a boolean", "true"],
+    ["null", "null"],
+    ["an unsafe integer", "9007199254740993"],
+  ])("leaves out %s as a timeout", async (_name, value) => {
+    const filePath = await settingsFileWith(
+      `{"verifyCommandTimeoutMinutes":${value},"sessionTimeoutMinutes":${value}}`,
+    );
+
+    expect(readProjectSettings(filePath)).toEqual({});
+  });
+
+  it("keeps both timeouts when the stage agents are saved again on a re-install", async () => {
+    const filePath = await settingsFileWith(
+      '{"agents":{"implement":"copilot"},"contextLimitTokens":200000,"verifyCommandTimeoutMinutes":90,"sessionTimeoutMinutes":180}',
+    );
+
+    writeAgentsSetting(filePath, { implement: AGENT_CLAUDE });
+
+    expect(await fs.readFile(filePath, "utf8")).toBe(
+      '{"agents":{"implement":"claude"},"contextLimitTokens":200000,"verifyCommandTimeoutMinutes":90,"sessionTimeoutMinutes":180}\n',
+    );
+  });
+
+  it("drops invalid timeouts on the next write", async () => {
+    const filePath = await settingsFileWith(
+      '{"verifyCommandTimeoutMinutes":0,"sessionTimeoutMinutes":"120"}',
+    );
+
+    writeAgentsSetting(filePath, { implement: AGENT_CLAUDE });
+
+    expect(await fs.readFile(filePath, "utf8")).toBe(
+      '{"agents":{"implement":"claude"}}\n',
+    );
+  });
+
+  it("names the verify command timeout key", () => {
+    expect(SETTING_VERIFY_COMMAND_TIMEOUT_MINUTES).toBe(
+      "verifyCommandTimeoutMinutes",
+    );
+  });
+
+  it("names the session timeout key", () => {
+    expect(SETTING_SESSION_TIMEOUT_MINUTES).toBe("sessionTimeoutMinutes");
   });
 });
 
