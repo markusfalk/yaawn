@@ -18,6 +18,8 @@ import {
 import { laneResult as failedLaneResult } from "./lane-results.js";
 import type { LaneRun } from "./parallel.js";
 import { emptyReviewReport } from "./review-report.js";
+import { reportFinalResult } from "./run-result.js";
+import { workingTreeFingerprint } from "../../../lib/yaawn-verification.js";
 import { summaryPath } from "./session-files.js";
 import type { SessionHandle } from "./session-specs.js";
 import { alreadyDone, run, runInOrder } from "./target-run.js";
@@ -29,12 +31,19 @@ import { laneResultPath } from "./targets.js";
 const boundary = vi.hoisted(() => {
   // Acts out one agent session from its prompt; returns its exit code.
   const actOut: (prompt: string) => number = () => 0;
+  // How long a session stays up after acting out its prompt; 0 exits at once.
+  const exitDelayMs: (prompt: string) => number = () => 0;
   return {
     actOut,
+    exitDelayMs,
     issueLabels: [] as string[],
     agentPrompts: [] as string[],
     // The agent binaries `which` finds.
     installed: ["copilot"] as string[],
+    // gh's stderr for every issue fetch after the run's first one (the LLM
+    // plan fetches), or null when they succeed.
+    planFetchError: null as string | null,
+    issueViews: 0,
   };
 });
 
@@ -64,9 +73,14 @@ vi.mock("node:child_process", async (importOriginal) => {
     setImmediate(() => {
       child.emit("spawn");
       const code = boundary.actOut(prompt);
-      child.stdout.end();
-      child.stderr.end();
-      child.emit("exit", code, null);
+      const exit = (): void => {
+        child.stdout.end();
+        child.stderr.end();
+        child.emit("exit", code, null);
+      };
+      const delayMs = boundary.exitDelayMs(prompt);
+      if (delayMs === 0) exit();
+      else setTimeout(exit, delayMs);
     });
     return child as unknown as ChildProcess;
   };
@@ -75,6 +89,12 @@ vi.mock("node:child_process", async (importOriginal) => {
   const ghIssueView = (args: readonly string[]): string => {
     if (args[0] !== "issue" || args[1] !== "view") {
       throw new Error(`unexpected gh call: gh ${args.join(" ")}`);
+    }
+    boundary.issueViews += 1;
+    if (boundary.planFetchError !== null && boundary.issueViews > 1) {
+      throw Object.assign(new Error("Command failed: gh issue view"), {
+        stderr: boundary.planFetchError,
+      });
     }
     return JSON.stringify({
       number: Number(args[2]),
@@ -207,6 +227,20 @@ const copilotStages = {
   },
 };
 
+// The last line of target <issue>'s block in a lane result: the blocks are
+// separated by a blank line before the next "#<n> " header or the run result.
+const lastLineOf = (result: string, issue: number): string | undefined =>
+  result
+    .split(/\n\n(?=#\d+ |run result: )/)
+    .find((block) => block.startsWith(`#${issue} `))
+    ?.split("\n")
+    .at(-1);
+
+const conflictUnblockLine =
+  "**To unblock:** merging main into the branch conflicts in shared.txt — the run aborted that merge: merge refs/remotes/origin/main into the branch again, resolve the conflicts by hand, commit the merge, then relaunch the lane";
+const weakenedUnblockLine = (stage: string): string =>
+  `**To unblock:** a repair weakened a test in feature.test.ts — restore its checks by hand, delete the ${stage} stage's saved repair diffs in .yaawn/plans/, then relaunch the lane`;
+
 describe("run", () => {
   const commands = ["true", "echo passing", "exit 0"];
   const recordPath = ".yaawn/plans/yaawn-97-verify-overnight.json";
@@ -218,8 +252,30 @@ describe("run", () => {
     "summarize-prompt.md": "summarize <target>",
     "review-prompt.md": "review <chunk-report>",
     "fix-prompt.md": "fix <fix-pass>",
-    "verify-fix-prompt.md": "verify-fix <verify-verdict>",
+    "verify-fix-prompt.md": "verify-fix <verify-step>",
+    "repair-block.md": "repair <repair-verdict>",
+    "conflict-prompt.md": "conflict <conflict-files>",
+    "repair-review-prompt.md": "repair-review <repair-review-report> <repair-diffs>",
   };
+  const oneBlockingFinding = [
+    "# Review: #97",
+    "",
+    "## Verdict",
+    "",
+    "blocking: 1",
+    "findings: 1",
+    "",
+    "One guard is missing.",
+    "",
+    "## Findings",
+    "",
+    "### 1. Missing guard",
+    "",
+    "- **Severity:** blocking",
+    "",
+  ].join("\n");
+  const isRepair = (prompt: string): boolean =>
+    /\n\nrepair (\S+)$/.test(prompt.trim());
   let dir: string;
   let previousCwd: string;
 
@@ -258,9 +314,14 @@ describe("run", () => {
   // A summary and a clean review: the summarize session writes its summary,
   // the review session an empty report where its prompt says.
   const actLikeAgent = (prompt: string): number => {
-    const [kind, file] = prompt.trim().split(" ");
+    const [kind, file] = prompt.trim().split(/\s+/);
     if (kind === "summarize") writeFileSync(summaryPath(97), "# Summary\n");
     if (kind === "review") writeFileSync(file, emptyReviewReport(97));
+    if (kind === "repair-review")
+      writeFileSync(
+        file,
+        "# Repair review: #97\n\n## Verdict\n\nweakened: 0\n\n## Findings\n\nNo findings.\n",
+      );
     return 0;
   };
 
@@ -274,11 +335,36 @@ describe("run", () => {
   const printedLines = (): string[] =>
     vi.mocked(console.log).mock.calls.map(([line]) => String(line));
 
+  const laneResultText = (): string => readFileSync(laneResultPath(97), "utf-8");
+
+  const target = (number: number, blockedBy: number[] = []): Issue => ({
+    number,
+    title: "t",
+    body: "",
+    labels: [],
+    blockedBy,
+  });
+
+  const laneHandle = (): SessionHandle => ({
+    laneAgent: "copilot",
+    laneIssue: 97,
+    usage: new Map(),
+    current: null,
+    inFlight: null,
+    timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 120 * 60_000 },
+    stop: new AbortController(),
+    outOfIssue: new Map(),
+    blockers: new Map(),
+  });
+
   beforeEach(() => {
     boundary.issueLabels = [];
     boundary.agentPrompts = [];
     boundary.actOut = actLikeAgent;
+    boundary.exitDelayMs = () => 0;
     boundary.installed = ["copilot"];
+    boundary.planFetchError = null;
+    boundary.issueViews = 0;
     previousCwd = process.cwd();
     dir = mkdtempSync(path.join(tmpdir(), "yaawn-run-"));
     process.chdir(dir);
@@ -419,28 +505,1025 @@ describe("run", () => {
     expect(sessionsOf("review")).toEqual([]);
     expect(printedLines()).not.toContain("yaawn-stage: 97 review");
     expect(printedLines()).toContain(`FAIL ${failure}`);
-    expect(readFileSync(laneResultPath(97), "utf-8")).toContain(failure);
+    expect(lastLineOf(laneResultText(), 97)).toBe(
+      "**To unblock:** the review stage's agent claude is not ready — install it or log in to it again, then relaunch the lane",
+    );
+  });
+
+  describe("implement repairs", () => {
+    const progressPath = ".yaawn/plans/yaawn-97-progress.md";
+    // The repair block stub is "repair <repair-verdict>": appended to the
+    // implement prompt, it marks a repair session and names its verdict file.
+    const repairVerdictOf = (prompt: string): string | null =>
+      /\n\nrepair (\S+)$/.exec(prompt.trim())?.[1] ?? null;
+
+    // Implement sessions leave Step 1 unchecked; a repair session does
+    // <repair> instead.
+    const stuckUntilRepaired =
+      (repair: (verdictPath: string) => void) =>
+      (prompt: string): number => {
+        const verdictPath = repairVerdictOf(prompt);
+        if (prompt.startsWith("implement ") && verdictPath !== null)
+          repair(verdictPath);
+        return actLikeAgent(prompt);
+      };
+
+    const repairSessions = (): string[] =>
+      sessionsOf("implement").filter((prompt) => repairVerdictOf(prompt) !== null);
+
+    const checkStepOnRepair = stuckUntilRepaired(() =>
+      writeFileSync(progressPath, "- [x] Step 1\n"),
+    );
+
+    beforeEach(() => {
+      writeFileSync(progressPath, "- [ ] Step 1\n");
+    });
+
+    it("repairs a plan step a session left unchecked and ends the implement stage passed", async () => {
+      boundary.actOut = checkStepOnRepair;
+
+      const succeeded = await run(97, false);
+
+      expect(succeeded).toBe(true);
+    });
+
+    it("runs one repair session on a plan step a session left unchecked", async () => {
+      boundary.actOut = checkStepOnRepair;
+
+      await run(97, false);
+
+      expect(repairSessions()).toHaveLength(1);
+    });
+
+    it("leaves the plan step checked that its repair session checked", async () => {
+      boundary.actOut = checkStepOnRepair;
+
+      await run(97, false);
+
+      expect(readFileSync(progressPath, "utf-8")).toContain("- [x] Step 1");
+    });
+
+    it("runs a repair session on a plan step whose session checked it and then ran past the session timeout", async () => {
+      boundary.actOut = (prompt) => {
+        if (prompt.startsWith("implement ") && repairVerdictOf(prompt) === null)
+          writeFileSync(progressPath, "- [x] Step 1\n");
+        return actLikeAgent(prompt);
+      };
+      boundary.exitDelayMs = (prompt) =>
+        prompt.startsWith("implement ") && repairVerdictOf(prompt) === null
+          ? 1_500
+          : 0;
+      const handle: SessionHandle = {
+        ...laneHandle(),
+        timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 500 },
+      };
+
+      await runInOrder([target(97)], handle);
+
+      expect(repairSessions()).toHaveLength(1);
+    });
+
+    it("skips the lane's next target after an implement repair reports an outside cause", async () => {
+      boundary.actOut = stuckUntilRepaired((verdictPath) =>
+        writeFileSync(verdictPath, "outside: expired login\n"),
+      );
+
+      const outcome = await runInOrder([target(97), target(98)], laneHandle());
+
+      expect(outcome.states.get(98)).toBe("skipped");
+    });
+
+    it("names a repair outside the issue in the lane result", async () => {
+      boundary.actOut = stuckUntilRepaired((verdictPath) => {
+        writeFileSync(
+          verdictPath,
+          "repaired\nout-of-issue: fixed a test that depended on the system language\n",
+        );
+        writeFileSync(progressPath, "- [x] Step 1\n");
+      });
+
+      await run(97, false);
+
+      expect(readFileSync(laneResultPath(97), "utf-8")).toContain(
+        "- Also repaired outside this issue: fixed a test that depended on the system language",
+      );
+    });
+
+    it("names the files a repair changed outside Files to Change when its verdict names none", async () => {
+      boundary.actOut = stuckUntilRepaired(() => {
+        writeFileSync("other.ts", "export {};\n");
+        writeFileSync(progressPath, "- [x] Step 1\n");
+      });
+
+      await run(97, false);
+
+      expect(readFileSync(laneResultPath(97), "utf-8")).toContain(
+        "- Also repaired outside this issue: other.ts",
+      );
+    });
+
+    it("gives up on a plan step after 2 repair sessions in a row that check nothing", async () => {
+      boundary.actOut = stuckUntilRepaired(() => undefined);
+
+      await run(97, false);
+
+      expect(sessionsOf("implement")).toHaveLength(3);
+    });
+
+    it("ends the lane result with the plan step's To-unblock line after giving up on it", async () => {
+      boundary.actOut = stuckUntilRepaired(() => undefined);
+
+      await run(97, false);
+
+      expect(lastLineOf(laneResultText(), 97)).toBe(
+        "**To unblock:** plan step 1 is still unchecked — finish it by hand, then relaunch the lane",
+      );
+    });
+
+    it("skips the lane's next target after an outside cause and ends both results with the same To-unblock line", async () => {
+      boundary.planFetchError =
+        "the token for github.com has expired; please run 'gh auth login' to re-authenticate";
+      // runInOrder resolves no targets: every plan fetch fails.
+      boundary.issueViews = 1;
+      const unblock =
+        "**To unblock:** gh login expired — re-authentication needed: run `gh auth login` on this machine, then relaunch the run";
+
+      const outcome = await runInOrder([target(97), target(98)], laneHandle());
+      reportFinalResult(97, outcome, "copilot", false);
+
+      const result = laneResultText();
+      expect({
+        second: outcome.states.get(98),
+        firstEnd: lastLineOf(result, 97),
+        secondEnd: lastLineOf(result, 98),
+      }).toEqual({ second: "skipped", firstEnd: unblock, secondEnd: unblock });
+    });
+
+    it("stops at once with a gh re-authentication line when the plan fetch finds gh's login expired", async () => {
+      boundary.planFetchError =
+        "the token for github.com has expired; please run 'gh auth login' to re-authenticate";
+      boundary.actOut = stuckUntilRepaired(() => undefined);
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        implementSessions: sessionsOf("implement").length,
+        reauthLine: readFileSync(laneResultPath(97), "utf-8").includes(
+          "re-authentication needed: run `gh auth login` on this machine, then relaunch the run",
+        ),
+      }).toEqual({ succeeded: false, implementSessions: 0, reauthLine: true });
+    });
+
+    it("fails at once naming the plan step when a repair session reports it blocked", async () => {
+      boundary.actOut = stuckUntilRepaired((verdictPath) =>
+        writeFileSync(verdictPath, "blocked: the plan names a missing API\n"),
+      );
+
+      await run(97, false);
+
+      expect(readFileSync(laneResultPath(97), "utf-8")).toContain(
+        "plan step 1 cannot pass — rework the plan",
+      );
+    });
+  });
+
+  describe("review repairs", () => {
+    // A review session's prompt is the stub "review <chunk-report>"; a rerun
+    // gets the failure reason appended after it.
+    const isRerun = (prompt: string): boolean => prompt.trim().includes("\n");
+    const reviewOnly =
+      (review: (prompt: string, file: string) => void) =>
+      (prompt: string): number => {
+        const [kind, file] = prompt.trim().split(/\s+/);
+        if (kind !== "review") return actLikeAgent(prompt);
+        review(prompt, file);
+        return 0;
+      };
+
+    it("reruns a chunk whose report is unreadable and ends the review stage passed", async () => {
+      boundary.actOut = reviewOnly((prompt, file) =>
+        writeFileSync(
+          file,
+          isRerun(prompt) ? emptyReviewReport(97) : "no verdict here\n",
+        ),
+      );
+
+      const succeeded = await run(97, false);
+
+      expect(sessionsOf("review")).toHaveLength(2);
+      expect(sessionsOf("review")[1]).toContain("no ## Verdict section");
+      expect(succeeded).toBe(true);
+    });
+
+    it("restores the tree a chunk session changed and reruns the chunk", async () => {
+      boundary.actOut = reviewOnly((prompt, file) => {
+        if (!isRerun(prompt)) writeFileSync("feature.txt", "rewritten\n");
+        writeFileSync(file, emptyReviewReport(97));
+      });
+
+      const succeeded = await run(97, false);
+
+      expect(readFileSync("feature.txt", "utf-8")).toBe("implemented\n");
+      expect(sessionsOf("review")).toHaveLength(2);
+      expect(succeeded).toBe(true);
+    });
+
+    it("gives up on a chunk after 2 reruns in a row without a readable report", async () => {
+      boundary.actOut = reviewOnly((_prompt, file) =>
+        writeFileSync(file, "no verdict here\n"),
+      );
+
+      const succeeded = await run(97, false);
+
+      expect(sessionsOf("review")).toHaveLength(3);
+      expect(succeeded).toBe(false);
+    });
+  });
+
+  describe("fix repairs", () => {
+    const progressPath = ".yaawn/plans/yaawn-97-progress.md";
+
+    // The review finds one blocking finding; the blocking fix pass adds its
+    // fix step unchecked, and a fix repair session does <repair>.
+    const fixStuckUntilRepaired =
+      (repair: (verdictPath: string) => void) =>
+      (prompt: string): number => {
+        const [kind, file] = prompt.trim().split(/\s+/);
+        if (kind === "review") writeFileSync(file, oneBlockingFinding);
+        else if (kind !== "fix") return actLikeAgent(prompt);
+        else if (isRepair(prompt))
+          repair(/\n\nrepair (\S+)$/.exec(prompt.trim())?.[1] ?? "");
+        else
+          writeFileSync(
+            progressPath,
+            "- [x] Step 1\n- [ ] Fix 1 — blocking — Missing guard (`feature.txt:1`)\n",
+          );
+        return 0;
+      };
+
+    it("repairs a fix step the fix pass left unchecked and ends the fix stage passed", async () => {
+      boundary.actOut = fixStuckUntilRepaired(() =>
+        writeFileSync(
+          progressPath,
+          "- [x] Step 1\n- [x] Fix 1 — Missing guard — guard added\n",
+        ),
+      );
+
+      const succeeded = await run(97, false);
+
+      expect(sessionsOf("fix")).toHaveLength(2);
+      expect(succeeded).toBe(true);
+    });
+
+    it("runs a repair session when the fix pass wrote no fix step for its finding", async () => {
+      boundary.actOut = (prompt) => {
+        const [kind, file] = prompt.trim().split(/\s+/);
+        if (kind === "review") writeFileSync(file, oneBlockingFinding);
+        else if (kind === "fix" && isRepair(prompt))
+          writeFileSync(
+            progressPath,
+            "- [x] Step 1\n- [x] Fix 1 — Missing guard — guard added\n",
+          );
+        else if (kind !== "fix") return actLikeAgent(prompt);
+        return 0;
+      };
+
+      await run(97, false);
+
+      expect(sessionsOf("fix")).toHaveLength(2);
+    });
+
+    it("runs a repair session on a fix pass that checked its fix step and then ran past the session timeout", async () => {
+      boundary.actOut = (prompt) => {
+        const [kind, file] = prompt.trim().split(/\s+/);
+        if (kind === "review") writeFileSync(file, oneBlockingFinding);
+        else if (kind !== "fix") return actLikeAgent(prompt);
+        else
+          writeFileSync(
+            progressPath,
+            "- [x] Step 1\n- [x] Fix 1 — Missing guard — guard added\n",
+          );
+        return 0;
+      };
+      boundary.exitDelayMs = (prompt) =>
+        prompt.startsWith("fix ") && !isRepair(prompt) ? 1_500 : 0;
+      const handle: SessionHandle = {
+        ...laneHandle(),
+        timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 500 },
+      };
+
+      await runInOrder([target(97)], handle);
+
+      expect(sessionsOf("fix")).toHaveLength(2);
+    });
+
+    it("gives up on a fix step after 2 repair sessions in a row that check nothing", async () => {
+      boundary.actOut = fixStuckUntilRepaired(() => undefined);
+
+      const succeeded = await run(97, false);
+
+      expect(sessionsOf("fix")).toHaveLength(3);
+      expect(succeeded).toBe(false);
+    });
+
+    it("fails at once naming the fix step when a repair session reports it blocked", async () => {
+      boundary.actOut = fixStuckUntilRepaired((verdictPath) =>
+        writeFileSync(
+          verdictPath,
+          "blocked: the finding contradicts the plan\n",
+        ),
+      );
+
+      await run(97, false);
+
+      expect(sessionsOf("fix")).toHaveLength(2);
+      expect(readFileSync(laneResultPath(97), "utf-8")).toContain(
+        "fix step 1 cannot pass — rework the plan",
+      );
+    });
+  });
+
+  describe("repair review", () => {
+    const progressPath = ".yaawn/plans/yaawn-97-progress.md";
+    const testFile = "feature.test.ts";
+    const strictTest = "expect(guard()).toBe(true);\n";
+    const looseTest = "expect(guard()).toBeDefined();\n";
+    const isRerun = (prompt: string): boolean => prompt.includes("runs again");
+    const laneResult = (): string => readFileSync(laneResultPath(97), "utf-8");
+
+    const repairReviewReport = (weakened: string[]): string =>
+      [
+        "# Repair review: #97",
+        "",
+        "## Verdict",
+        "",
+        `weakened: ${weakened.length}`,
+        "",
+        "The repairs were checked.",
+        "",
+        "## Findings",
+        "",
+        ...(weakened.length === 0
+          ? ["No findings."]
+          : weakened.flatMap((file, index) => [
+              `### ${index + 1}. Assertion loosened`,
+              "",
+              `- **Test file:** \`${file}\``,
+              "- **Repair diff:** `.yaawn/plans/yaawn-97-fix-repair-1.diff`",
+              "- **What was weakened:** toBe became toBeDefined",
+              "",
+            ])),
+      ].join("\n");
+
+    // Reads every saved repair diff its prompt lists, as a reviewer would,
+    // and reports the test file whose assertion a repair loosened.
+    const reviewingDiffs = (prompt: string, report: string): void => {
+      const diffs = [...prompt.matchAll(/`([^`]+\.diff)`/g)].map(
+        ([, diff]) => diff,
+      );
+      const weakened = diffs.some((diff) =>
+        readFileSync(diff, "utf-8").includes(`-${strictTest}`),
+      );
+      writeFileSync(report, repairReviewReport(weakened ? [testFile] : []));
+    };
+
+    // The review finds one blocking finding; the blocking fix pass leaves
+    // its fix step unchecked, a fix repair session checks it and does
+    // <repair>, and the repair review does <review>.
+    const fixRepairedWith =
+      (
+        repair: () => void,
+        review: (prompt: string, report: string) => void = reviewingDiffs,
+      ) =>
+      (prompt: string): number => {
+        const [kind, file] = prompt.trim().split(/\s+/);
+        if (kind === "review") writeFileSync(file, oneBlockingFinding);
+        else if (kind === "repair-review") review(prompt, file);
+        else if (kind !== "fix") return actLikeAgent(prompt);
+        else if (isRepair(prompt)) {
+          repair();
+          writeFileSync(
+            progressPath,
+            "- [x] Step 1\n- [x] Fix 1 — Missing guard — guard added\n",
+          );
+        } else
+          writeFileSync(
+            progressPath,
+            "- [x] Step 1\n- [ ] Fix 1 — blocking — Missing guard (`feature.txt:1`)\n",
+          );
+        return 0;
+      };
+
+    const loosenTest = (): void => writeFileSync(testFile, looseTest);
+    const fixGuard = (): void => writeFileSync("feature.txt", "guarded\n");
+
+    // The strict test is committed; the implemented change stays uncommitted
+    // for the review to cover.
+    beforeEach(() => {
+      writeFileSync(testFile, strictTest);
+      git(["add", testFile]);
+      git([
+        "-c",
+        "user.name=yaawn test",
+        "-c",
+        "user.email=test@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-q",
+        "--no-verify",
+        "-m",
+        "strict test",
+      ]);
+    });
+
+    it("fails the lane naming the test file when a fix repair weakened a test", async () => {
+      boundary.actOut = fixRepairedWith(loosenTest);
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        unblockLine: lastLineOf(laneResult(), 97),
+      }).toEqual({ succeeded: false, unblockLine: weakenedUnblockLine("fix") });
+    });
+
+    it("passes the lane after one repair review when the fix repair weakened no test", async () => {
+      boundary.actOut = fixRepairedWith(fixGuard);
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        repairReviews: sessionsOf("repair-review").length,
+      }).toEqual({ succeeded: true, repairReviews: 1 });
+    });
+
+    it("gives the repair review the fix stage's saved repair diff", async () => {
+      boundary.actOut = fixRepairedWith(fixGuard);
+
+      await run(97, false);
+
+      expect(sessionsOf("repair-review")).toEqual([
+        "repair-review .yaawn/plans/yaawn-97-fix-repair-review.md - `.yaawn/plans/yaawn-97-fix-repair-1.diff`",
+      ]);
+    });
+
+    // The review finds one blocking finding the blocking fix pass checks at
+    // once: the fix stage needs no repair session.
+    const fixedWithoutRepair = (prompt: string): number => {
+      const [kind, file] = prompt.trim().split(/\s+/);
+      if (kind === "review") writeFileSync(file, oneBlockingFinding);
+      else if (kind === "repair-review") reviewingDiffs(prompt, file);
+      else if (kind === "fix")
+        writeFileSync(
+          progressPath,
+          "- [x] Step 1\n- [x] Fix 1 — Missing guard — guard added\n",
+        );
+      else return actLikeAgent(prompt);
+      return 0;
+    };
+    const earlierDiff = ".yaawn/plans/yaawn-97-fix-repair-7.diff";
+
+    it("starts no repair review when the fix stage needed no repair and no earlier repair is left", async () => {
+      boundary.actOut = fixedWithoutRepair;
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        repairReviews: sessionsOf("repair-review"),
+      }).toEqual({ succeeded: true, repairReviews: [] });
+    });
+
+    it("fails the lane on relaunch when a fix repair an earlier run left unreviewed weakened a test", async () => {
+      writeFileSync(earlierDiff, `-${strictTest}+${looseTest}`);
+      boundary.actOut = fixedWithoutRepair;
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        unblockLine: lastLineOf(laneResult(), 97),
+      }).toEqual({ succeeded: false, unblockLine: weakenedUnblockLine("fix") });
+    });
+
+    it("gives the repair review the fix repairs an earlier run left unreviewed", async () => {
+      writeFileSync(earlierDiff, "+guarded\n");
+      boundary.actOut = fixedWithoutRepair;
+
+      await run(97, false);
+
+      expect(sessionsOf("repair-review")).toEqual([
+        "repair-review .yaawn/plans/yaawn-97-fix-repair-review.md - `.yaawn/plans/yaawn-97-fix-earlier-repairs.diff`",
+      ]);
+    });
+
+    it("removes the earlier run's fix repair diffs once their repair review passed", async () => {
+      writeFileSync(earlierDiff, "+guarded\n");
+      boundary.actOut = fixedWithoutRepair;
+
+      await run(97, false);
+
+      expect(
+        [earlierDiff, ".yaawn/plans/yaawn-97-fix-earlier-repairs.diff"].filter(
+          (diff) => existsSync(diff),
+        ),
+      ).toEqual([]);
+    });
+
+    it("fails the lane without a repair review when a later fix repair deleted an earlier repair's saved diff", async () => {
+      let repairs = 0;
+      boundary.actOut = (prompt) => {
+        const [kind, file] = prompt.trim().split(/\s+/);
+        if (kind === "review") writeFileSync(file, oneBlockingFinding);
+        else if (kind === "repair-review") reviewingDiffs(prompt, file);
+        else if (kind !== "fix") return actLikeAgent(prompt);
+        else if (!isRepair(prompt))
+          writeFileSync(
+            progressPath,
+            "- [x] Step 1\n- [ ] Fix 1 — blocking — Missing guard (`feature.txt:1`)\n",
+          );
+        else if (++repairs === 2) {
+          rmSync(".yaawn/plans/yaawn-97-fix-repair-1.diff", { force: true });
+          fixGuard();
+          writeFileSync(
+            progressPath,
+            "- [x] Step 1\n- [x] Fix 1 — Missing guard — guard added\n",
+          );
+        }
+        return 0;
+      };
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        repairReviews: sessionsOf("repair-review"),
+      }).toEqual({ succeeded: false, repairReviews: [] });
+    });
+
+    it("reruns a repair review whose report is unreadable, told why, and passes the lane", async () => {
+      boundary.actOut = fixRepairedWith(fixGuard, (prompt, report) =>
+        isRerun(prompt)
+          ? reviewingDiffs(prompt, report)
+          : writeFileSync(report, "no verdict here\n"),
+      );
+
+      const succeeded = await run(97, false);
+
+      const [, rerun = ""] = sessionsOf("repair-review");
+      expect({
+        succeeded,
+        repairReviews: sessionsOf("repair-review").length,
+        heading: rerun.includes("## Why this repair review runs again"),
+        reason: rerun.includes("no weakened: N line under ## Verdict"),
+      }).toEqual({
+        succeeded: true,
+        repairReviews: 2,
+        heading: true,
+        reason: true,
+      });
+    });
+
+    it("records the repair review and its rerun as fix-repair-review and fix-repair-review retry 1", async () => {
+      boundary.actOut = fixRepairedWith(fixGuard, (prompt, report) =>
+        isRerun(prompt)
+          ? reviewingDiffs(prompt, report)
+          : writeFileSync(report, "no verdict here\n"),
+      );
+
+      await run(97, false);
+
+      const labels = (
+        JSON.parse(
+          readFileSync(".yaawn/plans/yaawn-97-overnight-metrics.json", "utf-8"),
+        ) as { sessions: { session: string }[] }
+      ).sessions
+        .map(({ session }) => session)
+        .filter((label) => label.includes("repair-review"));
+      expect(labels).toEqual(["fix-repair-review", "fix-repair-review retry 1"]);
+    });
+
+    it("fails the lane after 2 reruns in a row without a readable repair review report", async () => {
+      boundary.actOut = fixRepairedWith(fixGuard, (_prompt, report) =>
+        writeFileSync(report, "no verdict here\n"),
+      );
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        repairReviews: sessionsOf("repair-review").length,
+        unblockLine: lastLineOf(laneResult(), 97),
+      }).toEqual({
+        succeeded: false,
+        repairReviews: 3,
+        unblockLine:
+          "**To unblock:** the fix stage's repair review has no readable report — check the review agent's output in the session log, then relaunch the lane",
+      });
+    });
+
+    it("drops the report of a repair review that changed the working tree, restores the tree, and reruns it", async () => {
+      boundary.actOut = fixRepairedWith(fixGuard, (prompt, report) => {
+        if (!isRerun(prompt)) writeFileSync("feature.txt", "rewritten\n");
+        reviewingDiffs(prompt, report);
+      });
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        feature: readFileSync("feature.txt", "utf-8"),
+        repairReviews: sessionsOf("repair-review").length,
+      }).toEqual({ succeeded: true, feature: "guarded\n", repairReviews: 2 });
+    });
+
+    it("fails the verification and records it failed when a verify repair weakened a test", async () => {
+      writeCommands(["test -f fixed.txt"]);
+      boundary.actOut = (prompt) => {
+        const [kind, file] = prompt.trim().split(/\s+/);
+        if (kind === "repair-review") reviewingDiffs(prompt, file);
+        else if (kind === "verify-fix") {
+          writeFileSync("fixed.txt", "fixed\n");
+          loosenTest();
+        } else return actLikeAgent(prompt);
+        return 0;
+      };
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        outcome: readRecord().outcome,
+        unblockLine: lastLineOf(laneResult(), 97),
+      }).toEqual({
+        succeeded: false,
+        outcome: "failed",
+        unblockLine: weakenedUnblockLine("verify"),
+      });
+    });
+  });
+
+  // Conflict sessions run under the repair guard — before the first try and
+  // again after a failed one — so these lanes take longer than most.
+  describe("behind main", { timeout: 20_000 }, () => {
+    const branch = "yaawn/97-behind-main";
+    const identity = [
+      "-c",
+      "user.name=yaawn test",
+      "-c",
+      "user.email=test@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+    ];
+    let root: string;
+    let remote: string;
+    let worktree: string;
+
+    const gitOut = (args: string[]): string =>
+      execFileSync("git", args, {
+        encoding: "utf-8",
+        stdio: ["ignore", "pipe", "pipe"],
+      }).trim();
+
+    const commitIn = (repo: string, message: string): void => {
+      gitOut(["-C", repo, "add", "-A"]);
+      gitOut([
+        ...identity,
+        "-C",
+        repo,
+        "commit",
+        "-q",
+        "--no-verify",
+        "-m",
+        message,
+      ]);
+    };
+
+    // Someone else pushes <content> to <file> on the remote main.
+    const mainMovesAhead = (file: string, content: string): void => {
+      const other = path.join(root, "other");
+      gitOut(["clone", "-q", "-b", "main", remote, other]);
+      gitOut(["-C", other, "config", "core.hooksPath", path.join(root, "no-hooks")]);
+      writeFileSync(path.join(other, file), content);
+      commitIn(other, "fix on main");
+      gitOut(["-C", other, "push", "-q", "origin", "main"]);
+    };
+
+    // The lane's own commit on its branch.
+    const laneCommits = (files: Record<string, string>): void => {
+      Object.entries(files).forEach(([file, content]) =>
+        writeFileSync(file, content),
+      );
+      commitIn(".", "own work");
+    };
+
+    const commits = (): string[] => gitOut(["rev-list", "HEAD"]).split("\n");
+
+    const mergeInProgress = (): boolean =>
+      existsSync(path.resolve(gitOut(["rev-parse", "--git-path", "MERGE_HEAD"])));
+
+    const parentsOfHead = (): number =>
+      gitOut(["log", "-1", "--format=%P"]).split(" ").length;
+
+    const holdsMain = (): boolean => {
+      try {
+        gitOut(["merge-base", "--is-ancestor", "refs/remotes/origin/main", "HEAD"]);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    const sessionLabels = (): string[] =>
+      (
+        JSON.parse(
+          readFileSync(".yaawn/plans/yaawn-97-overnight-metrics.json", "utf-8"),
+        ) as { sessions: { session: string }[] }
+      ).sessions.map(({ session }) => session);
+
+    // A conflict session's prompt is the stub "conflict <conflict-files>",
+    // one conflicted file per line as a JSON string; it does <resolve> with
+    // each of them.
+    const resolvingConflicts =
+      (resolve: (file: string) => void) =>
+      (prompt: string): number => {
+        if (!prompt.startsWith("conflict ")) return actLikeAgent(prompt);
+        prompt
+          .trim()
+          .slice("conflict ".length)
+          .split("\n")
+          .map((line) => JSON.parse(line) as string)
+          .forEach(resolve);
+        return 0;
+      };
+
+    // The main copy holds main with an upstream on a bare remote whose HEAD
+    // names main; the lane runs in its own worktree on the issue branch.
+    beforeEach(() => {
+      writeFileSync("shared.txt", "base\n");
+      commitAll();
+      git(["branch", "-M", "main"]);
+      root = mkdtempSync(path.join(tmpdir(), "yaawn-behind-main-"));
+      mkdirSync(path.join(root, "no-hooks"));
+      remote = path.join(root, "origin.git");
+      git(["config", "user.name", "yaawn test"]);
+      git(["config", "user.email", "test@example.invalid"]);
+      git(["config", "commit.gpgsign", "false"]);
+      git(["config", "core.hooksPath", path.join(root, "no-hooks")]);
+      git(["init", "-q", "--bare", remote]);
+      git(["--git-dir", remote, "symbolic-ref", "HEAD", "refs/heads/main"]);
+      git(["remote", "add", "origin", remote]);
+      git(["push", "-q", "-u", "origin", "main"]);
+      worktree = path.join(root, "yaawn-97-behind-main");
+      git(["worktree", "add", "-q", "-b", branch, worktree]);
+      process.chdir(worktree);
+    });
+
+    afterEach(() => {
+      process.chdir(previousCwd);
+      rmSync(root, { recursive: true, force: true });
+    });
+
+    it("merges main and passes a verification main already fixed, without a repair session and with the branch's own commits unchanged", async () => {
+      laneCommits({ "own.txt": "own work\n" });
+      writeCommands(["test -f fix.txt"]);
+      commitIn(".", "verification command");
+      const ownCommits = commits();
+      mainMovesAhead("fix.txt", "fixed\n");
+
+      const succeeded = await run(97, false);
+
+      const after = commits();
+      expect({
+        succeeded,
+        verifyFixSessions: sessionsOf("verify-fix"),
+        ownCommitsKept: ownCommits.every((commit) => after.includes(commit)),
+        holdsMain: holdsMain(),
+      }).toEqual({
+        succeeded: true,
+        verifyFixSessions: [],
+        ownCommitsKept: true,
+        holdsMain: true,
+      });
+    });
+
+    it("lets one conflict session resolve a conflict with main, commits the merge, and passes the stage", async () => {
+      laneCommits({ "shared.txt": "ours\n" });
+      writeCommands(["grep -q theirs shared.txt"]);
+      commitIn(".", "verification command");
+      mainMovesAhead("shared.txt", "theirs\n");
+      boundary.actOut = resolvingConflicts((file) =>
+        writeFileSync(file, "ours\ntheirs\n"),
+      );
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        conflictSessions: sessionsOf("conflict"),
+        conflictLabels: sessionLabels().filter((label) =>
+          label.includes("conflict"),
+        ),
+        verifyFixSessions: sessionsOf("verify-fix"),
+        mergeInProgress: mergeInProgress(),
+        mergeCommitParents: parentsOfHead(),
+        shared: readFileSync("shared.txt", "utf-8"),
+      }).toEqual({
+        succeeded: true,
+        conflictSessions: ['conflict "shared.txt"'],
+        conflictLabels: ["verify-conflict-1"],
+        verifyFixSessions: [],
+        mergeInProgress: false,
+        mergeCommitParents: 2,
+        shared: "ours\ntheirs\n",
+      });
+    });
+
+    it("aborts the merge and fails the lane naming the conflicting files when the conflict session leaves conflict markers", async () => {
+      laneCommits({ "shared.txt": "ours\n" });
+      writeCommands(["grep -q theirs shared.txt"]);
+      commitIn(".", "verification command");
+      mainMovesAhead("shared.txt", "theirs\n");
+      boundary.actOut = resolvingConflicts(() => undefined);
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        mergeInProgress: mergeInProgress(),
+        holdsMain: holdsMain(),
+        shared: readFileSync("shared.txt", "utf-8"),
+        unblockLine: lastLineOf(laneResultText(), 97),
+      }).toEqual({
+        succeeded: false,
+        mergeInProgress: false,
+        holdsMain: false,
+        shared: "ours\n",
+        unblockLine: conflictUnblockLine,
+      });
+    });
+
+    it("aborts the merge and fails the lane naming the conflicting files when the conflict session edits another file", async () => {
+      laneCommits({ "shared.txt": "ours\n" });
+      writeCommands(["grep -q theirs shared.txt"]);
+      commitIn(".", "verification command");
+      mainMovesAhead("shared.txt", "theirs\n");
+      boundary.actOut = resolvingConflicts((file) => {
+        writeFileSync(file, "ours\ntheirs\n");
+        writeFileSync("feature.txt", "rewritten by the conflict session\n");
+      });
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        mergeInProgress: mergeInProgress(),
+        holdsMain: holdsMain(),
+        unblockLine: lastLineOf(laneResultText(), 97),
+      }).toEqual({
+        succeeded: false,
+        mergeInProgress: false,
+        holdsMain: false,
+        unblockLine: conflictUnblockLine,
+      });
+    });
+
+    it("undoes a failed conflict session's edit of a tracked file and its added untracked file before aborting the merge, keeping untracked files that existed before", async () => {
+      laneCommits({ "shared.txt": "ours\n" });
+      writeCommands(["grep -q theirs shared.txt"]);
+      commitIn(".", "verification command");
+      mainMovesAhead("shared.txt", "theirs\n");
+      // Ignored, so committing the lane's work leaves it untracked.
+      const exclude = path.resolve(gitOut(["rev-parse", "--git-path", "info/exclude"]));
+      mkdirSync(path.dirname(exclude), { recursive: true });
+      writeFileSync(exclude, "kept.txt\n", { flag: "a" });
+      writeFileSync("kept.txt", "the human's file\n");
+      boundary.actOut = resolvingConflicts((file) => {
+        writeFileSync(file, "ours\ntheirs\n");
+        writeFileSync("feature.txt", "rewritten by the conflict session\n");
+        writeFileSync("stray.txt", "added by the conflict session\n");
+      });
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        mergeInProgress: mergeInProgress(),
+        feature: readFileSync("feature.txt", "utf-8"),
+        shared: readFileSync("shared.txt", "utf-8"),
+        stray: existsSync("stray.txt"),
+        kept: readFileSync("kept.txt", "utf-8"),
+        unblockLine: lastLineOf(laneResultText(), 97),
+      }).toEqual({
+        succeeded: false,
+        mergeInProgress: false,
+        feature: "implemented\n",
+        shared: "ours\n",
+        stray: false,
+        kept: "the human's file\n",
+        unblockLine: conflictUnblockLine,
+      });
+    });
+
+    it("merges main before the first verification try, so the overnight record covers the merged code", async () => {
+      laneCommits({ "own.txt": "own work\n" });
+      writeCommands(["true"]);
+      commitIn(".", "verification command");
+      mainMovesAhead("fix.txt", "fixed\n");
+
+      const succeeded = await run(97, false);
+
+      const record = JSON.parse(readFileSync(recordPath, "utf-8")) as {
+        outcome: string;
+        fingerprint: string;
+      };
+      expect({
+        succeeded,
+        holdsMain: holdsMain(),
+        outcome: record.outcome,
+        recordOnMergedCode: record.fingerprint === workingTreeFingerprint(),
+      }).toEqual({
+        succeeded: true,
+        holdsMain: true,
+        outcome: "passed",
+        recordOnMergedCode: true,
+      });
+    });
+
+    it("resolves a conflict with main before the first try, even when the verification passes without main", async () => {
+      laneCommits({ "shared.txt": "ours\n" });
+      writeCommands(["true"]);
+      commitIn(".", "verification command");
+      mainMovesAhead("shared.txt", "theirs\n");
+      boundary.actOut = resolvingConflicts((file) =>
+        writeFileSync(file, "ours\ntheirs\n"),
+      );
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        conflictLabels: sessionLabels().filter((label) =>
+          label.includes("conflict"),
+        ),
+        holdsMain: holdsMain(),
+        shared: readFileSync("shared.txt", "utf-8"),
+      }).toEqual({
+        succeeded: true,
+        conflictLabels: ["verify-conflict-1"],
+        holdsMain: true,
+        shared: "ours\ntheirs\n",
+      });
+    });
+
+    it("passes the lane without main when no conflict session resolves a conflict before the first try, leaving it to /yaawn-verify", async () => {
+      laneCommits({ "shared.txt": "ours\n" });
+      writeCommands(["true"]);
+      commitIn(".", "verification command");
+      mainMovesAhead("shared.txt", "theirs\n");
+      boundary.actOut = resolvingConflicts(() => undefined);
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        conflictSessions: sessionsOf("conflict"),
+        mergeInProgress: mergeInProgress(),
+        holdsMain: holdsMain(),
+        shared: readFileSync("shared.txt", "utf-8"),
+      }).toEqual({
+        succeeded: true,
+        conflictSessions: ['conflict "shared.txt"'],
+        mergeInProgress: false,
+        holdsMain: false,
+        shared: "ours\n",
+      });
+    });
+
+    it("aborts a merge an earlier lane run left in progress before the first target runs", async () => {
+      laneCommits({ "shared.txt": "ours\n" });
+      mainMovesAhead("shared.txt", "theirs\n");
+      git(["fetch", "-q", "origin"]);
+      expect(() => gitOut(["merge", "-q", "origin/main"])).toThrow();
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        mergeInProgress: mergeInProgress(),
+        warned: printedLines().some((line) =>
+          line.startsWith("WARN aborted a merge"),
+        ),
+      }).toEqual({ succeeded: true, mergeInProgress: false, warned: true });
+    });
   });
 
   describe("stage progress", () => {
     const laneResult = (): string => readFileSync(laneResultPath(97), "utf-8");
     const progressPath = ".yaawn/plans/yaawn-97-progress.md";
-
-    const target = (number: number, blockedBy: number[] = []): Issue => ({
-      number,
-      title: "t",
-      body: "",
-      labels: [],
-      blockedBy,
-    });
-
-    const laneHandle = (): SessionHandle => ({
-      laneAgent: "copilot",
-      laneIssue: 97,
-      usage: new Map(),
-      current: null,
-      inFlight: null,
-    });
 
     const allStagesNotRun = (reason: string): object[] =>
       Array(5).fill({ ran: false, reason });
@@ -583,7 +1666,7 @@ describe("laneResult without a lane result file", () => {
     startedAt: null,
   });
 
-  it("marks the stage the lane died in unresolved, next to its failure tail", () => {
+  it("marks the stage the lane died in unresolved and ends with its To-unblock line instead of an output tail", () => {
     const result = failedLaneResult(failedLane("review"), null);
 
     expect(result).toBe(
@@ -600,12 +1683,34 @@ describe("laneResult without a lane result file", () => {
         "| fix       | not run — lane failed in review |",
         "| verify    | not run — lane failed in review |",
         "",
-        "last 1 output lines:",
-        "```",
-        "review crashed",
-        "```",
+        "**To unblock:** the lane ended without a result in the review stage — relaunch the lane",
       ].join("\n"),
     );
+  });
+
+  it("puts a prototype lane's note directly before its To-unblock line", () => {
+    const lane = failedLane("review");
+    lane.lane.labels = ["Yaawn: Prototype"];
+
+    expect(failedLaneResult(lane, null).split("\n").slice(-3)).toEqual([
+      "prototype: the branch is never merged and no pull request is opened — run /yaawn-extract-learnings 97",
+      "",
+      "**To unblock:** the lane ended without a result in the review stage — relaunch the lane",
+    ]);
+  });
+
+  it("adds no second prototype note to the result a prototype lane wrote", () => {
+    const lane = failedLane("verify");
+    lane.state = "done";
+    lane.lane.labels = ["Yaawn: Prototype"];
+    const written = [
+      "--- summary",
+      "#97 done",
+      "prototype: the branch is never merged and no pull request is opened — run /yaawn-extract-learnings 97",
+      "run result: all 1 targets done",
+    ].join("\n\n");
+
+    expect(failedLaneResult(lane, written)).toBe(written);
   });
 
   it("shows every stage as not run when the lane died before its first stage", () => {
@@ -620,5 +1725,32 @@ describe("laneResult without a lane result file", () => {
         "| verify    | not run — lane failed before its first stage |",
       ].join("\n"),
     );
+  });
+
+  const allDoneResult = ["--- summary", "#97 done", "run result: all 1 targets done"].join("\n\n");
+
+  it("ends an all-done result with a To-unblock line when the lane failed after writing it", () => {
+    const result = failedLaneResult(failedLane("verify"), allDoneResult);
+
+    expect(result.split("\n").at(-1)).toBe(
+      "**To unblock:** the lane failed after its result reported every target done — check the lane's output for the error, then relaunch the lane",
+    );
+  });
+
+  it("keeps the all-done result a failed lane wrote above its To-unblock line", () => {
+    const result = failedLaneResult(failedLane("verify"), allDoneResult);
+
+    expect(result.startsWith(`${allDoneResult}\n\n`)).toBe(true);
+  });
+
+  it("returns a failed result the lane wrote unchanged", () => {
+    const written = [
+      "--- summary",
+      "#97 failed",
+      "**To unblock:** plan step 2 cannot pass — rework the plan",
+      "run result: 0 done, 1 failed (#97), 0 skipped",
+    ].join("\n\n");
+
+    expect(failedLaneResult(failedLane("implement"), written)).toBe(written);
   });
 });

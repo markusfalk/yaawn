@@ -7,6 +7,7 @@ import {
   changedFiles,
   type DiffFile,
   packDiffChunks,
+  reviewBase,
   snapshotsMatch,
   treeSnapshot,
 } from "./review-diff.js";
@@ -186,5 +187,71 @@ describe("treeSnapshot", () => {
     write("src/app.ts", "export const app = 2;\n");
 
     expect(snapshotsMatch(before, treeSnapshot())).toBe(false);
+  });
+});
+
+describe("review base", () => {
+  useTemporaryRepository("yaawn-review-base-");
+
+  const remoteMain = "refs/remotes/origin/main";
+  const identity = [
+    "-c", "user.name=yaawn",
+    "-c", "user.email=yaawn@example.invalid",
+    "-c", "commit.gpgsign=false",
+  ];
+
+  const gitOutput = (...args: string[]): string =>
+    execFileSync("git", args, { encoding: "utf-8" }).trim();
+
+  const commit = (message: string): void => {
+    git("add", ".");
+    git(...identity, "commit", "-q", "-m", message);
+  };
+
+  // main moves on after the branch split: a commit on a side branch becomes
+  // the fetched remote default branch, then the work branch merges it.
+  const mergeMovedOnMain = (): void => {
+    const workBranch = gitOutput("rev-parse", "--abbrev-ref", "HEAD");
+    git("checkout", "-q", "-b", "upstream-main", remoteMain);
+    write("src/main-only.ts", "export const mainOnly = 1;\n");
+    commit("main moves on");
+    git("update-ref", remoteMain, "HEAD");
+    git("checkout", "-q", workBranch);
+    git(...identity, "merge", "-q", "--no-ff", "-m", "merge main", remoteMain);
+  };
+
+  it("keeps committed issue work in review after a merge of main and leaves main's changes out", () => {
+    git("update-ref", remoteMain, "HEAD");
+    write("src/issue.ts", "export const issue = 1;\n");
+    commit("issue work");
+    mergeMovedOnMain();
+    write("src/app.ts", "export const app = 2;\n");
+    write("src/untracked.ts", "export const untracked = 1;\n");
+
+    const base = reviewBase(remoteMain);
+
+    // main is merged in, so the merge base is main's tip itself.
+    expect(base).toBe(gitOutput("rev-parse", remoteMain));
+    expect(changedFiles(base).map((file) => file.path).sort()).toEqual([
+      "src/app.ts",
+      "src/issue.ts",
+      "src/untracked.ts",
+    ]);
+  });
+
+  it("is HEAD without a fetched default branch", () => {
+    expect(reviewBase(null)).toBe("HEAD");
+  });
+
+  it("falls back to HEAD for a default branch with no common history", () => {
+    const emptyTree = gitOutput("hash-object", "-t", "tree", "/dev/null");
+    const orphan = gitOutput(...identity, "commit-tree", emptyTree, "-m", "orphan");
+    git("update-ref", remoteMain, orphan);
+
+    expect(reviewBase(remoteMain)).toBe("HEAD");
+  });
+
+  it("falls back to HEAD for a missing default branch ref", () => {
+    expect(reviewBase("refs/remotes/origin/missing")).toBe("HEAD");
   });
 });

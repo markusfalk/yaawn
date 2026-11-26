@@ -13,7 +13,6 @@ import path from "node:path";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import { plansDir } from "../../../lib/yaawn-paths.js";
 import { isPrototype } from "../../../lib/yaawn-worktree-names.js";
-import { failureLines } from "./lane-output.js";
 import { prototypeNote } from "./lanes.js";
 import { realDirBelow } from "./metrics.js";
 import type { LaneRun } from "./parallel.js";
@@ -28,6 +27,7 @@ import {
   type StageLabel,
 } from "./stages.js";
 import { laneResultPath, resultPath } from "./targets.js";
+import { unblockLine } from "./unblock.js";
 
 // Each lane's result file in its worktree, and the combined summary.
 
@@ -53,7 +53,7 @@ export function readWorktreeResult(run: LaneRun): string | null {
     return readBoundedFile(file).trim();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      run.tail.push(`could not read the lane result file: ${errorMessage(error)}`);
+      console.error(`could not read the lane result file: ${errorMessage(error)}`);
     }
     return null;
   }
@@ -61,28 +61,18 @@ export function readWorktreeResult(run: LaneRun): string | null {
 
 // Mirrors the single-issue run: exit code 0 only when every target is done,
 // and its result ends with "run result: all N targets done".
+const reportsAllDone = (result: string): boolean =>
+  /^run result: all \d+ targets done$/m.test(result);
+
 export function isLaneDone(code: number | null, result: string | null): boolean {
-  return (
-    code === 0 &&
-    result !== null &&
-    /^run result: all \d+ targets done$/m.test(result)
-  );
+  return code === 0 && result !== null && reportsAllDone(result);
 }
 
-export function recordExitCode(code: number | null, tail: string[]): void {
-  if (code === 0) return;
-  tail.push(
-    code === null
-      ? "lane run did not exit normally"
-      : `lane run exited with code ${code}`,
-  );
-}
+const prototypeNotes = (run: LaneRun): string[] =>
+  isPrototype(run.lane.labels) ? [prototypeNote(run.lane.issue)] : [];
 
 export function laneReport(run: LaneRun, body: string): string {
-  return [
-    body,
-    ...(isPrototype(run.lane.labels) ? [prototypeNote(run.lane.issue)] : []),
-  ].join("\n\n");
+  return [body, ...prototypeNotes(run)].join("\n\n");
 }
 
 // A lane that wrote no result file still shows its stages from its last
@@ -97,7 +87,8 @@ function failedLaneState(stage: Stage, failedIn: StageLabel): string {
   return `not run — ${laneFailedIn(failedIn)}`;
 }
 
-// Blank lines keep the table a markdown block of its own.
+// Blank lines keep the table a markdown block of its own. The To-unblock
+// line comes last, after the prototype note.
 function failedLaneResult(run: LaneRun): string {
   const rows = STAGES.map((stage) => ({
     stage,
@@ -106,12 +97,19 @@ function failedLaneResult(run: LaneRun): string {
   return [
     `#${run.lane.issue} ${run.state}`,
     stageTable(rows),
-    failureLines(run.tail),
+    ...prototypeNotes(run),
+    unblockLine({ kind: "lane-ended", stage: run.stage }),
   ].join("\n\n");
 }
 
+// The lane's own result already carries each target's prototype note. A
+// lane that failed after it wrote an all-done result keeps that result but
+// ends with a To-unblock line, so it never reads as done.
 export function laneResult(run: LaneRun, worktreeResult: string | null): string {
-  return laneReport(run, worktreeResult ?? failedLaneResult(run));
+  if (worktreeResult === null) return failedLaneResult(run);
+  if (run.state === "failed" && reportsAllDone(worktreeResult))
+    return [worktreeResult, unblockLine({ kind: "lane-failed-after-result" })].join("\n\n");
+  return worktreeResult;
 }
 
 const resultFileOf = (run: LaneRun): string =>
@@ -157,7 +155,6 @@ export function saveLaneResult(run: LaneRun): void {
     const failure = `could not write the lane result file: ${errorMessage(error)}`;
     console.error(failure);
     run.state = "failed";
-    run.tail.push(failure);
     run.result = `${run.result}\n\n${failure}`;
   }
 }

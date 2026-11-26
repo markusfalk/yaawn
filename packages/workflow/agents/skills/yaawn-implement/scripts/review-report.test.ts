@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  chunkReportProblem,
   emptyReviewReport,
   findingsCount,
   mergeReviewReports,
@@ -397,6 +398,46 @@ describe("readChunkReport", () => {
     symlinkSync(target, report);
 
     expect(() => readChunkReport(report)).toThrow("is not a regular file");
+  });
+});
+
+describe("chunkReportProblem", () => {
+  let dir: string;
+  let report: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "yaawn-review-"));
+    report = path.join(dir, "yaawn-96-review-1.md");
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("finds no problem in a readable chunk report", () => {
+    writeFileSync(
+      report,
+      chunkReport("Looks fine.", [{ title: "Nit", severity: "non-blocking" }]),
+    );
+
+    expect(chunkReportProblem(report)).toBeNull();
+  });
+
+  it("names a missing chunk report", () => {
+    expect(chunkReportProblem(report)).toBe(
+      `chunk report ${report} is missing`,
+    );
+  });
+
+  it("names a chunk report whose verdict counts do not match its findings", () => {
+    writeFileSync(
+      report,
+      chunkReport("Looks fine.", []).replace("findings: 0", "findings: 2"),
+    );
+
+    expect(chunkReportProblem(report)).toBe(
+      "verdict counts 0 blocking of 2, but the report lists 0 blocking of 0",
+    );
   });
 });
 

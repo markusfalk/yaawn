@@ -9,7 +9,7 @@ import {
   verifyOvernightPath,
 } from "../../../lib/yaawn-verification.js";
 import type { LaneSession } from "./metrics.js";
-import { runLines, targetResult } from "./run-result.js";
+import { outOfIssueLines, runLines, targetResult } from "./run-result.js";
 import type { StageProgress, StageStatus } from "./stage-progress.js";
 import type { Stage } from "./stages.js";
 import type { RunOutcome } from "./target-run.js";
@@ -163,42 +163,165 @@ describe("stage overview in the result", () => {
       ].join("\n"),
     );
   });
+});
 
-  it("keeps a failed target's failure tail after the table", () => {
-    const laneFailed: StageStatus = {
-      ran: false,
-      reason: "lane failed in implement",
-    };
-    const progress = progressOf({
-      implement: { ran: true, outcome: "failed" },
-      summarize: laneFailed,
-      review: laneFailed,
-      fix: laneFailed,
-      verify: laneFailed,
+describe("result layout", () => {
+  let dir: string;
+  let previousCwd: string;
+
+  const summary = "# Summary: #96 — t\n\nOne gist line.";
+  const giveUp = "**To unblock:** plan step 3 is still unchecked — finish it by hand, then relaunch the lane";
+  const expiredLogin = "**To unblock:** claude login expired — re-authentication needed: run `claude auth login` on this machine, then relaunch the run";
+  const prototypeNote =
+    "prototype: the branch is never merged and no pull request is opened — run /yaawn-extract-learnings 96";
+  const repairLine = "Also repaired outside this issue: fixed a flaky clock test";
+
+  const laneFailed: StageStatus = {
+    ran: false,
+    reason: "lane failed in implement",
+  };
+  const failedInImplement = progressOf({
+    implement: { ran: true, outcome: "failed" },
+    summarize: laneFailed,
+    review: laneFailed,
+    fix: laneFailed,
+    verify: laneFailed,
+  });
+  const failedInImplementTable = [
+    "## Stages",
+    "",
+    "| Stage     | State                              |",
+    "| --------- | ---------------------------------- |",
+    "| implement | failed                             |",
+    "| summarize | not run — lane failed in implement |",
+    "| review    | not run — lane failed in implement |",
+    "| fix       | not run — lane failed in implement |",
+    "| verify    | not run — lane failed in implement |",
+  ];
+
+  const skippedProgress = (reason: string): StageProgress =>
+    progressOf({
+      implement: { ran: false, reason },
+      summarize: { ran: false, reason },
+      review: { ran: false, reason },
+      fix: { ran: false, reason },
+      verify: { ran: false, reason },
     });
 
-    expect(
-      targetResult(96, "failed", { tail: ["Error: boom"], progress }),
-    ).toBe(
+  beforeEach(() => {
+    previousCwd = process.cwd();
+    dir = mkdtempSync(path.join(tmpdir(), "yaawn-result-"));
+    process.chdir(dir);
+    mkdirSync(".yaawn/plans", { recursive: true });
+    writeFileSync(".yaawn/plans/yaawn-96-summary.md", `${summary}\n`);
+  });
+
+  afterEach(() => {
+    process.chdir(previousCwd);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("shows a done target's outcome, summary, table, and out-of-issue lines, with no To-unblock line or repair details", () => {
+    const result = targetResult(96, "done", {
+      outOfIssue: [repairLine],
+      blocker: { kind: "gave-up", at: { kind: "plan-step", step: 3 } },
+    });
+
+    expect(result).toBe(
+      ["#96 done", summary, "", ...allPassedTable, "", `- ${repairLine}`].join(
+        "\n",
+      ),
+    );
+  });
+
+  it("ends a failed target with its To-unblock line and shows no output tail", () => {
+    const result = targetResult(96, "failed", {
+      progress: failedInImplement,
+      outOfIssue: [repairLine],
+      blocker: { kind: "gave-up", at: { kind: "plan-step", step: 3 } },
+    });
+
+    expect(result).toBe(
       [
         "#96 failed",
+        summary,
         "",
-        "## Stages",
+        ...failedInImplementTable,
         "",
-        "| Stage     | State                              |",
-        "| --------- | ---------------------------------- |",
-        "| implement | failed                             |",
-        "| summarize | not run — lane failed in implement |",
-        "| review    | not run — lane failed in implement |",
-        "| fix       | not run — lane failed in implement |",
-        "| verify    | not run — lane failed in implement |",
+        `- ${repairLine}`,
         "",
-        "last 1 output lines:",
-        "```",
-        "Error: boom",
-        "```",
+        giveUp,
       ].join("\n"),
     );
+  });
+
+  it("ends a failed target without a recorded cause with the stage-failed To-unblock line", () => {
+    const result = targetResult(96, "failed", {
+      progress: failedInImplement,
+      blocker: { kind: "stage-failed", stage: "implement" },
+    });
+
+    expect(result.split("\n").at(-1)).toBe(
+      "**To unblock:** the implement stage failed — fix the cause, then relaunch the lane",
+    );
+  });
+
+  it("puts a failed prototype's note directly before its To-unblock line", () => {
+    const result = targetResult(96, "failed", {
+      progress: failedInImplement,
+      prototype: true,
+      blocker: { kind: "gave-up", at: { kind: "plan-step", step: 3 } },
+    });
+
+    expect(result).toBe(
+      [
+        "#96 failed",
+        summary,
+        "",
+        ...failedInImplementTable,
+        "",
+        prototypeNote,
+        "",
+        giveUp,
+      ].join("\n"),
+    );
+  });
+
+  it("ends a done prototype with its note", () => {
+    const prototypeSkip: StageStatus = {
+      ran: false,
+      reason: "prototypes skip review, fix, and verify",
+    };
+    const result = targetResult(96, "done", {
+      progress: progressOf({
+        review: prototypeSkip,
+        fix: prototypeSkip,
+        verify: prototypeSkip,
+      }),
+      prototype: true,
+    });
+
+    expect(result.split("\n").slice(-2)).toEqual(["", prototypeNote]);
+  });
+
+  it("ends a target skipped after an outside cause with the same To-unblock line", () => {
+    const result = targetResult(96, "skipped", {
+      progress: skippedProgress("target skipped: run stopped"),
+      blocker: {
+        kind: "outside",
+        cause: { kind: "expired-login", tool: "claude" },
+      },
+    });
+
+    expect(result.split("\n").slice(-2)).toEqual(["", expiredLogin]);
+  });
+
+  it("adds no To-unblock line to a target skipped because a target it waits for failed", () => {
+    const result = targetResult(96, "skipped", {
+      progress: skippedProgress("target skipped: blocked by #95"),
+    });
+
+    expect(result).not.toContain("To unblock:");
   });
 });
 
@@ -225,9 +348,11 @@ describe("token reporting in the result", () => {
 
   const outcome = (): RunOutcome => ({
     states: new Map([[96, "done"]]),
-    tails: new Map(),
     usage: new Map([[96, sessions]]),
     progress: new Map(),
+    outOfIssue: new Map(),
+    blockers: new Map(),
+    prototypes: new Set(),
   });
 
   beforeEach(() => {
@@ -280,5 +405,172 @@ describe("token reporting in the result", () => {
         "- subagents: 58K input (0 cached), 60 output",
       ].join("\n"),
     );
+  });
+});
+
+describe("out-of-issue lines", () => {
+  const listed = ["src/feature.ts", "docs"];
+  const lines = (changed: string[], outOfIssue: string[] = []): string[] =>
+    outOfIssueLines({ changed, outOfIssue }, listed);
+
+  it("turns each out-of-issue line of the verdict into one result line", () => {
+    expect(
+      lines(
+        ["src/clock.test.ts"],
+        [
+          "fixed a test that depended on the system language in src/clock.test.ts",
+        ],
+      ),
+    ).toEqual([
+      "Also repaired outside this issue: fixed a test that depended on the system language in src/clock.test.ts",
+    ]);
+  });
+
+  it("names the files a repair changed outside Files to Change when no verdict line names them", () => {
+    expect(lines(["lib/a.ts", "lib/b.ts", "src/feature.ts"])).toEqual([
+      "Also repaired outside this issue: lib/a.ts, lib/b.ts",
+    ]);
+  });
+
+  it("adds no line for files Files to Change lists, also inside a listed directory", () => {
+    expect(lines(["src/feature.ts", "docs/guide.md"])).toEqual([]);
+  });
+
+  it("names only the unlisted files no verdict line names", () => {
+    expect(lines(["lib/a.ts", "lib/b.ts"], ["restored lib/a.ts"])).toEqual([
+      "Also repaired outside this issue: restored lib/a.ts",
+      "Also repaired outside this issue: lib/b.ts",
+    ]);
+  });
+
+  it("names every unlisted file, also six and more", () => {
+    expect(lines(["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"])).toEqual([
+      "Also repaired outside this issue: a1, a2, a3, a4, a5, a6, a7, a8",
+    ]);
+  });
+
+  it("spreads a long file list over lines of at most 200 characters", () => {
+    const files = Array.from(
+      { length: 20 },
+      (_, index) => `lib/${"x".repeat(20)}-${index}.ts`,
+    );
+    const result = lines(files);
+
+    expect(result.length).toBeGreaterThan(1);
+    result.forEach((line) => expect(line.length).toBeLessThanOrEqual(200));
+    files.forEach((file) =>
+      expect(result.some((line) => line.includes(file))).toBe(true),
+    );
+  });
+
+  it("splits a file name longer than one line over lines of its own", () => {
+    const file = `lib/${"y".repeat(300)}.ts`;
+    const result = lines(["lib/a.ts", file]);
+
+    expect(result[0]).toBe("Also repaired outside this issue: lib/a.ts");
+    expect(
+      result
+        .slice(1)
+        .map((line) => line.slice("Also repaired outside this issue: ".length))
+        .join(""),
+    ).toBe(file);
+    result.forEach((line) => expect(line.length).toBeLessThanOrEqual(200));
+  });
+
+  it("names a file the verdict line mentions only past the cut", () => {
+    expect(
+      lines(["lib/a.ts"], [`${"x".repeat(170)} restored lib/a.ts`]),
+    ).toEqual([
+      `Also repaired outside this issue: ${"x".repeat(166)}`,
+      "Also repaired outside this issue: lib/a.ts",
+    ]);
+  });
+
+  it("counts only a whole path in a verdict line as naming the file", () => {
+    expect(lines(["lib/a.ts"], ["restored lib/a.ts.backup"])).toEqual([
+      "Also repaired outside this issue: restored lib/a.ts.backup",
+      "Also repaired outside this issue: lib/a.ts",
+    ]);
+    expect(lines(["lib/a.ts"], ["restored src/lib/a.ts"])).toEqual([
+      "Also repaired outside this issue: restored src/lib/a.ts",
+      "Also repaired outside this issue: lib/a.ts",
+    ]);
+  });
+
+  it("counts a path at the end of a sentence as naming the file", () => {
+    expect(lines(["lib/a.ts"], ["restored lib/a.ts."])).toEqual([
+      "Also repaired outside this issue: restored lib/a.ts.",
+    ]);
+  });
+
+  it("keeps agent text one plain line without markdown structure", () => {
+    expect(
+      lines(
+        [],
+        ["see ![x](https://e.invalid/p.png) <img src=x> `code` | a | **b**"],
+      ),
+    ).toEqual([
+      "Also repaired outside this issue: see !x(https://e.invalid/p.png) img src=x code a b",
+    ]);
+  });
+
+  it("strips line breaks and invisible characters from file names", () => {
+    expect(lines(["lib/evil\n## Head\u202eing.ts"])).toEqual([
+      "Also repaired outside this issue: lib/evil ## Heading.ts",
+    ]);
+  });
+
+  it("cuts every line to 200 characters", () => {
+    expect(lines([], ["x".repeat(400)])[0]).toHaveLength(200);
+  });
+
+  it("drops a verdict line that holds nothing but markdown", () => {
+    expect(lines([], ["``**``"])).toEqual([]);
+  });
+});
+
+describe("out-of-issue lines in the result", () => {
+  let dir: string;
+  let previousCwd: string;
+
+  beforeEach(() => {
+    previousCwd = process.cwd();
+    dir = mkdtempSync(path.join(tmpdir(), "yaawn-result-"));
+    process.chdir(dir);
+  });
+
+  afterEach(() => {
+    process.chdir(previousCwd);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("lists each distinct line once under the stage table", () => {
+    const outOfIssue = [
+      "Also repaired outside this issue: a",
+      "Also repaired outside this issue: b",
+      "Also repaired outside this issue: a",
+    ];
+
+    expect(targetResult(96, "done", { outOfIssue })).toBe(
+      [
+        "#96 done",
+        "",
+        ...allPassedTable,
+        "",
+        "- Also repaired outside this issue: a",
+        "- Also repaired outside this issue: b",
+      ].join("\n"),
+    );
+  });
+
+  it("names every repair, also more than ten", () => {
+    const outOfIssue = Array.from(
+      { length: 12 },
+      (_, index) => `Also repaired outside this issue: fix ${index + 1}`,
+    );
+
+    expect(
+      targetResult(96, "done", { outOfIssue }).split("\n").slice(-12),
+    ).toEqual(outOfIssue.map((line) => `- ${line}`));
   });
 });
