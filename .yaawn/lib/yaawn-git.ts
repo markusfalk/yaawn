@@ -63,11 +63,15 @@ function noninteractivePushEnv(sshCommand: string | null): NodeJS.ProcessEnv {
 const timedOut = (error: unknown): boolean =>
   typeof error === "object" && error !== null && "code" in error && error.code === "ETIMEDOUT";
 
-// Runs `git push <pushArgs>` in the worktree without ever waiting for a
+// Runs a git command that talks to a remote without ever waiting for a
 // human: no terminal, askpass, credential-manager, passphrase, or host-key
 // prompt, and killed after a bounded time. Throws on failure.
-export function gitPushUnattended(worktree: string, pushArgs: string[]): string {
-  const args = ["-c", "credential.interactive=never", "-C", worktree, "push", ...pushArgs];
+function gitRemoteUnattended(
+  worktree: string,
+  subcommand: "push" | "fetch" | "ls-remote",
+  subcommandArgs: string[],
+): string {
+  const args = ["-c", "credential.interactive=never", "-C", worktree, subcommand, ...subcommandArgs];
   try {
     return execFileSync("git", args, {
       encoding: "utf-8",
@@ -77,9 +81,28 @@ export function gitPushUnattended(worktree: string, pushArgs: string[]): string 
       killSignal: "SIGKILL",
     });
   } catch (error) {
-    if (timedOut(error)) throw new Error(`push timed out after ${pushTimeoutMs / 1000} s`);
+    if (timedOut(error)) {
+      throw new Error(`${subcommand} timed out after ${pushTimeoutMs / 1000} s`);
+    }
     throw error;
   }
+}
+
+// Runs `git push <pushArgs>` in the worktree, unattended and time-bounded.
+export function gitPushUnattended(worktree: string, pushArgs: string[]): string {
+  return gitRemoteUnattended(worktree, "push", pushArgs);
+}
+
+// Runs `git fetch <fetchArgs>` in the worktree, unattended and time-bounded
+// exactly like a push.
+export function gitFetchUnattended(worktree: string, fetchArgs: string[]): string {
+  return gitRemoteUnattended(worktree, "fetch", fetchArgs);
+}
+
+// Runs `git ls-remote <lsRemoteArgs>` in the worktree, unattended and
+// time-bounded exactly like a push.
+export function gitLsRemoteUnattended(worktree: string, lsRemoteArgs: string[]): string {
+  return gitRemoteUnattended(worktree, "ls-remote", lsRemoteArgs);
 }
 
 export function exitCodeOf(error: unknown): number | null {

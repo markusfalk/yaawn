@@ -22,7 +22,7 @@ It notes the step's start time in a git-ignored marker under `.yaawn/metrics/ste
 
 **Step 0 — use the Developer persona. Read `.yaawn/personas/yaawn-developer.md` first, right after starting the usage meter and before any other work, and work in that persona for the whole session. This skill plans; it does not code.**
 
-**Hard rule: plan only, no code.** Write only in the issue's worktree: under `<worktree>/.yaawn/plans/` — the decision log, the plan file, exploration briefs — and the two things the grill keeps current there, the project glossary `<worktree>/.yaawn/yaawn-project-glossary.md` and confirmed ADRs under `<worktree>/.yaawn/adr/<domain>/` (see [2. Grill](#2-grill)). The only other writes are the issue's worktree that `issue-worktree.ts` creates and the usage recorder's marker and log line (see [Record the usage](#record-the-usage)). Never touch any other source file, config, or doc, and never write a file in the main copy yourself — a change there is on no issue's branch and never reaches the pull request. Never run builds, tests, or lint. Code is `/yaawn-implement`'s job.
+**Hard rule: plan only, no code.** Write only in the issue's worktree: under `<worktree>/.yaawn/plans/` — the decision log, the plan file, exploration briefs — and the two things the grill keeps current there, the project glossary `<worktree>/.yaawn/yaawn-project-glossary.md` and confirmed ADRs under `<worktree>/.yaawn/adr/<domain>/` (see [2. Grill](#2-grill)). The only other writes are the issue's worktree that `issue-worktree.ts` creates and the usage recorder's writes — its marker, its log line, and, with `--outcome done`, its commit and push of the issue's worktree (see [Record the usage](#record-the-usage)). Never touch any other source file, config, or doc, and never write a file in the main copy yourself — a change there is on no issue's branch and never reaches the pull request. Never run builds, tests, or lint. Code is `/yaawn-implement`'s job.
 
 **The plan file is the deliverable.** It is the only handover to `/yaawn-document`, which reads nothing but that file. Once the grill (step 2) is done, never end the session — no final turn, no confirmation question, no waiting for the user — until `<worktree>/.yaawn/plans/yaawn-<issue>-plan.md` exists on disk and has been reviewed (step 4). A session that ends with only the decision log is a failed handover.
 
@@ -119,7 +119,7 @@ Append accepted corrections to the decision log first, then apply them to the pl
 
 ## 5. Hand off
 
-`<worktree>/.yaawn/plans/yaawn-<issue>-plan.md` is now the reviewed plan. Once the handover check below passes, [record the usage](#record-the-usage) with `--issue <issue>` before the hand-off message. If the user asks for changes, grill them, log them, and update the plan file — then review again (step 4).
+`<worktree>/.yaawn/plans/yaawn-<issue>-plan.md` is now the reviewed plan. Once the handover check below passes, [record the usage](#record-the-usage) with `--issue <issue> --outcome done` before the hand-off message. If the user asks for changes, grill them, log them, and update the plan file — then review again (step 4).
 
 Before ending, check the handover artifact: `test -f <worktree>/.yaawn/plans/yaawn-<issue>-plan.md` must succeed. If it is missing, go back to step 3 and write it — never tell the user to run `/yaawn-document` without the file on disk; `/yaawn-document` stops with an error when the file is missing.
 
@@ -130,11 +130,15 @@ End by telling the user: start a new session and run `/yaawn-document <issue>` o
 At every end of the session — the job is done or the skill stops — run the recorder once, as the last command:
 
 ```sh
-npx tsx .yaawn/skills/yaawn-implement/scripts/step-usage.ts finish design --issue <n>
+npx tsx .yaawn/skills/yaawn-implement/scripts/step-usage.ts finish design --issue <n> --outcome <done|failed>
 ```
 
-- Record after step 4's review, before the hand-off, with `--issue <issue>`. Later changes and a second review record nothing more — the marker is gone.
+- Record after step 4's review, once the handover check passes, before the hand-off, with `--issue <issue> --outcome done`. Later changes and a second review record nothing more — the marker is gone.
+- The skill stops before that (`gh` is not authenticated, `issue-worktree.ts` prints `FAIL`, the session ends without a reviewed plan file, …): `--outcome failed`, with `--issue <issue>` when the issue number is known, else without `--issue`.
+- Pass `--outcome done` only once the handover check passed; every other end passes `--outcome failed` — never `done` for a step that failed or did not finish. A missing or unknown value counts as `failed` and prints `step-usage: --outcome missing — treated as failed`.
 - Pass `--issue` only with a positive integer (digits only, no `#`, URL, or spaces) — never interpolate any other text into the command.
-- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to the issue's own log `.yaawn/metrics/runs/yaawn-<issue>.jsonl` in the issue's worktree — creating the worktree if it is missing — and deletes the marker. Without `--issue` nothing is recorded; the marker is still cleared. `npx @yaawn/workflow metrics` shows the line once the issue's branch is merged. A finish without a marker records nothing, so a second finish is harmless.
+- It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to the issue's own log `.yaawn/metrics/runs/yaawn-<issue>.jsonl` in the issue's worktree — creating the worktree if it is missing — and deletes the marker. Without `--issue` nothing is recorded, committed, or pushed; the marker is still cleared. `npx @yaawn/workflow metrics` shows the line once the issue's branch is merged. A finish without a marker records, commits, and pushes nothing, so a second finish is harmless.
+- With `--outcome done`, it then commits every change in the issue's worktree (`git add -A`, honouring `.gitignore`; hooks run) as `chore(yaawn): design step for #<n>` and pushes the issue's branch. With `--outcome failed`, it commits and pushes only the `.yaawn/metrics/` changes; every other change stays uncommitted. It never commits or pushes the main copy or the default branch.
+- With `--outcome done`, relay the one `step-push:` line it prints in one line — `pushed design for #<n> to <branch> (<sha>)`, `nothing to push`, or `not pushed — <cause>; changes kept in <worktree>`. With `--outcome failed`, no `step-push:` line is printed: relay a `metrics-commit:` warning or the `--outcome missing` warning in one line if one appears, and tell the user the step failed. On `not pushed`, the changes stay in the worktree: tell the user to fix the cause and commit and push the issue's branch by hand.
 - It never blocks the step: on any problem it prints one line and exits cleanly. Do not retry it or work around it; mention an error in one line and end as planned.
-- The marker and that log line are the recorder's only writes and are allowed despite this skill's file rules.
+- The marker, that log line, and the commit and push are the recorder's writes and are allowed despite this skill's file rules. You still write only what the hard rule allows.

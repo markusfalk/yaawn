@@ -7,6 +7,7 @@ import type { AgentName } from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import { syncMainCopy } from "../../../lib/yaawn-main-copy-sync.js";
 import { drainOutput } from "../../../lib/yaawn-processes.js";
+import { commitAndPushStep } from "../../../lib/yaawn-step-push.js";
 import {
   ensureWorktree,
   fastForwardWorktree,
@@ -15,7 +16,7 @@ import {
 import { readStageAgents, stagesByAgent } from "./agent.js";
 import { keepAwakeWhileRunning, printWalkAwayBanner } from "./keep-awake.js";
 import { recordRunMetric } from "./lane-metric.js";
-import { commitMetricsChanges } from "./metrics-commit.js";
+import { commitFailedStepMetrics } from "./metrics-commit.js";
 import {
   exitCodeTerminated,
   failureLines,
@@ -192,18 +193,62 @@ function laneExited(child: ChildProcess): Promise<void> {
   return new Promise((resolve) => child.once("exit", () => resolve()));
 }
 
-// Commits each lane's metrics on its own issue branch at the implement step's
-// end. A lane without a worktree recorded nothing, so it is skipped quietly;
-// a failed commit only warns and never keeps the other lanes or the exit.
+const isDone = (run: LaneRun): boolean => run.state === "done";
+
+// Commits the metrics of each lane that did not end done — failed or stopped —
+// on its own issue branch at the implement step's end; its other changes stay
+// uncommitted, and a commit its agent made locally is never pushed with the
+// metrics. A lane without a worktree recorded nothing, so it is skipped
+// quietly; a failed commit only warns and never keeps the other lanes or the exit.
 export function commitLaneMetrics(
   runs: LaneRun[],
   mainCopyOf: () => string = mainCopy,
 ): void {
   runs
-    .filter((run) => existsSync(run.worktree))
+    .filter((run) => !isDone(run) && existsSync(run.worktree))
     .forEach((run) =>
-      commitMetricsChanges(run.worktree, "implement", run.lane.issue, mainCopyOf),
+      commitFailedStepMetrics(run.worktree, "implement", run.lane.issue, mainCopyOf),
     );
+}
+
+// A done lane's implement step ended green: all its changes are committed and
+// pushed to its issue branch, and the one step-push line joins its result
+// block. The result file is rewritten after the push, so the line stays
+// uncommitted until verify's green commit carries it. commitAndPushStep never
+// throws, so one lane's failed push never keeps the other lanes or the exit.
+function pushDoneLanes(runs: LaneRun[], mainCopyOf: () => string): void {
+  runs
+    .filter((run) => isDone(run) && existsSync(run.worktree))
+    .forEach((run) => {
+      const { line } = commitAndPushStep({
+        worktree: run.worktree,
+        step: "implement",
+        issue: run.lane.issue,
+        mainCopyOf,
+      });
+      run.result = `${run.result}\n\n${line}`;
+      writeLiveResult(run);
+    });
+}
+
+// Ends the implement step of every lane: done lanes are committed and pushed,
+// the others commit only their metrics.
+export function closeLanes(
+  runs: LaneRun[],
+  mainCopyOf: () => string = mainCopy,
+): void {
+  pushDoneLanes(runs, mainCopyOf);
+  commitLaneMetrics(runs, mainCopyOf);
+}
+
+// The stop path: every unfinished lane is stopped, then the lanes are closed —
+// done lanes get the full commit and push on a signal too.
+export function stopRun(
+  runs: LaneRun[],
+  mainCopyOf: () => string = mainCopy,
+): void {
+  runs.filter(isUnfinished).forEach(stopLane);
+  closeLanes(runs, mainCopyOf);
 }
 
 interface LaneExitWait {
@@ -232,8 +277,7 @@ function waitForLaneExits(lanes: ChildProcess[]): LaneExitWait {
 // Writes synchronously and exits: one lane's failed write never keeps the
 // others, the summary, or the exit from happening.
 function finishShutdown(runs: LaneRun[]): void {
-  runs.filter(isUnfinished).forEach(stopLane);
-  commitLaneMetrics(runs);
+  stopRun(runs);
   printSummary(runs);
   process.exit(exitCodeTerminated);
 }
@@ -376,9 +420,9 @@ export async function runMany(request: LaunchRequest): Promise<boolean> {
   await runPool(runs, request.maxParallel ?? runs.length, (run) =>
     runLane(run, children, shutdown),
   );
-  // The stop path commits the metrics, prints the summary, and exits.
+  // The stop path closes the lanes, prints the summary, and exits.
   if (shutdown.stopping) return false;
-  commitLaneMetrics(runs);
+  closeLanes(runs);
   console.log(`\n${combinedResult(runs)}`);
   return runs.every((run) => run.state === "done");
 }
