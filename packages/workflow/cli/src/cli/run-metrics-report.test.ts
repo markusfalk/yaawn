@@ -4,6 +4,7 @@ import { EXIT_OK } from "./index.js";
 import {
   limitCheckLines,
   lineWith,
+  localMinute,
   METRICS_LOG,
   quittingPicker,
   reportSection,
@@ -275,6 +276,16 @@ describe("run: metrics statistics and trend", () => {
     expect(reportSection(outcome.stdout, "Total per plan step:")[1]).toMatch(/#108 .* 1\.8k/);
     expect(outcome.stdout).toContain("Runs: 3 (1 done, 1 failed, 1 stopped)");
   });
+
+  it("shows a failed lane's cause in the run statistics", async () => {
+    await harness.writeProjectFile(METRICS_LOG, `${runLine({ state: "failed", cause: "agent-outage" })}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    expect(lineWith(outcome.stdout, "agent service outage")).toMatch(
+      /^\s*agent service outage\s+1\s+\d{4}-\d\d-\d\d\s+outside$/,
+    );
+  });
 });
 
 /** Two done runs with token usage and peaks, so every section of the report has rows. */
@@ -347,5 +358,428 @@ describe("run: metrics output", () => {
     const row = lineWith(outcome.stdout, "evilxxx");
     expect(row).toContain("110k");
     expect(row.length).toBeLessThanOrEqual(80);
+  });
+});
+
+/** A failed implement run logged at the given time with the given fields. */
+function failedLane(timestamp: string, fields: Readonly<Record<string, unknown>> = {}): string {
+  return runLine({ timestamp, state: "failed", ...fields });
+}
+
+/** The local date of an ISO timestamp as YYYY-MM-DD. */
+function localDateOf(timestamp: string): string {
+  return localMinute(timestamp).slice(0, "YYYY-MM-DD".length);
+}
+
+/** The lines of the failure causes block after its "Failed lanes:" line, up to the run list. */
+function causeLines(stdout: string): readonly string[] {
+  const lines = stdout.split("\n");
+  const start = lines.findIndex((line) => line.startsWith("Failed lanes:"));
+  expect(start).toBeGreaterThanOrEqual(0);
+  const end = lines.findIndex((line, index) => index > start && !line.startsWith(" "));
+  return lines.slice(start + 1, end === -1 ? undefined : end);
+}
+
+/** The cause rows of the failure causes block, each split into its name, count, latest date and mark. */
+function causeRows(stdout: string): readonly (readonly string[])[] {
+  return causeLines(stdout)
+    .filter((line) => /^ {2}\S/.test(line))
+    .map((line) => line.trim().split(/\s{2,}/));
+}
+
+describe("run: metrics failure causes", () => {
+  it("lists each cause with its failed lanes, latest failure and mark, most frequent first", async () => {
+    const lines = [
+      failedLane("2026-11-01T12:00:00.000Z", { cause: "gh-login" }),
+      failedLane("2026-11-04T12:00:00.000Z", { cause: "gh-login" }),
+      failedLane("2026-11-02T12:00:00.000Z", { cause: "gave-up" }),
+      failedLane("2026-11-03T12:00:00.000Z", { cause: "disk-full" }),
+      failedLane("2026-11-03T12:00:00.000Z", { cause: "blocked-step" }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(outcome.stdout).toContain("Failed lanes: 5");
+    expect(causeRows(outcome.stdout)).toEqual([
+      ["expired gh login", "2", localDateOf("2026-11-04T12:00:00.000Z"), "outside"],
+      ["blocked step", "1", localDateOf("2026-11-03T12:00:00.000Z"), "inside"],
+      ["full disk", "1", localDateOf("2026-11-03T12:00:00.000Z"), "outside"],
+      ["gave up", "1", localDateOf("2026-11-02T12:00:00.000Z"), "inside"],
+    ]);
+  });
+
+  it("counts a lane without a cause as not recorded and a bad or unlisted cause as unknown, never printing the id", async () => {
+    const lines = [
+      failedLane("2026-11-01T12:00:00.000Z"),
+      failedLane("2026-11-02T12:00:00.000Z", { cause: "unknown" }),
+      failedLane("2026-11-02T12:00:00.000Z", { cause: "no-such-cause" }),
+      failedLane("2026-11-02T12:00:00.000Z", { cause: 42 }),
+      failedLane("2026-11-03T12:00:00.000Z", { cause: "" }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(outcome.stdout).toContain("Runs: 5 (0 done, 5 failed, 0 stopped)");
+    expect(causeRows(outcome.stdout)).toEqual([
+      ["cause unknown", "4", localDateOf("2026-11-03T12:00:00.000Z"), "-"],
+      ["cause not recorded", "1", localDateOf("2026-11-01T12:00:00.000Z"), "-"],
+    ]);
+    expect(outcome.stdout).not.toContain("no-such-cause");
+  });
+
+  it("counts only failed implement lines, so the cause counts add up to the failed lanes", async () => {
+    const lines = [
+      failedLane("2026-11-01T12:00:00.000Z", { cause: "main-conflict" }),
+      failedLane("2026-11-01T12:00:00.000Z", { cause: "gave-up" }),
+      failedLane("2026-11-01T12:00:00.000Z", { step: "design", cause: "gave-up" }),
+      failedLane("2026-11-01T12:00:00.000Z", { step: "verify", cause: "gave-up" }),
+      runLine({ state: "done", cause: "gave-up" }),
+      runLine({ state: "stopped", stage: "review", cause: "gave-up" }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(outcome.stdout).toContain("Failed lanes: 2");
+    const rows = causeRows(outcome.stdout);
+    expect(rows.map(([name, count]) => [name, count])).toEqual([
+      ["gave up", "1"],
+      ["unresolvable conflict with main", "1"],
+    ]);
+    expect(rows.reduce((sum, [, count]) => sum + Number(count), 0)).toBe(2);
+  });
+
+  it("prints each cause's failed lanes per stage agent under its row, none when no line names one", async () => {
+    const day = "2026-11-01T12:00:00.000Z";
+    const lines = [
+      failedLane(day, { cause: "agent-outage", stage: "implement", stageAgent: "claude" }),
+      failedLane(day, { cause: "agent-outage", stage: "review", stageAgent: "codex" }),
+      failedLane(day, { cause: "agent-outage", stage: "fix", stageAgent: "claude" }),
+      failedLane(day, { cause: "agent-outage" }),
+      failedLane(day, { cause: "gave-up", stage: "bogus", stageAgent: "" }),
+      failedLane(day, { cause: "disk-full", stage: 42, stageAgent: "co\u001b[31mdex\u0007" }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(outcome.stdout).toContain("Runs: 6 (0 done, 6 failed, 0 stopped)");
+    const causeNamesAndAgents = causeLines(outcome.stdout).map((line) =>
+      /^ {2}\S/.test(line) ? `  ${line.trim().split(/\s{2,}/)[0] ?? ""}` : line.trimEnd(),
+    );
+    expect(causeNamesAndAgents).toEqual([
+      "  agent service outage",
+      "    claude 2 · codex 1",
+      "  full disk",
+      "    codex 1",
+      "  gave up",
+    ]);
+    // eslint-disable-next-line no-control-regex -- the report must contain no control characters
+    expect(outcome.stdout).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/);
+  });
+
+  it("fits every row into 40 columns, shortening the cause name before the count, date or mark", async () => {
+    const lines = [
+      ...Array.from({ length: 10 }, () =>
+        failedLane("2026-11-02T12:00:00.000Z", { cause: "main-conflict", stageAgent: "claude" }),
+      ),
+      failedLane("2026-11-01T12:00:00.000Z", { cause: "agent-outage", stageAgent: "x".repeat(100) }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker, columns: 40 });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    for (const line of causeLines(outcome.stdout)) {
+      expect(Array.from(line).length).toBeLessThanOrEqual(40);
+    }
+    const [conflict, outage] = causeRows(outcome.stdout);
+    expect(conflict?.[0]).toMatch(/^unresolvable.*…$/);
+    expect(conflict?.slice(1)).toEqual(["10", localDateOf("2026-11-02T12:00:00.000Z"), "inside"]);
+    expect(outage?.slice(1)).toEqual(["1", localDateOf("2026-11-01T12:00:00.000Z"), "outside"]);
+  });
+
+  it("wraps the per-agent counts onto indented lines within 40 columns, shortening only a too-long agent name", async () => {
+    const day = "2026-11-01T12:00:00.000Z";
+    const stageAgents = ["claude", "claude", "claude", "codex", "codex", "gemini", "opencode", "y".repeat(60)];
+    const lines = stageAgents.map((stageAgent) => failedLane(day, { cause: "agent-outage", stageAgent }));
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker, columns: 40 });
+
+    expect(causeLines(outcome.stdout).filter((line) => line.startsWith("    "))).toEqual([
+      "    claude 3 · codex 2 · gemini 1",
+      "    opencode 1",
+      `    ${"y".repeat(33)}… 1`,
+    ]);
+  });
+
+  it("orders causes tied on failed lanes and latest failure by their displayed name", async () => {
+    const day = "2026-11-01T12:00:00.000Z";
+    const lines = [
+      failedLane(day, { cause: "disk-full" }),
+      failedLane(day, { cause: "gh-login" }),
+      failedLane(day),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    expect(causeRows(outcome.stdout).map(([name]) => name)).toEqual([
+      "cause not recorded",
+      "expired gh login",
+      "full disk",
+    ]);
+  });
+});
+
+/** One session of a run, named by its label and run by the given agent. */
+function agentSession(label: string, agent: string): Readonly<Record<string, unknown>> {
+  return { session: label, agent };
+}
+
+/** The lines of the agent comparison after its sub-header, up to the run list. */
+function agentLines(stdout: string): readonly string[] {
+  const lines = stdout.split("\n");
+  const start = lines.findIndex((line) => line.startsWith("Agent comparison"));
+  expect(start).toBeGreaterThanOrEqual(0);
+  const end = lines.findIndex((line, index) => index > start && !line.startsWith(" "));
+  return lines.slice(start + 1, end === -1 ? undefined : end);
+}
+
+/** The rows of the agent comparison, each split into its agent, failed/ran stages and failure share. */
+function agentRows(stdout: string): readonly (readonly string[])[] {
+  return agentLines(stdout).map((line) => line.trim().split(/\s{2,}/));
+}
+
+describe("run: metrics agent comparison", () => {
+  it("blames an agent only for causes inside the project and its own login or outage, highest share first", async () => {
+    const day = "2026-11-01T12:00:00.000Z";
+    const lines = [
+      failedLane(day, {
+        cause: "gh-login",
+        stage: "implement",
+        stageAgent: "claude",
+        sessions: [agentSession("overnight-session-1", "claude")],
+      }),
+      failedLane(day, {
+        cause: "disk-full",
+        stage: "review",
+        stageAgent: "claude",
+        sessions: [agentSession("review-1", "claude")],
+      }),
+      failedLane(day, {
+        cause: "github-outage",
+        stage: "fix",
+        stageAgent: "codex",
+        sessions: [agentSession("fix-session-blocking", "codex")],
+      }),
+      failedLane(day, {
+        cause: "unknown",
+        stage: "implement",
+        stageAgent: "codex",
+        sessions: [agentSession("overnight-session-1", "codex")],
+      }),
+      failedLane(day, {
+        cause: "agent-login",
+        stage: "review",
+        stageAgent: "codex",
+        sessions: [agentSession("overnight-session-1", "claude"), agentSession("review-1", "codex")],
+      }),
+      failedLane(day, {
+        cause: "agent-outage",
+        stage: "implement",
+        stageAgent: "claude",
+        sessions: [agentSession("overnight-session-1", "claude")],
+      }),
+      failedLane(day, {
+        cause: "gave-up",
+        stage: "verify",
+        stageAgent: "claude",
+        sessions: [agentSession("verify-fix-1", "claude")],
+      }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    expect(agentRows(outcome.stdout)).toEqual([
+      ["claude", "2/5", "40%"],
+      ["codex", "1/3", "33%"],
+    ]);
+  });
+
+  it("counts a stage once per run for each agent its sessions name, retries included, over done and stopped runs", async () => {
+    const lines = [
+      runLine({
+        sessions: [
+          agentSession("overnight-session-1", "claude"),
+          agentSession("overnight-session-2", "claude"),
+          agentSession("overnight-session-2 retry 1", "claude"),
+          agentSession("summarize", "claude"),
+          agentSession("review-1", "codex"),
+          agentSession("review-2", "codex"),
+        ],
+      }),
+      runLine({
+        state: "stopped",
+        stage: "fix",
+        sessions: [
+          agentSession("fix-session-blocking", "codex"),
+          agentSession("fix-session-non-blocking", "codex"),
+          agentSession("custom-label", "claude"),
+        ],
+      }),
+      runLine({ step: "design", sessions: [agentSession("design", "codex")] }),
+      failedLane("2026-11-01T12:00:00.000Z", {
+        cause: "gave-up",
+        stage: "summarize",
+        stageAgent: "claude",
+        sessions: [agentSession("summarize", "claude")],
+      }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    expect(agentRows(outcome.stdout)).toEqual([
+      ["claude", "1/3", "33%"],
+      ["codex", "0/2", "0%"],
+    ]);
+  });
+
+  it("counts a failed stage that ran no session for its stage agent", async () => {
+    const lines = [
+      failedLane("2026-11-01T12:00:00.000Z", {
+        cause: "main-conflict",
+        stage: "verify",
+        stageAgent: "codex",
+        sessions: [agentSession("overnight-session-1", "claude")],
+      }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    expect(agentRows(outcome.stdout)).toEqual([
+      ["codex", "1/1", "100%"],
+      ["claude", "0/1", "0%"],
+    ]);
+  });
+
+  it("counts conflict and repair-review sessions, retries included, for the stage their label names", async () => {
+    const lines = [
+      runLine({
+        sessions: [
+          agentSession("overnight-session-1", "claude"),
+          agentSession("implement-conflict-1", "codex"),
+          agentSession("fix-repair-review", "codex"),
+          agentSession("verify-conflict-1 retry 1", "gemini"),
+          agentSession("review-conflict-1", "opencode"),
+        ],
+      }),
+      failedLane("2026-11-01T12:00:00.000Z", {
+        cause: "gave-up",
+        stage: "verify",
+        stageAgent: "gemini",
+        sessions: [agentSession("verify-repair-review", "gemini")],
+      }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    expect(agentRows(outcome.stdout)).toEqual([
+      ["gemini", "1/2", "50%"],
+      ["claude", "0/1", "0%"],
+      ["codex", "0/2", "0%"],
+    ]);
+  });
+
+  it("credits a failed stage to the agent its sessions name, never to a stage agent that ran no session in it", async () => {
+    const lines = [
+      failedLane("2026-11-01T12:00:00.000Z", {
+        cause: "gave-up",
+        stage: "review",
+        stageAgent: "codex",
+        sessions: [agentSession("overnight-session-1", "claude"), agentSession("review-1", "claude")],
+      }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    expect(agentRows(outcome.stdout)).toEqual([["claude", "0/2", "0%"]]);
+  });
+
+  it("counts a failed lane whose stage is not known as no stage ran and no failure for its stage agent", async () => {
+    const lines = [
+      failedLane("2026-11-01T12:00:00.000Z", {
+        cause: "gave-up",
+        stage: "bogus",
+        stageAgent: "codex",
+        sessions: [agentSession("overnight-session-1", "claude")],
+      }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    expect(agentRows(outcome.stdout)).toEqual([["claude", "0/1", "0%"]]);
+  });
+
+  it("counts the sessions of an older run that names no agent for no agent", async () => {
+    const lines = [
+      runLine({ sessions: [usageSession("overnight-session-1", 1000)] }),
+      failedLane("2026-11-01T12:00:00.000Z", {
+        cause: "gave-up",
+        stage: "implement",
+        stageAgent: "claude",
+        sessions: [agentSession("overnight-session-1", "claude")],
+      }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    expect(agentRows(outcome.stdout)).toEqual([["claude", "1/1", "100%"]]);
+  });
+
+  it("says in one line that no lane has failed instead of the cause table and the agent comparison", async () => {
+    const lines = [
+      // A done lane with token data, so the report shows its statistics; a failed design step is no lane.
+      runLine({ sessions: [{ ...usageSession("overnight-session-1", 1000), agent: "claude" }] }),
+      failedLane("2026-11-01T12:00:00.000Z", { step: "design", cause: "gave-up" }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    const statistics = outcome.stdout.split("\n").filter((line) => /lane|Failure causes|Agent comparison/.test(line));
+    expect(statistics).toEqual(["No lane has failed."]);
+  });
+
+  it("fits every agent row into 40 columns, shortening the agent name before the counts or the share", async () => {
+    const lines = [
+      failedLane("2026-11-01T12:00:00.000Z", {
+        cause: "agent-login",
+        stage: "implement",
+        stageAgent: "x".repeat(100),
+        sessions: [agentSession("overnight-session-1", "x".repeat(100))],
+      }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker, columns: 40 });
+
+    expect(agentLines(outcome.stdout).map((line) => [Array.from(line).length, ...line.trim().split(/\s{2,}/).slice(1)])).toEqual([
+      [40, "1/1", "100%"],
+    ]);
   });
 });

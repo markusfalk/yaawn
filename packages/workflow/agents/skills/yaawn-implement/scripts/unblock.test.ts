@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Blocker, unblockLine } from "./unblock.js";
+import { type Blocker, blockerCause, unblockLine } from "./unblock.js";
 
 describe("unblockLine for an outside cause", () => {
   it("names the expired agent login and its login command", () => {
@@ -264,5 +264,33 @@ describe("unblockLine for a stage that gave up", () => {
       short: line.length <= 300,
       action: line.endsWith("still fails — fix it by hand, then relaunch the lane"),
     }).toEqual({ short: true, action: true });
+  });
+});
+
+describe("blockerCause", () => {
+  it.each<[string, Blocker, string]>([
+    ["an agent's expired login", { kind: "outside", cause: { kind: "expired-login", tool: "claude" } }, "agent-login"],
+    ["gh's expired login", { kind: "outside", cause: { kind: "expired-login", tool: "gh" } }, "gh-login"],
+    ["an agent's lasting outage", { kind: "outside", cause: { kind: "lasting-outage", tool: "codex" } }, "agent-outage"],
+    ["gh's lasting outage", { kind: "outside", cause: { kind: "lasting-outage", tool: "gh" } }, "github-outage"],
+    ["a full disk", { kind: "outside", cause: { kind: "full-disk" } }, "disk-full"],
+    ["an undeclared tool", { kind: "outside", cause: { kind: "undeclared-tool", tool: "jq" } }, "undeclared-tool"],
+    ["a repair's expired login", { kind: "outside-verdict", verdict: { status: "outside", cause: "expired login" } }, "agent-login"],
+    ["a repair's full disk", { kind: "outside-verdict", verdict: { status: "outside", cause: "full disk" } }, "disk-full"],
+    [
+      "a repair's undeclared tool",
+      { kind: "outside-verdict", verdict: { status: "outside", cause: "undeclared tool", tool: "jq" } },
+      "undeclared-tool",
+    ],
+    ["a main conflict", { kind: "conflict", files: ["a.ts"], ref: "origin/main", aborted: true }, "main-conflict"],
+    ["a weakened test", { kind: "weakened-test", stage: "fix", files: ["a.test.ts"] }, "weakened-test"],
+    ["a blocked plan step", { kind: "blocked", at: { kind: "plan-step", step: 2 } }, "blocked-step"],
+    ["a stage that gave up", { kind: "gave-up", at: { kind: "review-chunk", chunk: 1, count: 2 } }, "gave-up"],
+    ["an agent that is not ready", { kind: "agent-not-ready", stage: "review", agent: "claude" }, "agent-not-ready"],
+    ["a stage failure without a named cause", { kind: "stage-failed", stage: "implement" }, "unknown"],
+    ["a lane that ended without a result", { kind: "lane-ended", stage: "review" }, "unknown"],
+    ["a lane that failed after its result", { kind: "lane-failed-after-result" }, "unknown"],
+  ])("hands on the cause id of %s", (_name, blocker, id) => {
+    expect(blockerCause(blocker)).toBe(id);
   });
 });

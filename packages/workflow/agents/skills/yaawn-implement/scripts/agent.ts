@@ -9,6 +9,7 @@ import { errorMessage } from "../../../lib/yaawn-errors.js";
 import { succeeds } from "../../../lib/yaawn-gh.js";
 import { settingsPath } from "../../../lib/yaawn-paths.js";
 import { mainCopy } from "../../../lib/yaawn-worktrees.js";
+import type { LaneFailure } from "./metrics.js";
 
 // The coding agent CLI that runs each stage's sessions. The binary only ever
 // comes from this fixed allow-list — never from the settings file as free
@@ -438,6 +439,22 @@ export function sessionAgent(kind: SessionKind): AgentName {
   const saved = savedAgent(settingsOrThrow(), kind);
   if (saved.ok) return saved.agent;
   throw new Error(stageAgentsFailure([saved.problem]));
+}
+
+// The stage a failed lane failed in, with the agent the settings assign to
+// it when the metric line is recorded; an agent the settings cannot name is
+// left out. Never throws.
+export function failedStageFields(
+  stage: SessionKind | undefined,
+): Pick<LaneFailure, "stage" | "stageAgent"> {
+  if (stage === undefined) return {};
+  let stageAgent: AgentName;
+  try {
+    stageAgent = sessionAgent(stage);
+  } catch {
+    return { stage };
+  }
+  return { stage, stageAgent };
 }
 
 // Every stage's saved agent, read at run start so an incomplete setup fails

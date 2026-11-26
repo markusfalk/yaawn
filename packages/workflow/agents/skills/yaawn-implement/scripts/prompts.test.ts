@@ -14,6 +14,7 @@ import {
   numberedAcceptanceCriteria,
 } from "./prompts.js";
 import type { DiffFile, ReviewChunk } from "./review-diff.js";
+import { readRepairVerdict } from "./session-files.js";
 import {
   type SessionSpec,
   repairBlockPath,
@@ -22,6 +23,7 @@ import {
   repairReviewPlaceholders,
   reviewPlaceholders,
 } from "./session-specs.js";
+import { blockerCause, verdictBlocker } from "./unblock.js";
 
 const file = (filePath: string, size: number): DiffFile => ({
   path: filePath,
@@ -198,6 +200,38 @@ describe("buildPrompt", () => {
     );
 
     expect(prompt).toContain("Failure: echo <repair-verdict> <target> $&\n");
+  });
+
+  it("offers repair sessions only verdict wordings that hand on a known cause id", () => {
+    writeFileSync(
+      repairBlockPath,
+      readFileSync(new URL("../assets/repair-block.md", import.meta.url), "utf-8"),
+    );
+    const prompt = buildPrompt(
+      spec({ repair: repairContext(96, "verify", 1, "command 2 fails") }),
+    );
+    const offered = [...prompt.matchAll(/^- `((?:outside|blocked): [^`]+)`/gm)].map(
+      ([, wording = ""]) =>
+        wording
+          .replace("<name>", "shellcheck")
+          .replace("<one-line reason>", "the plan names a missing API"),
+    );
+
+    const causes = offered.map((wording) => {
+      writeFileSync("verdict.md", `${wording}\n`);
+      const blocker = verdictBlocker(readRepairVerdict("verdict.md"), {
+        kind: "plan-step",
+        step: 1,
+      });
+      return [wording, blocker === null ? null : blockerCause(blocker)];
+    });
+
+    expect(causes).toEqual([
+      ["outside: expired login", "agent-login"],
+      ["outside: undeclared tool shellcheck", "undeclared-tool"],
+      ["outside: full disk", "disk-full"],
+      ["blocked: the plan names a missing API", "blocked-step"],
+    ]);
   });
 });
 

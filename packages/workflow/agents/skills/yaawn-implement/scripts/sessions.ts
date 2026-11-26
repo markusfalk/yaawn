@@ -15,7 +15,7 @@ import { exitCodeTerminated, keepTail } from "./lane-output.js";
 import { watchClaudePeak } from "./peak.js";
 import { buildPrompt } from "./prompts.js";
 import {
-  type FailureCause,
+  type ClassifiedCause,
   type OutsideCause,
   type SessionOutput,
   classifySession,
@@ -155,7 +155,7 @@ async function waitUnlessAborted(ms: number, signal: AbortSignal): Promise<void>
 
 const realClock: RetryClock = { now: () => Date.now(), wait: waitUnlessAborted };
 
-type WaitableCause = Extract<FailureCause, { kind: "usage-limit" | "outage" }>;
+type WaitableCause = Extract<ClassifiedCause, { kind: "usage-limit" | "outage" }>;
 
 // Waits out a usage limit or an outage before the same session (or gh call)
 // runs again. A usage limit is waited out however long it lasts; an outage

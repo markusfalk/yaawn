@@ -61,6 +61,8 @@ export interface RunOutcome {
   // stage that could not start: what the Developer must unblock.
   blockers: Map<number, Blocker>;
   prototypes: Set<number>;
+  // Per target that started a stage: the stage it is in, or last was.
+  lastStages: Map<number, Stage>;
 }
 
 // One target's pass through its stages: the output tail every stage appends
@@ -272,6 +274,11 @@ class TargetRuns {
         recorder.progress,
       ]),
     );
+    const lastStages = new Map(
+      [...this.recorders].flatMap(([issue, recorder]) =>
+        recorder.stage === null ? [] : [[issue, recorder.stage] as const],
+      ),
+    );
     return {
       states: this.states,
       usage: this.handle.usage,
@@ -279,6 +286,7 @@ class TargetRuns {
       outOfIssue: this.handle.outOfIssue,
       blockers: this.blockers,
       prototypes: this.prototypes,
+      lastStages,
     };
   }
 
