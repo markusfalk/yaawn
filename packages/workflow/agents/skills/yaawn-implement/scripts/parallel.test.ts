@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +11,7 @@ import {
   moveLaneStateLabel,
   stopRun,
 } from "./parallel.js";
+import { saveLaneResult } from "./lane-results.js";
 import { resultPath } from "./targets.js";
 import {
   committedFiles,
@@ -20,6 +21,7 @@ import {
   initRemote,
   lastMessage,
   pushedHead,
+  rejectPushes,
   warnings,
 } from "./temp-git.fixture.js";
 import { fakeIssue } from "../../../lib/yaawn-gh.fixture.js";
@@ -208,11 +210,37 @@ describe("closing the lanes at the end of a run", () => {
   const shortHead = (worktree: string): string =>
     gitIn(worktree, ["rev-parse", "--short", "HEAD"]).trim();
 
-  const untracked = (worktree: string): string[] =>
+  const uncommitted = (worktree: string): string[] =>
     gitIn(worktree, ["status", "--porcelain", "--untracked-files=all"])
       .split("\n")
+      .filter(Boolean);
+
+  const untracked = (worktree: string): string[] =>
+    uncommitted(worktree)
       .filter((line) => line.startsWith("??"))
       .map((line) => line.slice(3));
+
+  const readResult = (worktree: string, issue: number): string =>
+    readFileSync(path.join(worktree, resultPath(issue)), "utf-8");
+
+  const pushedResult = (issue: number): string =>
+    gitIn(`${mainCopy}.git`, ["show", `refs/heads/${branchOf(issue)}:${resultPath(issue)}`]);
+
+  // A done lane as the run leaves it before closing: its work and its result
+  // file written, nothing committed yet.
+  const savedDoneLane = (issue: number, worktree: string): LaneRun => {
+    writeLaneWork(worktree, issue);
+    const run = { ...laneRun(issue, worktree), result: `lane ${issue} result` };
+    saveLaneResult(run);
+    return run;
+  };
+
+  // The worktree's hooks live in the main copy (core.hooksPath).
+  const failingPreCommitHook = (message: string): void => {
+    const hook = path.join(mainCopy, ".git", "hooks", "pre-commit");
+    writeFileSync(hook, `#!/bin/sh\necho '${message}' >&2\nexit 1\n`);
+    chmodSync(hook, 0o755);
+  };
 
   beforeEach(() => {
     dir = realpathSync(mkdtempSync(path.join(tmpdir(), "yaawn-parallel-close-")));
@@ -238,6 +266,7 @@ describe("closing the lanes at the end of a run", () => {
     expect(gitIn(worktree, ["log", "-1", "--format=%s"]).trim()).toBe("chore(yaawn): implement step for #115");
     expect(committedFiles(worktree).split("\n").sort()).toEqual([
       ".yaawn/metrics/runs/yaawn-115.jsonl",
+      ".yaawn/plans/yaawn-115-overnight-result.md",
       "code.ts",
     ]);
   });
@@ -249,9 +278,95 @@ describe("closing the lanes at the end of a run", () => {
 
     closeLanes([run], () => mainCopy);
 
-    const line = `step-push: pushed implement for #115 to ${branchOf(115)} (${shortHead(worktree)})`;
-    expect(run.result).toBe(`lane 115 result\n\n${line}`);
-    expect(readFileSync(path.join(worktree, resultPath(115)), "utf-8")).toBe(`lane 115 result\n\n${line}\n`);
+    const line = `step-push: pushed implement for #115 to ${branchOf(115)}`;
+    expect([run.result, readResult(worktree, 115)]).toEqual([
+      `lane 115 result\n\n${line}`,
+      `lane 115 result\n\n${line}\n`,
+    ]);
+  });
+
+  it("leaves no uncommitted change in a done lane's worktree once it is pushed", () => {
+    const worktree = laneWorktree(115);
+    const run = savedDoneLane(115, worktree);
+
+    closeLanes([run], () => mainCopy);
+
+    expect(uncommitted(worktree)).toEqual([]);
+  });
+
+  it("pushes the done lane's result with the line that names where it was pushed", () => {
+    const worktree = laneWorktree(115);
+    const run = savedDoneLane(115, worktree);
+
+    closeLanes([run], () => mainCopy);
+
+    expect(pushedResult(115)).toBe(
+      `lane 115 result\n\nstep-push: pushed implement for #115 to ${branchOf(115)}\n`,
+    );
+  });
+
+  it("rewrites the push line of a done lane whose push failed to its cause", () => {
+    const worktree = laneWorktree(115);
+    const run = savedDoneLane(115, worktree);
+    rejectPushes(mainCopy, "remote says no");
+
+    closeLanes([run], () => mainCopy);
+
+    expect(run.result).toBe(
+      `lane 115 result\n\nstep-push: not pushed — push failed: remote: remote says no (commit ${shortHead(worktree)} kept locally); changes kept in ${worktree}`,
+    );
+  });
+
+  it("leaves only the rewritten result uncommitted when a done lane's push failed", () => {
+    const worktree = laneWorktree(115);
+    const run = savedDoneLane(115, worktree);
+    rejectPushes(mainCopy, "remote says no");
+
+    closeLanes([run], () => mainCopy);
+
+    expect(uncommitted(worktree)).toEqual([` M ${resultPath(115)}`]);
+  });
+
+  it("names the failed commit of a done lane in its result and leaves all its changes uncommitted", () => {
+    const worktree = laneWorktree(115);
+    const run = savedDoneLane(115, worktree);
+    failingPreCommitHook("the hook says no");
+
+    closeLanes([run], () => mainCopy);
+
+    expect([run.result, readResult(worktree, 115), uncommitted(worktree)]).toEqual([
+      `lane 115 result\n\nstep-push: not pushed — commit failed: the hook says no; changes kept in ${worktree}`,
+      `lane 115 result\n\nstep-push: not pushed — commit failed: the hook says no; changes kept in ${worktree}\n`,
+      ["A  .yaawn/metrics/runs/yaawn-115.jsonl", `AM ${resultPath(115)}`, "A  code.ts"],
+    ]);
+  });
+
+  it("adds one failure line to a done lane whose push a guard refused before any commit", () => {
+    const worktree = path.join(dir, "yaawn-115-lane");
+    gitIn(mainCopy, ["worktree", "add", "-q", "--detach", worktree]);
+    const run = savedDoneLane(115, worktree);
+
+    closeLanes([run], () => mainCopy);
+
+    expect(readResult(worktree, 115)).toBe(
+      `lane 115 result\n\nstep-push: not pushed — HEAD is detached; changes kept in ${worktree}\n`,
+    );
+  });
+
+  it("keeps the push line and a clean worktree when the branch already holds the lane's result", () => {
+    const worktree = laneWorktree(115);
+    const run = savedDoneLane(115, worktree);
+    closeLanes([run], () => mainCopy);
+    const pushed = head(worktree);
+    run.result = "lane 115 result";
+
+    closeLanes([run], () => mainCopy);
+
+    expect([run.result, remoteHead(115), uncommitted(worktree)]).toEqual([
+      `lane 115 result\n\nstep-push: pushed implement for #115 to ${branchOf(115)}`,
+      pushed,
+      [],
+    ]);
   });
 
   it("keeps a failed lane's code uncommitted and commits only its metrics", () => {
