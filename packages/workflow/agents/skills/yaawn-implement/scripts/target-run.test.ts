@@ -19,6 +19,7 @@ import { laneResult as failedLaneResult } from "./lane-results.js";
 import type { LaneRun } from "./parallel.js";
 import { emptyReviewReport } from "./review-report.js";
 import { reportFinalResult } from "./run-result.js";
+import { workingTreeFingerprint } from "../../../lib/yaawn-verification.js";
 import { summaryPath } from "./session-files.js";
 import type { SessionHandle } from "./session-specs.js";
 import { alreadyDone, run, runInOrder } from "./target-run.js";
@@ -1165,7 +1166,9 @@ describe("run", () => {
     });
   });
 
-  describe("behind main", () => {
+  // Conflict sessions run under the repair guard — before the first try and
+  // again after a failed one — so these lanes take longer than most.
+  describe("behind main", { timeout: 20_000 }, () => {
     const branch = "yaawn/97-behind-main";
     const identity = [
       "-c",
@@ -1422,6 +1425,81 @@ describe("run", () => {
         stray: false,
         kept: "the human's file\n",
         unblockLine: conflictUnblockLine,
+      });
+    });
+
+    it("merges main before the first verification try, so the overnight record covers the merged code", async () => {
+      laneCommits({ "own.txt": "own work\n" });
+      writeCommands(["true"]);
+      commitIn(".", "verification command");
+      mainMovesAhead("fix.txt", "fixed\n");
+
+      const succeeded = await run(97, false);
+
+      const record = JSON.parse(readFileSync(recordPath, "utf-8")) as {
+        outcome: string;
+        fingerprint: string;
+      };
+      expect({
+        succeeded,
+        holdsMain: holdsMain(),
+        outcome: record.outcome,
+        recordOnMergedCode: record.fingerprint === workingTreeFingerprint(),
+      }).toEqual({
+        succeeded: true,
+        holdsMain: true,
+        outcome: "passed",
+        recordOnMergedCode: true,
+      });
+    });
+
+    it("resolves a conflict with main before the first try, even when the verification passes without main", async () => {
+      laneCommits({ "shared.txt": "ours\n" });
+      writeCommands(["true"]);
+      commitIn(".", "verification command");
+      mainMovesAhead("shared.txt", "theirs\n");
+      boundary.actOut = resolvingConflicts((file) =>
+        writeFileSync(file, "ours\ntheirs\n"),
+      );
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        conflictLabels: sessionLabels().filter((label) =>
+          label.includes("conflict"),
+        ),
+        holdsMain: holdsMain(),
+        shared: readFileSync("shared.txt", "utf-8"),
+      }).toEqual({
+        succeeded: true,
+        conflictLabels: ["verify-conflict-1"],
+        holdsMain: true,
+        shared: "ours\ntheirs\n",
+      });
+    });
+
+    it("passes the lane without main when no conflict session resolves a conflict before the first try, leaving it to /yaawn-verify", async () => {
+      laneCommits({ "shared.txt": "ours\n" });
+      writeCommands(["true"]);
+      commitIn(".", "verification command");
+      mainMovesAhead("shared.txt", "theirs\n");
+      boundary.actOut = resolvingConflicts(() => undefined);
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        conflictSessions: sessionsOf("conflict"),
+        mergeInProgress: mergeInProgress(),
+        holdsMain: holdsMain(),
+        shared: readFileSync("shared.txt", "utf-8"),
+      }).toEqual({
+        succeeded: true,
+        conflictSessions: ['conflict "shared.txt"'],
+        mergeInProgress: false,
+        holdsMain: false,
+        shared: "ours\n",
       });
     });
 

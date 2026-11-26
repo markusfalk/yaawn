@@ -52,17 +52,25 @@ import {
   openPullRequestUrl,
   readPushedState,
 } from "./pull-request.js";
+import {
+  type MainUpdate,
+  abortMainConflict,
+  resolveMainConflict,
+  updateFromMain,
+} from "./main-update.js";
 import { readPullRequestSetting } from "./settings.js";
 import {
   type RemovalProbe,
   type WorktreeRemover,
   type WorktreeSwitch,
+  abortMain,
   finish,
   parseInvocation,
   parseStepStates,
   preflight,
   pullRequestNotEnabledNotice,
   removeWorktree,
+  resolveMain,
   runActivePattern,
   step,
   stepRefusal,
@@ -104,6 +112,13 @@ vi.mock("./pull-request.js", async (importOriginal) => ({
   })),
   openPullRequestUrl: vi.fn(async () => null),
   createPullRequest: vi.fn(async () => "https://github.com/owner/repo/pull/81"),
+}));
+
+// The branch is up to date with main unless a test says otherwise.
+vi.mock("./main-update.js", () => ({
+  updateFromMain: vi.fn((): MainUpdate => ({ kind: "up-to-date" })),
+  resolveMainConflict: vi.fn(() => ({ kind: "none" })),
+  abortMainConflict: vi.fn(() => ({ kind: "none" })),
 }));
 
 vi.mock("../../../lib/yaawn-worktrees.js", async (importOriginal) => ({
@@ -624,6 +639,97 @@ describe("verification steps", () => {
       );
     });
 
+    it("merges main before it reads the record, so the commands run live on the merged code", async () => {
+      recordOvernight("passed");
+      vi.mocked(updateFromMain).mockImplementationOnce(() => {
+        writeFileSync("app.txt", "code with main\n");
+        return {
+          kind: "merged",
+          main: "origin/main",
+          push: { pushed: true, failure: null },
+        };
+      });
+
+      expect(await preflight(issue.number, okSwitch())).toBe(true);
+      expect(printed(log)).toContain(
+        [
+          "main: merged origin/main into the issue's branch and pushed it — the verification runs on the merged code",
+          "overnight verification does not match this code — the commands run live",
+        ].join("\n"),
+      );
+    });
+
+    it("keeps a conflict with main for the session to resolve, without reading the record", async () => {
+      recordOvernight("passed");
+      vi.mocked(updateFromMain).mockReturnValueOnce({
+        kind: "conflict",
+        main: "origin/main",
+        files: ["app.txt"],
+        merge: "waiting",
+      });
+
+      expect(await preflight(issue.number, okSwitch())).toBe(false);
+      expect(updateFromMain).toHaveBeenLastCalledWith(
+        { worktree: process.cwd(), issue: issue.number },
+        "keep",
+      );
+      expect(printed(log)).toContain(
+        "CONFLICT merging origin/main conflicts in app.txt; the merge waits in the issue's worktree — resolve the conflicts, then run verify.ts resolve-main 80",
+      );
+      expect(printed(log)).not.toContain("no command runs");
+    });
+
+    it("stops with the files named when a conflict could not be kept", async () => {
+      vi.mocked(updateFromMain).mockReturnValueOnce({
+        kind: "conflict",
+        main: "origin/main",
+        files: ["app.txt"],
+        merge: { kind: "aborted" },
+      });
+
+      expect(await preflight(issue.number, okSwitch())).toBe(false);
+      expect(printed(log)).toContain(
+        "FAIL merging origin/main conflicts in app.txt; the merge was aborted — merge origin/main into the issue's branch by hand, resolve the conflicts, commit and push, then run /yaawn-verify 80 again",
+      );
+    });
+
+    it.each<[string, MainUpdate, string]>([
+      [
+        "cannot be checked",
+        { kind: "not-checked", reason: "fetch failed: unreachable" },
+        "WARN main not checked: fetch failed: unreachable — finish checks again before the pull request",
+      ],
+      [
+        "cannot be merged",
+        {
+          kind: "not-merged",
+          main: "origin/main",
+          reason: "uncommitted changes in the worktree",
+          inProgress: false,
+        },
+        "WARN origin/main not merged: uncommitted changes in the worktree — finish checks again before the pull request",
+      ],
+    ])("only warns when main %s, and still verifies", async (_, update, warning) => {
+      vi.mocked(updateFromMain).mockReturnValueOnce(update);
+
+      expect(await preflight(issue.number, okSwitch())).toBe(true);
+      expect(printed(log)).toContain(warning);
+    });
+
+    it("stops while a merge, rebase, or cherry-pick is in progress", async () => {
+      vi.mocked(updateFromMain).mockReturnValueOnce({
+        kind: "not-merged",
+        main: "origin/main",
+        reason: "a merge is in progress",
+        inProgress: true,
+      });
+
+      expect(await preflight(issue.number, okSwitch())).toBe(false);
+      expect(printed(log)).toContain(
+        "FAIL origin/main not merged: a merge is in progress — a merge, rebase, or cherry-pick is in progress in the issue's worktree; finish or abort it, then run again",
+      );
+    });
+
     it("runs live when the step states do not show every command as passed", async () => {
       recordOvernight("passed");
       writeFileSync(statesFile, "step-1 passed\n");
@@ -820,6 +926,197 @@ describe("finish", () => {
       finish(issue.number, okSwitch(), probeWith(), pullRequestOn),
     ).rejects.toThrow("gh pr create failed");
     expect(printed(log)).not.toContain("worktree removal:");
+  });
+});
+
+describe("finish: main merge before the pull request", () => {
+  runInPassingVerification();
+
+  beforeEach(() => {
+    vi.mocked(createPullRequest).mockClear();
+    vi.mocked(updateFromMain).mockClear();
+  });
+
+  const merged: Extract<MainUpdate, { kind: "merged" }> = {
+    kind: "merged",
+    main: "origin/main",
+    push: { pushed: true, failure: null },
+  };
+  const conflict: MainUpdate = {
+    kind: "conflict",
+    main: "origin/main",
+    files: ["skills/yaawn-implement/SKILL.md", "yaawn-glossary.md"],
+    merge: { kind: "aborted" },
+  };
+
+  const finishBehindMain = async (
+    update: MainUpdate,
+    opensPullRequest: () => boolean = pullRequestOn,
+  ): Promise<boolean> => {
+    vi.mocked(updateFromMain).mockReturnValueOnce(update);
+    return finish(issue.number, okSwitch(), probeWith(), opensPullRequest);
+  };
+
+  it("brings main into the issue's worktree before the pull request opens", async () => {
+    expect(await finish(issue.number, okSwitch(), probeWith(), pullRequestOn)).toBe(true);
+
+    expect(updateFromMain).toHaveBeenCalledWith(
+      { worktree: process.cwd(), issue: issue.number },
+      "abort",
+    );
+    expect(createPullRequest).toHaveBeenCalled();
+  });
+
+  it("aborts a conflict with main for a fresh verification to resolve, and opens no pull request", async () => {
+    expect(await finishBehindMain(conflict)).toBe(false);
+
+    expect(printed(log)).toContain(
+      "FAIL merging origin/main conflicts in skills/yaawn-implement/SKILL.md, yaawn-glossary.md; the merge was aborted — run /yaawn-verify 80 again: its pre-flight merges origin/main again and resolves the conflicts",
+    );
+    expect(createPullRequest).not.toHaveBeenCalled();
+    expect(printed(log)).not.toContain("worktree removal:");
+  });
+
+  it("opens no pull request after a clean merge and asks for a fresh verification", async () => {
+    expect(await finishBehindMain(merged)).toBe(false);
+
+    expect(printed(log)).toContain(
+      "FAIL merged origin/main into the issue's branch and pushed it — the verification ran on the code before the merge; run /yaawn-verify 80 again",
+    );
+    expect(createPullRequest).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a clean merge", merged],
+    ["a conflict", conflict],
+  ])("refuses the next finish until the verification ran again, after %s", async (_, update) => {
+    await finishBehindMain(update);
+
+    expect(await finish(issue.number, okSwitch(), probeWith(), pullRequestOn)).toBe(false);
+    expect(printed(log)).toContain("FAIL no passing verification for #80");
+    expect(createPullRequest).not.toHaveBeenCalled();
+  });
+
+  it("names why a clean merge was not pushed", async () => {
+    await finishBehindMain({
+      ...merged,
+      push: { pushed: false, failure: "auto-push skipped (rejected)" },
+    });
+
+    expect(printed(log)).toContain(
+      "FAIL merged origin/main into the issue's branch but did not push it: auto-push skipped (rejected) — the verification ran on the code before the merge; run /yaawn-verify 80 again",
+    );
+  });
+
+  it("opens no pull request when main cannot be checked", async () => {
+    expect(
+      await finishBehindMain({ kind: "not-checked", reason: "fetch failed: unreachable" }),
+    ).toBe(false);
+
+    expect(printed(log)).toContain(
+      "FAIL main not checked: fetch failed: unreachable — fix the cause, then run finish again",
+    );
+    expect(createPullRequest).not.toHaveBeenCalled();
+  });
+
+  it("opens no pull request when main cannot be merged", async () => {
+    expect(
+      await finishBehindMain({
+        kind: "not-merged",
+        main: "origin/main",
+        reason: "uncommitted changes in the worktree",
+        inProgress: false,
+      }),
+    ).toBe(false);
+
+    expect(printed(log)).toContain(
+      "FAIL origin/main not merged: uncommitted changes in the worktree — fix the cause, then run finish again",
+    );
+    expect(createPullRequest).not.toHaveBeenCalled();
+  });
+
+  it("merges main even when pull request creation is not enabled", async () => {
+    expect(await finishBehindMain(merged, pullRequestOff)).toBe(false);
+
+    expect(printed(log)).not.toContain(pullRequestNotEnabledNotice);
+  });
+
+  it("never merges main into the default branch", async () => {
+    vi.mocked(currentBranch).mockReturnValueOnce("main");
+
+    await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+
+    expect(updateFromMain).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolve-main and abort-main", () => {
+  beforeEach(() => {
+    vi.mocked(resolveMainConflict).mockClear();
+    vi.mocked(abortMainConflict).mockClear();
+  });
+
+  it("commits the resolved merge in the issue's worktree and sends pre-flight again", async () => {
+    vi.mocked(resolveMainConflict).mockReturnValueOnce({
+      kind: "resolved",
+      main: "origin/main",
+      files: ["app.txt"],
+      push: { pushed: true, failure: null },
+    });
+
+    expect(await resolveMain(issue.number, okSwitch())).toBe(true);
+    expect(resolveMainConflict).toHaveBeenCalledWith({
+      worktree: process.cwd(),
+      issue: issue.number,
+    });
+    expect(printed(log)).toContain(
+      "main: resolved the conflicts with origin/main in app.txt, committed the merge and pushed it — run pre-flight again",
+    );
+  });
+
+  it.each<[string, ReturnType<typeof resolveMainConflict>, string]>([
+    [
+      "conflict markers remain",
+      { kind: "markers-remain", files: ["app.txt"] },
+      "FAIL conflict markers remain in app.txt — the merge still waits",
+    ],
+    [
+      "another file changed",
+      { kind: "other-files-changed", files: ["notes.md"] },
+      "FAIL the resolution changed other files: notes.md — change only the conflicted files; the merge still waits",
+    ],
+    [
+      "no merge waits",
+      { kind: "none" },
+      "FAIL no merge with main waits for its conflicts to be resolved — run pre-flight again",
+    ],
+  ])("refuses the resolution when %s", async (_, resolution, failure) => {
+    vi.mocked(resolveMainConflict).mockReturnValueOnce(resolution);
+
+    expect(await resolveMain(issue.number, okSwitch())).toBe(false);
+    expect(printed(log)).toContain(failure);
+  });
+
+  it("does nothing outside the issue's worktree", async () => {
+    expect(await resolveMain(issue.number)).toBe(false);
+    expect(await abortMain(issue.number)).toBe(false);
+
+    expect(resolveMainConflict).not.toHaveBeenCalled();
+    expect(abortMainConflict).not.toHaveBeenCalled();
+  });
+
+  it("aborts the kept merge", async () => {
+    vi.mocked(abortMainConflict).mockReturnValueOnce({ kind: "aborted" });
+
+    expect(await abortMain(issue.number, okSwitch())).toBe(true);
+    expect(printed(log)).toContain(
+      "main: the merge was aborted — the worktree is back as it was",
+    );
+  });
+
+  it("aborts nothing when no merge was kept", async () => {
+    expect(await abortMain(issue.number, okSwitch())).toBe(false);
+    expect(printed(log)).toContain("FAIL no merge with main to abort");
   });
 });
 

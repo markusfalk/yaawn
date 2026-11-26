@@ -55,7 +55,7 @@ export function reviewBaseOf(handle: SessionHandle): string {
   return reviewBase(fetched.kind === "fetched" ? fetched.ref : null);
 }
 
-type MainSyncEnd = "skipped" | "merged" | "resolved" | "failed";
+export type MainSyncEnd = "skipped" | "merged" | "resolved" | "failed";
 
 // A stage file's content before the session; null when it did not exist.
 interface SavedStageFile {
@@ -115,8 +115,18 @@ export class BehindMainCheck {
     conflictSession: number | null,
     stop: StopReason,
   ): Promise<MainSyncOutcome<StopReason>> {
-    const end = await this.bringInMain(conflictSession);
+    const end = await this.bringInMain(conflictSession, true);
     return end === "failed" ? { end: "stopped", reason: stop } : { end };
+  }
+
+  // Brings main in before the stage's first try, so the stage — and the
+  // record the verify stage leaves — runs on the code the pull request will
+  // hold. A conflict gets its conflict session, numbered <conflictSession>,
+  // as in sync; one it leaves unresolved is aborted and named but fails
+  // nothing: /yaawn-verify's pre-flight merges main again and resolves it.
+  // Only a merge that could not be aborted fails the stage.
+  async bringInFirst(conflictSession: number): Promise<MainSyncEnd> {
+    return this.bringInMain(conflictSession, false);
   }
 
   private readonly isRunFile = (file: string): boolean =>
@@ -127,8 +137,10 @@ export class BehindMainCheck {
     return { worktree: process.cwd(), issue: this.handle.laneIssue };
   }
 
+  // <required>: a conflict no session resolves fails the stage.
   private async bringInMain(
     conflictSession: number | null,
+    required: boolean,
   ): Promise<MainSyncEnd> {
     const lane = this.lane();
     const fetched = fetchMain(lane);
@@ -150,7 +162,7 @@ export class BehindMainCheck {
       return "merged";
     }
     if (merge.kind === "failed") return this.mergeFailed(lane, merge.reason);
-    return this.resolve(lane, merge, conflictSession);
+    return this.resolve(lane, merge, conflictSession, required);
   }
 
   private isBehind(lane: MainMergeLane, ref: string): boolean {
@@ -182,10 +194,11 @@ export class BehindMainCheck {
     lane: MainMergeLane,
     conflict: MainMergeConflict,
     session: number | null,
+    required: boolean,
   ): Promise<MainSyncEnd> {
     const files = filesInOneLine(conflict.files);
     if (session === null)
-      return this.abandon(lane, conflict, "no repair session left to resolve them");
+      return this.abandon(lane, conflict, "no repair session left to resolve them", required);
     this.conflicts += 1;
     const spec = conflictSession(
       this.target,
@@ -199,7 +212,7 @@ export class BehindMainCheck {
     } catch (error) {
       problem = this.oneLine(errorMessage(error));
     }
-    if (problem !== null) return this.abandon(lane, conflict, problem);
+    if (problem !== null) return this.abandon(lane, conflict, problem, required);
     this.note(`${spec.label} resolved the conflicts with main in ${files}; the run committed the merge`);
     return "resolved";
   }
@@ -270,12 +283,19 @@ export class BehindMainCheck {
     lane: MainMergeLane,
     conflict: MainMergeConflict,
     why: string,
+    required: boolean,
   ): MainSyncEnd {
     const aborted = abortMerge(lane);
     const merge =
       aborted.kind === "aborted"
         ? "the merge was aborted"
         : `the merge could not be aborted: ${aborted.reason}`;
+    if (!required && aborted.kind === "aborted") {
+      this.note(
+        `main not merged: conflicts in ${filesInOneLine(conflict.files)} — ${why}; ${merge}; /yaawn-verify resolves them`,
+      );
+      return "skipped";
+    }
     this.tail.push(
       `${this.stage} failed: merging main conflicts in ${filesInOneLine(conflict.files)} — ${why}; ${merge}`,
     );
