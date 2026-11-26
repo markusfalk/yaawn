@@ -351,6 +351,11 @@ async function verifyWithFixes(
   const main = new BehindMainCheck("verify", target, tail, handle);
   const record: RecordBlocker = (blocker) =>
     recordBlocker(handle, target.number, blocker);
+  // Main comes in before the first try, so the record covers the code the
+  // pull request will hold; a conflict session counts as a repair session.
+  const first = await main.bringInFirst(budget.repairs + 1);
+  if (first === "failed") return { passed: false };
+  if (first === "resolved") budget.repairs += 1;
   const result = await runRepairLoop<CommandFailure, RecordedFailure["cause"]>(
     {
       attempt: () =>
