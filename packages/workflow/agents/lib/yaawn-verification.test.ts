@@ -107,20 +107,20 @@ describe("runCommand", () => {
   it("passes a command that exits 0 within its timeout", async () => {
     const run = await runCommand("true", log, { timeoutMs: 5_000 });
 
-    expect(run).toEqual({ outcome: "passed" });
+    expect(run).toEqual({ outcome: "passed", exitCode: 0 });
   });
 
   it("fails an own failure without a cause", async () => {
     const run = await runCommand("exit 1", log, { timeoutMs: 5_000 });
 
-    expect(run).toEqual({ outcome: "failed" });
+    expect(run).toEqual({ outcome: "failed", exitCode: 1 });
   });
 
   it("kills a command that runs past its timeout and fails it", async () => {
     const started = Date.now();
     const run = await runCommand("sleep 30", log, { timeoutMs: 200 });
 
-    expect(run).toEqual({ outcome: "failed", cause: "timed-out" });
+    expect(run).toEqual({ outcome: "failed", exitCode: null, cause: "timed-out" });
     expect(Date.now() - started).toBeLessThan(5_000);
     expect(readFileSync(log, "utf-8")).toContain("timed out after 200 ms");
   });
@@ -131,26 +131,31 @@ describe("runCommand", () => {
       killGraceMs: 200,
     });
 
-    expect(run).toEqual({ outcome: "failed", cause: "timed-out" });
+    expect(run).toEqual({ outcome: "failed", exitCode: null, cause: "timed-out" });
   });
 
-  it("reports a command the shell cannot find as a tool error", async () => {
+  it("reports a command the shell cannot find as failed with exit 127", async () => {
     const run = await runCommand("yaawn-no-such-tool-120", log, {
       timeoutMs: 5_000,
     });
 
-    expect(run).toEqual({ outcome: "failed", cause: "tool-error" });
-    expect(readFileSync(log, "utf-8")).toContain("tool error: exit 127");
+    expect(run).toEqual({ outcome: "failed", exitCode: 127 });
   });
 
-  it("reports a command that cannot be executed as a tool error", async () => {
+  it("notes in the log that a command the shell cannot find could not run", async () => {
+    await runCommand("yaawn-no-such-tool-120", log, { timeoutMs: 5_000 });
+
+    expect(readFileSync(log, "utf-8")).toContain("command could not run: exit 127");
+  });
+
+  it("reports a command that cannot be executed as failed with exit 126", async () => {
     const script = path.join(dir, "not-executable.sh");
     writeFileSync(script, "#!/bin/sh\nexit 0\n");
     chmodSync(script, 0o644);
 
     const run = await runCommand(script, log, { timeoutMs: 5_000 });
 
-    expect(run).toEqual({ outcome: "failed", cause: "tool-error" });
+    expect(run).toEqual({ outcome: "failed", exitCode: 126 });
   });
 
   it("never records an interrupted command as a pass", async () => {
@@ -161,7 +166,7 @@ describe("runCommand", () => {
 });
 
 describe("awaitCommand", () => {
-  it("reports a spawn error as a tool error", async () => {
+  it("reports a spawn error as failed without an exit code", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "yaawn-runner-"));
     const log = path.join(dir, "step-1.log");
     try {
@@ -169,7 +174,7 @@ describe("awaitCommand", () => {
 
       const run = await awaitCommand(child, log);
 
-      expect(run).toEqual({ outcome: "failed", cause: "tool-error" });
+      expect(run).toEqual({ outcome: "failed", exitCode: null });
       expect(readFileSync(log, "utf-8")).toContain("failed to start");
     } finally {
       rmSync(dir, { recursive: true, force: true });

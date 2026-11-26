@@ -7,6 +7,7 @@ import {
   type ImplementChunk,
   appendVerificationFixFiles,
   checkedStepCount,
+  firstOpenFix,
   madeProgress,
   nextChunk,
   parseUncheckedSteps,
@@ -161,6 +162,46 @@ describe("madeProgress", () => {
 
   it("is false when the chunk unchecked steps", () => {
     expect(madeProgress(twoChecked, oneChecked)).toBe(false);
+  });
+});
+
+describe("firstOpenFix", () => {
+  const twoFixes =
+    "- [x] Step 1\n- [x] Fix 1 — Missing guard — guard added\n- [x] Fix 2 — Typo — fixed\n";
+
+  it("is null when every required fix step is checked", () => {
+    expect(firstOpenFix(twoFixes, 2)).toBeNull();
+  });
+
+  it("is null when no fix step is required", () => {
+    expect(firstOpenFix("- [x] Step 1\n", 0)).toBeNull();
+  });
+
+  it("names a required fix step the log never wrote as missing", () => {
+    expect(firstOpenFix("- [x] Step 1\n", 1)).toBe(
+      "Fix 1 — missing from the progress log",
+    );
+  });
+
+  it("names the first required fix step missing after the checked ones", () => {
+    expect(firstOpenFix(twoFixes, 3)).toBe(
+      "Fix 3 — missing from the progress log",
+    );
+  });
+
+  it("returns the open line of a required fix step left unchecked", () => {
+    expect(
+      firstOpenFix(
+        "- [x] Fix 1 — A — done\n- [ ] Fix 2 — blocking — B (`b.ts:1`)\n",
+        2,
+      ),
+    ).toBe("Fix 2 — blocking — B (`b.ts:1`)");
+  });
+
+  it("does not take a checked Fix 10 for Fix 1", () => {
+    expect(firstOpenFix("- [x] Fix 10 — A — done\n", 1)).toBe(
+      "Fix 1 — missing from the progress log",
+    );
   });
 });
 

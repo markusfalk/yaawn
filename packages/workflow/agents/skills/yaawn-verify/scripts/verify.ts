@@ -10,6 +10,10 @@ import {
   resolveTargets,
 } from "../../../lib/yaawn-issues.js";
 import { moveStateLabel, removeGroupLabels } from "../../../lib/yaawn-labels.js";
+import {
+  type MainMergeLane,
+  filesInOneLine,
+} from "../../../lib/yaawn-main-merge.js";
 import { plansDir, progressPath } from "../../../lib/yaawn-paths.js";
 import {
   type LeftoverSession,
@@ -71,6 +75,13 @@ import {
   type MetricsPush,
   recoverPendingMetrics,
 } from "../../yaawn-implement/scripts/metrics-commit.js";
+import {
+  type MainResolution,
+  type MainUpdate,
+  abortMainConflict,
+  resolveMainConflict,
+  updateFromMain,
+} from "./main-update.js";
 import { verificationOpensPullRequest } from "./settings.js";
 
 export type {
@@ -117,7 +128,7 @@ export interface WorktreeRemover extends RemovalProbe {
 
 const suitesSetupHint = `set them up with \`npx @yaawn/workflow\` or edit ${suitesPath}`;
 const usage =
-  "Usage: npx tsx .yaawn/skills/yaawn-verify/scripts/verify.ts <preflight|step|summary|finish|reset-group-labels|remove-worktree> <issue> [<step>]";
+  "Usage: npx tsx .yaawn/skills/yaawn-verify/scripts/verify.ts <preflight|resolve-main|abort-main|step|summary|finish|reset-group-labels|remove-worktree> <issue> [<step>]";
 const removalLinePrefix = "worktree removal:";
 export const pullRequestNotEnabledNotice =
   "pull request creation is not enabled — enable it by re-running `npx @yaawn/workflow`";
@@ -214,6 +225,115 @@ export function worktreeCheckPasses(
   return true;
 }
 
+// A verification that no longer matches the code: step 1 of a live run
+// replaces it, and so does a main merge in finish — never trusted again.
+function forgetVerification(issue: number): void {
+  mkdirSync(plansDir, { recursive: true });
+  clearEarlierRun(issue);
+  rmSync(verifyOvernightPath(issue), { force: true });
+}
+
+// The issue's worktree, once the worktree check moved the session there.
+const laneOf = (issue: number): MainMergeLane => ({
+  worktree: process.cwd(),
+  issue,
+});
+
+type MainConflict = Extract<MainUpdate, { kind: "conflict" }>;
+type MainNotMerged = Extract<MainUpdate, { kind: "not-merged" }>;
+type MainGate = "go" | "stop";
+
+const checksAgain = "finish checks again before the pull request";
+
+function mergeNote(merge: MainConflict["merge"]): string {
+  if (merge === "waiting") return "; the merge waits in the issue's worktree";
+  if (merge.kind === "aborted") return "; the merge was aborted";
+  return `; the merge could not be aborted: ${merge.reason}`;
+}
+
+function pushNote({ pushed, failure }: MetricsPush): string {
+  if (pushed) return "and pushed it";
+  return failure === null ? "but did not push it" : `but did not push it: ${failure}`;
+}
+
+const conflictLine = ({ main, files, merge }: MainConflict, hint: string): string =>
+  `merging ${main} conflicts in ${filesInOneLine(files)}${mergeNote(merge)} — ${hint}`;
+
+const notMerged = ({ main, reason }: MainNotMerged): string =>
+  `${main} not merged: ${reason}`;
+
+// Pre-flight merges the remote default branch first, so the commands run on
+// the code the pull request will hold. A conflict stops it with the merge
+// kept for the session to resolve; an operation in progress stops it too;
+// anything else warns, and finish checks again.
+function mainUpdateBeforeVerification(issue: number): MainGate {
+  const update = updateFromMain(laneOf(issue), "keep");
+  switch (update.kind) {
+    case "up-to-date":
+      return "go";
+    case "merged":
+      console.log(
+        `main: merged ${update.main} into the issue's branch ${pushNote(update.push)} — the verification runs on the merged code`,
+      );
+      return "go";
+    case "conflict":
+      if (update.merge === "waiting")
+        console.log(
+          `CONFLICT ${conflictLine(update, `resolve the conflicts, then run verify.ts resolve-main ${issue}`)}`,
+        );
+      else
+        printFailures([
+          conflictLine(
+            update,
+            `merge ${update.main} into the issue's branch by hand, resolve the conflicts, commit and push, then run /yaawn-verify ${issue} again`,
+          ),
+        ]);
+      return "stop";
+    case "not-checked":
+      console.log(`WARN main not checked: ${update.reason} — ${checksAgain}`);
+      return "go";
+    case "not-merged":
+      if (update.inProgress) {
+        printFailures([
+          `${notMerged(update)} — a merge, rebase, or cherry-pick is in progress in the issue's worktree; finish or abort it, then run again`,
+        ]);
+        return "stop";
+      }
+      console.log(`WARN ${notMerged(update)} — ${checksAgain}`);
+      return "go";
+  }
+}
+
+// The pull request never opens behind the remote default branch. A clean
+// merge is pushed, but the verification ran on the code before it; a
+// conflict is aborted for a fresh verification's pre-flight to resolve.
+// Either way the verification no longer counts and finish stops. Fails
+// closed.
+function mainUpdateBeforePullRequest(issue: number): string[] {
+  const update = updateFromMain(laneOf(issue), "abort");
+  switch (update.kind) {
+    case "up-to-date":
+      return [];
+    case "not-checked":
+      return [`main not checked: ${update.reason} — fix the cause, then run finish again`];
+    case "not-merged":
+      return [`${notMerged(update)} — fix the cause, then run finish again`];
+    case "conflict":
+      forgetVerification(issue);
+      return [
+        conflictLine(
+          update,
+          `run /yaawn-verify ${issue} again: its pre-flight merges ${update.main} again and resolves the conflicts`,
+        ),
+      ];
+    case "merged":
+      forgetVerification(issue);
+      return [
+        `merged ${update.main} into the issue's branch ${pushNote(update.push)} — the verification ran on the code before the merge; run /yaawn-verify ${issue} again`,
+      ];
+  }
+}
+
 const overnightMismatchNotice =
   "overnight verification does not match this code — the commands run live";
 
@@ -273,10 +393,11 @@ export async function preflight(
   printTargets(targets);
   const suites = loadSuites();
   printSuites(suites);
-  failures.push(...overnightVerificationFailures(parent, suites));
+  const main = failures.length === 0 ? mainUpdateBeforeVerification(parent) : "go";
+  if (main === "go") failures.push(...overnightVerificationFailures(parent, suites));
   printFailures(failures);
   await printUncommittedChanges();
-  return failures.length === 0;
+  return failures.length === 0 && main === "go";
 }
 
 export function stepRefusal(
@@ -305,11 +426,7 @@ export async function step(
     return false;
   mkdirSync(plansDir, { recursive: true });
   const suites = loadSuites();
-  // A live run replaces the overnight result, so it is never trusted again.
-  if (stepNumber === 1) {
-    clearEarlierRun(issue);
-    rmSync(verifyOvernightPath(issue), { force: true });
-  }
+  if (stepNumber === 1) forgetVerification(issue);
   const refusal = stepRefusal(stepNumber, suites.length, readStepStates(issue));
   if (refusal !== null) {
     printFailures([refusal]);
@@ -500,10 +617,12 @@ function printRemovalOffer(eligibility: RemovalEligibility): void {
   );
 }
 
-// Opens a pull request for the issue's branch only when setup enabled it;
-// commits and pushes only the metrics folder: leftover metrics before the
-// branch checks, then the recorded outcome. The session's folder is read
-// before the worktree check moves into the worktree.
+// Opens a pull request for the issue's branch only when setup enabled it,
+// and never while the branch is behind the remote default branch: it merges
+// it first and stops. Besides that merge, it commits and pushes only the
+// metrics folder: leftover metrics before the branch checks, then the
+// recorded outcome. The session's folder is read before the worktree check
+// moves into the worktree.
 export async function finish(
   issue: number,
   worktreeSwitch: WorktreeSwitch = gitWorktreeSwitch,
@@ -514,6 +633,7 @@ export async function finish(
   const targets = await resolveTargets(issue);
   if (!worktreeCheckPasses(targets[0], worktreeSwitch)) return false;
   const failures = [...summaryGuardFailures(issue), ...(await branchFailures(issue))];
+  if (failures.length === 0) failures.push(...mainUpdateBeforePullRequest(issue));
   if (failures.length > 0) {
     printFailures(failures);
     return false;
@@ -523,6 +643,63 @@ export async function finish(
   await removeWorkflowLabels(issue);
   printRemovalOffer(removalEligibility(issue, toplevel, probe));
   return true;
+}
+
+function resolutionFailure(
+  resolution: Exclude<MainResolution, { kind: "resolved" }>,
+): string {
+  const stillWaits = "the merge still waits";
+  switch (resolution.kind) {
+    case "none":
+      return "no merge with main waits for its conflicts to be resolved — run pre-flight again";
+    case "markers-remain":
+      return `conflict markers remain in ${filesInOneLine(resolution.files)} — ${stillWaits}`;
+    case "other-files-changed":
+      return `the resolution changed other files: ${filesInOneLine(resolution.files)} — change only the conflicted files; ${stillWaits}`;
+    case "unreadable":
+      return `could not read ${filesInOneLine(resolution.files)} — ${stillWaits}`;
+    case "failed":
+      return `the merge commit failed: ${resolution.reason}`;
+  }
+}
+
+// Commits the merge pre-flight kept, once the session resolved its
+// conflicts, and pushes the branch; pre-flight then runs again.
+export async function resolveMain(
+  issue: number,
+  worktreeSwitch: WorktreeSwitch = gitWorktreeSwitch,
+): Promise<boolean> {
+  if (!worktreeCheckPasses((await resolveTargets(issue))[0], worktreeSwitch))
+    return false;
+  const resolution = resolveMainConflict(laneOf(issue));
+  if (resolution.kind !== "resolved") {
+    printFailures([resolutionFailure(resolution)]);
+    return false;
+  }
+  console.log(
+    `main: resolved the conflicts with ${resolution.main} in ${filesInOneLine(resolution.files)}, committed the merge ${pushNote(resolution.push)} — run pre-flight again`,
+  );
+  return true;
+}
+
+// Aborts the merge pre-flight kept — never one it did not start.
+export async function abortMain(
+  issue: number,
+  worktreeSwitch: WorktreeSwitch = gitWorktreeSwitch,
+): Promise<boolean> {
+  if (!worktreeCheckPasses((await resolveTargets(issue))[0], worktreeSwitch))
+    return false;
+  const aborted = abortMainConflict(laneOf(issue));
+  if (aborted.kind === "aborted") {
+    console.log("main: the merge was aborted — the worktree is back as it was");
+    return true;
+  }
+  printFailures([
+    aborted.kind === "none"
+      ? "no merge with main to abort"
+      : `the merge could not be aborted: ${aborted.reason}`,
+  ]);
+  return false;
 }
 
 const describeSession = ({ pid, agent }: LeftoverSession): string =>
@@ -635,6 +812,9 @@ async function main(): Promise<void> {
   else if (command === "step" && stepNumber !== null)
     process.exitCode = (await step(issue, stepNumber)) ? 0 : 1;
   else if (command === "summary") process.exitCode = (await summary(issue)) ? 0 : 1;
+  else if (command === "resolve-main")
+    process.exitCode = (await resolveMain(issue)) ? 0 : 1;
+  else if (command === "abort-main") process.exitCode = (await abortMain(issue)) ? 0 : 1;
   else if (command === "finish") process.exitCode = (await finish(issue)) ? 0 : 1;
   else if (command === "reset-group-labels") await removeGroupLabels(issue);
   else if (command === "remove-worktree")

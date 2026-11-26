@@ -74,6 +74,10 @@ describe("recordUsage", () => {
       usage: new Map(),
       current: null,
       inFlight: null,
+      timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 120 * 60_000 },
+      stop: new AbortController(),
+      outOfIssue: new Map(),
+      blockers: new Map(),
     };
 
     recordUsage(spec, null, () => null, durationMs, [], handle);
@@ -104,6 +108,10 @@ describe("recordUsage", () => {
       usage: new Map(),
       current: null,
       inFlight: null,
+      timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 120 * 60_000 },
+      stop: new AbortController(),
+      outOfIssue: new Map(),
+      blockers: new Map(),
     };
 
     recordUsage(spec, null, () => null, 1_000, [], handle);

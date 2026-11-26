@@ -19,6 +19,7 @@ const maxChunkStepLength = 500;
 const firstChunkStep =
   "No progress log exists yet: create it, then work its first unchecked step.";
 const uncheckedBlockingFixPattern = /^\s*- \[ \] Fix \d+ — blocking —/m;
+const checkedFixPattern = /^\s*- \[x\] Fix (\d+)\b/;
 const verificationFixesHeading = "## Verification fixes";
 const sectionHeadingPattern = /^## /;
 
@@ -78,6 +79,34 @@ export function hasUncheckedBlockingFix(issue: number): boolean {
   const progressLog = readProgressLog(issue);
   return (
     progressLog !== null && uncheckedBlockingFixPattern.test(progressLog)
+  );
+}
+
+function checkedFixNumbers(progressLog: string): Set<number> {
+  return new Set(
+    progressLines(progressLog).flatMap((line) => {
+      const fix = checkedFixPattern.exec(line)?.[1];
+      return fix === undefined ? [] : [Number(fix)];
+    }),
+  );
+}
+
+// The first of fix steps 1 to <count> the log does not show checked: its
+// open line when the log has one, else a step that names it missing — a
+// fix session that never wrote its fix steps has not worked the findings.
+export function firstOpenFix(
+  progressLog: string,
+  count: number,
+): string | null {
+  const checked = checkedFixNumbers(progressLog);
+  const fix = Array.from({ length: count }, (_, index) => index + 1).find(
+    (number) => !checked.has(number),
+  );
+  if (fix === undefined) return null;
+  return (
+    parseUncheckedSteps(progressLog).find((step) =>
+      step.startsWith(`Fix ${fix} `),
+    ) ?? `Fix ${fix} — missing from the progress log`
   );
 }
 

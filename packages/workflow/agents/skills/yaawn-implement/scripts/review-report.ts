@@ -197,6 +197,17 @@ export function checkedReviewCounts(report: string): ReviewCounts {
   return parseChunkReport(report).counts;
 }
 
+// Why the chunk report at <path> cannot be merged, or null when it can:
+// it must be readable and parse with verdict counts matching its findings.
+export function chunkReportProblem(path: string): string | null {
+  try {
+    parseChunkReport(readChunkReport(path));
+    return null;
+  } catch (error) {
+    return errorMessage(error);
+  }
+}
+
 function parseChunkReports(reports: string[]): ChunkReport[] {
   return reports.map((report, index) => {
     try {

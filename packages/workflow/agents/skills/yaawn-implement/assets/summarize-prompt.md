@@ -19,7 +19,7 @@ Run all commands from the repo root. Read only:
 
 - The progress log `.yaawn/plans/yaawn-<target>-progress.md` — the source of truth for what was done.
 - The plan `.yaawn/plans/yaawn-<target>-llm-plan.md` — for the goal and the design decisions.
-- The output of `git diff --stat` plus `git status --porcelain` — for the files that changed (untracked files show up only in the status).
+- The output of `git diff --stat <review-base>` plus `git status --porcelain` — for the files that changed since the branch split from main (`<review-base>` is that commit, or `HEAD` when there is none; untracked files show up only in the status).
 
 Do not read the issue with `gh` and do not read whole diffs: the summary explains what changed, not how each line looks.
 
