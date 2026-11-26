@@ -2,7 +2,7 @@
 
 | #   | Questions | Owner | Answer |
 | --- | --------- | ----- | ------ |
-| 1   | Should a step also bring an existing issue worktree up to date with the latest main? | Product Owner (separate story) |        |
+| 1   | Should a step also bring an existing issue worktree up to date with the latest main? | Product Owner (separate story) | Out of scope for #163 |
 | 2   | How does the parallel /yaawn-implement launch, which already updates the main copy, avoid doing it twice? | /yaawn-grill-design | It does not avoid it: the skill's first action syncs and the launch keeps its own sync, which covers the minutes between skill start and launch and a hand-started `overnight.ts run`; the second sync is a quick no-op under the shared lock |
 | 3   | How long does a waiting step wait for another step's update, and what happens if that update never finishes? | /yaawn-grill-design | Up to 3 minutes, re-checking about every 0.5 s; a lock whose holder process is gone, or that is older than 3 minutes, is taken over; after 3 minutes the step stops with "another step is still updating the main copy — try again" |
 
