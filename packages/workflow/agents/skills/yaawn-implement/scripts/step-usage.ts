@@ -24,14 +24,11 @@ import { ensureIssueWorktree } from "./issue-worktree.js";
 import { commitFailedStepMetrics } from "./metrics-commit.js";
 import { commitAndPushStep } from "../../../lib/yaawn-step-push.js";
 import {
-  type CodexRollout,
   codexHome,
-  codexRolloutsIn,
   codexTokenCountEvents,
-  newestCodexDayFolders,
   sumRolloutTokens,
 } from "./codex-rollout.js";
-import { type AgentName } from "../../../lib/yaawn-agents.js";
+import { agentNames } from "../../../lib/yaawn-agents.js";
 import {
   type PeakContext,
   claudeWindowPeak,
@@ -46,6 +43,22 @@ import {
   vibeSessionLastTurn,
   vibeWindowPeak,
 } from "./peak.js";
+import {
+  type AgentSession,
+  type SessionHomes,
+  type SessionIdentity,
+  type StepSession,
+  type StepStart,
+  claudeTranscripts,
+  envSessionIdentities,
+  isSameEnvironment,
+  isSameSession,
+  isStartId,
+  newStartId,
+  plainNamePattern,
+  realSubfolders,
+  sessionOfStart,
+} from "./step-session.js";
 import { anyIssueWorktreeFromPorcelain } from "../../../lib/yaawn-porcelain.js";
 import {
   type TokenCount,
@@ -60,13 +73,16 @@ import { listPorcelain, mainCopy } from "../../../lib/yaawn-worktrees.js";
 
 // Records the token usage of one refine, design, document, or verify step, run
 // interactively in the developer's own agent session. `start` drops a marker
-// with the step's start time; `finish` sums the session's usage from that
-// time to now, appends one line to the issue's metrics log in the issue's
-// own worktree, and deletes the marker. A green step (`--outcome done`)
-// commits every change of the worktree and pushes the issue's branch; any
-// other outcome commits the worktree's metrics changes only. The git-ignored markers live in the
-// main copy — at the start the issue may not exist yet; the log line never
-// does.
+// with the step's start time and prints a random start id, which the agent
+// writes to its own session log; `finish` takes this session's marker, sums
+// the usage of the session whose log holds its start id from that time to
+// now, appends one line to the issue's metrics log in the issue's own
+// worktree, and deletes the marker. When the session cannot be named with
+// certainty, the line says the usage is not assigned instead of showing
+// another session's. A green step (`--outcome done`) commits every change of
+// the worktree and pushes the issue's branch; any other outcome commits the
+// worktree's metrics changes only. The git-ignored markers live in the main
+// copy — at the start the issue may not exist yet; the log line never does.
 //
 // Usage: step-usage.ts start <step>
 //        step-usage.ts finish <step> [--issue <n>] [--outcome done|failed]
@@ -84,66 +100,42 @@ export const recordedSteps: readonly RecordedStep[] = [
   "verify",
 ];
 
-export interface StepContext {
+export interface StepContext extends SessionHomes {
   mainCopy: string;
   // The issue's worktree the step's line goes to; null records nothing.
   issueWorktree: (issue: number, step: RecordedStep) => Promise<string | null>;
-  copilotHome: string;
-  claudeHome: string;
-  vibeHome: string;
-  codexHome: string;
+  // The sessions the environment of this command names.
+  identities: readonly SessionIdentity[];
   now: Date;
 }
 
-export type DetectedAgent = AgentName | "unknown";
-
-interface CopilotSession {
-  agent: "copilot";
-  sessionId: string;
-  eventsPath: string;
-  mtimeMs: number;
+interface StepMarker extends StepStart {
+  file: string;
 }
 
-interface ClaudeSession {
-  agent: "claude";
-  sessionId: string;
-  transcriptPath: string;
-  mtimeMs: number;
-}
-
-interface VibeSession {
-  agent: "vibe";
-  // "unified": logs/session/unified/<uuid>/ with a per-call journal;
-  // "legacy": a direct child of logs/session/ with only session totals.
-  format: "unified" | "legacy";
-  // The session folder's name: a UUID (unified) or a plain name (legacy).
-  sessionId: string;
-  sessionDir: string;
-  mtimeMs: number;
-}
-
-interface CodexSession extends CodexRollout {
-  agent: "codex";
-}
-
-type RunningSession = CopilotSession | ClaudeSession | VibeSession | CodexSession;
-
-interface StepMarker {
-  startedAt: Date;
-}
+// Which of the step's markers belong to this session.
+type StartClaim =
+  // No session started the step: nothing to record.
+  | { kind: "none" }
+  // Only other sessions started the step.
+  | { kind: "others" }
+  // This session started the step, at its newest marker.
+  | { kind: "own"; start: StepMarker; markers: StepMarker[]; session: StepSession }
+  // Several sessions without a session id started the step, and this one
+  // cannot be told apart from the others.
+  | { kind: "ambiguous"; count: number };
 
 type Fields = Record<string, unknown>;
 
 const markersDir = `${metricsDir}/step-markers`;
 const maxMarkerBytes = 4 * 1024;
 // A marker older than this is a leftover of an earlier day's session, not a
-// step still running in another session.
-const takeoverWindowMs = 12 * 60 * 60 * 1000;
+// step still running; the next start deletes it.
+const markerLifetimeMs = 12 * 60 * 60 * 1000;
+// A marker is named after the first part of its start id.
+const markerIdLength = 16;
+const markerIdPattern = `[0-9a-f]{${markerIdLength}}`;
 const usageRecordMarker = '"session.usage_record"';
-const jsonlExtension = ".jsonl";
-// Plain names only: no leading dot, so never "." or ".."; a leading "-" is
-// a Claude project dir name (the absolute path with "/" replaced by "-").
-const plainNamePattern = /^-?[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 function fieldsOf(value: unknown): Fields | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -151,119 +143,13 @@ function fieldsOf(value: unknown): Fields | null {
     : null;
 }
 
-// lstat, so a symlink is never a directory or a regular file here.
-function realEntry(
-  file: string,
-): { isDirectory: boolean; isFile: boolean; mtimeMs: number } | null {
+// lstat, so a symlink is never a directory here.
+function isRealDirectory(dir: string): boolean {
   try {
-    const stats = lstatSync(file);
-    return {
-      isDirectory: stats.isDirectory(),
-      isFile: stats.isFile(),
-      mtimeMs: stats.mtimeMs,
-    };
+    return lstatSync(dir).isDirectory();
   } catch {
-    return null;
+    return false;
   }
-}
-
-// Subfolders of a real folder; readdir's dirents never count a symlink as one.
-function realSubfolders(dir: string, isAllowed: (name: string) => boolean): string[] {
-  if (!realEntry(dir)?.isDirectory) return [];
-  return readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && isAllowed(entry.name))
-    .map((entry) => entry.name);
-}
-
-function newestOf<T extends { mtimeMs: number }>(sessions: T[]): T | null {
-  let newest: T | null = null;
-  for (const session of sessions) {
-    if (!newest || session.mtimeMs > newest.mtimeMs) newest = session;
-  }
-  return newest;
-}
-
-// The running session is the one whose events log changed last. Only UUID
-// directory names become path segments, and nothing behind a symlink counts.
-export function newestCopilotSession(copilotHome: string): CopilotSession | null {
-  const stateDir = path.join(copilotHome, "session-state");
-  const sessions: CopilotSession[] = [];
-  for (const sessionId of realSubfolders(stateDir, isUuid)) {
-    const eventsPath = path.join(stateDir, sessionId, "events.jsonl");
-    const events = realEntry(eventsPath);
-    if (events?.isFile) {
-      sessions.push({ agent: "copilot", sessionId, eventsPath, mtimeMs: events.mtimeMs });
-    }
-  }
-  return newestOf(sessions);
-}
-
-// Claude keeps one transcript per session at projects/<project>/<uuid>.jsonl.
-// Only a UUID file name is a session, and only a regular file counts.
-export function newestClaudeSession(claudeHome: string): ClaudeSession | null {
-  const projectsDir = path.join(claudeHome, "projects");
-  const sessions: ClaudeSession[] = [];
-  for (const project of realSubfolders(projectsDir, (name) => plainNamePattern.test(name))) {
-    const projectDir = path.join(projectsDir, project);
-    for (const name of readdirSync(projectDir)) {
-      if (!name.endsWith(jsonlExtension)) continue;
-      const sessionId = name.slice(0, -jsonlExtension.length);
-      if (!isUuid(sessionId)) continue;
-      const transcriptPath = path.join(projectDir, name);
-      const transcript = realEntry(transcriptPath);
-      if (transcript?.isFile) {
-        sessions.push({ agent: "claude", sessionId, transcriptPath, mtimeMs: transcript.mtimeMs });
-      }
-    }
-  }
-  return newestOf(sessions);
-}
-
-// A Vibe session folder counts only with a real meta.json, so helper folders
-// such as continue-pointers are never sessions; it changes last when its
-// meta.json is rewritten.
-function vibeSessionIn(
-  parentDir: string,
-  sessionId: string,
-  format: VibeSession["format"],
-): VibeSession | null {
-  const sessionDir = path.join(parentDir, sessionId);
-  const folder = realEntry(sessionDir);
-  const meta = realEntry(path.join(sessionDir, "meta.json"));
-  if (!folder?.isDirectory || !meta?.isFile) return null;
-  const mtimeMs = Math.max(folder.mtimeMs, meta.mtimeMs);
-  return { agent: "vibe", format, sessionId, sessionDir, mtimeMs };
-}
-
-// Vibe logs each session to a folder under logs/session. Unified sessions
-// live one level deeper, at logs/session/unified/<uuid>/; legacy sessions
-// are plain-named direct children.
-export function newestVibeSession(vibeHome: string): VibeSession | null {
-  const sessionsDir = path.join(vibeHome, "logs", "session");
-  const unifiedName = "unified";
-  const unifiedDir = path.join(sessionsDir, unifiedName);
-  const legacyIds = realSubfolders(
-    sessionsDir,
-    (entry) => entry !== unifiedName && plainNamePattern.test(entry),
-  );
-  return newestOf(
-    [
-      ...legacyIds.map((sessionId) => vibeSessionIn(sessionsDir, sessionId, "legacy")),
-      ...realSubfolders(unifiedDir, isUuid).map((sessionId) =>
-        vibeSessionIn(unifiedDir, sessionId, "unified"),
-      ),
-    ].filter((session): session is VibeSession => session !== null),
-  );
-}
-
-// Codex keeps one rollout per session under sessions/YYYY/MM/DD; only the
-// newest date folders are scanned, and only regular rollout files count.
-export function newestCodexSession(home: string): CodexSession | null {
-  return newestOf(
-    newestCodexDayFolders(home)
-      .flatMap(codexRolloutsIn)
-      .map((rollout): CodexSession => ({ agent: "codex", ...rollout })),
-  );
 }
 
 function messageOf(error: unknown): string {
@@ -281,64 +167,65 @@ function orWarn<T>(what: string, find: () => T | null): T | null {
   }
 }
 
-// The running session is the newest one across all agents; an agent whose
-// session folders cannot be listed has none, with a warning.
-function newestSession(context: StepContext): RunningSession | null {
-  return newestOf<RunningSession>(
-    [
-      orWarn("the Copilot sessions", () => newestCopilotSession(context.copilotHome)),
-      orWarn("the Claude sessions", () => newestClaudeSession(context.claudeHome)),
-      orWarn("the Vibe sessions", () => newestVibeSession(context.vibeHome)),
-      orWarn("the Codex sessions", () => newestCodexSession(context.codexHome)),
-    ].filter((session): session is RunningSession => session !== null),
-  );
-}
+const markersPath = (mainCopy: string): string => path.join(mainCopy, markersDir);
 
-// The newest session's owner, else "unknown".
-export function detectAgent(context: StepContext): DetectedAgent {
-  return newestSession(context)?.agent ?? "unknown";
-}
-
-function markerName(
-  session: RunningSession | null,
-  agent: DetectedAgent,
-  step: RecordedStep,
-): string {
-  // The session id ties the marker to its session, so a mid-step session
-  // switch finds no marker and records nothing.
-  if (session) return `${session.agent}-${session.sessionId}-${step}.json`;
-  return `${agent}-${step}.json`;
-}
-
-function markerPath(mainCopy: string, name: string): string {
-  return path.join(mainCopy, markersDir, name);
-}
+const isMarkerOf = (step: RecordedStep, name: string): boolean =>
+  new RegExp(`^${step}-${markerIdPattern}\\.json$`).test(name);
 
 // O_NOFOLLOW guards only the file itself, so the folder must be real too.
 function isInRealFolder(file: string): boolean {
-  return realEntry(path.dirname(file))?.isDirectory === true;
+  return isRealDirectory(path.dirname(file));
 }
 
-// O_NOFOLLOW: never write through a symlink planted at the marker path.
-function writeMarker(file: string, marker: StepMarker): void {
+// O_EXCL and O_NOFOLLOW: never write through a symlink, or over any file,
+// planted at the marker path.
+function writeMarker(file: string, start: StepStart): void {
   mkdirSync(path.dirname(file), { recursive: true });
   if (!isInRealFolder(file)) {
     throw new Error("the step-markers folder is not a real directory");
   }
   const descriptor = openSync(
     file,
-    constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW,
+    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
     0o600,
   );
   try {
-    writeSync(descriptor, `${JSON.stringify({ startedAt: marker.startedAt.toISOString() })}\n`);
+    writeSync(
+      descriptor,
+      `${JSON.stringify({
+        startedAt: start.startedAt.toISOString(),
+        startId: start.startId,
+        identities: start.identities,
+      })}\n`,
+    );
   } finally {
     closeSync(descriptor);
   }
 }
 
+function identitiesOf(value: unknown): SessionIdentity[] | null {
+  if (!Array.isArray(value)) return null;
+  const identities = value.flatMap((entry): SessionIdentity[] => {
+    const fields = fieldsOf(entry);
+    const agent = agentNames.find((name) => name === fields?.agent);
+    const sessionId = fields?.sessionId;
+    return agent && typeof sessionId === "string" && isUuid(sessionId)
+      ? [{ agent, sessionId: sessionId.toLowerCase() }]
+      : [];
+  });
+  return identities.length === value.length ? identities : null;
+}
+
+function startOf(text: string): StepStart | null {
+  const fields = fieldsOf(JSON.parse(text));
+  const startedAt = new Date(String(fields?.startedAt));
+  const startId = fields?.startId;
+  const identities = identitiesOf(fields?.identities);
+  if (Number.isNaN(startedAt.getTime()) || !isStartId(startId) || !identities) return null;
+  return { startedAt, startId, identities };
+}
+
 function readMarker(file: string): StepMarker | null {
-  if (!isInRealFolder(file)) return null;
   let descriptor: number;
   try {
     descriptor = openSync(
@@ -352,16 +239,51 @@ function readMarker(file: string): StepMarker | null {
     if (!fstatSync(descriptor).isFile()) return null;
     const buffer = Buffer.alloc(maxMarkerBytes);
     const length = readSync(descriptor, buffer, 0, maxMarkerBytes, 0);
-    const startedAt = fieldsOf(JSON.parse(buffer.toString("utf-8", 0, length)))
-      ?.startedAt;
-    if (typeof startedAt !== "string") return null;
-    const time = new Date(startedAt);
-    return Number.isNaN(time.getTime()) ? null : { startedAt: time };
+    const start = startOf(buffer.toString("utf-8", 0, length));
+    return start && { ...start, file };
   } catch {
     return null;
   } finally {
     closeSync(descriptor);
   }
+}
+
+const isLive = (startedAt: Date, now: Date): boolean =>
+  now.getTime() - startedAt.getTime() < markerLifetimeMs;
+
+// The step's markers under their lifetime, from any session.
+function liveMarkers(step: RecordedStep, context: StepContext): StepMarker[] {
+  const dir = markersPath(context.mainCopy);
+  if (!isRealDirectory(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => isMarkerOf(step, name))
+    .map((name) => readMarker(path.join(dir, name)))
+    .filter((marker): marker is StepMarker => marker !== null && isLive(marker.startedAt, context.now));
+}
+
+function writtenAt(file: string): Date | null {
+  try {
+    return lstatSync(file).mtime;
+  } catch {
+    return null;
+  }
+}
+
+// Markers past their lifetime were never finished; their sessions are long
+// gone, so any step's may go.
+function removeExpiredMarkers(context: StepContext): void {
+  const dir = markersPath(context.mainCopy);
+  if (!isRealDirectory(dir)) return;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile() || !plainNamePattern.test(entry.name)) continue;
+    const file = path.join(dir, entry.name);
+    const time = writtenAt(file);
+    if (time && !isLive(time, context.now)) rmSync(file, { force: true });
+  }
+}
+
+function removeMarkers(markers: readonly StepMarker[]): void {
+  for (const marker of markers) rmSync(marker.file, { force: true });
 }
 
 // One call's tokens, or null when the line is no usage record in the window.
@@ -415,25 +337,6 @@ function claudeMessageInWindow(
   } catch {
     return null;
   }
-}
-
-// The main transcript, then its subagent transcripts. Only plain .jsonl
-// names in real folders, and only regular files.
-export function claudeTranscripts(session: ClaudeSession): string[] {
-  const subagentsDir = path.join(
-    path.dirname(session.transcriptPath),
-    session.sessionId,
-    "subagents",
-  );
-  const transcripts = [session.transcriptPath];
-  if (!realEntry(path.dirname(subagentsDir))?.isDirectory) return transcripts;
-  if (!realEntry(subagentsDir)?.isDirectory) return transcripts;
-  for (const name of readdirSync(subagentsDir).sort()) {
-    if (!name.endsWith(jsonlExtension) || !plainNamePattern.test(name)) continue;
-    const transcript = path.join(subagentsDir, name);
-    if (realEntry(transcript)?.isFile) transcripts.push(transcript);
-  }
-  return transcripts;
 }
 
 // Content blocks of one message repeat its usage, and subagent transcripts
@@ -571,145 +474,193 @@ export function vibeWindowUsage(
   return total;
 }
 
-function windowRecord(
-  session: RunningSession | null,
-  from: Date,
-  to: Date,
-): WindowRecord {
+const noWindow: WindowRecord = { usage: null, peakContext: null };
+
+function windowRecord(session: AgentSession, from: Date, to: Date): WindowRecord {
   // An unreadable log is "no data": recording must never block a step.
-  if (session?.agent === "copilot") {
+  if (session.agent === "copilot") {
     const { eventsPath } = session;
     return {
       usage: orWarn("the Copilot usage", () => copilotWindowUsage(eventsPath, from, to)),
       peakContext: orWarn("the Copilot peak context", () => copilotWindowPeak(eventsPath, from, to)),
     };
   }
-  if (session?.agent === "claude") {
+  if (session.agent === "claude") {
     const claude = session;
     const transcripts = orWarn("the Claude transcripts", () => claudeTranscripts(claude));
-    if (!transcripts) return { usage: null, peakContext: null };
+    if (!transcripts) return noWindow;
     return {
       usage: orWarn("the Claude usage", () => claudeWindowUsage(transcripts, from, to)),
       peakContext: orWarn("the Claude peak context", () => claudeWindowPeak(transcripts, from, to)),
     };
   }
-  // Unified Vibe sessions journal every call, so they window like the others,
-  // subagent (child) sessions included.
-  if (session?.agent === "vibe" && session.format === "unified") {
-    const vibe = session;
-    const sessionDirs = orWarn("the Vibe sessions", () => vibeSessionDirs(vibe.sessionDir));
-    if (!sessionDirs) return { usage: null, peakContext: null };
-    return {
-      usage: orWarn("the Vibe usage", () => vibeWindowUsage(sessionDirs, from, to)),
-      peakContext: orWarn("the Vibe peak context", () => vibeWindowPeak(sessionDirs, from, to)),
-    };
-  }
-  if (session?.agent === "codex") {
+  if (session.agent === "codex") {
     const { rolloutPath } = session;
     return {
       usage: orWarn("the Codex usage", () => codexWindowUsage(rolloutPath, from, to)),
       peakContext: orWarn("the Codex peak context", () => codexWindowPeak(rolloutPath, from, to)),
     };
   }
-  // Legacy Vibe exposes no per-call usage, so its usage stays "no data"; its
-  // last turn's context stands in for the peak.
-  if (session?.agent === "vibe") {
-    const { sessionDir } = session;
+  // Unified Vibe sessions journal every call, so they window like the others,
+  // subagent (child) sessions included.
+  if (session.format === "unified") {
+    const vibe = session;
+    const sessionDirs = orWarn("the Vibe sessions", () => vibeSessionDirs(vibe.sessionDir));
+    if (!sessionDirs) return noWindow;
     return {
-      usage: null,
-      peakContext: orWarn("the Vibe last turn", () => vibeSessionLastTurn(sessionDir)),
+      usage: orWarn("the Vibe usage", () => vibeWindowUsage(sessionDirs, from, to)),
+      peakContext: orWarn("the Vibe peak context", () => vibeWindowPeak(sessionDirs, from, to)),
     };
   }
-  console.error("step-usage: no Copilot, Claude, Vibe or Codex session log found; recorded as no data");
-  return { usage: null, peakContext: null };
+  // Legacy Vibe exposes no per-call usage, so its usage stays "no data"; its
+  // last turn's context stands in for the peak.
+  const { sessionDir } = session;
+  return {
+    usage: null,
+    peakContext: orWarn("the Vibe last turn", () => vibeSessionLastTurn(sessionDir)),
+  };
 }
 
 function stepSession(
   step: RecordedStep,
   window: WindowRecord,
-  durationMs: number,
+  durationMs: number | undefined,
 ): LaneSession {
   return {
     session: step,
     usage: window.usage && { allAgents: window.usage },
     peakContext: window.peakContext,
-    durationMs,
+    ...(durationMs !== undefined && { durationMs }),
   };
 }
 
-// Without a session, the marker names the agent as "unknown", so the step is
-// still logged with its duration as "no data".
-export function startStep(step: RecordedStep, context: StepContext): void {
-  const session = newestSession(context);
-  const agent = session?.agent ?? "unknown";
-  writeMarker(markerPath(context.mainCopy, markerName(session, agent, step)), {
+// Writes the step's marker and returns its start id, which the caller prints
+// so the agent writes it to its own session log. The marker's name repeats
+// only part of the id, so listing the markers never reveals a whole one.
+export function startStep(step: RecordedStep, context: StepContext): string {
+  removeExpiredMarkers(context);
+  const startId = newStartId();
+  const markerId = startId.slice(0, markerIdLength);
+  writeMarker(path.join(markersPath(context.mainCopy), `${step}-${markerId}.json`), {
+    startId,
     startedAt: context.now,
+    identities: context.identities,
   });
+  return startId;
 }
 
-// A recent marker for this step that is not this session's own means the
-// step did start, but another agent session on the machine has been written
-// to since: the newest session is no longer the one that started the step.
-function startedInAnotherSession(step: RecordedStep, context: StepContext): boolean {
-  const dir = path.join(context.mainCopy, markersDir);
-  if (!realEntry(dir)?.isDirectory) return false;
-  return readdirSync(dir)
-    .filter((name) => name.endsWith(`-${step}.json`))
-    .map((name) => readMarker(path.join(dir, name)))
-    .some(
-      (marker) =>
-        marker !== null &&
-        context.now.getTime() - marker.startedAt.getTime() < takeoverWindowMs,
-    );
+const newestStart = (markers: readonly StepMarker[]): StepMarker =>
+  markers.reduce((newest, marker) => (marker.startedAt > newest.startedAt ? marker : newest));
+
+const sessionOfMarker = (marker: StepMarker, context: StepContext): StepSession =>
+  sessionOfStart(context, marker, context.identities);
+
+// Without a session id, the starts of several sessions look alike: they are
+// this session's only when one session's log holds all of them, as after a
+// repeated start.
+function claimWithoutSessionId(markers: StepMarker[], context: StepContext): StartClaim {
+  const sessions = markers.map((marker) => sessionOfMarker(marker, context));
+  const [first] = sessions;
+  const isOneSession =
+    first?.assigned === true &&
+    sessions.every((other) => other.assigned && isSameSession(other.session, first.session));
+  if (!isOneSession) return { kind: "ambiguous", count: markers.length };
+  return { kind: "own", start: newestStart(markers), markers, session: first };
 }
 
-// Nothing is recorded either way; the line keeps the miss from being silent.
-function reportTakeover(step: RecordedStep, context: StepContext): void {
-  if (!startedInAnotherSession(step, context)) return;
-  console.error(
-    `step-usage: not recorded (the ${step} step was started in another session — a different agent session on this machine was written to more recently than the one that started the step)`,
-  );
+// A marker is this session's when its start ran with the same session ids
+// in its environment as this finish.
+function claimStart(step: RecordedStep, context: StepContext): StartClaim {
+  const markers = liveMarkers(step, context);
+  if (markers.length === 0) return { kind: "none" };
+  const own = markers.filter((marker) => isSameEnvironment(marker.identities, context.identities));
+  if (own.length === 0) return { kind: "others" };
+  if (context.identities.length === 0 && own.length > 1) {
+    return claimWithoutSessionId(own, context);
+  }
+  const start = newestStart(own);
+  return { kind: "own", start, markers: own, session: sessionOfMarker(start, context) };
 }
 
-// Without a marker nothing is recorded: the step never started in this
-// session, or it was already finished. Without an issue, or without the
-// issue's worktree, the marker goes and nothing is recorded: the main copy
-// is never written. Only an outcome of `done` commits and pushes the whole
-// worktree; anything else commits its metrics alone and pushes them only
-// when no other local commit would be published with them.
+// The step line. Without a session named with certainty, the usage is not
+// assigned: no tokens, no agent, rather than another session's. Without
+// this session's own start, the duration is unknown too.
+function stepRecord(
+  step: RecordedStep,
+  issue: number | undefined,
+  claim: Extract<StartClaim, { kind: "own" | "ambiguous" }>,
+  now: Date,
+): StepMetric {
+  const start = claim.kind === "own" ? claim.start : null;
+  const session = claim.kind === "own" && claim.session.assigned ? claim.session.session : null;
+  const durationMs = start ? Math.max(0, now.getTime() - start.startedAt.getTime()) : undefined;
+  const window = start && session ? windowRecord(session, start.startedAt, now) : noWindow;
+  return {
+    timestamp: now.toISOString(),
+    ...(issue !== undefined && { issue }),
+    step,
+    state: "done",
+    agent: session?.agent ?? "unknown",
+    ...(durationMs !== undefined && { durationMs }),
+    ...(session === null && { unassigned: true }),
+    sessions: [stepSession(step, window, durationMs)],
+  };
+}
+
+function unassignedReason(
+  step: RecordedStep,
+  claim: Extract<StartClaim, { kind: "own" | "ambiguous" }>,
+): string | null {
+  if (claim.kind === "ambiguous") {
+    return `${claim.count} sessions without a session id started the ${step} step, and this one cannot be told apart`;
+  }
+  if (claim.session.assigned) return null;
+  const { holders } = claim.session;
+  return holders === 0
+    ? `the ${step} step's start id is in no agent session log`
+    : `the ${step} step's start id is in ${holders} agent session logs, and no session id picks one`;
+}
+
+// Says why the line names no session, so a line without usage is never a
+// silent surprise.
+function reportUnassigned(
+  step: RecordedStep,
+  claim: Extract<StartClaim, { kind: "own" | "ambiguous" }>,
+): void {
+  const reason = unassignedReason(step, claim);
+  if (reason !== null) {
+    console.error(`step-usage: usage not assigned (${reason}); recorded as not assigned`);
+  }
+}
+
+// Without a marker nothing is recorded: the step never started, or it was
+// already finished. A marker of another session is left for that session;
+// the line says this session's own start is missing. Without an issue, or
+// without the issue's worktree, this session's markers go and nothing is
+// recorded: the main copy is never written. Only an outcome of `done`
+// commits and pushes the whole worktree; anything else commits its metrics
+// alone and pushes them only when no other local commit would be published
+// with them.
 export async function finishStep(
   step: RecordedStep,
   issue: number | undefined,
   context: StepContext,
   outcome?: StepOutcome,
 ): Promise<StepMetric | null> {
-  const session = newestSession(context);
-  const agent = session?.agent ?? "unknown";
-  const marker = markerPath(context.mainCopy, markerName(session, agent, step));
-  const started = readMarker(marker);
-  if (!started) {
-    reportTakeover(step, context);
+  const claim = claimStart(step, context);
+  if (claim.kind === "none") return null;
+  if (claim.kind === "others") {
+    console.error(
+      `step-usage: not recorded (the ${step} step was started in another session — this session has no start marker for it)`,
+    );
     return null;
   }
-  const durationMs = Math.max(
-    0,
-    context.now.getTime() - started.startedAt.getTime(),
-  );
-  const record: StepMetric = {
-    timestamp: context.now.toISOString(),
-    ...(issue !== undefined && { issue }),
-    step,
-    state: "done",
-    agent,
-    durationMs,
-    sessions: [
-      stepSession(step, windowRecord(session, started.startedAt, context.now), durationMs),
-    ],
-  };
+  const record = stepRecord(step, issue, claim, context.now);
   try {
     if (issue === undefined) return null;
     const worktree = await context.issueWorktree(issue, step);
     if (worktree === null) return null;
+    reportUnassigned(step, claim);
     appendIssueRunMetric(worktree, issue, record);
     if (outcome === "done") {
       commitAndPushStep({ worktree, step, issue, mainCopyOf: () => context.mainCopy });
@@ -717,7 +668,8 @@ export async function finishStep(
       commitFailedStepMetrics(worktree, step, issue, () => context.mainCopy);
     }
   } finally {
-    rmSync(marker, { force: true });
+    // Ambiguous markers stay: one of them is another session's, still running.
+    if (claim.kind === "own") removeMarkers(claim.markers);
   }
   return record;
 }
@@ -815,19 +767,24 @@ function liveContext(): StepContext {
     issueWorktree: liveIssueWorktree,
     ...agentHomes(process.env, homedir()),
     codexHome: codexHome(),
+    identities: envSessionIdentities(process.env),
     now: new Date(),
   };
 }
 
 // Recording must never block a workflow step: report and return cleanly.
+// The start line must reach the agent's own session log: it carries the
+// start id that ties the step to the session.
 export async function runStepUsage(
   args: readonly string[],
   contextOf: () => StepContext = liveContext,
 ): Promise<void> {
   try {
     const { command, step, issue, outcome } = parseStepCommand(args);
-    if (command === "start") startStep(step, contextOf());
-    else {
+    if (command === "start") {
+      const startId = startStep(step, contextOf());
+      console.log(`step-usage: started the ${step} step (start id ${startId})`);
+    } else {
       // Fail closed: a forgotten or mistyped outcome never pushes the step's work.
       if (outcome === undefined) console.error("step-usage: --outcome missing — treated as failed");
       await finishStep(step, issue, contextOf(), outcome);

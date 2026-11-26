@@ -56,10 +56,14 @@ export interface StageDetails {
   readonly sessions: readonly SessionRow[];
 }
 
-/** One run of a step other than implement; tokens is undefined ("no data") when its sessions have no usage. */
+/**
+ * One run of a step other than implement; tokens is undefined ("no data") when its sessions have no usage, and
+ * unassigned is true when the session that ran it could not be named, so its usage was not assigned.
+ */
 export interface StepRunRow {
   readonly time: number;
   readonly tokens: RowTokens | undefined;
+  readonly unassigned: boolean;
   /** The highest recorded peak context of the run's sessions; undefined when none recorded one. */
   readonly peak: number | undefined;
   /** The summed duration of the run's sessions; undefined when none of them logged one. */
@@ -286,6 +290,7 @@ function stepRunRow(run: LoggedRun, issueTotal: number): StepRunRow {
   return {
     time: run.time,
     tokens: rowTokens(usageSplit(run.sessions), issueTotal),
+    unassigned: run.unassigned,
     peak: highestPeak(run.sessions),
     durationMs: totalDurationOf(run.sessions),
   };

@@ -226,6 +226,7 @@
     "metricsRunsFailed": "{count} failed",
     "metricsRunsStopped": "{count} stopped",
     "metricsNoTokens": "no data",
+    "metricsUnassigned": "unassigned",
     "metricsIssueDetailsTitle": "Issue details: {issue}",
     "metricsNoTerminal": "No terminal detected. The metrics report is interactive and needs a terminal; read the raw logs .yaawn/metrics/runs/*.jsonl with jq instead.",
     "metricsPickerFailed": "The issue picker failed: {error}",

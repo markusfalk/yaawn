@@ -88,6 +88,8 @@ export interface RunMetric {
 
 // One line of a refine, design, document, or verify step: no worktree, branch,
 // debug, or prototype, since the step runs in the developer's own session.
+// unassigned is set when the session that ran the step could not be named
+// with certainty: its usage is then not recorded, and agent is "unknown".
 export interface StepMetric {
   timestamp: string;
   issue?: number;
@@ -95,6 +97,7 @@ export interface StepMetric {
   state: "done";
   agent: AgentName | "unknown";
   durationMs?: number;
+  unassigned?: true;
   sessions: LaneSession[];
 }
 

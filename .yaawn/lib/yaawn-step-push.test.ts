@@ -559,3 +559,85 @@ describe("commitAndPushStep on a clean tree", () => {
     ]);
   });
 });
+
+describe("commitAndPushStep with a beforeCommit hook", () => {
+  const resultFile = (): string => path.join(worktree, "result.md");
+
+  // Writes the line it is handed into a file of the worktree, as an overnight
+  // lane writes its result.
+  const writeLineToResult = vi.fn((line: string): void => writeFileSync(resultFile(), `${line}\n`));
+
+  const pushStepRecordingTheLine = () =>
+    commitAndPushStep({
+      worktree,
+      step: "implement",
+      issue: 115,
+      mainCopyOf: () => mainCopy,
+      beforeCommit: writeLineToResult,
+    });
+
+  afterEach(() => {
+    writeLineToResult.mockClear();
+  });
+
+  it("hands the line of a successful push, without its commit id, to the hook", () => {
+    issueWorktreeWithUpstream();
+
+    pushStepRecordingTheLine();
+
+    expect(writeLineToResult.mock.calls).toEqual([[`step-push: pushed implement for #115 to ${branch}`]]);
+  });
+
+  it("commits and pushes what the hook wrote, leaving no change behind", () => {
+    issueWorktreeWithUpstream();
+    writeFileSync(path.join(worktree, "notes.md"), "the step's work\n");
+
+    pushStepRecordingTheLine();
+
+    expect([
+      gitIn(remote(), ["show", `${remoteBranch}:result.md`]),
+      gitIn(worktree, ["status", "--porcelain", "--untracked-files=all"]),
+    ]).toEqual([`step-push: pushed implement for #115 to ${branch}\n`, ""]);
+  });
+
+  it("still returns the pushed line with the commit id", () => {
+    issueWorktreeWithUpstream();
+
+    const outcome = pushStepRecordingTheLine();
+
+    expect(outcome).toEqual({
+      result: "pushed",
+      line: `step-push: pushed implement for #115 to ${branch} (${shortHead()})`,
+    });
+  });
+
+  it("never calls the hook when a guard refuses the push", () => {
+    issueWorktreeWithUpstream();
+    gitIn(worktree, ["switch", "-q", "--detach"]);
+
+    pushStepRecordingTheLine();
+
+    expect(writeLineToResult).not.toHaveBeenCalled();
+  });
+
+  it("reports a hook that throws as not pushed and commits nothing", () => {
+    issueWorktreeWithUpstream();
+    const before = head(worktree);
+    writeFileSync(path.join(worktree, "notes.md"), "the step's work\n");
+
+    const outcome = commitAndPushStep({
+      worktree,
+      step: "implement",
+      issue: 115,
+      mainCopyOf: () => mainCopy,
+      beforeCommit: () => {
+        throw new Error("disk full");
+      },
+    });
+
+    expect([outcome, head(worktree)]).toEqual([
+      { result: "failed", line: `step-push: not pushed — disk full; changes kept in ${worktree}` },
+      before,
+    ]);
+  });
+});
