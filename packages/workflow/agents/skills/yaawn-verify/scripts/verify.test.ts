@@ -57,6 +57,7 @@ import {
   type RemovalProbe,
   type WorktreeRemover,
   type WorktreeSwitch,
+  clearCriteriaOrWarn,
   finish,
   parseInvocation,
   parseStepStates,
@@ -214,6 +215,14 @@ describe("preflight", () => {
     expect(process.cwd()).toBe(cwd);
   });
 
+  it("reads no issue body when the worktree cannot be resolved", async () => {
+    vi.mocked(gh).mockClear();
+
+    await preflight(issue.number);
+
+    expect(bodyReads()).toEqual([]);
+  });
+
   it("looks for an active run by the issue's verify steps", async () => {
     vi.mocked(succeeds).mockClear();
 
@@ -286,6 +295,32 @@ describe("parseInvocation", () => {
 
   it("rejects an issue that is not a positive integer", async () => {
     expect(() => parseInvocation(["summary", "-1"])).toThrow("Usage:");
+  });
+
+  it("reads the issue for clear-criteria", async () => {
+    expect(parseInvocation(["clear-criteria", "12"])).toEqual({
+      command: "clear-criteria",
+      issue: 12,
+      stepNumber: null,
+    });
+  });
+
+  it("rejects clear-criteria without an issue", async () => {
+    expect(() => parseInvocation(["clear-criteria"])).toThrow("Usage:");
+  });
+
+  it("rejects clear-criteria with a hash before the issue", async () => {
+    expect(() => parseInvocation(["clear-criteria", "#12"])).toThrow("Usage:");
+  });
+
+  it("rejects clear-criteria with a non-digit issue", async () => {
+    expect(() => parseInvocation(["clear-criteria", "12a"])).toThrow("Usage:");
+  });
+
+  it("names clear-criteria in the usage", async () => {
+    expect(() => parseInvocation([])).toThrow(
+      "<preflight|step|summary|finish|clear-criteria|reset-group-labels|remove-worktree>",
+    );
   });
 });
 
@@ -516,6 +551,39 @@ describe("verification steps", () => {
       expect(labels).toEqual(["Yaawn: Story", "Yaawn: To Be Verified"]);
     });
 
+    it("clears every box of the acceptance criteria when a command failed", async () => {
+      const written = ghServingBody(tickedStoryBody);
+      configure("true", "false");
+      writeFileSync(statesFile, "step-1 passed\nstep-2 failed\n");
+
+      await summary(issue.number, okSwitch());
+
+      expect(written).toEqual([storyBody]);
+    });
+
+    it("clears the boxes before the label moves back to implement", async () => {
+      const writes = ghServingBodyAndLabels(tickedStoryBody, [
+        "Yaawn: Story",
+        "Yaawn: To Be Verified",
+      ]);
+      configure("false");
+      writeFileSync(statesFile, "step-1 failed\n");
+
+      await summary(issue.number, okSwitch());
+
+      expect(writes.join(" ")).toMatch(/^write body( edit labels)+$/);
+    });
+
+    it("reads no issue body when every command passed", async () => {
+      ghServingBody(tickedStoryBody);
+      configure("true");
+      writeFileSync(statesFile, "step-1 passed\n");
+
+      await summary(issue.number, okSwitch());
+
+      expect(bodyReads()).toEqual([]);
+    });
+
     it("still fails and warns with the rerun command when the label cannot be moved", async () => {
       configure("false");
       writeFileSync(statesFile, "step-1 failed\n");
@@ -599,6 +667,55 @@ describe("verification steps", () => {
       expect(printed(log)).toContain(relaunch);
     });
 
+    it("clears every box of the acceptance criteria when the record failed on this code", async () => {
+      const written = ghServingBody(tickedStoryBody);
+      recordOvernight("failed");
+
+      await preflight(issue.number, okSwitch());
+
+      expect(written).toEqual([storyBody]);
+    });
+
+    it("clears the boxes before it prints the relaunch hint", async () => {
+      ghServingBody(tickedStoryBody);
+      recordOvernight("failed");
+
+      await preflight(issue.number, okSwitch());
+
+      expect(printed(log)).toMatch(
+        /acceptance criteria: cleared 3 boxes in #80\n(.*\n)*FAIL overnight verification failed/,
+      );
+    });
+
+    it("reads no issue body when the record passed on this code", async () => {
+      vi.mocked(gh).mockClear();
+      recordOvernight("passed");
+
+      await preflight(issue.number, okSwitch());
+
+      expect(bodyReads()).toEqual([]);
+    });
+
+    it("reads no issue body when the record failed and the plan is not fully executed", async () => {
+      vi.mocked(gh).mockClear();
+      writeFileSync(`${plans}/yaawn-80-progress.md`, "- [ ] Step 1\n");
+      recordOvernight("failed");
+
+      await preflight(issue.number, okSwitch());
+
+      expect(bodyReads()).toEqual([]);
+    });
+
+    it("reads no issue body when the record does not match this code", async () => {
+      vi.mocked(gh).mockClear();
+      recordOvernight("failed");
+      writeFileSync("app.txt", "changed\n");
+
+      await preflight(issue.number, okSwitch());
+
+      expect(bodyReads()).toEqual([]);
+    });
+
     it("runs live after the code changed, and step 1 deletes the record", async () => {
       recordOvernight("passed");
       writeFileSync("app.txt", "changed\n");
@@ -673,6 +790,88 @@ const okSwitch = (): WorktreeSwitch =>
     message: `using ${worktreePath}`,
   });
 
+const storyBody = [
+  "## Acceptance Criteria",
+  "",
+  "- [ ] **Given** a basket",
+  "  - [ ] **When** an item is added",
+  "    - [ ] **then** the basket holds it",
+  "",
+  "## Notes",
+].join("\n");
+
+const tickedStoryBody = [
+  "## Acceptance Criteria",
+  "",
+  "- [x] **Given** a basket",
+  "  - [x] **When** an item is added",
+  "    - [x] **then** the basket holds it",
+  "",
+  "## Notes",
+].join("\n");
+
+const isBodyRead = (args: string[]): boolean =>
+  args[1] === "view" && args.includes("body");
+
+const bodyReads = (): unknown[] =>
+  vi.mocked(gh).mock.calls.filter(([args]) => isBodyRead(args));
+
+// A fake issue: a read returns the last written body, a write is recorded.
+const ghServingBody = (body: string): string[] => {
+  const written: string[] = [];
+  vi.mocked(gh).mockImplementation(async (args: string[]) => {
+    if (isBodyRead(args)) return `${written.at(-1) ?? body}\n`;
+    if (args.includes("--body-file")) {
+      written.push(readFileSync(args[args.indexOf("--body-file") + 1], "utf-8"));
+    }
+    return "";
+  });
+  return written;
+};
+
+// fakeIssue's labels plus ghServingBody's body; returns the writes in order.
+const ghServingBodyAndLabels = (body: string, labels: string[]): string[] => {
+  const writes: string[] = [];
+  let current = body;
+  fakeIssue(vi.mocked(gh), labels);
+  const labelIssue = vi.mocked(gh).getMockImplementation();
+  vi.mocked(gh).mockImplementation(async (args: string[]) => {
+    if (isBodyRead(args)) return `${current}\n`;
+    if (args.includes("--body-file")) {
+      current = readFileSync(args[args.indexOf("--body-file") + 1], "utf-8");
+      writes.push("write body");
+      return "";
+    }
+    if (args[1] === "edit") writes.push("edit labels");
+    return labelIssue === undefined ? "" : labelIssue(args);
+  });
+  return writes;
+};
+
+describe("clearCriteriaOrWarn", () => {
+  afterEach(() => {
+    vi.mocked(gh).mockReset();
+  });
+
+  it("clears every box of the acceptance criteria", async () => {
+    const written = ghServingBody(tickedStoryBody);
+
+    await clearCriteriaOrWarn(issue.number);
+
+    expect(written).toEqual([storyBody]);
+  });
+
+  it("warns with the clear-criteria rerun command when gh fails", async () => {
+    vi.mocked(gh).mockRejectedValue(new Error("HTTP 401: Bad credentials"));
+
+    await clearCriteriaOrWarn(issue.number);
+
+    expect(printed(log)).toContain(
+      "WARN acceptance criteria not cleared — HTTP 401: Bad credentials; rerun: npx tsx .yaawn/skills/yaawn-verify/scripts/verify.ts clear-criteria 80",
+    );
+  });
+});
+
 const pullRequestOn = (): boolean => true;
 const pullRequestOff = (): boolean => false;
 
@@ -705,6 +904,18 @@ const agentSession: LeftoverSession = {
 
 describe("finish", () => {
   runInPassingVerification();
+
+  // gh answers only the issue body read, with a body that has no criteria.
+  beforeEach(() => {
+    vi.mocked(gh).mockImplementation(async (args: string[]) => {
+      if (isBodyRead(args)) return "\n";
+      throw new Error("gh is not available in tests");
+    });
+  });
+
+  afterEach(() => {
+    vi.mocked(gh).mockReset();
+  });
 
   it("offers the removal after the pull request is opened", async () => {
     await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
@@ -800,6 +1011,108 @@ describe("finish", () => {
     expect(printed(log)).toContain(
       "worktree removal: stays — could not inspect #80's worktree: git exploded",
     );
+  });
+
+  it("ticks every box of the story's acceptance criteria in the issue", async () => {
+    const written = ghServingBody(storyBody);
+
+    await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+
+    expect(written).toEqual([tickedStoryBody]);
+  });
+
+  it("ticks the boxes when pull request creation is not enabled", async () => {
+    const written = ghServingBody(storyBody);
+
+    await finish(issue.number, okSwitch(), probeWith(), pullRequestOff);
+
+    expect(written).toEqual([tickedStoryBody]);
+  });
+
+  it("ticks the boxes when no verification commands are configured", async () => {
+    rmSync(suitesPath);
+    rmSync(summaryPath(issue.number));
+    const written = ghServingBody(storyBody);
+
+    await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+
+    expect(written).toEqual([tickedStoryBody]);
+  });
+
+  it("makes no issue edit when a second finish finds every box ticked", async () => {
+    const written = ghServingBody(tickedStoryBody);
+
+    await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+
+    expect(written).toEqual([]);
+  });
+
+  it("reads no issue body when the summary guard fails", async () => {
+    writeFileSync(summaryPath(issue.number), "# Verification\n\nResult: failed\n");
+
+    await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+
+    expect(bodyReads()).toEqual([]);
+  });
+
+  it("reads no issue body when the branch guard fails", async () => {
+    vi.mocked(currentBranch).mockReturnValueOnce("main");
+
+    await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+
+    expect(bodyReads()).toEqual([]);
+  });
+
+  describe("when the ticks cannot be saved", () => {
+    beforeEach(() => {
+      vi.mocked(gh).mockImplementation(async (args: string[]) => {
+        if (isBodyRead(args)) throw new Error("HTTP 401: Bad credentials");
+        throw new Error("gh is not available in tests");
+      });
+      vi.mocked(removeGroupLabels).mockClear();
+    });
+
+    it("still finishes", async () => {
+      expect(
+        await finish(issue.number, okSwitch(), probeWith(), pullRequestOn),
+      ).toBe(true);
+    });
+
+    it("still opens the pull request", async () => {
+      await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+
+      expect(printed(log)).toContain(
+        "pull request opened: https://github.com/owner/repo/pull/81",
+      );
+    });
+
+    it("still removes the workflow labels", async () => {
+      await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+
+      expect(removeGroupLabels).toHaveBeenCalledWith(issue.number);
+    });
+
+    it("warns with the finish rerun command", async () => {
+      await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+
+      expect(printed(log)).toContain(
+        "WARN acceptance criteria not ticked — HTTP 401: Bad credentials; rerun: npx tsx .yaawn/skills/yaawn-verify/scripts/verify.ts finish 80",
+      );
+    });
+
+    it("withholds the worktree removal offer", async () => {
+      await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+
+      expect(printed(log)).not.toContain("worktree removal: removable");
+    });
+
+    it("says the worktree stays until the rerun sets the ticks", async () => {
+      await finish(issue.number, okSwitch(), probeWith(), pullRequestOn);
+
+      expect(printed(log)).toContain(
+        "worktree removal: stays — acceptance criteria not ticked — #80's worktree stays until the finish rerun sets the ticks",
+      );
+    });
   });
 
   it("prints nothing about removal when the branch blocks the pull request", async () => {
@@ -1005,7 +1318,10 @@ describe("finish: pull request setting", () => {
   });
 
   it("still finishes and warns when the pull request outcome cannot be recorded", async () => {
-    vi.mocked(gh).mockRejectedValueOnce(new Error("gh failed"));
+    vi.mocked(gh).mockImplementation(async (args: string[]) => {
+      if (args[0] === "pr") throw new Error("gh failed");
+      return '{"number":81,"createdAt":"2026-11-17T09:00:00Z"}\n';
+    });
 
     expect(await finish(issue.number, okSwitch(), probeWith(), pullRequestOn)).toBe(
       true,
