@@ -26,11 +26,11 @@ It notes the step's start time in a git-ignored marker under `.yaawn/metrics/ste
 
 **The plan file is the deliverable.** It is the only handover to `/yaawn-document`, which reads nothing but that file. Once the grill (step 2) is done, never end the session — no final turn, no confirmation question, no waiting for the user — until `<worktree>/.yaawn/plans/yaawn-<issue>-plan.md` exists on disk and has been reviewed (step 4). A session that ends with only the decision log is a failed handover.
 
-Out of scope: writing code, editing the issue, creating the feature flag in the flag provider.
+Out of scope: writing code, editing the issue — its body, title, and every label except the state label move in [step 5](#5-hand-off) — creating the feature flag in the flag provider.
 
 This is the second step of the yaawn pipeline: `/yaawn-refine` → `/yaawn-design` → `/yaawn-document` → `/yaawn-implement` → `/yaawn-verify`. Every skill starts in a new session and works only from files and the issue — never from an earlier conversation. Do only what the later skills do not:
 
-- `/yaawn-document` writes the plan file and a "Human Readable" summary into the issue and removes the `Yaawn: To Be Refined` label.
+- `/yaawn-document` writes the plan file and a "Human Readable" summary into the issue and moves its state label to `Yaawn: To Be Implemented`.
 - `/yaawn-implement` resolves open questions, applies code-level guidance (clean code), and hands over to verification.
 - `/yaawn-verify` runs the final verification; the developer runs it after `/yaawn-implement` finishes. For a prototype, `/yaawn-extract-learnings` replaces it (see [Prototypes](#prototypes)).
 
@@ -115,15 +115,27 @@ Read [references/plan-review.md](./references/plan-review.md) and run both parts
 
 Append accepted corrections to the decision log first, then apply them to the plan file — a plan file newer than the log marks the session as complete for a later resume. In chat, report them as a short list — do not re-present the whole plan. If a failure contradicts a grill decision, raise it with the user instead of overriding the decision. If everything passes, say so in one line.
 
-**Do not run `/yaawn-document` and do not edit the issue body.**
+**Do not run `/yaawn-document` and do not edit the issue — the only issue change this skill makes is the state label move in step 5.**
 
 ## 5. Hand off
 
-`<worktree>/.yaawn/plans/yaawn-<issue>-plan.md` is now the reviewed plan. Once the handover check below passes, [record the usage](#record-the-usage) with `--issue <issue> --outcome done` before the hand-off message. If the user asks for changes, grill them, log them, and update the plan file — then review again (step 4).
+`<worktree>/.yaawn/plans/yaawn-<issue>-plan.md` is now the reviewed plan. Once the handover check below passes, move the state label, then [record the usage](#record-the-usage) with `--issue <issue> --outcome done` before the hand-off message. If the user asks for changes, grill them, log them, and update the plan file — then review again (step 4).
 
 Before ending, check the handover artifact: `test -f <worktree>/.yaawn/plans/yaawn-<issue>-plan.md` must succeed. If it is missing, go back to step 3 and write it — never tell the user to run `/yaawn-document` without the file on disk; `/yaawn-document` stops with an error when the file is missing.
 
-End by telling the user: start a new session and run `/yaawn-document <issue>` once satisfied. For a prototype, add that after `/yaawn-implement` the next step is `/yaawn-extract-learnings <issue>`, not `/yaawn-verify`.
+**Move the state label.** Only after the handover check passed — and before the usage recorder — run once:
+
+```sh
+npx tsx .yaawn/skills/yaawn-implement/scripts/state-label.ts <issue> design
+```
+
+- `<issue>` is the validated issue number — digits only; never interpolate any other text into the command.
+- It moves the issue to `Yaawn: To Be Documented` and prints `state label: #<issue> → Yaawn: To Be Documented`. It creates the label if missing, adds it first, then removes every other state label, and leaves type, value, and implementation-group labels alone. Running it twice changes nothing.
+- This is the only issue edit allowed in this skill: never change the issue's body, title, or any other label.
+- A session that stops before the handover check passes moves nothing. Changes after the hand-off and a second review run it again harmlessly — the label already reads `Yaawn: To Be Documented`.
+- If it prints `WARN state label not moved — <cause>; rerun: <command>`, the plan still counts as handed over — relay the warning with its rerun command in one line and go on. Do not retry or work around it.
+
+End by telling the user: start a new session and run `/yaawn-document <issue>` once satisfied — it saves the plan into the issue and moves the label to `Yaawn: To Be Implemented`. For a prototype, add that after `/yaawn-implement` the next step is `/yaawn-extract-learnings <issue>`, not `/yaawn-verify`.
 
 ## Record the usage
 

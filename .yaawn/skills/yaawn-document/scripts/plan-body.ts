@@ -10,7 +10,6 @@ import {
   findSection,
   headingsOf,
   isSeparatorRow,
-  openQuestions,
   tableCells,
   toLines,
   withoutHtmlComments,
@@ -271,10 +270,6 @@ export function savedValueType(before: string, after: string): ValueType | null 
   return singleValueType(replacement.length > 0 ? replacement : valueTypeChoices(before));
 }
 
-function countUnansweredQuestions(section: string): number {
-  return openQuestions(section).length;
-}
-
 // A table cell cannot span lines, and a raw pipe would split it.
 const escapeCell = (text: string): string =>
   text.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ").trim();
@@ -319,21 +314,4 @@ export function answerOpenQuestions(
     unknown.delete(number);
   });
   return { section: lines.join("\n"), answered, unknown: [...unknown] };
-}
-
-function hasFilesToChange(filesToChange: string): boolean {
-  return toLines(withoutHtmlComments(filesToChange)).some((line) =>
-    /^\s*[-*+]\s+\S/.test(line),
-  );
-}
-
-export function readyBlocker(content: Map<string, string>): string | null {
-  const unanswered = countUnansweredQuestions(
-    content.get(openQuestionsTitle) ?? "",
-  );
-  if (unanswered > 0) return `${unanswered} unanswered question(s)`;
-  if (!hasFilesToChange(content.get(filesToChangeTitle) ?? "")) {
-    return `### ${filesToChangeTitle} is empty`;
-  }
-  return null;
 }

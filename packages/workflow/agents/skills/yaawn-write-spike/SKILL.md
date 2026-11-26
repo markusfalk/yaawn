@@ -54,6 +54,6 @@ Revise until every check passes.
 
 ### 3. Approve and save
 
-Load [`.yaawn/yaawn-issue-writing.md`](../../../.yaawn/yaawn-issue-writing.md) and follow its "Saving the issue" with the template `.github/ISSUE_TEMPLATE/yaawn-spike.md`, filling only `## Question`. Leave `## Answer` empty on a new issue and untouched once a human filled it in. The spike template has no `### Design Decisions` or `### Questions` table, so decisions and open questions passed by `/yaawn-refine` are not saved — present only the finished fields for approval. `Yaawn: To Be Refined` stays: a spike never reaches `/yaawn-document`.
+Load [`.yaawn/yaawn-issue-writing.md`](../../../.yaawn/yaawn-issue-writing.md) and follow its "Saving the issue" with the template `.github/ISSUE_TEMPLATE/yaawn-spike.md`, filling only `## Question`. Leave `## Answer` empty on a new issue and untouched once a human filled it in. The spike template has no `### Design Decisions` or `### Questions` table, so decisions and open questions passed by `/yaawn-refine` are not saved — present only the finished fields for approval. `Yaawn: To Be Refined` stays: a spike never moves down the pipeline, so when `/yaawn-refine` moves the state label after the save, the state-label script keeps a spike at `Yaawn: To Be Refined`.
 
 After the save, the pipeline ends here: a human answers the spike. There is no handoff to `/yaawn-design` — tell the user so.

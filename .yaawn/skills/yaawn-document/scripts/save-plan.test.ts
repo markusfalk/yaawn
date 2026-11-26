@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, it, expect, vi } from "vitest";
@@ -12,6 +12,7 @@ import {
   planPath,
   recordValueClass,
   resolvePlanDir,
+  save,
 } from "./save-plan.js";
 import {
   head,
@@ -22,6 +23,7 @@ import {
   rejectPushes,
   warnings,
 } from "../../yaawn-implement/scripts/temp-git.fixture.js";
+import { fakeIssue } from "../../../lib/yaawn-gh.fixture.js";
 
 const { ghMock } = vi.hoisted(() => ({
   ghMock: vi.fn(),
@@ -421,5 +423,93 @@ describe("recordValueClass", () => {
 
     expect(ghMock).not.toHaveBeenCalled();
     expect(() => readFileSync(logPath())).toThrow();
+  });
+});
+
+describe("save", () => {
+  let worktree = "";
+
+  const plan = [
+    "### Questions",
+    "",
+    "| #   | Questions | Owner | Answer |",
+    "| --- | --------- | ----- | ------ |",
+    "",
+    "### Design Decisions",
+    "",
+    "| #   | Decision | Choice | Rationale |",
+    "| --- | -------- | ------ | --------- |",
+    "| 1   | Rollout strategy | Ship directly | small change |",
+    "",
+    "### Files to Change",
+    "",
+    "- `src/a.ts`",
+    "",
+    "### LLM Plan",
+    "",
+    "1. Build it",
+    "",
+  ].join("\n");
+
+  afterEach(() => {
+    ghMock.mockReset();
+    vi.restoreAllMocks();
+    if (worktree) rmSync(worktree, { recursive: true, force: true });
+    worktree = "";
+  });
+
+  // Writes the plan files of issue 55 into a fresh worktree and returns them.
+  const planFiles = () => {
+    worktree = realpathSync(mkdtempSync(path.join(tmpdir(), "yaawn-save-")));
+    const humanReadable = path.join(path.dirname(planPath(worktree, 55)), "yaawn-55-human-readable.md");
+    mkdirSync(path.dirname(planPath(worktree, 55)), { recursive: true });
+    writeFileSync(planPath(worktree, 55), plan);
+    writeFileSync(humanReadable, "It changes.\n");
+    return { worktree, plan: planPath(worktree, 55), humanReadable };
+  };
+
+  const printed = (): string[] =>
+    vi.mocked(console.log).mock.calls.map((call) => call.map(String).join(" "));
+
+  it("moves an issue labelled To Be Documented to To Be Implemented", async () => {
+    const files = planFiles();
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const labels = fakeIssue(ghMock, ["Yaawn: Story", "Yaawn: To Be Documented"]);
+
+    await save(55, files);
+
+    expect(labels).toEqual(["Yaawn: Story", "Yaawn: To Be Implemented"]);
+  });
+
+  it("leaves only To Be Implemented on an issue that carried To Be Refined and To Be Documented", async () => {
+    const files = planFiles();
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const labels = fakeIssue(ghMock, ["Yaawn: Story", "Yaawn: To Be Refined", "Yaawn: To Be Documented"]);
+
+    await save(55, files);
+
+    expect(labels).toEqual(["Yaawn: Story", "Yaawn: To Be Implemented"]);
+  });
+
+  it("still saves the plan and warns with the rerun command when the label move fails", async () => {
+    const files = planFiles();
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const labels = fakeIssue(ghMock, ["Yaawn: Story", "Yaawn: To Be Documented"]);
+    const fakeGh = ghMock.getMockImplementation();
+    ghMock.mockImplementation(async (args: string[]) => {
+      if (args.includes("--add-label")) throw new Error("HTTP 502: Bad Gateway\nretry later");
+      return fakeGh?.(args);
+    });
+
+    await expect(save(55, files)).resolves.toBeUndefined();
+
+    expect(ghMock).toHaveBeenCalledWith(["issue", "edit", "55", "--body-file", expect.any(String)]);
+    expect(labels).toEqual(["Yaawn: Story", "Yaawn: To Be Documented"]);
+    expect(printed()).toContain(
+      "WARN state label not moved — HTTP 502: Bad Gateway; rerun: npx tsx .yaawn/skills/yaawn-implement/scripts/state-label.ts 55 document",
+    );
   });
 });

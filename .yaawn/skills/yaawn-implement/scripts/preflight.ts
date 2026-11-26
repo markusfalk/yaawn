@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { createInterface as createPrompt } from "node:readline/promises";
 import { succeeds } from "../../../lib/yaawn-gh.js";
 import { type Issue } from "../../../lib/yaawn-issues.js";
-import { readyLabel } from "../../../lib/yaawn-labels.js";
+import { stateLabelFor } from "../../../lib/yaawn-labels.js";
 import {
   blockedUpdateReason,
   describeMainCopyState,
@@ -212,7 +212,7 @@ async function launchableLanes(
   printFailures([
     blocked.length > 0
       ? "nothing to launch: every issue is blocked by an open issue"
-      : `nothing to implement: no open issue is labelled "${readyLabel}" and assigned to you`,
+      : `nothing to implement: no open issue is labelled "${stateLabelFor("implement")}" and assigned to you`,
   ]);
   return null;
 }

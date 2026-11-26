@@ -1,9 +1,8 @@
-import { fill, readPackageName } from "../config/index.js";
+import { readPackageName } from "../config/index.js";
 import type { UninstallSummary } from "../display/index.js";
 import {
   failureReason,
   findInstalledLinks,
-  KIND_CONFIG,
   type LinkEntry,
   removeLinks,
 } from "../link/index.js";
@@ -87,7 +86,7 @@ export class Uninstaller {
   /** The entries shown before asking, in removal order. */
   private entries(targets: UninstallTargets): string[] {
     return [
-      ...targets.links.map((entry) => this.linkDisplay(entry)),
+      ...targets.links.map((entry) => entry.path),
       ...uninstallEntries(targets.files).map((entry) => entry.display),
     ];
   }
@@ -99,8 +98,7 @@ export class Uninstaller {
       targets.links,
     );
     const linkFailures = links.failures.map(
-      ({ entry, error }) =>
-        `remove ${this.linkDisplay(entry)}: ${failureReason(error)}`,
+      ({ entry, error }) => `remove ${entry.path}: ${failureReason(error)}`,
     );
     const files = await this.removeFiles(targets.files);
     const failures =
@@ -109,7 +107,7 @@ export class Uninstaller {
         : [...linkFailures, files.failure];
     const summary: UninstallSummary = {
       removed: [
-        ...links.removed.map((entry) => this.linkDisplay(entry)),
+        ...links.removed.map((entry) => entry.path),
         ...files.summary.removed,
       ],
       pruned: files.summary.pruned,
@@ -134,13 +132,5 @@ export class Uninstaller {
         failure: describeError(detailTemplates(this.session.templates), error),
       };
     }
-  }
-
-  private linkDisplay(entry: LinkEntry): string {
-    return entry.kind === KIND_CONFIG
-      ? fill(this.session.config.wizard.messages.uninstallConfigEntry, {
-          path: entry.path,
-        })
-      : entry.path;
   }
 }

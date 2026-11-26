@@ -1,10 +1,4 @@
 {"timestamp":"2026-10-28T13:18:55.552Z","issue":88,"step":"implement","state":"done","worktree":"/Users/markusfalk/Projekte/yaawn/yaawn-88-grill-sessions-detect-read-and-write-adr","branch":"yaawn/88","sessions":[]}
-<<<<<<< Updated upstream
 {"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":88,"kind":"issue","createdAt":"2026-10-28T12:30:31.000Z","closedAt":"2026-10-29T07:52:15.000Z","labels":["Yaawn: Story"]}
 {"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":88,"kind":"pr","number":89,"branch":"yaawn/88","state":"merged","openedAt":"2026-10-29T07:51:31.000Z","mergedAt":"2026-10-29T07:52:14.000Z","additions":411,"deletions":25,"reviewRounds":0,"comments":0}
 {"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":88,"kind":"deploy","deployedAt":"2026-10-29T07:52:42.000Z","environment":"github-pages","source":"github-deployments"}
-=======
-{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":88,"kind":"issue","createdAt":"2026-10-28T12:30:31.000Z","closedAt":"2026-10-29T07:52:15.000Z","labels":["Yaawn: Story"]}
-{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":88,"kind":"pr","number":89,"branch":"yaawn/88","state":"merged","openedAt":"2026-10-29T07:51:31.000Z","mergedAt":"2026-10-29T07:52:14.000Z","additions":411,"deletions":25,"reviewRounds":0,"comments":0}
-{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":88,"kind":"deploy","deployedAt":"2026-10-29T07:52:42.000Z","environment":"github-pages","source":"github-deployments"}
->>>>>>> Stashed changes

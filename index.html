@@ -568,8 +568,8 @@
                     Give open questions owners before implementation starts.
                   </li>
                   <li>
-                    <strong>What you get:</strong> an issue marked ready for
-                    implementation.
+                    <strong>What you get:</strong> an issue labelled To Be
+                    Implemented.
                   </li>
                 </ul>
               </article>
@@ -626,8 +626,8 @@
                 <ul class="stage-list">
                   <li>Have the code written while you are away.</li>
                   <li>
-                    Run several ready issues one after another, each built
-                    separately.
+                    Run several issues labelled To Be Implemented one after
+                    another, each built separately.
                   </li>
                   <li>
                     Review the code and fix every finding — blocking and
@@ -913,11 +913,12 @@
           </li>
           <li class="flow-step flow-outcome">
             <span class="flow-label"
-              >Issue marked ready for implementation</span
+              >Issue labelled To Be Implemented</span
             >
             <p>
-              When no question is left open and files to change are listed. What
-              you get: an issue the overnight run can pick up.
+              Moves the state label once the plan is saved — also with open
+              questions; /yaawn-implement answers them. What you get: an issue
+              the overnight run can pick up.
             </p>
           </li>
         </ol>
@@ -1372,7 +1373,7 @@
                 decisions, open questions with owners, and a concise
                 plain-language summary with a high-level diagram per visible
                 structure. Offers to answer the open questions with you first.
-                Marks the issue ready for implementation.
+                Labels the issue To Be Implemented.
               </p>
               <span class="where">Planning</span>
             </article>
@@ -2293,12 +2294,17 @@
                 created from a template or a skill adds one. Create them upfront
                 only for consistent colors and descriptions.
               </p>
+              <p class="prereq-desc">
+                Every open issue carries one state label that names the pipeline
+                step it waits for next. Each step moves it forward once its save
+                succeeded; when work goes back, the label moves back with it.
+              </p>
               <table class="label-table">
                 <thead>
                   <tr>
                     <th scope="col">Label</th>
                     <th scope="col">Description</th>
-                    <th scope="col">Created by</th>
+                    <th scope="col">Set by</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2338,15 +2344,43 @@
                     <td>
                       <code class="label-chip">Yaawn: To Be Refined</code>
                     </td>
-                    <td>Applied to new issues by the templates</td>
+                    <td>Waiting for /yaawn-refine. Replaced by To Be Designed once refined; a spike keeps it</td>
                     <td>Issue templates</td>
                   </tr>
                   <tr>
                     <td>
-                      <code class="label-chip">Yaawn: Ready To Implement</code>
+                      <code class="label-chip">Yaawn: To Be Designed</code>
                     </td>
-                    <td>Plan saved and every open question answered</td>
-                    <td>/yaawn-document</td>
+                    <td>Waiting for /yaawn-design. Replaced by To Be Documented when the plan is handed over</td>
+                    <td>/yaawn-refine</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <code class="label-chip">Yaawn: To Be Documented</code>
+                    </td>
+                    <td>Waiting for /yaawn-document. Replaced by To Be Implemented when the plan is saved</td>
+                    <td>/yaawn-design</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <code class="label-chip">Yaawn: To Be Implemented</code>
+                    </td>
+                    <td>Waiting for /yaawn-implement, also with open questions. Replaced when an overnight run finishes the issue</td>
+                    <td>/yaawn-document; /yaawn-implement on claim; /yaawn-verify when it fails</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <code class="label-chip">Yaawn: To Be Verified</code>
+                    </td>
+                    <td>Waiting for /yaawn-verify. Removed when it opens the pull request; back to To Be Implemented when it fails</td>
+                    <td>/yaawn-implement</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <code class="label-chip">Yaawn: To Be Extracted</code>
+                    </td>
+                    <td>Prototype waiting for /yaawn-extract-learnings. Removed when the extraction ends</td>
+                    <td>/yaawn-implement</td>
                   </tr>
                   <tr>
                     <td>
@@ -2354,7 +2388,10 @@
                         >Yaawn: implementation-group-&lt;n&gt;</code
                       >
                     </td>
-                    <td>Ready issues that can be implemented together</td>
+                    <td>
+                      Issues labelled To Be Implemented that can be implemented
+                      together
+                    </td>
                     <td>/yaawn-implement</td>
                   </tr>
                 </tbody>
@@ -2467,7 +2504,7 @@
 │   │   ├── skills/&lt;n&gt; <span class="t-link">-> ../../.agents/skills/&lt;n&gt;</span>
 │   │   └── skills/yaawn-&lt;n&gt; <span class="t-link">-> ../../.yaawn/skills/yaawn-&lt;n&gt;</span>
 │   └── .vibe/
-│       └── config.toml <span class="t-link">skill_paths = [".yaawn/skills"]</span>
+│       └── skills <span class="t-link">-> ../.yaawn/skills</span>
 └── yaawn-&lt;issue&gt;-&lt;slug&gt;/ <span class="t-link">one worktree per issue (overnight)</span></pre>
             </article>
           </div>
