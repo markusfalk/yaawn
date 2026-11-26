@@ -1,10 +1,4 @@
 {"timestamp":"2026-10-29T19:34:28.740Z","issue":92,"step":"implement","state":"done","worktree":"/Users/markusfalk/Projekte/yaawn/yaawn-92-offer-to-remove-the-issue-s-worktree-aft","branch":"yaawn/92","sessions":[]}
-<<<<<<< Updated upstream
 {"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":92,"kind":"issue","createdAt":"2026-10-29T19:10:00.000Z","closedAt":"2026-10-29T19:50:02.000Z","labels":["Yaawn: Story"]}
 {"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":92,"kind":"pr","number":93,"branch":"yaawn/92","state":"merged","openedAt":"2026-10-29T19:48:52.000Z","mergedAt":"2026-10-29T19:50:01.000Z","additions":2268,"deletions":56,"reviewRounds":0,"comments":0}
 {"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":92,"kind":"deploy","deployedAt":"2026-10-29T19:50:25.000Z","environment":"github-pages","source":"github-deployments"}
-=======
-{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":92,"kind":"issue","createdAt":"2026-10-29T19:10:00.000Z","closedAt":"2026-10-29T19:50:02.000Z","labels":["Yaawn: Story"]}
-{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":92,"kind":"pr","number":93,"branch":"yaawn/92","state":"merged","openedAt":"2026-10-29T19:48:52.000Z","mergedAt":"2026-10-29T19:50:01.000Z","additions":2268,"deletions":56,"reviewRounds":0,"comments":0}
-{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":92,"kind":"deploy","deployedAt":"2026-10-29T19:50:25.000Z","environment":"github-pages","source":"github-deployments"}
->>>>>>> Stashed changes

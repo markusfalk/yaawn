@@ -1,10 +1,4 @@
 {"timestamp":"2026-10-20T21:01:40.351Z","issue":54,"step":"implement","state":"done","worktree":"/Users/markusfalk/Projekte/yaawn/yaawn-54-overnight-runs-start-every-lane-from-the","branch":"yaawn/54","sessions":[]}
-<<<<<<< Updated upstream
 {"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":54,"kind":"issue","createdAt":"2026-10-20T19:47:03.000Z","closedAt":"2026-10-20T22:43:22.000Z","labels":["Yaawn: Story"]}
 {"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":54,"kind":"pr","number":56,"branch":"yaawn/54","state":"merged","openedAt":"2026-10-20T22:42:23.000Z","mergedAt":"2026-10-20T22:43:21.000Z","additions":661,"deletions":16,"reviewRounds":0,"comments":0}
 {"type":"outcome","timestamp":"2026-11-25T09:40:39.370Z","issue":54,"kind":"deploy","deployedAt":"2026-10-20T22:43:46.000Z","environment":"github-pages","source":"github-deployments"}
-=======
-{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":54,"kind":"issue","createdAt":"2026-10-20T19:47:03.000Z","closedAt":"2026-10-20T22:43:22.000Z","labels":["Yaawn: Story"]}
-{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":54,"kind":"pr","number":56,"branch":"yaawn/54","state":"merged","openedAt":"2026-10-20T22:42:23.000Z","mergedAt":"2026-10-20T22:43:21.000Z","additions":661,"deletions":16,"reviewRounds":0,"comments":0}
-{"type":"outcome","timestamp":"2026-11-24T23:11:22.151Z","issue":54,"kind":"deploy","deployedAt":"2026-10-20T22:43:46.000Z","environment":"github-pages","source":"github-deployments"}
->>>>>>> Stashed changes
