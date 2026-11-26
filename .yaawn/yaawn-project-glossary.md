@@ -3,6 +3,7 @@
 The project's own settled terms. Technical grilling (`/yaawn-grill-design`) adds each term here the moment it settles, as `- **Term** — definition`, in alphabetical order — terms and short definitions only, no implementation details.
 - **ADR** — an Architecture Decision Record: a permanent document capturing one significant architectural decision with its context, rationale, and consequences. Stored in `.yaawn/adr/<domain>/` and written by design grills when a decision passes all three ADR gates.
 - **Context limit** — the context size, in tokens, above which a session is considered at risk of working less well; 120,000 unless the project settings set another value.
+- **Criteria tick** — a checked box in the Acceptance Criteria section of a story issue; yaawn sets every one when the final verification passes and clears every one when it fails, so a tick always means proven on the final code.
 - **Declarative code** — code that states the desired outcome (the what) instead of the step-by-step control flow (the how)
 - **Duration** — the wall-clock time a run or a session took, from its start to its end, recorded for every run state (done, failed, stopped). Runs logged before durations were recorded have none and show "-".
 - **GitHub project** — a GitHub Projects board. Issue templates name the boards their issues are added to in the frontmatter `projects` field.
