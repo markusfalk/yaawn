@@ -255,6 +255,29 @@ export async function runSession(
   }
 }
 
+// One attempt, never waited out or rerun: a usage limit or an outage fails
+// it like any other failure, so no second session builds on what a failed
+// one left behind. An outside cause is still recorded on the handle.
+export async function runSessionAttempt(
+  spec: SessionSpec,
+  tail: string[],
+  handle: SessionHandle,
+  clock: RetryClock = realClock,
+): Promise<number | null> {
+  if (handle.stop.signal.aborted) {
+    tail.push(`${spec.label} skipped: the lane is stopping`);
+    return null;
+  }
+  const output = await runSessionOnce(spec, tail, handle, clock);
+  if (output.timedOut) return null;
+  const cause = classifySession(spec.agent, output, { now: clock.now() });
+  if (cause !== null && isOutsideCause(cause)) {
+    handle.outsideCause = cause;
+    tail.push(outsideCauseLine(cause));
+  }
+  return output.code;
+}
+
 function waitLine(label: string, agent: AgentName, cause: WaitableCause): string {
   if (cause.kind === "outage") {
     return `${label} hit a ${agent} outage — waiting, then running it again`;

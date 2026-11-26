@@ -57,6 +57,10 @@ export function reviewBaseOf(handle: SessionHandle): string {
 
 export type MainSyncEnd = "skipped" | "merged" | "resolved" | "failed";
 
+// Why a lane's merge ran, as its conflict session reads it (#164).
+export const laneConflictReason =
+  "A stage of the issue failed, and its branch was behind the project's default branch. The run merged the remote default branch into the issue branch.";
+
 // A stage file's content before the session; null when it did not exist.
 interface SavedStageFile {
   file: string;
@@ -205,6 +209,7 @@ export class BehindMainCheck {
       this.stage,
       this.conflicts,
       conflict.files,
+      laneConflictReason,
     );
     let problem: string | null;
     try {

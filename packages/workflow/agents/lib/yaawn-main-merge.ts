@@ -39,8 +39,11 @@ export interface MainMergeLane {
   wait?: (ms: number) => void;
 }
 
+// A failed fetch still names the ref it was fetching when the remote and
+// the branch were known.
 export type MainFetch =
-  { kind: "fetched"; ref: string } | { kind: "skip"; reason: string };
+  | { kind: "fetched"; ref: string }
+  | { kind: "skip"; reason: string; ref?: string };
 
 export type LaneWorkCommit =
   | { kind: "committed" }
@@ -97,7 +100,7 @@ const markerSizePattern = /^[1-9]\d{0,2}$/;
 const defaultMarkerSize = 7;
 const advertisedHeadPrefix = "ref: refs/heads/";
 const advertisedHeadSuffix = "\tHEAD";
-const remoteRefPrefix = "refs/remotes/";
+export const remoteRefPrefix = "refs/remotes/";
 const notAnAncestor = 1;
 const refMissing = 1;
 const fetchAttempts = 3;
@@ -106,8 +109,12 @@ const reasonLength = 200;
 const filesNamedInLine = 5;
 const maxScannedBytes = 10 * 1024 * 1024;
 
-const laneWorkMessage = (issue: number): string =>
-  `chore(yaawn): implement work before merging main for #${issue}`;
+// The step lands in a commit message, so it is a plain lowercase name.
+const laneStepPattern = /^[a-z][a-z-]{0,30}$/;
+const defaultLaneStep = "implement";
+
+const laneWorkMessage = (step: string, issue: number): string =>
+  `chore(yaawn): ${step} work before merging main for #${issue}`;
 
 const mergeMessage = (ref: string, issue: number): string =>
   `chore(yaawn): merge ${ref.slice(remoteRefPrefix.length)} for #${issue}`;
@@ -150,6 +157,12 @@ const validBranch = (name: string | null): string | null =>
 function ensureValidIssue(issue: number): void {
   if (!issuePattern.test(String(issue)))
     throw new MainMergeFailure("invalid issue");
+}
+
+export const isLaneStep = (step: string): boolean => laneStepPattern.test(step);
+
+function ensureValidStep(step: string): void {
+  if (!isLaneStep(step)) throw new MainMergeFailure("invalid step");
 }
 
 function ensureRemoteRef(ref: string): void {
@@ -270,7 +283,7 @@ function fetchWithRetry(
       return { kind: "fetched", ref };
     } catch (error) {
       if (attempt >= fetchAttempts || !isRefLockError(error)) {
-        return { kind: "skip", reason: `fetch failed: ${reasonOf(error)}` };
+        return { kind: "skip", reason: `fetch failed: ${reasonOf(error)}`, ref };
       }
       wait(fetchRetryDelayMs * attempt);
     }
@@ -291,13 +304,14 @@ export function fetchMain(lane: MainMergeLane): MainFetch {
   }
 }
 
-function isAncestorOfHead(
+function isAncestor(
   worktree: string,
   commit: string,
+  descendant: string,
   run: GitRunner,
 ): boolean {
   try {
-    run(["-C", worktree, "merge-base", "--is-ancestor", commit, "HEAD"]);
+    run(["-C", worktree, "merge-base", "--is-ancestor", commit, descendant]);
     return true;
   } catch (error) {
     if (exitCodeOf(error) === notAnAncestor) return false;
@@ -305,9 +319,21 @@ function isAncestorOfHead(
   }
 }
 
+const isAncestorOfHead = (
+  worktree: string,
+  commit: string,
+  run: GitRunner,
+): boolean => isAncestor(worktree, commit, "HEAD", run);
+
 export function isBehindMain(lane: MainMergeLane, ref: string): boolean {
   ensureRemoteRef(ref);
   return !isAncestorOfHead(lane.worktree, ref, runnerOf(lane));
+}
+
+// A branch without own commits is an ancestor of main and can fast-forward.
+export function hasOwnCommits(lane: MainMergeLane, ref: string): boolean {
+  ensureRemoteRef(ref);
+  return !isAncestor(lane.worktree, "HEAD", ref, runnerOf(lane));
 }
 
 function commitWithMessage(
@@ -322,15 +348,19 @@ function commitWithMessage(
   }
 }
 
-export function commitLaneWork(lane: MainMergeLane): LaneWorkCommit {
+export function commitLaneWork(
+  lane: MainMergeLane,
+  step: string = defaultLaneStep,
+): LaneWorkCommit {
   try {
     ensureValidIssue(lane.issue);
+    ensureValidStep(step);
     const run = runnerOf(lane);
     safeIssueBranch(lane.worktree, lane.issue, mainCopyPathOf(lane), run);
     stageAll(lane.worktree, run);
     ensureNoSecretStaged(lane.worktree, run);
     if (!hasStagedChanges(lane.worktree, run)) return { kind: "nothing" };
-    commitWithMessage(lane.worktree, laneWorkMessage(lane.issue), run);
+    commitWithMessage(lane.worktree, laneWorkMessage(step, lane.issue), run);
     return { kind: "committed" };
   } catch (error) {
     return failed(error);
@@ -454,7 +484,21 @@ function mergeOrConflict(
   }
 }
 
-export function mergeMain(lane: MainMergeLane, ref: string): MainMerge {
+function fastForward(worktree: string, ref: string, run: GitRunner): MainMerge {
+  try {
+    run(["-C", worktree, "merge", "--ff-only", "--no-autostash", "-q", ref]);
+    return { kind: "merged" };
+  } catch (error) {
+    throw new MainMergeFailure(`fast-forward failed: ${gitErrorReason(error)}`);
+  }
+}
+
+// Every guard runs before the merge, the first git write.
+function guardedMerge(
+  lane: MainMergeLane,
+  ref: string,
+  merge: (run: GitRunner) => MainMerge,
+): MainMerge {
   try {
     ensureValidIssue(lane.issue);
     ensureRemoteRef(ref);
@@ -463,16 +507,19 @@ export function mergeMain(lane: MainMergeLane, ref: string): MainMerge {
     ensureCleanTrackedTree(lane.worktree, run);
     if (isAncestorOfHead(lane.worktree, ref, run))
       return { kind: "up-to-date" };
-    return mergeOrConflict(
-      lane.worktree,
-      ref,
-      mergeMessage(ref, lane.issue),
-      run,
-    );
+    return merge(run);
   } catch (error) {
     return failed(error);
   }
 }
+
+export const mergeMain = (lane: MainMergeLane, ref: string): MainMerge =>
+  guardedMerge(lane, ref, (run) =>
+    mergeOrConflict(lane.worktree, ref, mergeMessage(ref, lane.issue), run),
+  );
+
+export const fastForwardMain = (lane: MainMergeLane, ref: string): MainMerge =>
+  guardedMerge(lane, ref, (run) => fastForward(lane.worktree, ref, run));
 
 const isRelativeInside = (file: string): boolean =>
   file !== "" &&

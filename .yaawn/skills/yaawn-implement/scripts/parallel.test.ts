@@ -9,10 +9,18 @@ import {
   laneProcessArgs,
   laneScriptPath,
   moveLaneStateLabel,
+  runLane,
+  runPool,
   stopRun,
+  updateBeforeLaunch,
 } from "./parallel.js";
 import { saveLaneResult } from "./lane-results.js";
-import { resultPath } from "./targets.js";
+import { type LaneUpdate, laneUpdateArgs, laneUpdateLines } from "./lane-update.js";
+import { type ConflictSettler, type IssueFacts, ensureIssueWorktree, runIssueWorktree } from "./issue-worktree.js";
+import { laneResultPath, resultPath } from "./targets.js";
+import * as bare from "../../../lib/yaawn-bare-layout.fixture.js";
+import type { ConflictResolver } from "../../../lib/yaawn-worktree-update.js";
+import { laneWorktreeAndBranch } from "../../../lib/yaawn-worktrees.js";
 import {
   committedFiles,
   gitIn,
@@ -70,6 +78,7 @@ const laneRun = (
   tail: [],
   result: "",
   startedAt: null,
+  mainLines: [],
   ...overrides,
 });
 
@@ -171,6 +180,17 @@ describe("commitLaneMetrics", () => {
 
     expect(lastMessage(lane)).toBe("chore(yaawn): record implement usage for #115\n\nrefs #115");
     expect(warnings()).toEqual([]);
+  });
+
+  it("never commits the metrics of a lane whose killed update left its worktree not restored", () => {
+    const lane = path.join(dir, "yaawn-115-lane");
+    initLane(lane);
+    writeRunLine(lane, 115);
+    const before = head(lane);
+
+    commitLaneMetrics([{ ...failedLane(115, lane), worktreeNotRestored: true }], () => mainCopy);
+
+    expect(head(lane)).toBe(before);
   });
 
   it("never commits in the main copy", () => {
@@ -478,5 +498,374 @@ describe("moveLaneStateLabel", () => {
     await moveLaneStateLabel(run);
 
     expect(run.result).toBe("#115 done");
+  });
+});
+
+describe("laneUpdateArgs", () => {
+  it("runs the main copy's issue-worktree.ts unattended for the lane's issue", () => {
+    expect(laneUpdateArgs(170, "/repo/main")).toEqual([
+      "tsx",
+      "/repo/main/.yaawn/skills/yaawn-implement/scripts/issue-worktree.ts",
+      "170",
+      "--update",
+      "--step",
+      "implement",
+      "--unattended",
+    ]);
+  });
+});
+
+const behind = "the run brings main in again before verification";
+
+describe("laneUpdateLines", () => {
+  it("keeps only the main lines of the lane-start update", () => {
+    const update: LaneUpdate = {
+      code: 0,
+      stdout: "worktree: /repo/yaawn-170-lane\nmain: README.md — kept both lines\nnoise\n",
+      stderr: "",
+    };
+
+    expect(laneUpdateLines(update)).toEqual(["main: README.md — kept both lines"]);
+  });
+
+  it("strips control characters from a main line", () => {
+    const update: LaneUpdate = { code: 0, stdout: "main: README.md — kept\u0007both\n", stderr: "" };
+
+    expect(laneUpdateLines(update)).toEqual(["main: README.md — kept both"]);
+  });
+
+  it("caps a long main line at 500 characters", () => {
+    const update: LaneUpdate = { code: 0, stdout: `main: ${"x".repeat(2000)}\n`, stderr: "" };
+
+    expect(laneUpdateLines(update)[0]).toHaveLength(500);
+  });
+
+  it("adds a still-behind line with the FAIL reason when the update failed without one", () => {
+    const update: LaneUpdate = {
+      code: 1,
+      stdout: "FAIL gh: not logged in\n",
+      stderr: "",
+    };
+
+    expect(laneUpdateLines(update)).toEqual([
+      `main: still behind main — gh: not logged in; ${behind}`,
+    ]);
+  });
+
+  it("adds a still-behind line naming why the update could not start", () => {
+    const update: LaneUpdate = { code: null, stdout: "", stderr: "", failure: "spawn npx ENOENT" };
+
+    expect(laneUpdateLines(update)).toEqual([
+      `main: still behind main — spawn npx ENOENT; ${behind}`,
+    ]);
+  });
+
+  const settledLines = (count: number): string =>
+    Array.from({ length: count }, (_, index) => `main: file-${index}.md — kept both lines\n`).join("");
+
+  it("lists at most 50 settled files and one line for the rest", () => {
+    const update: LaneUpdate = { code: 0, stdout: settledLines(60), stderr: "" };
+
+    expect(laneUpdateLines(update)).toHaveLength(51);
+  });
+
+  it("counts the settled files past the cap in a line of their own", () => {
+    const update: LaneUpdate = { code: 0, stdout: settledLines(60), stderr: "" };
+
+    expect(laneUpdateLines(update).at(-1)).toBe(
+      "main: … 10 more settled files not listed — the merge commit lists every settled file",
+    );
+  });
+
+  it("adds no count line when every settled file is listed", () => {
+    const update: LaneUpdate = { code: 0, stdout: settledLines(50), stderr: "" };
+
+    expect(laneUpdateLines(update)).toHaveLength(50);
+  });
+
+  it("says so when the update's output was cut", () => {
+    const update: LaneUpdate = { code: 0, stdout: settledLines(2), stderr: "", stdoutCut: true };
+
+    expect(laneUpdateLines(update).at(-1)).toBe(
+      "main: … more settled files not listed — the update's output passed 64 KiB; the merge commit lists every settled file",
+    );
+  });
+
+  it("counts the settled files past the cap as a lower bound when the output was cut too", () => {
+    const update: LaneUpdate = { code: 0, stdout: settledLines(55), stderr: "", stdoutCut: true };
+
+    expect(laneUpdateLines(update).at(-1)).toBe(
+      "main: … at least 5 more settled files not listed — the update's output passed 64 KiB; the merge commit lists every settled file",
+    );
+  });
+
+  it("adds no second still-behind line when the update printed one", () => {
+    const line = `main: still behind origin/main — clash in README.md: conflict markers left in README.md; ${behind}`;
+    const update: LaneUpdate = { code: 2, stdout: `worktree: /w\n${line}\n`, stderr: "" };
+
+    expect(laneUpdateLines(update)).toEqual([line]);
+  });
+});
+
+describe("lane start", () => {
+  const titles: Record<number, string> = { 170: "Update the worktree", 171: "Second lane" };
+  const factsOf = async (issue: number): Promise<IssueFacts> => ({
+    title: titles[issue] ?? `Issue ${issue}`,
+    labels: [],
+  });
+
+  // A settler whose session does nothing, so a clash stays unsettled.
+  const idleSettler: ConflictSettler = () => ({
+    resolve: async () => {},
+    isRunFile: () => false,
+  });
+
+  const settlerWith =
+    (resolve: ConflictResolver): ConflictSettler =>
+    () => ({ resolve, isRunFile: () => false });
+
+  let scratch: string;
+  let previousCwd: string;
+  let layout: bare.BareLayoutProject;
+
+  beforeEach(() => {
+    scratch = realpathSync(mkdtempSync(path.join(tmpdir(), "yaawn-parallel-start-")));
+    previousCwd = process.cwd();
+    layout = bare.bareLayoutProject(scratch);
+    process.chdir(layout.mainCopy);
+    fakeIssue(ghMock, ["Yaawn: Story", "Yaawn: To Be Implemented"]);
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    ghMock.mockReset();
+    process.chdir(previousCwd);
+    rmSync(scratch, { recursive: true, force: true });
+  });
+
+  const logged = (): string[] => vi.mocked(console.log).mock.calls.map((call) => String(call[0]));
+  const errored = (): string[] => vi.mocked(console.error).mock.calls.map((call) => String(call[0]));
+
+  const contains = (repo: string, commit: string): boolean => {
+    try {
+      bare.gitIn(repo, ["merge-base", "--is-ancestor", commit, "HEAD"]);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  // The real unattended update, run in-process; what it prints is its output.
+  const inProcessUpdate =
+    (settlerOf: ConflictSettler) =>
+    async (run: LaneRun): Promise<LaneUpdate> => {
+      const [logsBefore, errorsBefore] = [logged().length, errored().length];
+      const code = await runIssueWorktree([String(run.lane.issue), "--update", "--step", "implement", "--unattended"], {
+        factsOf,
+        settlerOf,
+      });
+      return {
+        code,
+        stdout: logged().slice(logsBefore).join("\n"),
+        stderr: errored().slice(errorsBefore).join("\n"),
+      };
+    };
+
+  // Records what the worktree holds when the lane starts, then ends done.
+  const fakeSession =
+    (onStart: (run: LaneRun) => void) =>
+    async (run: LaneRun): Promise<number> => {
+      onStart(run);
+      const file = path.join(run.worktree, laneResultPath(run.lane.issue));
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, "run result: all 1 targets done\n");
+      return 0;
+    };
+
+  const startingLane = (issue: number): LaneRun => {
+    const { path: worktree, branch } = laneWorktreeAndBranch(issue, titles[issue] ?? "", []);
+    return {
+      ...laneRun(issue, worktree, { state: "started", stage: "started" }),
+      lane: { issue, targets: [], title: titles[issue] ?? "", labels: [] },
+      branch,
+    };
+  };
+
+  const launch = (runs: LaneRun[], settlerOf: ConflictSettler, onStart: (run: LaneRun) => void): Promise<void> =>
+    runPool(runs, 1, (run) =>
+      runLane(run, new Set(), { stopping: false }, {
+        updateLane: inProcessUpdate(settlerOf),
+        startLane: fakeSession(onStart),
+      }),
+    );
+
+  // The issue branch and the remote main both change README.md.
+  const clashWithMain = (worktree: string): void => {
+    bare.commitFile(worktree, "README.md", "own\n");
+    bare.commitFile(layout.publisher, "README.md", "main\n");
+    bare.gitIn(layout.publisher, ["push", "-q", "origin", "main"]);
+  };
+
+  const settling =
+    (worktree: string, report: string): ConflictResolver =>
+    async (_files, reportPath) => {
+      writeFileSync(path.join(worktree, "README.md"), "own\nmain\n");
+      writeFileSync(reportPath, report);
+    };
+
+  const unsettledLine = `main: still behind origin/main — clash in README.md: conflict markers left in README.md; ${behind}`;
+
+  it("lets a waiting lane's first session see a main that moved after launch", async () => {
+    await ensureIssueWorktree(170, factsOf);
+    await ensureIssueWorktree(171, factsOf);
+    const runs = [startingLane(170), startingLane(171)];
+    let latestMain = "";
+    const seen: boolean[] = [];
+
+    await launch(runs, idleSettler, (run) => {
+      if (run.lane.issue === 170) {
+        bare.publishCommit(layout.publisher, "news.md");
+        latestMain = bare.head(layout.publisher);
+        return;
+      }
+      seen.push(contains(run.worktree, latestMain));
+    });
+
+    expect(seen).toEqual([true]);
+  });
+
+  it("starts the lane on its own base when a lane-start clash stays unsettled", async () => {
+    const worktree = await ensureIssueWorktree(170, factsOf);
+    clashWithMain(worktree);
+    const before = bare.head(worktree);
+    const startedOn: string[] = [];
+
+    await launch([startingLane(170)], idleSettler, (run) => startedOn.push(bare.head(run.worktree)));
+
+    expect(startedOn).toEqual([before]);
+  });
+
+  it("ends the result of a lane whose lane-start clash stayed unsettled with the still-behind line", async () => {
+    const worktree = await ensureIssueWorktree(170, factsOf);
+    clashWithMain(worktree);
+    const run = startingLane(170);
+
+    await launch([run], idleSettler, () => {});
+
+    expect(run.result).toBe(`run result: all 1 targets done\n\n${unsettledLine}`);
+  });
+
+  it("ends the result of a lane whose lane-start clash was settled with the settled file's line", async () => {
+    const worktree = await ensureIssueWorktree(170, factsOf);
+    clashWithMain(worktree);
+    const run = startingLane(170);
+
+    await launch([run], settlerWith(settling(worktree, "README.md: kept both lines\n")), () => {});
+
+    expect(run.result).toBe("run result: all 1 targets done\n\nmain: README.md — kept both lines");
+  });
+
+  it("never asks to merge main by hand in what it prints or saves", async () => {
+    const worktree = await ensureIssueWorktree(170, factsOf);
+    clashWithMain(worktree);
+    const run = startingLane(170);
+
+    await launch([run], idleSettler, () => {});
+
+    const said = [...logged(), ...errored(), run.result, readFileSync(path.join(worktree, resultPath(170)), "utf-8")];
+    expect(said.filter((text) => text.includes("by hand"))).toEqual([]);
+  });
+
+  it("keeps the progress log of an earlier run when the lane start merges a moved main", async () => {
+    const worktree = await ensureIssueWorktree(170, factsOf);
+    const progress = path.join(worktree, ".yaawn", "plans", "yaawn-170-progress.md");
+    mkdirSync(path.dirname(progress), { recursive: true });
+    writeFileSync(progress, "- [x] Step 1 — done\n- [ ] Step 2 —\n");
+    bare.publishCommit(layout.publisher, "news.md");
+    const latestMain = bare.head(layout.publisher);
+    const atStart: Array<[boolean, string]> = [];
+
+    await launch([startingLane(170)], idleSettler, (run) =>
+      atStart.push([contains(run.worktree, latestMain), readFileSync(progress, "utf-8")]),
+    );
+
+    expect(atStart).toEqual([[true, "- [x] Step 1 — done\n- [ ] Step 2 —\n"]]);
+  });
+
+  describe("pre-launch update", () => {
+    const preLaunch = (runs: LaneRun[], settlerOf: ConflictSettler) =>
+      updateBeforeLaunch(runs, new Set(), { stopping: false }, inProcessUpdate(settlerOf));
+
+    // Both lanes exist before main moves; only lane 170 changed README.md too.
+    const clashInOneOfTwoLanes = async (): Promise<LaneRun[]> => {
+      const worktree = await ensureIssueWorktree(170, factsOf);
+      await ensureIssueWorktree(171, factsOf);
+      clashWithMain(worktree);
+      return [startingLane(170), startingLane(171)];
+    };
+
+    it("launches only the lane whose update brought main in", async () => {
+      const runs = await clashInOneOfTwoLanes();
+
+      const { launched } = await preLaunch(runs, idleSettler);
+
+      expect(launched.map((run) => run.lane.issue)).toEqual([171]);
+    });
+
+    it("names the lane it does not launch with its clashing file", async () => {
+      const runs = await clashInOneOfTwoLanes();
+
+      const { notLaunched } = await preLaunch(runs, idleSettler);
+
+      expect(notLaunched).toEqual([
+        "#170 not launched — clash in README.md: conflict markers left in README.md",
+      ]);
+    });
+
+    it("keeps the line of a clash it settled for the lane's result", async () => {
+      const worktree = await ensureIssueWorktree(170, factsOf);
+      clashWithMain(worktree);
+      const run = startingLane(170);
+
+      await preLaunch([run], settlerWith(settling(worktree, "README.md: kept both lines\n")));
+
+      expect(run.mainLines).toEqual(["main: README.md — kept both lines"]);
+    });
+
+    it("launches a lane without a worktree without updating it first", async () => {
+      const update = vi.fn(async (): Promise<LaneUpdate> => ({ code: 0, stdout: "", stderr: "" }));
+
+      const { launched } = await updateBeforeLaunch([startingLane(170)], new Set(), { stopping: false }, update);
+
+      expect({ launched: launched.map((run) => run.lane.issue), updates: update.mock.calls.length }).toEqual({
+        launched: [170],
+        updates: 0,
+      });
+    });
+
+    it("starts no further update once a shutdown signal arrived during one", async () => {
+      await ensureIssueWorktree(170, factsOf);
+      await ensureIssueWorktree(171, factsOf);
+      const shutdown = { stopping: false };
+      const update = vi.fn(async (): Promise<LaneUpdate> => {
+        shutdown.stopping = true;
+        return { code: null, stdout: "", stderr: "" };
+      });
+
+      await updateBeforeLaunch([startingLane(170), startingLane(171)], new Set(), shutdown, update);
+
+      expect(update.mock.calls.length).toBe(1);
+    });
+
+    it("starts no update once the run is already stopping", async () => {
+      await ensureIssueWorktree(170, factsOf);
+      const update = vi.fn(async (): Promise<LaneUpdate> => ({ code: 0, stdout: "", stderr: "" }));
+
+      await updateBeforeLaunch([startingLane(170)], new Set(), { stopping: true }, update);
+
+      expect(update.mock.calls.length).toBe(0);
+    });
   });
 });

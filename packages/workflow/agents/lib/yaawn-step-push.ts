@@ -243,10 +243,11 @@ function abortRebase(worktree: string, run: GitRunner): void {
 }
 
 // A rebase that stops (a conflict, or a hook) is aborted, so HEAD is back on
-// the local commit and no rebase is left in progress.
+// the local commit and no rebase is left in progress. Merges are kept, so a
+// main merge is not flattened and main's commits keep their ids.
 function rebaseOrAbort(worktree: string, onto: string, run: GitRunner): void {
   try {
-    run(["-C", worktree, "rebase", "--quiet", onto]);
+    run(["-C", worktree, "rebase", "--rebase-merges", "--quiet", onto]);
   } catch {
     abortRebase(worktree, run);
     throw new StepPushFailure(rebaseAborted);
