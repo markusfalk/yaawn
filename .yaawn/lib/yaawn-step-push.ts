@@ -38,12 +38,19 @@ export interface StepPushRequest {
   issue: number;
   mainCopyOf?: () => string;
   run?: GitRunner;
+  // Called once the guards pass, before anything is staged, with the line a
+  // successful push reports, minus the commit id the commit has yet to get —
+  // so a file it writes into the worktree is part of the pushed commit.
+  beforeCommit?: (pushedLine: string) => void;
 }
 
 export interface StepPush {
   result: "pushed" | "nothing" | "failed";
   line: string;
 }
+
+type StepPushOptions = Required<Omit<StepPushRequest, "beforeCommit">> &
+  Pick<StepPushRequest, "beforeCommit">;
 
 // Each failure carries the cause the one "not pushed" line names.
 export class StepPushFailure extends Error {}
@@ -410,10 +417,14 @@ function pushOrKeepLocally(worktree: string, branch: string, target: PushTarget,
   }
 }
 
-function pushStep({ worktree, step, issue, mainCopyOf, run }: Required<StepPushRequest>): StepPush {
+const pushedLine = (step: string, issue: number, branch: string): string =>
+  `step-push: pushed ${step} for #${issue} to ${branch}`;
+
+function pushStep({ worktree, step, issue, mainCopyOf, run, beforeCommit }: StepPushOptions): StepPush {
   const mainCopyPath = mainCopyOf();
   const branch = safeIssueBranch(worktree, issue, mainCopyPath, run);
   const target = pushTarget(worktree, branch, mainCopyPath, run);
+  beforeCommit?.(pushedLine(step, issue, branch));
   stageAll(worktree, run);
   ensureNoSecretStaged(worktree, run);
   if (hasStagedChanges(worktree, run)) commitStaged(worktree, step, issue, run);
@@ -421,7 +432,7 @@ function pushStep({ worktree, step, issue, mainCopyOf, run }: Required<StepPushR
   pushOrKeepLocally(worktree, branch, target, run);
   return {
     result: "pushed",
-    line: `step-push: pushed ${step} for #${issue} to ${branch} (${shortHead(worktree, run)})`,
+    line: `${pushedLine(step, issue, branch)} (${shortHead(worktree, run)})`,
   };
 }
 
@@ -442,18 +453,21 @@ function printed(outcome: StepPush): StepPush {
 // local commits are pushed, and with none the result is `nothing`. A push rejected because the remote branch
 // moved ahead is rebased and retried once; a conflicting rebase is aborted.
 // All git calls use argument arrays; any failure yields one redacted line
-// that names its cause and the short SHA of a commit kept locally.
+// that names its cause and the short SHA of a commit kept locally. An
+// optional beforeCommit hook gets the pushed line without its commit id
+// after the guards; a hook that throws fails the step like a git error.
 export function commitAndPushStep({
   worktree,
   step,
   issue,
   mainCopyOf = mainCopy,
   run = gitUnattended,
+  beforeCommit,
 }: StepPushRequest): StepPush {
   const invalid = invalidInput(step, issue);
   if (invalid) return printed(failedLine(worktree, new StepPushFailure(invalid)));
   try {
-    return printed(pushStep({ worktree, step, issue, mainCopyOf, run }));
+    return printed(pushStep({ worktree, step, issue, mainCopyOf, run, beforeCommit }));
   } catch (error) {
     return printed(failedLine(worktree, error));
   }

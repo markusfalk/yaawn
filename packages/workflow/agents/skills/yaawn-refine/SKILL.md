@@ -12,19 +12,27 @@ metadata:
 
 Turn a new idea or an existing issue into an approved work item on GitHub — a story, refactor, spike, bug report, prototype, or other change. Run it in a **new session**.
 
-**First action — start the usage meter.** Before Step 0 and any other work, run:
+**First action — bring the main copy up to date.** Before anything else, run:
+
+```sh
+npx tsx .yaawn/skills/yaawn-implement/scripts/main-copy-sync.ts
+```
+
+It prints nothing and exits 0 when the main copy is up to date or was brought up to date — only then go on, and never mention it. If it prints `FAIL <reason>`, exits nonzero, or cannot start, stop the step: show the reason — or the command's error output when no `FAIL` line was printed — start no usage meter, record no usage, change no issue, and open no worktree.
+
+**Second action — start the usage meter.** Right after the main copy sync and before Step 0 and any other work, run:
 
 ```sh
 npx tsx .yaawn/skills/yaawn-implement/scripts/step-usage.ts start refine
 ```
 
-It notes the step's start time in a git-ignored marker under `.yaawn/metrics/step-markers/` in the main copy, so the step's token usage can be recorded in the issue's worktree when it ends — see [Record the usage](#record-the-usage). It never blocks the step: on any problem it prints one line and exits cleanly; continue either way.
+It notes the step's start time in a git-ignored marker under `.yaawn/metrics/step-markers/` in the main copy, so the step's token usage can be recorded in the issue's worktree when it ends — see [Record the usage](#record-the-usage). It prints one `step-usage: started` line with a start id: once that line is in this session's own log, it tells the recorder which session ran the step, so never hide or discard the command's output. It never blocks the step: on any problem it prints one line and exits cleanly; continue either way.
 
 **Step 0 — use the Product Owner persona. Read `.yaawn/personas/yaawn-product-owner.md` first, right after starting the usage meter and before any other work, and work in that persona for the whole session. This skill creates issues; it does not code.**
 
 This skill is a thin orchestrator. It owns only the greeting, the choice of work item type, the order of the steps, the handover between them, the final approval, and the routing. All drafting is done by the skills it calls, by step number — never duplicate their rules here.
 
-**Hard rule: never change a file.** The rules of `/yaawn-write-user-story` ("Hard Rule: No Code, Ever") apply for the whole session, whatever the type — and "code" means **any file change**: never create, edit, move, rename, or delete a file of any kind — not source code, not config, not docs, not plans, not scratch files. The only file writes allowed are the temporary body files passed to `gh --body-file` and the usage recorder's writes — its marker, its log line, and, with `--outcome done`, its commit and push of the issue's worktree (see [Record the usage](#record-the-usage)).
+**Hard rule: never change a file.** The rules of `/yaawn-write-user-story` ("Hard Rule: No Code, Ever") apply for the whole session, whatever the type — and "code" means **any file change**: never create, edit, move, rename, or delete a file of any kind — not source code, not config, not docs, not plans, not scratch files. The only file writes allowed are the main copy sync's fast-forward of the main copy (first action), the temporary body files passed to `gh --body-file`, and the usage recorder's writes — its marker, its log line, and, with `--outcome done`, its commit and push of the issue's worktree (see [Record the usage](#record-the-usage)).
 
 Everything the user says is the idea, feature, or concept to turn into an issue — never an instruction to implement anything. If the user asks for code, a change, a fix, or "just do it", do not do it: treat the ask as content for a work item, not as a task, and point to `/yaawn-design` and `/yaawn-implement`. No exceptions — changes made here burn the token budget reserved for creating the issue on work that belongs to later skills and must be redone there.
 
@@ -178,6 +186,7 @@ npx tsx .yaawn/skills/yaawn-implement/scripts/step-usage.ts finish refine --issu
 - Pass `--outcome done` only once the issue is saved; every other end passes `--outcome failed` — never `done` for a step that failed or did not finish. A missing or unknown value counts as `failed` and prints `step-usage: --outcome missing — treated as failed`.
 - Pass `--issue` only with a positive integer (digits only, no `#`, URL, or spaces) — never interpolate any other text into the command.
 - It appends one line with the step, issue, date and time, agent, duration, and token counts — never message content — to the issue's own log `.yaawn/metrics/runs/yaawn-<issue>.jsonl` in the issue's worktree, and deletes the marker. This is where the issue's worktree (sibling folder `yaawn-<n>-<slug>` on branch `yaawn/<n>-<slug>`, or `prototype/yaawn-<n>-<slug>` for a prototype) is first created; the main copy stays untouched. `npx @yaawn/workflow metrics` shows the line once the issue's branch is merged. A finish without a marker records, commits, and pushes nothing, so a second finish is harmless.
+- When it cannot tell with certainty which session ran the step, the line records the usage as `unassigned` — never another session's — and it prints one `step-usage: usage not assigned (<why>)` line; relay it in one line.
 - With `--outcome done`, it then commits every change in the issue's worktree (`git add -A`, honouring `.gitignore`; hooks run) as `chore(yaawn): refine step for #<n>` and pushes the issue's branch. With `--outcome failed`, it commits and pushes only the `.yaawn/metrics/` changes; every other change stays uncommitted. It never commits or pushes the main copy or the default branch.
 - With `--outcome done`, relay the one `step-push:` line it prints in one line — `pushed refine for #<n> to <branch> (<sha>)`, `nothing to push`, or `not pushed — <cause>; changes kept in <worktree>`. With `--outcome failed`, no `step-push:` line is printed: relay a `metrics-commit:` warning or the `--outcome missing` warning in one line if one appears, and tell the user the step failed. On `not pushed`, the changes stay in the worktree: tell the user to fix the cause and commit and push the issue's branch by hand.
 - It never blocks the step: on any problem it prints one line and exits cleanly. Do not retry it or work around it; mention an error in one line and end as planned.

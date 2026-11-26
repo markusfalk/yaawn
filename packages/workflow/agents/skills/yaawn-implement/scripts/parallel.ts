@@ -211,24 +211,35 @@ export function commitLaneMetrics(
     );
 }
 
-// A done lane's implement step ended green: all its changes are committed and
-// pushed to its issue branch, and the one step-push line joins its result
-// block. The result file is rewritten after the push, so the line stays
-// uncommitted until verify's green commit carries it. commitAndPushStep never
-// throws, so one lane's failed push never keeps the other lanes or the exit.
+// A done lane's implement step ended green: all its changes, its result
+// included, are committed and pushed to its issue branch, so its worktree
+// ends clean. The one step-push line joins the result before the commit —
+// without the commit id, which only the commit makes — so the pushed result
+// names where it went. A failure rewrites that line to its cause: the one
+// change it adds to what the failure kept. With nothing to push, the branch
+// already holds this very result, line included, and it stays.
+// commitAndPushStep never throws, so one lane's failed push never keeps the
+// other lanes or the exit.
+function pushDoneLane(run: LaneRun, mainCopyOf: () => string): void {
+  const resultBeforePush = run.result;
+  const recordPushLine = (line: string): void => {
+    run.result = `${resultBeforePush}\n\n${line}`;
+    writeLiveResult(run);
+  };
+  const outcome = commitAndPushStep({
+    worktree: run.worktree,
+    step: "implement",
+    issue: run.lane.issue,
+    mainCopyOf,
+    beforeCommit: recordPushLine,
+  });
+  if (outcome.result === "failed") recordPushLine(outcome.line);
+}
+
 function pushDoneLanes(runs: LaneRun[], mainCopyOf: () => string): void {
   runs
     .filter((run) => isDone(run) && existsSync(run.worktree))
-    .forEach((run) => {
-      const { line } = commitAndPushStep({
-        worktree: run.worktree,
-        step: "implement",
-        issue: run.lane.issue,
-        mainCopyOf,
-      });
-      run.result = `${run.result}\n\n${line}`;
-      writeLiveResult(run);
-    });
+    .forEach((run) => pushDoneLane(run, mainCopyOf));
 }
 
 // Ends the implement step of every lane: done lanes are committed and pushed,

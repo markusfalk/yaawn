@@ -66,13 +66,15 @@ type Paint = (text: string) => string;
  * barSplit is the split drawn as a bar, undefined for a row without one. peak is the recorded peak context that
  * colours the bar against the limit, like the limit check; the bar's tokens are summed over every turn and run, so
  * they are never compared with the limit. Step, stage and total rows, and session and run rows without a recorded
- * peak, have none and keep the brand colour.
+ * peak, have none and keep the brand colour. unassigned marks a run row whose session could not be named: it shows
+ * "unassigned" instead of "no data".
  */
 interface DetailsRow {
   readonly indent: string;
   readonly name: string;
   readonly partial: boolean;
   readonly cells: readonly string[] | undefined;
+  readonly unassigned?: boolean;
   readonly duration: string;
   readonly barSplit: TokenSplit | undefined;
   readonly peak: number | undefined;
@@ -358,6 +360,7 @@ function runRow(step: RunStep, run: StepRunRow, messages: Messages): DetailsRow 
     name: oneLine(stepRunName(step, run.time, messages)),
     partial: false,
     cells: tokenCells(run.tokens, messages),
+    unassigned: run.unassigned,
     duration: formatDuration(run.durationMs),
     barSplit: run.tokens?.split,
     peak: run.peak,
@@ -483,7 +486,8 @@ function titleRow(nameTitle: string, titles: readonly string[], layout: DetailsL
 
 /**
  * A row: the name cut to the name column with its partial marker kept, the bar, then the shown numbers and the
- * duration; a row without usage has no bar and "no data" instead of the token numbers, its duration still aligned.
+ * duration; a row without usage has no bar and "no data" (or "unassigned") instead of the token numbers, its duration
+ * still aligned.
  */
 function tableRow(
   row: DetailsRow,
@@ -500,7 +504,14 @@ function tableRow(
   const { cells } = row;
   const numbers =
     cells === undefined
-      ? [noDataCell(messages, numbersWidthOf(tokenColumns, layout.numberWidths) - COLUMN_GAP.length, palette), duration]
+      ? [
+          noDataCell(
+            row.unassigned === true ? messages.metricsUnassigned : messages.metricsNoTokens,
+            numbersWidthOf(tokenColumns, layout.numberWidths) - COLUMN_GAP.length,
+            palette,
+          ),
+          duration,
+        ]
       : [
           ...tokenColumns.flatMap((column) => {
             const cell = cells[column];
@@ -513,9 +524,9 @@ function tableRow(
   return [name, padPainted(barText, layout.barWidth, paint), ...numbers].join(COLUMN_GAP).trimEnd();
 }
 
-/** "no data" padded to the width of the token columns it stands in for. */
-function noDataCell(messages: Messages, width: number, palette: Palette): string {
-  const text = oneLine(messages.metricsNoTokens);
+/** "no data" or "unassigned" padded to the width of the token columns it stands in for. */
+function noDataCell(message: string, width: number, palette: Palette): string {
+  const text = oneLine(message);
   return palette.muted(text) + " ".repeat(Math.max(0, width - Array.from(text).length));
 }
 

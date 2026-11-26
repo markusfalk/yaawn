@@ -12,6 +12,7 @@ import {
 import { isBareLayout } from "../../../lib/yaawn-porcelain.js";
 import { isPrototype } from "../../../lib/yaawn-worktree-names.js";
 import {
+  bareLayoutRequired,
   registeredWorktrees,
   uncommittedChanges,
 } from "../../../lib/yaawn-worktrees.js";
@@ -120,9 +121,7 @@ async function bareLayoutFailures(): Promise<string[]> {
   if (layout.failures.length > 0) return layout.failures;
   return layout.value
     ? []
-    : [
-        "this repository does not use the bare-repo layout (project root = bare .git, main copy in <project>/main) — set it up as described in .yaawn/yaawn-worktrees.md, or stay on the previous @yaawn/workflow version",
-      ];
+    : [bareLayoutRequired];
 }
 
 // Reporting only: pre-flight fetches to count commits but never merges.

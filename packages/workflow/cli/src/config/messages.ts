@@ -117,6 +117,7 @@ const MESSAGE_KEYS = [
   "metricsRunsFailed",
   "metricsRunsStopped",
   "metricsNoTokens",
+  "metricsUnassigned",
   "metricsIssueDetailsTitle",
   "metricsNoTerminal",
   "metricsPickerFailed",

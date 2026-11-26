@@ -1,4 +1,6 @@
+import { randomBytes } from "node:crypto";
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -16,16 +18,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type StepContext,
   agentHomes,
-  detectAgent,
   finishStep,
-  newestClaudeSession,
-  newestCodexSession,
-  newestCopilotSession,
-  newestVibeSession,
   parseStepCommand,
   runStepUsage,
   startStep,
 } from "./step-usage.js";
+import {
+  claudeSessions,
+  codexSessions,
+  copilotSessions,
+  vibeSessions,
+} from "./step-session.js";
 import {
   committedFiles,
   gitIn,
@@ -37,9 +40,18 @@ import {
   warnings,
 } from "./temp-git.fixture.js";
 
+// Randomness is a system boundary: one test needs a predictable marker name.
+vi.mock("node:crypto", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:crypto")>();
+  return { ...actual, randomBytes: vi.fn(actual.randomBytes) };
+});
+
 const sessionId = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const startedAt = new Date("2026-11-07T10:00:00.000Z");
 const finishedAt = new Date("2026-11-07T10:05:00.000Z");
+// After the start and before the finish: when the step's own log was last
+// written in tests where another session's log is written later.
+const midStep = new Date("2026-11-07T10:04:00.000Z");
 
 const usageRecord = (
   timestamp: string,
@@ -88,28 +100,53 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+// A command run in a session whose agent names no session, like Vibe.
 const context = (now: Date, issueWorktree: string | null = worktree): StepContext => ({
   mainCopy,
   copilotHome,
   claudeHome,
   vibeHome,
   codexHome,
+  identities: [],
   now,
   issueWorktree: () => Promise.resolve(issueWorktree),
 });
 
+const withIdentities = (
+  now: Date,
+  identities: StepContext["identities"],
+): StepContext => ({ ...context(now), identities });
+
+const appendLines = (file: string, lines: string[]): void =>
+  appendFileSync(file, lines.join("\n") + "\n");
+
+// What the agent writes to its own session log when `start` prints its line.
+const startLine = (startId: string): string => `step-usage: started the step (start id ${startId})`;
+
+const copilotStartOutput = (startId: string): string =>
+  JSON.stringify({
+    type: "tool.execution_complete",
+    timestamp: "2026-11-07T10:00:01.000Z",
+    data: { success: true, result: { content: startLine(startId) } },
+  });
+
+// Starts the step as Copilot would run it: the start line lands in the
+// Copilot session's events log.
+const startInCopilot = (step: Parameters<typeof startStep>[0], ctx = context(startedAt)): string => {
+  const startId = startStep(step, ctx);
+  appendLines(eventsPath, [copilotStartOutput(startId)]);
+  return startId;
+};
+
 describe("step usage", () => {
   it("logs a Copilot step's usage from its start marker to its finish, main agent and subagents together", async () => {
-    startStep("design", context(startedAt));
-    writeFileSync(
-      eventsPath,
-      [
-        usageRecord("2026-11-07T09:59:59.000Z", { input: 900, cached: 900, output: 900 }),
-        usageRecord("2026-11-07T10:01:00.000Z", { input: 1_000, cached: 400, output: 50 }, "user"),
-        usageRecord("2026-11-07T10:02:00.000Z", { input: 3_000, cached: 2_000, output: 70 }),
-        usageRecord("2026-11-07T10:06:00.000Z", { input: 800, cached: 800, output: 800 }),
-      ].join("\n") + "\n",
-    );
+    startInCopilot("design");
+    appendLines(eventsPath, [
+      usageRecord("2026-11-07T09:59:59.000Z", { input: 900, cached: 900, output: 900 }),
+      usageRecord("2026-11-07T10:01:00.000Z", { input: 1_000, cached: 400, output: 50 }, "user"),
+      usageRecord("2026-11-07T10:02:00.000Z", { input: 3_000, cached: 2_000, output: 70 }),
+      usageRecord("2026-11-07T10:06:00.000Z", { input: 800, cached: 800, output: 800 }),
+    ]);
 
     await finishStep("design", 115, context(finishedAt));
 
@@ -141,15 +178,25 @@ describe("step usage", () => {
     const markersDir = path.join(mainCopy, ".yaawn", "metrics", "step-markers");
     expect(existsSync(markersDir) ? readdirSync(markersDir) : []).toEqual([]);
   });
+
+  it("prints the start id on start, so the agent writes it to its own session log", async () => {
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await runStepUsage(["start", "design"], () => context(startedAt));
+
+    expect(stdout).toHaveBeenCalledWith(
+      expect.stringMatching(/^step-usage: started the design step \(start id [0-9a-f]{32}\)$/),
+    );
+    stdout.mockRestore();
+  });
 });
 
 const logPath = (): string =>
   path.join(worktree, ".yaawn", "metrics", "runs", "yaawn-115.jsonl");
 
-const markers = (): string[] => {
-  const markersDir = path.join(mainCopy, ".yaawn", "metrics", "step-markers");
-  return existsSync(markersDir) ? readdirSync(markersDir) : [];
-};
+const markersPath = (): string => path.join(mainCopy, ".yaawn", "metrics", "step-markers");
+
+const markers = (): string[] => (existsSync(markersPath()) ? readdirSync(markersPath()) : []);
 
 const loggedLines = (): unknown[] =>
   existsSync(logPath())
@@ -157,23 +204,9 @@ const loggedLines = (): unknown[] =>
     : [];
 
 const oneRecordInWindow = (): void =>
-  writeFileSync(
-    eventsPath,
-    `${usageRecord("2026-11-07T10:01:00.000Z", { input: 1_000, cached: 400, output: 50 })}\n`,
-  );
-
-// A second Copilot session whose log changed after the first one's: from
-// now on it is the newest agent session on the machine.
-const newerCopilotSession = (): void => {
-  utimesSync(eventsPath, new Date(0), new Date(0));
-  const newerDir = path.join(
-    copilotHome,
-    "session-state",
-    "9b7e6a5f-4d3c-4b2a-8f1e-d9c8b7a69584",
-  );
-  mkdirSync(newerDir, { recursive: true });
-  writeFileSync(path.join(newerDir, "events.jsonl"), "");
-};
+  appendLines(eventsPath, [
+    usageRecord("2026-11-07T10:01:00.000Z", { input: 1_000, cached: 400, output: 50 }),
+  ]);
 
 describe("agent homes", () => {
   it("reads Claude's sessions from the folder CLAUDE_CONFIG_DIR names", () => {
@@ -201,7 +234,7 @@ describe("step usage hardening", () => {
   });
 
   it("records nothing on a second finish without a new start", async () => {
-    startStep("document", context(startedAt));
+    startInCopilot("document");
     oneRecordInWindow();
     await finishStep("document", 115, context(finishedAt));
 
@@ -210,35 +243,38 @@ describe("step usage hardening", () => {
     expect(loggedLines()).toHaveLength(1);
   });
 
-  it("counts from the newest start when a stale marker is left behind", async () => {
-    startStep("verify", context(new Date("2026-11-06T08:00:00.000Z")));
-    startStep("verify", context(startedAt));
-    writeFileSync(
-      eventsPath,
-      [
-        usageRecord("2026-11-06T09:00:00.000Z", { input: 900, cached: 900, output: 900 }),
-        usageRecord("2026-11-07T10:01:00.000Z", { input: 1_000, cached: 400, output: 50 }),
-      ].join("\n") + "\n",
-    );
+  it("counts from the newest start when the same session started the step twice", async () => {
+    startInCopilot("verify", context(new Date("2026-11-07T08:00:00.000Z")));
+    startInCopilot("verify");
+    appendLines(eventsPath, [
+      usageRecord("2026-11-07T09:00:00.000Z", { input: 900, cached: 900, output: 900 }),
+      usageRecord("2026-11-07T10:01:00.000Z", { input: 1_000, cached: 400, output: 50 }),
+    ]);
 
     const record = await finishStep("verify", 115, context(finishedAt));
 
-    expect(record?.durationMs).toBe(300_000);
-    expect(record?.sessions[0]?.usage).toEqual({
-      allAgents: { inputTokens: 1_000, cachedTokens: 400, outputTokens: 50 },
+    expect(record).toMatchObject({
+      durationMs: 300_000,
+      sessions: [{ usage: { allAgents: { inputTokens: 1_000, cachedTokens: 400, outputTokens: 50 } } }],
     });
   });
 
+  it("clears every marker of a step the same session started twice", async () => {
+    startInCopilot("verify", context(new Date("2026-11-07T08:00:00.000Z")));
+    startInCopilot("verify");
+
+    await finishStep("verify", 115, context(finishedAt));
+
+    expect(markers()).toEqual([]);
+  });
+
   it("logs no data and skips malformed lines when the window holds no usable record", async () => {
-    startStep("refine", context(startedAt));
-    writeFileSync(
-      eventsPath,
-      [
-        "not json",
-        '{"type":"session.usage_record","timestamp":"2026-11-07T10:01:00.000Z","data":{"usage":{"inputTokens":-5,"outputTokens":"many"}}}',
-        '{"type":"session.usage_record","timestamp":"garbage","data":{"usage":{"inputTokens":5,"outputTokens":5}}}',
-      ].join("\n") + "\n",
-    );
+    startInCopilot("refine");
+    appendLines(eventsPath, [
+      "not json",
+      '{"type":"session.usage_record","timestamp":"2026-11-07T10:01:00.000Z","data":{"usage":{"inputTokens":-5,"outputTokens":"many"}}}',
+      '{"type":"session.usage_record","timestamp":"garbage","data":{"usage":{"inputTokens":5,"outputTokens":5}}}',
+    ]);
 
     const record = await finishStep("refine", 115, context(finishedAt));
 
@@ -247,7 +283,7 @@ describe("step usage hardening", () => {
   });
 
   it("records nothing without an issue and still clears the marker", async () => {
-    startStep("refine", context(startedAt));
+    startInCopilot("refine");
     oneRecordInWindow();
 
     expect(await finishStep("refine", undefined, context(finishedAt))).toBeNull();
@@ -257,7 +293,7 @@ describe("step usage hardening", () => {
   });
 
   it("records nothing when the issue has no worktree and still clears the marker", async () => {
-    startStep("verify", context(startedAt));
+    startInCopilot("verify");
     oneRecordInWindow();
 
     expect(await finishStep("verify", 115, context(finishedAt, null))).toBeNull();
@@ -266,23 +302,9 @@ describe("step usage hardening", () => {
     expect(markers()).toEqual([]);
   });
 
-  it("says so when another agent session became the newest since the step started", async () => {
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
-    startStep("document", context(startedAt));
-    newerCopilotSession();
-
-    await finishStep("document", 115, context(finishedAt));
-
-    expect(stderr).toHaveBeenCalledWith(
-      expect.stringMatching(/^step-usage: not recorded \(the document step was started in another session/),
-    );
-    stderr.mockRestore();
-  });
-
   it("stays silent on a finish when no session started the step", async () => {
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
-    startStep("design", context(startedAt));
-    newerCopilotSession();
+    startInCopilot("design");
 
     await finishStep("document", 115, context(finishedAt));
 
@@ -292,8 +314,7 @@ describe("step usage hardening", () => {
 
   it("stays silent about a marker another session left more than twelve hours ago", async () => {
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
-    startStep("document", context(new Date("2026-11-06T22:04:59.000Z")));
-    newerCopilotSession();
+    startInCopilot("document", context(new Date("2026-11-06T22:04:59.000Z")));
 
     await finishStep("document", 115, context(finishedAt));
 
@@ -301,75 +322,58 @@ describe("step usage hardening", () => {
     stderr.mockRestore();
   });
 
+  it("deletes the markers past their lifetime at the next start", () => {
+    startInCopilot("document");
+    const [expired] = markers();
+    utimesSync(path.join(markersPath(), String(expired)), new Date(0), new Date(0));
+
+    startInCopilot("design");
+
+    expect(markers()).not.toContain(expired);
+  });
+
+  it("names a marker after part of its start id only, so listing the markers reveals none", () => {
+    const startId = startInCopilot("document");
+
+    expect(markers().join("\n")).not.toContain(startId);
+  });
+
   it.skipIf(process.getuid?.() === 0)(
-    "logs no data and warns when the session log cannot be read",
+    "records the usage as not assigned and warns when the session log cannot be read",
     async () => {
       const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
-      startStep("design", context(startedAt));
+      startInCopilot("design");
       oneRecordInWindow();
       chmodSync(eventsPath, 0o000);
 
       const record = await finishStep("design", 115, context(finishedAt));
 
-      expect(record?.sessions[0]).toMatchObject({ usage: null, peakContext: null });
-      expect(loggedLines()).toHaveLength(1);
+      expect(record).toMatchObject({ unassigned: true, sessions: [{ usage: null, peakContext: null }] });
       expect(stderr).toHaveBeenCalledWith(
-        expect.stringMatching(/^step-usage: could not read the Copilot usage .*no data$/),
+        expect.stringMatching(/^step-usage: could not search the copilot session .*\(.+\)$/),
       );
       stderr.mockRestore();
     },
   );
 
-  it("logs no data and warns when no session log is found", async () => {
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
-    rmSync(copilotHome, { recursive: true });
-    startStep("design", context(startedAt));
-
-    const record = await finishStep("design", 115, context(finishedAt));
-
-    expect(record?.sessions[0]).toMatchObject({ usage: null, peakContext: null });
-    expect(stderr).toHaveBeenCalledWith(
-      "step-usage: no Copilot, Claude, Vibe or Codex session log found; recorded as no data",
-    );
-    stderr.mockRestore();
-  },
-  );
-
-  it("ignores session directories that are not UUIDs", async () => {
-    const planted = path.join(copilotHome, "session-state", "..evil");
-    mkdirSync(planted);
-    writeFileSync(path.join(planted, "events.jsonl"), "");
-    utimesSync(eventsPath, new Date(0), new Date(0));
-
-    expect(newestCopilotSession(copilotHome)?.sessionId).toBe(sessionId);
-  });
-
-  it("ignores a session whose events log is a symlink", async () => {
-    const target = path.join(dir, "elsewhere.jsonl");
-    writeFileSync(target, "");
-    rmSync(eventsPath);
-    symlinkSync(target, eventsPath);
-
-    expect(newestCopilotSession(copilotHome)).toBeNull();
-  });
-
   it("refuses to write a marker through a symlinked marker file", async () => {
+    vi.mocked(randomBytes).mockImplementation(((size: number) => Buffer.alloc(size, 1)) as typeof randomBytes);
     const outside = path.join(dir, "outside.json");
     writeFileSync(outside, "keep");
-    const markers = path.join(mainCopy, ".yaawn", "metrics", "step-markers");
-    mkdirSync(markers, { recursive: true });
-    symlinkSync(outside, path.join(markers, `copilot-${sessionId}-document.json`));
+    mkdirSync(markersPath(), { recursive: true });
+    symlinkSync(outside, path.join(markersPath(), "document-0101010101010101.json"));
 
     expect(() => startStep("document", context(startedAt))).toThrow();
 
     expect(readFileSync(outside, "utf-8")).toBe("keep");
+    vi.mocked(randomBytes).mockRestore();
   });
 
   it("refuses to write a marker into a symlinked marker folder", async () => {
     const outside = path.join(dir, "outside");
     mkdirSync(outside);
     mkdirSync(path.join(mainCopy, ".yaawn", "metrics"), { recursive: true });
-    symlinkSync(outside, path.join(mainCopy, ".yaawn", "metrics", "step-markers"));
+    symlinkSync(outside, markersPath());
 
     expect(() => startStep("document", context(startedAt))).toThrow();
 
@@ -379,7 +383,7 @@ describe("step usage hardening", () => {
   it("refuses to append through a symlinked log and still clears the marker", async () => {
     const outside = path.join(dir, "outside.jsonl");
     writeFileSync(outside, "");
-    startStep("document", context(startedAt));
+    startInCopilot("document");
     oneRecordInWindow();
     mkdirSync(path.dirname(logPath()), { recursive: true });
     symlinkSync(outside, logPath());
@@ -414,7 +418,7 @@ describe("step usage hardening", () => {
 
   it("never throws from the command line, even on invalid input or a failing write", async () => {
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
-    startStep("document", context(startedAt));
+    startInCopilot("document");
     mkdirSync(path.dirname(logPath()), { recursive: true });
     symlinkSync(path.join(dir, "outside.jsonl"), logPath());
 
@@ -435,7 +439,7 @@ describe("step usage auto-commit", () => {
     initGitRepo(worktree);
     initRemote(worktree);
     writeFileSync(path.join(worktree, "notes.md"), "the human's work\n");
-    startStep("design", context(startedAt));
+    startInCopilot("design");
     oneRecordInWindow();
 
     await finishStep("design", 115, context(finishedAt));
@@ -456,7 +460,7 @@ describe("step usage auto-commit", () => {
     initRemote(mainCopy);
     gitIn(mainCopy, ["worktree", "add", "-q", "-b", branch, worktree]);
     writeFileSync(path.join(worktree, "notes.md"), "the step's work\n");
-    startStep("design", context(startedAt));
+    startInCopilot("design");
     oneRecordInWindow();
 
     await runStepUsage(
@@ -504,7 +508,7 @@ describe("step usage on a step that did not end green", () => {
     initGitRepo(worktree);
     initRemote(worktree);
     writeFileSync(path.join(worktree, "notes.md"), "the failed step's work\n");
-    startStep("design", context(startedAt));
+    startInCopilot("design");
     oneRecordInWindow();
 
     await finishDesign(["--outcome", "failed"]);
@@ -524,7 +528,7 @@ describe("step usage on a step that did not end green", () => {
     writeFileSync(path.join(worktree, "notes.md"), "the failed step's work\n");
     gitIn(worktree, ["add", "notes.md"]);
     gitIn(worktree, ["commit", "-q", "-m", "the failed step's work"]);
-    startStep("design", context(startedAt));
+    startInCopilot("design");
     oneRecordInWindow();
 
     await finishDesign(["--outcome", "failed"]);
@@ -547,7 +551,7 @@ describe("step usage on a step that did not end green", () => {
     initGitRepo(worktree);
     initRemote(worktree);
     writeFileSync(path.join(worktree, "notes.md"), "the step's work\n");
-    startStep("design", context(startedAt));
+    startInCopilot("design");
     oneRecordInWindow();
 
     await finishDesign(outcomeFlags);
@@ -570,7 +574,7 @@ describe("step usage on a step that did not end green", () => {
     initRemote(mainCopy);
     writeFileSync(path.join(mainCopy, "notes.md"), "the human's work\n");
     const before = head(mainCopy);
-    startStep("design", context(startedAt));
+    startInCopilot("design");
     oneRecordInWindow();
 
     await runStepUsage(
@@ -611,11 +615,21 @@ const claudeMessage = (
     },
   });
 
+const claudeStartOutput = (startId: string): string =>
+  JSON.stringify({
+    type: "user",
+    timestamp: "2026-11-07T10:00:01.000Z",
+    message: { role: "user", content: [{ type: "tool_result", content: startLine(startId) }] },
+  });
+
 const claudeProject = (): string => {
   const project = path.join(claudeHome, "projects", "-Users-dev-yaawn");
   mkdirSync(project, { recursive: true });
   return project;
 };
+
+const claudeContext = (now: Date, id = claudeSessionId): StepContext =>
+  withIdentities(now, [{ agent: "claude", sessionId: id }]);
 
 const vibeSessionId = "3b241101-e2bb-4255-8caf-4136c566a962";
 
@@ -627,6 +641,17 @@ const unifiedVibeSession = (): string => {
     JSON.stringify({ session_id: vibeSessionId, parent_session_id: null, child_sessions: [], stats: null }),
   );
   return sessionDir;
+};
+
+// Starts the step as Vibe would run it: the command's output lands in a
+// content chunk of the session's own folder.
+const startInVibe = (step: Parameters<typeof startStep>[0], sessionDir: string): void => {
+  const startId = startStep(step, context(startedAt));
+  mkdirSync(path.join(sessionDir, "chunks"), { recursive: true });
+  writeFileSync(
+    path.join(sessionDir, "chunks", `${startId.slice(0, 8)}.json`),
+    JSON.stringify([{ role: "tool", content: [{ text: JSON.stringify({ stdout: startLine(startId) }) }] }]),
+  );
 };
 
 const vibeCall = (
@@ -659,7 +684,7 @@ const vibeCall = (
     },
   });
 
-// An older unified session beside the parent, so it is never the newest one.
+// A unified session beside the parent, linked to it or a stranger.
 const childVibeSession = (id: string, parentId: string | null, calls: string[]): string => {
   const childDir = path.join(vibeHome, "logs", "session", "unified", id);
   mkdirSync(path.join(childDir, "journal"), { recursive: true });
@@ -668,46 +693,33 @@ const childVibeSession = (id: string, parentId: string | null, calls: string[]):
     JSON.stringify({ session_id: id, parent_session_id: parentId, child_sessions: [] }),
   );
   writeFileSync(path.join(childDir, "journal", "000001.jsonl"), calls.join("\n") + "\n");
-  utimesSync(path.join(childDir, "meta.json"), new Date(0), new Date(0));
-  utimesSync(childDir, new Date(0), new Date(0));
   return childDir;
 };
 
-const markerNames = (): string[] =>
-  readdirSync(path.join(mainCopy, ".yaawn", "metrics", "step-markers"));
+const writeVibeJournal = (sessionDir: string, name: string, lines: string[]): void =>
+  writeFileSync(path.join(sessionDir, "journal", name), lines.join("\n") + "\n");
 
 describe("step usage for Claude and Vibe", () => {
-  beforeEach(() => {
-    utimesSync(eventsPath, new Date(0), new Date(0));
-  });
-
   it("logs a Claude step's usage over the window, each message once, subagent transcripts included", async () => {
     const project = claudeProject();
     const transcript = path.join(project, `${claudeSessionId}.jsonl`);
-    writeFileSync(transcript, "");
-    startStep("design", context(startedAt));
-    expect(markerNames()).toEqual([`claude-${claudeSessionId}-design.json`]);
-    writeFileSync(
-      transcript,
-      [
-        claudeMessage("2026-11-07T09:59:00.000Z", "msg_old", { input: 9, creation: 9, read: 9, output: 9 }),
-        claudeMessage("2026-11-07T10:01:00.000Z", "msg_1", { input: 10, creation: 100, read: 1_000, output: 5 }),
-        claudeMessage("2026-11-07T10:01:00.000Z", "msg_1", { input: 10, creation: 100, read: 1_000, output: 5 }),
-        claudeMessage("2026-11-07T10:02:00.000Z", "msg_2", { input: 20, creation: 0, read: 3_000, output: 7 }, true),
-        claudeMessage("2026-11-07T10:06:00.000Z", "msg_new", { input: 9, creation: 9, read: 9, output: 9 }),
-      ].join("\n") + "\n",
-    );
+    const startId = startStep("design", claudeContext(startedAt));
+    appendLines(transcript, [
+      claudeStartOutput(startId),
+      claudeMessage("2026-11-07T09:59:00.000Z", "msg_old", { input: 9, creation: 9, read: 9, output: 9 }),
+      claudeMessage("2026-11-07T10:01:00.000Z", "msg_1", { input: 10, creation: 100, read: 1_000, output: 5 }),
+      claudeMessage("2026-11-07T10:01:00.000Z", "msg_1", { input: 10, creation: 100, read: 1_000, output: 5 }),
+      claudeMessage("2026-11-07T10:02:00.000Z", "msg_2", { input: 20, creation: 0, read: 3_000, output: 7 }, true),
+      claudeMessage("2026-11-07T10:06:00.000Z", "msg_new", { input: 9, creation: 9, read: 9, output: 9 }),
+    ]);
     const subagents = path.join(project, claudeSessionId, "subagents");
     mkdirSync(subagents, { recursive: true });
-    writeFileSync(
-      path.join(subagents, "agent-a1.jsonl"),
-      [
-        claudeMessage("2026-11-07T10:02:00.000Z", "msg_2", { input: 20, creation: 0, read: 3_000, output: 7 }, true),
-        claudeMessage("2026-11-07T10:03:00.000Z", "msg_3", { input: 30, creation: 200, read: 500, output: 11 }, true),
-      ].join("\n") + "\n",
-    );
+    appendLines(path.join(subagents, "agent-a1.jsonl"), [
+      claudeMessage("2026-11-07T10:02:00.000Z", "msg_2", { input: 20, creation: 0, read: 3_000, output: 7 }, true),
+      claudeMessage("2026-11-07T10:03:00.000Z", "msg_3", { input: 30, creation: 200, read: 500, output: 11 }, true),
+    ]);
 
-    const record = await finishStep("design", 115, context(finishedAt));
+    const record = await finishStep("design", 115, claudeContext(finishedAt));
 
     expect(record).toMatchObject({ agent: "claude", step: "design", issue: 115 });
     expect(record?.sessions[0]).toEqual({
@@ -723,16 +735,13 @@ describe("step usage for Claude and Vibe", () => {
 
   it("logs a unified Vibe step's usage and peak over the window from the session journal", async () => {
     const sessionDir = unifiedVibeSession();
-    startStep("verify", context(startedAt));
-    writeFileSync(
-      path.join(sessionDir, "journal", "000001.jsonl"),
-      [
-        vibeCall("2026-11-07T09:59:00.000Z", "act-old", { input: 9_000, cached: 9, output: 9 }),
-        vibeCall("2026-11-07T10:01:00.000Z", "act-1", { input: 2_000, cached: 500, output: 40 }),
-        vibeCall("2026-11-07T10:03:00.000Z", "act-2", { input: 5_000, cached: 3_000, output: 60 }),
-        vibeCall("2026-11-07T10:06:00.000Z", "act-new", { input: 9_000, cached: 9, output: 9 }),
-      ].join("\n") + "\n",
-    );
+    startInVibe("verify", sessionDir);
+    writeVibeJournal(sessionDir, "000001.jsonl", [
+      vibeCall("2026-11-07T09:59:00.000Z", "act-old", { input: 9_000, cached: 9, output: 9 }),
+      vibeCall("2026-11-07T10:01:00.000Z", "act-1", { input: 2_000, cached: 500, output: 40 }),
+      vibeCall("2026-11-07T10:03:00.000Z", "act-2", { input: 5_000, cached: 3_000, output: 60 }),
+      vibeCall("2026-11-07T10:06:00.000Z", "act-new", { input: 9_000, cached: 9, output: 9 }),
+    ]);
 
     const record = await finishStep("verify", 115, context(finishedAt));
 
@@ -771,11 +780,10 @@ describe("step usage for Claude and Vibe", () => {
     childVibeSession(strangerId, null, [
       vibeCall("2026-11-07T10:02:00.000Z", "act-stranger", { input: 9_000, cached: 9, output: 9 }),
     ]);
-    startStep("refine", context(startedAt));
-    writeFileSync(
-      path.join(sessionDir, "journal", "000001.jsonl"),
-      vibeCall("2026-11-07T10:01:00.000Z", "act-1", { input: 2_000, cached: 500, output: 40 }) + "\n",
-    );
+    startInVibe("refine", sessionDir);
+    writeVibeJournal(sessionDir, "000001.jsonl", [
+      vibeCall("2026-11-07T10:01:00.000Z", "act-1", { input: 2_000, cached: 500, output: 40 }),
+    ]);
 
     const record = await finishStep("refine", 115, context(finishedAt));
 
@@ -783,72 +791,20 @@ describe("step usage for Claude and Vibe", () => {
       allAgents: { inputTokens: 3_200, cachedTokens: 800, outputTokens: 52 },
     });
   });
-
-  it("detects a Vibe session only with a real meta.json and names its marker after the session", () => {
-    const sessionsDir = path.join(vibeHome, "logs", "session");
-    mkdirSync(path.join(sessionsDir, "continue-pointers"), { recursive: true });
-    mkdirSync(path.join(sessionsDir, "unified", "not-a-uuid"), { recursive: true });
-    writeFileSync(path.join(sessionsDir, "unified", "not-a-uuid", "meta.json"), "{}");
-    expect(newestVibeSession(vibeHome)).toBeNull();
-
-    const legacyDir = path.join(sessionsDir, "session_20261107_095000_abcd1234");
-    mkdirSync(legacyDir);
-    writeFileSync(path.join(legacyDir, "meta.json"), "{}");
-    utimesSync(legacyDir, new Date(0), new Date(0));
-    utimesSync(path.join(legacyDir, "meta.json"), new Date(0), new Date(0));
-    expect(newestVibeSession(vibeHome)).toMatchObject({
-      format: "legacy",
-      sessionId: "session_20261107_095000_abcd1234",
-    });
-
-    unifiedVibeSession();
-    expect(newestVibeSession(vibeHome)).toMatchObject({ format: "unified", sessionId: vibeSessionId });
-    startStep("document", context(startedAt));
-    expect(markerNames()).toEqual([`vibe-${vibeSessionId}-document.json`]);
-  });
-
-  it("detects the agent from the newest session", () => {
-    writeFileSync(path.join(claudeProject(), `${claudeSessionId}.jsonl`), "");
-
-    expect(detectAgent(context(finishedAt))).toBe("claude");
-  });
-
-  it("names the agent unknown when no session log is found", () => {
-    rmSync(copilotHome, { recursive: true });
-
-    expect(detectAgent(context(finishedAt))).toBe("unknown");
-  });
-
-  it("ignores a symlinked or non-UUID Claude transcript", async () => {
-    const project = claudeProject();
-    const outside = path.join(dir, "outside.jsonl");
-    writeFileSync(outside, "");
-    symlinkSync(outside, path.join(project, `${claudeSessionId}.jsonl`));
-    writeFileSync(path.join(project, "not-a-uuid.jsonl"), "");
-
-    expect(newestClaudeSession(claudeHome)).toBeNull();
-  });
 });
-
-const writeVibeJournal = (sessionDir: string, name: string, lines: string[]): void =>
-  writeFileSync(path.join(sessionDir, "journal", name), lines.join("\n") + "\n");
-
-const withSessionMeta = (sessionDir: string, childIds: string[]): void =>
-  writeFileSync(
-    path.join(sessionDir, "meta.json"),
-    JSON.stringify({ session_id: vibeSessionId, parent_session_id: null, child_sessions: childIds }),
-  );
 
 describe("unified Vibe step usage hardening", () => {
   const childId = "5d3a2c1b-0f9e-4d8c-b7a6-958473625140";
 
-  beforeEach(() => {
-    utimesSync(eventsPath, new Date(0), new Date(0));
-  });
+  const withSessionMeta = (sessionDir: string, childIds: string[]): void =>
+    writeFileSync(
+      path.join(sessionDir, "meta.json"),
+      JSON.stringify({ session_id: vibeSessionId, parent_session_id: null, child_sessions: childIds }),
+    );
 
   it("counts a call journaled twice under one action_id once", async () => {
     const sessionDir = unifiedVibeSession();
-    startStep("design", context(startedAt));
+    startInVibe("design", sessionDir);
     const call = vibeCall("2026-11-07T10:01:00.000Z", "act-1", { input: 2_000, cached: 500, output: 40 });
     writeVibeJournal(sessionDir, "000001.jsonl", [call]);
     writeVibeJournal(sessionDir, "000002.jsonl", [call]);
@@ -862,7 +818,7 @@ describe("unified Vibe step usage hardening", () => {
 
   it("counts calls exactly at the step's start and finish, and none a millisecond outside", async () => {
     const sessionDir = unifiedVibeSession();
-    startStep("design", context(startedAt));
+    startInVibe("design", sessionDir);
     writeVibeJournal(sessionDir, "000001.jsonl", [
       vibeCall("2026-11-07T09:59:59.999Z", "act-before", { input: 9_000, cached: 9, output: 9 }),
       vibeCall("2026-11-07T10:00:00.000Z", "act-start", { input: 100, cached: 10, output: 1 }),
@@ -880,7 +836,7 @@ describe("unified Vibe step usage hardening", () => {
 
   it("logs no data when the window holds no call", async () => {
     const sessionDir = unifiedVibeSession();
-    startStep("document", context(startedAt));
+    startInVibe("document", sessionDir);
     writeVibeJournal(sessionDir, "000001.jsonl", [
       vibeCall("2026-11-07T09:59:00.000Z", "act-old", { input: 9_000, cached: 9, output: 9 }),
     ]);
@@ -893,7 +849,7 @@ describe("unified Vibe step usage hardening", () => {
 
   it("skips malformed and oversized journal lines and still counts the lines after them", async () => {
     const sessionDir = unifiedVibeSession();
-    startStep("document", context(startedAt));
+    startInVibe("document", sessionDir);
     const oversized = JSON.stringify({
       ...JSON.parse(vibeCall("2026-11-07T10:01:00.000Z", "act-giant", { input: 9_000, cached: 9, output: 9 })),
       padding: "x".repeat(1024 * 1024),
@@ -933,13 +889,12 @@ describe("unified Vibe step usage hardening", () => {
         withSessionMeta(sessionDir, [childId]);
         const childDir = childVibeSession(childId, null, []);
         rmSync(path.join(childDir, "journal"), { recursive: true });
-        utimesSync(childDir, new Date(0), new Date(0));
       },
     ],
   ])("logs no data, warns and clears the marker with %s", async (_case, breakJournal) => {
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
     const sessionDir = unifiedVibeSession();
-    startStep("verify", context(startedAt));
+    startInVibe("verify", sessionDir);
     breakJournal(sessionDir);
 
     const record = await finishStep("verify", 115, context(finishedAt));
@@ -956,29 +911,13 @@ describe("unified Vibe step usage hardening", () => {
     stderr.mockRestore();
   });
 
-  it("records nothing when a newer session takes over mid-step", async () => {
-    const sessionDir = unifiedVibeSession();
-    startStep("refine", context(startedAt));
-    utimesSync(path.join(sessionDir, "meta.json"), new Date(0), new Date(0));
-    utimesSync(sessionDir, new Date(0), new Date(0));
-    const newerId = "9b7e6a5f-4d3c-4b2a-8f1e-d9c8b7a69584";
-    const newerDir = path.join(path.dirname(sessionDir), newerId);
-    mkdirSync(path.join(newerDir, "journal"), { recursive: true });
-    writeFileSync(path.join(newerDir, "meta.json"), JSON.stringify({ session_id: newerId }));
-
-    expect(await finishStep("refine", 115, context(finishedAt))).toBeNull();
-
-    expect(loggedLines()).toEqual([]);
-    expect(markers()).toEqual([`vibe-${vibeSessionId}-refine.json`]);
-  });
-
   it("takes a child session's larger call as the step's peak context", async () => {
     const sessionDir = unifiedVibeSession();
     withSessionMeta(sessionDir, [childId]);
     childVibeSession(childId, vibeSessionId, [
       vibeCall("2026-11-07T10:02:00.000Z", "act-child", { input: 8_000, cached: 6_000, output: 20 }),
     ]);
-    startStep("design", context(startedAt));
+    startInVibe("design", sessionDir);
     writeVibeJournal(sessionDir, "000001.jsonl", [
       vibeCall("2026-11-07T10:01:00.000Z", "act-1", { input: 2_000, cached: 500, output: 40 }),
     ]);
@@ -1011,6 +950,13 @@ const codexTokenCount = (
     },
   });
 
+const codexStartOutput = (startId: string): string =>
+  JSON.stringify({
+    timestamp: "2026-11-07T10:00:01.000Z",
+    type: "response_item",
+    payload: { type: "function_call_output", call_id: "call_1", output: startLine(startId) },
+  });
+
 const codexRollout = (day: string, id: string): string => {
   const dayDir = path.join(codexHome, "sessions", ...day.split("-"));
   mkdirSync(dayDir, { recursive: true });
@@ -1020,25 +966,20 @@ const codexRollout = (day: string, id: string): string => {
 };
 
 describe("step usage for Codex", () => {
-  beforeEach(() => {
-    utimesSync(eventsPath, new Date(0), new Date(0));
-  });
-
-  it("logs a Codex step's usage and peak over the window from the newest rollout, a repeated event once", async () => {
+  it("logs a Codex step's usage and peak over the window from its own rollout, a repeated event once", async () => {
     const rollout = codexRollout("2026-11-07", codexRolloutId);
-    startStep("design", context(startedAt));
-    writeFileSync(
-      rollout,
-      [
-        codexTokenCount("2026-11-07T09:59:00.000Z", codexUsage(9_000, 9, 9), codexUsage(9_000, 9, 9)),
-        codexTokenCount("2026-11-07T10:01:00.000Z", codexUsage(1_000, 400, 50), codexUsage(10_000, 409, 59)),
-        codexTokenCount("2026-11-07T10:01:01.000Z", codexUsage(1_000, 400, 50), codexUsage(10_000, 409, 59)),
-        codexTokenCount("2026-11-07T10:02:00.000Z", codexUsage(3_000, 2_000, 70), codexUsage(13_000, 2_409, 129)),
-        codexTokenCount("2026-11-07T10:06:00.000Z", codexUsage(8_000, 8, 8), codexUsage(21_000, 2_417, 137)),
-      ].join("\n") + "\n",
-    );
+    const codex = withIdentities(startedAt, [{ agent: "codex", sessionId: codexRolloutId }]);
+    const startId = startStep("design", codex);
+    appendLines(rollout, [
+      codexStartOutput(startId),
+      codexTokenCount("2026-11-07T09:59:00.000Z", codexUsage(9_000, 9, 9), codexUsage(9_000, 9, 9)),
+      codexTokenCount("2026-11-07T10:01:00.000Z", codexUsage(1_000, 400, 50), codexUsage(10_000, 409, 59)),
+      codexTokenCount("2026-11-07T10:01:01.000Z", codexUsage(1_000, 400, 50), codexUsage(10_000, 409, 59)),
+      codexTokenCount("2026-11-07T10:02:00.000Z", codexUsage(3_000, 2_000, 70), codexUsage(13_000, 2_409, 129)),
+      codexTokenCount("2026-11-07T10:06:00.000Z", codexUsage(8_000, 8, 8), codexUsage(21_000, 2_417, 137)),
+    ]);
 
-    const record = await finishStep("design", 115, context(finishedAt));
+    const record = await finishStep("design", 115, { ...codex, now: finishedAt });
 
     expect(record?.sessions[0]).toEqual({
       session: "design",
@@ -1049,19 +990,257 @@ describe("step usage for Codex", () => {
       durationMs: 300_000,
     });
   });
+});
 
-  it("detects the newest real Codex rollout across date folders, never a symlinked or misnamed one", () => {
-    const older = codexRollout("2026-10-31", codexRolloutId);
-    utimesSync(older, new Date(1_000), new Date(1_000));
+describe("session listing", () => {
+  it("ignores Copilot session directories that are not UUIDs", () => {
+    const planted = path.join(copilotHome, "session-state", "..evil");
+    mkdirSync(planted);
+    writeFileSync(path.join(planted, "events.jsonl"), "");
+
+    expect(copilotSessions(copilotHome).map((session) => session.sessionId)).toEqual([sessionId]);
+  });
+
+  it("ignores a Copilot session whose events log is a symlink", () => {
+    const target = path.join(dir, "elsewhere.jsonl");
+    writeFileSync(target, "");
+    rmSync(eventsPath);
+    symlinkSync(target, eventsPath);
+
+    expect(copilotSessions(copilotHome)).toEqual([]);
+  });
+
+  it("ignores a symlinked or non-UUID Claude transcript", () => {
+    const project = claudeProject();
+    const outside = path.join(dir, "outside.jsonl");
+    writeFileSync(outside, "");
+    symlinkSync(outside, path.join(project, `${claudeSessionId}.jsonl`));
+    writeFileSync(path.join(project, "not-a-uuid.jsonl"), "");
+
+    expect(claudeSessions(claudeHome)).toEqual([]);
+  });
+
+  it("lists a Vibe session only with a real meta.json, legacy and unified alike", () => {
+    const sessionsDir = path.join(vibeHome, "logs", "session");
+    mkdirSync(path.join(sessionsDir, "continue-pointers"), { recursive: true });
+    mkdirSync(path.join(sessionsDir, "unified", "not-a-uuid"), { recursive: true });
+    writeFileSync(path.join(sessionsDir, "unified", "not-a-uuid", "meta.json"), "{}");
+    const legacyDir = path.join(sessionsDir, "session_20261107_095000_abcd1234");
+    mkdirSync(legacyDir);
+    writeFileSync(path.join(legacyDir, "meta.json"), "{}");
+    unifiedVibeSession();
+
+    expect(vibeSessions(vibeHome).map(({ format, sessionId: id }) => `${format} ${id}`).sort()).toEqual([
+      "legacy session_20261107_095000_abcd1234",
+      `unified ${vibeSessionId}`,
+    ]);
+  });
+
+  it("lists only real Codex rollouts with a rollout name", () => {
+    const real = codexRollout("2026-10-31", codexRolloutId);
     const newerDay = path.join(codexHome, "sessions", "2026", "11", "07");
     mkdirSync(newerDay, { recursive: true });
-    symlinkSync(older, path.join(newerDay, `rollout-2026-11-07T10-00-00-${sessionId}.jsonl`));
+    symlinkSync(real, path.join(newerDay, `rollout-2026-11-07T10-00-00-${sessionId}.jsonl`));
     writeFileSync(path.join(newerDay, "rollout-not-a-uuid.jsonl"), "");
 
-    expect(newestCodexSession(codexHome)).toMatchObject({
-      agent: "codex",
-      sessionId: codexRolloutId,
-      rolloutPath: older,
+    expect(codexSessions(codexHome).map((session) => session.rolloutPath)).toEqual([real]);
+  });
+});
+
+// Another agent session, e.g. an overnight run, whose log is written to
+// after the step's own one, all through the step.
+const otherCopilotId = "9b7e6a5f-4d3c-4b2a-8f1e-d9c8b7a69584";
+
+const otherCopilotSession = (): string => {
+  const otherDir = path.join(copilotHome, "session-state", otherCopilotId);
+  mkdirSync(otherDir, { recursive: true });
+  const otherEvents = path.join(otherDir, "events.jsonl");
+  appendLines(otherEvents, [
+    usageRecord("2026-11-07T10:02:00.000Z", { input: 9_000, cached: 9_000, output: 900 }),
+  ]);
+  return otherEvents;
+};
+
+describe("step usage while another agent session is active", () => {
+  it("records the step's own Copilot session, not the one written to most recently", async () => {
+    const own = withIdentities(startedAt, [{ agent: "copilot", sessionId }]);
+    startInCopilot("design", own);
+    oneRecordInWindow();
+    utimesSync(eventsPath, midStep, midStep);
+    otherCopilotSession();
+
+    const record = await finishStep("design", 115, { ...own, now: finishedAt });
+
+    expect(record?.sessions[0]?.usage).toEqual({
+      allAgents: { inputTokens: 1_000, cachedTokens: 400, outputTokens: 50 },
     });
+  });
+
+  it("names the step's own agent while a session of another agent is written to more recently", async () => {
+    const transcript = path.join(claudeProject(), `${claudeSessionId}.jsonl`);
+    const startId = startStep("refine", claudeContext(startedAt));
+    appendLines(transcript, [
+      claudeStartOutput(startId),
+      claudeMessage("2026-11-07T10:01:00.000Z", "msg_1", { input: 10, creation: 0, read: 90, output: 5 }),
+    ]);
+    utimesSync(transcript, midStep, midStep);
+    otherCopilotSession();
+
+    const record = await finishStep("refine", 115, claudeContext(finishedAt));
+
+    expect(record?.agent).toBe("claude");
+  });
+
+  it("finds a Vibe step's own session by its start id, as Vibe names no session to its commands", async () => {
+    const sessionDir = unifiedVibeSession();
+    startInVibe("verify", sessionDir);
+    writeVibeJournal(sessionDir, "000001.jsonl", [
+      vibeCall("2026-11-07T10:01:00.000Z", "act-1", { input: 2_000, cached: 500, output: 40 }),
+    ]);
+    otherCopilotSession();
+
+    const record = await finishStep("verify", 115, context(finishedAt));
+
+    expect(record?.sessions[0]?.usage).toEqual({
+      allAgents: { inputTokens: 2_000, cachedTokens: 500, outputTokens: 40 },
+    });
+  });
+
+  it("records each of two Claude sessions that run the same step at once under its own usage", async () => {
+    const project = claudeProject();
+    const otherClaudeId = "2a8f5c1e-6b3d-4e7a-9c0f-1d2e3f4a5b6c";
+    for (const [id, input] of [[claudeSessionId, 10], [otherClaudeId, 9_000]] as const) {
+      const startId = startStep("design", claudeContext(startedAt, id));
+      appendLines(path.join(project, `${id}.jsonl`), [
+        claudeStartOutput(startId),
+        claudeMessage("2026-11-07T10:01:00.000Z", `msg_${id}`, { input, creation: 0, read: 0, output: 1 }),
+      ]);
+    }
+
+    const record = await finishStep("design", 115, claudeContext(finishedAt));
+
+    expect(record?.sessions[0]?.usage).toEqual({
+      allAgents: { inputTokens: 10, cachedTokens: 0, outputTokens: 1 },
+    });
+  });
+
+  it("leaves the marker of another session that runs the same step at once", async () => {
+    const otherClaudeId = "2a8f5c1e-6b3d-4e7a-9c0f-1d2e3f4a5b6c";
+    startStep("design", claudeContext(startedAt));
+    startStep("design", claudeContext(startedAt, otherClaudeId));
+
+    await finishStep("design", 115, claudeContext(finishedAt));
+
+    expect(markers()).toHaveLength(1);
+  });
+
+  it("says so and records nothing when only another session started the step", async () => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    startStep("document", claudeContext(startedAt, "2a8f5c1e-6b3d-4e7a-9c0f-1d2e3f4a5b6c"));
+
+    const record = await finishStep("document", 115, claudeContext(finishedAt));
+
+    expect(record).toBeNull();
+    expect(stderr).toHaveBeenCalledWith(
+      "step-usage: not recorded (the document step was started in another session — this session has no start marker for it)",
+    );
+    stderr.mockRestore();
+  });
+
+  it("picks the session its session id names when two session logs hold the start id", async () => {
+    const own = withIdentities(startedAt, [{ agent: "copilot", sessionId }]);
+    const startId = startInCopilot("design", own);
+    oneRecordInWindow();
+    appendLines(otherCopilotSession(), [copilotStartOutput(startId)]);
+
+    const record = await finishStep("design", 115, { ...own, now: finishedAt });
+
+    expect(record?.sessions[0]?.usage).toEqual({
+      allAgents: { inputTokens: 1_000, cachedTokens: 400, outputTokens: 50 },
+    });
+  });
+});
+
+describe("step usage that cannot be assigned", () => {
+  it("records the usage as not assigned, never another session's, when no session log holds the start id", async () => {
+    startStep("design", context(startedAt));
+    otherCopilotSession();
+
+    const record = await finishStep("design", 115, context(finishedAt));
+
+    expect(loggedLines()).toEqual([
+      {
+        timestamp: finishedAt.toISOString(),
+        issue: 115,
+        step: "design",
+        state: "done",
+        agent: "unknown",
+        durationMs: 300_000,
+        unassigned: true,
+        sessions: [{ session: "design", usage: null, peakContext: null, durationMs: 300_000 }],
+      },
+    ]);
+    expect(record?.unassigned).toBe(true);
+  });
+
+  it("says why the usage is not assigned when no session log holds the start id", async () => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    rmSync(copilotHome, { recursive: true });
+    startStep("design", context(startedAt));
+
+    await finishStep("design", 115, context(finishedAt));
+
+    expect(stderr).toHaveBeenCalledWith(
+      "step-usage: usage not assigned (the design step's start id is in no agent session log); recorded as not assigned",
+    );
+    stderr.mockRestore();
+  });
+
+  it("records the usage as not assigned when two session logs hold the start id and no session id picks one", async () => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const startId = startInCopilot("design");
+    oneRecordInWindow();
+    appendLines(otherCopilotSession(), [copilotStartOutput(startId)]);
+
+    const record = await finishStep("design", 115, context(finishedAt));
+
+    expect(record).toMatchObject({ agent: "unknown", unassigned: true, sessions: [{ usage: null }] });
+    expect(stderr).toHaveBeenCalledWith(
+      "step-usage: usage not assigned (the design step's start id is in 2 agent session logs, and no session id picks one); recorded as not assigned",
+    );
+    stderr.mockRestore();
+  });
+
+  it("records the usage and duration as not assigned when two sessions without a session id started the step", async () => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    startInCopilot("verify");
+    const otherStartId = startStep("verify", context(startedAt));
+    appendLines(otherCopilotSession(), [copilotStartOutput(otherStartId)]);
+
+    const record = await finishStep("verify", 115, context(finishedAt));
+
+    expect(record).toEqual({
+      timestamp: finishedAt.toISOString(),
+      issue: 115,
+      step: "verify",
+      state: "done",
+      agent: "unknown",
+      unassigned: true,
+      sessions: [{ session: "verify", usage: null, peakContext: null }],
+    });
+    expect(stderr).toHaveBeenCalledWith(
+      "step-usage: usage not assigned (2 sessions without a session id started the verify step, and this one cannot be told apart); recorded as not assigned",
+    );
+    stderr.mockRestore();
+  });
+
+  it("keeps both markers when two sessions without a session id started the step, as one still runs", async () => {
+    startInCopilot("verify");
+    const otherStartId = startStep("verify", context(startedAt));
+    appendLines(otherCopilotSession(), [copilotStartOutput(otherStartId)]);
+
+    await finishStep("verify", 115, context(finishedAt));
+
+    expect(markers()).toHaveLength(2);
   });
 });

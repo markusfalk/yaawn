@@ -28,6 +28,36 @@ The project root holds a bare `.git` repository. The main working copy is a norm
 
 Pre-flight fails closed until the project uses this layout: it prints a `FAIL` pointing here and launches nothing. Projects that do not convert stay on the previous `@yaawn/workflow` version.
 
+## Main copy sync at the start of every step
+
+Every workflow step — `/yaawn-refine`, `/yaawn-design`, `/yaawn-document`, `/yaawn-implement`, and `/yaawn-verify` — first runs `main-copy-sync.ts`. It runs before anything else: before the usage meter starts, before any code is read, before a worktree is opened, and before the issue is changed. It always works on the main copy — the checkout at `<project>/main` (or `<project>/<default branch>`), found by its place in the layout, never by which worktree holds the default branch — whatever folder the session runs in, and never touches an issue's worktree.
+
+- **Behind and clean** — the main copy is fast-forwarded to its upstream (the shared main branch). The sync only fetches and fast-forwards; it never commits, pushes, or rebases the main copy.
+- **Up to date, or only local commits** — nothing changes.
+- **Silent** — in both cases the script prints nothing and the step goes on without mentioning it.
+
+The sync stops the step when the update is not safe. It prints `FAIL <reason>`, exits 1, and the step stops before any work — no usage meter, no usage line, no issue change, no worktree — with the main copy unchanged:
+
+| Main copy                                         | The stop asks you to                                       |
+| ------------------------------------------------- | ---------------------------------------------------------- |
+| Project without the bare-repo layout              | Convert the project to this layout (see above)             |
+| No checkout at `<project>/main`                   | Check out the default branch there (see above)             |
+| On another branch, or on a detached HEAD          | Switch back to the default branch first                    |
+| Branch without an upstream                        | Set the upstream of the default branch                     |
+| Remote unreachable                                | Fix the connection or credentials (the git error is shown) |
+| Behind, with uncommitted or untracked changes     | Commit or stash them first                                 |
+| Diverged from the shared main branch              | Reconcile it by hand first                                 |
+
+Any uncommitted or untracked change in the main copy blocks the update, files under `.yaawn/plans` included.
+
+The fetch never waits for a password or ssh prompt and gives up after 2 minutes; a failed fetch stops as "remote unreachable".
+
+The step goes on only when the sync exits 0. It also stops — the same way, showing the command's error output — when the sync exits nonzero without a `FAIL` line or cannot start at all (for example, `npx` or `tsx` fails to load).
+
+Only one step updates the main copy at a time. The sync holds a lock file in the main copy's git folder (`git rev-parse --git-path yaawn-main-copy-sync.lock`), so it is never an uncommitted change. Under the lock it checks the layout and the main copy's branch again, right before it fetches. A second step that starts meanwhile waits silently, checking about every half second for up to 3 minutes, then goes on with the updated main copy. A lock whose holder process is gone, or that is older than 3 minutes, is taken over. If the wait runs out, the step stops with "another step is still updating the main copy — try again".
+
+`/yaawn-implement` syncs at its start, before its questions and issue changes; its launch syncs again under the same lock, and pre-flight's report-only fetch takes that lock too. That second sync is usually a quick no-op, but it catches commits pushed while the questions were being answered. A step that is already running may see the main copy move forward when another step starts — steps write only in issue worktrees. `/yaawn-extract-learnings` does not sync.
+
 ## Convert an existing project
 
 Run once, from the parent folder of the project. `<name>` is the project folder's name.
