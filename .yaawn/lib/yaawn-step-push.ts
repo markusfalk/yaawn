@@ -7,6 +7,7 @@ import {
   gitFetchUnattended,
   gitLsRemoteUnattended,
   gitPushUnattended,
+  gitRebaseWithTodo,
   gitUnattended,
 } from "./yaawn-git.js";
 import { fallbackDefaultBranches } from "./yaawn-porcelain.js";
@@ -242,12 +243,47 @@ function abortRebase(worktree: string, run: GitRunner): void {
   }
 }
 
+interface ReplayedCommit {
+  id: string;
+  parents: string[];
+}
+
+// The commits the rebase replays, parents first: on HEAD, but neither on the
+// remote branch nor on a default branch.
+function commitsToReplay(worktree: string, onto: string, mainRefs: string[], run: GitRunner): ReplayedCommit[] {
+  const listed = run(["-C", worktree, "rev-list", "--topo-order", "--reverse", "--parents", "HEAD", "--not", onto, ...mainRefs]);
+  return listed
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [id, ...parents] = line.split(" ");
+      return { id, parents };
+    });
+}
+
+// git's own --rebase-merges todo takes every merge parent outside the
+// replayed commits for `onto`, so main's side of a main merge would be copied
+// onto the remote branch under new ids. This todo keeps such a parent as it
+// is and moves only each first-parent line that starts outside onto `onto`.
+function rebaseTodo(commits: ReplayedCommit[]): string {
+  const labels = new Map(commits.map(({ id }, index) => [id, `yaawn-${index}`]));
+  const parentRef = (parent: string): string => labels.get(parent) ?? parent;
+  const steps = commits.flatMap(({ id, parents: [first = "", ...merged] }) => [
+    `reset ${labels.get(first) ?? "onto"}`,
+    merged.length === 0 ? `pick ${id}` : `merge -C ${id} ${merged.map(parentRef).join(" ")}`,
+    `label ${labels.get(id)}`,
+  ]);
+  return ["label onto", ...steps, ""].join("\n");
+}
+
 // A rebase that stops (a conflict, or a hook) is aborted, so HEAD is back on
-// the local commit and no rebase is left in progress. Merges are kept, so a
-// main merge is not flattened and main's commits keep their ids.
-function rebaseOrAbort(worktree: string, onto: string, run: GitRunner): void {
+// the local commit and no rebase is left in progress. Merges are kept and
+// main's commits are left out, so a main merge is not flattened and main's
+// commits keep their ids.
+function rebaseOrAbort(worktree: string, onto: string, mainRefs: string[], run: GitRunner): void {
+  const todo = rebaseTodo(commitsToReplay(worktree, onto, mainRefs, run));
   try {
-    run(["-C", worktree, "rebase", "--rebase-merges", "--quiet", onto]);
+    gitRebaseWithTodo(worktree, ["--rebase-merges", "--empty=drop", "--quiet", onto], todo);
   } catch {
     abortRebase(worktree, run);
     throw new StepPushFailure(rebaseAborted);
@@ -257,27 +293,27 @@ function rebaseOrAbort(worktree: string, onto: string, run: GitRunner): void {
 // Rebases onto the remote branch when it moved ahead of HEAD; false when it
 // did not, so the rejection had another cause. Ancestry, not git's
 // locale-dependent message, decides.
-function rebasedOntoRemote(worktree: string, target: PushTarget, run: GitRunner): boolean {
+function rebasedOntoRemote(worktree: string, target: PushTarget, mainRefs: string[], run: GitRunner): boolean {
   const remoteHead = fetchedRemoteBranch(worktree, target, run);
   if (remoteHead === null || isAncestorOfHead(worktree, remoteHead, run)) return false;
-  rebaseOrAbort(worktree, remoteHead, run);
+  rebaseOrAbort(worktree, remoteHead, mainRefs, run);
   return true;
 }
 
 // Pushes; on a rejection because the remote moved ahead, rebases and pushes
 // exactly once more.
-function pushWithOneRetry(worktree: string, target: PushTarget, run: GitRunner): void {
+function pushWithOneRetry(worktree: string, target: PushTarget, mainRefs: string[], run: GitRunner): void {
   try {
     gitPushUnattended(worktree, target.pushArgs);
   } catch (rejection) {
-    if (!rebasedOntoRemote(worktree, target, run)) throw rejection;
+    if (!rebasedOntoRemote(worktree, target, mainRefs, run)) throw rejection;
     gitPushUnattended(worktree, target.pushArgs);
   }
 }
 
-function pushCommits(worktree: string, target: PushTarget, run: GitRunner): void {
+function pushCommits(worktree: string, target: PushTarget, mainRefs: string[], run: GitRunner): void {
   if (target.mustExist) ensureRemoteBranchExists(worktree, target);
-  pushWithOneRetry(worktree, target, run);
+  pushWithOneRetry(worktree, target, mainRefs, run);
 }
 
 // A stray secret file never reaches an unreviewed push. Templates such as
@@ -357,14 +393,19 @@ function refExists(worktree: string, ref: string, run: GitRunner): boolean {
   }
 }
 
+// The target remote's default branches as this clone last fetched them.
+function fetchedDefaultBranches(worktree: string, target: PushTarget, mainCopyPath: string, run: GitRunner): string[] {
+  return [...new Set(defaultBranchesOf(mainCopyPath, run))]
+    .map((name) => trackingRefOf(target.remote, name))
+    .filter((ref) => refExists(worktree, ref, run));
+}
+
 // What the target already holds: the branch's own remote-tracking ref, or,
 // before the branch reaches the remote, the remote's default branches. Never
 // any other remote branch, which the issue branch would not hold.
 function pushedBases(worktree: string, target: PushTarget, mainCopyPath: string, run: GitRunner): string[] {
   if (refExists(worktree, target.trackingRef, run)) return [target.trackingRef];
-  return defaultBranchesOf(mainCopyPath, run)
-    .map((name) => trackingRefOf(target.remote, name))
-    .filter((ref) => refExists(worktree, ref, run));
+  return fetchedDefaultBranches(worktree, target, mainCopyPath, run);
 }
 
 // Commits on HEAD the bases do not hold yet: an agent's mid-step commit, or a
@@ -408,10 +449,16 @@ const failedLine = (worktree: string, error: unknown): StepPush => ({
   line: `step-push: not pushed — ${withoutControlCharacters(causeOf(error))}; changes kept in ${worktree}`,
 });
 
-function pushOrKeepLocally(worktree: string, branch: string, target: PushTarget, run: GitRunner): void {
+function pushOrKeepLocally(
+  worktree: string,
+  branch: string,
+  target: PushTarget,
+  mainCopyPath: string,
+  run: GitRunner,
+): void {
   const beforePush = shortHead(worktree, run);
   try {
-    pushCommits(worktree, target, run);
+    pushCommits(worktree, target, fetchedDefaultBranches(worktree, target, mainCopyPath, run), run);
   } catch (error) {
     const kept = keptCommit(worktree, branch, beforePush, run);
     throw new StepPushFailure(`${pushFailureCause(error)} (commit ${kept} kept locally)`);
@@ -430,7 +477,7 @@ function pushStep({ worktree, step, issue, mainCopyOf, run, beforeCommit }: Step
   ensureNoSecretStaged(worktree, run);
   if (hasStagedChanges(worktree, run)) commitStaged(worktree, step, issue, run);
   else if (!hasWaitingCommits(worktree, pushedBases(worktree, target, mainCopyPath, run), run)) return nothingToPush;
-  pushOrKeepLocally(worktree, branch, target, run);
+  pushOrKeepLocally(worktree, branch, target, mainCopyPath, run);
   return {
     result: "pushed",
     line: `${pushedLine(step, issue, branch)} (${shortHead(worktree, run)})`,
