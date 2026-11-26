@@ -13,13 +13,9 @@ import { errorMessage, firstLine } from "../../../lib/yaawn-errors.js";
 import { gh } from "../../../lib/yaawn-gh.js";
 import { fetchBlockedBy } from "../../../lib/yaawn-issues.js";
 import {
-  addLabel,
   applyValueLabel,
-  ensureLabel,
-  issueLabels,
-  readyLabel,
+  moveStateLabel,
   removeGroupLabels,
-  removeLabel,
   valueLabel,
   valueTypes,
 } from "../../../lib/yaawn-labels.js";
@@ -53,14 +49,9 @@ import {
   openQuestionsTitle,
   ownLlmPlanContent,
   planSubsections,
-  readyBlocker,
   savedValueType,
 } from "./plan-body.js";
 
-const refinementLabel = "Yaawn: To Be Refined";
-const readyLabelColor = "0E8A16";
-const readyLabelDescription =
-  "Plan saved, no open questions — ready for /yaawn-implement";
 const usage =
   "Usage: npx tsx .yaawn/skills/yaawn-document/scripts/save-plan.ts <find [issue]|open-questions <issue>|answer <issue>|preview <issue>|save <issue>>";
 
@@ -373,33 +364,6 @@ async function preview(issue: number, files: PlanFiles): Promise<void> {
   console.log(diffOf(currentBodyPath(files, issue), newBodyPath(files, issue)));
 }
 
-async function removeRefinementLabel(issue: number): Promise<void> {
-  if (!(await issueLabels(issue)).includes(refinementLabel)) {
-    console.log(`label "${refinementLabel}" not present`);
-    return;
-  }
-  await removeLabel(issue, refinementLabel);
-  console.log(`removed label "${refinementLabel}"`);
-}
-
-// Runs after the body is saved: a label failure must not fail the save.
-async function markReady(issue: number, content: Map<string, string>): Promise<void> {
-  const blocker = readyBlocker(content);
-  if (blocker) {
-    console.log(`not marked ready: ${blocker}`);
-    return;
-  }
-  try {
-    await ensureLabel(readyLabel, readyLabelColor, readyLabelDescription);
-    await addLabel(issue, readyLabel);
-    console.log(`added label "${readyLabel}"`);
-  } catch (error) {
-    console.warn(
-      `warning: could not add label "${readyLabel}" — add it manually: ${errorMessage(error).trim()}`,
-    );
-  }
-}
-
 export interface GroupingInputs {
   body: string;
   blockedBy: number[] | null;
@@ -488,18 +452,18 @@ export async function recordValueClass(
   }
 }
 
-async function save(issue: number, files: PlanFiles): Promise<void> {
+// Saves the plan to the issue body, then moves its state label.
+export async function save(issue: number, files: PlanFiles): Promise<void> {
   const content = readNewContent(files);
   const oldBody = await fetchBody(issue);
   const newBody = buildBody(oldBody, content);
   writeFileSync(newBodyPath(files, issue), newBody);
   await gh(["issue", "edit", String(issue), "--body-file", newBodyPath(files, issue)]);
   console.log(`saved the plan to #${issue}`);
-  await removeRefinementLabel(issue);
   const before = { body: oldBody, blockedBy: recordedBlockedBy(currentBlockedByPath(files, issue)) };
   const after = { body: newBody, blockedBy: await readBlockedBy(issue) };
   if (groupingInputsChanged(before, after)) await removeGroupLabels(issue);
-  await markReady(issue, content);
+  await moveStateLabel(issue, { finished: "document" });
   await recordValueClass(issue, { before: oldBody, after: newBody }, files.worktree);
 }
 

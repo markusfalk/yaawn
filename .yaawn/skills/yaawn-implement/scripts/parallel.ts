@@ -5,6 +5,7 @@ import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
+import { moveStateLabel } from "../../../lib/yaawn-labels.js";
 import { syncMainCopy } from "../../../lib/yaawn-main-copy-sync.js";
 import { drainOutput } from "../../../lib/yaawn-processes.js";
 import { commitAndPushStep } from "../../../lib/yaawn-step-push.js";
@@ -317,6 +318,18 @@ function finishLane(run: LaneRun, code: number | null): void {
   recordRunMetric(run);
 }
 
+// A lane that finished as done moves its issue on from To Be Implemented; a
+// failed or stopped lane keeps it there. The move only warns, never fails: a
+// warning, with its rerun command, joins the lane's saved result and summary,
+// and the lane stays done.
+export async function moveLaneStateLabel(run: LaneRun): Promise<void> {
+  if (run.state !== "done") return;
+  const warning = await moveStateLabel(run.lane.issue, { finished: "implement" });
+  if (warning === null) return;
+  run.result = `${run.result}\n\n${warning}`;
+  writeLiveResult(run);
+}
+
 // A worktree created by planning may lag the freshly synced main copy. A lag
 // that cannot be fast-forwarded is reported, never fatal.
 function bringWorktreeUpToDate(run: LaneRun): void {
@@ -355,6 +368,7 @@ async function runLane(
   const code = await runLaneProcess(run, children);
   if (shutdown.stopping) return;
   finishLane(run, code);
+  await moveLaneStateLabel(run);
 }
 
 // A waiting lane starts as soon as a running one ends.

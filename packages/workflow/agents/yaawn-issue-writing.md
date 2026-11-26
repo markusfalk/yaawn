@@ -35,7 +35,7 @@ Nothing is saved to GitHub without the user's explicit approval.
    - Always remove the temporary file, also when `gh` fails.
    - If `gh` is not authenticated, stop and report — do not work around it.
 
-5. **Labels.** Leave the labels as the template sets them: the type label stays, and `Yaawn: To Be Refined` stays in place — `/yaawn-document` removes it once the plan is saved. Swapping the type label of a re-typed issue is `/yaawn-refine`'s job.
+5. **Labels.** Leave the labels as the template sets them: the type label stays, and the state label `Yaawn: To Be Refined` stays in place — never add or remove a state label in the writer. Once the save succeeded, `/yaawn-refine` moves it to `Yaawn: To Be Designed` (a spike keeps `Yaawn: To Be Refined`). Swapping the type label of a re-typed issue is `/yaawn-refine`'s job too.
 6. **Report** the issue number or URL once it is saved.
 
 ## Decisions and open questions

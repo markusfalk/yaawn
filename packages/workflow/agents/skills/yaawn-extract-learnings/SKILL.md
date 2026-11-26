@@ -23,7 +23,7 @@ Out of scope: merging or checking out the prototype branch; opening a pull reque
 - **No shell interpolation of text.** Never put issue text, diff content, or user text into a shell command. Write bodies to a temporary file created with `mktemp` and pass it with `--body-file`; always remove it, also when `gh` fails.
 - **Read-only on git.** Only `git for-each-ref`, `git rev-parse`, `git merge-base`, `git log`, and `git diff` (always with `--no-pager`). Never `merge`, `checkout`, `switch`, `reset`, `branch -d`, or `worktree remove`.
 - **Fail closed.** If any check fails, a command errors, or the result is ambiguous, stop and report — never guess, and never continue with partial data.
-- **Nothing on GitHub without approval.** Ask through the ask tool and wait before creating an issue, editing an issue body, or closing an issue.
+- **Nothing on GitHub without approval.** Ask through the ask tool and wait before creating an issue, editing an issue body, or closing an issue. The only exception is the state label move in [step 9](#9-clear-the-state-label): it ends the pipeline on every outcome and needs no approval.
 - If `gh` is not authenticated, stop and report — do not work around it.
 
 ## 1. Read the prototype issue
@@ -127,7 +127,20 @@ gh issue close <issue> --reason "not planned"
 - If a story was created, leave the issue open — closing it is up to the developer.
 - Never delete the prototype branch — that is always up to the developer.
 
-## 9. Report
+## 9. Clear the state label
+
+Once steps 6–8 are through, clear the issue's state label as the last issue change — on every outcome: a story was created or not, the learnings were recorded or declined, the issue was closed or left open. Closed issues included:
+
+```sh
+npx tsx .yaawn/skills/yaawn-implement/scripts/state-label.ts <issue> extract
+```
+
+- `<issue>` is the validated issue number — digits only; never interpolate any other text into the command.
+- It removes every state label, e.g. `Yaawn: To Be Extracted`, and prints `state label: #<issue> → none`. Type, value, and implementation-group labels stay. Running it twice changes nothing.
+- A fail-closed stop before step 6 (not a prototype, no branch, a command error, …) moves nothing — the issue still waits for this skill.
+- If it prints `WARN state label not moved — <cause>; rerun: <command>`, the extraction still counts as done — relay the warning with its rerun command in one line in the report. Do not retry or work around it.
+
+## 10. Report
 
 End with:
 
@@ -135,4 +148,5 @@ End with:
 - That the learnings are recorded in the issue body's `## Results` section — no comment was posted.
 - The new story's number or URL, if one was created — tell the user to start a **new session** and run `/yaawn-refine <story>` there to grill it and check it for a split, before `/yaawn-design`.
 - If the prototype was rejected and you approved it: the issue is closed as not planned — the learnings stay in its `## Results` section. If a story was created: the issue stays open, closing it is up to the developer.
+- That the state label was cleared — or the `WARN` line with its rerun command if the move failed.
 - That the prototype branch `<branch>` was left untouched and is never merged — deleting the branch is up to the developer.

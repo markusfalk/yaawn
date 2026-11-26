@@ -9,7 +9,7 @@ import {
   isDone,
   resolveTargets,
 } from "../../../lib/yaawn-issues.js";
-import { removeGroupLabels } from "../../../lib/yaawn-labels.js";
+import { moveStateLabel, removeGroupLabels } from "../../../lib/yaawn-labels.js";
 import { plansDir, progressPath } from "../../../lib/yaawn-paths.js";
 import {
   type LeftoverSession,
@@ -65,7 +65,6 @@ import {
   readPushedState,
   readVerifyResult,
   recordPullRequestOutcome,
-  removeReadyLabel,
 } from "./pull-request.js";
 import { issueMetricsLogPath } from "../../yaawn-implement/scripts/metrics.js";
 import {
@@ -355,7 +354,9 @@ export async function summary(
   mkdirSync(plansDir, { recursive: true });
   writeSummary(issue, targets, results);
   printSummary(issue, results);
-  return allPassed(results);
+  const passed = allPassed(results);
+  if (!passed) await moveStateLabel(issue, { back: "implement" });
+  return passed;
 }
 
 function summaryGuardFailures(issue: number): string[] {
@@ -445,8 +446,10 @@ function printOutcomeCommit(logPath: string, { pushed, failure }: MetricsPush): 
   );
 }
 
+// Both only warn: the pull request is already open, so a label failure never
+// fails the finish.
 async function removeWorkflowLabels(issue: number): Promise<void> {
-  await removeReadyLabel(issue);
+  await moveStateLabel(issue, { finished: "verify" });
   await removeGroupLabels(issue);
 }
 

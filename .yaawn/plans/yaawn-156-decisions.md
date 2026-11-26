@@ -1,0 +1,85 @@
+# Decisions: #156 — Rework state labels to name the next pipeline step
+
+## Decisions
+
+- Persona: Product Owner — Triages the issue board; all roles benefit from step-named labels (from issue)
+- Label chain: Yaawn: To Be Refined → To Be Designed → To Be Documented → To Be Implemented → To Be Verified → removed — Each state label names the next pipeline step, always with the "Yaawn: " prefix (from issue)
+- Prototype path: After implement: To Be Extracted, removed when extract-learnings finishes — Prototypes never go to verification (from issue)
+- Spike carve-out: Keeps To Be Refined after refinement — A spike is answered by a human, it never moves down the pipeline (from issue)
+- Backwards moves: Label moves back with the issue — The label always names the step the issue is actually waiting for (from issue)
+- Migration: All open issues: Ready To Implement → To Be Implemented; To Be Refined keeps its name — The only knowable mapping for existing issues (from issue)
+- Unchanged labels: Type labels, value labels, and implementation-group labels stay — Only the state labels are reworked (from issue)
+- Scope: One story, no split — All transitions share one naming scheme; splitting risks inconsistent label names (from issue)
+- Value type: Efficiency — Less time spent inferring an issue's state from its body (from issue)
+- Rollout flag: flag: no — Small, safe change — renaming labels carries no runtime risk (from issue)
+- Rollout strategy: ship directly — flag: no recorded in /yaawn-refine: small, safe change, renaming labels carries no runtime risk
+
+## Questions
+
+- How does each skill swap the state label atomically with its save, so a failed step never moves the label? — owner: /yaawn-grill-design (from issue)
+- Which docs and glossary entries (e.g. the Label lifecycle row) must be updated to the new label chain? — owner: /yaawn-grill-design (from issue)
+- How is the migration of all open issues executed, script or manually? — owner: /yaawn-grill-design (from issue)
+- Seam exploration: n/a — ship directly uses no flag
+- ADRs (workflow domain): yaawn-0001-the-plan-skill-is-the-only-contact-point read — does not constrain this issue's plan
+
+## Facts: Domain
+
+- State labels today: only `Yaawn: To Be Refined`, `Yaawn: Ready To Implement`. Repo has both (no `Yaawn: Other` label exists although its template names it). Open issues now: 4 To Be Refined, 2 Ready To Implement, none without/with both.
+- Source paths below are under `packages/workflow/`; every `agents/...` file is mirrored in `.yaawn/...` (no drift), `github/ISSUE_TEMPLATE/*` in `.github/ISSUE_TEMPLATE/*`.
+- Constants: `agents/lib/yaawn-labels.ts:12` `readyLabel`; `agents/skills/yaawn-document/scripts/save-plan.ts:60` `refinementLabel` (local, not shared), :61-63 ready color/description; `agents/lib/yaawn-worktree-names.ts:7` `prototypeLabel`, :29 `isPrototype`.
+- Templates (front matter `labels:` line 4, all six): `github/ISSUE_TEMPLATE/yaawn-{story,refactor,spike,bug-report,prototype,other}.md` → `[<type>, "Yaawn: To Be Refined"]`.
+- Skills mentioning state labels: refine SKILL.md:36 (leave To Be Refined), :111 (story save, leave it), :143 (flag follow-up `gh issue create --label "Yaawn: Refactor" --label "Yaawn: To Be Refined"` hard-coded); design SKILL.md:33; document SKILL.md:111, :113 (step 5 Save); implement SKILL.md:26, :124-126, :135-142 (step 3 Pre-flight); verify SKILL.md:29, :186 (step 6 Finish); write-spike SKILL.md:57 (spike keeps To Be Refined); extract-learnings SKILL.md:101 (new story gets To Be Refined from template); `agents/yaawn-issue-writing.md:38` (step 5 Labels); split-story `scripts/create-issue.ts:68` comment.
+- Scripts: save-plan.ts:376-401 (`removeRefinementLabel`, `markReady`); `agents/skills/yaawn-implement/scripts/lanes.ts:60-90,117,199,206` (`--ready` lists `--label readyLabel`), preflight.ts:215 message; `agents/skills/yaawn-verify/scripts/pull-request.ts:303` `removeReadyLabel`, verify.ts:448-451 `removeWorkflowLabels` called at :520 in finish.
+- Docs: `agents/yaawn-glossary.md:150` Label lifecycle row (also :147 Implementation group says "ready issues"); root `index.html:2282-2352` "Repository labels" table (To Be Refined :2331, Ready To Implement :2338 "Created by /yaawn-document"; intro claims missing labels are auto-created). Research notes (`research/*.md`) mention them, not shipped.
+- Creation: installer (`cli/`, `config/install-tasks.json`) never creates labels — it only copies templates/payload. Code creates only Ready/value/group labels via `ensureLabel` (yaawn-labels.ts:78; `gh label list --search` then `gh label create --color --description`): Ready in save-plan.ts:393, value via `applyValueLabel` (:95), group via `ensureGroupLabel` (:89) from implement `group-labels.ts:109`. Type labels + To Be Refined are never created by code: `gh issue create --label` from template front matter (issue-writing.md:16,28; create-issue.ts:77-97). Consumer repos get nothing on install/update.
+- Shared helpers: yaawn-labels.ts `issueLabels`/`addLabel`/`removeLabel` (one `gh issue edit --add-label|--remove-label` per call, no combined swap), `valueLabelChanges` (add-before-remove swap pattern, :40-50), `removeGroupLabels` (warn-only).
+- /yaawn-refine + write-*: no label change; writers save body via one `gh issue create|edit --body-file`; only re-type swaps type label with `gh issue edit --remove-label <old> --add-label <new>` AFTER the save (refine SKILL.md:75). Spike: same path, hand-off ends (SKILL.md:79), keeps To Be Refined.
+- /yaawn-design: never edits the issue ("Out of scope: editing the issue", SKILL.md:29) — no label today.
+- /yaawn-document `save` (save-plan.ts:491-503): body `gh issue edit --body-file` FIRST, then remove To Be Refined (if present), group-label reset if Files to Change/blockedBy changed, then `markReady` adds Ready only if `readyBlocker` (plan-body.ts:330) is null (no unanswered question + Files to Change non-empty); label failure only warns. Re-save with blocker never removes an existing Ready label.
+- /yaawn-implement: manual `gh label create` + `gh issue edit --add-label "Yaawn: Ready To Implement" --add-assignee @me` by the model after answering questions (SKILL.md:135-142); `--ready` selects by Ready + @me. Lane end (parallel.ts:266 `finishLane`) changes no label; prototypes same (isPrototype only skips review/verify stage, branch naming).
+- /yaawn-verify: label read only for prototype guard (SKILL.md:39-46); `finish` removes Ready + group labels after PR open/notice, even when PR creation disabled. /yaawn-extract-learnings: no label change; prototypes keep Ready forever today (verify refuses them); rejected → `gh issue close --reason "not planned"` (SKILL.md:124).
+- Backward moves, no label change today: verify `Result: failed` (SKILL.md:161, fix + uncheck progress step), AC gate blocks (SKILL.md:103), implement "Not ready" → design/document (SKILL.md:120), failed/stopped lanes resume, grill re-route to type picker.
+- Tests: `agents/lib/yaawn-labels.test.ts:29` (Ready as non-group input), `agents/lib/yaawn-worktree-names.test.ts:70` (branchName with Ready), `agents/skills/yaawn-implement/scripts/preflight.test.ts:365` (FAIL unassigned-ready message text), `agents/skills/yaawn-verify/scripts/verify.test.ts:107,844,927,983` (`removeReadyLabel` mocked/called with issue), save-plan.test.ts:296-351 (`--add-label`/`--remove-label`/`label create` asserted for value labels only; no Ready/Refined assertion). `issue-templates.test.ts` does not check labels.
+- Bulk ops: only implement `group-labels.ts:38-65` `wipeGroupLabels` (`gh issue list --state open --json number,labels --limit 1000`, per-issue remove). No migration script anywhere. ADR `.yaawn/adr/installer/yaawn-0003-no-backwards-compatibility-or-migration-until-1-0-0.adr.md`: installer does no migration of older files pre-1.0 (about files, silent on GitHub labels).
+<!-- end Domain -->
+
+## Decisions
+
+- Website sync: the label lifecycle is a workflow concept, so `index.html` (Repository labels table and every state-label mention) goes into Files to Change — settled by yaawn-0002-create-plan-keeps-the-website-in-sync.adr.md (from ADR)
+- Design skill scope: `/yaawn-design` must move the state label on completion, so its "Out of scope: editing the issue" rule and hard rule get a narrow exception for the state label only — required by the settled AC "design step completes → To Be Documented"
+- Ownership: `packages/workflow/agents/lib/yaawn-labels.ts` owns every state label (name, color, description) and the step → next-label table; a thin CLI `skills/yaawn-implement/scripts/state-label.ts` (next to issue-worktree.ts, step-usage.ts) serves model-driven skills; document/implement/verify scripts import the lib directly — the shared label module every skill script already imports
+- Transition API: skills name the finished step — `state-label.ts <issue> <refine|design|document|implement|verify|extract>` or `state-label.ts <issue> back <step>`; one code table decides (spike after refine keeps To Be Refined; prototype after implement → To Be Extracted; verify/extract remove the state label) — lifecycle rules unit-tested in one place
+- Atomicity: label moves as the step's last action, only after its save succeeded (before the usage recorder); add the new label before removing every other state label, so an issue never has zero; idempotent; a label failure prints one warning with the exact rerun command and the step still counts as done — GitHub has no transaction across body and labels; a failed save never reaches the label call
+- Readiness: /yaawn-document always sets To Be Implemented, even with unanswered questions; `--ready` selects To Be Implemented + assigned @me; implement step 2 stops creating/adding the label by hand, only assigns @me and re-sets To Be Implemented idempotently — matches the AC; /yaawn-implement answers open questions anyway
+- Send-backs: /yaawn-verify `Result: failed` → To Be Implemented; /yaawn-verify acceptance-criteria gate blocks → To Be Implemented; implement pre-flight "Not ready" moves no label — pre-flight is a read-only check over many issues and cannot tell design from document; rerunning design/document sets the label on completion
+- Migration method: manual gh commands listed in the plan, no migration script (user's choice over a repo script) — the plan's commands must still query open issues at run time so every state present at that moment is caught
+- Security (A05): `state-label.ts` accepts the issue number as digits only and the step from a fixed allowlist; `gh` runs through the existing execFile-style helper with an args array, never a shell string — no injection through CLI args
+- Migration timing: the developer runs the manual migration commands right after the PR merges — a manual plan step; running earlier lets main's old /yaawn-document re-add Ready To Implement and breaks `--ready` on main
+- Old label: `gh label delete "Yaawn: Ready To Implement"` once no open issue carries it — no dead label in the picker; it also leaves closed issues (today only closed prototypes)
+- No-label issues: an open issue with no state label gets To Be Refined during the migration (user's choice over leaving it unchanged)
+- Unassigned To Be Implemented: `--ready` keeps today's FAIL that blocks the launch, but its hint points to `/yaawn-implement <issue>` (answers questions and assigns you) instead of "assign each one first"
+- Legacy label: no state-label helper or `--ready` query knows "Yaawn: Ready To Implement" after this change — follows from the manual migration; no compat code (spirit of ADR installer/0003)
+- No-label issues: only open issues with a Yaawn type label and no open pull request that closes them get To Be Refined; others stay unchanged — read via `gh issue list --state open --json number,labels,closedByPullRequestsReferences`; supersedes the earlier "No-label issues" entry (superseded)
+- Glossary: added **State label** to the project glossary in the worktree
+- Open grill: frontier empty — continuing with the focused grill
+- Scope: every part traces to an AC or an issue question; out of scope — renaming the `--ready` flag, creating "Yaawn: To Be Refined" for `gh issue create` in consumer repos (pre-existing gap)
+- Approach: reuses `ensureLabel`, `issueLabels`, `addLabel`/`removeLabel` and the add-before-remove pattern of `valueLabelChanges` in lib/yaawn-labels.ts; alternatives weighed in the grill (per-skill rules, target-label API, migration script) — one table, one helper, one CLI
+- Domain: lib/yaawn-labels.ts owns state labels and the transition table; skills (refine, design, implement step 2, verify AC gate, extract-learnings) reach it only through `state-label.ts`; scripts (save-plan.ts, parallel.ts, lanes.ts, preflight.ts, verify.ts, pull-request.ts) import it; docs (agents/yaawn-glossary.md, yaawn-issue-writing.md, index.html) are documentation only — no cross-domain call beyond the lib's public exports
+- Data flow: `readyLabel`, `markReady`, `removeRefinementLabel`, `removeReadyLabel` and `readyBlocker` (only caller: save-plan markReady) are replaced or removed; every caller (lanes.ts, preflight.ts, save-plan.ts, verify.ts, pull-request.ts and their tests, yaawn-labels.test.ts, yaawn-worktree-names.test.ts) changes in the same commit — the payload ships as one unit, so no external caller breaks
+- Verification: tests at public boundaries — transition table and set/clear helpers in lib/yaawn-labels.test.ts; CLI argument validation in state-label.test.ts; save-plan.test.ts asserts To Be Implemented set and other state labels removed; verify.test.ts asserts finish clears every state label and a failed summary moves it back to To Be Implemented; parallel.test.ts asserts a done lane sets To Be Verified / To Be Extracted and a failed lane changes nothing; lanes/preflight tests assert `--ready` selects To Be Implemented and the new FAIL hint; skill-text transitions (refine, design, extract-learnings, AC gate) and the migration are manual checks
+- Rollout: ship directly (see Rollout strategy); migration runs once after merge; not fully reversible — deleting the old label also drops it from closed issues, accepted with the "Old label" decision
+- Implement hook: parallel.ts moves the label right after `finishLane` marks a lane done (after implement → To Be Verified, prototype → To Be Extracted); failed or stopped lanes keep To Be Implemented (bulk)
+- Verify fail hook: `verify.ts summary` moves the label back to To Be Implemented when it prints `Result: failed` — /yaawn-verify's path only, not the lane's verify stage (verify-stage.ts does not import verify.ts); the AC-gate send-back runs `state-label.ts <n> back implement` from SKILL.md (bulk)
+- Design/refine order: design moves the label after the handover check, right before the usage recorder; refine moves it after the save and any re-type swap, so the table sees the current type; refine's flag follow-up issue stays To Be Refined (bulk)
+- Label look: every state label uses To Be Refined's color `febc2e`; description "Waiting for /yaawn-<step>"; `ensureLabel` creates a missing one on first use (bulk)
+- `--ready` flag: name stays; selects To Be Implemented + assigned to @me (bulk)
+- Dead helpers: `readyLabel`, `markReady`, `removeRefinementLabel`, `removeReadyLabel` and `readyBlocker` are deleted with their tests (bulk)
+- Failure cases: a missing label is created; no permission or any gh error → the one-line warning with the rerun command; concurrent moves converge because setting a state is idempotent and removes every other state label (bulk)
+- Docs: agents/yaawn-glossary.md (Label lifecycle, Implementation group rows), index.html (Repository labels table + mentions), agents/yaawn-issue-writing.md step 5, SKILL.md of refine, design, document, implement, verify, write-spike, extract-learnings; `.yaawn/` copies via `npm run sync:self` (bulk)
+- Migration commands: create To Be Implemented; every open issue with Ready To Implement → add To Be Implemented, remove Ready To Implement and To Be Refined; Yaawn-typed open issues with no state label and no open closing PR → To Be Refined; check no open issue still carries Ready To Implement; then delete the label (bulk)
+- ADR: none — no decision passes all three gates (each is cheap to reverse or unsurprising given the story)
+- Focused grill: frontier empty — grill done
+- Review (helper names): lib/yaawn-labels.ts exports `nextStateLabel(finishedStep, labels)` (forward table), `stateLabelFor(step)` (send-backs), `setStateLabel(issue, label)` and `clearStateLabels(issue)` — names the plan's steps use
+- Review (tests): `plan-body.test.ts` loses the `readyBlocker` tests; `pull-request.test.ts` loses the `removeReadyLabel` tests — both in Files to Change
+- Review (step 7): the plan no longer names `verify-stage.ts` — it does not change, so it stays out of the plan's paths
+- Review (post-merge): the no-label command keeps the open-PR issue list in a shell variable instead of a temp file; `gh label create ... --force` makes step 1 rerunnable
