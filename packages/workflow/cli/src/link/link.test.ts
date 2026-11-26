@@ -13,8 +13,9 @@ import {
 import {
   countLinkFailures,
   findInstalledLinks,
-  KIND_CONFIG,
   KIND_SYMLINK,
+  LINK_ACTION_CREATE,
+  LINK_ACTION_REMOVE,
   LINK_CREATED,
   LINK_EXISTED,
   LINK_FAILED,
@@ -27,13 +28,15 @@ import {
   type LinkResult,
   type LinkStatus,
   removeLink,
+  removeLinks,
   UnmanagedLinkError,
-  VIBE_CONFIG,
 } from "./index.js";
 import { isSafeName } from "./names.js";
 
 const PREFIX = "yaawn-";
-const VIBE_ONLY = 'skill_paths = [".yaawn/skills"]\n';
+
+/** The Vibe config file older yaawn versions wrote a skill_paths entry into. */
+const VIBE_CONFIG = ".vibe/config.toml";
 
 const tempDirs: string[] = [];
 
@@ -81,6 +84,16 @@ async function newProject(): Promise<string> {
   for (const [relative, content] of Object.entries(files)) {
     await write(inside(root, relative), content);
   }
+  return root;
+}
+
+/** A project-owned .vibe/skills link into .yaawn that is not yaawn's own skills folder. */
+const CUSTOM_VIBE_TARGET = "../.yaawn/custom-skills";
+
+async function withCustomVibeLink(): Promise<string> {
+  const root = await newProject();
+  await write(inside(root, ".yaawn/custom-skills/own/SKILL.md"), "own");
+  await symlink(CUSTOM_VIBE_TARGET, inside(root, ".vibe/skills"));
   return root;
 }
 
@@ -349,101 +362,137 @@ describe("linkAgents: Claude Code", () => {
 });
 
 describe("linkAgents: Vibe", () => {
-  it("creates the config with only the yaawn skill path", async () => {
+  it("links the whole skills folder and writes no config", async () => {
     const root = await newProject();
 
     const results = await install(root, [AGENT_VIBE]);
 
-    expect(results.get(VIBE_CONFIG)).toMatchObject({
-      kind: KIND_CONFIG,
+    expect(results.get(".vibe/skills")).toMatchObject({
+      kind: KIND_SYMLINK,
       status: LINK_CREATED,
-      target: ".yaawn/skills",
+      target: "../.yaawn/skills",
     });
     expect(results.size).toBe(1);
-    expect(await readText(root, VIBE_CONFIG)).toBe(VIBE_ONLY);
-    await expectMissing(root, ".vibe/skills");
+    await expectLink(root, ".vibe/skills", "../.yaawn/skills");
+    await expectMissing(root, VIBE_CONFIG);
     expect(await readText(root, "AGENTS.md")).toBe("# Team\n");
   });
 
-  it.each([
-    [
-      "appends to a one-line array",
-      'model = "x"\nskill_paths = ["other"]\n',
-      'model = "x"\nskill_paths = ["other", ".yaawn/skills"]\n',
-    ],
-    ["fills an empty array", "skill_paths = []\n", VIBE_ONLY],
-    [
-      "keeps a trailing comma",
-      'skill_paths = ["other",]\n',
-      'skill_paths = ["other", ".yaawn/skills"]\n',
-    ],
-    [
-      "adds a line to a multi-line array",
-      'skill_paths = [\n  "other", # mine\n]\n',
-      'skill_paths = [\n  "other", # mine\n  ".yaawn/skills",\n]\n',
-    ],
-    [
-      "adds a comma to a multi-line array without one",
-      'skill_paths = [\n  "other"\n]\n',
-      'skill_paths = [\n  "other",\n  ".yaawn/skills"\n]\n',
-    ],
-    [
-      "adds the key before the first table",
-      'model = "x"\n\n[tools.bash]\nallow = ["ls"]\n',
-      'model = "x"\n\nskill_paths = [".yaawn/skills"]\n[tools.bash]\nallow = ["ls"]\n',
-    ],
-    [
-      "adds the key at the end",
-      'model = "x"',
-      'model = "x"\nskill_paths = [".yaawn/skills"]\n',
-    ],
-    [
-      "ignores skill_paths inside a table",
-      '[agent]\nskill_paths = ["x"]\n',
-      'skill_paths = [".yaawn/skills"]\n[agent]\nskill_paths = ["x"]\n',
-    ],
-    [
-      "skips multi-line values of other keys",
-      'prompt = """\n[not a table]\nskill_paths = 1\n"""\n',
-      'prompt = """\n[not a table]\nskill_paths = 1\n"""\nskill_paths = [".yaawn/skills"]\n',
-    ],
-  ])("%s", async (_name, before, after) => {
+  it("skips a real .vibe/skills folder with its ln -s command", async () => {
     const root = await newProject();
-    await write(inside(root, VIBE_CONFIG), before);
+    await write(inside(root, ".vibe/skills/own/SKILL.md"), "own");
 
-    expectResult(await install(root, [AGENT_VIBE]), VIBE_CONFIG, LINK_CREATED);
-    expect(await readText(root, VIBE_CONFIG)).toBe(after);
-    expectResult(await install(root, [AGENT_VIBE]), VIBE_CONFIG, LINK_EXISTED);
-    expect(await readText(root, VIBE_CONFIG)).toBe(after);
+    const results = await install(root, [AGENT_VIBE]);
+
+    expect(results.get(".vibe/skills")).toMatchObject({
+      status: LINK_SKIPPED,
+      manualCommand: "ln -s ../.yaawn/skills .vibe/skills",
+    });
   });
 
-  it.each([
-    ["a non-array value", 'skill_paths = ".yaawn/skills"\n'],
-    ["a non-string item", "skill_paths = [1]\n"],
-    ["an unclosed array", 'skill_paths = ["a"\n'],
-  ])(
-    "skips a skill_paths with %s and leaves the file untouched",
-    async (_name, content) => {
-      const root = await newProject();
-      await write(inside(root, VIBE_CONFIG), content);
-
-      expectResult(
-        await install(root, [AGENT_VIBE]),
-        VIBE_CONFIG,
-        LINK_SKIPPED,
-      );
-      expect(await readText(root, VIBE_CONFIG)).toBe(content);
-    },
-  );
-
-  it("skips a symlinked config without writing through it", async () => {
+  it("does not count a skipped Vibe link as a link failure", async () => {
     const root = await newProject();
-    const shared = path.join(await makeTempDir(), "config.toml");
-    await write(shared, "shared\n");
-    await symlink(shared, inside(root, VIBE_CONFIG));
+    await write(inside(root, ".vibe/skills/own/SKILL.md"), "own");
 
-    expectResult(await install(root, [AGENT_VIBE]), VIBE_CONFIG, LINK_SKIPPED);
-    expect(await fs.readFile(shared, "utf8")).toBe("shared\n");
+    const results = await install(root, [AGENT_VIBE]);
+
+    expect(countLinkFailures([...results.values()])).toBe(0);
+  });
+
+  it("still counts a skipped link of another agent next to a skipped Vibe link", async () => {
+    const root = await newProject();
+    await write(inside(root, ".vibe/skills/own/SKILL.md"), "own");
+    await symlink("../.agents/skills", inside(root, ".github/skills"));
+
+    const results = await install(root, [AGENT_COPILOT, AGENT_VIBE]);
+
+    expect(countLinkFailures([...results.values()])).toBe(1);
+  });
+
+  it("skips a .vibe/skills link to another .yaawn folder with its ln -s command", async () => {
+    const root = await withCustomVibeLink();
+
+    const results = await install(root, [AGENT_VIBE]);
+
+    expect(results.get(".vibe/skills")).toMatchObject({
+      status: LINK_SKIPPED,
+      manualCommand: "ln -s ../.yaawn/skills .vibe/skills",
+    });
+  });
+
+  it("keeps a .vibe/skills link to another .yaawn folder on install", async () => {
+    const root = await withCustomVibeLink();
+
+    await install(root, [AGENT_VIBE]);
+
+    await expectLink(root, ".vibe/skills", CUSTOM_VIBE_TARGET);
+  });
+
+  it("keeps a .vibe/skills link to another .yaawn folder when Vibe is deselected", async () => {
+    const root = await withCustomVibeLink();
+
+    const results = await install(root, [AGENT_COPILOT]);
+
+    expect(results.has(".vibe/skills")).toBe(false);
+    await expectLink(root, ".vibe/skills", CUSTOM_VIBE_TARGET);
+  });
+
+  it("does not find a .vibe/skills link to another .yaawn folder for uninstall", async () => {
+    const root = await withCustomVibeLink();
+
+    expect(await findInstalledLinks(root, PREFIX)).toEqual([]);
+  });
+
+  it("does not remove a .vibe/skills link to another .yaawn folder on uninstall", async () => {
+    const root = await withCustomVibeLink();
+    const entry = {
+      kind: KIND_SYMLINK,
+      agent: AGENT_VIBE,
+      path: ".vibe/skills",
+    } as const;
+
+    const { removed } = await removeLinks(root, PREFIX, [entry]);
+
+    expect(removed).toEqual([]);
+    await expectLink(root, ".vibe/skills", CUSTOM_VIBE_TARGET);
+  });
+
+  it("marks the removal of a deselected Vibe link as a removal", async () => {
+    const root = await newProject();
+    await install(root, [AGENT_VIBE]);
+
+    const results = await install(root, []);
+
+    expect(results.get(".vibe/skills")).toMatchObject({
+      status: LINK_REMOVED,
+      action: LINK_ACTION_REMOVE,
+    });
+  });
+
+  it("counts a failed removal of the Vibe link as a link failure", () => {
+    const failedRemoval: LinkResult = {
+      kind: KIND_SYMLINK,
+      status: LINK_FAILED,
+      action: LINK_ACTION_REMOVE,
+      path: ".vibe/skills",
+      target: "",
+      manualCommand: "rm .vibe/skills",
+    };
+
+    expect(countLinkFailures([failedRemoval])).toBe(1);
+  });
+
+  it("does not count a failed creation of the Vibe link as a link failure", () => {
+    const failedCreation: LinkResult = {
+      kind: KIND_SYMLINK,
+      status: LINK_FAILED,
+      action: LINK_ACTION_CREATE,
+      path: ".vibe/skills",
+      target: "../.yaawn/skills",
+      manualCommand: "ln -s ../.yaawn/skills .vibe/skills",
+    };
+
+    expect(countLinkFailures([failedCreation])).toBe(0);
   });
 });
 
@@ -644,7 +693,7 @@ describe("linkAgents: selection", () => {
       ".claude/output-styles/yaawn-s.instructions.md",
       LINK_REMOVED,
     );
-    expectResult(results, VIBE_CONFIG, LINK_REMOVED);
+    expectResult(results, ".vibe/skills", LINK_REMOVED);
     expect(await linksBelow(root, ".claude")).toEqual([]);
     expect(await readText(root, ".claude/skills/own/SKILL.md")).toBe("own");
     expect(await readText(root, ".claude/CLAUDE.md")).toBe("@../AGENTS.md\n");
@@ -653,21 +702,15 @@ describe("linkAgents: selection", () => {
     await expectLink(root, ".github/skills", "../.yaawn/skills");
   });
 
-  it("keeps the other keys when Vibe is deselected", async () => {
+  it("leaves a legacy config untouched when Vibe is deselected", async () => {
     const root = await newProject();
-    await write(
-      inside(root, VIBE_CONFIG),
-      'model = "x"\nskill_paths = ["other", ".yaawn/skills"]\n',
-    );
+    const legacy = 'model = "x"\nskill_paths = ["other", ".yaawn/skills"]\n';
+    await write(inside(root, VIBE_CONFIG), legacy);
 
-    expectResult(
-      await install(root, [AGENT_COPILOT]),
-      VIBE_CONFIG,
-      LINK_REMOVED,
-    );
-    expect(await readText(root, VIBE_CONFIG)).toBe(
-      'model = "x"\nskill_paths = ["other"]\n',
-    );
+    const results = await install(root, [AGENT_COPILOT]);
+
+    expect(results.has(VIBE_CONFIG)).toBe(false);
+    expect(await readText(root, VIBE_CONFIG)).toBe(legacy);
   });
 
   it("records a failure per link and continues", async () => {
@@ -717,7 +760,7 @@ describe("linkAgents: selection", () => {
 });
 
 describe("findInstalledLinks, linkedAgents and removeLink", () => {
-  it("find and remove only yaawn's links and skill_paths entry", async () => {
+  it("find and remove only yaawn's links", async () => {
     const root = await newProject();
     await write(inside(root, VIBE_CONFIG), 'model = "x"\n');
     await install(root, [AGENT_COPILOT, AGENT_CLAUDE, AGENT_VIBE]);
@@ -751,7 +794,7 @@ describe("findInstalledLinks, linkedAgents and removeLink", () => {
         agent: AGENT_CLAUDE,
         path: ".claude/output-styles/yaawn-s.instructions.md",
       },
-      { kind: KIND_CONFIG, agent: AGENT_VIBE, path: VIBE_CONFIG },
+      { kind: KIND_SYMLINK, agent: AGENT_VIBE, path: ".vibe/skills" },
     ]);
     expect(await linkedAgents(root, PREFIX)).toEqual([
       AGENT_COPILOT,
@@ -767,6 +810,25 @@ describe("findInstalledLinks, linkedAgents and removeLink", () => {
     expect(await readText(root, VIBE_CONFIG)).toBe('model = "x"\n');
     expect(await readText(root, ".yaawn/skills/yaawn-a/SKILL.md")).toBe("a");
     await expectMissing(root, ".github");
+  });
+
+  it("removes only the Vibe link and leaves a legacy skill_paths entry untouched", async () => {
+    const root = await newProject();
+    const legacy = 'model = "x"\nskill_paths = [".yaawn/skills"]\n';
+    await write(inside(root, VIBE_CONFIG), legacy);
+    await install(root, [AGENT_VIBE]);
+
+    const entries = await findInstalledLinks(root, PREFIX);
+    const { removed, failures } = await removeLinks(root, PREFIX, entries);
+
+    expect(entries).toEqual([
+      { kind: KIND_SYMLINK, agent: AGENT_VIBE, path: ".vibe/skills" },
+    ]);
+    expect(removed).toEqual(entries);
+    expect(failures).toEqual([]);
+    await expectMissing(root, ".vibe/skills");
+    expect(await readText(root, VIBE_CONFIG)).toBe(legacy);
+    expect(await linkedAgents(root, PREFIX)).toEqual([]);
   });
 
   it("finds Copilot from the per-skill links in a real skills folder", async () => {

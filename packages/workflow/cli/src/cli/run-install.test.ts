@@ -425,9 +425,7 @@ describe("run: agent selection", () => {
       ".claude/rules/yaawn",
       "../../.yaawn/instructions",
     );
-    expect(await harness.readProjectFile(".vibe/config.toml")).toContain(
-      ".yaawn/skills",
-    );
+    await harness.expectLink(".vibe/skills", "../.yaawn/skills");
     expect((await harness.savedSettings()).agents).toEqual(
       everyStage(AGENT_COPILOT),
     );
@@ -632,22 +630,62 @@ describe("run: install", () => {
     expect(outcome.stdout).toContain("All done. Happy coding!");
   });
 
-  it("adds the Vibe skill path without touching AGENTS.md", async () => {
+  it("links the Vibe skills folder without touching AGENTS.md", async () => {
     await harness.writeProjectFile("AGENTS.md", "# Team rules\n");
 
     const outcome = await harness.run(["--agent", "vibe"]);
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(await harness.readProjectFile("AGENTS.md")).toBe("# Team rules\n");
-    expect(await harness.readProjectFile(".vibe/config.toml")).toBe(
-      'skill_paths = [".yaawn/skills"]\n',
-    );
+    await harness.expectLink(".vibe/skills", "../.yaawn/skills");
     await harness.expectRemoved([
       ".github/skills",
       ".github/instructions",
       ".claude",
-      ".vibe/skills",
     ]);
+  });
+
+  it("writes no Vibe config file on a fresh Vibe install", async () => {
+    const outcome = await harness.run(["--agent", "vibe"]);
+
+    expect(outcome.code).toBe(EXIT_OK);
+    await harness.expectRemoved([".vibe/config.toml"]);
+  });
+
+  it("keeps the Vibe skills link on a re-run", async () => {
+    expect((await harness.run(["--agent", "vibe"])).code).toBe(EXIT_OK);
+
+    const outcome = await harness.run(["--agent", "vibe"], {
+      mode: MODE_INSTALL,
+    });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    await harness.expectLink(".vibe/skills", "../.yaawn/skills");
+    await harness.expectRemoved([".vibe/config.toml"]);
+  });
+
+  it("removes the Vibe skills link and leaves a legacy config untouched when Vibe is deselected", async () => {
+    const legacy = 'model = "x"\nskill_paths = [".yaawn/skills"]\n';
+    expect((await harness.run(["--agent", "vibe"])).code).toBe(EXIT_OK);
+    await harness.writeProjectFile(".vibe/config.toml", legacy);
+    const withoutVibe: Prompts = {
+      ...acceptingPrompts,
+      checkbox: async <Value>(config: {
+        choices: readonly CheckboxChoice<Value>[];
+      }) =>
+        config.choices
+          .filter((choice) => choice.value !== AGENT_VIBE)
+          .map((choice) => choice.value),
+    };
+
+    const outcome = await harness.run([], {
+      mode: MODE_INSTALL,
+      prompts: withoutVibe,
+    });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    await harness.expectRemoved([".vibe/skills"]);
+    expect(await harness.readProjectFile(".vibe/config.toml")).toBe(legacy);
   });
 
   it("installs Codex next to the project's own AGENTS.md and names the line to add", async () => {

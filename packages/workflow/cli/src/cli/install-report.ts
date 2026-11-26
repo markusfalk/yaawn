@@ -4,7 +4,6 @@ import { fill, type Messages } from "../config/index.js";
 import type { Reporter } from "../display/index.js";
 import {
   failureReason,
-  KIND_CONFIG,
   LINK_CREATED,
   LINK_EXISTED,
   LINK_KEPT,
@@ -117,7 +116,6 @@ export class InstallReport {
   }
 
   private link(result: LinkResult): void {
-    const templates = this.linkTemplates(result);
     const values = {
       path: result.path,
       target: result.target,
@@ -125,16 +123,16 @@ export class InstallReport {
     };
     switch (result.status) {
       case LINK_CREATED:
-        this.reporter.info(fill(templates.created, values));
+        this.reporter.info(fill(this.messages.linkCreated, values));
         return;
       case LINK_EXISTED:
-        this.reporter.info(fill(templates.existed, values));
+        this.reporter.info(fill(this.messages.linkExisted, values));
         return;
       case LINK_REMOVED:
-        this.reporter.info(fill(templates.removed, values));
+        this.reporter.info(fill(this.messages.linkRemoved, values));
         return;
       case LINK_SKIPPED:
-        this.reporter.warn(fill(templates.skipped, values));
+        this.reporter.warn(fill(this.messages.linkSkipped, values));
         return;
       case LINK_REFERENCED:
         this.reporter.info(fill(this.messages.linkReferenced, values));
@@ -144,38 +142,12 @@ export class InstallReport {
         return;
       default:
         this.reporter.warn(
-          fill(templates.failed, {
+          fill(this.messages.linkFailed, {
             ...values,
             error: failureReason(result.error),
           }),
         );
     }
-  }
-
-  private linkTemplates(result: LinkResult): {
-    created: string;
-    existed: string;
-    removed: string;
-    skipped: string;
-    failed: string;
-  } {
-    const messages = this.messages;
-    if (result.kind === KIND_CONFIG) {
-      return {
-        created: messages.configCreated,
-        existed: messages.configExisted,
-        removed: messages.configRemoved,
-        skipped: messages.configSkipped,
-        failed: messages.configFailed,
-      };
-    }
-    return {
-      created: messages.linkCreated,
-      existed: messages.linkExisted,
-      removed: messages.linkRemoved,
-      skipped: messages.linkSkipped,
-      failed: messages.linkFailed,
-    };
   }
 }
 

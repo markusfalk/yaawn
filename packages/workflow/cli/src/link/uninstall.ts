@@ -1,17 +1,11 @@
 import path from "node:path";
-import {
-  AGENT_VIBE,
-  agents,
-  PathEscapeError,
-  type Agent,
-} from "../config/index.js";
+import { agents, PathEscapeError, type Agent } from "../config/index.js";
 import { UnmanagedLinkError } from "./errors.js";
 import { Linker, managingAgent } from "./linker.js";
 import { isSafeRelative } from "./names.js";
-import { KIND_CONFIG, type LinkEntry } from "./types.js";
-import { hasSkillPath, removeSkillPath, VIBE_CONFIG } from "./vibe.js";
+import type { LinkEntry } from "./types.js";
 
-/** A link or skill_paths entry that could not be removed. */
+/** A link that could not be removed. */
 export interface LinkRemovalFailure {
   readonly entry: LinkEntry;
   readonly error: unknown;
@@ -24,9 +18,10 @@ export interface LinkRemovalResult {
 }
 
 /**
- * Lists every yaawn link of every agent and the ".yaawn/skills" entry in
- * Vibe's skill_paths, whichever agents are selected now. It only reads
- * the file system.
+ * Lists every yaawn link of every agent, whichever agents are selected
+ * now. It only reads the file system. A ".yaawn/skills" entry an older
+ * yaawn version wrote into Vibe's skill_paths is not listed: it is left
+ * untouched.
  */
 export async function findInstalledLinks(
   projectRoot: string,
@@ -38,13 +33,10 @@ export async function findInstalledLinks(
   for (const agent of agents()) {
     entries.push(...(await linker.installed(agent)));
   }
-  if (await hasSkillPath(root)) {
-    entries.push({ kind: KIND_CONFIG, agent: AGENT_VIBE, path: VIBE_CONFIG });
-  }
   return entries;
 }
 
-/** The agents with at least one yaawn link or the Vibe skill_paths entry, in display order. */
+/** The agents with at least one yaawn link, in display order. */
 export async function linkedAgents(
   projectRoot: string,
   prefix: string,
@@ -58,8 +50,8 @@ export async function linkedAgents(
 /**
  * Removes one entry found by findInstalledLinks. It re-checks the entry
  * right before removing: a link is only unlinked, never followed, while
- * it still points into .yaawn, and only the yaawn entry is cut from
- * skill_paths. Reports whether anything was removed.
+ * it is still yaawn's own: a link into .yaawn, or for the .vibe/skills
+ * link, exactly to .yaawn/skills. Reports whether anything was removed.
  */
 export async function removeLink(
   projectRoot: string,
@@ -67,9 +59,6 @@ export async function removeLink(
   entry: LinkEntry,
 ): Promise<boolean> {
   const root = path.resolve(projectRoot);
-  if (entry.kind === KIND_CONFIG) {
-    return removeSkillPath(root);
-  }
   if (!isSafeRelative(entry.path)) {
     throw new PathEscapeError(entry.path, projectRoot);
   }

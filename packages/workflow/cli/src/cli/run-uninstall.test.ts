@@ -168,9 +168,10 @@ describe("run: uninstall", () => {
     },
   );
 
-  it("removes only the Vibe skill path and keeps the other keys", async () => {
+  it("removes the Vibe skills link and leaves a legacy config untouched", async () => {
+    const legacy = 'model = "x"\nskill_paths = [".yaawn/skills"]\n';
     await harness.installWithOwnFiles();
-    await harness.writeProjectFile(".vibe/config.toml", 'model = "x"\n');
+    await harness.writeProjectFile(".vibe/config.toml", legacy);
     expect(
       (await harness.run(["--agent", "vibe"], { mode: MODE_INSTALL })).code,
     ).toBe(EXIT_OK);
@@ -181,11 +182,10 @@ describe("run: uninstall", () => {
     await harness.expectRemoved([
       ".github/skills",
       ".github/instructions",
+      ".vibe/skills",
       SETTINGS_PATH,
     ]);
     await harness.expectExists(ownFiles);
-    expect(await harness.readProjectFile(".vibe/config.toml")).toBe(
-      'model = "x"\n',
-    );
+    expect(await harness.readProjectFile(".vibe/config.toml")).toBe(legacy);
   });
 });
