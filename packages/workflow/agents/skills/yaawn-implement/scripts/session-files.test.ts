@@ -35,6 +35,7 @@ import {
   verifyFixTranscriptPath,
   writeReportFile,
 } from "./session-files.js";
+import { blockerCause, verdictBlocker } from "./unblock.js";
 
 describe("per-session naming", () => {
   it("names a chunk's review report yaawn-<n>-review-<i>.md", () => {
@@ -418,6 +419,16 @@ describe("readRepairVerdict", () => {
       status: "none",
       outOfIssue: [],
     });
+  });
+
+  it.each([
+    ["outside: expired login", "agent-login"],
+    ["outside: full disk", "disk-full"],
+    ["outside: undeclared tool shellcheck", "undeclared-tool"],
+  ])("hands on the cause id of the outside verdict %j", (content, id) => {
+    const blocker = verdictBlocker(readWith(content), { kind: "plan-step", step: 1 });
+
+    expect(blocker === null ? null : blockerCause(blocker)).toBe(id);
   });
 
   it("reads a missing file as no verdict", () => {

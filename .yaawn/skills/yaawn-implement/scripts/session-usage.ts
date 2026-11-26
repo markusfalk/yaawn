@@ -6,6 +6,7 @@ import {
   findCodexRollout,
 } from "./codex-rollout.js";
 import {
+  type LaneFailure,
   type RunMetricState,
   laneMetricsPath,
   writeLaneMetric,
@@ -152,17 +153,20 @@ export function writeLaneProgress(handle: SessionHandle, tail: string[]): void {
 
 // The lane's own machine-readable record, read by the main copy when the
 // lane ends and appended to the committed metrics log there. Usage is always
-// recorded here, not only in a --debug run.
+// recorded here, not only in a --debug run. Only a failed lane records its
+// failure; its presence tells the parent the lane made its final write.
 export function reportLaneMetric(
   parent: number,
   outcome: RunOutcome,
   agent: AgentName,
+  failure: LaneFailure | null,
 ): void {
   const state = outcome.states.get(parent) === "done" ? "done" : "failed";
   writeLaneMetric(laneMetricsPath(parent), {
     issue: parent,
     state,
     agent,
+    ...(state === "failed" && failure !== null ? failure : {}),
     sessions: outcome.usage.get(parent) ?? [],
   });
 }

@@ -1,7 +1,9 @@
 import { type Messages, fill } from "../config/index.js";
 import { type Palette, sanitize } from "../display/index.js";
+import { causeName } from "./failures-render.js";
 import {
   type AbsentPr,
+  type FailedRun,
   type IssueDetails,
   type RowTokens,
   type StageDetails,
@@ -94,7 +96,7 @@ interface DetailsLayout {
 
 /**
  * The lines of the picked issue's details: the title, a header with the first and latest run date, the runs by
- * state, the agents used and the bar legend, then a table of all five workflow steps and the issue total. Below
+ * state, the issue's failed lanes (failuresBlock), the agents used and the bar legend, then a table of all five workflow steps and the issue total. Below
  * the implement step its stages, each named with the agents that ran it (stageRowName), are indented with their
  * sessions indented further; below every other step its
  * runs are indented, each named by its step and local date and time. Each row with usage gets a stacked bar scaled
@@ -138,6 +140,7 @@ export function renderIssueDetails(
   return [
     palette.title(shorten(oneLine(title), width)),
     shorten(oneLine(runsLine(issue, messages)), width),
+    ...failuresBlock(details.failedRuns, messages, width),
     shorten(oneLine(agents), width),
     palette.muted(shorten(sanitize(messages.metricsLegend), width)),
     palette.muted(titleRow(nameTitle, titles, layout)),
@@ -160,6 +163,26 @@ function absentPrLine(absentPr: AbsentPr, messages: Messages, style: ReportStyle
 const NOT_RECORDED = "-";
 const PANEL_INDENT = "  ";
 const TIMELINE_GAP = "  ";
+// Two spaces between columns, so a cause name with single spaces stays one column.
+const FAILURE_GAP = "  ";
+
+/**
+ * The issue's failed lanes under the runs line: one row per failed run, oldest first, with its local date, the
+ * stage it failed in ("-" for none) and its cause name from the cause table, never the id from the log. Rows fit
+ * width: the cause is cut, never the date or the stage. Nothing for an issue without a failed lane.
+ */
+function failuresBlock(failedRuns: readonly FailedRun[], messages: Messages, width: number): string[] {
+  const rows = failedRuns.map((run) => ({
+    date: localDate(run.time),
+    stage: run.stage === undefined ? NOT_RECORDED : oneLine(stageNameOf(run.stage, messages)),
+    cause: oneLine(causeName(run.cause, messages)),
+  }));
+  const stageWidth = Math.max(0, ...rows.map((row) => Array.from(row.stage).length));
+  return rows.map((row) => {
+    const fixed = PANEL_INDENT + [row.date, padText(row.stage, stageWidth), ""].join(FAILURE_GAP);
+    return fixed + shorten(row.cause, Math.max(1, width - Array.from(fixed).length));
+  });
+}
 
 /** One timeline row before layout: the local time ("" on the total row), the name and the duration ("" for none). */
 interface TimelineRow {

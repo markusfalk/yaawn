@@ -79,9 +79,13 @@ describe("run: metrics limit check", () => {
     expect(rows[0]).toMatch(new RegExp(`^${run} plan step 1 +█+│█+ +130k over limit$`));
     expect(rows[1]).toMatch(new RegExp(`^${run} review 1 +█+ *│ +110k ≥ 90 %$`));
     expect(rows[2]).toMatch(new RegExp(`^${run} fix blocking findings █+│█+ +125k last turn, not peak, over limit$`));
-    for (const left of ["plan step 2", "plan step 3", "summary", "session-", "not recorded"]) {
+    for (const left of ["plan step 2", "plan step 3", "summary", "session-"]) {
       expect(outcome.stdout).not.toContain(left);
     }
+    // The only "not recorded" is the cause row of the failed lane #703, which logged no cause; no session says so.
+    expect(outcome.stdout.split("\n").filter((line) => line.includes("not recorded"))).toEqual([
+      expect.stringMatching(/^ {2}cause not recorded {2}/),
+    ]);
     // Runs without recorded peaks are named only in the run list of the statistics, never below it.
     for (const issue of ["#702", "#703"]) {
       expect(outcome.stdout.split(issue)).toHaveLength(2);

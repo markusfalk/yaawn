@@ -13,6 +13,7 @@ import path from "node:path";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import { plansDir } from "../../../lib/yaawn-paths.js";
 import { isPrototype } from "../../../lib/yaawn-worktree-names.js";
+import type { RecordedCause } from "./failure-causes.js";
 import { prototypeNote } from "./lanes.js";
 import { realDirBelow } from "./metrics.js";
 import type { LaneRun } from "./parallel.js";
@@ -27,7 +28,7 @@ import {
   type StageLabel,
 } from "./stages.js";
 import { laneResultPath, resultPath } from "./targets.js";
-import { unblockLine } from "./unblock.js";
+import { type Blocker, blockerCause, unblockLine } from "./unblock.js";
 
 // Each lane's result file in its worktree, and the combined summary.
 
@@ -91,6 +92,12 @@ function failedLaneState(stage: Stage, failedIn: StageLabel): string {
   return `not run — ${laneFailedIn(failedIn)}`;
 }
 
+const laneEnded = (run: LaneRun): Blocker => ({ kind: "lane-ended", stage: run.stage });
+const failedAfterResult: Blocker = { kind: "lane-failed-after-result" };
+
+const failsAfterAllDone = (run: LaneRun, worktreeResult: string): boolean =>
+  run.state === "failed" && reportsAllDone(worktreeResult);
+
 // Blank lines keep the table a markdown block of its own. The To-unblock
 // line comes last, after the prototype note.
 function failedLaneResult(run: LaneRun): string {
@@ -103,7 +110,7 @@ function failedLaneResult(run: LaneRun): string {
     stageTable(rows),
     ...prototypeNotes(run),
     ...mainBlock(run),
-    unblockLine({ kind: "lane-ended", stage: run.stage }),
+    unblockLine(laneEnded(run)),
   ].join("\n\n");
 }
 
@@ -113,13 +120,19 @@ function failedLaneResult(run: LaneRun): string {
 // update's lines follow the lane's own result, before any To-unblock line.
 export function laneResult(run: LaneRun, worktreeResult: string | null): string {
   if (worktreeResult === null) return failedLaneResult(run);
-  if (run.state === "failed" && reportsAllDone(worktreeResult))
-    return [
-      worktreeResult,
-      ...mainBlock(run),
-      unblockLine({ kind: "lane-failed-after-result" }),
-    ].join("\n\n");
+  if (failsAfterAllDone(run, worktreeResult))
+    return [worktreeResult, ...mainBlock(run), unblockLine(failedAfterResult)].join("\n\n");
   return [worktreeResult, ...mainBlock(run)].join("\n\n");
+}
+
+// The cause id the To-unblock line laneResult adds names, or null when the
+// lane's own result stands: its targets name their own causes.
+export function failedLaneCause(
+  run: LaneRun,
+  worktreeResult: string | null,
+): RecordedCause | null {
+  if (worktreeResult === null) return blockerCause(laneEnded(run));
+  return failsAfterAllDone(run, worktreeResult) ? blockerCause(failedAfterResult) : null;
 }
 
 const resultFileOf = (run: LaneRun): string =>

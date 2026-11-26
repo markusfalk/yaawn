@@ -1,9 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { laneMetricsPath } from "./metrics.js";
 import type { SessionHandle, SessionSpec } from "./session-specs.js";
-import { recordUsage } from "./session-usage.js";
+import { recordUsage, reportLaneMetric } from "./session-usage.js";
+import type { RunOutcome } from "./target-run.js";
 
 const rolloutId = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const pad = (value: number): string => String(value).padStart(2, "0");
@@ -119,5 +121,59 @@ describe("recordUsage", () => {
     expect(handle.usage.get(134)).toEqual([
       expect.objectContaining({ session: "review-1", usage: null, agent: "claude" }),
     ]);
+  });
+});
+
+describe("reportLaneMetric", () => {
+  let previousCwd: string;
+  let dir: string;
+
+  const outcome = (state: "done" | "failed"): RunOutcome => ({
+    states: new Map([[134, state]]),
+    usage: new Map(),
+    progress: new Map(),
+    outOfIssue: new Map(),
+    blockers: new Map(),
+    prototypes: new Set(),
+    lastStages: new Map(),
+  });
+
+  const laneFile = (): Record<string, unknown> =>
+    JSON.parse(readFileSync(laneMetricsPath(134), "utf-8")) as Record<string, unknown>;
+
+  beforeEach(() => {
+    previousCwd = process.cwd();
+    dir = mkdtempSync(path.join(tmpdir(), "yaawn-lane-metric-file-"));
+    process.chdir(dir);
+    mkdirSync(".yaawn/plans", { recursive: true });
+  });
+
+  afterEach(() => {
+    process.chdir(previousCwd);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("adds a failed lane's cause, stage and stage agent to its metrics file", () => {
+    reportLaneMetric(134, outcome("failed"), "copilot", {
+      cause: "weakened-test",
+      stage: "fix",
+      stageAgent: "claude",
+    });
+
+    expect(laneFile()).toEqual({
+      issue: 134,
+      state: "failed",
+      agent: "copilot",
+      cause: "weakened-test",
+      stage: "fix",
+      stageAgent: "claude",
+      sessions: [],
+    });
+  });
+
+  it("adds no failure to a done lane's metrics file", () => {
+    reportLaneMetric(134, outcome("done"), "copilot", null);
+
+    expect(laneFile()).toEqual({ issue: 134, state: "done", agent: "copilot", sessions: [] });
   });
 });

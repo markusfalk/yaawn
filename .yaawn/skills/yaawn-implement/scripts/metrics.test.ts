@@ -20,7 +20,9 @@ import {
   appendIssueRunMetric,
   appendRunMetric,
   laneMetricsPath,
+  parseLaneFailure,
   parseLaneSessions,
+  readLaneRecord,
   readLaneSessions,
   writeLaneMetric,
 } from "./metrics.js";
@@ -437,6 +439,108 @@ describe("readLaneSessions", () => {
     expect(readLaneSessions(file, 106)).toEqual([
       { session: "review-1", usage: null, peakContext: null },
     ]);
+  });
+});
+
+describe("parseLaneFailure", () => {
+  const failedLane = (fields: Record<string, unknown>): Record<string, unknown> => ({
+    issue: 106,
+    state: "failed",
+    agent: "copilot",
+    sessions: [],
+    ...fields,
+  });
+
+  it("keeps a listed cause id with its stage and stage agent", () => {
+    expect(
+      parseLaneFailure(failedLane({ cause: "agent-outage", stage: "fix", stageAgent: "codex" }), 106),
+    ).toEqual({ cause: "agent-outage", stage: "fix", stageAgent: "codex" });
+  });
+
+  it.each([
+    ["an unlisted id", "agent-exploded"],
+    ["unknown", "unknown"],
+    ["an inherited name", "constructor"],
+    ["no text", 42],
+    ["a long text", "x".repeat(10_000)],
+  ])("turns %s as the cause into unknown", (_case, cause) => {
+    expect(parseLaneFailure(failedLane({ cause, stage: "review" }), 106)).toEqual({
+      cause: "unknown",
+      stage: "review",
+    });
+  });
+
+  it("drops an unknown stage and an unknown agent, keeping the cause", () => {
+    expect(
+      parseLaneFailure(
+        failedLane({ cause: "gave-up", stage: "started", stageAgent: "/bin/sh" }),
+        106,
+      ),
+    ).toEqual({ cause: "gave-up" });
+  });
+
+  it("reads no failure from a lane that never made its final write", () => {
+    expect(parseLaneFailure(failedLane({}), 106)).toBeNull();
+  });
+
+  it("reads no failure from a done lane, even one that names a cause", () => {
+    expect(
+      parseLaneFailure(failedLane({ state: "done", cause: "gave-up", stage: "fix" }), 106),
+    ).toBeNull();
+  });
+
+  it("reads no failure from a record for another issue or no record at all", () => {
+    expect(parseLaneFailure(failedLane({ issue: 107, cause: "gave-up" }), 106)).toBeNull();
+    expect(parseLaneFailure(["gave-up"], 106)).toBeNull();
+    expect(parseLaneFailure(null, 106)).toBeNull();
+  });
+});
+
+describe("readLaneRecord", () => {
+  it("reads the sessions and the failure the lane wrote in one read", () => {
+    const file = path.join(dir, "lane.json");
+    writeLaneMetric(file, {
+      issue: 106,
+      state: "failed",
+      agent: "copilot",
+      cause: "blocked-step",
+      stage: "implement",
+      stageAgent: "claude",
+      sessions,
+    });
+
+    expect(readLaneRecord(file, 106)).toEqual({
+      sessions,
+      failure: { cause: "blocked-step", stage: "implement", stageAgent: "claude" },
+    });
+  });
+
+  it("keeps the failure when a session is malformed", () => {
+    const file = path.join(dir, "lane.json");
+    writeFileSync(
+      file,
+      JSON.stringify({ issue: 106, state: "failed", cause: "disk-full", sessions: [{ session: 1 }] }),
+    );
+
+    expect(readLaneRecord(file, 106)).toEqual({ sessions: [], failure: { cause: "disk-full" } });
+  });
+
+  it("reads neither from a missing, oversized or symlinked file", () => {
+    expect(readLaneRecord(path.join(dir, "missing.json"), 106)).toEqual({
+      sessions: [],
+      failure: null,
+    });
+    const big = path.join(dir, "big.json");
+    writeFileSync(
+      big,
+      JSON.stringify({ issue: 106, state: "failed", cause: "gave-up", sessions: [], pad: "x".repeat(1024 * 1024) }),
+    );
+    expect(readLaneRecord(big, 106)).toEqual({ sessions: [], failure: null });
+    const link = path.join(dir, "link.json");
+    const target = path.join(dir, "target.json");
+    writeFileSync(target, JSON.stringify({ issue: 106, state: "failed", cause: "gave-up", sessions: [] }));
+    symlinkSync(target, link);
+    expect(readLaneRecord(link, 106)).toEqual({ sessions: [], failure: null });
   });
 });
 

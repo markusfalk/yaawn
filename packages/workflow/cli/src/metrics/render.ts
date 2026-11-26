@@ -1,5 +1,6 @@
 import { fill, type Messages } from "../config/index.js";
 import { type Palette, sanitize } from "../display/index.js";
+import { renderLaneFailures } from "./failures-render.js";
 import type { RecordedPeak, UnreadableLine } from "./log-reader.js";
 import { issueName, localMinute, sessionNameOf, sessionNameText, two } from "./names.js";
 import {
@@ -69,7 +70,7 @@ export function renderReport(
 ): readonly string[] {
   const { palette } = style;
   return [
-    ...renderStatistics(report.statistics, messages, palette),
+    ...renderStatistics(report.statistics, messages, style),
     "",
     palette.title(messages.metricsTrendTitle),
     palette.muted(messages.metricsLegend),
@@ -252,10 +253,10 @@ function oneLine(text: string): string {
 function renderStatistics(
   statistics: RunStatistics,
   messages: Messages,
-  palette: Palette,
+  style: ReportStyle,
 ): readonly string[] {
   return [
-    palette.title(messages.metricsStatsTitle),
+    style.palette.title(messages.metricsStatsTitle),
     fill(messages.metricsStatsRuns, {
       total: String(statistics.runs),
       done: String(statistics.byState.done),
@@ -265,6 +266,7 @@ function renderStatistics(
     fill(messages.metricsStatsTokenData, { count: String(statistics.withTokenData) }),
     fill(messages.metricsStatsPeaks, { count: String(statistics.withPeaks) }),
     unreadableText(statistics.unreadableLines, messages),
+    ...renderLaneFailures(statistics.failureCauses, statistics.agentShares, messages, style),
     ...runRows(statistics.runList, messages),
   ];
 }

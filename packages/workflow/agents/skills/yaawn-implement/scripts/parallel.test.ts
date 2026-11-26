@@ -6,6 +6,7 @@ import {
   type LaneRun,
   closeLanes,
   commitLaneMetrics,
+  finishLane,
   laneProcessArgs,
   laneScriptPath,
   moveLaneStateLabel,
@@ -17,6 +18,7 @@ import {
 import { saveLaneResult } from "./lane-results.js";
 import { type LaneUpdate, laneUpdateArgs, laneUpdateLines } from "./lane-update.js";
 import { type ConflictSettler, type IssueFacts, ensureIssueWorktree, runIssueWorktree } from "./issue-worktree.js";
+import { type RunMetric, issueMetricsLogPath } from "./metrics.js";
 import { laneResultPath, resultPath } from "./targets.js";
 import * as bare from "../../../lib/yaawn-bare-layout.fixture.js";
 import type { ConflictResolver } from "../../../lib/yaawn-worktree-update.js";
@@ -33,6 +35,7 @@ import {
   warnings,
 } from "./temp-git.fixture.js";
 import { fakeIssue } from "../../../lib/yaawn-gh.fixture.js";
+import { stageAgentsProject } from "./stage-agents.fixture.js";
 
 const { ghMock } = vi.hoisted(() => ({
   ghMock: vi.fn(),
@@ -422,6 +425,46 @@ describe("closing the lanes at the end of a run", () => {
     expect(run.state).toBe("stopped");
     expect(committedFiles(running)).toBe(".yaawn/metrics/runs/yaawn-116.jsonl");
     expect(untracked(running)).toEqual([resultPath(116), "code.ts"]);
+  });
+});
+
+describe("finishLane: the run line of a lane that died", () => {
+  let scratch: string;
+  let worktree: string;
+  let previousCwd: string;
+
+  // The parent runs in the main copy, whose settings assign codex to every stage.
+  beforeEach(() => {
+    previousCwd = process.cwd();
+    scratch = realpathSync(mkdtempSync(path.join(tmpdir(), "yaawn-parallel-finish-")));
+    const project = stageAgentsProject(scratch, "codex");
+    worktree = project.laneWorktree;
+    process.chdir(project.mainCopy);
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    process.chdir(previousCwd);
+    rmSync(scratch, { recursive: true, force: true });
+  });
+
+  it("writes the cause of the To-unblock line the parent added, the last stage and its settings agent", () => {
+    const run = laneRun(171, worktree, { state: "started", stage: "fix" });
+
+    finishLane(run, 1);
+
+    const line = JSON.parse(
+      readFileSync(path.join(worktree, issueMetricsLogPath(171)), "utf-8").trim(),
+    ) as RunMetric;
+    expect(run.result.split("\n").at(-1)).toMatch(/^\*\*To unblock:\*\*/);
+    expect({ state: line.state, cause: line.cause, stage: line.stage, stageAgent: line.stageAgent }).toEqual({
+      state: "failed",
+      cause: "unknown",
+      stage: "fix",
+      stageAgent: "codex",
+    });
   });
 });
 

@@ -1,18 +1,27 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TokenCount } from "../../../lib/yaawn-tokens.js";
 import {
   type VerifyOvernightRecord,
   stepStatesPath,
   verifyOvernightPath,
 } from "../../../lib/yaawn-verification.js";
-import type { LaneSession } from "./metrics.js";
-import { outOfIssueLines, runLines, targetResult } from "./run-result.js";
+import { type LaneSession, laneMetricsPath } from "./metrics.js";
+import {
+  laneFailure,
+  outOfIssueLines,
+  reportFinalResult,
+  runLines,
+  targetCause,
+  targetResult,
+} from "./run-result.js";
 import type { StageProgress, StageStatus } from "./stage-progress.js";
 import type { Stage } from "./stages.js";
 import type { RunOutcome } from "./target-run.js";
+import type { Blocker } from "./unblock.js";
+import { stageAgentsProject } from "./stage-agents.fixture.js";
 
 const passed: StageStatus = { ran: true, outcome: "passed" };
 
@@ -316,6 +325,40 @@ describe("result layout", () => {
     expect(result.split("\n").slice(-2)).toEqual(["", expiredLogin]);
   });
 
+  it.each<[string, Blocker, string, string]>([
+    ["a stage that gave up", { kind: "gave-up", at: { kind: "plan-step", step: 3 } }, "gave-up", giveUp],
+    [
+      "an expired agent login",
+      { kind: "outside", cause: { kind: "expired-login", tool: "claude" } },
+      "agent-login",
+      expiredLogin,
+    ],
+    [
+      "a stage failure without a named cause",
+      { kind: "stage-failed", stage: "implement" },
+      "unknown",
+      "**To unblock:** the implement stage failed — fix the cause, then relaunch the lane",
+    ],
+  ])("hands on the cause id of %s that the failed target's To-unblock line names", (_name, blocker, id, line) => {
+    const result = targetResult(96, "failed", { progress: failedInImplement, blocker });
+
+    expect({ id: targetCause("failed", blocker), line: result.split("\n").at(-1) }).toEqual({ id, line });
+  });
+
+  it("hands on the outside cause id a skipped target's To-unblock line names", () => {
+    const blocker: Blocker = { kind: "outside", cause: { kind: "expired-login", tool: "claude" } };
+
+    expect(targetCause("skipped", blocker)).toBe("agent-login");
+  });
+
+  it("hands on no cause id for a done target", () => {
+    expect(targetCause("done", { kind: "gave-up", at: { kind: "plan-step", step: 3 } })).toBeNull();
+  });
+
+  it("hands on no cause id for a target skipped because a target it waits for failed", () => {
+    expect(targetCause("skipped", undefined)).toBeNull();
+  });
+
   it("adds no To-unblock line to a target skipped because a target it waits for failed", () => {
     const result = targetResult(96, "skipped", {
       progress: skippedProgress("target skipped: blocked by #95"),
@@ -353,6 +396,7 @@ describe("token reporting in the result", () => {
     outOfIssue: new Map(),
     blockers: new Map(),
     prototypes: new Set(),
+    lastStages: new Map(),
   });
 
   beforeEach(() => {
@@ -572,5 +616,121 @@ describe("out-of-issue lines in the result", () => {
     expect(
       targetResult(96, "done", { outOfIssue }).split("\n").slice(-12),
     ).toEqual(outOfIssue.map((line) => `- ${line}`));
+  });
+});
+
+describe("the failure the lane records in its metric", () => {
+  let previousCwd: string;
+  let scratch: string;
+
+  // The lane runs in its worktree; the main copy's settings assign codex to
+  // every stage.
+  beforeEach(() => {
+    previousCwd = process.cwd();
+    scratch = mkdtempSync(path.join(tmpdir(), "yaawn-lane-failure-"));
+    process.chdir(stageAgentsProject(scratch, "codex").laneWorktree);
+  });
+
+  afterEach(() => {
+    process.chdir(previousCwd);
+    rmSync(scratch, { recursive: true, force: true });
+  });
+
+  const outcomeOf = (overrides: Partial<RunOutcome> = {}): RunOutcome => ({
+    states: new Map([[96, "failed"]]),
+    usage: new Map(),
+    progress: new Map(),
+    outOfIssue: new Map(),
+    blockers: new Map(),
+    prototypes: new Set(),
+    lastStages: new Map(),
+    ...overrides,
+  });
+
+  it("names the cause the failed target's To-unblock line names, its stage and the stage's agent", () => {
+    const outcome = outcomeOf({
+      blockers: new Map([[96, { kind: "gave-up", at: { kind: "plan-step", step: 3 } }]]),
+      lastStages: new Map([[96, "implement"]]),
+    });
+
+    expect(laneFailure(96, outcome)).toEqual({
+      cause: "gave-up",
+      stage: "implement",
+      stageAgent: "codex",
+    });
+  });
+
+  it("names unknown for a failed target whose result shows no To-unblock line", () => {
+    const outcome = outcomeOf({ lastStages: new Map([[96, "review"]]) });
+
+    expect(laneFailure(96, outcome)).toEqual({
+      cause: "unknown",
+      stage: "review",
+      stageAgent: "codex",
+    });
+  });
+
+  it("names the stop's cause and no stage for a target skipped before any stage", () => {
+    const outcome = outcomeOf({
+      states: new Map([[96, "skipped"]]),
+      blockers: new Map([[96, { kind: "outside", cause: { kind: "expired-login", tool: "gh" } }]]),
+    });
+
+    expect(laneFailure(96, outcome)).toEqual({ cause: "gh-login" });
+  });
+
+  it("records no failure for a done target", () => {
+    const outcome = outcomeOf({
+      states: new Map([[96, "done"]]),
+      blockers: new Map([[96, { kind: "gave-up", at: { kind: "plan-step", step: 3 } }]]),
+      lastStages: new Map([[96, "verify"]]),
+    });
+
+    expect(laneFailure(96, outcome)).toBeNull();
+  });
+
+  describe("reportFinalResult", () => {
+    beforeEach(() => {
+      mkdirSync(".yaawn/plans", { recursive: true });
+      vi.spyOn(console, "log").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    const laneFile = (): Record<string, unknown> =>
+      JSON.parse(readFileSync(laneMetricsPath(96), "utf-8")) as Record<string, unknown>;
+
+    it("writes the cause of the lane's To-unblock line, its stage and stage agent into the lane's metrics file", () => {
+      const blocker: Blocker = { kind: "outside", cause: { kind: "expired-login", tool: "claude" } };
+      reportFinalResult(
+        96,
+        outcomeOf({ blockers: new Map([[96, blocker]]), lastStages: new Map([[96, "fix"]]) }),
+        "copilot",
+        false,
+      );
+
+      expect(laneFile()).toEqual(
+        expect.objectContaining({
+          state: "failed",
+          cause: targetCause("failed", blocker),
+          stage: "fix",
+          stageAgent: "codex",
+        }),
+      );
+      expect(laneFile().cause).toBe("agent-login");
+    });
+
+    it("writes no cause, stage or stage agent into a done lane's metrics file", () => {
+      reportFinalResult(
+        96,
+        outcomeOf({ states: new Map([[96, "done"]]), lastStages: new Map([[96, "verify"]]) }),
+        "copilot",
+        false,
+      );
+
+      expect(Object.keys(laneFile()).sort()).toEqual(["agent", "issue", "sessions", "state"]);
+    });
   });
 });

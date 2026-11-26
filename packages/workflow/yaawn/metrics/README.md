@@ -15,6 +15,28 @@ Appended by `/yaawn-implement` when a lane ends (`done`, `failed`, or `stopped`)
 ```
 
 - `state` is `done`, `failed`, or `stopped`; a stopped lane also carries `stage`, the stage it was stopped in.
+- A **failed** lane also carries why it failed, e.g. `"state":"failed","cause":"agent-login","stage":"review","stageAgent":"claude"`:
+  - `cause` — the id of the cause its last "To unblock:" line names (see the table below), or `unknown` when the run cannot name one (a stage that failed for another reason, or a lane that ended without a result). Every failed line written since causes are recorded has the key; a failed line without it was logged before and reads as "cause not recorded". Only the id is recorded — never error output, agent text or a tool name.
+  - `stage` — the stage the lane failed in (`implement`, `summarize`, `review`, `fix` or `verify`); left out when the lane failed before a stage started.
+  - `stageAgent` — the agent the settings assign to that stage (`copilot`, `claude`, `vibe` or `codex`), read when the line is recorded, so it is there even when the stage ran no session; left out when there is no stage or the settings name no agent.
+  - The lane writes the three into its metrics file; the launcher checks them before it appends the line: a cause that is not a listed id becomes `unknown`, and an unknown stage or agent is left out. When the launcher itself names the cause — the lane ended without a result, or failed after it — its cause wins; a lane that wrote nothing gets the launcher's cause (or `unknown`), its last stage and that stage's agent from the settings. `done` and `stopped` lines never carry a `cause` or `stageAgent`.
+
+  | `cause` | Report name | Side | Counts against the stage's agent |
+  | --- | --- | --- | --- |
+  | `agent-login` | expired agent login | outside | yes |
+  | `gh-login` | expired gh login | outside | no |
+  | `undeclared-tool` | undeclared tool | outside | no |
+  | `disk-full` | full disk | outside | no |
+  | `agent-outage` | agent service outage | outside | yes |
+  | `github-outage` | GitHub outage | outside | no |
+  | `agent-not-ready` | agent not ready | outside | yes |
+  | `main-conflict` | unresolvable conflict with main | inside | yes |
+  | `weakened-test` | weakened test | inside | yes |
+  | `blocked-step` | blocked step | inside | yes |
+  | `gave-up` | gave up | inside | yes |
+  | `unknown` | cause unknown | - | no |
+
+  Usage limits and short outages are waited out and never become a cause. A new cause needs an id in the workflow's list and a row in the report's table; a test fails while the two differ.
 - `durationMs` is the wall-clock time in whole milliseconds — on the run line from the lane's start to its end, on each session entry from the session's start to its exit. Every state gets one: a `stopped` lane's run and its running session measure until the stop. It is optional: a lane stopped before it started has none, and a missing key means the line was logged before durations were recorded. The report treats anything but a non-negative whole number as no duration.
 - `sessions` has one entry per session in run order (`overnight-session-<i>`, `summarize`, `review-<i>`, `fix-session-blocking`, `fix-session-non-blocking`, `verify-fix-<i>`, `<stage>-conflict-<i>`, `<stage>-repair-review`); `usage` is `null` when the session reported none. `usage` is either `{ "mainAgent": …, "subagents": … }` (Copilot, Claude) or `{ "allAgents": … }` (Vibe), each a `{ "inputTokens", "cachedTokens", "outputTokens" }` count.
   - A **repair session** keeps its stage's label with ` retry <n>` appended (`overnight-session-3 retry 1`, `review-2 retry 1`, `fix-session-blocking retry 1`); the verify stage's repair sessions are its `verify-fix-<i>` sessions. A rerun after a usage limit or an outage gets the next ` retry <n>` as well.
@@ -100,7 +122,13 @@ It reads every `./.yaawn/metrics/runs/yaawn-<issue>.jsonl`, asks GitHub for the 
 
 The metrics report is interactive and needs a terminal: it no longer runs in pipes, scripts or CI. Without a terminal it prints a hint to read the raw log with `jq` (see below) and exits with code 1, before it reads the settings or the log.
 
-- **Run statistics** — the runs by state (done, failed, stopped), the runs with token data, the runs with peaks, and the unreadable lines — `yaawn-<issue>.jsonl:<line>` in an issue's log (up to 10, then "and N more"). Unreadable lines are skipped, never fatal. Below them, "Every run, newest first" lists every run — every state, no cap — with its local date and time (`YYYY-MM-DD HH:MM`), issue (or "no issue"), state and duration.
+- **Run statistics** — the runs by state (done, failed, stopped), the runs with token data, the runs with peaks, and the unreadable lines — `yaawn-<issue>.jsonl:<line>` in an issue's log (up to 10, then "and N more"). Unreadable lines are skipped, never fatal. Below them, the **lane failures** of the overnight lanes (failed implement lines only — failed refine, design, document or verify steps stay out):
+  - **"Failed lanes: N"** — one row per cause: its name, the number of lanes that failed with it, the local date of its latest failure (`YYYY-MM-DD`) and whether it lies `inside` or `outside` the project (`-` for "cause unknown" and "cause not recorded"). Most failed lanes first, ties by the latest failure, then by the cause's name. Under each row, an indented line counts its failures per stage agent, e.g. `claude 2 · codex 1`, wrapping onto further indented lines when the next agent would not fit — none when no line names an agent. A failed line without a `cause` counts as "cause not recorded" (logged before causes were recorded); `unknown`, an id the report does not know, or a bad value counts as "cause unknown" — the report prints only its own names, never the id from the log. The counts add up to the failed lanes.
+  - **"Agent comparison (failed/ran stages)"** — one row per agent that ran a counted stage: the failures counted against it, the stages it ran, and the share as a whole percent, highest share first, then by name. A stage counts once per run for an agent when at least one of its sessions (retries included) names that agent — over done, failed and stopped runs; the stage comes from the session label, conflict sessions (`<stage>-conflict-<i>`) and repair reviews (`<stage>-repair-review`) included, and a label of no stage counts for none. A failed lane's failed stage counts for its `stageAgent` only when no session of that stage names an agent; a failed line without a known stage counts for no stage. Sessions of runs logged before sessions named their agent count for no agent. A failure counts against the lane's `stageAgent` only when its cause lies inside the project or is the agent's own (`agent-login`, `agent-outage`, `agent-not-ready`), and only when that agent ran the failed stage in the lane, so an agent never fails more stages than it ran; "cause unknown" and "cause not recorded" count against no agent.
+  - With no failed lane, both give way to one muted line: "No lane has failed."
+  - Every row fits 40 columns: the cause or agent name is shortened first, never the counts, date, mark or share.
+
+  "Every run, newest first" lists every run — every state, no cap — with its local date and time (`YYYY-MM-DD HH:MM`), issue (or "no issue"), state and duration.
 - **Token trend** — the issues with a `done` implement run in time order, one row per issue (date of its latest run and issue) that merges every run of the issue on its branch — resumed, failed and stopped runs included, and the issue's refine, design, document and verify lines, so the row shows the total over all five steps — with a stacked bar of fresh (`inputTokens − cachedTokens`), cached and output tokens, the total, and the duration at the end — the sum of `durationMs` over every run of the issue (every state). Two lines: **total per run**, and **total per plan step** (the issue's implement total ÷ number of distinct `overnight-session-<i>` sessions — the other four steps are left out of this line — so a retried step counts once; issues without them are left out of this line only; the duration is divided by the same count). Each line ends with a verdict for the latest row against the average of all earlier rows: `▲ up` or `▼ down` beyond ±10 %, else `→ flat`, with the change in %; a line with one row says "nothing to compare yet". A row with sessions without `usage` is marked "partial".
 - **Peak context vs. limit** — only the sessions whose recorded `peakContext` is at or above 90 % of the limit or over it, from runs of every state (`done`, `failed` and `stopped`), newest run first and each run's sessions in their order. Each line stands on its own: `#<issue>` (or "no issue"), the local date and time of the run (`YYYY-MM-DD HH:MM`), the session name as in the issue details (e.g. "plan step 6", "review 1"), the peak as a bar with a tick at the limit, the peak, and the markers "over limit" or "≥ 90 %", plus "last turn, not peak" for `kind` `"lastTurn"`. On a narrow terminal the name is cut, never the issue or the date. Sessions below 90 % and sessions without a recorded peak (`null`, malformed or missing) are left out; when none is left, one line says "All sessions stayed below 90 % of the limit.", or "No run has recorded peaks yet." when no run has any. Session totals never stand in for a peak; runs logged before peaks were recorded are left out and counted.
 
@@ -109,7 +137,7 @@ The metrics report is interactive and needs a terminal: it no longer runs in pip
   - **By value class** — per class (Commercial, Efficiency, Market, Customer, Future, any other recorded class, then "no value class"): the open issues, their share of the open backlog, the tokens, their share of all tokens (AI effort) and the median cycle time — from issue created to PR merged, for issues with both times recorded. A class with no open issue, no tokens and no cycle time is left out.
   - **By work-item type** — per `Yaawn: Story`, `Bug`, `Refactor`, `Spike`, `Prototype`, `Other` label (then "no type"): the issues, how many PRs are merged, deployed, open and closed without merge, the issues without a PR, and the tokens. A PR without a recorded state counts under "PR state unknown", a column shown only when it is not zero.
 
-The limit is 120,000 tokens unless `contextLimitTokens` in `.yaawn/yaawn-settings.json` sets another positive whole number, e.g. `{ "contextLimitTokens": 200000 }`. A bad value or an unreadable settings file stops the report with an error (exit 1). A missing log, or a log with neither token data nor an outcome line, prints a hint to run `/yaawn-implement` first (exit 0); outcome lines alone are enough for the report.
+The limit is 120,000 tokens unless `contextLimitTokens` in `.yaawn/yaawn-settings.json` sets another positive whole number, e.g. `{ "contextLimitTokens": 200000 }`. A bad value or an unreadable settings file stops the report with an error (exit 1). A missing log, or a log with neither token data, a failed lane nor an outcome line, prints a hint to run `/yaawn-implement` first (exit 0); outcome lines alone are enough for the report.
 
 ### GitHub caching
 
@@ -133,6 +161,7 @@ Below the report, a picker lists every logged issue once — runs of every state
 The issue details add up every run of the picked issue — all five steps, done, failed and stopped:
 
 - **Header** — the issue ("no issue" for the entry without one), the local date of its first and latest run, its runs by state, the agents used in first-seen order ("unknown" for runs without one), and the bar legend.
+- **Failures** — between the runs line and the agents line of the header, one row per failed implement run, oldest first: its local date, the stage it failed in (`-` when none is recorded) and its cause by name — "cause not recorded" for a line logged before causes were recorded, "cause unknown" for `unknown` or an id the report does not know, never the id from the log. Only the cause is shortened on a narrow terminal. An issue without failed implement runs shows no block.
 - **Table** — columns step / stage / session, fresh, cached, output, total, share and duration. The five steps come first, always in the order refine, design, document, implement, verify, each a row with its subtotal:
   - **refine, design, document, verify** — one row per run, indented below the step, labelled `<step> <YYYY-MM-DD HH:MM>` (local date and time, oldest first), so a step that ran more than once lists each run, added to the step's subtotal.
   - **implement** — its stages, indented below the step, with their sessions indented below them, as described next.
@@ -167,6 +196,12 @@ Peaks per session:
 
 ```sh
 jq -r 'select(.type != "outcome") | .issue as $i | .sessions[] | [$i, .session, .peakContext.tokens, .peakContext.kind] | @tsv' .yaawn/metrics/runs/*.jsonl
+```
+
+Failed lanes with their cause, stage and stage agent (`null` for lines logged before causes were recorded):
+
+```sh
+jq -r 'select(.type != "outcome" and (.step // "implement") == "implement" and .state == "failed") | [.timestamp, .issue, .cause, .stage, .stageAgent] | @tsv' .yaawn/metrics/runs/*.jsonl
 ```
 
 Outcome lines per issue, in log order:

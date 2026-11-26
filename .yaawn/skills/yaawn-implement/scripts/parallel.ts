@@ -27,6 +27,7 @@ import {
 } from "./lane-output.js";
 import {
   combinedResult,
+  failedLaneCause,
   isLaneDone,
   laneReport,
   laneResult,
@@ -407,13 +408,15 @@ function stopLanesOnSignal(
   process.on("SIGHUP", stop);
 }
 
-function finishLane(run: LaneRun, code: number | null): void {
+// The run line of a failed lane names the cause of the To-unblock line the
+// parent added to its result, if any.
+export function finishLane(run: LaneRun, code: number | null): void {
   const worktreeResult = readWorktreeResult(run);
   run.state = isLaneDone(code, worktreeResult) ? "done" : "failed";
   run.result = laneResult(run, worktreeResult);
   saveLaneResult(run);
   setState(run, run.state);
-  recordRunMetric(run);
+  recordRunMetric(run, failedLaneCause(run, worktreeResult));
 }
 
 // A lane that finished as done moves its issue on from To Be Implemented; a

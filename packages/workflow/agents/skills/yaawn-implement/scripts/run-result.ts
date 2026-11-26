@@ -2,8 +2,11 @@ import { writeFileSync } from "node:fs";
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import { type Issue, issueRefs } from "../../../lib/yaawn-issues.js";
+import { failedStageFields } from "./agent.js";
+import { type RecordedCause, UNKNOWN_CAUSE } from "./failure-causes.js";
 import { filesToChange } from "./groups.js";
 import { prototypeNote } from "./lanes.js";
+import type { LaneFailure } from "./metrics.js";
 import { plainText } from "./result-text.js";
 import {
   maxSessionFileBytes,
@@ -16,7 +19,7 @@ import { type StageSession, stageOverview } from "./stage-overview.js";
 import type { StageProgress } from "./stage-progress.js";
 import type { RunOutcome, RunState } from "./target-run.js";
 import { laneResultPath } from "./targets.js";
-import { type Blocker, unblockLine } from "./unblock.js";
+import { type Blocker, blockerCause, unblockLine } from "./unblock.js";
 import { sessionUsageBlock, usageBlock } from "./usage.js";
 
 // The lane's final result: one short block per target and the run result line.
@@ -138,6 +141,32 @@ function outOfIssueBlock(lines: string[]): string | null {
   return distinct.map((line) => `- ${line}`).join("\n");
 }
 
+// A done target shows no To-unblock line, so it hands on no cause either.
+const shownBlocker = (state: RunState, blocker: Blocker | undefined): Blocker | null =>
+  blocker !== undefined && state !== "done" ? blocker : null;
+
+// The cause id a target hands on: the one its To-unblock line names, or null
+// when the result shows no such line.
+export function targetCause(
+  state: RunState,
+  blocker: Blocker | undefined,
+): RecordedCause | null {
+  const shown = shownBlocker(state, blocker);
+  return shown === null ? null : blockerCause(shown);
+}
+
+// What the lane's metric records when its issue did not end done: the cause
+// its To-unblock line names ("unknown" when it shows none), the stage it
+// failed in and that stage's agent. null for a done issue.
+export function laneFailure(parent: number, outcome: RunOutcome): LaneFailure | null {
+  const state = outcome.states.get(parent) ?? "failed";
+  if (state === "done") return null;
+  return {
+    cause: targetCause(state, outcome.blockers.get(parent)) ?? UNKNOWN_CAUSE,
+    ...failedStageFields(outcome.lastStages.get(parent)),
+  };
+}
+
 export function targetResult(
   issue: number,
   state: RunState,
@@ -175,7 +204,8 @@ export function targetResult(
   if (repairs) parts.push(`\n${repairs}`);
   if (prototype) parts.push(`\n${prototypeNote(issue)}`);
   // Last: what the Developer must do. A done target shows no repair details.
-  if (blocker && state !== "done") parts.push(`\n${unblockLine(blocker)}`);
+  const shown = shownBlocker(state, blocker);
+  if (shown) parts.push(`\n${unblockLine(shown)}`);
   return parts.join("\n");
 }
 
@@ -237,5 +267,5 @@ export function reportFinalResult(
   const result = finalResult(outcome, debug);
   console.log(`\n${result}`);
   writeFileSync(laneResultPath(parent), `${result}\n`);
-  reportLaneMetric(parent, outcome, agent);
+  reportLaneMetric(parent, outcome, agent, laneFailure(parent, outcome));
 }
