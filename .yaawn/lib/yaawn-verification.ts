@@ -288,21 +288,24 @@ export function clearEarlierRun(issue: number): void {
 }
 
 const defaultKillGraceMs = 10 * 1000;
-const toolErrorExitCodes = new Set([126, 127]);
+// The shell's exit codes for a command it could not run: 126 cannot be
+// executed, 127 not found.
+const couldNotRunExitCodes = new Set([126, 127]);
 
-// A tool error means the command could not run at all — a broken tool, not
-// the issue's changes — so it is reported as a foreign failure.
-export type FailureCause = "tool-error" | "timed-out";
+export type FailureCause = "timed-out";
 
+// exitCode is null when the command did not exit on its own: it was killed
+// by a signal, timed out, or never started. The caller decides from it and
+// the log whether the cause lies outside the project.
 export interface CommandRun {
   outcome: StepOutcome;
+  exitCode: number | null;
   cause?: FailureCause;
 }
 
-// Without a timeout the command may run as long as it needs: live runs set
-// none, and the overnight verify stage sets none either — the run has all
-// night, so no verification command, the full test suite included, is ever
-// cut off by a time limit.
+// Without a timeout the command may run as long as it needs, as in the live
+// run. The overnight verify stage sets the lane's command timeout
+// (verifyCommandTimeoutMinutes), so a hanging command cannot block a lane.
 export interface RunOptions {
   timeoutMs?: number;
   killGraceMs?: number;
@@ -335,13 +338,12 @@ function exitRun(
   signal: NodeJS.Signals | null,
   log: string,
 ): CommandRun {
-  if (code === null || !toolErrorExitCodes.has(code))
-    return { outcome: outcomeOf(code, signal) };
-  appendFileSync(log, `\ntool error: exit ${code} — cause outside the issue\n`);
-  return { outcome: "failed", cause: "tool-error" };
+  if (code !== null && couldNotRunExitCodes.has(code))
+    appendFileSync(log, `\ncommand could not run: exit ${code}\n`);
+  return { outcome: outcomeOf(code, signal), exitCode: code };
 }
 
-const durationText = (ms: number): string =>
+export const durationText = (ms: number): string =>
   ms % 60_000 === 0 ? `${ms / 60_000} min` : `${ms} ms`;
 
 // A stop signal kills the command and exits before anything is recorded.
@@ -372,7 +374,11 @@ export function awaitCommand(
       );
       resolve(run);
     };
-    const timedOut: CommandRun = { outcome: "failed", cause: "timed-out" };
+    const timedOut: CommandRun = {
+      outcome: "failed",
+      exitCode: null,
+      cause: "timed-out",
+    };
     let expired = false;
     const expire = (timeoutMs: number): void => {
       expired = true;
@@ -391,7 +397,7 @@ export function awaitCommand(
     child.on("error", (error) => {
       appendFileSync(log, `failed to start: ${error.message}\n`);
       signalGroup(child, "SIGKILL");
-      settle({ outcome: "failed", cause: "tool-error" });
+      settle({ outcome: "failed", exitCode: null });
     });
     child.on("exit", (code, signal) =>
       settle(expired ? timedOut : exitRun(code, signal, log)),

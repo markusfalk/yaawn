@@ -53,7 +53,7 @@ type StepPushOptions = Required<Omit<StepPushRequest, "beforeCommit">> &
   Pick<StepPushRequest, "beforeCommit">;
 
 // Each failure carries the cause the one "not pushed" line names.
-class StepPushFailure extends Error {}
+export class StepPushFailure extends Error {}
 
 const rebaseAborted = "rebase onto the remote branch failed, rebase aborted";
 const rebaseNotAborted = "rebase onto the remote branch failed and could not be aborted";
@@ -87,7 +87,7 @@ function currentBranch(worktree: string, run: GitRunner): string {
 }
 
 // Real paths, so a symlinked or relative spelling never slips past.
-function ensureIssueWorktreeRoot(worktree: string, mainCopyPath: string, run: GitRunner): void {
+export function ensureIssueWorktreeRoot(worktree: string, mainCopyPath: string, run: GitRunner): void {
   const folder = realpathSync(worktree);
   if (folder === realpathSync(mainCopyPath)) throw new StepPushFailure("refusing the main copy");
   const root = run(["-C", worktree, "rev-parse", "--show-toplevel"]).trim();
@@ -107,7 +107,7 @@ function gitPathExists(worktree: string, name: string, run: GitRunner): boolean 
   return existsSync(path.resolve(worktree, gitPath));
 }
 
-function ensureNoOperationInProgress(worktree: string, run: GitRunner): void {
+export function ensureNoOperationInProgress(worktree: string, run: GitRunner): void {
   const pending = pendingOperations.find(({ markers }) =>
     markers.some((marker) => gitPathExists(worktree, marker, run)),
   );
@@ -138,13 +138,17 @@ function ensureIssueBranch(branch: string, issue: number, defaultBranches: strin
   }
 }
 
-// Every guard runs before the first git write, and each fails closed.
-function safeIssueBranch(worktree: string, issue: number, mainCopyPath: string, run: GitRunner): string {
-  ensureIssueWorktreeRoot(worktree, mainCopyPath, run);
-  ensureNoOperationInProgress(worktree, run);
+export function issueBranchOf(worktree: string, issue: number, mainCopyPath: string, run: GitRunner): string {
   const branch = currentBranch(worktree, run);
   ensureIssueBranch(branch, issue, defaultBranchesOf(mainCopyPath, run));
   return branch;
+}
+
+// Every guard runs before the first git write, and each fails closed.
+export function safeIssueBranch(worktree: string, issue: number, mainCopyPath: string, run: GitRunner): string {
+  ensureIssueWorktreeRoot(worktree, mainCopyPath, run);
+  ensureNoOperationInProgress(worktree, run);
+  return issueBranchOf(worktree, issue, mainCopyPath, run);
 }
 
 // The remote comes from the main copy, never from the issue worktree.
@@ -311,14 +315,14 @@ function unstageAll(worktree: string, run: GitRunner): string {
 
 // Unstages everything when a staged path looks like a secret, so nothing is
 // committed and the human decides.
-function ensureNoSecretStaged(worktree: string, run: GitRunner): void {
+export function ensureNoSecretStaged(worktree: string, run: GitRunner): void {
   const secrets = stagedPaths(worktree, run).filter(isSecretPath);
   if (secrets.length === 0) return;
   const unstaged = unstageAll(worktree, run);
   throw new StepPushFailure(`refusing to commit possible secrets: ${namedSecrets(secrets)} (${unstaged})`);
 }
 
-const stageAll = (worktree: string, run: GitRunner): void => {
+export const stageAll = (worktree: string, run: GitRunner): void => {
   run(["-C", worktree, "add", "-A"]);
 };
 
@@ -332,7 +336,7 @@ function commitStaged(worktree: string, step: string, issue: number, run: GitRun
   }
 }
 
-function hasStagedChanges(worktree: string, run: GitRunner): boolean {
+export function hasStagedChanges(worktree: string, run: GitRunner): boolean {
   try {
     run(["-C", worktree, "diff", "--cached", "--quiet"]);
     return false;
@@ -395,7 +399,7 @@ const pushFailureCause = (error: unknown): string =>
   error instanceof StepPushFailure ? error.message : `push failed: ${gitErrorReason(error)}`;
 
 // git's text never breaks the one line apart or forges a second one.
-const withoutControlCharacters = (text: string): string => text.replace(/\p{Cc}+/gu, " ");
+export const withoutControlCharacters = (text: string): string => text.replace(/\p{Cc}+/gu, " ");
 
 // gitErrorReason already redacts credentials of remote URLs.
 const failedLine = (worktree: string, error: unknown): StepPush => ({

@@ -10,7 +10,15 @@ metadata:
 
 Start this skill in a new session. It works only from files and the issue, never from an earlier conversation: the plan is the file `/yaawn-design` left at `.yaawn/plans/yaawn-<issue>-plan.md` in one of the project's git worktrees.
 
-**First action — start the usage meter.** Before Step 0 and any other work, run:
+**First action — bring the main copy up to date.** Before anything else, run:
+
+```sh
+npx tsx .yaawn/skills/yaawn-implement/scripts/main-copy-sync.ts
+```
+
+It prints nothing and exits 0 when the main copy is up to date or was brought up to date — only then go on, and never mention it. If it prints `FAIL <reason>`, exits nonzero, or cannot start, stop the step: show the reason — or the command's error output when no `FAIL` line was printed — start no usage meter, record no usage, change no issue, and open no worktree.
+
+**Second action — start the usage meter.** Right after the main copy sync and before Step 0 and any other work, run:
 
 ```sh
 npx tsx .yaawn/skills/yaawn-implement/scripts/step-usage.ts start document
@@ -20,7 +28,7 @@ It notes the step's start time in a git-ignored marker under `.yaawn/metrics/ste
 
 **Step 0 — use the Developer persona. Read `.yaawn/personas/yaawn-developer.md` first, right after starting the usage meter and before any other work, and work in that persona for the whole session. This skill saves plans to issues; it does not create or implement them.**
 
-**Hard rule: save only, no code.** Write only under the plan's worktree's `.yaawn/plans/` — the answers file, the human-readable summary, and the body snapshots — plus the usage recorder's writes — its marker, its log line, and, with `--outcome done`, its commit and push of the issue's worktree (see [Record the usage](#record-the-usage)) — and the value-class line `save` appends to the issue's metrics log and then commits and pushes (see [5. Save](#5-save)). Never touch a source file, config, or doc outside `.yaawn/plans/`. Never run builds, tests, or lint.
+**Hard rule: save only, no code.** Write only under the plan's worktree's `.yaawn/plans/` — the answers file, the human-readable summary, and the body snapshots — plus the main copy sync's fast-forward of the main copy (first action), the usage recorder's writes — its marker, its log line, and, with `--outcome done`, its commit and push of the issue's worktree (see [Record the usage](#record-the-usage)) — and the value-class line `save` appends to the issue's metrics log and then commits and pushes (see [5. Save](#5-save)). Never touch a source file, config, or doc outside `.yaawn/plans/`. Never run builds, tests, or lint.
 
 Out of scope: changing the plan beyond answering its open questions, grilling it again, and touching the story or acceptance criteria. To change the plan otherwise, run `/yaawn-design` again.
 

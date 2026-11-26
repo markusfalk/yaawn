@@ -4,11 +4,11 @@ import { lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { plansDir } from "../../../lib/yaawn-paths.js";
 import { metricsDir } from "./metrics.js";
 
-// The diff a review covers: changed files outside the plans and metrics
-// directories, packed into chunks by size, and snapshots that prove a review left the
-// tree untouched.
+// The diff a review covers: files changed against the review base outside
+// the plans and metrics directories, packed into chunks by size, and
+// snapshots that prove a review left the tree untouched.
 
-interface TreeSnapshot {
+export interface TreeSnapshot {
   head: string;
   status: string;
   trackedDiffHash: string;
@@ -18,11 +18,6 @@ interface TreeSnapshot {
 export interface DiffFile {
   path: string;
   size: number;
-}
-
-interface StatusEntry {
-  path: string;
-  untracked: boolean;
 }
 
 export interface ReviewChunk {
@@ -36,6 +31,9 @@ const defaultReviewChunkBytes = 100 * 1024;
 // numstat counts lines, not bytes: a changed line is estimated at this size.
 const estimatedBytesPerDiffLine = 100;
 
+// A full SHA-1 or SHA-256 object name, as git merge-base prints it.
+const commitIdPattern = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+const headBase = "HEAD";
 const safePathPattern = /^[A-Za-z0-9._@+/-]+$/;
 const numstatPattern = /^(-|\d+)\t(-|\d+)\t(.*)$/s;
 const gitOutputMaxBuffer = 512 * 1024 * 1024;
@@ -113,22 +111,6 @@ function unparseable(kind: string, field: string): Error {
   return new Error(`unparseable git ${kind} entry ${JSON.stringify(field)}`);
 }
 
-// Porcelain v1 with -z: "XY path"; a rename or copy adds its source path as
-// a field of its own, which is skipped — the destination is what changed.
-export function parseStatusEntries(output: string): StatusEntry[] {
-  const fields = output.split("\0");
-  const entries: StatusEntry[] = [];
-  for (let index = 0; index < fields.length; index++) {
-    const field = fields[index];
-    if (field === "") continue;
-    if (field.length < 4 || field[2] !== " ") throw unparseable("status", field);
-    const code = field.slice(0, 2);
-    entries.push({ path: field.slice(3), untracked: code === "??" });
-    if (/[RC]/.test(code)) index++;
-  }
-  return entries;
-}
-
 // numstat with -z: "added\tdeleted\tpath", or for a rename "added\tdeleted\t"
 // followed by the source and destination paths as fields of their own.
 // Binary files show "-" counts and map to null.
@@ -197,7 +179,8 @@ function sizeOnDisk(path: string): number {
   }
 }
 
-// A file in git status but not in numstat (e.g. a mode change) weighs 0.
+// A file in the diff's name list but not in numstat (e.g. a mode change)
+// weighs 0.
 function trackedFileSize(
   path: string,
   changedLines: number | null | undefined,
@@ -207,37 +190,69 @@ function trackedFileSize(
   return changedLines * estimatedBytesPerDiffLine;
 }
 
-function assertSafePaths(entries: StatusEntry[]): void {
-  const unsafe = entries.filter((entry) => !isSafePath(entry.path));
+function assertSafePaths(paths: string[]): void {
+  const unsafe = paths.filter((path) => !isSafePath(path));
   if (unsafe.length === 0) return;
-  const names = unsafe.map((entry) => JSON.stringify(entry.path)).join(", ");
+  const names = unsafe.map((path) => JSON.stringify(path)).join(", ");
   throw new Error(
     `${unsafe.length} changed file name(s) outside the safe character set [A-Za-z0-9._@+/-] cannot be listed for review: ${names}`,
   );
 }
 
+// The point the branch split from the fetched remote default branch, so
+// work the lane committed (and then merged main over) stays in the review
+// while main's merged changes stay out — the pull request's diff. Without a
+// fetched branch, a shared history, or a well-formed answer, it is HEAD. The
+// result goes into a prompt, so only a full commit id passes.
+export function reviewBase(mainRef: string | null): string {
+  if (mainRef === null || mainRef.startsWith("-")) return headBase;
+  try {
+    const output = execFileSync("git", ["merge-base", "HEAD", mainRef], {
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    return commitIdPattern.test(output) ? output : headBase;
+  } catch {
+    return headBase;
+  }
+}
+
+function assertReviewBase(base: string): void {
+  if (base !== headBase && !commitIdPattern.test(base))
+    throw new Error(`unusable review base ${JSON.stringify(base)}`);
+}
+
+const nulSeparated = (output: string): string[] =>
+  output.split("\0").filter(Boolean);
+
 // The actual diff outside the plans and metrics directories, not the plan's
-// file list.
-export function changedFiles(): DiffFile[] {
-  const entries = parseStatusEntries(
+// file list: the working tree against the review base (committed and
+// uncommitted changes alike) plus the untracked files.
+export function changedFiles(base = headBase): DiffFile[] {
+  assertReviewBase(base);
+  const tracked = nulSeparated(
+    git(["diff", base, "--name-only", "-z", ...outsidePlansAndMetrics]),
+  );
+  const untracked = nulSeparated(
     git([
-      "status",
-      "--porcelain",
+      "ls-files",
+      "--others",
+      "--exclude-standard",
       "-z",
-      "--untracked-files=all",
       ...outsidePlansAndMetrics,
     ]),
   );
-  assertSafePaths(entries);
+  assertSafePaths([...tracked, ...untracked]);
   const changedLines = parseNumstat(
-    git(["diff", "HEAD", "--numstat", "-z", ...outsidePlansAndMetrics]),
+    git(["diff", base, "--numstat", "-z", ...outsidePlansAndMetrics]),
   );
-  return entries.map((entry) => ({
-    path: entry.path,
-    size: entry.untracked
-      ? sizeOnDisk(entry.path)
-      : trackedFileSize(entry.path, changedLines.get(entry.path)),
-  }));
+  return [
+    ...tracked.map((path) => ({
+      path,
+      size: trackedFileSize(path, changedLines.get(path)),
+    })),
+    ...untracked.map((path) => ({ path, size: sizeOnDisk(path) })),
+  ];
 }
 
 export function toReviewChunks(packed: DiffFile[][]): ReviewChunk[] {

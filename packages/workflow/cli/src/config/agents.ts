@@ -43,6 +43,9 @@ export const SETTING_AGENTS = "agents";
 export const SETTING_VERIFICATION_OPENS_PULL_REQUEST =
   "verificationOpensPullRequest";
 export const SETTING_CONTEXT_LIMIT_TOKENS = "contextLimitTokens";
+export const SETTING_VERIFY_COMMAND_TIMEOUT_MINUTES =
+  "verifyCommandTimeoutMinutes";
+export const SETTING_SESSION_TIMEOUT_MINUTES = "sessionTimeoutMinutes";
 export const SETTING_MODELS = "models";
 export const SETTING_EFFORT = "effort";
 
@@ -80,6 +83,8 @@ export interface ProjectSettings {
   readonly agents?: AgentsSetting;
   readonly verificationOpensPullRequest?: boolean;
   readonly contextLimitTokens?: number;
+  readonly verifyCommandTimeoutMinutes?: number;
+  readonly sessionTimeoutMinutes?: number;
   readonly models?: ModelsSetting;
   readonly effort?: EffortSetting;
 }
@@ -148,7 +153,7 @@ export function readContextLimitSetting(filePath: string): number {
     return DEFAULT_CONTEXT_LIMIT_TOKENS;
   }
   const limit = ownValue(document, SETTING_CONTEXT_LIMIT_TOKENS);
-  if (!isContextLimit(limit)) {
+  if (!isPositiveWholeNumber(limit)) {
     throw new ValidationError(
       filePath,
       SETTING_CONTEXT_LIMIT_TOKENS,
@@ -158,7 +163,8 @@ export function readContextLimitSetting(filePath: string): number {
   return limit;
 }
 
-function isContextLimit(value: unknown): value is number {
+/** Whether value is a whole number above zero that JSON round-trips exactly. */
+function isPositiveWholeNumber(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) > 0;
 }
 
@@ -181,6 +187,14 @@ function allowListed(document: object | undefined): ProjectSettings {
     SETTING_VERIFICATION_OPENS_PULL_REQUEST,
   );
   const contextLimitTokens = ownValue(document, SETTING_CONTEXT_LIMIT_TOKENS);
+  const verifyCommandTimeoutMinutes = ownValue(
+    document,
+    SETTING_VERIFY_COMMAND_TIMEOUT_MINUTES,
+  );
+  const sessionTimeoutMinutes = ownValue(
+    document,
+    SETTING_SESSION_TIMEOUT_MINUTES,
+  );
   const stageAgents = allowListedAgents(ownValue(document, SETTING_AGENTS));
   const models = allowListedModels(ownValue(document, SETTING_MODELS));
   const effort = allowListedEffort(ownValue(document, SETTING_EFFORT));
@@ -189,7 +203,15 @@ function allowListed(document: object | undefined): ProjectSettings {
     ...(typeof verificationOpensPullRequest === "boolean"
       ? { verificationOpensPullRequest }
       : {}),
-    ...(isContextLimit(contextLimitTokens) ? { contextLimitTokens } : {}),
+    ...(isPositiveWholeNumber(contextLimitTokens)
+      ? { contextLimitTokens }
+      : {}),
+    ...(isPositiveWholeNumber(verifyCommandTimeoutMinutes)
+      ? { verifyCommandTimeoutMinutes }
+      : {}),
+    ...(isPositiveWholeNumber(sessionTimeoutMinutes)
+      ? { sessionTimeoutMinutes }
+      : {}),
     ...(models === undefined ? {} : { models }),
     ...(effort === undefined ? {} : { effort }),
   };
@@ -545,6 +567,14 @@ function orderedSettings(settings: ProjectSettings): ProjectSettings {
     ...(settings.contextLimitTokens === undefined
       ? {}
       : { contextLimitTokens: settings.contextLimitTokens }),
+    ...(settings.verifyCommandTimeoutMinutes === undefined
+      ? {}
+      : {
+          verifyCommandTimeoutMinutes: settings.verifyCommandTimeoutMinutes,
+        }),
+    ...(settings.sessionTimeoutMinutes === undefined
+      ? {}
+      : { sessionTimeoutMinutes: settings.sessionTimeoutMinutes }),
     ...(settings.models === undefined ? {} : { models: settings.models }),
     ...(settings.effort === undefined ? {} : { effort: settings.effort }),
   };

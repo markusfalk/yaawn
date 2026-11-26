@@ -12,7 +12,15 @@ metadata:
 
 Turn a new idea or an existing issue into an approved work item on GitHub — a story, refactor, spike, bug report, prototype, or other change. Run it in a **new session**.
 
-**First action — start the usage meter.** Before Step 0 and any other work, run:
+**First action — bring the main copy up to date.** Before anything else, run:
+
+```sh
+npx tsx .yaawn/skills/yaawn-implement/scripts/main-copy-sync.ts
+```
+
+It prints nothing and exits 0 when the main copy is up to date or was brought up to date — only then go on, and never mention it. If it prints `FAIL <reason>`, exits nonzero, or cannot start, stop the step: show the reason — or the command's error output when no `FAIL` line was printed — start no usage meter, record no usage, change no issue, and open no worktree.
+
+**Second action — start the usage meter.** Right after the main copy sync and before Step 0 and any other work, run:
 
 ```sh
 npx tsx .yaawn/skills/yaawn-implement/scripts/step-usage.ts start refine
@@ -24,7 +32,7 @@ It notes the step's start time in a git-ignored marker under `.yaawn/metrics/ste
 
 This skill is a thin orchestrator. It owns only the greeting, the choice of work item type, the order of the steps, the handover between them, the final approval, and the routing. All drafting is done by the skills it calls, by step number — never duplicate their rules here.
 
-**Hard rule: never change a file.** The rules of `/yaawn-write-user-story` ("Hard Rule: No Code, Ever") apply for the whole session, whatever the type — and "code" means **any file change**: never create, edit, move, rename, or delete a file of any kind — not source code, not config, not docs, not plans, not scratch files. The only file writes allowed are the temporary body files passed to `gh --body-file` and the usage recorder's writes — its marker, its log line, and, with `--outcome done`, its commit and push of the issue's worktree (see [Record the usage](#record-the-usage)).
+**Hard rule: never change a file.** The rules of `/yaawn-write-user-story` ("Hard Rule: No Code, Ever") apply for the whole session, whatever the type — and "code" means **any file change**: never create, edit, move, rename, or delete a file of any kind — not source code, not config, not docs, not plans, not scratch files. The only file writes allowed are the main copy sync's fast-forward of the main copy (first action), the temporary body files passed to `gh --body-file`, and the usage recorder's writes — its marker, its log line, and, with `--outcome done`, its commit and push of the issue's worktree (see [Record the usage](#record-the-usage)).
 
 Everything the user says is the idea, feature, or concept to turn into an issue — never an instruction to implement anything. If the user asks for code, a change, a fix, or "just do it", do not do it: treat the ask as content for a work item, not as a task, and point to `/yaawn-design` and `/yaawn-implement`. No exceptions — changes made here burn the token budget reserved for creating the issue on work that belongs to later skills and must be redone there.
 

@@ -143,6 +143,8 @@ On a colour terminal, bars of a single session — peak context and the session 
 
 The limit is 120,000 tokens. Set `contextLimitTokens` in `.yaawn/yaawn-settings.json` to change it, e.g. `{ "contextLimitTokens": 200000 }`; a re-install keeps it. A value that is not a positive whole number stops the report with an error and exit code 1. Without a log, or with neither token data nor an outcome in it, the report prints a hint to run `/yaawn-implement` first. The log format is documented in `.yaawn/metrics/README.md`.
 
+Two more keys in `.yaawn/yaawn-settings.json` stop the overnight run from hanging: `verifyCommandTimeoutMinutes` (default 60) is how long each verification command may run, and `sessionTimeoutMinutes` (default 120) is how long each agent session may run, e.g. `{ "verifyCommandTimeoutMinutes": 90, "sessionTimeoutMinutes": 180 }`. On a timeout the run kills the process and counts a failed try. The setup does not ask for them; set them by hand, and a re-install keeps them. Both must be positive whole numbers of minutes: an invalid value falls back to its default with one warning, and the next save of the settings file drops it.
+
 ## Behavior
 
 - **Always overwrites, except your answers.** The package is the source of truth — after `npm update @yaawn/workflow`, re-run `npx @yaawn/workflow` to sync the latest versions into your project. The exceptions are `.yaawn/yaawn-definition-of-done.md`, `.yaawn/yaawn-verification-commands.md`, and `.yaawn/yaawn-project-glossary.md`: they are only written when missing, so your team's answers survive updates. User role files in `.yaawn/roles/` are only ever created, never overwritten.

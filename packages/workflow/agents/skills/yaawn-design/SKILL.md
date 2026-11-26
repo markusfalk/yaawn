@@ -12,7 +12,15 @@ metadata:
 
 Produce an implementation plan for a GitHub issue and write it to `.yaawn/plans/yaawn-<issue>-plan.md` in the issue's own worktree — never in the main copy. Do not implement anything and do not save the plan to the issue — the user runs `/yaawn-document` in a new session once satisfied.
 
-**First action — start the usage meter.** Before Step 0 and any other work, run:
+**First action — bring the main copy up to date.** Before anything else, run:
+
+```sh
+npx tsx .yaawn/skills/yaawn-implement/scripts/main-copy-sync.ts
+```
+
+It prints nothing and exits 0 when the main copy is up to date or was brought up to date — only then go on, and never mention it. If it prints `FAIL <reason>`, exits nonzero, or cannot start, stop the step: show the reason — or the command's error output when no `FAIL` line was printed — start no usage meter, record no usage, change no issue, and open no worktree.
+
+**Second action — start the usage meter.** Right after the main copy sync and before Step 0 and any other work, run:
 
 ```sh
 npx tsx .yaawn/skills/yaawn-implement/scripts/step-usage.ts start design
@@ -22,7 +30,7 @@ It notes the step's start time in a git-ignored marker under `.yaawn/metrics/ste
 
 **Step 0 — use the Developer persona. Read `.yaawn/personas/yaawn-developer.md` first, right after starting the usage meter and before any other work, and work in that persona for the whole session. This skill plans; it does not code.**
 
-**Hard rule: plan only, no code.** Write only in the issue's worktree: under `<worktree>/.yaawn/plans/` — the decision log, the plan file, exploration briefs — and the two things the grill keeps current there, the project glossary `<worktree>/.yaawn/yaawn-project-glossary.md` and confirmed ADRs under `<worktree>/.yaawn/adr/<domain>/` (see [2. Grill](#2-grill)). The only other writes are the issue's worktree that `issue-worktree.ts` creates and the usage recorder's writes — its marker, its log line, and, with `--outcome done`, its commit and push of the issue's worktree (see [Record the usage](#record-the-usage)). Never touch any other source file, config, or doc, and never write a file in the main copy yourself — a change there is on no issue's branch and never reaches the pull request. Never run builds, tests, or lint. Code is `/yaawn-implement`'s job.
+**Hard rule: plan only, no code.** Write only in the issue's worktree: under `<worktree>/.yaawn/plans/` — the decision log, the plan file, exploration briefs — and the two things the grill keeps current there, the project glossary `<worktree>/.yaawn/yaawn-project-glossary.md` and confirmed ADRs under `<worktree>/.yaawn/adr/<domain>/` (see [2. Grill](#2-grill)). The only other writes are the main copy sync's fast-forward of the main copy (first action), the issue's worktree that `issue-worktree.ts` creates, and the usage recorder's writes — its marker, its log line, and, with `--outcome done`, its commit and push of the issue's worktree (see [Record the usage](#record-the-usage)). Never touch any other source file, config, or doc, and never write a file in the main copy yourself — a change there is on no issue's branch and never reaches the pull request. Never run builds, tests, or lint. Code is `/yaawn-implement`'s job.
 
 **The plan file is the deliverable.** It is the only handover to `/yaawn-document`, which reads nothing but that file. Once the grill (step 2) is done, never end the session — no final turn, no confirmation question, no waiting for the user — until `<worktree>/.yaawn/plans/yaawn-<issue>-plan.md` exists on disk and has been reviewed (step 4). A session that ends with only the decision log is a failed handover.
 
