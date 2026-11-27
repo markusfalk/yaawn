@@ -8,6 +8,7 @@ import {
   type DiffFile,
   packDiffChunks,
   reviewBase,
+  snapshotFingerprint,
   snapshotsMatch,
   treeSnapshot,
 } from "./review-diff.js";
@@ -187,6 +188,41 @@ describe("treeSnapshot", () => {
     write("src/app.ts", "export const app = 2;\n");
 
     expect(snapshotsMatch(before, treeSnapshot())).toBe(false);
+  });
+});
+
+describe("snapshotFingerprint", () => {
+  useTemporaryRepository("yaawn-review-fingerprint-", {
+    ".yaawn/plans/yaawn-9-progress.md": "- [ ] Step 1\n",
+  });
+
+  const fingerprintNow = (): string => snapshotFingerprint(treeSnapshot());
+
+  it("is 64 hex digits and the same for the same tree", () => {
+    write("src/app.ts", "export const app = 2;\n");
+    const before = fingerprintNow();
+
+    expect({ shape: /^[0-9a-f]{64}$/.test(before), same: fingerprintNow() === before }).toEqual({
+      shape: true,
+      same: true,
+    });
+  });
+
+  it("changes when a reviewed file changes", () => {
+    const before = fingerprintNow();
+
+    write("src/app.ts", "export const app = 2;\n");
+
+    expect(fingerprintNow()).not.toBe(before);
+  });
+
+  it("ignores changes under the plans directory", () => {
+    const before = fingerprintNow();
+
+    write(".yaawn/plans/yaawn-9-progress.md", "- [x] Step 1\n- [x] Fix 1 — guard added\n");
+    write(".yaawn/plans/yaawn-9-review-state.json", "{}\n");
+
+    expect(fingerprintNow()).toBe(before);
   });
 });
 

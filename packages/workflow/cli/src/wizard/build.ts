@@ -5,6 +5,8 @@ import {
   type Config,
   KIND_AGENTS_MULTISELECT,
   KIND_MULTISELECT,
+  KIND_NUMBER,
+  KIND_OPTIONS_MULTISELECT,
   KIND_PROJECTS_LIST,
   KIND_ROLES_LIST,
   KIND_SINGLE_SELECT,
@@ -12,6 +14,7 @@ import {
   KIND_TEXT_LIST,
   MODEL_STAGES,
   type Section as SectionSpec,
+  wholeNumberFromOne,
 } from "../config/index.js";
 import { formatFor, parseItems } from "./items.js";
 import { ROLE_FILE_SUFFIX } from "./roles.js";
@@ -62,9 +65,17 @@ export interface BuildInput {
   readonly models?: SectionModels | undefined;
   /** The default and saved thinking efforts of the stage-choices section; it asks no effort without them. */
   readonly effort?: SectionEffort | undefined;
-  /** The saved value of each other single-select section, keyed by section id. */
+  /**
+   * The saved choice of each other single-select section (its value), of
+   * each options-multiselect section (the values switched on; none when all
+   * are off) and of each number section (the number in digits), keyed by
+   * section id.
+   */
   readonly previousChoices?:
-    Readonly<Record<string, string | undefined>> | undefined;
+    | Readonly<Record<string, string | readonly string[] | undefined>>
+    | undefined;
+  /** The note shown right above an options-multiselect or number section's question, keyed by section id. */
+  readonly notes?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface BuildOutput {
@@ -83,7 +94,9 @@ export interface BuildOutput {
  * roles-list section is bound to its directory. The stage-choices section
  * gets the saved stage agents, models and efforts and the default models
  * and efforts of every agent, as each stage resolves them against its
- * own agent.
+ * own agent. An options-multiselect section checks its saved values, else
+ * every option; a number section presets its saved number, else its
+ * default; both carry the note given for them.
  */
 export function buildWizard(config: Config, input: BuildInput): BuildOutput {
   const sections: Section[] = [];
@@ -101,6 +114,12 @@ export function buildWizard(config: Config, input: BuildInput): BuildOutput {
         break;
       case KIND_STAGE_CHOICES:
         sections.push(newStageChoices(spec, input));
+        break;
+      case KIND_OPTIONS_MULTISELECT:
+        sections.push(newOptionsMultiselect(spec, input));
+        break;
+      case KIND_NUMBER:
+        sections.push(newNumber(spec, input));
         break;
       case KIND_MULTISELECT:
         if (input.languages.length > 0) {
@@ -141,13 +160,54 @@ export function buildWizard(config: Config, input: BuildInput): BuildOutput {
   return { wizard: new Wizard(sections), skipped };
 }
 
+/** The saved choice of the section, ignoring inherited keys. */
+function previousChoice(
+  spec: SectionSpec,
+  input: BuildInput,
+): string | readonly string[] | undefined {
+  const choices = input.previousChoices ?? {};
+  return Object.hasOwn(choices, spec.id) ? choices[spec.id] : undefined;
+}
+
 /** The saved value to try before the default. */
 function previousSelections(
   spec: SectionSpec,
   input: BuildInput,
 ): (string | undefined)[] {
-  const choices = input.previousChoices ?? {};
-  return [Object.hasOwn(choices, spec.id) ? choices[spec.id] : undefined];
+  const previous = previousChoice(spec, input);
+  return [typeof previous === "string" ? previous : undefined];
+}
+
+/** The note given for the section, if any. */
+function noteOf(spec: SectionSpec, input: BuildInput): { note?: string } {
+  const notes = input.notes ?? {};
+  const note = Object.hasOwn(notes, spec.id) ? notes[spec.id] : undefined;
+  return note === undefined ? {} : { note };
+}
+
+function newOptionsMultiselect(spec: SectionSpec, input: BuildInput): Section {
+  const previous = previousChoice(spec, input);
+  const section = new Section(spec, {
+    options: optionsOf(spec),
+    ...noteOf(spec, input),
+  });
+  section.setSelected(
+    previous === undefined || typeof previous === "string"
+      ? spec.options.map((option) => option.value)
+      : previous,
+  );
+  return section;
+}
+
+function newNumber(spec: SectionSpec, input: BuildInput): Section {
+  const previous = previousChoice(spec, input);
+  const preset =
+    wholeNumberFromOne(typeof previous === "string" ? previous : "") ??
+    wholeNumberFromOne(spec.default);
+  return new Section(spec, {
+    ...(preset === undefined ? {} : { preset }),
+    ...noteOf(spec, input),
+  });
 }
 
 function newSingleSelect(
@@ -174,6 +234,7 @@ function optionsOf(spec: SectionSpec): Option[] {
   return spec.options.map((option) => ({
     value: option.value,
     label: option.label,
+    ...(option.hint === undefined ? {} : { hint: option.hint }),
     selected: false,
   }));
 }

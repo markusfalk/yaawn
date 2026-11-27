@@ -33,7 +33,8 @@ const estimatedBytesPerDiffLine = 100;
 
 // A full SHA-1 or SHA-256 object name, as git merge-base prints it.
 const commitIdPattern = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
-const headBase = "HEAD";
+// The base without a fetched default branch: it leaves committed work out.
+export const headBase = "HEAD";
 const safePathPattern = /^[A-Za-z0-9._@+/-]+$/;
 const numstatPattern = /^(-|\d+)\t(-|\d+)\t(.*)$/s;
 const gitOutputMaxBuffer = 512 * 1024 * 1024;
@@ -105,6 +106,17 @@ export function snapshotsMatch(before: TreeSnapshot, after: TreeSnapshot): boole
     before.trackedDiffHash === after.trackedDiffHash &&
     before.untrackedHash === after.untrackedHash
   );
+}
+
+// A snapshot as 64 hex digits, so the stored review position stays small:
+// two fingerprints are equal exactly when snapshotsMatch holds.
+export function snapshotFingerprint({
+  head,
+  status,
+  trackedDiffHash,
+  untrackedHash,
+}: TreeSnapshot): string {
+  return sha256(JSON.stringify([head, status, trackedDiffHash, untrackedHash]));
 }
 
 function unparseable(kind: string, field: string): Error {

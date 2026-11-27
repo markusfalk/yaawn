@@ -347,6 +347,16 @@ describe("run: metrics output", () => {
     expect(outcome.stdout).toContain("Peak context vs. limit of 120k tokens");
   });
 
+  it("names a retried perspective session in the limit check as the session it ran again", async () => {
+    await writeTwoPeakRuns("review-security-c1-2 retry 1");
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker, columns: 120 });
+
+    const row = lineWith(limitCheckLines(outcome.stdout).join("\n"), "#801");
+    expect(row).toContain("Security & privacy review, cycle 1, part 2");
+    expect(row).not.toContain("retry");
+  });
+
   it("prints a session label with escape sequences sanitized and shortened to fit the width", async () => {
     await writeTwoPeakRuns(`evil\u001b]0;pwned\u0007\u001b[31m${"x".repeat(200)}\nnext`);
 
@@ -781,5 +791,121 @@ describe("run: metrics agent comparison", () => {
     expect(agentLines(outcome.stdout).map((line) => [Array.from(line).length, ...line.trim().split(/\s{2,}/).slice(1)])).toEqual([
       [40, "1/1", "100%"],
     ]);
+  });
+});
+
+describe("run: metrics review perspectives", () => {
+  const turn = (perspective: string, cycle: number, state: string, counts: readonly number[]): Readonly<Record<string, unknown>> => {
+    const [blocking, nonBlocking, applied, rejected] = counts;
+    return { cycle, perspective, state, blocking, nonBlocking, applied, rejected };
+  };
+  const review = (turns: readonly unknown[]): Readonly<Record<string, unknown>> => ({
+    cycles: 2,
+    cyclesRun: 2,
+    ending: "clean",
+    parts: 1,
+    switchedOff: [],
+    turns,
+  });
+  const timedSession = (label: string, inputTokens: number, durationMs: number): Readonly<Record<string, unknown>> => ({
+    ...usageSession(label, inputTokens),
+    durationMs,
+  });
+
+  it("prints each perspective's sessions and findings and the findings per cycle right after the run statistics", async () => {
+    const lines = [
+      runLine({
+        issue: 610,
+        timestamp: "2026-11-01T08:00:00.000Z",
+        review: review([
+          turn("correctness", 1, "reviewed", [2, 3, 4, 1]),
+          turn("api", 1, "nothing to judge", [0, 0, 0, 0]),
+          turn("correctness", 2, "reviewed", [0, 1, 1, 0]),
+          // A sat-out turn never ran the perspective, so it is not one of its turns.
+          turn("api", 2, "sat out", [0, 0, 0, 0]),
+        ]),
+        sessions: [
+          timedSession("overnight-session-1", 9000, 600_000),
+          timedSession("review-correctness-c1-1", 1500, 60_000),
+          timedSession("fix-correctness-c1-blocking", 800, 30_000),
+          { session: "fix-correctness-c1-blocking retry 1", usage: null, durationMs: 10_000 },
+          { session: "review-security-c1-1", usage: null, durationMs: 120_000 },
+          timedSession("review-api-c1-whole", 200, 5_000),
+        ],
+      }),
+      runLine({
+        issue: 611,
+        timestamp: "2026-11-02T08:00:00.000Z",
+        review: review([turn("api", 1, "reviewed", [0, 2, 1, 1])]),
+        sessions: [timedSession("review-correctness-c1-1", 300, 15_000), timedSession("review-api-c1-1", 100, 1_000)],
+      }),
+    ];
+    await harness.writeProjectFile(METRICS_LOG, `${lines.join("\n")}\n`);
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker, columns: 120 });
+
+    const section = reportSection(outcome.stdout, "Review perspectives");
+    const order = ["Run statistics", "Review perspectives", "Token trend of finished runs"].map((title) =>
+      outcome.stdout.indexOf(title),
+    );
+    expect({ section, order: order.every((at, index) => at >= 0 && at > (order[index - 1] ?? -1)) }).toEqual({
+      section: [
+        "Review perspectives (runs with review numbers: 2)",
+        "  Correctness & robustness",
+        "    review 1.8k tokens, 1m · fix 800 (partial) tokens, 40s",
+        "    raised 2 blocking, 4 non-blocking · applied 5 · rejected 1",
+        "  Security & privacy",
+        "    review - tokens, 2m · fix - tokens, -",
+        "    raised 0 blocking, 0 non-blocking · applied 0 · rejected 0",
+        "  API & contract design",
+        "    review 300 tokens, 6s · fix - tokens, -",
+        "    raised 0 blocking, 2 non-blocking · applied 1 · rejected 1 · nothing to judge in 1 of 2 turns",
+        "  Performance & scalability",
+        "    review - tokens, - · fix - tokens, -",
+        "    raised 0 blocking, 0 non-blocking · applied 0 · rejected 0 · nothing to judge in 0 of 0 turns",
+        "  Accessibility",
+        "    review - tokens, - · fix - tokens, -",
+        "    raised 0 blocking, 0 non-blocking · applied 0 · rejected 0 · nothing to judge in 0 of 0 turns",
+        "  Maintainability & clean code",
+        "    review - tokens, - · fix - tokens, -",
+        "    raised 0 blocking, 0 non-blocking · applied 0 · rejected 0",
+        "  Findings raised per cycle",
+        "    cycle 1: 2 blocking, 5 non-blocking",
+        "    cycle 2: 0 blocking, 1 non-blocking",
+      ],
+      order: true,
+    });
+  });
+
+  it("shows the tokens of a perspective's sessions on a line that carries no review object", async () => {
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      `${runLine({ issue: 613, sessions: [timedSession("review-security-c1-1 retry 1", 1200, 90_000)] })}\n`,
+    );
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker, columns: 120 });
+
+    expect(reportSection(outcome.stdout, "Review perspectives").slice(0, 5)).toEqual([
+      "Review perspectives (runs with review numbers: 0)",
+      "  Correctness & robustness",
+      "    review - tokens, - · fix - tokens, -",
+      "    raised 0 blocking, 0 non-blocking · applied 0 · rejected 0",
+      "  Security & privacy",
+    ]);
+    expect(lineWith(outcome.stdout, "review 1.2k tokens")).toBe("    review 1.2k tokens, 1m · fix - tokens, -");
+  });
+
+  it("says in one line that no run has perspective numbers when no line carries a review object or a perspective's session", async () => {
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      `${runLine({ issue: 612, sessions: [usageSession("review-1", 1000), usageSession("fix-session-blocking", 500)] })}\n`,
+    );
+
+    const outcome = await harness.run(["metrics"], { prompts: quittingPicker });
+
+    expect({
+      none: outcome.stdout.split("No run has review perspective numbers yet.").length - 1,
+      title: outcome.stdout.includes("Review perspectives ("),
+    }).toEqual({ none: 1, title: false });
   });
 });

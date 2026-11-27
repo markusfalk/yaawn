@@ -12,6 +12,7 @@ import {
   isAgent,
   loadConfig,
   MODEL_DEFAULTS_FILE,
+  REVIEW_PERSPECTIVES_FILE,
   SETTINGS_FILE,
   WIZARD_FILE,
 } from "../config/index.js";
@@ -300,7 +301,7 @@ export async function newHarness(): Promise<Harness> {
       await fs.readFile(path.join(realPackageRoot, CONFIG_DIR, name), "utf8"),
     );
   }
-  for (const name of [MODEL_DEFAULTS_FILE, EFFORT_DEFAULTS_FILE]) {
+  for (const name of [MODEL_DEFAULTS_FILE, EFFORT_DEFAULTS_FILE, REVIEW_PERSPECTIVES_FILE]) {
     await writeFile(
       path.join(packageRoot, "agents", "lib", name),
       await fs.readFile(

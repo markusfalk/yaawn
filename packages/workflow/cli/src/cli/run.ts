@@ -84,6 +84,7 @@ async function runChecked(options: Options, deps: RunDeps): Promise<ExitCode> {
   const early = await earlyExit(options, messages, version, deps, {
     settingsPathOf: (projectRoot) => config.agentSettingsPath(projectRoot),
     brandColor: config.settings.brandColor,
+    reviewPerspectives: () => config.reviewPerspectives(packageRoot),
   });
   if (early !== undefined) {
     return early;
@@ -209,7 +210,12 @@ class Dispatcher {
       }
     }
     return this.guardInstall(() =>
-      new Installer(this.session, this.wizardPrompts, options.agent).run(),
+      new Installer(
+        this.session,
+        this.wizardPrompts,
+        options.agent,
+        installed !== undefined,
+      ).run(),
     );
   }
 

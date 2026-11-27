@@ -8,6 +8,8 @@ import {
   appendVerificationFixFiles,
   checkedStepCount,
   firstOpenFix,
+  firstUncheckedBlockingFix,
+  fixStepCounts,
   madeProgress,
   nextChunk,
   parseUncheckedSteps,
@@ -169,39 +171,149 @@ describe("firstOpenFix", () => {
   const twoFixes =
     "- [x] Step 1\n- [x] Fix 1 — Missing guard — guard added\n- [x] Fix 2 — Typo — fixed\n";
 
-  it("is null when every required fix step is checked", () => {
-    expect(firstOpenFix(twoFixes, 2)).toBeNull();
+  it("is null when every fix step of the numbers is checked", () => {
+    expect(firstOpenFix(twoFixes, [1, 2])).toBeNull();
   });
 
-  it("is null when no fix step is required", () => {
-    expect(firstOpenFix("- [x] Step 1\n", 0)).toBeNull();
+  it("is null when no number is given", () => {
+    expect(firstOpenFix("- [x] Step 1\n", [])).toBeNull();
   });
 
-  it("names a required fix step the log never wrote as missing", () => {
-    expect(firstOpenFix("- [x] Step 1\n", 1)).toBe(
+  it("names a fix step the log never wrote as missing", () => {
+    expect(firstOpenFix("- [x] Step 1\n", [1])).toBe(
       "Fix 1 — missing from the progress log",
     );
   });
 
-  it("names the first required fix step missing after the checked ones", () => {
-    expect(firstOpenFix(twoFixes, 3)).toBe(
+  it("names the first given number missing after the checked ones", () => {
+    expect(firstOpenFix(twoFixes, [1, 3])).toBe(
       "Fix 3 — missing from the progress log",
     );
   });
 
-  it("returns the open line of a required fix step left unchecked", () => {
+  it("returns the open line of a fix step left unchecked", () => {
     expect(
       firstOpenFix(
         "- [x] Fix 1 — A — done\n- [ ] Fix 2 — blocking — B (`b.ts:1`)\n",
-        2,
+        [1, 2],
       ),
     ).toBe("Fix 2 — blocking — B (`b.ts:1`)");
   });
 
   it("does not take a checked Fix 10 for Fix 1", () => {
-    expect(firstOpenFix("- [x] Fix 10 — A — done\n", 1)).toBe(
+    expect(firstOpenFix("- [x] Fix 10 — A — done\n", [1])).toBe(
       "Fix 1 — missing from the progress log",
     );
+  });
+
+  it("checks only the given numbers", () => {
+    expect(
+      firstOpenFix("- [ ] Fix 1 — blocking — A\n- [x] Fix 2 — B — done\n", [2]),
+    ).toBeNull();
+  });
+
+  it("reads the latest fix step of a number: a new open line wins over an older checked one", () => {
+    expect(
+      firstOpenFix("- [x] Fix 1 — A — done\n- [ ] Fix 1 — blocking — A again\n", [1]),
+    ).toBe("Fix 1 — blocking — A again");
+  });
+
+  it("reads the latest fix step of a number: a new checked line wins over an older open one", () => {
+    expect(
+      firstOpenFix("- [ ] Fix 1 — blocking — A\n- [x] Fix 1 — A — done\n", [1]),
+    ).toBeNull();
+  });
+
+  it("names a reopened number missing until the turn wrote a new fix step for it", () => {
+    const earlierTurn = "- [x] Fix 1 — A — done\n";
+
+    expect(firstOpenFix(earlierTurn, [1], fixStepCounts(earlierTurn))).toBe(
+      "Fix 1 — missing from the progress log",
+    );
+  });
+
+  it("takes the turn's new checked fix step for a reopened number", () => {
+    const earlierTurn = "- [x] Fix 1 — A — done\n";
+
+    expect(
+      firstOpenFix(
+        `${earlierTurn}- [x] Fix 1 — A — done again\n`,
+        [1],
+        fixStepCounts(earlierTurn),
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("fix-step lines tagged with their turn", () => {
+  // An earlier turn's untagged line and the security turn's tagged lines.
+  const tagged = [
+    "- [x] Fix 1 — Missing guard — guard added",
+    "- [x] Fix 1 — Missing guard — guard added again [security c1]",
+    "- [ ] Fix 2 — blocking — Unchecked input (`b.ts:1`) [security c1]",
+  ].join("\n");
+
+  it("counts tagged and untagged fix-step lines alike", () => {
+    expect([...fixStepCounts(tagged)]).toEqual([
+      [1, 2],
+      [2, 1],
+    ]);
+  });
+
+  it("takes a tagged checked line past the earlier turn's lines as the turn's own", () => {
+    expect(
+      firstOpenFix(tagged, [1], fixStepCounts("- [x] Fix 1 — Missing guard — guard added\n")),
+    ).toBeNull();
+  });
+
+  it("returns a tagged open line with its tag", () => {
+    expect(firstOpenFix(tagged, [1, 2])).toBe(
+      "Fix 2 — blocking — Unchecked input (`b.ts:1`) [security c1]",
+    );
+  });
+
+  it("reads a tagged open blocking line as blocking", () => {
+    expect(firstUncheckedBlockingFix(tagged, [2])).toBe(
+      "Fix 2 — blocking — Unchecked input (`b.ts:1`) [security c1]",
+    );
+  });
+});
+
+describe("fixStepCounts", () => {
+  it("counts the fix-step lines of every number, checked and open", () => {
+    expect([
+      ...fixStepCounts(
+        "- [x] Fix 1 — A — done\n- [ ] Fix 2 — blocking — B\n- [ ] Fix 1 — blocking — A again\n- [x] Step 1\n",
+      ),
+    ]).toEqual([
+      [1, 2],
+      [2, 1],
+    ]);
+  });
+});
+
+describe("firstUncheckedBlockingFix", () => {
+  it("returns the open line when a given number's latest fix step is open and blocking", () => {
+    expect(
+      firstUncheckedBlockingFix(
+        "- [x] Fix 1 — A — done\n- [ ] Fix 1 — blocking — A again\n",
+        [1],
+      ),
+    ).toBe("Fix 1 — blocking — A again");
+  });
+
+  it("is null when the latest fix step is checked though an older one is open and blocking", () => {
+    expect(
+      firstUncheckedBlockingFix("- [ ] Fix 1 — blocking — A\n- [x] Fix 1 — A — done\n", [1]),
+    ).toBeNull();
+  });
+
+  it("is null for an open blocking fix step of a number not given", () => {
+    expect(firstUncheckedBlockingFix("- [ ] Fix 2 — blocking — B\n", [1])).toBeNull();
+  });
+
+  it("is null for an open non-blocking fix step", () => {
+    expect(firstUncheckedBlockingFix("- [ ] Fix 1 — non-blocking — A\n", [1])).toBeNull();
   });
 });
 

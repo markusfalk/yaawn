@@ -1,6 +1,8 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { once } from "node:events";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type LaneRun,
@@ -14,6 +16,7 @@ import {
   runPool,
   stopRun,
   updateBeforeLaunch,
+  watchStages,
 } from "./parallel.js";
 import { saveLaneResult } from "./lane-results.js";
 import { type LaneUpdate, laneUpdateArgs, laneUpdateLines } from "./lane-update.js";
@@ -87,6 +90,95 @@ const laneRun = (
 
 const failedLane = (issue: number, worktree: string): LaneRun =>
   laneRun(issue, worktree, { state: "failed" });
+
+describe("watchStages: the progress line of a lane's stage and review turn", () => {
+  const missingWorktree = "/nonexistent/yaawn-51-lane";
+  let log: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    log = vi.spyOn(console, "log").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const startedLane = (): LaneRun =>
+    laneRun(51, missingWorktree, { state: "started", stage: "started" });
+
+  // Feeds <lines> as the lane's output and waits until all are read.
+  async function laneOutput(run: LaneRun, lines: string[]): Promise<void> {
+    const stream = new PassThrough();
+    watchStages(run, stream);
+    const ended = once(stream, "end");
+    stream.end(lines.map((line) => `${line}\n`).join(""));
+    await ended;
+  }
+
+  it("names the perspective and the cycle of the review turn", async () => {
+    await laneOutput(startedLane(), [
+      "yaawn-stage: 51 review",
+      "yaawn-review-turn: 51 security 1 2",
+    ]);
+
+    expect(log).toHaveBeenLastCalledWith("#51 review — Security & privacy (cycle 1 of 2)");
+  });
+
+  it("names the perspective and the cycle of the fix turn", async () => {
+    await laneOutput(startedLane(), [
+      "yaawn-stage: 51 fix",
+      "yaawn-review-turn: 51 correctness 2 3",
+    ]);
+
+    expect(log).toHaveBeenLastCalledWith("#51 fix — Correctness & robustness (cycle 2 of 3)");
+  });
+
+  it("shows the plain stage for a lane that prints no turn marker", async () => {
+    await laneOutput(startedLane(), ["yaawn-stage: 51 review"]);
+
+    expect(log).toHaveBeenLastCalledWith("#51 review");
+  });
+
+  it("shows the turn in the live result", async () => {
+    const run = startedLane();
+
+    await laneOutput(run, ["yaawn-stage: 51 review", "yaawn-review-turn: 51 security 1 2"]);
+
+    expect(run.result.split("\n")[0]).toBe(
+      "#51 running — stage review — Security & privacy (cycle 1 of 2)",
+    );
+  });
+
+  it("drops the turn when the next stage starts", async () => {
+    const run = startedLane();
+
+    await laneOutput(run, [
+      "yaawn-stage: 51 review",
+      "yaawn-review-turn: 51 security 1 2",
+      "yaawn-stage: 51 verify",
+    ]);
+
+    expect(run.result.split("\n")[0]).toBe("#51 running — stage verify");
+  });
+
+  it("ignores a turn marker outside the review and fix stages", async () => {
+    await laneOutput(startedLane(), [
+      "yaawn-stage: 51 implement",
+      "yaawn-review-turn: 51 security 1 2",
+    ]);
+
+    expect(log.mock.calls).toEqual([["#51 implement"]]);
+  });
+
+  it("ignores a turn marker of another issue", async () => {
+    await laneOutput(startedLane(), [
+      "yaawn-stage: 51 review",
+      "yaawn-review-turn: 52 security 1 2",
+    ]);
+
+    expect(log.mock.calls).toEqual([["#51 review"]]);
+  });
+});
 
 describe("laneProcessArgs", () => {
   it("starts the lane without --agent: each stage reads its own saved agent", () => {
@@ -650,7 +742,9 @@ describe("laneUpdateLines", () => {
   });
 });
 
-describe("lane start", () => {
+// Each test builds a bare remote, lane worktrees and merges with real git:
+// seconds per test alone, more under the load of the whole suite.
+describe("lane start", { timeout: 30_000 }, () => {
   const titles: Record<number, string> = { 170: "Update the worktree", 171: "Second lane" };
   const factsOf = async (issue: number): Promise<IssueFacts> => ({
     title: titles[issue] ?? `Issue ${issue}`,

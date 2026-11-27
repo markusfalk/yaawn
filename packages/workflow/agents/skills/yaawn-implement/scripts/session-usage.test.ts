@@ -3,8 +3,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { laneMetricsPath } from "./metrics.js";
+import { type ReviewState, type StoredTurn, writeReviewState } from "./review-state.js";
 import type { SessionHandle, SessionSpec } from "./session-specs.js";
-import { recordUsage, reportLaneMetric } from "./session-usage.js";
+import {
+  noteReviewAtLaunch,
+  noteReviewStored,
+  recordUsage,
+  reportLaneMetric,
+  writeLaneFile,
+} from "./session-usage.js";
 import type { RunOutcome } from "./target-run.js";
 
 const rolloutId = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -175,5 +182,259 @@ describe("reportLaneMetric", () => {
     reportLaneMetric(134, outcome("done"), "copilot", null);
 
     expect(laneFile()).toEqual({ issue: 134, state: "done", agent: "copilot", sessions: [] });
+  });
+});
+
+describe("the lane's review in its metrics file", () => {
+  let previousCwd: string;
+  let dir: string;
+
+  const fingerprint = "a".repeat(64);
+
+  const turn = (perspective: string, cycle: number, fields: Partial<StoredTurn> = {}): StoredTurn => ({
+    perspective,
+    cycle,
+    state: "reviewed",
+    parts: 1,
+    blocking: 0,
+    nonBlocking: 0,
+    applied: 0,
+    rejected: 0,
+    numbers: [],
+    blockingNumbers: [],
+    fixLinesBefore: (fields.numbers ?? []).map(() => 0),
+    snapshot: fingerprint,
+    finished: true,
+    ...fields,
+  });
+
+  // Correctness raised blocking finding 1 in two parts and its fix applied
+  // it; security raised nothing; the review ended at the configured cycles.
+  const finishedState: ReviewState = {
+    version: 1,
+    cycles: 1,
+    cycle: 1,
+    turns: [
+      turn("correctness", 1, { parts: 2, blocking: 1, applied: 1, numbers: [1], blockingNumbers: [1] }),
+      turn("security", 1),
+    ],
+    end: { ending: { kind: "configured" }, cyclesRun: 1, findingsRaised: true },
+  };
+
+  // Cycle 1 finished both turns; the lane failed while correctness reviewed
+  // cycle 2.
+  const failedMidReview: ReviewState = {
+    version: 1,
+    cycles: 2,
+    cycle: 2,
+    turns: [
+      turn("correctness", 1, { blocking: 1, applied: 1, numbers: [1], blockingNumbers: [1] }),
+      turn("security", 1),
+      turn("correctness", 2, { state: "started", parts: 0, finished: false }),
+    ],
+    end: null,
+  };
+
+  const reportWithFindingOne = [
+    "# Review: #134",
+    "",
+    "## Verdict",
+    "",
+    "blocking: 1",
+    "findings: 1",
+    "",
+    "## Blocking findings",
+    "",
+    "### 1. Missing guard",
+    "",
+    "- **Perspective:** Correctness & robustness",
+    "- **Cycle:** 1",
+    "- **Severity:** blocking",
+    "- **Action:** fixed",
+    "",
+    "## Non-blocking findings",
+    "",
+    "No findings.",
+    "",
+  ].join("\n");
+
+  const outcome = (state: "done" | "failed"): RunOutcome => ({
+    states: new Map([[134, state]]),
+    usage: new Map(),
+    progress: new Map(),
+    outOfIssue: new Map(),
+    blockers: new Map(),
+    prototypes: new Set(),
+    lastStages: new Map(),
+  });
+
+  const handle = (): SessionHandle => ({
+    laneAgent: "copilot",
+    laneIssue: 134,
+    usage: new Map(),
+    current: null,
+    inFlight: null,
+    timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 120 * 60_000 },
+    stop: new AbortController(),
+    outOfIssue: new Map(),
+    blockers: new Map(),
+  });
+
+  const laneFile = (): Record<string, unknown> =>
+    JSON.parse(readFileSync(laneMetricsPath(134), "utf-8")) as Record<string, unknown>;
+
+  beforeEach(() => {
+    previousCwd = process.cwd();
+    dir = mkdtempSync(path.join(tmpdir(), "yaawn-lane-review-"));
+    process.chdir(dir);
+    mkdirSync(".yaawn/plans", { recursive: true });
+    writeFileSync(".yaawn/plans/yaawn-134-review.md", reportWithFindingOne);
+  });
+
+  afterEach(() => {
+    // A fresh review leaves out nothing: no test sees another's lane start.
+    noteReviewStored(134, true);
+    process.chdir(previousCwd);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("writes the review of a finished review into the lane's final write", () => {
+    writeReviewState(134, finishedState);
+
+    reportLaneMetric(134, outcome("done"), "copilot", null);
+
+    expect(laneFile().review).toEqual({
+      cycles: 1,
+      cyclesRun: 1,
+      ending: "configured",
+      parts: 2,
+      switchedOff: [],
+      turns: [
+        {
+          cycle: 1,
+          perspective: "correctness",
+          state: "reviewed",
+          blocking: 1,
+          nonBlocking: 0,
+          applied: 1,
+          rejected: 0,
+        },
+        {
+          cycle: 1,
+          perspective: "security",
+          state: "reviewed",
+          blocking: 0,
+          nonBlocking: 0,
+          applied: 0,
+          rejected: 0,
+        },
+      ],
+    });
+  });
+
+  it("records the two finished turns and no ending of a lane that failed mid-review", () => {
+    writeReviewState(134, failedMidReview);
+
+    writeLaneFile(handle(), "failed");
+
+    expect(laneFile().review).toEqual({
+      cycles: 2,
+      cyclesRun: 1,
+      parts: 1,
+      switchedOff: [],
+      turns: [
+        {
+          cycle: 1,
+          perspective: "correctness",
+          state: "reviewed",
+          blocking: 1,
+          nonBlocking: 0,
+          applied: 1,
+          rejected: 0,
+        },
+        {
+          cycle: 1,
+          perspective: "security",
+          state: "reviewed",
+          blocking: 0,
+          nonBlocking: 0,
+          applied: 0,
+          rejected: 0,
+        },
+      ],
+    });
+  });
+
+  it("writes no review for a lane without a stored review position", () => {
+    writeLaneFile(handle(), "failed");
+
+    expect(laneFile()).not.toHaveProperty("review");
+  });
+
+  it("writes the lane's metrics file without a review when the stored position is invalid", () => {
+    writeFileSync(".yaawn/plans/yaawn-134-review-state.json", "{not json");
+
+    reportLaneMetric(134, outcome("done"), "copilot", null);
+
+    expect(laneFile()).toEqual({ issue: 134, state: "done", agent: "copilot", sessions: [] });
+  });
+
+  describe("on a relaunch", () => {
+    // The relaunch continued the stored review: both perspectives finished
+    // their second cycle and the review ended at the configured cycles.
+    const continuedToEnd: ReviewState = {
+      ...failedMidReview,
+      turns: [
+        ...failedMidReview.turns.slice(0, 2),
+        turn("correctness", 2),
+        turn("security", 2),
+      ],
+      end: { ending: { kind: "configured" }, cyclesRun: 2, findingsRaised: true },
+    };
+
+    it("records only the turns and the ending this run reached when it continues a stored review", () => {
+      writeReviewState(134, failedMidReview);
+      noteReviewAtLaunch(134);
+      writeReviewState(134, continuedToEnd);
+      noteReviewStored(134, false);
+
+      reportLaneMetric(134, outcome("done"), "copilot", null);
+
+      expect(laneFile().review).toEqual({
+        cycles: 2,
+        cyclesRun: 2,
+        ending: "configured",
+        parts: 1,
+        switchedOff: [],
+        turns: ["correctness", "security"].map((perspective) => ({
+          cycle: 2,
+          perspective,
+          state: "reviewed",
+          blocking: 0,
+          nonBlocking: 0,
+          applied: 0,
+          rejected: 0,
+        })),
+      });
+    });
+
+    it("writes no review for a run that stored no review position of its own", () => {
+      writeReviewState(134, finishedState);
+      noteReviewAtLaunch(134);
+
+      reportLaneMetric(134, outcome("done"), "copilot", null);
+
+      expect(laneFile()).not.toHaveProperty("review");
+    });
+
+    it("records every turn of a review this run started afresh", () => {
+      writeReviewState(134, finishedState);
+      noteReviewAtLaunch(134);
+      noteReviewStored(134, true);
+
+      reportLaneMetric(134, outcome("done"), "copilot", null);
+
+      expect((laneFile().review as { turns: unknown[] }).turns).toHaveLength(2);
+    });
   });
 });

@@ -1,10 +1,20 @@
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
 import {
   parseRepairReviewReport,
+  prepareRepairReview,
   readRepairReviewReport,
+  removeStaleFixRepairReviewReports,
 } from "./repair-review.js";
 
 const finding = (index: number, testFile: string): string =>
@@ -198,5 +208,46 @@ describe("readRepairReviewReport", () => {
     expect(readRepairReviewReport(reportPath)).toEqual({
       reason: `the report could not be read: ${reportPath} is ${256 * 1024 + 1} bytes (limit ${256 * 1024})`,
     });
+  });
+});
+
+describe("repair review reports of the fix turns", () => {
+  let dir: string;
+  let previousCwd: string;
+  const reports = [
+    ".yaawn/plans/yaawn-97-fix-repair-review.md",
+    ".yaawn/plans/yaawn-97-fix-correctness-c1-repair-review.md",
+    ".yaawn/plans/yaawn-97-fix-security-c1-repair-review.md",
+    ".yaawn/plans/yaawn-97-verify-repair-review.md",
+  ];
+  const leftReports = (): string[] => reports.filter((file) => existsSync(file));
+
+  beforeEach(() => {
+    previousCwd = process.cwd();
+    dir = mkdtempSync(path.join(tmpdir(), "yaawn-repair-review-"));
+    process.chdir(dir);
+    mkdirSync(".yaawn/plans", { recursive: true });
+    reports.forEach((file) => writeFileSync(file, "stale\n"));
+  });
+
+  afterEach(() => {
+    process.chdir(previousCwd);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("removes every fix turn's repair review report an earlier run left, and keeps the verify stage's", () => {
+    removeStaleFixRepairReviewReports(97);
+
+    expect(leftReports()).toEqual([".yaawn/plans/yaawn-97-verify-repair-review.md"]);
+  });
+
+  it("removes only the starting fix turn's own repair review report at the turn start", () => {
+    prepareRepairReview(97, { perspective: reviewPerspectives()[1], cycle: 1 });
+
+    expect(leftReports()).toEqual([
+      ".yaawn/plans/yaawn-97-fix-repair-review.md",
+      ".yaawn/plans/yaawn-97-fix-correctness-c1-repair-review.md",
+      ".yaawn/plans/yaawn-97-verify-repair-review.md",
+    ]);
   });
 });

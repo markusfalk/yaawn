@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  type LaneReview,
   type LaneSession,
   type OutcomeMetric,
   type PrOutcomeMetric,
@@ -21,6 +22,7 @@ import {
   appendRunMetric,
   laneMetricsPath,
   parseLaneFailure,
+  parseLaneReview,
   parseLaneSessions,
   readLaneRecord,
   readLaneSessions,
@@ -512,6 +514,7 @@ describe("readLaneRecord", () => {
     expect(readLaneRecord(file, 106)).toEqual({
       sessions,
       failure: { cause: "blocked-step", stage: "implement", stageAgent: "claude" },
+      review: null,
     });
   });
 
@@ -522,25 +525,176 @@ describe("readLaneRecord", () => {
       JSON.stringify({ issue: 106, state: "failed", cause: "disk-full", sessions: [{ session: 1 }] }),
     );
 
-    expect(readLaneRecord(file, 106)).toEqual({ sessions: [], failure: { cause: "disk-full" } });
+    expect(readLaneRecord(file, 106)).toEqual({
+      sessions: [],
+      failure: { cause: "disk-full" },
+      review: null,
+    });
   });
 
   it("reads neither from a missing, oversized or symlinked file", () => {
     expect(readLaneRecord(path.join(dir, "missing.json"), 106)).toEqual({
       sessions: [],
       failure: null,
+      review: null,
     });
     const big = path.join(dir, "big.json");
     writeFileSync(
       big,
       JSON.stringify({ issue: 106, state: "failed", cause: "gave-up", sessions: [], pad: "x".repeat(1024 * 1024) }),
     );
-    expect(readLaneRecord(big, 106)).toEqual({ sessions: [], failure: null });
+    expect(readLaneRecord(big, 106)).toEqual({ sessions: [], failure: null, review: null });
     const link = path.join(dir, "link.json");
     const target = path.join(dir, "target.json");
     writeFileSync(target, JSON.stringify({ issue: 106, state: "failed", cause: "gave-up", sessions: [] }));
     symlinkSync(target, link);
-    expect(readLaneRecord(link, 106)).toEqual({ sessions: [], failure: null });
+    expect(readLaneRecord(link, 106)).toEqual({ sessions: [], failure: null, review: null });
+  });
+});
+
+// The correctness review raised one blocking finding that its fix applied,
+// the security review raised nothing, and the review ended at the configured
+// number of cycles.
+const finishedReview: LaneReview = {
+  cycles: 2,
+  cyclesRun: 1,
+  ending: "configured",
+  parts: 1,
+  switchedOff: ["api", "performance"],
+  turns: [
+    {
+      cycle: 1,
+      perspective: "correctness",
+      state: "reviewed",
+      blocking: 1,
+      nonBlocking: 0,
+      applied: 1,
+      rejected: 0,
+    },
+    {
+      cycle: 1,
+      perspective: "security",
+      state: "reviewed",
+      blocking: 0,
+      nonBlocking: 0,
+      applied: 0,
+      rejected: 0,
+    },
+  ],
+};
+
+describe("parseLaneReview", () => {
+  const laneWith = (review: unknown): Record<string, unknown> => ({
+    issue: 106,
+    state: "done",
+    agent: "copilot",
+    sessions: [],
+    review,
+  });
+
+  it("reads back a finished review the lane wrote", () => {
+    const file = path.join(dir, "lane.json");
+    writeLaneMetric(file, { issue: 106, state: "done", agent: "copilot", review: finishedReview, sessions });
+
+    expect(readLaneRecord(file, 106).review).toEqual({
+      cycles: 2,
+      cyclesRun: 1,
+      ending: "configured",
+      parts: 1,
+      switchedOff: ["api", "performance"],
+      turns: [
+        {
+          cycle: 1,
+          perspective: "correctness",
+          state: "reviewed",
+          blocking: 1,
+          nonBlocking: 0,
+          applied: 1,
+          rejected: 0,
+        },
+        {
+          cycle: 1,
+          perspective: "security",
+          state: "reviewed",
+          blocking: 0,
+          nonBlocking: 0,
+          applied: 0,
+          rejected: 0,
+        },
+      ],
+    });
+  });
+
+  it("drops a turn that names an unknown perspective and keeps the others", () => {
+    const review = {
+      ...finishedReview,
+      turns: [{ ...finishedReview.turns[0], perspective: "rm -rf /" }, finishedReview.turns[1]],
+    };
+
+    expect(parseLaneReview(laneWith(review), 106)?.turns).toEqual([
+      {
+        cycle: 1,
+        perspective: "security",
+        state: "reviewed",
+        blocking: 0,
+        nonBlocking: 0,
+        applied: 0,
+        rejected: 0,
+      },
+    ]);
+  });
+
+  it("drops a turn with a negative count and keeps the others", () => {
+    const review = {
+      ...finishedReview,
+      turns: [finishedReview.turns[0], { ...finishedReview.turns[1], applied: -1 }],
+    };
+
+    expect(parseLaneReview(laneWith(review), 106)?.turns.map(({ perspective }) => perspective)).toEqual([
+      "correctness",
+    ]);
+  });
+
+  it("keeps only known switched-off ids, once each, in list order", () => {
+    const review = { ...finishedReview, switchedOff: ["performance", "deploy", "api", "api"] };
+
+    expect(parseLaneReview(laneWith(review), 106)?.switchedOff).toEqual(["api", "performance"]);
+  });
+
+  it("leaves out an unknown ending and keeps the rest of the review", () => {
+    const review = { ...finishedReview, ending: "exploded" };
+
+    expect(parseLaneReview(laneWith(review), 106)).toEqual({
+      cycles: 2,
+      cyclesRun: 1,
+      parts: 1,
+      switchedOff: ["api", "performance"],
+      turns: finishedReview.turns,
+    });
+  });
+
+  it("copies no key the review does not have", () => {
+    const review = { ...finishedReview, note: "secret" };
+
+    expect(parseLaneReview(laneWith(review), 106)).not.toHaveProperty("note");
+  });
+
+  it.each<[string, unknown]>([
+    ["no object", ["correctness"]],
+    ["cycles of 0", { ...finishedReview, cycles: 0 }],
+    ["cycles run that are no whole number", { ...finishedReview, cyclesRun: 1.5 }],
+    ["parts that are no number", { ...finishedReview, parts: "1" }],
+    ["turns that are no list", { ...finishedReview, turns: {} }],
+  ])("reads no review from a review with %s", (_case, review) => {
+    expect(parseLaneReview(laneWith(review), 106)).toBeNull();
+  });
+
+  it("reads no review from a record for another issue", () => {
+    expect(parseLaneReview({ ...laneWith(finishedReview), issue: 107 }, 106)).toBeNull();
+  });
+
+  it("reads no review from a lane that recorded none", () => {
+    expect(parseLaneReview({ issue: 106, state: "done", agent: "copilot", sessions: [] }, 106)).toBeNull();
   });
 });
 
@@ -564,5 +718,16 @@ describe("writeLaneMetric", () => {
     symlinkSync(target, file);
     expect(() => writeLaneMetric(file, lane)).toThrow();
     expect(readFileSync(target, "utf-8")).toBe("");
+  });
+
+  it("refuses a review whose turn names an unknown perspective", () => {
+    const review = {
+      ...finishedReview,
+      turns: [{ ...finishedReview.turns[0], perspective: "deploy" }],
+    };
+
+    expect(() => writeLaneMetric(path.join(dir, "lane.json"), { ...lane, review })).toThrow(
+      "metrics field review.turns[0].perspective is not a review perspective",
+    );
   });
 });

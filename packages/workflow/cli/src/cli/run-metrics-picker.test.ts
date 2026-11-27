@@ -269,6 +269,44 @@ describe("run: metrics issue details failures", () => {
   });
 });
 
+describe("run: metrics issue details of review perspectives", () => {
+  it("names each review and fix session of a perspective by the perspective's name under its stage", async () => {
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      `${runLine({
+        issue: 520,
+        sessions: [
+          usageSession("review-security-c1-2", 1000),
+          usageSession("review-security-c1-whole", 900),
+          usageSession("review-security-c1-2 retry 1", 800),
+          usageSession("fix-security-c1-blocking", 700),
+          usageSession("fix-security-c1-non-blocking", 600),
+          usageSession("fix-security-c1-repair-review", 500),
+        ],
+      })}\n`,
+    );
+
+    const outcome = await harness.run(["metrics"], { prompts: pickingIssue(520), columns: 160 });
+
+    const details = outcome.stdout.slice(outcome.stdout.indexOf(fill(harness.messages().metricsIssueDetailsTitle, { issue: "#520" })));
+    const rows = details.split("\n");
+    const rowOf = (pattern: RegExp): number => rows.findIndex((row) => pattern.test(row));
+    const sessionRow = (name: string): number => rows.findIndex((row) => row.startsWith(`    ${name} `));
+    expect({
+      order: [
+        rowOf(/^ {2}review(\s|$)/),
+        sessionRow("Security & privacy review, cycle 1, part 2"),
+        sessionRow("Security & privacy review, cycle 1, whole-change pass"),
+        rowOf(/^ {2}fix(\s|$)/),
+        sessionRow("Security & privacy review, cycle 1, blocking fix"),
+        sessionRow("Security & privacy review, cycle 1, non-blocking fix"),
+        sessionRow("Security & privacy review, cycle 1, repair review"),
+      ].every((at, index, all) => at >= 0 && at > (all[index - 1] ?? -1)),
+      rawLabels: details.includes("review-security") || details.includes("fix-security"),
+    }).toEqual({ order: true, rawLabels: false });
+  });
+});
+
 /** A failed implement run of the issue at the given time. */
 function failedLane(issue: number, timestamp: string, fields: Readonly<Record<string, unknown>> = {}): string {
   return runLine({ issue, timestamp, state: "failed", ...fields });

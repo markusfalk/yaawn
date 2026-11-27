@@ -25,7 +25,11 @@ import {
   takeRepairSnapshot,
 } from "./repair-guard.js";
 import type { MainSyncOutcome } from "./repair-loop.js";
-import { type ConflictStage, reviewReportPath } from "./session-files.js";
+import {
+  type ConflictStage,
+  reviewReportPath,
+  reviewStatePath,
+} from "./session-files.js";
 import {
   type SessionHandle,
   type SessionSpec,
@@ -45,14 +49,16 @@ import { recordBlocker } from "./unblock.js";
 // time. The lane is the working directory, the issue's own worktree.
 
 // The base the review and summary diff against: where the lane's branch
-// split from the freshly fetched default branch. A skipped fetch (no
-// remote, a failed fetch) makes it HEAD and never fails the stage.
+// split from the freshly fetched default branch. A failed fetch keeps the
+// default branch as last fetched: an older main only adds to the diff,
+// while HEAD would leave the lane's committed work out. Without a remote,
+// or a ref ever fetched, it is HEAD; it never fails the stage.
 export function reviewBaseOf(handle: SessionHandle): string {
   const fetched = fetchMain({
     worktree: process.cwd(),
     issue: handle.laneIssue,
   });
-  return reviewBase(fetched.kind === "fetched" ? fetched.ref : null);
+  return reviewBase(fetched.ref ?? null);
 }
 
 export type MainSyncEnd = "skipped" | "merged" | "resolved" | "failed";
@@ -111,6 +117,7 @@ export class BehindMainCheck {
     this.stageFiles = [
       progressPath(target.number),
       reviewReportPath(target.number),
+      reviewStatePath(target.number),
     ];
   }
 

@@ -38,6 +38,8 @@ export interface SelectChoice<Value> {
 
 export interface CheckboxChoice<Value> extends SelectChoice<Value> {
   readonly checked: boolean;
+  /** Shown next to the choice while it is focused. */
+  readonly hint?: string;
 }
 
 /** The prompt functions the wizard uses; @clack/prompts by default, replaceable in tests. */
@@ -64,7 +66,12 @@ export interface Prompts {
     context?: PromptContext,
   ): Promise<string>;
   checkbox<Value>(
-    config: { message: string; choices: readonly CheckboxChoice<Value>[] },
+    config: {
+      message: string;
+      choices: readonly CheckboxChoice<Value>[];
+      /** Whether at least one choice must be checked; true when omitted. */
+      required?: boolean;
+    },
     context?: PromptContext,
   ): Promise<Value[]>;
 }
@@ -173,7 +180,11 @@ export const clackPrompts: Prompts = {
   },
 
   async checkbox<Value>(
-    config: { message: string; choices: readonly CheckboxChoice<Value>[] },
+    config: {
+      message: string;
+      choices: readonly CheckboxChoice<Value>[];
+      required?: boolean;
+    },
     context?: PromptContext,
   ): Promise<Value[]> {
     const result = await multiselect({
@@ -181,7 +192,9 @@ export const clackPrompts: Prompts = {
       options: config.choices.map((choice) => ({
         value: choice.value,
         label: sanitize(choice.name),
+        ...(choice.hint === undefined ? {} : { hint: sanitize(choice.hint) }),
       })) as Option<Value>[],
+      required: config.required ?? true,
       initialValues: config.choices
         .filter((choice) => choice.checked)
         .map((choice) => choice.value),
@@ -243,10 +256,15 @@ class PromptSession {
 
   async ask(section: Section, step: number, total: number): Promise<void> {
     this.printHeading(section, step, total);
+    this.printNote(section);
     if (section.isSingleSelect()) {
       await this.askSingleSelect(section);
     } else if (section.isMultiselect() || section.isAgentsMultiselect()) {
       await this.askCheckbox(section);
+    } else if (section.isOptionsMultiselect()) {
+      await this.askOptions(section);
+    } else if (section.isNumber()) {
+      await this.askNumber(section);
     } else if (section.isRolesList()) {
       await this.askRoles(section);
     } else if (section.isStageChoices()) {
@@ -293,6 +311,37 @@ class PromptSession {
       this.context,
     );
     section.setSelected(selected);
+  }
+
+  /** Asks which options to check, each shown with its hint; checking none is a valid answer. */
+  private async askOptions(section: Section): Promise<void> {
+    const choices = section.options.map((option) => ({
+      value: option.value,
+      name: sanitize(option.label),
+      hint: sanitize(option.hint ?? ""),
+      checked: option.selected,
+    }));
+    const selected = await this.prompts.checkbox(
+      { message: sanitize(section.title), choices, required: false },
+      this.context,
+    );
+    section.setSelected(selected);
+  }
+
+  /** Asks for a whole number from 1 showing the current one; an empty answer keeps it, anything else is refused in the prompt. */
+  private async askNumber(section: Section): Promise<void> {
+    const typed = await this.prompts.input(
+      {
+        message: sanitize(section.title),
+        default: String(section.currentNumber()),
+        validate: (value) =>
+          section.checkNumber(value).status === "invalid"
+            ? this.messages.numberInvalid
+            : true,
+      },
+      this.context,
+    );
+    section.setNumber(typed);
   }
 
   /** Asks for items until an empty submit; duplicates and control characters are rejected in the prompt. */
@@ -501,6 +550,13 @@ class PromptSession {
       output: this.output,
     });
     log.message(sanitize(section.description), { output: this.output });
+  }
+
+  /** Prints the section's note, if any, right above its question. */
+  private printNote(section: Section): void {
+    if (section.note !== "") {
+      log.warn(sanitize(section.note), { output: this.output });
+    }
   }
 
   private printItems(items: readonly string[], hint: string): void {

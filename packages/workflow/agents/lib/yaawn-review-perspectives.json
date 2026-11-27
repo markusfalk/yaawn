@@ -1,0 +1,38 @@
+[
+  {
+    "id": "correctness",
+    "name": "Correctness & robustness",
+    "onDemand": false,
+    "persona": "yaawn-reviewer-correctness.md"
+  },
+  {
+    "id": "security",
+    "name": "Security & privacy",
+    "onDemand": false,
+    "persona": "yaawn-reviewer-security.md"
+  },
+  {
+    "id": "api",
+    "name": "API & contract design",
+    "onDemand": true,
+    "persona": "yaawn-reviewer-api.md"
+  },
+  {
+    "id": "performance",
+    "name": "Performance & scalability",
+    "onDemand": true,
+    "persona": "yaawn-reviewer-performance.md"
+  },
+  {
+    "id": "accessibility",
+    "name": "Accessibility",
+    "onDemand": true,
+    "persona": "yaawn-reviewer-accessibility.md"
+  },
+  {
+    "id": "maintainability",
+    "name": "Maintainability & clean code",
+    "onDemand": false,
+    "persona": "yaawn-reviewer-maintainability.md"
+  }
+]

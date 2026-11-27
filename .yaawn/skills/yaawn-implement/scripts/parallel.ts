@@ -52,9 +52,13 @@ import { type LaunchRequest, debugFlag } from "./launch-request.js";
 import { checkedLanes } from "./preflight.js";
 import {
   type LaneOutcomeState,
+  type ReviewTurnMark,
+  type Stage,
   type StageLabel,
   laneStartedLabel,
+  parseReviewTurnMarker,
   parseStageMarker,
+  stageWithTurn,
   stoppedResult,
 } from "./stages.js";
 
@@ -74,6 +78,9 @@ export interface LaneRun {
   branch: string;
   state: LaneState;
   stage: StageLabel;
+  // The review turn the lane announced in its current review or fix stage;
+  // unset in every other stage and for a lane that announces none.
+  turn?: ReviewTurnMark;
   tail: string[];
   result: string;
   // Epoch ms when the lane started; null while it waits in the pool.
@@ -96,7 +103,7 @@ export function laneScriptPath(worktree: string): string {
   return path.resolve(worktree, overnightScript);
 }
 
-function logState(run: LaneRun, label: LaneState | StageLabel): void {
+function logState(run: LaneRun, label: string): void {
   console.log(`#${run.lane.issue} ${label}`);
 }
 
@@ -105,16 +112,37 @@ function setState(run: LaneRun, state: LaneState): void {
   logState(run, state);
 }
 
-// Only the exact marker of the lane's own issue moves its stage; every other
-// line of lane output is never interpreted.
-function watchStages(run: LaneRun, stream: Readable | null): void {
+const turnStages: StageLabel[] = ["review", "fix"];
+
+function showStage(run: LaneRun): void {
+  logState(run, stageWithTurn(run.stage, run.turn));
+  saveRunningResult(run);
+}
+
+// A new stage drops the turn: each review and fix announces its own.
+function enterStage(run: LaneRun, stage: Stage): void {
+  run.stage = stage;
+  run.turn = undefined;
+  showStage(run);
+}
+
+function enterTurn(run: LaneRun, turn: ReviewTurnMark | undefined): void {
+  if (turn === undefined || !turnStages.includes(run.stage)) return;
+  run.turn = turn;
+  showStage(run);
+}
+
+// Only the exact stage and review-turn markers of the lane's own issue move
+// its progress; every other line of lane output is never interpreted. The
+// progress line shows only the run's own stage and perspective names, never
+// text from the line.
+export function watchStages(run: LaneRun, stream: Readable | null): void {
   if (!stream) return;
   createInterface({ input: stream }).on("line", (line) => {
+    if (run.state !== "started") return;
     const stage = parseStageMarker(line, run.lane.issue);
-    if (stage === undefined || run.state !== "started") return;
-    run.stage = stage;
-    logState(run, stage);
-    saveRunningResult(run);
+    if (stage !== undefined) enterStage(run, stage);
+    else enterTurn(run, parseReviewTurnMarker(line, run.lane.issue));
   });
 }
 

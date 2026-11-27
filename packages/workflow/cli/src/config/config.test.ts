@@ -19,6 +19,8 @@ import {
   INSTALL_TASKS_FILE,
   isSeedOnly,
   KIND_AGENTS_MULTISELECT,
+  KIND_NUMBER,
+  KIND_OPTIONS_MULTISELECT,
   KIND_ROLES_LIST,
   KIND_SINGLE_SELECT,
   KIND_STAGE_CHOICES,
@@ -37,7 +39,12 @@ import {
   readModelsSetting,
   readProjectSettings,
   readVerificationOpensPullRequestSetting,
+  REVIEW_CYCLES_SECTION_ID,
+  REVIEW_PERSPECTIVE_IDS,
+  REVIEW_PERSPECTIVES_SECTION_ID,
   SETTING_CONTEXT_LIMIT_TOKENS,
+  SETTING_REVIEW_CYCLES,
+  SETTING_REVIEW_PERSPECTIVES,
   SETTING_SESSION_TIMEOUT_MINUTES,
   SETTING_VERIFY_COMMAND_TIMEOUT_MINUTES,
   SETTINGS_FILE,
@@ -47,6 +54,8 @@ import {
   writeAgentsSetting,
   writeEffortSetting,
   writeModelsSetting,
+  writeReviewCyclesSetting,
+  writeReviewPerspectivesSetting,
   writeVerificationOpensPullRequestSetting,
   type AgentsSetting,
 } from "./index.js";
@@ -132,12 +141,22 @@ function repoAgentOption(fixture: Fixture, index: number): Json {
 const REPO_AGENTS_INDEX = 0;
 /** Index of the stage-choices section in the bundled wizard.json. */
 const STAGE_CHOICES_INDEX = 1;
+/** Index of the review perspectives section in the bundled wizard.json. */
+const REVIEW_PERSPECTIVES_INDEX = 2;
+/** Index of the review cycles section in the bundled wizard.json. */
+const REVIEW_CYCLES_INDEX = 3;
 /** Index of the first text-list section in the bundled wizard.json. */
-const TEXT_LIST_INDEX = 2;
+const TEXT_LIST_INDEX = 4;
 /** Index of the pull-request section in the bundled wizard.json. */
-const PULL_REQUEST_INDEX = 4;
+const PULL_REQUEST_INDEX = 6;
 /** Index of the roles-list section in the bundled wizard.json. */
-const ROLES_INDEX = 5;
+const ROLES_INDEX = 7;
+
+function perspectiveOption(fixture: Fixture, index: number): Json {
+  return (section(fixture, REVIEW_PERSPECTIVES_INDEX)["options"] as Json[])[
+    index
+  ] as Json;
+}
 
 function pullRequestOption(fixture: Fixture, index: number): Json {
   return (section(fixture, PULL_REQUEST_INDEX)["options"] as Json[])[
@@ -231,6 +250,23 @@ describe("loadConfig", () => {
 
     expect(stageChoices?.id).toBe("stage-choices");
     expect(stageChoices?.targetFile).toBe("");
+  });
+
+  it("loads the review perspectives and review cycles sections right after the stage-choices section", () => {
+    const sections = loadConfig(packageRoot).wizard.sections;
+
+    const perspectives = sections[REVIEW_PERSPECTIVES_INDEX];
+    const cycles = sections[REVIEW_CYCLES_INDEX];
+    expect(perspectives?.id).toBe(REVIEW_PERSPECTIVES_SECTION_ID);
+    expect(perspectives?.kind).toBe(KIND_OPTIONS_MULTISELECT);
+    expect(perspectives?.options.map((option) => option.value)).toEqual([
+      ...REVIEW_PERSPECTIVE_IDS,
+    ]);
+    expect(perspectives?.default).toBe("");
+    expect(cycles?.id).toBe(REVIEW_CYCLES_SECTION_ID);
+    expect(cycles?.kind).toBe(KIND_NUMBER);
+    expect(cycles?.default).toBe("1");
+    expect(cycles?.options).toEqual([]);
   });
 
   it("describes one effort question per stage, with no extra one per model", () => {
@@ -796,6 +832,77 @@ describe("loadConfig", () => {
         }),
       WIZARD_FILE,
       "sections",
+    ],
+    [
+      "review perspective option that is no perspective",
+      (f) => (perspectiveOption(f, 0)["value"] = "rm -rf"),
+      WIZARD_FILE,
+      `sections[${REVIEW_PERSPECTIVES_INDEX}].options[0].value`,
+    ],
+    [
+      "duplicate review perspective option",
+      (f) => (perspectiveOption(f, 1)["value"] = "correctness"),
+      WIZARD_FILE,
+      `sections[${REVIEW_PERSPECTIVES_INDEX}].options[1].value`,
+    ],
+    [
+      "empty review perspective label",
+      (f) => (perspectiveOption(f, 1)["label"] = ""),
+      WIZARD_FILE,
+      `sections[${REVIEW_PERSPECTIVES_INDEX}].options[1].label`,
+    ],
+    [
+      "no review perspective options",
+      (f) => (section(f, REVIEW_PERSPECTIVES_INDEX)["options"] = []),
+      WIZARD_FILE,
+      `sections[${REVIEW_PERSPECTIVES_INDEX}].options`,
+    ],
+    [
+      "default on options-multiselect",
+      (f) => (section(f, REVIEW_PERSPECTIVES_INDEX)["default"] = "correctness"),
+      WIZARD_FILE,
+      `sections[${REVIEW_PERSPECTIVES_INDEX}].default`,
+    ],
+    [
+      "hint on an option of another kind",
+      (f) => (stageAgentOption(f, 0)["hint"] = "x"),
+      WIZARD_FILE,
+      `sections[${STAGE_CHOICES_INDEX}].options[0].hint`,
+    ],
+    [
+      "options on a number section",
+      (f) =>
+        (section(f, REVIEW_CYCLES_INDEX)["options"] = section(f, STAGE_CHOICES_INDEX)[
+          "options"
+        ]),
+      WIZARD_FILE,
+      `sections[${REVIEW_CYCLES_INDEX}].options`,
+    ],
+    [
+      "number section with targetFile",
+      (f) => (section(f, REVIEW_CYCLES_INDEX)["targetFile"] = "definitionOfDone"),
+      WIZARD_FILE,
+      `sections[${REVIEW_CYCLES_INDEX}].targetFile`,
+    ],
+    ...["", "0", "-2", "1.5", "three"].map(
+      (preset): [string, (fixture: Fixture) => void, string, string] => [
+        `number default ${JSON.stringify(preset)}`,
+        (f) => (section(f, REVIEW_CYCLES_INDEX)["default"] = preset),
+        WIZARD_FILE,
+        `sections[${REVIEW_CYCLES_INDEX}].default`,
+      ],
+    ),
+    [
+      "missing numberInvalid message",
+      (f) => delete messages(f)["numberInvalid"],
+      WIZARD_FILE,
+      "messages.numberInvalid",
+    ],
+    [
+      "missing reviewCyclesNote message",
+      (f) => delete messages(f)["reviewCyclesNote"],
+      WIZARD_FILE,
+      "messages.reviewCyclesNote",
     ],
     [
       "output file not seeded",
@@ -1775,5 +1882,167 @@ describe("Config effort", () => {
     const root = await packageWithEffortDefaults(content);
 
     expect(() => config.effortDefaults(root)).toThrow(ValidationError);
+  });
+});
+
+describe("review settings", () => {
+  let project: string;
+
+  beforeEach(async () => {
+    project = await makeTempDir();
+  });
+
+  const settingsPath = (): string =>
+    path.join(project, PROJECT_DIR, "yaawn-settings.json");
+
+  async function writeSettingsFile(content: string): Promise<void> {
+    await fs.mkdir(path.dirname(settingsPath()), { recursive: true });
+    await fs.writeFile(settingsPath(), content);
+  }
+
+  const allOn = Object.fromEntries(
+    REVIEW_PERSPECTIVE_IDS.map((id) => [id, true]),
+  );
+
+  it("names the two review keys", () => {
+    expect(SETTING_REVIEW_PERSPECTIVES).toBe("reviewPerspectives");
+    expect(SETTING_REVIEW_CYCLES).toBe("reviewCycles");
+  });
+
+  it("knows the same perspective ids in the same order as the payload's list", () => {
+    const config = loadConfig(packageRoot);
+
+    expect([...REVIEW_PERSPECTIVE_IDS]).toEqual(
+      config.reviewPerspectives(packageRoot).map(({ id }) => id),
+    );
+  });
+
+  it("round-trips the perspectives and the cycle number", async () => {
+    const config = loadConfig(packageRoot);
+
+    expect(config.previousReviewPerspectives(project)).toBeUndefined();
+    expect(config.previousReviewCycles(project)).toBeUndefined();
+
+    config.saveReviewPerspectives(project, {
+      ...allOn,
+      api: false,
+      accessibility: false,
+    });
+    config.saveReviewCycles(project, 3);
+
+    expect(config.previousReviewPerspectives(project)).toEqual({
+      ...allOn,
+      api: false,
+      accessibility: false,
+    });
+    expect(config.previousReviewCycles(project)).toBe(3);
+    expect(await fs.readFile(settingsPath(), "utf8")).toBe(
+      '{"reviewPerspectives":{"correctness":true,"security":true,"api":false,"performance":true,"accessibility":false,"maintainability":true},"reviewCycles":3}\n',
+    );
+  });
+
+  it("saves every perspective switched off", () => {
+    const config = loadConfig(packageRoot);
+    const allOff = Object.fromEntries(
+      REVIEW_PERSPECTIVE_IDS.map((id) => [id, false]),
+    );
+
+    config.saveReviewPerspectives(project, allOff);
+
+    expect(config.previousReviewPerspectives(project)).toEqual(allOff);
+  });
+
+  it("leaves out an unknown id and a value that is not a boolean on read", async () => {
+    await writeSettingsFile(
+      '{"reviewPerspectives":{"security":false,"style":false,"api":"no","__proto__":false}}',
+    );
+
+    expect(readProjectSettings(settingsPath())).toEqual({
+      reviewPerspectives: { security: false },
+    });
+  });
+
+  it.each([
+    ["an array", "[]"],
+    ["a string", '"all"'],
+    ["null", "null"],
+    ["an object without a known id", '{"style":true}'],
+  ])("leaves out %s as the perspectives", async (_name, value) => {
+    await writeSettingsFile(`{"reviewPerspectives":${value}}`);
+
+    expect(readProjectSettings(settingsPath())).toEqual({});
+  });
+
+  it.each([
+    ["zero", "0"],
+    ["a negative number", "-2"],
+    ["a decimal", "1.5"],
+    ["a string", '"3"'],
+    ["a boolean", "true"],
+    ["null", "null"],
+    ["an unsafe integer", "9007199254740993"],
+  ])("leaves out %s as the cycle number", async (_name, value) => {
+    await writeSettingsFile(`{"reviewCycles":${value}}`);
+
+    expect(readProjectSettings(settingsPath())).toEqual({});
+  });
+
+  it("keeps the other keys and their order when the review settings are written", async () => {
+    await writeSettingsFile(
+      '{"agents":{"implement":"copilot"},"sessionTimeoutMinutes":180,"effort":{"fix":{"default":"low"}},"reviewPerspectives":{"api":false},"reviewCycles":2}',
+    );
+
+    writeReviewPerspectivesSetting(settingsPath(), { performance: false });
+    writeReviewCyclesSetting(settingsPath(), 4);
+
+    expect(await fs.readFile(settingsPath(), "utf8")).toBe(
+      '{"agents":{"implement":"copilot"},"sessionTimeoutMinutes":180,"effort":{"fix":{"default":"low"}},"reviewPerspectives":{"performance":false},"reviewCycles":4}\n',
+    );
+  });
+
+  it("keeps the review settings when another key is written", async () => {
+    await writeSettingsFile(
+      '{"agents":{"implement":"copilot"},"reviewPerspectives":{"api":false},"reviewCycles":2}',
+    );
+
+    writeAgentsSetting(settingsPath(), { implement: AGENT_CLAUDE });
+
+    expect(await fs.readFile(settingsPath(), "utf8")).toBe(
+      '{"agents":{"implement":"claude"},"reviewPerspectives":{"api":false},"reviewCycles":2}\n',
+    );
+  });
+
+  it("drops an unknown id on write", async () => {
+    writeReviewPerspectivesSetting(settingsPath(), {
+      security: false,
+      style: true,
+    } as never);
+
+    expect(await fs.readFile(settingsPath(), "utf8")).toBe(
+      '{"reviewPerspectives":{"security":false}}\n',
+    );
+  });
+
+  it.each([
+    ["an array", []],
+    ["null", null],
+    ["a value that is not a boolean", { security: "off" }],
+  ])("throws a TypeError on %s as the perspectives before writing", async (_name, value) => {
+    expect(() =>
+      writeReviewPerspectivesSetting(settingsPath(), value as never),
+    ).toThrow(TypeError);
+    await expect(fs.access(settingsPath())).rejects.toThrow();
+  });
+
+  it.each([
+    ["zero", 0],
+    ["a decimal", 1.5],
+    ["a string", "3"],
+    ["an unsafe integer", Number.MAX_SAFE_INTEGER + 2],
+  ])("throws a TypeError on %s as the cycle number before writing", async (_name, value) => {
+    expect(() =>
+      writeReviewCyclesSetting(settingsPath(), value as never),
+    ).toThrow(TypeError);
+    await expect(fs.access(settingsPath())).rejects.toThrow();
   });
 });

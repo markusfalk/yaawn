@@ -1,5 +1,7 @@
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
+import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
+import { readReviewSettings } from "./agent.js";
 import {
   type CodexSessionContext,
   codexHome,
@@ -7,7 +9,11 @@ import {
 } from "./codex-rollout.js";
 import {
   type LaneFailure,
+  type LaneReview,
+  type LaneReviewTurn,
+  type LaneReviewTurnState,
   type RunMetricState,
+  checkedLaneReview,
   laneMetricsPath,
   writeLaneMetric,
 } from "./metrics.js";
@@ -18,6 +24,7 @@ import {
   copilotPeak,
   vibeLastTurn,
 } from "./peak.js";
+import { type ReviewState, type StoredTurn, readReviewState } from "./review-state.js";
 import type { SessionHandle, SessionSpec } from "./session-specs.js";
 import type { RunOutcome } from "./target-run.js";
 import {
@@ -126,6 +133,133 @@ export function readPeakContext(
   }
 }
 
+type FinishedTurn = StoredTurn & { state: LaneReviewTurnState };
+
+const isFinishedTurn = (turn: StoredTurn): turn is FinishedTurn =>
+  turn.finished && turn.state !== "started";
+
+const highestOf = (values: number[]): number => Math.max(0, ...values);
+
+const reviewTurnEntry = ({
+  cycle,
+  perspective,
+  state,
+  blocking,
+  nonBlocking,
+  applied,
+  rejected,
+}: FinishedTurn): LaneReviewTurn => ({
+  cycle,
+  perspective,
+  state,
+  blocking,
+  nonBlocking,
+  applied,
+  rejected,
+});
+
+// What the stored review held when this lane run started: the turns it had
+// finished and whether it had ended. They belong to earlier runs, whose
+// lines already hold them, so this run's line leaves them out and the
+// report can sum the lines of one issue without counting a turn twice.
+export interface EarlierReview {
+  turns: ReadonlySet<string>;
+  ended: boolean;
+}
+
+// The review of one lane run: what an earlier run left, and whether this
+// run stored a position of its own.
+interface RunReview {
+  earlier: EarlierReview;
+  stored: boolean;
+}
+
+const noEarlierReview: EarlierReview = { turns: new Set(), ended: false };
+const runReviews = new Map<number, RunReview>();
+
+const turnKey = ({ perspective, cycle }: StoredTurn): string => `${perspective} ${cycle}`;
+
+const earlierReviewOf = (state: ReviewState): EarlierReview => ({
+  turns: new Set(state.turns.filter(isFinishedTurn).map(turnKey)),
+  ended: state.end !== null,
+});
+
+// At lane start, before any session: the stored position as this run finds
+// it. A missing or invalid one holds nothing of an earlier run's.
+export function noteReviewAtLaunch(issue: number): void {
+  let earlier = noEarlierReview;
+  try {
+    const stored = readReviewState(issue);
+    if (stored.kind === "valid") earlier = earlierReviewOf(stored.state);
+  } catch {
+    // A metric problem never fails the lane: nothing is left out.
+  }
+  runReviews.set(issue, { earlier, stored: false });
+}
+
+// After every position this run stores. A fresh review's position replaces
+// the earlier run's, so from its first one on every stored turn is this
+// run's; a continued review keeps leaving out what it continued from.
+export function noteReviewStored(issue: number, fresh: boolean): void {
+  const earlier = fresh ? noEarlierReview : (runReviews.get(issue)?.earlier ?? noEarlierReview);
+  runReviews.set(issue, { earlier, stored: true });
+}
+
+// The lane's review from its stored position: only the turns this run
+// finished, and the ending only when this run reached it. Until the review
+// ends it has no ending, and its cycles run are the highest cycle with a
+// finished turn. An unchanged ending's rejected count is not repeated: the
+// turns carry it.
+export function laneReviewOf(
+  state: ReviewState,
+  switchedOff: string[],
+  earlier: EarlierReview = noEarlierReview,
+): LaneReview {
+  const finished = state.turns
+    .filter(isFinishedTurn)
+    .filter((turn) => !earlier.turns.has(turnKey(turn)));
+  const end = earlier.ended ? null : state.end;
+  return {
+    cycles: state.cycles,
+    cyclesRun: end?.cyclesRun ?? highestOf(finished.map(({ cycle }) => cycle)),
+    ...(end === null ? {} : { ending: end.ending.kind }),
+    parts: highestOf(finished.map(({ parts }) => parts)),
+    switchedOff,
+    turns: finished.map(reviewTurnEntry),
+  };
+}
+
+// The perspectives the settings switch off, in list order.
+function switchedOffPerspectiveIds(): string[] {
+  const switchedOn = readReviewSettings().perspectives.map(({ id }) => id);
+  return reviewPerspectives()
+    .map(({ id }) => id)
+    .filter((id) => !switchedOn.includes(id));
+}
+
+// The review key of the lane's metrics file, absent without a valid stored
+// position, and absent when this lane run stored none of its own — a
+// relaunch that only verified, or a lane that failed before its review —
+// so no run line repeats an earlier run's review. A metric problem never
+// fails the lane: an unreadable position, perspective list or settings
+// file, or a review that does not validate, only leaves the key out.
+function laneReviewField(issue: number): { review?: LaneReview } {
+  const run = runReviews.get(issue);
+  if (run !== undefined && !run.stored) return {};
+  try {
+    const stored = readReviewState(issue);
+    if (stored.kind !== "valid") return {};
+    const earlier = run?.earlier ?? noEarlierReview;
+    return {
+      review: checkedLaneReview(
+        laneReviewOf(stored.state, switchedOffPerspectiveIds(), earlier),
+      ),
+    };
+  } catch {
+    return {};
+  }
+}
+
 export function writeLaneFile(
   handle: SessionHandle,
   state: RunMetricState,
@@ -134,6 +268,7 @@ export function writeLaneFile(
     issue: handle.laneIssue,
     state,
     agent: handle.laneAgent,
+    ...laneReviewField(handle.laneIssue),
     sessions: handle.usage.get(handle.laneIssue) ?? [],
   });
 }
@@ -167,6 +302,7 @@ export function reportLaneMetric(
     state,
     agent,
     ...(state === "failed" && failure !== null ? failure : {}),
+    ...laneReviewField(parent),
     sessions: outcome.usage.get(parent) ?? [],
   });
 }

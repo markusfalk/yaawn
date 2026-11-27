@@ -221,9 +221,29 @@ describe("unblockLine for a stage that gave up", () => {
     );
   });
 
-  it("names the review chunk without a readable report", () => {
-    expect(gaveUp({ kind: "review-chunk", chunk: 2, count: 3 })).toBe(
-      "**To unblock:** review chunk 2 of 3 has no readable report — check the review agent's output in the session log, then relaunch the lane",
+  it("names the perspective, the cycle, and the part of a review without a readable report", () => {
+    expect(
+      gaveUp({
+        kind: "review-chunk",
+        perspective: "Security & privacy",
+        cycle: 1,
+        part: { index: 2, count: 3 },
+      }),
+    ).toBe(
+      "**To unblock:** the Security & privacy review (cycle 1, part 2 of 3) has no readable report — check the review agent's output in the session log, then relaunch the lane",
+    );
+  });
+
+  it("names the whole-change pass of a review without a readable report", () => {
+    expect(
+      gaveUp({
+        kind: "review-chunk",
+        perspective: "API & contract design",
+        cycle: 2,
+        part: "whole",
+      }),
+    ).toBe(
+      "**To unblock:** the API & contract design review (cycle 2, whole-change pass) has no readable report — check the review agent's output in the session log, then relaunch the lane",
     );
   });
 
@@ -285,7 +305,7 @@ describe("blockerCause", () => {
     ["a main conflict", { kind: "conflict", files: ["a.ts"], ref: "origin/main", aborted: true }, "main-conflict"],
     ["a weakened test", { kind: "weakened-test", stage: "fix", files: ["a.test.ts"] }, "weakened-test"],
     ["a blocked plan step", { kind: "blocked", at: { kind: "plan-step", step: 2 } }, "blocked-step"],
-    ["a stage that gave up", { kind: "gave-up", at: { kind: "review-chunk", chunk: 1, count: 2 } }, "gave-up"],
+    ["a stage that gave up", { kind: "gave-up", at: { kind: "review-chunk", perspective: "Correctness & robustness", cycle: 1, part: { index: 1, count: 2 } } }, "gave-up"],
     ["an agent that is not ready", { kind: "agent-not-ready", stage: "review", agent: "claude" }, "agent-not-ready"],
     ["a stage failure without a named cause", { kind: "stage-failed", stage: "implement" }, "unknown"],
     ["a lane that ended without a result", { kind: "lane-ended", stage: "review" }, "unknown"],

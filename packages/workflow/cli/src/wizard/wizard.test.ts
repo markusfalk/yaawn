@@ -26,6 +26,9 @@ import {
   type ModelDefaults,
   PathEscapeError,
   PULL_REQUEST_SECTION_ID,
+  REVIEW_CYCLES_SECTION_ID,
+  REVIEW_PERSPECTIVE_IDS,
+  REVIEW_PERSPECTIVES_SECTION_ID,
 } from "../config/index.js";
 import {
   FileChangeConflictError,
@@ -107,6 +110,14 @@ function textListSection(id: string): Section {
   });
 }
 
+function perspectivesSection(wizard: Wizard): Section {
+  const section = wizard.sections.find((candidate) => candidate.isOptionsMultiselect());
+  if (section === undefined) {
+    throw new Error("no review perspectives section");
+  }
+  return section;
+}
+
 function rolesSection(wizard: Wizard): Section {
   const section = wizard.sections.find((candidate) => candidate.isRolesList());
   if (section === undefined) {
@@ -130,6 +141,8 @@ describe("Wizard", () => {
     expect(result.agents).toBeUndefined();
     expect(result.models).toBeUndefined();
     expect(result.effort).toBeUndefined();
+    expect(result.reviewPerspectives).toBeUndefined();
+    expect(result.reviewCycles).toBeUndefined();
   });
 
   it("falls back to the given repo agents without an agents section", () => {
@@ -286,19 +299,21 @@ describe("buildWizard", () => {
     ]);
 
     expect(skipped).toEqual([]);
-    expect(wizard.length).toBe(8);
+    expect(wizard.length).toBe(10);
     expect(wizard.sections[0]?.isAgentsMultiselect()).toBe(true);
     expect(wizard.selectedRepoAgents([])).toEqual([AGENT_COPILOT]);
     expect(wizard.sections[1]?.isStageChoices()).toBe(true);
     expect(wizard.sections[1]?.chosenAgents()).toEqual({});
-    expect(wizard.sections[2]?.existing).toEqual(["Tests pass"]);
-    expect(wizard.sections[4]?.id).toBe(PULL_REQUEST_SECTION_ID);
-    expect(wizard.sections[4]?.isSingleSelect()).toBe(true);
-    expect(wizard.sections[4]?.selectedValue()).toBe(CHOICE_YES);
-    expect(wizard.sections[5]?.isRolesList()).toBe(true);
-    expect(wizard.sections[5]?.existing).toEqual(["account-owner.role.md"]);
-    expect(wizard.sections[5]?.dir.name).toBe("roles");
-    expect(wizard.sections[5]?.dir.path).toBe(projectPath(".yaawn/roles"));
+    expect(wizard.sections[2]?.isOptionsMultiselect()).toBe(true);
+    expect(wizard.sections[3]?.isNumber()).toBe(true);
+    expect(wizard.sections[4]?.existing).toEqual(["Tests pass"]);
+    expect(wizard.sections[6]?.id).toBe(PULL_REQUEST_SECTION_ID);
+    expect(wizard.sections[6]?.isSingleSelect()).toBe(true);
+    expect(wizard.sections[6]?.selectedValue()).toBe(CHOICE_YES);
+    expect(wizard.sections[7]?.isRolesList()).toBe(true);
+    expect(wizard.sections[7]?.existing).toEqual(["account-owner.role.md"]);
+    expect(wizard.sections[7]?.dir.name).toBe("roles");
+    expect(wizard.sections[7]?.dir.path).toBe(projectPath(".yaawn/roles"));
     expect(wizard.selectedLanguages([])).toEqual(["ts"]);
   });
 
@@ -311,7 +326,7 @@ describe("buildWizard", () => {
 
     const { wizard, skipped } = build();
 
-    expect(wizard.length).toBe(6);
+    expect(wizard.length).toBe(8);
     expect(skipped.map((section) => section.fileName)).toEqual([
       "yaawn-verification-commands.md",
     ]);
@@ -429,7 +444,7 @@ describe("buildWizard", () => {
       "# DoD\n",
     );
     const { wizard } = build();
-    wizard.sections[2]?.add("Docs updated");
+    wizard.sections[4]?.add("Docs updated");
     const changes = wizard.changes();
 
     await writeFileChanges(projectRoot, planFileChanges(projectRoot, changes));
@@ -469,7 +484,7 @@ describe("buildWizard", () => {
       "# Commands\n",
     );
     const { wizard } = build();
-    wizard.sections[2]?.add("Docs updated");
+    wizard.sections[4]?.add("Docs updated");
     const changes = wizard.changes();
 
     await writeFileChanges(projectRoot, planFileChanges(projectRoot, changes));
@@ -641,6 +656,68 @@ describe("buildWizard", () => {
     );
   });
 
+  it("builds the review perspectives and review cycles sections right after the stage-choices section, all six on and 1 preset", () => {
+    const { wizard } = build();
+
+    const perspectives = wizard.sections[2];
+    const cycles = wizard.sections[3];
+    expect(wizard.sections[1]?.isStageChoices()).toBe(true);
+    expect(perspectives?.id).toBe(REVIEW_PERSPECTIVES_SECTION_ID);
+    expect(perspectives?.isOptionsMultiselect()).toBe(true);
+    expect(perspectives?.options.map((choice) => [choice.value, choice.label])).toEqual([
+      ["correctness", "Correctness & robustness"],
+      ["security", "Security & privacy"],
+      ["api", "API & contract design"],
+      ["performance", "Performance & scalability"],
+      ["accessibility", "Accessibility"],
+      ["maintainability", "Maintainability & clean code"],
+    ]);
+    expect(perspectives?.selectedValues()).toEqual([...REVIEW_PERSPECTIVE_IDS]);
+    expect(perspectives?.note).toBe("");
+    expect(cycles?.id).toBe(REVIEW_CYCLES_SECTION_ID);
+    expect(cycles?.isNumber()).toBe(true);
+    expect(cycles?.currentNumber()).toBe(1);
+  });
+
+  it("says that switching Correctness off also drops the plan check, and Maintainability the instruction files check", () => {
+    const hints = new Map(
+      perspectivesSection(build().wizard).options.map((choice) => [choice.value, choice.hint ?? ""]),
+    );
+
+    expect(hints.get("correctness")).toMatch(/switching it off also switches off the check against the implementation plan and the acceptance criteria/i);
+    expect(hints.get("maintainability")).toMatch(/switching it off also switches off the check against the project's instruction files/i);
+    expect([...hints.values()].every((hint) => hint !== "")).toBe(true);
+  });
+
+  it("preselects the saved perspectives and review cycles", () => {
+    const { wizard } = build([], {
+      previousChoices: {
+        [REVIEW_PERSPECTIVES_SECTION_ID]: ["security", "api"],
+        [REVIEW_CYCLES_SECTION_ID]: "3",
+      },
+    });
+
+    expect(perspectivesSection(wizard).selectedValues()).toEqual(["security", "api"]);
+    expect(wizard.sections[3]?.currentNumber()).toBe(3);
+  });
+
+  it("preselects no perspective when the saved choice switches all off", () => {
+    const { wizard } = build([], {
+      previousChoices: { [REVIEW_PERSPECTIVES_SECTION_ID]: [] },
+    });
+
+    expect(perspectivesSection(wizard).selectedValues()).toEqual([]);
+  });
+
+  it("keeps a note for the section it names", () => {
+    const { wizard } = build([], {
+      notes: { [REVIEW_PERSPECTIVES_SECTION_ID]: "Six perspectives now." },
+    });
+
+    expect(perspectivesSection(wizard).note).toBe("Six perspectives now.");
+    expect(wizard.sections.filter((section) => section.note !== "")).toHaveLength(1);
+  });
+
   it("builds the stage-choices section after the agents section with the saved models as current", () => {
     const { wizard } = build([], {
       previousAgents: { implement: AGENT_CLAUDE, review: AGENT_CLAUDE },
@@ -693,6 +770,20 @@ interface ScriptedAnswers {
   readonly languages?: readonly string[];
   /** The answers of the agent selects in the order asked, one per overnight stage. */
   readonly stageAgents?: readonly string[];
+  /** The perspectives checked in the review perspectives section; its preselection when omitted. */
+  readonly perspectives?: readonly string[];
+  /** The answers typed for the review cycles question, tried in order like inputs. */
+  readonly reviewCycles?: readonly string[];
+}
+
+/** The title of the bundled review cycles question, which ScriptedPrompts answers from reviewCycles. */
+const REVIEW_CYCLES_TITLE =
+  loadConfig(packageConfigRoot).wizard.sections.find(
+    (section) => section.id === REVIEW_CYCLES_SECTION_ID,
+  )?.title ?? "";
+
+function isPerspective(value: unknown): boolean {
+  return (REVIEW_PERSPECTIVE_IDS as readonly unknown[]).includes(value);
 }
 
 /**
@@ -710,12 +801,18 @@ class ScriptedPrompts implements Prompts {
   readonly asked: string[] = [];
   /** The preselection of every agent select in the order asked. */
   readonly agentDefaults: (string | undefined)[] = [];
+  /** The review cycles questions with their shown number, kept apart from inputPrompts and asked. */
+  readonly cyclesPrompts: { default?: string | undefined }[] = [];
+  /** The review perspectives checkboxes in the order asked. */
+  readonly perspectivesPrompts: { required?: boolean | undefined; choices: readonly CheckboxChoice<unknown>[] }[] = [];
   private readonly inputs: string[];
   private readonly stageAgents: string[];
+  private readonly reviewCycles: string[];
 
   constructor(private readonly answers: ScriptedAnswers) {
     this.inputs = [...(answers.inputs ?? [])];
     this.stageAgents = [...(answers.stageAgents ?? [])];
+    this.reviewCycles = [...(answers.reviewCycles ?? [])];
   }
 
   async select<Value>(config: {
@@ -750,12 +847,18 @@ class ScriptedPrompts implements Prompts {
     default?: string;
     validate?: (value: string) => boolean | string | Promise<boolean | string>;
   }): Promise<string> {
-    this.inputPrompts.push({ message: config.message, default: config.default });
-    this.asked.push(config.message);
+    const answers =
+      config.message === REVIEW_CYCLES_TITLE ? this.reviewCycles : this.inputs;
+    if (answers === this.reviewCycles) {
+      this.cyclesPrompts.push({ default: config.default });
+    } else {
+      this.inputPrompts.push({ message: config.message, default: config.default });
+      this.asked.push(config.message);
+    }
     for (
-      let answer = this.inputs.shift();
+      let answer = answers.shift();
       answer !== undefined;
-      answer = this.inputs.shift()
+      answer = answers.shift()
     ) {
       const verdict = (await config.validate?.(answer)) ?? true;
       if (verdict === true) {
@@ -768,10 +871,17 @@ class ScriptedPrompts implements Prompts {
 
   async checkbox<Value>(config: {
     choices: readonly CheckboxChoice<Value>[];
+    required?: boolean;
   }): Promise<Value[]> {
-    const answer = config.choices.every((choice) => isAgent(choice.value))
-      ? this.answers.repoAgents
-      : this.answers.languages;
+    const perspectives = config.choices.every((choice) => isPerspective(choice.value));
+    if (perspectives) {
+      this.perspectivesPrompts.push({ required: config.required, choices: config.choices });
+    }
+    const answer = perspectives
+      ? this.answers.perspectives
+      : config.choices.every((choice) => isAgent(choice.value))
+        ? this.answers.repoAgents
+        : this.answers.languages;
     return config.choices
       .filter((choice) =>
         answer === undefined
@@ -1524,6 +1634,51 @@ describe("runWizard", () => {
       )?.default,
     ).toBe("low");
     expect(result.agents?.implement).toBe(AGENT_CLAUDE);
+  });
+
+  it("asks the review perspectives with all six preselected and nothing required, then the review cycles with 1 preset", async () => {
+    const prompts = new ScriptedPrompts({});
+
+    const result = await runWizard(wizardWithAllSections(), {
+      messages: config.wizard.messages,
+      fallback,
+      prompts,
+      context: { output: discardingOutput() },
+    });
+
+    expect(prompts.perspectivesPrompts).toHaveLength(1);
+    expect(prompts.perspectivesPrompts[0]?.required).toBe(false);
+    expect(
+      prompts.perspectivesPrompts[0]?.choices.map((choice) => [choice.value, choice.checked]),
+    ).toEqual(REVIEW_PERSPECTIVE_IDS.map((id) => [id, true]));
+    expect(prompts.cyclesPrompts).toEqual([{ default: "1" }]);
+    expect(result.reviewPerspectives).toEqual(
+      Object.fromEntries(REVIEW_PERSPECTIVE_IDS.map((id) => [id, true])),
+    );
+    expect(result.reviewCycles).toBe(1);
+  });
+
+  it("returns every perspective switched off and the typed review cycles", async () => {
+    const prompts = new ScriptedPrompts({
+      perspectives: [],
+      reviewCycles: ["0", "three", "4"],
+    });
+
+    const result = await runWizard(wizardWithAllSections(), {
+      messages: config.wizard.messages,
+      fallback,
+      prompts,
+      context: { output: discardingOutput() },
+    });
+
+    expect(result.reviewPerspectives).toEqual(
+      Object.fromEntries(REVIEW_PERSPECTIVE_IDS.map((id) => [id, false])),
+    );
+    expect(prompts.rejections).toEqual([
+      config.wizard.messages.numberInvalid,
+      config.wizard.messages.numberInvalid,
+    ]);
+    expect(result.reviewCycles).toBe(4);
   });
 
   it("passes a Ctrl+C cancellation on unchanged", async () => {

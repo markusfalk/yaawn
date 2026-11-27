@@ -50,6 +50,9 @@ const MESSAGE_KEYS = [
   "modelsKeepHint",
   "effortPrompt",
   "effortKeepHint",
+  "numberInvalid",
+  "reviewCyclesNote",
+  "reviewPerspectivesUpdateNote",
   "modeTitle",
   "modeInstall",
   "modeUninstall",
@@ -223,6 +226,18 @@ const MESSAGE_KEYS = [
   "metricsCauseOutside",
   "metricsAgentComparisonTitle",
   "metricsNoLaneFailed",
+  "metricsSessionPerspectivePart",
+  "metricsSessionPerspectiveWhole",
+  "metricsSessionPerspectiveFixBlocking",
+  "metricsSessionPerspectiveFixNonBlocking",
+  "metricsSessionPerspectiveRepairReview",
+  "metricsPerspectiveTitle",
+  "metricsPerspectiveCost",
+  "metricsPerspectiveFindings",
+  "metricsPerspectiveNothingToJudge",
+  "metricsPerspectiveCyclesTitle",
+  "metricsPerspectiveCycle",
+  "metricsPerspectiveNone",
 ] as const;
 
 export type MessageKey = (typeof MESSAGE_KEYS)[number];

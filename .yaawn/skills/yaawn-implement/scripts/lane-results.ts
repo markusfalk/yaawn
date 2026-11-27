@@ -166,7 +166,7 @@ export function writeLiveResult(run: LaneRun): void {
 }
 
 export function saveRunningResult(run: LaneRun): void {
-  run.result = laneReport(run, runningResult(run.lane.issue, run.stage));
+  run.result = laneReport(run, runningResult(run.lane.issue, run.stage, run.turn));
   writeLiveResult(run);
 }
 

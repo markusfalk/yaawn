@@ -1,8 +1,9 @@
-import { fill, type Messages } from "../config/index.js";
+import { fill, type Messages, type ReviewPerspective } from "../config/index.js";
 import { type Palette, sanitize } from "../display/index.js";
 import { renderLaneFailures } from "./failures-render.js";
 import type { RecordedPeak, UnreadableLine } from "./log-reader.js";
-import { issueName, localMinute, sessionNameOf, sessionNameText, two } from "./names.js";
+import { issueName, localMinute, retriedLabelOf, sessionNameOf, sessionNameText, two } from "./names.js";
+import { renderPerspectiveStats } from "./perspectives-render.js";
 import {
   type FlaggedSession,
   type LimitCheck,
@@ -61,16 +62,20 @@ export function reportWidth(columns: number | undefined): number {
 
 /**
  * Turns the report into the lines printed to the terminal, each at most width columns wide where
- * possible. Widths are measured on the plain text; colours are added last and never carry meaning.
+ * possible. Widths are measured on the plain text; colours are added last and never carry meaning. The review
+ * perspectives follow the run statistics; perspectives names a perspective's sessions in the limit check.
  */
 export function renderReport(
   report: MetricsReport,
   messages: Messages,
   style: ReportStyle,
+  perspectives: readonly ReviewPerspective[],
 ): readonly string[] {
   const { palette } = style;
   return [
     ...renderStatistics(report.statistics, messages, style),
+    "",
+    ...renderPerspectiveStats(report.perspectives, messages, style),
     "",
     palette.title(messages.metricsTrendTitle),
     palette.muted(messages.metricsLegend),
@@ -79,7 +84,7 @@ export function renderReport(
     "",
     ...renderTrendLine(report.totalPerPlanStep, messages.metricsTotalPerPlanStep, messages, style),
     "",
-    ...renderLimitCheck(report.limitCheck, messages, style),
+    ...renderLimitCheck(report.limitCheck, messages, style, perspectives),
   ];
 }
 
@@ -111,7 +116,12 @@ interface LimitLayout {
  * date and time, its session name, the peak bar with the limit tick, the peak and the markers. Without such a
  * session it is one line saying why: no run has recorded peaks, or every session stayed below.
  */
-function renderLimitCheck(check: LimitCheck, messages: Messages, style: ReportStyle): readonly string[] {
+function renderLimitCheck(
+  check: LimitCheck,
+  messages: Messages,
+  style: ReportStyle,
+  perspectives: readonly ReviewPerspective[],
+): readonly string[] {
   const { palette } = style;
   const header = [
     palette.title(fill(messages.metricsLimitTitle, { limit: compactCount(check.limit) })),
@@ -124,16 +134,22 @@ function renderLimitCheck(check: LimitCheck, messages: Messages, style: ReportSt
   if (check.flagged.length === 0) {
     return [...header, palette.muted(messages.metricsLimitAllBelow)];
   }
-  const rows = check.flagged.map((session) => limitCells(session, check.limit, messages));
+  const rows = check.flagged.map((session) => limitCells(session, check.limit, messages, perspectives));
   const layout = limitLayout(rows, check.limit, style.width);
   return [...header, "", ...rows.map((row) => limitRow(row, layout, palette))];
 }
 
-function limitCells(session: FlaggedSession, limit: number, messages: Messages): LimitCells {
+function limitCells(
+  session: FlaggedSession,
+  limit: number,
+  messages: Messages,
+  perspectives: readonly ReviewPerspective[],
+): LimitCells {
   return {
     issue: issueName(session.issue, messages),
     time: localMinute(session.time),
-    name: oneLine(sessionNameText(sessionNameOf(session.label), messages)),
+    // A retry is named as the session it ran again, as in the issue details.
+    name: oneLine(sessionNameText(sessionNameOf(retriedLabelOf(session.label)), messages, perspectives)),
     peak: session.peak,
     total: compactCount(session.peak.tokens),
     markers: peakMarkers(session.peak, limit, messages),

@@ -18,8 +18,9 @@ export { checkedStepCount, parseUncheckedSteps };
 const maxChunkStepLength = 500;
 const firstChunkStep =
   "No progress log exists yet: create it, then work its first unchecked step.";
-const uncheckedBlockingFixPattern = /^\s*- \[ \] Fix \d+ — blocking —/m;
-const checkedFixPattern = /^\s*- \[x\] Fix (\d+)\b/;
+const fixStepPattern = /^\s*- \[( |x)\] (Fix (\d+)\b.*)$/;
+const fixStepTextPattern = /^Fix \d+\b/;
+const blockingFixStepPattern = /^Fix \d+ — blocking —/;
 const verificationFixesHeading = "## Verification fixes";
 const sectionHeadingPattern = /^## /;
 
@@ -75,39 +76,111 @@ export function madeProgress(before: string | null, after: string | null): boole
   return checkedStepCount(after) > checkedStepCount(before ?? "");
 }
 
-export function hasUncheckedBlockingFix(issue: number): boolean {
-  const progressLog = readProgressLog(issue);
-  return (
-    progressLog !== null && uncheckedBlockingFixPattern.test(progressLog)
+// The open steps the implement stage finds when the lane starts: whether it
+// has work, and whether a plan step is among it rather than only the fix
+// steps a stopped fix turn left open. A missing log is a lane whose plan
+// steps all lie ahead.
+export interface OpenWork {
+  open: boolean;
+  planStep: boolean;
+}
+
+export function openWorkOf(progressLog: string | null): OpenWork {
+  if (progressLog === null) return { open: true, planStep: true };
+  const open = parseUncheckedSteps(progressLog);
+  return {
+    open: open.length > 0,
+    planStep: open.some((step) => !fixStepTextPattern.test(step)),
+  };
+}
+
+// One fix-step line: its number, whether it is checked, and its text.
+interface FixStep {
+  number: number;
+  checked: boolean;
+  step: string;
+}
+
+function fixSteps(progressLog: string): FixStep[] {
+  return progressLines(progressLog).flatMap((line) => {
+    const match = fixStepPattern.exec(line);
+    return match === null
+      ? []
+      : [{ number: Number(match[3]), checked: match[1] === "x", step: match[2].trim() }];
+  });
+}
+
+// How many fix-step lines each number has; taken before a fix turn, it
+// tells the turn's new lines from the lines of earlier turns.
+export type FixStepCounts = ReadonlyMap<number, number>;
+
+export function fixStepCounts(progressLog: string): FixStepCounts {
+  return fixSteps(progressLog).reduce(
+    (counts, { number }) => counts.set(number, (counts.get(number) ?? 0) + 1),
+    new Map<number, number>(),
   );
 }
 
-function checkedFixNumbers(progressLog: string): Set<number> {
-  return new Set(
-    progressLines(progressLog).flatMap((line) => {
-      const fix = checkedFixPattern.exec(line)?.[1];
-      return fix === undefined ? [] : [Number(fix)];
-    }),
-  );
+// How many fix-step lines each of <numbers> has, in their order. Stored with
+// a reviewed turn before its fix starts, they tell the turn's own lines from
+// earlier turns' — also when a relaunch continues the fix after a session
+// of the turn already wrote its lines.
+export function fixLinesOf(progressLog: string, numbers: number[]): number[] {
+  const counts = fixStepCounts(progressLog);
+  return numbers.map((number) => counts.get(number) ?? 0);
 }
 
-// The first of fix steps 1 to <count> the log does not show checked: its
-// open line when the log has one, else a step that names it missing — a
-// fix session that never wrote its fix steps has not worked the findings.
+// The counts <fixLinesOf> took, keyed by finding number again.
+export function fixStepCountsOf(numbers: number[], lines: number[]): FixStepCounts {
+  return new Map(numbers.map((number, index) => [number, lines[index] ?? 0]));
+}
+
+// The latest fix-step line of <number> written after <before> counted its
+// lines, or null when the turn wrote none for it.
+function latestFixStep(
+  steps: FixStep[],
+  number: number,
+  before: FixStepCounts,
+): FixStep | null {
+  const lines = steps.filter((step) => step.number === number);
+  return lines.length > (before.get(number) ?? 0) ? (lines.at(-1) ?? null) : null;
+}
+
+const noFixSteps: FixStepCounts = new Map();
+
+// The first of <numbers> whose latest fix-step line is not checked: its open
+// line, or a step that names it missing when the log has no line for it
+// past <before> — a fix session that never wrote its fix step has not
+// worked the finding, and a reopened finding needs a new line (Design
+// Decision 36).
 export function firstOpenFix(
   progressLog: string,
-  count: number,
+  numbers: number[],
+  before: FixStepCounts = noFixSteps,
 ): string | null {
-  const checked = checkedFixNumbers(progressLog);
-  const fix = Array.from({ length: count }, (_, index) => index + 1).find(
-    (number) => !checked.has(number),
-  );
-  if (fix === undefined) return null;
-  return (
-    parseUncheckedSteps(progressLog).find((step) =>
-      step.startsWith(`Fix ${fix} `),
-    ) ?? `Fix ${fix} — missing from the progress log`
-  );
+  const steps = fixSteps(progressLog);
+  const open = numbers
+    .map((number) => ({ number, latest: latestFixStep(steps, number, before) }))
+    .find(({ latest }) => latest === null || !latest.checked);
+  if (open === undefined) return null;
+  return open.latest?.step ?? `Fix ${open.number} — missing from the progress log`;
+}
+
+// The open line of the first of <numbers> whose latest fix-step line is
+// open and blocking, or null: the non-blocking pass never starts while one
+// is left.
+export function firstUncheckedBlockingFix(
+  progressLog: string,
+  numbers: number[],
+): string | null {
+  const steps = fixSteps(progressLog);
+  const open = numbers
+    .map((number) => latestFixStep(steps, number, noFixSteps))
+    .find(
+      (latest) =>
+        latest !== null && !latest.checked && blockingFixStepPattern.test(latest.step),
+    );
+  return open?.step ?? null;
 }
 
 function changedFilesNote(fix: number, files: string[]): string {

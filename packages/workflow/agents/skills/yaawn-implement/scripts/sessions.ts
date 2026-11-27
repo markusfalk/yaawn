@@ -25,6 +25,7 @@ import {
   sessionEvidenceLimits,
   usageLimitWaitMs,
 } from "./session-retry.js";
+import type { ReviewTurn } from "./session-files.js";
 import {
   type SessionHandle,
   type SessionSpec,
@@ -37,7 +38,7 @@ import {
   writeLaneFile,
   writeLaneProgress,
 } from "./session-usage.js";
-import { type Stage, stageMarker } from "./stages.js";
+import { type Stage, reviewTurnMarker, stageMarker } from "./stages.js";
 import { watchResultEvent } from "./usage.js";
 
 // Session lifecycle: start an agent session, wait for it, and stop it when
@@ -505,6 +506,16 @@ export function stopSessionOnShutdown(handle: SessionHandle): () => void {
 
 export function announceStage(handle: SessionHandle, stage: Stage): void {
   console.log(stageMarker(handle.laneIssue, stage));
+}
+
+// Printed after the stage marker, before each turn's review and fix, so the
+// launcher can name the perspective and the cycle on the lane's progress line.
+export function announceReviewTurn(
+  handle: SessionHandle,
+  { perspective, cycle }: ReviewTurn,
+  cycles: number,
+): void {
+  console.log(reviewTurnMarker(handle.laneIssue, perspective.id, cycle, cycles));
 }
 
 export function recordExitCode(
