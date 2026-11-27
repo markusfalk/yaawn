@@ -153,6 +153,37 @@ describe("changedFiles", () => {
     expect(changedFiles()).toEqual([]);
   });
 
+  it("skips a tracked change to the installed yaawn payload", () => {
+    write(".yaawn/skills/yaawn-a/SKILL.md", "old\n");
+    commitAll();
+    write(".yaawn/skills/yaawn-a/SKILL.md", "new\n");
+
+    expect(changedFiles()).toEqual([]);
+  });
+
+  it("skips untracked files in every part of the installed yaawn payload", () => {
+    write(".yaawn/skills/yaawn-a/scripts/run.ts", "export {};\n");
+    write(".yaawn/lib/yaawn-paths.ts", "export {};\n");
+    write(".yaawn/instructions/yaawn-x.instructions.md", "x\n");
+    write(".yaawn/output-styles/yaawn-terse.md", "x\n");
+    write(".yaawn/personas/yaawn-developer.md", "x\n");
+    write(".yaawn/yaawn-worktrees.md", "x\n");
+
+    expect(changedFiles()).toEqual([]);
+  });
+
+  it("still collects the team's own files next to the installed payload", () => {
+    write(".yaawn/yaawn-definition-of-done.md", "- tests pass\n");
+    write(".yaawn/adr/package/yaawn-0001-copies.adr.md", "# ADR\n");
+    write(".yaawn/roles/yaawn-team.role.md", "# Role\n");
+
+    expect(changedFiles().map((file) => file.path).sort()).toEqual([
+      ".yaawn/adr/package/yaawn-0001-copies.adr.md",
+      ".yaawn/roles/yaawn-team.role.md",
+      ".yaawn/yaawn-definition-of-done.md",
+    ]);
+  });
+
   it("still collects other .yaawn files and source files", () => {
     write(".yaawn/yaawn-settings.json", "{}\n");
     write(".yaawn/metrics-notes.md", "not a metrics run log\n");

@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run packages/workflow/agents packages/workflow/cli packages/workflow/issue-templates scripts/sync-self",
     "sync:self": "node scripts/sync-self.mjs",
+    "check:sync": "node scripts/sync-self.mjs --check",
     "build:workflow": "tsc -p packages/workflow/cli/tsconfig.json && node scripts/ensure-workflow-bin-executable.mjs"
   },
   "devDependencies": {

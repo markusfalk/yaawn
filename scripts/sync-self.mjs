@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // Copies the agent payload (packages/workflow/agents/) to this repo's own
-// .yaawn/, so the maintainer copy stays byte-identical to the published one.
+// .yaawn/, so the maintainer copy stays byte-identical to the published one —
+// without the tests and fixtures the package does not ship either.
 // Every top-level entry of the payload is mirrored; the team state next to it
 // in .yaawn/ (adr/, plans/, roles/, metrics/, seeded docs, settings) is never
-// touched. Run with `npm run sync:self`.
+// touched. Run with `npm run sync:self` once a payload change is complete —
+// never during a yaawn run, which executes its own scripts and prompts from
+// .yaawn/ (see AGENTS.md). `npm run check:sync` only reports drift.
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -26,6 +29,16 @@ const TEAM_STATE = new Set([
   ".gitignore",
 ]);
 const IGNORED = new Set([".DS_Store"]);
+// Tests and fixtures, which the package leaves out too (its "files" list):
+// .yaawn/ holds exactly what ships, so nothing in it is ever tested.
+const UNSHIPPED = /\.(test|fixture)\.ts$/;
+
+/**
+ * Whether the package ships the payload file.
+ * @param {string} file
+ * @returns {boolean}
+ */
+const isShipped = (file) => !UNSHIPPED.test(file);
 
 /**
  * The payload's top-level entry names; throws when one would overwrite team state.
@@ -75,7 +88,7 @@ function filesBelow(base, relative) {
 export function findDrift(sourceDir, targetDir) {
   const drift = [];
   for (const entry of payloadEntries(sourceDir)) {
-    const sourceFiles = new Set(filesBelow(sourceDir, entry));
+    const sourceFiles = new Set(filesBelow(sourceDir, entry).filter(isShipped));
     const targetFiles = new Set(filesBelow(targetDir, entry));
     for (const file of sourceFiles) {
       if (!targetFiles.has(file)) {
@@ -108,17 +121,42 @@ export function syncPayload(sourceDir, targetDir) {
     fs.rmSync(target, { recursive: true, force: true });
     fs.cpSync(path.join(sourceDir, entry), target, {
       recursive: true,
-      filter: (file) => !IGNORED.has(path.basename(file)),
+      filter: (file) => !IGNORED.has(path.basename(file)) && isShipped(file),
     });
   }
+}
+
+/**
+ * Prints the drift between source and target; sets a failing exit code when there is any.
+ * @param {string} sourceDir
+ * @param {string} targetDir
+ */
+export function reportDrift(sourceDir, targetDir) {
+  const drift = findDrift(sourceDir, targetDir);
+  if (drift.length === 0) {
+    process.stdout.write(".yaawn/ matches packages/workflow/agents/\n");
+    return;
+  }
+  process.stderr.write(
+    `.yaawn/ differs from packages/workflow/agents/ — run \`npm run sync:self\`:\n${drift.map((line) => `  ${line}\n`).join("")}`,
+  );
+  process.exitCode = 1;
+}
+
+function copyPayload() {
+  syncPayload(payloadDir, selfDir);
+  process.stdout.write(
+    `Copied ${payloadEntries(payloadDir).join(", ")} from packages/workflow/agents/ to .yaawn/\n`,
+  );
 }
 
 if (
   process.argv[1] !== undefined &&
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  syncPayload(payloadDir, selfDir);
-  process.stdout.write(
-    `Copied ${payloadEntries(payloadDir).join(", ")} from packages/workflow/agents/ to .yaawn/\n`,
-  );
+  if (process.argv.includes("--check")) {
+    reportDrift(payloadDir, selfDir);
+  } else {
+    copyPayload();
+  }
 }

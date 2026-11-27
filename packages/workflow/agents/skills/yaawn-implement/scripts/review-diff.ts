@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readlinkSync } from "node:fs";
-import { plansDir } from "../../../lib/yaawn-paths.js";
+import { outsideInstalledPayload, plansDir } from "../../../lib/yaawn-paths.js";
 import { metricsDir } from "./metrics.js";
 
 // The diff a review covers: files changed against the review base outside
@@ -45,6 +45,8 @@ const outsidePlansAndMetrics = [
   `:!${plansDir}`,
   `:!${metricsDir}`,
 ];
+// What a review reads: the installed yaawn payload is never reviewed either.
+const reviewedPaths = [...outsidePlansAndMetrics, ...outsideInstalledPayload];
 
 function git(args: string[]): string {
   return execFileSync("git", args, {
@@ -237,13 +239,14 @@ function assertReviewBase(base: string): void {
 const nulSeparated = (output: string): string[] =>
   output.split("\0").filter(Boolean);
 
-// The actual diff outside the plans and metrics directories, not the plan's
-// file list: the working tree against the review base (committed and
-// uncommitted changes alike) plus the untracked files.
+// The actual diff outside the plans and metrics directories and the
+// installed yaawn payload, not the plan's file list: the working tree
+// against the review base (committed and uncommitted changes alike) plus the
+// untracked files.
 export function changedFiles(base = headBase): DiffFile[] {
   assertReviewBase(base);
   const tracked = nulSeparated(
-    git(["diff", base, "--name-only", "-z", ...outsidePlansAndMetrics]),
+    git(["diff", base, "--name-only", "-z", ...reviewedPaths]),
   );
   const untracked = nulSeparated(
     git([
@@ -251,12 +254,12 @@ export function changedFiles(base = headBase): DiffFile[] {
       "--others",
       "--exclude-standard",
       "-z",
-      ...outsidePlansAndMetrics,
+      ...reviewedPaths,
     ]),
   );
   assertSafePaths([...tracked, ...untracked]);
   const changedLines = parseNumstat(
-    git(["diff", base, "--numstat", "-z", ...outsidePlansAndMetrics]),
+    git(["diff", base, "--numstat", "-z", ...reviewedPaths]),
   );
   return [
     ...tracked.map((path) => ({

@@ -212,7 +212,7 @@ node packages/workflow/dist/cli/main.js
 
 `npm run build:workflow` compiles `cli/src/` into `dist/`, which the `bin` entry points at. The compiled installer finds `config/` and the payload relative to its own location. The local run syncs into the current directory (or `INIT_CWD` when set), so run it from a scratch project, not from this repository.
 
-The agent payload is edited only in `agents/`. This repository uses its own copy in `.yaawn/`: run `npm run sync:self` from the repository root after changing the payload — `npm test` fails while the two copies differ.
+The agent payload is edited only in `agents/`. This repository uses its own copy in `.yaawn/`: run `npm run sync:self` from the repository root once a payload change is complete — in a yaawn run, only at the end of `/yaawn-verify`, because the run executes its own scripts and prompts from `.yaawn/` (see `AGENTS.md`). `npm run check:sync` fails while the two copies differ; `npm test` does not compare them.
 
 ## Releasing
 
