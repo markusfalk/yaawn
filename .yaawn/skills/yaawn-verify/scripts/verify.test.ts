@@ -334,7 +334,7 @@ describe("parseInvocation", () => {
 
   it("names clear-criteria in the usage", async () => {
     expect(() => parseInvocation([])).toThrow(
-      "<preflight|step|summary|finish|clear-criteria|reset-group-labels|remove-worktree>",
+      "<preflight|resolve-main|abort-main|step|summary|finish|clear-criteria|reset-group-labels|remove-worktree>",
     );
   });
 });
