@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { type GitRunner, execFileAsync, exitCodeOf, git } from "./yaawn-git.js";
+import { execFileAsync, git } from "./yaawn-git.js";
 import { plansDir } from "./yaawn-paths.js";
 import {
   fallbackDefaultBranches,
@@ -185,52 +185,4 @@ export function ensureWorktree(worktree: string, branch: string): void {
   if (start.kind === "fail") throw new Error(start.reason);
   if (start.kind === "track") fetchRemoteBranch(start.remote, branch);
   git(worktreeAddArgs(worktree, branch, start));
-}
-
-// Planning files and metrics never block a fast-forward: they are the only
-// changes a worktree has before its lane implements anything.
-const planningPathspecs = [
-  ".",
-  ":(exclude).yaawn/plans",
-  ":(exclude).yaawn/metrics",
-];
-
-function isAncestor(commit: string, of: string, run: GitRunner): boolean {
-  try {
-    run(["merge-base", "--is-ancestor", commit, of]);
-    return true;
-  } catch (error) {
-    if (exitCodeOf(error) === 1) return false;
-    throw error;
-  }
-}
-
-// The issue's worktree is created when planning starts, so by the launch its
-// branch may lag the main copy. It is fast-forwarded to the main copy's HEAD
-// (the command's working directory) only when that is safe: no commits of
-// its own and no changes besides planning files and metrics. Otherwise it
-// stays on its base. Returns why it stayed behind, or null.
-export function fastForwardWorktree(
-  worktree: string,
-  run: GitRunner = git,
-): string | null {
-  const target = run(["rev-parse", "HEAD"]).trim();
-  const head = run(["-C", worktree, "rev-parse", "HEAD"]).trim();
-  if (head === target || isAncestor(target, head, run)) return null;
-  if (!isAncestor(head, target, run)) {
-    return "its branch has commits of its own — it stays on its base; merge the main copy into it by hand if it needs newer commits";
-  }
-  const changes = run([
-    "-C",
-    worktree,
-    "status",
-    "--porcelain",
-    "--",
-    ...planningPathspecs,
-  ]).trim();
-  if (changes) {
-    return "it has uncommitted changes — it stays on its base";
-  }
-  run(["-C", worktree, "merge", "--ff-only", "--quiet", target]);
-  return null;
 }

@@ -1723,6 +1723,7 @@ describe("laneResult without a lane result file", () => {
     tail: ["review crashed"],
     result: "",
     startedAt: null,
+    mainLines: [],
   });
 
   it("marks the stage the lane died in unresolved and ends with its To-unblock line instead of an output tail", () => {
