@@ -1,4 +1,5 @@
-import { rmSync } from "node:fs";
+import { readdirSync, rmSync } from "node:fs";
+import { plansDir } from "../../../lib/yaawn-paths.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import type { Issue } from "../../../lib/yaawn-issues.js";
 import { sectionWithHeading, toLines } from "../../../lib/yaawn-markdown.js";
@@ -13,13 +14,16 @@ import {
   runRepairLoop,
 } from "./repair-loop.js";
 import {
+  type RepairReviewScope,
   type RepairReviewStage,
+  fixRepairReviewReportName,
   isControlCharacter,
   keepEarlierRepairDiffs,
   maxSessionFileBytes,
   readSessionFile,
   removeSavedRepairDiffs,
   repairReviewReportPath,
+  repairReviewStage,
   savedRepairDiffs,
 } from "./session-files.js";
 import {
@@ -30,10 +34,11 @@ import {
 } from "./session-specs.js";
 import { recordBlocker } from "./unblock.js";
 
-// The repair review: after a fix or verify stage that ran repair or
+// The repair review: after a fix turn or a verify stage that ran repair or
 // conflict sessions, one read-only session checks only their saved diffs
-// for weakened tests. Review runs before fix and verify, so their repairs
-// are otherwise never reviewed by the run.
+// for weakened tests. A perspective's review runs before its fix, and the
+// verify stage after every fix, so these repairs are otherwise never
+// reviewed by the run.
 
 // The test files the review says a repair weakened, or why its report
 // cannot be read.
@@ -174,6 +179,7 @@ class RepairReviewRun
   // Why the last session cannot be trusted, though its report may parse.
   private sessionProblem: string | null = null;
   private readonly target: Issue;
+  private readonly scope: RepairReviewScope;
   private readonly stage: RepairReviewStage;
   private readonly diffs: string[];
   private readonly tail: string[];
@@ -181,13 +187,14 @@ class RepairReviewRun
 
   constructor(
     target: Issue,
-    stage: RepairReviewStage,
+    scope: RepairReviewScope,
     diffs: string[],
     tail: string[],
     handle: SessionHandle,
   ) {
     this.target = target;
-    this.stage = stage;
+    this.scope = scope;
+    this.stage = repairReviewStage(scope);
     this.diffs = diffs;
     this.tail = tail;
     this.handle = handle;
@@ -196,7 +203,7 @@ class RepairReviewRun
   async attempt(): Promise<StageAttempt<UnreadableReport>> {
     if (!this.ran) {
       this.ran = true;
-      const spec = repairReviewSession(this.target, this.stage, this.diffs);
+      const spec = repairReviewSession(this.target, this.scope, this.diffs);
       if (!(await this.runSession(spec)))
         return { passed: false, failure: null };
     }
@@ -221,7 +228,7 @@ class RepairReviewRun
     this.reruns += 1;
     const spec = repairReviewRetrySession(
       this.target,
-      this.stage,
+      this.scope,
       this.diffs,
       { retry: this.reruns, reason },
     );
@@ -240,7 +247,7 @@ class RepairReviewRun
     const session = await runReadOnlySession(
       spec,
       {
-        reportPath: repairReviewReportPath(this.target.number, this.stage),
+        reportPath: repairReviewReportPath(this.target.number, this.scope),
         stageName: stageNames[this.stage],
       },
       this.tail,
@@ -253,21 +260,32 @@ class RepairReviewRun
   private readReport(): RepairReviewReport {
     return this.sessionProblem === null
       ? readRepairReviewReport(
-          repairReviewReportPath(this.target.number, this.stage),
+          repairReviewReportPath(this.target.number, this.scope),
         )
       : { reason: this.sessionProblem };
   }
 }
 
-// At the stage start: an earlier run's repair review report goes, so it is
-// never read as this run's, but the repair diffs that run left unreviewed
-// stay for this run's review (see keepEarlierRepairDiffs).
+// At the start of the verify stage or of a fix turn: an earlier run's
+// repair review report of the same scope goes, so it is never read as this
+// run's, but the stage's repair diffs left unreviewed stay for this
+// review (see keepEarlierRepairDiffs). Every earlier fix turn's diffs were
+// reviewed and removed before the next turn starts, or the lane stopped.
 export function prepareRepairReview(
   issue: number,
-  stage: RepairReviewStage,
+  scope: RepairReviewScope,
 ): void {
-  rmSync(repairReviewReportPath(issue, stage), { force: true });
-  keepEarlierRepairDiffs(issue, stage);
+  rmSync(repairReviewReportPath(issue, scope), { force: true });
+  keepEarlierRepairDiffs(issue, repairReviewStage(scope));
+}
+
+// At the review start: every fix turn's repair review report an earlier
+// run left goes, also those of turns this run may not reach.
+export function removeStaleFixRepairReviewReports(issue: number): void {
+  const name = fixRepairReviewReportName(issue);
+  readdirSync(plansDir)
+    .filter((file) => name.test(file))
+    .forEach((file) => rmSync(`${plansDir}/${file}`, { force: true }));
 }
 
 function unreadableLine(
@@ -284,13 +302,14 @@ const weakenedLine = (stage: RepairReviewStage, files: string[]): string =>
 
 async function reviewDiffs(
   target: Issue,
-  stage: RepairReviewStage,
+  scope: RepairReviewScope,
   diffs: string[],
   tail: string[],
   handle: SessionHandle,
   budget: RepairBudget,
 ): Promise<boolean> {
-  const review = new RepairReviewRun(target, stage, diffs, tail, handle);
+  const stage = repairReviewStage(scope);
+  const review = new RepairReviewRun(target, scope, diffs, tail, handle);
   const result = await runRepairLoop(review, budget);
   if (result.end === "gave-up")
     tail.push(unreadableLine(stage, result.failure, result.reason));
@@ -318,23 +337,25 @@ async function reviewDiffs(
   return true;
 }
 
-// True when the stage has no repair diff to review, or the review found no
-// weakened test; only then are the diffs removed, so a relaunch reviews
-// every repair whose review did not pass. A diff missing or changed before
-// or during the review, and every error, fails the stage (fail closed).
-// Reruns of an unreadable report spend <budget>, the stage's own repair
-// budget.
+// True when the stage has no repair diff to review, or the review of
+// <scope> — the verify stage, or one fix turn — found no weakened test;
+// only then are the diffs removed, so a relaunch reviews every repair whose
+// review did not pass. A diff missing or changed before or during the
+// review, and every error, fails the stage (fail closed). Reruns of an
+// unreadable report spend <budget>, the stage's or the fix turn's own
+// repair budget.
 export async function reviewStageRepairs(
   target: Issue,
-  stage: RepairReviewStage,
+  scope: RepairReviewScope,
   tail: string[],
   handle: SessionHandle,
   budget: RepairBudget,
 ): Promise<boolean> {
+  const stage = repairReviewStage(scope);
   try {
     const diffs = savedRepairDiffs(target.number, stage);
     if (diffs.length === 0) return true;
-    if (!(await reviewDiffs(target, stage, diffs, tail, handle, budget)))
+    if (!(await reviewDiffs(target, scope, diffs, tail, handle, budget)))
       return false;
     // Throws when a review session changed a diff it passed.
     savedRepairDiffs(target.number, stage);

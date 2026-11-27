@@ -9,6 +9,7 @@ import {
   fill,
   isAgent,
   MODEL_STAGES,
+  REVIEW_PERSPECTIVE_IDS,
 } from "../config/index.js";
 import { MODE_INSTALL } from "../display/index.js";
 import type { CheckboxChoice, Prompts, SelectChoice } from "../wizard/index.js";
@@ -72,6 +73,17 @@ function everyStage(agent: string): Record<string, string> {
   };
 }
 
+/** The review settings a project gets when it keeps the wizard's preset: every perspective on, one cycle. */
+const REVIEW_DEFAULTS = {
+  reviewPerspectives: Object.fromEntries(
+    REVIEW_PERSPECTIVE_IDS.map((id) => [id, true]),
+  ),
+  reviewCycles: 1,
+};
+
+/** REVIEW_DEFAULTS as the end of the settings text, after every other key. */
+const REVIEW_DEFAULTS_JSON = JSON.stringify(REVIEW_DEFAULTS).slice(1, -1);
+
 /** The settings text of the same agent for every overnight stage. */
 function everyStageJson(agent: string): string {
   return JSON.stringify(everyStage(agent));
@@ -82,27 +94,27 @@ describe("run: pull request choice", () => {
     [
       "default yes",
       undefined,
-      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true}\n`,
+      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true,${REVIEW_DEFAULTS_JSON}}\n`,
     ],
     [
       "previous no kept",
       `{"agents":${everyStageJson("claude")},"verificationOpensPullRequest":false}`,
-      `{"agents":${everyStageJson("claude")},"verificationOpensPullRequest":false}\n`,
+      `{"agents":${everyStageJson("claude")},"verificationOpensPullRequest":false,${REVIEW_DEFAULTS_JSON}}\n`,
     ],
     [
       "previous yes kept",
       '{"verificationOpensPullRequest":true}',
-      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true}\n`,
+      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true,${REVIEW_DEFAULTS_JSON}}\n`,
     ],
     [
       "non-boolean previous falls back to yes",
       `{"agents":${everyStageJson("vibe")},"verificationOpensPullRequest":"false"}`,
-      `{"agents":${everyStageJson("vibe")},"verificationOpensPullRequest":true}\n`,
+      `{"agents":${everyStageJson("vibe")},"verificationOpensPullRequest":true,${REVIEW_DEFAULTS_JSON}}\n`,
     ],
     [
       "unknown keys and the old agent key dropped",
       '{"agent":"claude","verificationOpensPullRequest":false,"extra":1}',
-      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":false}\n`,
+      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":false,${REVIEW_DEFAULTS_JSON}}\n`,
     ],
   ])("saves the choice: %s", async (_name, previous, expected) => {
     if (previous !== undefined) {
@@ -128,7 +140,7 @@ describe("run: pull request choice", () => {
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(await harness.savedSettingsText()).toBe(
-      `{"agents":${everyStageJson("claude")},"verificationOpensPullRequest":false}\n`,
+      `{"agents":${everyStageJson("claude")},"verificationOpensPullRequest":false,${REVIEW_DEFAULTS_JSON}}\n`,
     );
   });
 
@@ -144,7 +156,7 @@ describe("run: pull request choice", () => {
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(await harness.savedSettingsText()).toBe(
-      `{"agents":${everyStageJson("vibe")},"verificationOpensPullRequest":false}\n`,
+      `{"agents":${everyStageJson("vibe")},"verificationOpensPullRequest":false,${REVIEW_DEFAULTS_JSON}}\n`,
     );
   });
 });
@@ -168,7 +180,7 @@ describe("run: models choice", () => {
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(await harness.savedSettingsText()).toBe(
-      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true,"models":{"implement":"no-such-model","summarize":"no-such-model","review":"no-such-model","fix":"no-such-model","verify":"no-such-model"}}\n`,
+      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true,"models":{"implement":"no-such-model","summarize":"no-such-model","review":"no-such-model","fix":"no-such-model","verify":"no-such-model"},${REVIEW_DEFAULTS_JSON}}\n`,
     );
   });
 });
@@ -181,7 +193,7 @@ describe("run: effort choice", () => {
         STAGE_EFFORT_PROMPT.test(config.message) ? "xhigh" : "",
     };
     const savedSettings =
-      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true,"effort":{"implement":{"default":"xhigh"},"summarize":{"default":"xhigh"},"review":{"default":"xhigh"},"fix":{"default":"xhigh"},"verify":{"default":"xhigh"}}}\n`;
+      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true,"effort":{"implement":{"default":"xhigh"},"summarize":{"default":"xhigh"},"review":{"default":"xhigh"},"fix":{"default":"xhigh"},"verify":{"default":"xhigh"}},${REVIEW_DEFAULTS_JSON}}\n`;
 
     const first = await harness.run([], {
       mode: MODE_INSTALL,
@@ -239,7 +251,7 @@ describe("run: effort choice", () => {
       ]),
     );
     expect(await harness.savedSettingsText()).toBe(
-      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true,"models":{"review":"my-review-model"}}\n`,
+      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true,"models":{"review":"my-review-model"},${REVIEW_DEFAULTS_JSON}}\n`,
     );
   });
 
@@ -266,7 +278,7 @@ describe("run: effort choice", () => {
       [],
     );
     expect(await harness.savedSettingsText()).toBe(
-      `{"agents":${everyStageJson("vibe")},"verificationOpensPullRequest":true,"effort":{"review":{"default":"low"}}}\n`,
+      `{"agents":${everyStageJson("vibe")},"verificationOpensPullRequest":true,"effort":{"review":{"default":"low"}},${REVIEW_DEFAULTS_JSON}}\n`,
     );
   });
 });
@@ -316,6 +328,7 @@ describe("run: stage choices", () => {
     expect(outcome.code).toBe(EXIT_OK);
     expect(await harness.savedSettings()).toEqual({
       verificationOpensPullRequest: true,
+      ...REVIEW_DEFAULTS,
       agents: {
         implement: AGENT_COPILOT,
         summarize: AGENT_COPILOT,
@@ -325,6 +338,111 @@ describe("run: stage choices", () => {
       },
       models: { review: "my-review-model" },
       effort: { implement: { default: "low" } },
+    });
+  });
+});
+
+/** The start of the update note; short enough that the terminal does not wrap it. */
+const UPDATE_NOTE_START = "The overnight review now runs six";
+
+function occurrences(text: string, part: string): number {
+  return text.split(part).length - 1;
+}
+
+/** Accepts every preselection like acceptingPrompts and records the review perspectives and review cycles questions. */
+class RecordingReviewPrompts implements Prompts {
+  readonly perspectives: { choices: readonly CheckboxChoice<unknown>[]; required?: boolean | undefined }[] = [];
+  readonly cycles: (string | undefined)[] = [];
+
+  constructor(
+    private readonly checkedPerspectives?: readonly string[],
+    private readonly typedCycles = "",
+  ) {}
+
+  select<Value>(config: { message: string; choices: readonly SelectChoice<Value>[]; default?: Value }): Promise<Value> {
+    return acceptingPrompts.select(config);
+  }
+
+  async input(config: { message: string; default?: string }): Promise<string> {
+    if (config.message !== "Review Cycles") {
+      return "";
+    }
+    this.cycles.push(config.default);
+    return this.typedCycles;
+  }
+
+  async checkbox<Value>(config: {
+    message: string;
+    choices: readonly CheckboxChoice<Value>[];
+    required?: boolean;
+  }): Promise<Value[]> {
+    if (!config.choices.every((choice) => (REVIEW_PERSPECTIVE_IDS as readonly unknown[]).includes(choice.value))) {
+      return acceptingPrompts.checkbox(config);
+    }
+    this.perspectives.push({ choices: config.choices, required: config.required });
+    const checked = this.checkedPerspectives;
+    return config.choices
+      .filter((choice) => (checked === undefined ? choice.checked : checked.includes(String(choice.value))))
+      .map((choice) => choice.value);
+  }
+}
+
+describe("run: review perspectives and cycles", () => {
+  it("asks both questions on a first install with all six preselected and 1 preset, shows no note and saves them", async () => {
+    const prompts = new RecordingReviewPrompts();
+
+    const outcome = await harness.run([], { prompts });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(prompts.perspectives).toHaveLength(1);
+    expect(prompts.perspectives[0]?.required).toBe(false);
+    expect(
+      prompts.perspectives[0]?.choices.map((choice) => [choice.value, choice.checked]),
+    ).toEqual(REVIEW_PERSPECTIVE_IDS.map((id) => [id, true]));
+    expect(prompts.cycles).toEqual(["1"]);
+    expect(outcome.stdout).not.toContain(UPDATE_NOTE_START);
+    expect(await harness.savedSettings()).toMatchObject(REVIEW_DEFAULTS);
+  });
+
+  it("shows the update note once to an installed project without a perspective choice, and no more once it is saved", async () => {
+    expect((await harness.run([])).code).toBe(EXIT_OK);
+    await harness.writeProjectFile(
+      SETTINGS_PATH,
+      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true}`,
+    );
+
+    const update = await harness.run([], { mode: MODE_INSTALL });
+    const second = await harness.run([], { mode: MODE_INSTALL });
+
+    expect(update.code).toBe(EXIT_OK);
+    expect(occurrences(update.stdout, UPDATE_NOTE_START)).toBe(1);
+    expect(update.stdout.indexOf(UPDATE_NOTE_START)).toBeGreaterThan(
+      update.stdout.indexOf("Review Perspectives"),
+    );
+    expect(second.code).toBe(EXIT_OK);
+    expect(second.stdout).not.toContain(UPDATE_NOTE_START);
+    expect(await harness.savedSettings()).toMatchObject(REVIEW_DEFAULTS);
+  });
+
+  it("saves every perspective switched off and preselects none on the next run", async () => {
+    const offPrompts = new RecordingReviewPrompts([], "3");
+    const nextPrompts = new RecordingReviewPrompts();
+
+    const outcome = await harness.run([], { prompts: offPrompts });
+    const next = await harness.run([], { mode: MODE_INSTALL, prompts: nextPrompts });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(next.code).toBe(EXIT_OK);
+    expect(next.stdout).not.toContain(UPDATE_NOTE_START);
+    expect(
+      nextPrompts.perspectives[0]?.choices.map((choice) => choice.checked),
+    ).toEqual(REVIEW_PERSPECTIVE_IDS.map(() => false));
+    expect(nextPrompts.cycles).toEqual(["3"]);
+    expect(await harness.savedSettings()).toMatchObject({
+      reviewPerspectives: Object.fromEntries(
+        REVIEW_PERSPECTIVE_IDS.map((id) => [id, false]),
+      ),
+      reviewCycles: 3,
     });
   });
 });
@@ -374,6 +492,7 @@ describe("run: agent selection", () => {
     expect(await harness.savedSettings()).toEqual({
       agents: everyStage(AGENT_CLAUDE),
       verificationOpensPullRequest: true,
+      ...REVIEW_DEFAULTS,
     });
   });
 

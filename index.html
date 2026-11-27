@@ -632,8 +632,11 @@
                     another, each built separately.
                   </li>
                   <li>
-                    Review the code and fix every finding — blocking and
-                    non-blocking alike.
+                    Review the code from up to six perspectives, one after
+                    another — correctness, security, API design, performance,
+                    accessibility, maintainability — and fix each one's
+                    findings, blocking and non-blocking alike, before the next
+                    one looks.
                   </li>
                   <li>
                     Run your team's checks and fix what fails — up to 3 fix
@@ -1004,6 +1007,24 @@
             </ul>
           </li>
           <li class="flow-step">
+            <span class="flow-label"
+              >Which perspectives review, and how many cycles — set up
+              once</span
+            >
+            <p>
+              The setup asks which of the six review perspectives check each
+              change — all six preselected, none required — and how many review
+              cycles run, 1 by default. Saved as
+              <code>reviewPerspectives</code> and <code>reviewCycles</code> in
+              <code>.yaawn/yaawn-settings.json</code>. Switching Correctness
+              off also drops the check against the plan and the acceptance
+              criteria; switching Maintainability off, the check against your
+              instruction files. An invalid value never switches a review off.
+              <code>npx @yaawn/workflow metrics</code> shows each perspective's
+              tokens, time and findings, so you can decide which to keep.
+            </p>
+          </li>
+          <li class="flow-step">
             <span class="flow-label">Run unattended on your coding agent</span>
             <p>
               One issue or several in parallel, each in its own
@@ -1031,11 +1052,37 @@
             </ul>
           </li>
           <li class="flow-step">
-            <span class="flow-label">Self-review like a staff engineer</span>
-            <p>
-              Flags what matters with file and line, and every finding is fixed
-              — blocking and non-blocking alike.
-            </p>
+            <span class="flow-label"
+              >Review from six perspectives, one after another</span
+            >
+            <ul class="flow-nodes">
+              <li>
+                <p>
+                  Each switched-on perspective reviews the whole change in its
+                  own turn — Correctness &amp; robustness, Security &amp;
+                  privacy, API &amp; contract design, Performance &amp;
+                  scalability, Accessibility, Maintainability &amp; clean code
+                  — and its findings are fixed, blocking ones first, before the
+                  next one starts. API, Performance and Accessibility review
+                  only when the change holds something they can judge.
+                </p>
+              </li>
+              <li>
+                <p>
+                  One report keeps every finding's number; when two
+                  perspectives find the same problem, it becomes one finding
+                  that names both. A change too large for one session is
+                  reviewed in parts, then judged as a whole.
+                </p>
+              </li>
+              <li>
+                <p>
+                  Further cycles run when you set them, and the review stops
+                  early once a cycle finds nothing. A relaunch continues at the
+                  first turn that is not finished.
+                </p>
+              </li>
+            </ul>
           </li>
           <li class="flow-step">
             <span class="flow-label">Run your verification commands</span>
@@ -1049,7 +1096,8 @@
               A run that ends green commits all changes and pushes the issue's
               branch; a failed run commits and pushes only its metrics lines.
               All review feedback worked through, and the morning summary shows
-              one row per stage with its result.
+              one row per stage with its result, then one row per review
+              perspective with its findings in each cycle.
             </p>
           </li>
         </ol>
@@ -1600,14 +1648,75 @@
               <span class="where">Everything else</span>
             </article>
 
-            <article class="skill-cell" id="skill-yaawn-reviewer">
-              <h3 class="name">yaawn-reviewer.md</h3>
+            <article class="skill-cell" id="skill-yaawn-reviewer-correctness">
+              <h3 class="name">yaawn-reviewer-correctness.md</h3>
               <p>
-                Reviews like a staff engineer: flags only what matters, names
-                file and line, proposes a concrete fix, and ranks findings by
-                severity.
+                Correctness &amp; robustness: wrong or missing behaviour, edge
+                cases, error handling, missing tests — and whether the change
+                follows the plan and meets every acceptance criterion.
               </p>
-              <span class="where">Reviews &amp; audits</span>
+              <span class="where">Reviews — every change</span>
+            </article>
+
+            <article class="skill-cell" id="skill-yaawn-reviewer-security">
+              <h3 class="name">yaawn-reviewer-security.md</h3>
+              <p>
+                Security &amp; privacy: the OWASP Top 10, secrets, personal
+                data, access checks, unsafe input, and risky dependencies.
+              </p>
+              <span class="where">Reviews — every change</span>
+            </article>
+
+            <article class="skill-cell" id="skill-yaawn-reviewer-api">
+              <h3 class="name">yaawn-reviewer-api.md</h3>
+              <p>
+                API &amp; contract design: public interfaces — HTTP, CLI,
+                exported code, config and file formats — their naming, breaking
+                changes, and error contracts.
+              </p>
+              <span class="where">Reviews — when the change has an API</span>
+            </article>
+
+            <article class="skill-cell" id="skill-yaawn-reviewer-performance">
+              <h3 class="name">yaawn-reviewer-performance.md</h3>
+              <p>
+                Performance &amp; scalability: needless work, slow queries,
+                blocking calls, memory, and behaviour under growing data or
+                load.
+              </p>
+              <span class="where">Reviews — when the change has a hot path</span>
+            </article>
+
+            <article class="skill-cell" id="skill-yaawn-reviewer-accessibility">
+              <h3 class="name">yaawn-reviewer-accessibility.md</h3>
+              <p>
+                Accessibility: what people perceive and operate — markup,
+                keyboard, contrast, labels, motion, and terminal output.
+              </p>
+              <span class="where">Reviews — when the change has a UI</span>
+            </article>
+
+            <article
+              class="skill-cell"
+              id="skill-yaawn-reviewer-maintainability"
+            >
+              <h3 class="name">yaawn-reviewer-maintainability.md</h3>
+              <p>
+                Maintainability &amp; clean code: naming, structure,
+                duplication, complexity, dead code, test readability, and your
+                project's instruction files.
+              </p>
+              <span class="where">Reviews — every change</span>
+            </article>
+
+            <article class="skill-cell" id="skill-yaawn-verifier">
+              <h3 class="name">yaawn-verifier.md</h3>
+              <p>
+                Proves every acceptance criterion with evidence, runs every
+                check as written, and guards the checks themselves: never
+                weakens or skips a test, and neither fixes nor reviews code.
+              </p>
+              <span class="where">Verification &amp; weakened tests</span>
             </article>
 
             <article class="skill-cell" id="skill-yaawn-product-owner">
@@ -1765,9 +1874,11 @@
             <article class="skill-cell" id="skill-yaawn-personas-instructions">
               <h3 class="name">yaawn-personas.instructions.md</h3>
               <p>
-                Picks the agent persona for every task under the hood — Reviewer
-                for reviews, Product Owner for story work, Developer for
-                everything else. You never have to choose.
+                Picks the agent persona for every task under the hood — for a
+                review, the one or two reviewer perspectives that fit the change
+                or your request best; Verifier for verification, Product Owner
+                for story work, Developer for everything else. You never have to
+                choose.
               </p>
               <span class="where">Always-on instruction</span>
             </article>

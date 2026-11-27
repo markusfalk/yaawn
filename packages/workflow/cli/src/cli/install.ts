@@ -4,6 +4,10 @@ import {
   CHOICE_YES,
   fill,
   PULL_REQUEST_SECTION_ID,
+  REVIEW_CYCLES_SECTION_ID,
+  REVIEW_PERSPECTIVE_IDS,
+  REVIEW_PERSPECTIVES_SECTION_ID,
+  type ReviewPerspectivesSetting,
 } from "../config/index.js";
 import { ReportCollector } from "../display/index.js";
 import {
@@ -51,13 +55,16 @@ class LinksFailedError extends Error {
  * Runs one install: intro, wizard, then — only once the wizard has
  * completed — the sync, the agent links and the saved choices behind
  * a spinner, and finally the summary. A cancelled wizard leaves the
- * project untouched.
+ * project untouched. installed tells whether yaawn was already installed
+ * in the project, as the mode menu found it; it shows the review
+ * perspectives update note.
  */
 export class Installer {
   constructor(
     private readonly session: Session,
     private readonly wizardPrompts: WizardPrompts,
     private readonly requestedAgent: Agent | undefined,
+    private readonly installed: boolean,
   ) {}
 
   /** Tears the owl down on any thrown error — without a face on Ctrl+C, shocked otherwise — and rethrows it. */
@@ -105,6 +112,8 @@ export class Installer {
       config.previousVerificationOpensPullRequest(projectRoot);
     const linked = await this.linkedAgents();
     const previousAgents = config.previousAgents(projectRoot);
+    const previousPerspectives = config.previousReviewPerspectives(projectRoot);
+    const previousCycles = config.previousReviewCycles(projectRoot);
     const { wizard, skipped } = buildWizard(config, {
       seededFiles: readSeededFiles(config, packageRoot, projectRoot),
       roleDirs: readRoleDirs(config, projectRoot),
@@ -126,7 +135,17 @@ export class Installer {
       },
       previousChoices: {
         [PULL_REQUEST_SECTION_ID]: yesNoChoice(previousPullRequest),
+        [REVIEW_PERSPECTIVES_SECTION_ID]:
+          switchedOnPerspectives(previousPerspectives),
+        [REVIEW_CYCLES_SECTION_ID]: previousCycles?.toString(),
       },
+      notes:
+        this.installed && previousPerspectives === undefined
+          ? {
+              [REVIEW_PERSPECTIVES_SECTION_ID]:
+                config.wizard.messages.reviewPerspectivesUpdateNote,
+            }
+          : {},
     });
     return {
       wizard,
@@ -200,8 +219,10 @@ export class Installer {
 
   /**
    * A failed link does not stop the other links or the saved choices; it
-   * fails the install only at the end. Stage agents, models and efforts
-   * missing from the wizard result stay as saved.
+   * fails the install only at the end. Stage agents, models, efforts,
+   * review perspectives and review cycles missing from the wizard result
+   * stay as saved. The review perspectives are saved with all six ids, a
+   * perspective the wizard did not offer keeping its saved switch, else on.
    */
   private async linkAndSave(
     choice: WizardResult,
@@ -227,6 +248,18 @@ export class Installer {
     if (choice.effort !== undefined) {
       config.saveEffort(projectRoot, choice.effort);
     }
+    if (choice.reviewPerspectives !== undefined) {
+      config.saveReviewPerspectives(
+        projectRoot,
+        everyPerspective(
+          choice.reviewPerspectives,
+          config.previousReviewPerspectives(projectRoot),
+        ),
+      );
+    }
+    if (choice.reviewCycles !== undefined) {
+      config.saveReviewCycles(projectRoot, choice.reviewCycles);
+    }
     const failed = countLinkFailures(results);
     if (failed > 0) {
       throw new LinksFailedError(
@@ -249,6 +282,25 @@ function yesNoChoice(enabled: boolean | undefined): string | undefined {
     return undefined;
   }
   return enabled ? CHOICE_YES : CHOICE_NO;
+}
+
+/** The perspectives a saved choice switches on, a missing id counting as on; undefined when no choice is saved. */
+function switchedOnPerspectives(
+  saved: ReviewPerspectivesSetting | undefined,
+): string[] | undefined {
+  return saved === undefined
+    ? undefined
+    : REVIEW_PERSPECTIVE_IDS.filter((id) => saved[id] !== false);
+}
+
+/** A switch for every review perspective: chosen in the wizard, else saved, else on. */
+function everyPerspective(
+  chosen: ReviewPerspectivesSetting,
+  saved: ReviewPerspectivesSetting | undefined,
+): ReviewPerspectivesSetting {
+  return Object.fromEntries(
+    REVIEW_PERSPECTIVE_IDS.map((id) => [id, chosen[id] ?? saved?.[id] ?? true]),
+  ) as ReviewPerspectivesSetting;
 }
 
 /** The file system cause of a failed sync, without the absolute paths Node puts into its message. */

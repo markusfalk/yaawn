@@ -8,6 +8,7 @@ import {
   type Messages,
   PROJECT_DIR,
   readContextLimitSetting,
+  type ReviewPerspective,
   ValidationError,
 } from "../config/index.js";
 import { type ColorTarget, Palette, sanitize } from "../display/index.js";
@@ -68,6 +69,8 @@ export interface MetricsConfig {
   readonly settingsPathOf: SettingsPathOf;
   /** The brand colour of the bars; plain text where the palette allows no colour. */
   readonly brandColor: string;
+  /** The review perspectives the package ships, in review order; throws when they cannot be read or are invalid. */
+  readonly reviewPerspectives: () => readonly ReviewPerspective[];
 }
 
 /**
@@ -104,6 +107,7 @@ export async function runMetrics(
     deps.stdout.write(`${messages.metricsNoData}\n`);
     return EXIT_OK;
   }
+  const perspectives = config.reviewPerspectives();
   const now = new Date();
   const enrichment = deps.gh === undefined ? undefined : await enrichOutcomes(projectRoot, log, deps.gh, now);
   const enrichedLog = withLearnedOutcomes(log, enrichment);
@@ -112,13 +116,13 @@ export async function runMetrics(
     palette: new Palette(config.brandColor, deps.stdout, deps.env),
   };
   const lines = [
-    ...renderReport(buildReport(enrichedLog, limit), messages, style),
+    ...renderReport(buildReport(enrichedLog, limit, perspectives), messages, style, perspectives),
     "",
     ...renderAggregates(aggregatesOf(enrichedLog, enrichment?.openIssues), messages, style),
   ];
   deps.stdout.write(`${[...lines, ...enrichmentNotes(enrichment, messages)].join("\n")}\n`);
   try {
-    await pickIssues(enrichedLog, limit, messages, deps, style, now.getTime());
+    await pickIssues(enrichedLog, limit, messages, deps, style, perspectives, now.getTime());
   } catch (error) {
     if (isPromptCancellation(error)) {
       return EXIT_OK;
@@ -140,6 +144,7 @@ async function pickIssues(
   messages: Messages,
   deps: MetricsDeps,
   style: ReportStyle,
+  perspectives: readonly ReviewPerspective[],
   now: number,
 ): Promise<void> {
   const prompts = deps.prompts ?? clackPrompts;
@@ -160,7 +165,7 @@ async function pickIssues(
     }
     cursor = picked;
     deps.stdout.write(
-      `${CLEAR_SCREEN}${renderIssueDetails(picked, limit, messages, style, log.outcomes, now).join("\n")}\n`,
+      `${CLEAR_SCREEN}${renderIssueDetails(picked, limit, messages, style, perspectives, log.outcomes, now).join("\n")}\n`,
     );
   }
 }

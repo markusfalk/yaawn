@@ -92,6 +92,8 @@ const SESSION_STAGES: Readonly<Record<SessionName["kind"], LaneStage | undefined
   fixBlocking: "fix",
   fixNonBlocking: "fix",
   verifyFix: "verify",
+  perspectiveReview: "review",
+  perspectiveFix: "fix",
   other: undefined,
   unnamed: undefined,
 };

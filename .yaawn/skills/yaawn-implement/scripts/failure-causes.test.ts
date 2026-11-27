@@ -64,6 +64,36 @@ describe("unblockText", () => {
   });
 });
 
+describe("unblockText for a review without a readable report", () => {
+  it("names the perspective, the cycle, and part i of n", () => {
+    expect(
+      unblockText({
+        cause: "gave-up",
+        params: {
+          point: "the Security & privacy review (cycle 1, part 2 of 3)",
+          wording: "no-report",
+        },
+      }),
+    ).toBe(
+      "the Security & privacy review (cycle 1, part 2 of 3) has no readable report — check the review agent's output in the session log, then relaunch the lane",
+    );
+  });
+
+  it("names the whole-change pass where the part is named", () => {
+    expect(
+      unblockText({
+        cause: "gave-up",
+        params: {
+          point: "the Security & privacy review (cycle 1, whole-change pass)",
+          wording: "no-report",
+        },
+      }),
+    ).toBe(
+      "the Security & privacy review (cycle 1, whole-change pass) has no readable report — check the review agent's output in the session log, then relaunch the lane",
+    );
+  });
+});
+
 describe("isFailureCause", () => {
   it("accepts a listed cause id", () => {
     expect(isFailureCause("main-conflict")).toBe(true);

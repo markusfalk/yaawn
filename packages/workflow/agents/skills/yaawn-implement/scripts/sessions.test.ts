@@ -5,10 +5,12 @@ import path from "node:path";
 import type { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { plansDir, settingsPath } from "../../../lib/yaawn-paths.js";
+import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
 import type { SessionHandle, SessionSpec } from "./session-specs.js";
 import {
   CauseWaiter,
   type RetryClock,
+  announceReviewTurn,
   runSession,
   startStopwatch,
 } from "./sessions.js";
@@ -546,5 +548,31 @@ describe("runSession", () => {
       expect(reruns).toEqual([true, true, true, true, true, true, false]);
       expect(handle.outsideCause).toEqual({ kind: "lasting-outage", tool: "gh" });
     });
+  });
+});
+
+describe("announceReviewTurn", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("prints the turn marker with the lane's issue, the perspective id, the cycle, and the configured cycles", () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const handle: SessionHandle = {
+      laneAgent: "claude",
+      laneIssue: 51,
+      usage: new Map(),
+      current: null,
+      inFlight: null,
+      timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 120 * 60_000 },
+      stop: new AbortController(),
+      outOfIssue: new Map(),
+      blockers: new Map(),
+    };
+    const security = reviewPerspectives()[1];
+
+    announceReviewTurn(handle, { perspective: security, cycle: 1 }, 2);
+
+    expect(log.mock.calls).toEqual([["yaawn-review-turn: 51 security 1 2"]]);
   });
 });

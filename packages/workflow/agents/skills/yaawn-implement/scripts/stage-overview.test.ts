@@ -3,28 +3,34 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { tableCells } from "../../../lib/yaawn-markdown.js";
+import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
 import {
   stepStatesPath,
   type VerifyOvernightRecord,
   verifyOvernightPath,
 } from "../../../lib/yaawn-verification.js";
+import { type ReviewState, type StoredTurn, writeReviewState } from "./review-state.js";
 import {
   fixSessionLabel,
   implementSessionLabel,
   reviewSessionLabel,
+  reviewStatePath,
   summaryPath,
   verifyFixSessionLabel,
 } from "./session-files.js";
 import {
+  reviewPerspectivesSection,
   type StageSession,
   stageOverview,
   stageRows,
   tableCell,
 } from "./stage-overview.js";
-import type { StageProgress, StageStatus } from "./stage-progress.js";
+import { notRunReasons, type StageProgress, type StageStatus } from "./stage-progress.js";
 import type { Stage } from "./stages.js";
 
 const passed: StageStatus = { ran: true, outcome: "passed" };
+const correctnessReview = (part: number): string =>
+  reviewSessionLabel({ perspective: reviewPerspectives()[0], cycle: 1 }, part);
 const failed: StageStatus = { ran: true, outcome: "failed" };
 
 const progressOf = (
@@ -48,9 +54,20 @@ const finding = (
 ): string[] => [
   `### ${title}`,
   "",
+  "- **Perspective:** Correctness & robustness",
+  "- **Cycle:** 1",
   `- **Severity:** ${severity}`,
   ...(action ? [`- **Action:** ${action}`] : []),
   "",
+];
+
+const isBlockingFinding = (finding: string[]): boolean =>
+  finding.includes("- **Severity:** blocking");
+
+const findingsSection = (heading: string, findings: string[][]): string[] => [
+  heading,
+  "",
+  ...(findings.length > 0 ? findings.flat() : ["No findings.", ""]),
 ];
 
 const reviewReport = (blocking: number, findings: string[][]): string =>
@@ -62,9 +79,11 @@ const reviewReport = (blocking: number, findings: string[][]): string =>
     `blocking: ${blocking}`,
     `findings: ${findings.length}`,
     "",
-    "## Findings",
-    "",
-    ...(findings.length > 0 ? findings.flat() : ["No findings."]),
+    ...findingsSection("## Blocking findings", findings.filter(isBlockingFinding)),
+    ...findingsSection(
+      "## Non-blocking findings",
+      findings.filter((finding) => !isBlockingFinding(finding)),
+    ),
   ].join("\n");
 
 const writeReview = (report: string): void =>
@@ -108,9 +127,9 @@ const debugRunSessions = (): StageSession[] => [
     usage: { allAgents: tokens(2000, 1000, 20) },
     durationMs: 65_000,
   },
-  { session: reviewSessionLabel(1), usage: null, durationMs: 5_000 },
+  { session: correctnessReview(1), usage: null, durationMs: 5_000 },
   {
-    session: fixSessionLabel("blocking"),
+    session: fixSessionLabel({ perspective: reviewPerspectives()[0], cycle: 1 }, "blocking"),
     usage: { allAgents: tokens(100, 0, 1) },
   },
   {
@@ -243,7 +262,7 @@ describe("stage rows from the stage artifacts", () => {
     ],
     [
       "no findings section",
-      reviewReport(0, []).replace(/## Findings[\s\S]*/, ""),
+      reviewReport(0, []).replace(/## Blocking findings[\s\S]*/, ""),
     ],
   ])("marks the review rows unreadable for %s", (_case, report) => {
     const unreadable = "unreadable — review report missing or malformed";
@@ -382,7 +401,7 @@ describe("stage rows from the stage artifacts", () => {
   });
 
   it("sums a session's retries into its stage with --debug", () => {
-    const review = reviewSessionLabel(1);
+    const review = correctnessReview(1);
     const malformed = (session: string): StageSession => ({
       session,
       usage: { allAgents: tokens(9000, 0, 9) },
@@ -440,5 +459,223 @@ describe("stage rows from the stage artifacts", () => {
     );
     const lines = table.split("\n").filter((line) => line.startsWith("| "));
     expect(new Set(lines.map((line) => line.length)).size).toBe(1);
+  });
+});
+
+describe("review perspectives section", () => {
+  let dir: string;
+  let previousCwd: string;
+
+  beforeEach(() => {
+    previousCwd = process.cwd();
+    dir = mkdtempSync(path.join(tmpdir(), "yaawn-review-perspectives-"));
+    process.chdir(dir);
+    mkdirSync(".yaawn/plans", { recursive: true });
+  });
+
+  afterEach(() => {
+    process.chdir(previousCwd);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const fingerprint = "a".repeat(64);
+
+  const turn = (
+    perspective: string,
+    cycle: number,
+    overrides: Partial<StoredTurn> = {},
+  ): StoredTurn => ({
+    perspective,
+    cycle,
+    state: "reviewed",
+    parts: 1,
+    blocking: 0,
+    nonBlocking: 0,
+    applied: 0,
+    rejected: 0,
+    numbers: [],
+    blockingNumbers: [],
+    snapshot: fingerprint,
+    finished: true,
+    ...overrides,
+  });
+
+  const sitOut = (perspective: string, cycle: number): StoredTurn =>
+    turn(perspective, cycle, { state: "sat out", parts: 0 });
+
+  const nothingToJudge = (perspective: string, cycle: number): StoredTurn =>
+    turn(perspective, cycle, { state: "nothing to judge" });
+
+  // Finding 1 is blocking and was applied, finding 2 was rejected.
+  const correctnessWithFindings = turn("correctness", 1, {
+    blocking: 1,
+    nonBlocking: 1,
+    applied: 1,
+    rejected: 1,
+    numbers: [1, 2],
+    blockingNumbers: [1],
+  });
+
+  const writeFindingsReport = (): void =>
+    writeReview(
+      reviewReport(1, [
+        finding("1. Missing guard", "blocking", "fixed — guarded"),
+        finding("2. Naming", "non-blocking", "unresolved — out of scope"),
+        finding("3. Comment", "non-blocking", "fixed — reworded"),
+      ]),
+    );
+
+  const writeState = (state: Partial<ReviewState>): void =>
+    writeReviewState(96, {
+      version: 1,
+      cycles: 1,
+      cycle: 1,
+      turns: [],
+      end: { ending: { kind: "clean" }, cyclesRun: 1, findingsRaised: false },
+      ...state,
+    });
+
+  const twoCycles = (): void => {
+    writeFindingsReport();
+    writeState({
+      cycles: 3,
+      cycle: 2,
+      end: { ending: { kind: "clean" }, cyclesRun: 2, findingsRaised: true },
+      turns: [
+        correctnessWithFindings,
+        turn("security", 1),
+        nothingToJudge("api", 1),
+        nothingToJudge("performance", 1),
+        turn("maintainability", 1, {
+          nonBlocking: 1,
+          applied: 1,
+          numbers: [3],
+        }),
+        turn("correctness", 2),
+        sitOut("security", 2),
+        nothingToJudge("api", 2),
+        nothingToJudge("performance", 2),
+        turn("maintainability", 2),
+      ],
+    });
+  };
+
+  // The cell of the perspective's row in the cycle's column.
+  const cellOf = (name: string, cycle: number): string => {
+    const row = (reviewPerspectivesSection(96) ?? "")
+      .split("\n")
+      .find((line) => line.startsWith(`| ${name} `));
+    return row === undefined ? "" : tableCells(row)[cycle];
+  };
+
+  it("names a reviewed turn's findings with the applied and rejected ones", () => {
+    twoCycles();
+    expect(cellOf("Correctness & robustness", 1)).toBe(
+      "2 findings (1 blocking); 1 applied, 1 rejected",
+    );
+  });
+
+  it("names a reviewed turn that raised nothing as no findings", () => {
+    twoCycles();
+    expect(cellOf("Security & privacy", 1)).toBe("no findings");
+  });
+
+  it("names an on-demand perspective's turn with nothing to judge", () => {
+    twoCycles();
+    expect(cellOf("API & contract design", 1)).toBe("nothing to judge");
+  });
+
+  it("names a turn that sat out", () => {
+    twoCycles();
+    expect(cellOf("Security & privacy", 2)).toBe("sat out");
+  });
+
+  it("names a perspective without a turn in a cycle that ran as switched off", () => {
+    twoCycles();
+    expect(cellOf("Accessibility", 2)).toBe("switched off");
+  });
+
+  it("shows one row per perspective and one column per cycle run, then the ending line", () => {
+    twoCycles();
+    expect(reviewPerspectivesSection(96)).toBe(
+      [
+        "## Review perspectives",
+        "",
+        "| Perspective                  | Cycle 1                                        | Cycle 2          |",
+        "| ---------------------------- | ---------------------------------------------- | ---------------- |",
+        "| Correctness & robustness     | 2 findings (1 blocking); 1 applied, 1 rejected | no findings      |",
+        "| Security & privacy           | no findings                                    | sat out          |",
+        "| API & contract design        | nothing to judge                               | nothing to judge |",
+        "| Performance & scalability    | nothing to judge                               | nothing to judge |",
+        "| Accessibility                | switched off                                   | switched off     |",
+        "| Maintainability & clean code | 1 finding (0 blocking); 1 applied, 0 rejected  | no findings      |",
+        "",
+        "Review ended: clean (2 of 3 cycle(s) run)",
+      ].join("\n"),
+    );
+  });
+
+  it("names the turns a stopped review did not reach as not run and says where it stopped", () => {
+    writeState({
+      cycles: 2,
+      end: null,
+      turns: [
+        turn("correctness", 1),
+        turn("security", 1, { state: "started", parts: 0, finished: false }),
+      ],
+    });
+    expect(reviewPerspectivesSection(96)?.split("\n").slice(4)).toEqual([
+      "| Correctness & robustness     | no findings         |",
+      "| Security & privacy           | review not finished |",
+      "| API & contract design        | not run             |",
+      "| Performance & scalability    | not run             |",
+      "| Accessibility                | not run             |",
+      "| Maintainability & clean code | not run             |",
+      "",
+      "Review stopped in cycle 1 of 2",
+    ]);
+  });
+
+  it("names a reviewed turn whose fix did not finish", () => {
+    writeFindingsReport();
+    writeState({
+      end: null,
+      turns: [{ ...correctnessWithFindings, applied: 0, rejected: 0, finished: false }],
+    });
+    expect(cellOf("Correctness & robustness", 1)).toBe(
+      "2 findings (1 blocking); fix not finished",
+    );
+  });
+
+  it("adds the parts line when a turn was reviewed in parts", () => {
+    writeState({ turns: [turn("correctness", 1, { parts: 3 })] });
+    expect(reviewPerspectivesSection(96)?.split("\n").at(-1)).toBe(
+      "Reviewed in 3 parts plus a whole-change pass",
+    );
+  });
+
+  it("adds no section without a stored review position", () => {
+    expect(reviewPerspectivesSection(96)).toBeNull();
+  });
+
+  it("adds no section when every perspective is switched off and no turn ran", () => {
+    writeState({
+      end: { ending: { kind: "switched off" }, cyclesRun: 0, findingsRaised: false },
+    });
+    expect(reviewPerspectivesSection(96)).toBeNull();
+  });
+
+  it("shows a fixed line without the file's text for an invalid stored review position", () => {
+    writeFileSync(reviewStatePath(96), '{"version": "| forged | row |"}');
+    expect(reviewPerspectivesSection(96)).toBe(
+      ["## Review perspectives", "", "unreadable — stored review position malformed"].join("\n"),
+    );
+  });
+
+  it("reads the review row as not run when every perspective is switched off", () => {
+    const off: StageStatus = { ran: false, reason: notRunReasons.switchedOff };
+    expect(rowOf(progressOf({ review: off, fix: off }), "review")).toBe(
+      "not run — every perspective is switched off",
+    );
   });
 });

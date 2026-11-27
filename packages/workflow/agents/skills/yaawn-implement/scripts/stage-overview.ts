@@ -1,4 +1,5 @@
 import { alignTable } from "../../../lib/yaawn-markdown.js";
+import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
 import {
   allPassed,
   parseStepStates,
@@ -17,6 +18,8 @@ import {
   type UnresolvedFinding,
   unresolvedFindings,
 } from "./review-report.js";
+import { type ReviewState, readReviewState, type StoredTurn } from "./review-state.js";
+import { endingText } from "./review-turns.js";
 import {
   maxSessionFileBytes,
   readSessionFile,
@@ -294,4 +297,119 @@ export function stageOverview(
   return stageTable(
     rows.map((row) => ({ ...row, usage: stageUsage(row.stage, debugSessions) })),
   );
+}
+
+// --- the review perspectives section (Design Decision 52)
+
+const perspectivesHeading = "## Review perspectives";
+// Fixed text: an invalid position is untrusted data and never echoed.
+const unreadablePosition = "unreadable — stored review position malformed";
+
+const countOf = (count: number, noun: string): string =>
+  `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+// What a reviewed turn raised, and once its fix finished, what that fix
+// applied and rejected.
+function reviewedText({ blocking, nonBlocking, applied, rejected, finished }: StoredTurn): string {
+  const raised = blocking + nonBlocking;
+  if (raised === 0) return "no findings";
+  const findings = `${countOf(raised, "finding")} (${blocking} blocking)`;
+  return finished
+    ? `${findings}; ${applied} applied, ${rejected} rejected`
+    : `${findings}; fix not finished`;
+}
+
+function turnText(turn: StoredTurn): string {
+  switch (turn.state) {
+    case "started":
+      return "review not finished";
+    case "reviewed":
+      return reviewedText(turn);
+    case "nothing to judge":
+    case "sat out":
+      return turn.state;
+  }
+}
+
+// One row per perspective of the list, one column per cycle that ran. A
+// perspective without a turn in such a cycle was switched off — except in
+// the cycle a stopped review was in, where the perspectives after its last
+// stored turn were simply not reached.
+class PerspectivesTable {
+  private readonly perspectives = reviewPerspectives();
+
+  constructor(private readonly state: ReviewState) {}
+
+  section(): string {
+    const cycles = this.cyclesRun();
+    const header = ["Perspective", ...cycles.map((cycle) => `Cycle ${cycle}`)];
+    const body = this.perspectives.map(({ id, name }, index) =>
+      [name, ...cycles.map((cycle) => this.cell(id, index, cycle))].map(tableCell),
+    );
+    const parts = this.partsLine();
+    return [
+      perspectivesHeading,
+      "",
+      ...alignTable(header, body),
+      "",
+      this.endLine(),
+      ...(parts === null ? [] : [parts]),
+    ].join("\n");
+  }
+
+  private cyclesRun(): number[] {
+    const { turns, cycle, end } = this.state;
+    const last = Math.max(end?.cyclesRun ?? cycle, ...turns.map((turn) => turn.cycle));
+    return Array.from({ length: last }, (_, index) => index + 1);
+  }
+
+  private cell(id: string, index: number, cycle: number): string {
+    const turn = this.state.turns.find(
+      (stored) => stored.perspective === id && stored.cycle === cycle,
+    );
+    if (turn !== undefined) return turnText(turn);
+    return this.isUnreached(index, cycle) ? "not run" : "switched off";
+  }
+
+  private isUnreached(index: number, cycle: number): boolean {
+    const { end, turns } = this.state;
+    if (end !== null || cycle !== this.state.cycle) return false;
+    const reached = turns
+      .filter((turn) => turn.cycle === cycle)
+      .map(({ perspective }) => this.perspectives.findIndex(({ id }) => id === perspective));
+    return index > Math.max(-1, ...reached);
+  }
+
+  private endLine(): string {
+    const { end, cycle, cycles } = this.state;
+    return end === null
+      ? `Review stopped in cycle ${cycle} of ${cycles}`
+      : `Review ended: ${endingText(end.ending)} (${end.cyclesRun} of ${cycles} cycle(s) run)`;
+  }
+
+  // Only a reviewed turn of more than one part ran a whole-change pass; part
+  // counts can differ between cycles, so each distinct one is named.
+  private partsLine(): string | null {
+    const counts = [
+      ...new Set(
+        this.state.turns
+          .filter(({ state, parts }) => state === "reviewed" && parts > 1)
+          .map(({ parts }) => parts),
+      ),
+    ].sort((a, b) => a - b);
+    return counts.length === 0
+      ? null
+      : `Reviewed in ${counts.join(" or ")} parts plus a whole-change pass`;
+  }
+}
+
+// The section after ## Stages, read from the stored review position through
+// its strict reader. No section when the review never ran a turn — no
+// position, or every perspective switched off — since the stage rows already
+// say why.
+export function reviewPerspectivesSection(issue: number): string | null {
+  const stored = readReviewState(issue);
+  if (stored.kind === "missing") return null;
+  if (stored.kind === "invalid") return [perspectivesHeading, "", unreadablePosition].join("\n");
+  return stored.state.turns.length === 0 ? null : new PerspectivesTable(stored.state).section();
 }

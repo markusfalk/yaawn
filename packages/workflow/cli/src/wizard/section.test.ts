@@ -6,6 +6,8 @@ import {
   type EffortDefaults,
   type EffortSetting,
   KIND_MULTISELECT,
+  KIND_NUMBER,
+  KIND_OPTIONS_MULTISELECT,
   KIND_ROLES_LIST,
   KIND_STAGE_CHOICES,
   KIND_TEXT_LIST,
@@ -20,6 +22,7 @@ import {
   ControlCharacterError,
   DuplicateItemError,
   EmptyItemError,
+  InvalidNumberError,
   type ListFormat,
   type Option,
   Section,
@@ -80,6 +83,90 @@ describe("Section.setSelected", () => {
 
     section.setSelected([]);
     expect(section.selectedValues()).toEqual([]);
+  });
+});
+
+describe("Section options-multiselect", () => {
+  function perspectivesSection(): Section {
+    return new Section(spec(KIND_OPTIONS_MULTISELECT), {
+      options: [
+        { value: "correctness", label: "Correctness & robustness", hint: "Also the plan check", selected: true },
+        { value: "security", label: "Security & privacy", hint: "", selected: true },
+      ],
+      note: "Read me first.",
+    });
+  }
+
+  it("is chosen from options and keeps each option's hint and the note", () => {
+    const section = perspectivesSection();
+
+    expect(section.isOptionsMultiselect()).toBe(true);
+    expect(section.hasOptions()).toBe(true);
+    expect(section.isNumber()).toBe(false);
+    expect(section.options.map((choice) => choice.hint)).toEqual(["Also the plan check", ""]);
+    expect(section.note).toBe("Read me first.");
+  });
+
+  it("switches every option off when none is selected", () => {
+    const section = perspectivesSection();
+
+    section.setSelected([]);
+
+    expect(section.switches()).toEqual({ correctness: false, security: false });
+  });
+
+  it("switches on exactly the selected options", () => {
+    const section = perspectivesSection();
+
+    section.setSelected(["security"]);
+
+    expect(section.switches()).toEqual({ correctness: false, security: true });
+  });
+});
+
+describe("Section number", () => {
+  function cyclesSection(preset = 1): Section {
+    return new Section(spec(KIND_NUMBER), { preset });
+  }
+
+  it("is typed, not chosen from options, and shows its preset as current", () => {
+    const section = cyclesSection();
+
+    expect(section.isNumber()).toBe(true);
+    expect(section.hasOptions()).toBe(false);
+    expect(section.currentNumber()).toBe(1);
+    expect(section.note).toBe("");
+  });
+
+  it.each(["0", "-2", "1.5", "three", "1e3", "0x3", "+3", "9007199254740993"])(
+    "refuses %j as it is no whole number from 1",
+    (typed) => {
+      expect(cyclesSection().checkNumber(typed)).toEqual({ status: "invalid" });
+    },
+  );
+
+  it.each([
+    ["3", 3],
+    [" 12 ", 12],
+    ["1", 1],
+  ])("accepts %j as %d", (typed, expected) => {
+    expect(cyclesSection().checkNumber(typed)).toEqual({ status: "accepted", value: expected });
+  });
+
+  it("takes a typed whole number and keeps the current one on an empty answer", () => {
+    const section = cyclesSection(2);
+
+    section.setNumber("  ");
+    expect(section.currentNumber()).toBe(2);
+    section.setNumber("3");
+    expect(section.currentNumber()).toBe(3);
+  });
+
+  it("refuses an invalid number without changing the current one", () => {
+    const section = cyclesSection(2);
+
+    expect(() => section.setNumber("0")).toThrow(InvalidNumberError);
+    expect(section.currentNumber()).toBe(2);
   });
 });
 

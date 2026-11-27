@@ -14,6 +14,7 @@ export const notRunReasons = {
   prototype: "prototypes skip review, fix, and verify",
   noVerification: "no verification commands configured",
   noFindings: "no findings",
+  switchedOff: "every perspective is switched off",
   alreadyDone: "already done at launch",
   agentNotReady: "stage agent not ready",
   laneFailedBeforeStages: "lane failed before its first stage",

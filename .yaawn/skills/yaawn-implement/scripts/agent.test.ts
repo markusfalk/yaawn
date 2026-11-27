@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
 import {
   type AgentCommand,
   type AgentSession,
@@ -10,6 +11,7 @@ import {
   agentToolFailure,
   failedStageFields,
   readLaneTimeouts,
+  readReviewSettings,
   readStageAgents,
 } from "./agent.js";
 import {
@@ -348,7 +350,12 @@ describe("per-stage agent", () => {
       implementSession(target, { index: 1, step: "Step 1" }),
     );
     const review = commandOf(
-      reviewSession(target, { index: 1, count: 1, files: [] }, "HEAD"),
+      reviewSession(
+        target,
+        { perspective: reviewPerspectives()[0], cycle: 1 },
+        { index: 1, count: 1, files: [] },
+        { chunks: [], base: "HEAD" },
+      ),
     );
 
     expect(implement.binary).toBe("claude");
@@ -356,7 +363,15 @@ describe("per-stage agent", () => {
     expect(review.binary).toBe("codex");
     expect(valueAfter(review.args, "-m")).toBe("review-model");
     expect(commandOf(summarizeSession(target, "HEAD")).binary).toBe("copilot");
-    expect(commandOf(fixSession(target, "blocking")).binary).toBe("vibe");
+    expect(
+      commandOf(
+        fixSession(
+          target,
+          { perspective: reviewPerspectives()[0], cycle: 1, numbers: [1], blockingNumbers: [1] },
+          "blocking",
+        ),
+      ).binary,
+    ).toBe("vibe");
   });
 
   it.each([
@@ -375,6 +390,7 @@ describe("review base placeholder", () => {
   const target = { number: 142, title: "t", body: "", labels: [], blockedBy: [] };
   const chunk = { index: 1, count: 1, files: [{ path: "src/a.ts", size: 10 }] };
   const base = "0123456789abcdef0123456789abcdef01234567";
+  const turn = () => ({ perspective: reviewPerspectives()[0], cycle: 1 });
 
   beforeEach(() => {
     settings.text = JSON.stringify({
@@ -393,11 +409,16 @@ describe("review base placeholder", () => {
   });
 
   it("fills <review-base> in a review session with the given base", () => {
-    expect(reviewSession(target, chunk, base).placeholders?.["<review-base>"]).toBe(base);
+    expect(reviewSession(target, turn(), chunk, { chunks: [chunk], base }).placeholders?.["<review-base>"]).toBe(
+      base,
+    );
   });
 
   it("fills <review-base> in a review retry session with the given base", () => {
-    const spec = reviewRetrySession(target, chunk, base, { retry: 1, reason: "unreadable" });
+    const spec = reviewRetrySession(target, turn(), chunk, { chunks: [chunk], base }, {
+      retry: 1,
+      reason: "unreadable",
+    });
 
     expect(spec.placeholders?.["<review-base>"]).toBe(base);
   });
@@ -442,17 +463,17 @@ describe("repair review sessions", () => {
     });
   });
 
-  it("runs a repair review's rerun as <stage>-repair-review retry <r>, told why in one line", () => {
+  it("runs a fix turn's repair review rerun as fix-<id>-c<cycle>-repair-review retry <r>, told why in one line", () => {
     const { label, transcriptPath, retryReason } = repairReviewRetrySession(
       target,
-      "fix",
+      { perspective: reviewPerspectives()[0], cycle: 1 },
       diffs,
       { retry: 1, reason: "no weakened: N line\nunder `## Verdict`" },
     );
 
     expect({ label, transcriptPath, retryReason }).toEqual({
-      label: "fix-repair-review retry 1",
-      transcriptPath: ".yaawn/plans/yaawn-142-fix-repair-review-retry-1.md",
+      label: "fix-correctness-c1-repair-review retry 1",
+      transcriptPath: ".yaawn/plans/yaawn-142-fix-correctness-c1-repair-review-retry-1.md",
       retryReason: "no weakened: N line under '## Verdict'",
     });
   });
@@ -781,5 +802,121 @@ describe("agentToolFailure: claude, copilot and vibe sign-in", () => {
     expect(spawnMock.mock.calls.map(([, , options]) => options)).toEqual(
       spawnMock.mock.calls.map(() => expect.objectContaining({ stdio: "ignore" })),
     );
+  });
+});
+
+describe("readReviewSettings", () => {
+  const allIds = ["correctness", "security", "api", "performance", "accessibility", "maintainability"];
+  const idsOf = (): string[] => readReviewSettings().perspectives.map(({ id }) => id);
+
+  afterEach(() => {
+    settings.text = null;
+  });
+
+  it("switches every perspective on for one cycle without settings", () => {
+    expect(readReviewSettings()).toEqual({
+      perspectives: reviewPerspectives(),
+      cycles: 1,
+      warnings: [],
+    });
+  });
+
+  it("leaves out a switched-off perspective and keeps the list order", () => {
+    settings.text = JSON.stringify({
+      reviewPerspectives: { maintainability: true, security: false, correctness: true },
+      reviewCycles: 3,
+    });
+
+    expect(readReviewSettings()).toEqual({
+      perspectives: reviewPerspectives().filter(({ id }) => id !== "security"),
+      cycles: 3,
+      warnings: [],
+    });
+  });
+
+  it("counts a missing id as switched on", () => {
+    settings.text = JSON.stringify({ reviewPerspectives: { api: false } });
+
+    expect(idsOf()).toEqual(allIds.filter((id) => id !== "api"));
+  });
+
+  it("switches every perspective off when the map says so", () => {
+    settings.text = JSON.stringify({
+      reviewPerspectives: Object.fromEntries(allIds.map((id) => [id, false])),
+    });
+
+    expect(readReviewSettings()).toEqual({ perspectives: [], cycles: 1, warnings: [] });
+  });
+
+  it("keeps a perspective with a value that is not true or false switched on, with one warning", () => {
+    settings.text = JSON.stringify({ reviewPerspectives: { security: "no", api: false } });
+
+    expect(readReviewSettings()).toEqual({
+      perspectives: reviewPerspectives().filter(({ id }) => id !== "api"),
+      cycles: 1,
+      warnings: [
+        'reviewPerspectives.security in .yaawn/yaawn-settings.json is not true or false (got "no") — keeping the perspective switched on',
+      ],
+    });
+  });
+
+  it("warns about an unknown id without echoing more than a cut of it", () => {
+    const longId = `x${"y".repeat(500)}`;
+    settings.text = JSON.stringify({ reviewPerspectives: { [longId]: false } });
+
+    const { perspectives, warnings } = readReviewSettings();
+
+    expect(perspectives.map(({ id }) => id)).toEqual(allIds);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(
+      /^reviewPerspectives in \.yaawn\/yaawn-settings\.json names an unknown perspective "xy+" \(expected one of: correctness, security, api, performance, accessibility, maintainability\) — ignoring it$/,
+    );
+    expect(warnings[0]).not.toContain(longId);
+  });
+
+  it.each([
+    ["a list", "[]"],
+    ["a string", '"all"'],
+    ["null", "null"],
+  ])("switches every perspective on with one warning when the map is %s", (_case, value) => {
+    settings.text = `{"reviewPerspectives": ${value}}`;
+
+    expect(readReviewSettings()).toEqual({
+      perspectives: reviewPerspectives(),
+      cycles: 1,
+      warnings: [
+        expect.stringMatching(
+          /^reviewPerspectives in \.yaawn\/yaawn-settings\.json is not a map of perspective ids to true or false \(got .*\) — keeping every perspective switched on$/,
+        ),
+      ],
+    });
+  });
+
+  it.each([
+    ["zero", "0", "0"],
+    ["a negative number", "-2", "-2"],
+    ["a fraction", "1.5", "1.5"],
+    ["a string", '"three"', '"three"'],
+    ["an unsafe whole number", "9007199254740993", "9007199254740992"],
+  ])("runs one cycle with one warning when reviewCycles is %s", (_case, value, shown) => {
+    settings.text = `{"reviewCycles": ${value}}`;
+
+    expect(readReviewSettings()).toEqual({
+      perspectives: reviewPerspectives(),
+      cycles: 1,
+      warnings: [
+        `reviewCycles in .yaawn/yaawn-settings.json is not a whole number from 1 (got ${shown}) — using 1 cycle`,
+      ],
+    });
+  });
+
+  it("switches every perspective on for one cycle when the settings file is not valid JSON", () => {
+    settings.text = "{ not json";
+
+    expect(readReviewSettings()).toEqual({
+      perspectives: reviewPerspectives(),
+      cycles: 1,
+      warnings: [],
+    });
   });
 });

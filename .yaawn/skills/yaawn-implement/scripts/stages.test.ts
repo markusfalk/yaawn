@@ -3,7 +3,9 @@ import {
   type LaneOutcome,
   STAGES,
   laneStartedLabel,
+  parseReviewTurnMarker,
   parseStageMarker,
+  reviewTurnMarker,
   runResultLine,
   runningResult,
   stageMarker,
@@ -78,9 +80,61 @@ describe("parseStageMarker", () => {
   });
 });
 
+describe("reviewTurnMarker", () => {
+  it("names the issue, the perspective id, the cycle, and the configured cycles", () => {
+    expect(reviewTurnMarker(51, "security", 1, 2)).toBe("yaawn-review-turn: 51 security 1 2");
+  });
+});
+
+describe("parseReviewTurnMarker", () => {
+  it("accepts the built marker of the lane's own issue with the perspective and the cycles", () => {
+    expect(parseReviewTurnMarker("yaawn-review-turn: 51 security 1 2", 51)).toEqual({
+      perspective: expect.objectContaining({ id: "security", name: "Security & privacy" }),
+      cycle: 1,
+      cycles: 2,
+    });
+  });
+
+  it("accepts the last cycle of the configured ones", () => {
+    expect(parseReviewTurnMarker("yaawn-review-turn: 51 maintainability 3 3", 51)).toEqual(
+      expect.objectContaining({ cycle: 3, cycles: 3 }),
+    );
+  });
+
+  it.each([
+    ["an unknown id", "yaawn-review-turn: 51 style 1 2"],
+    ["an id inherited from the object prototype", "yaawn-review-turn: 51 toString 1 2"],
+    ["a cycle that is not a number", "yaawn-review-turn: 51 security one 2"],
+    ["cycles that are not a number", "yaawn-review-turn: 51 security 1 two"],
+    ["a cycle that is not whole", "yaawn-review-turn: 51 security 1.5 2"],
+    ["a negative cycle", "yaawn-review-turn: 51 security -1 2"],
+    ["a cycle with a leading zero", "yaawn-review-turn: 51 security 01 2"],
+    ["cycle 0", "yaawn-review-turn: 51 security 0 2"],
+    ["a cycle above the configured cycles", "yaawn-review-turn: 51 security 3 2"],
+    ["cycles beyond a safe whole number", "yaawn-review-turn: 51 security 1 99999999999999999999"],
+    ["another issue", "yaawn-review-turn: 52 security 1 2"],
+    ["an issue that only starts with the lane's issue", "yaawn-review-turn: 510 security 1 2"],
+    ["trailing text", "yaawn-review-turn: 51 security 1 2 now"],
+    ["trailing whitespace", "yaawn-review-turn: 51 security 1 2 "],
+    ["leading text", "echo yaawn-review-turn: 51 security 1 2"],
+    ["a missing number", "yaawn-review-turn: 51 security 1"],
+    ["a stage marker", "yaawn-stage: 51 review"],
+  ])("rejects %s", (_case, line) => {
+    expect(parseReviewTurnMarker(line, 51)).toBeUndefined();
+  });
+});
+
 describe("runningResult", () => {
   it("names the issue and the stage it runs", () => {
     expect(runningResult(51, "review")).toBe("#51 running — stage review");
+  });
+
+  it("names the perspective and the cycle of the running review turn", () => {
+    const turn = parseReviewTurnMarker("yaawn-review-turn: 51 security 1 2", 51);
+
+    expect(runningResult(51, "review", turn)).toBe(
+      "#51 running — stage review — Security & privacy (cycle 1 of 2)",
+    );
   });
 });
 

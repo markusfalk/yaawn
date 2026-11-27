@@ -362,6 +362,8 @@ const STAGE_OF: Readonly<Record<SessionName["kind"], StageKind>> = {
   fixBlocking: "fix",
   fixNonBlocking: "fix",
   verifyFix: "verify",
+  perspectiveReview: "review",
+  perspectiveFix: "fix",
   other: "other",
   unnamed: "other",
 };

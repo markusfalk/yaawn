@@ -15,7 +15,11 @@ import {
 } from "./session-files.js";
 import type { SessionHandle } from "./session-specs.js";
 import { reportLaneMetric } from "./session-usage.js";
-import { type StageSession, stageOverview } from "./stage-overview.js";
+import {
+  reviewPerspectivesSection,
+  type StageSession,
+  stageOverview,
+} from "./stage-overview.js";
 import type { StageProgress } from "./stage-progress.js";
 import type { RunOutcome, RunState } from "./target-run.js";
 import { laneResultPath } from "./targets.js";
@@ -199,6 +203,9 @@ export function targetResult(
   const debugSessions = debug ? sessions : undefined;
   // The stage rows carry the review and verification results.
   parts.push(`\n${stageOverview(issue, state, progress, debugSessions)}`);
+  // Per perspective and cycle what the review did; none when no turn ran.
+  const perspectives = reviewPerspectivesSection(issue);
+  if (perspectives) parts.push(`\n${perspectives}`);
   // Repairs outside the issue go into its branch: each is named once.
   const repairs = outOfIssueBlock(outOfIssue);
   if (repairs) parts.push(`\n${repairs}`);

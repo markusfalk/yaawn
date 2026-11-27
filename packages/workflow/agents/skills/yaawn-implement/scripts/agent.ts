@@ -8,6 +8,10 @@ import { type AgentName, agentNames } from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import { succeeds } from "../../../lib/yaawn-gh.js";
 import { settingsPath } from "../../../lib/yaawn-paths.js";
+import {
+  type ReviewPerspective,
+  reviewPerspectives,
+} from "../../../lib/yaawn-review-perspectives.js";
 import { mainCopy } from "../../../lib/yaawn-worktrees.js";
 import type { LaneFailure } from "./metrics.js";
 
@@ -684,4 +688,86 @@ export function readLaneTimeouts(): LaneTimeoutsRead {
     warning === undefined ? [] : [warning],
   );
   return { timeouts, warnings };
+}
+
+export interface ReviewSettingsRead {
+  // The switched-on perspectives, in list order.
+  perspectives: ReviewPerspective[];
+  cycles: number;
+  warnings: string[];
+}
+
+const reviewPerspectivesKey = "reviewPerspectives";
+const reviewCyclesKey = "reviewCycles";
+const defaultReviewCycles = 1;
+
+const isSettingsMap = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isReviewCycles = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && (value as number) >= 1;
+
+// The ids the settings switch off. A missing map or id counts as on; an
+// unknown id or a value that is not true or false counts as on with one
+// warning, so a typo never silently switches a review off.
+function switchedOffPerspectives(
+  settings: unknown,
+  ids: string[],
+): { switchedOff: string[]; warnings: string[] } {
+  const switches = ownValue(settings, reviewPerspectivesKey);
+  if (switches === undefined) return { switchedOff: [], warnings: [] };
+  if (!isSettingsMap(switches))
+    return {
+      switchedOff: [],
+      warnings: [
+        `${reviewPerspectivesKey} in ${settingsPath} is not a map of perspective ids to true or false (got ${shownSetting(switches)}) — keeping every perspective switched on`,
+      ],
+    };
+  const unknownIds = Object.keys(switches).filter((key) => !ids.includes(key));
+  const notBoolean = ids.filter((id) => {
+    const value = ownValue(switches, id);
+    return value !== undefined && typeof value !== "boolean";
+  });
+  return {
+    switchedOff: ids.filter((id) => ownValue(switches, id) === false),
+    warnings: [
+      ...unknownIds.map(
+        (key) =>
+          `${reviewPerspectivesKey} in ${settingsPath} names an unknown perspective ${shownValue(key)} (expected one of: ${ids.join(", ")}) — ignoring it`,
+      ),
+      ...notBoolean.map(
+        (id) =>
+          `${reviewPerspectivesKey}.${id} in ${settingsPath} is not true or false (got ${shownSetting(ownValue(switches, id))}) — keeping the perspective switched on`,
+      ),
+    ],
+  };
+}
+
+function reviewCycles(settings: unknown): { cycles: number; warning?: string } {
+  const value = ownValue(settings, reviewCyclesKey);
+  if (value === undefined || isReviewCycles(value))
+    return { cycles: value ?? defaultReviewCycles };
+  return {
+    cycles: defaultReviewCycles,
+    warning: `${reviewCyclesKey} in ${settingsPath} is not a whole number from 1 (got ${shownSetting(value)}) — using ${defaultReviewCycles} cycle`,
+  };
+}
+
+// Which perspectives review and in how many cycles. Like the lane
+// timeouts, an unreadable settings file gives the defaults: every
+// perspective on, one cycle.
+export function readReviewSettings(): ReviewSettingsRead {
+  const read = readSettings();
+  const settings = read.ok ? read.settings : undefined;
+  const all = reviewPerspectives();
+  const { switchedOff, warnings } = switchedOffPerspectives(
+    settings,
+    all.map(({ id }) => id),
+  );
+  const { cycles, warning } = reviewCycles(settings);
+  return {
+    perspectives: all.filter(({ id }) => !switchedOff.includes(id)),
+    cycles,
+    warnings: warning === undefined ? warnings : [...warnings, warning],
+  };
 }

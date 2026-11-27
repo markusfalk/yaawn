@@ -107,6 +107,17 @@ export function snapshotsMatch(before: TreeSnapshot, after: TreeSnapshot): boole
   );
 }
 
+// A snapshot as 64 hex digits, so the stored review position stays small:
+// two fingerprints are equal exactly when snapshotsMatch holds.
+export function snapshotFingerprint({
+  head,
+  status,
+  trackedDiffHash,
+  untrackedHash,
+}: TreeSnapshot): string {
+  return sha256(JSON.stringify([head, status, trackedDiffHash, untrackedHash]));
+}
+
 function unparseable(kind: string, field: string): Error {
   return new Error(`unparseable git ${kind} entry ${JSON.stringify(field)}`);
 }

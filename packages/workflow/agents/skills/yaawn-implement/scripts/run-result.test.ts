@@ -17,6 +17,7 @@ import {
   targetCause,
   targetResult,
 } from "./run-result.js";
+import { writeReviewState } from "./review-state.js";
 import type { StageProgress, StageStatus } from "./stage-progress.js";
 import type { Stage } from "./stages.js";
 import type { RunOutcome } from "./target-run.js";
@@ -68,20 +69,28 @@ describe("stage overview in the result", () => {
     "",
     "Assessed.",
     "",
-    "## Findings",
+    "## Blocking findings",
     "",
     "### 1. Missing guard",
     "",
+    "- **Perspective:** Correctness & robustness",
+    "- **Cycle:** 1",
     "- **Severity:** blocking",
     "- **Action:** unresolved — not applied — out of scope",
     "",
+    "## Non-blocking findings",
+    "",
     "### 2. Naming",
     "",
+    "- **Perspective:** Maintainability & clean code",
+    "- **Cycle:** 1",
     "- **Severity:** non-blocking",
     "- **Action:** fixed — renamed the variable",
     "",
     "### 3. Comment",
     "",
+    "- **Perspective:** Maintainability & clean code",
+    "- **Cycle:** 1",
     "- **Severity:** non-blocking",
     "",
   ].join("\n");
@@ -143,6 +152,49 @@ describe("stage overview in the result", () => {
         "| verify    | passed — 3/3 commands passed                                                                                   |",
       ].join("\n"),
     );
+  });
+
+  it("appends the review perspectives section after the stage overview", () => {
+    writeReviewState(96, {
+      version: 1,
+      cycles: 1,
+      cycle: 1,
+      turns: [
+        {
+          perspective: "correctness",
+          cycle: 1,
+          state: "reviewed",
+          parts: 1,
+          blocking: 0,
+          nonBlocking: 0,
+          applied: 0,
+          rejected: 0,
+          numbers: [],
+          blockingNumbers: [],
+          snapshot: "a".repeat(64),
+          finished: true,
+        },
+      ],
+      end: { ending: { kind: "clean" }, cyclesRun: 1, findingsRaised: false },
+    });
+
+    expect(targetResult(96, "done").split("\n").slice(1)).toEqual([
+      "",
+      ...allPassedTable,
+      "",
+      "## Review perspectives",
+      "",
+      "| Perspective                  | Cycle 1      |",
+      "| ---------------------------- | ------------ |",
+      "| Correctness & robustness     | no findings  |",
+      "| Security & privacy           | switched off |",
+      "| API & contract design        | switched off |",
+      "| Performance & scalability    | switched off |",
+      "| Accessibility                | switched off |",
+      "| Maintainability & clean code | switched off |",
+      "",
+      "Review ended: clean (1 of 1 cycle(s) run)",
+    ]);
   });
 
   it("still renders every stage row without a summary file", () => {

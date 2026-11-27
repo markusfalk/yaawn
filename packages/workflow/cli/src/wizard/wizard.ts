@@ -7,6 +7,10 @@ import {
   isAgent,
   type ModelsSetting,
   PULL_REQUEST_SECTION_ID,
+  REVIEW_CYCLES_SECTION_ID,
+  REVIEW_PERSPECTIVE_IDS,
+  REVIEW_PERSPECTIVES_SECTION_ID,
+  type ReviewPerspectivesSetting,
 } from "../config/index.js";
 import { normalize } from "./items.js";
 import { renderRole, roleFileName } from "./roles.js";
@@ -36,6 +40,10 @@ export interface WizardResult {
   readonly models?: ModelsSetting;
   /** The thinking efforts per stage and model that differ from the defaults of the stage's agent; undefined without a stage-choices section asking efforts. */
   readonly effort?: EffortSetting;
+  /** Whether each offered review perspective is switched on, unchecked ones false; undefined without the review perspectives section. */
+  readonly reviewPerspectives?: ReviewPerspectivesSetting;
+  /** How many review cycles the overnight review runs; undefined without the review cycles section. */
+  readonly reviewCycles?: number;
 }
 
 /** What the result uses when the wizard has no section for a choice; there is no fallback for the stage choices, which then stay as saved. */
@@ -124,6 +132,36 @@ export class Wizard {
     return this.sections.find((section) => section.isStageChoices());
   }
 
+  /** The options-multiselect section that switches the review perspectives, if the wizard has one. */
+  reviewPerspectivesSection(): Section | undefined {
+    return this.sections.find(
+      (section) =>
+        section.isOptionsMultiselect() &&
+        section.id === REVIEW_PERSPECTIVES_SECTION_ID,
+    );
+  }
+
+  /** The number section that sets the review cycles, if the wizard has one. */
+  reviewCyclesSection(): Section | undefined {
+    return this.sections.find(
+      (section) =>
+        section.isNumber() && section.id === REVIEW_CYCLES_SECTION_ID,
+    );
+  }
+
+  /** Whether each review perspective offered is switched on, in review order; undefined without the section. */
+  chosenReviewPerspectives(): ReviewPerspectivesSetting | undefined {
+    const switches = this.reviewPerspectivesSection()?.switches();
+    if (switches === undefined) {
+      return undefined;
+    }
+    return Object.fromEntries(
+      REVIEW_PERSPECTIVE_IDS.filter((id) => Object.hasOwn(switches, id)).map(
+        (id) => [id, switches[id]],
+      ),
+    ) as ReviewPerspectivesSetting;
+  }
+
   /** Whether verification opens a pull request: yes is true, no is false, fallback without the section or a valid selection. */
   selectedVerificationOpensPullRequest(fallback: boolean): boolean {
     const choice = this.singleSelect(PULL_REQUEST_SECTION_ID)?.selectedValue();
@@ -178,6 +216,8 @@ export class Wizard {
     ].filter((agent) => !repoAgents.includes(agent));
     const models = stages?.asksModels() ? stages.chosenModels() : undefined;
     const effort = stages?.hasEffort() ? stages.chosenEffort() : undefined;
+    const reviewPerspectives = this.chosenReviewPerspectives();
+    const reviewCycles = this.reviewCyclesSection()?.currentNumber();
     return {
       repoAgents: [...repoAgents, ...unchecked],
       verificationOpensPullRequest: this.selectedVerificationOpensPullRequest(
@@ -189,6 +229,8 @@ export class Wizard {
       ...(agents === undefined ? {} : { agents }),
       ...(models === undefined ? {} : { models }),
       ...(effort === undefined ? {} : { effort }),
+      ...(reviewPerspectives === undefined ? {} : { reviewPerspectives }),
+      ...(reviewCycles === undefined ? {} : { reviewCycles }),
     };
   }
 }

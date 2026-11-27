@@ -25,7 +25,11 @@ import {
   takeRepairSnapshot,
 } from "./repair-guard.js";
 import type { MainSyncOutcome } from "./repair-loop.js";
-import { type ConflictStage, reviewReportPath } from "./session-files.js";
+import {
+  type ConflictStage,
+  reviewReportPath,
+  reviewStatePath,
+} from "./session-files.js";
 import {
   type SessionHandle,
   type SessionSpec,
@@ -111,6 +115,7 @@ export class BehindMainCheck {
     this.stageFiles = [
       progressPath(target.number),
       reviewReportPath(target.number),
+      reviewStatePath(target.number),
     ];
   }
 

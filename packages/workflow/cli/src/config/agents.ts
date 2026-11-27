@@ -48,6 +48,29 @@ export const SETTING_VERIFY_COMMAND_TIMEOUT_MINUTES =
 export const SETTING_SESSION_TIMEOUT_MINUTES = "sessionTimeoutMinutes";
 export const SETTING_MODELS = "models";
 export const SETTING_EFFORT = "effort";
+export const SETTING_REVIEW_PERSPECTIVES = "reviewPerspectives";
+export const SETTING_REVIEW_CYCLES = "reviewCycles";
+
+/**
+ * The review perspectives of the overnight review, in review order. They
+ * are the ids of the agent payload's lib/yaawn-review-perspectives.json; a
+ * contract test keeps the two the same.
+ */
+export const REVIEW_PERSPECTIVE_IDS = [
+  "correctness",
+  "security",
+  "api",
+  "performance",
+  "accessibility",
+  "maintainability",
+] as const;
+
+export type ReviewPerspectiveId = (typeof REVIEW_PERSPECTIVE_IDS)[number];
+
+/** Whether each perspective reviews in the overnight run; a perspective is absent when no valid choice is saved. */
+export type ReviewPerspectivesSetting = Partial<
+  Record<ReviewPerspectiveId, boolean>
+>;
 
 /** The overnight stages whose agent model the settings file can override, in display order. */
 export const MODEL_STAGES = [
@@ -87,6 +110,8 @@ export interface ProjectSettings {
   readonly sessionTimeoutMinutes?: number;
   readonly models?: ModelsSetting;
   readonly effort?: EffortSetting;
+  readonly reviewPerspectives?: ReviewPerspectivesSetting;
+  readonly reviewCycles?: number;
 }
 
 /**
@@ -163,6 +188,27 @@ export function readContextLimitSetting(filePath: string): number {
   return limit;
 }
 
+/**
+ * Returns whether each review perspective is switched on in the settings
+ * file at filePath, or undefined when the file cannot be read safely or
+ * holds no valid choice. Unknown ids and values that are not a plain
+ * boolean are left out.
+ */
+export function readReviewPerspectivesSetting(
+  filePath: string,
+): ReviewPerspectivesSetting | undefined {
+  return readProjectSettings(filePath).reviewPerspectives;
+}
+
+/**
+ * Returns the number of review cycles saved in the settings file at
+ * filePath, or undefined when the file cannot be read safely or the value
+ * is not a safe whole number from 1.
+ */
+export function readReviewCyclesSetting(filePath: string): number | undefined {
+  return readProjectSettings(filePath).reviewCycles;
+}
+
 /** Whether value is a whole number above zero that JSON round-trips exactly. */
 function isPositiveWholeNumber(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) > 0;
@@ -198,6 +244,10 @@ function allowListed(document: object | undefined): ProjectSettings {
   const stageAgents = allowListedAgents(ownValue(document, SETTING_AGENTS));
   const models = allowListedModels(ownValue(document, SETTING_MODELS));
   const effort = allowListedEffort(ownValue(document, SETTING_EFFORT));
+  const reviewPerspectives = allowListedReviewPerspectives(
+    ownValue(document, SETTING_REVIEW_PERSPECTIVES),
+  );
+  const reviewCycles = ownValue(document, SETTING_REVIEW_CYCLES);
   return {
     ...(stageAgents === undefined ? {} : { agents: stageAgents }),
     ...(typeof verificationOpensPullRequest === "boolean"
@@ -214,7 +264,23 @@ function allowListed(document: object | undefined): ProjectSettings {
       : {}),
     ...(models === undefined ? {} : { models }),
     ...(effort === undefined ? {} : { effort }),
+    ...(reviewPerspectives === undefined ? {} : { reviewPerspectives }),
+    ...(isPositiveWholeNumber(reviewCycles) ? { reviewCycles } : {}),
   };
+}
+
+/** The known perspectives of value with a plain boolean, in review order, or undefined when none is left. */
+function allowListedReviewPerspectives(
+  value: unknown,
+): ReviewPerspectivesSetting | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const switches = REVIEW_PERSPECTIVE_IDS.flatMap((id) => {
+    const on = ownValue(value, id);
+    return typeof on === "boolean" ? [[id, on] as const] : [];
+  });
+  return switches.length === 0 ? undefined : Object.fromEntries(switches);
 }
 
 /** The known stages of value with an allow-listed agent, or undefined when none is left. */
@@ -528,6 +594,53 @@ function assertStageEffortShape(stageEffort: unknown, at: string): void {
 }
 
 /**
+ * Saves whether each review perspective is switched on in the settings
+ * file at filePath, replacing the saved switches and keeping its other
+ * allow-listed choices. Unknown ids are dropped; a value that is not an
+ * object, or a switch that is not a boolean, throws a TypeError before
+ * anything is written. The caller must have contained filePath inside the
+ * project.
+ */
+export function writeReviewPerspectivesSetting(
+  filePath: string,
+  perspectives: ReviewPerspectivesSetting,
+): void {
+  if (!isRecord(perspectives)) {
+    throw new TypeError(`${SETTING_REVIEW_PERSPECTIVES} must be an object`);
+  }
+  for (const id of REVIEW_PERSPECTIVE_IDS) {
+    const on = ownValue(perspectives, id);
+    if (on !== undefined && typeof on !== "boolean") {
+      throw new TypeError(
+        `${SETTING_REVIEW_PERSPECTIVES}.${id} must be a boolean`,
+      );
+    }
+  }
+  writeProjectSettings(filePath, {
+    ...readProjectSettings(filePath),
+    reviewPerspectives: allowListedReviewPerspectives(perspectives),
+  });
+}
+
+/**
+ * Saves the number of review cycles in the settings file at filePath,
+ * keeping its other allow-listed choices; a value that is not a safe whole
+ * number from 1 throws a TypeError before anything is written. The caller
+ * must have contained filePath inside the project.
+ */
+export function writeReviewCyclesSetting(
+  filePath: string,
+  cycles: number,
+): void {
+  if (!isPositiveWholeNumber(cycles)) {
+    throw new TypeError(
+      `${SETTING_REVIEW_CYCLES} must be a whole number from 1`,
+    );
+  }
+  updateProjectSettings(filePath, { reviewCycles: cycles });
+}
+
+/**
  * Read-modify-write of the settings file at filePath, creating its
  * directory: the allow-listed choices already saved are merged with
  * update, and anything else in the file is dropped. The content goes to a
@@ -577,6 +690,12 @@ function orderedSettings(settings: ProjectSettings): ProjectSettings {
       : { sessionTimeoutMinutes: settings.sessionTimeoutMinutes }),
     ...(settings.models === undefined ? {} : { models: settings.models }),
     ...(settings.effort === undefined ? {} : { effort: settings.effort }),
+    ...(settings.reviewPerspectives === undefined
+      ? {}
+      : { reviewPerspectives: settings.reviewPerspectives }),
+    ...(settings.reviewCycles === undefined
+      ? {}
+      : { reviewCycles: settings.reviewCycles }),
   };
 }
 

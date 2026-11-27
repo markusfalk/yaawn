@@ -11,8 +11,12 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
 import {
   earlierRepairDiffPath,
+  fixRepairReviewReportName,
+  fixRetryTranscriptPath,
+  fixSessionLabel,
   fixTranscriptPath,
   implementTranscriptPath,
   keepEarlierRepairDiffs,
@@ -25,7 +29,9 @@ import {
   repairReviewSessionLabel,
   repairReviewTranscriptPath,
   repairVerdictPath,
-  reviewChunkReportPath,
+  reviewPartReportPath,
+  reviewReportName,
+  reviewSessionLabel,
   reviewTranscriptPath,
   saveRepairDiff,
   savedRepairDiffs,
@@ -38,8 +44,48 @@ import {
 import { blockerCause, verdictBlocker } from "./unblock.js";
 
 describe("per-session naming", () => {
-  it("names a chunk's review report yaawn-<n>-review-<i>.md", () => {
-    expect(reviewChunkReportPath(96, 2)).toBe(".yaawn/plans/yaawn-96-review-2.md");
+  const securityTurn = () => ({
+    perspective: reviewPerspectives()[1],
+    cycle: 1,
+  });
+
+  it("labels a perspective's review of a part review-<id>-c<cycle>-<part>", () => {
+    expect(reviewSessionLabel(securityTurn(), 2)).toBe("review-security-c1-2");
+  });
+
+  it("names a part's review report yaawn-<n>-review-<id>-c<cycle>-<part>.md", () => {
+    expect(reviewPartReportPath(96, securityTurn(), 2)).toBe(
+      ".yaawn/plans/yaawn-96-review-security-c1-2.md",
+    );
+  });
+
+  it("labels a perspective's whole-change pass review-<id>-c<cycle>-whole", () => {
+    expect(reviewSessionLabel(securityTurn(), "whole")).toBe("review-security-c1-whole");
+  });
+
+  it("names the whole-change report yaawn-<n>-review-<id>-c<cycle>-whole.md", () => {
+    expect(reviewPartReportPath(96, securityTurn(), "whole")).toBe(
+      ".yaawn/plans/yaawn-96-review-security-c1-whole.md",
+    );
+  });
+
+  it("names the whole-change pass's transcript yaawn-<n>-review-session-<id>-c<cycle>-whole", () => {
+    expect(reviewTranscriptPath(96, securityTurn(), "whole", "vibe")).toBe(
+      ".yaawn/plans/yaawn-96-review-session-security-c1-whole.jsonl",
+    );
+  });
+
+  it.each([
+    "yaawn-96-review.md",
+    "yaawn-96-review-2.md",
+    "yaawn-96-review-security-c1-2.md",
+    "yaawn-96-review-security-c1-whole.md",
+  ])("removes %s with the stale review reports", (name) => {
+    expect(reviewReportName(96).test(name)).toBe(true);
+  });
+
+  it("keeps the stored review position out of the stale review reports", () => {
+    expect(reviewReportName(96).test("yaawn-96-review-state.json")).toBe(false);
   });
 
   it("names an implement chunk's transcript yaawn-<n>-overnight-session-<i>", () => {
@@ -51,19 +97,29 @@ describe("per-session naming", () => {
     );
   });
 
-  it("names a review chunk's transcript yaawn-<n>-review-session-<i>", () => {
-    expect(reviewTranscriptPath(96, 1, "vibe")).toBe(
-      ".yaawn/plans/yaawn-96-review-session-1.jsonl",
+  it("names a review part's transcript yaawn-<n>-review-session-<id>-c<cycle>-<part>", () => {
+    expect(reviewTranscriptPath(96, securityTurn(), 1, "vibe")).toBe(
+      ".yaawn/plans/yaawn-96-review-session-security-c1-1.jsonl",
     );
   });
 
-  it("names the fix sessions by their pass", () => {
-    expect(fixTranscriptPath(96, "blocking", "copilot")).toBe(
-      ".yaawn/plans/yaawn-96-fix-session-blocking.md",
+  it("labels a perspective's fix pass fix-<id>-c<cycle>-<pass>", () => {
+    expect([
+      fixSessionLabel(securityTurn(), "blocking"),
+      fixSessionLabel(securityTurn(), "non-blocking"),
+    ]).toEqual(["fix-security-c1-blocking", "fix-security-c1-non-blocking"]);
+  });
+
+  it("names a fix pass's transcript after its label", () => {
+    expect(fixTranscriptPath(96, securityTurn(), "non-blocking", "copilot")).toBe(
+      ".yaawn/plans/yaawn-96-fix-security-c1-non-blocking.md",
     );
-    expect(fixTranscriptPath(96, "non-blocking", "copilot")).toBe(
-      ".yaawn/plans/yaawn-96-fix-session-non-blocking.md",
-    );
+  });
+
+  it("names a fix pass rerun's transcript with the dash retry form", () => {
+    expect(
+      fixRetryTranscriptPath(96, securityTurn(), "blocking", { retry: 2, agent: "claude" }),
+    ).toBe(".yaawn/plans/yaawn-96-fix-security-c1-blocking-retry-2.jsonl");
   });
 
   it("names a verification fix session verify-fix-<i> with its transcript", () => {
@@ -83,15 +139,24 @@ describe("per-session naming", () => {
     expect(usageReportPath(96, "overnight-session-2", "copilot")).toBe(
       ".yaawn/plans/yaawn-96-overnight-session-2-usage.json",
     );
-    expect(usageReportPath(96, "fix-session-blocking", "vibe")).toBe(
-      ".yaawn/plans/yaawn-96-fix-session-blocking-usage",
+    expect(usageReportPath(96, "fix-security-c1-blocking", "vibe")).toBe(
+      ".yaawn/plans/yaawn-96-fix-security-c1-blocking-usage",
     );
   });
 });
 
 describe("repair review naming", () => {
-  it("labels a stage's repair review <stage>-repair-review", () => {
-    expect(repairReviewSessionLabel("fix")).toBe("fix-repair-review");
+  const securityTurn = () => ({
+    perspective: reviewPerspectives()[1],
+    cycle: 1,
+  });
+
+  it("labels the verify stage's repair review verify-repair-review", () => {
+    expect(repairReviewSessionLabel("verify")).toBe("verify-repair-review");
+  });
+
+  it("labels a fix turn's repair review fix-<id>-c<cycle>-repair-review", () => {
+    expect(repairReviewSessionLabel(securityTurn())).toBe("fix-security-c1-repair-review");
   });
 
   it("names a repair review's transcript after its label", () => {
@@ -101,16 +166,31 @@ describe("repair review naming", () => {
   });
 
   it("names a repair review rerun's transcript with the dash retry form", () => {
-    expect(repairReviewRetryTranscriptPath(96, "fix", 2, "copilot")).toBe(
-      ".yaawn/plans/yaawn-96-fix-repair-review-retry-2.md",
+    expect(repairReviewRetryTranscriptPath(96, securityTurn(), 2, "copilot")).toBe(
+      ".yaawn/plans/yaawn-96-fix-security-c1-repair-review-retry-2.md",
     );
   });
 
-  it("names a repair review report yaawn-<n>-<stage>-repair-review.md", () => {
-    expect(repairReviewReportPath(96, "fix")).toBe(
-      ".yaawn/plans/yaawn-96-fix-repair-review.md",
+  it("names a fix turn's repair review report yaawn-<n>-fix-<id>-c<cycle>-repair-review.md", () => {
+    expect(repairReviewReportPath(96, securityTurn())).toBe(
+      ".yaawn/plans/yaawn-96-fix-security-c1-repair-review.md",
     );
   });
+
+  it.each([
+    "yaawn-96-fix-repair-review.md",
+    "yaawn-96-fix-security-c1-repair-review.md",
+    "yaawn-96-fix-api-c2-repair-review.md",
+  ])("removes %s with the stale fix repair review reports", (name) => {
+    expect(fixRepairReviewReportName(96).test(name)).toBe(true);
+  });
+
+  it.each(["yaawn-96-verify-repair-review.md", "yaawn-960-fix-security-c1-repair-review.md"])(
+    "keeps %s, no fix repair review report of the target",
+    (name) => {
+      expect(fixRepairReviewReportName(96).test(name)).toBe(false);
+    },
+  );
 });
 
 describe("stageOfSession", () => {
@@ -127,6 +207,8 @@ describe("stageOfSession", () => {
     ["fix-repair-review", "fix"],
     ["verify-repair-review", "verify"],
     ["fix-repair-review retry 2", "fix"],
+    ["fix-security-c1-repair-review", "fix"],
+    ["fix-api-c2-repair-review retry 1", "fix"],
   ])("maps the repair review %s to its stage", (label, stage) => {
     expect(stageOfSession(label)).toBe(stage);
   });
@@ -134,9 +216,20 @@ describe("stageOfSession", () => {
   it.each([
     ["overnight-session-3 retry 1", "implement"],
     ["review-2 retry 2", "review"],
+    ["review-security-c1-2 retry 2", "review"],
+    ["review-security-c1-whole", "review"],
+    ["review-api-c1-whole retry 1", "review"],
     ["fix-session-blocking retry 1", "fix"],
+    ["fix-security-c1-non-blocking retry 1", "fix"],
     ["verify-fix-4", "verify"],
   ])("keeps a repair session %s in its stage", (label, stage) => {
+    expect(stageOfSession(label)).toBe(stage);
+  });
+
+  it.each([
+    ["fix-correctness-c1-blocking", "fix"],
+    ["fix-maintainability-c3-non-blocking", "fix"],
+  ])("maps the fix pass %s to the fix stage", (label, stage) => {
     expect(stageOfSession(label)).toBe(stage);
   });
 

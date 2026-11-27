@@ -1,5 +1,7 @@
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
+import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
+import { readReviewSettings } from "./agent.js";
 import {
   type CodexSessionContext,
   codexHome,
@@ -7,7 +9,11 @@ import {
 } from "./codex-rollout.js";
 import {
   type LaneFailure,
+  type LaneReview,
+  type LaneReviewTurn,
+  type LaneReviewTurnState,
   type RunMetricState,
+  checkedLaneReview,
   laneMetricsPath,
   writeLaneMetric,
 } from "./metrics.js";
@@ -18,6 +24,7 @@ import {
   copilotPeak,
   vibeLastTurn,
 } from "./peak.js";
+import { type ReviewState, type StoredTurn, readReviewState } from "./review-state.js";
 import type { SessionHandle, SessionSpec } from "./session-specs.js";
 import type { RunOutcome } from "./target-run.js";
 import {
@@ -126,6 +133,72 @@ export function readPeakContext(
   }
 }
 
+type FinishedTurn = StoredTurn & { state: LaneReviewTurnState };
+
+const isFinishedTurn = (turn: StoredTurn): turn is FinishedTurn =>
+  turn.finished && turn.state !== "started";
+
+const highestOf = (values: number[]): number => Math.max(0, ...values);
+
+const reviewTurnEntry = ({
+  cycle,
+  perspective,
+  state,
+  blocking,
+  nonBlocking,
+  applied,
+  rejected,
+}: FinishedTurn): LaneReviewTurn => ({
+  cycle,
+  perspective,
+  state,
+  blocking,
+  nonBlocking,
+  applied,
+  rejected,
+});
+
+// The lane's review from its stored position. Only finished turns count, so
+// a lane that failed mid-review records the turns it finished; until the
+// review ends it has no ending, and its cycles run are the highest cycle
+// with a finished turn. An unchanged ending's rejected count is not repeated:
+// the turns carry it.
+export function laneReviewOf(state: ReviewState, switchedOff: string[]): LaneReview {
+  const finished = state.turns.filter(isFinishedTurn);
+  return {
+    cycles: state.cycles,
+    cyclesRun: state.end?.cyclesRun ?? highestOf(finished.map(({ cycle }) => cycle)),
+    ...(state.end === null ? {} : { ending: state.end.ending.kind }),
+    parts: highestOf(finished.map(({ parts }) => parts)),
+    switchedOff,
+    turns: finished.map(reviewTurnEntry),
+  };
+}
+
+// The perspectives the settings switch off, in list order.
+function switchedOffPerspectiveIds(): string[] {
+  const switchedOn = readReviewSettings().perspectives.map(({ id }) => id);
+  return reviewPerspectives()
+    .map(({ id }) => id)
+    .filter((id) => !switchedOn.includes(id));
+}
+
+// The review key of the lane's metrics file, absent without a valid stored
+// position. A metric problem never fails the lane: an unreadable position,
+// perspective list or settings file, or a review that does not validate,
+// only leaves the key out.
+function laneReviewField(issue: number): { review?: LaneReview } {
+  try {
+    const stored = readReviewState(issue);
+    if (stored.kind !== "valid") return {};
+    return {
+      review: checkedLaneReview(laneReviewOf(stored.state, switchedOffPerspectiveIds())),
+    };
+  } catch {
+    return {};
+  }
+}
+
 export function writeLaneFile(
   handle: SessionHandle,
   state: RunMetricState,
@@ -134,6 +207,7 @@ export function writeLaneFile(
     issue: handle.laneIssue,
     state,
     agent: handle.laneAgent,
+    ...laneReviewField(handle.laneIssue),
     sessions: handle.usage.get(handle.laneIssue) ?? [],
   });
 }
@@ -167,6 +241,7 @@ export function reportLaneMetric(
     state,
     agent,
     ...(state === "failed" && failure !== null ? failure : {}),
+    ...laneReviewField(parent),
     sessions: outcome.usage.get(parent) ?? [],
   });
 }

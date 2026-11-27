@@ -13,6 +13,7 @@ import {
   type SessionKind,
   agentToolFailure,
   readLaneTimeouts,
+  readReviewSettings,
   readStageAgents,
   sessionAgent,
   stagesByAgent,
@@ -22,15 +23,33 @@ import { keepAwakeWhileRunning, printWalkAwayBanner } from "./keep-awake.js";
 import { printFailures } from "./lane-output.js";
 import { type LaneSession, laneMetricsPath } from "./metrics.js";
 import { parseUncheckedSteps, readProgressLog } from "./progress-log.js";
+import { snapshotFingerprint, treeSnapshot } from "./review-diff.js";
+import { type FixCounts, readReviewReport, turnFixCounts } from "./review-report.js";
 import {
-  type ReviewCounts,
-  readReviewReport,
-  reviewCounts,
-} from "./review-report.js";
-import { fixTarget, reviewTarget } from "./review-stage.js";
+  type ReviewStart,
+  fixTarget,
+  resumeReview,
+  reviewPerspective,
+  skipReview,
+  startReview,
+} from "./review-stage.js";
+import {
+  type ReviewState,
+  readReviewState,
+  restartWarning,
+  writeReviewState,
+} from "./review-state.js";
+import {
+  type ChangeFound,
+  type ReviewRun,
+  type ReviewTurnSteps,
+  endingText,
+  runReviewCycles,
+} from "./review-turns.js";
 import { reportFinalResult } from "./run-result.js";
-import type { SessionHandle } from "./session-specs.js";
-import { announceStage, stopSessionOnShutdown } from "./sessions.js";
+import type { ReviewTurn } from "./session-files.js";
+import type { FixTurn, ReviewedTurn, SessionHandle } from "./session-specs.js";
+import { announceReviewTurn, announceStage, stopSessionOnShutdown } from "./sessions.js";
 import {
   type StageProgress,
   StageRecorder,
@@ -162,47 +181,140 @@ async function runVerify(target: Issue, lane: TargetLane): Promise<boolean> {
   return verifyTarget(target, lane.tail, lane.handle);
 }
 
-async function reviewAndFix(target: Issue, lane: TargetLane): Promise<boolean> {
-  const { tail, handle } = lane;
-  await startStage("review", lane);
-  const counts = await reviewTarget(target, tail, handle);
-  if (counts === null) {
-    lane.stages.stop(stopNotes.noReviewReport);
-    return false;
+// The lane's side of a review turn: each review and fix starts its stage
+// again and announces its turn with the configured cycles, and a stop
+// records its note on the stage it stopped in. A fresh
+// review clears an earlier run's reports when it starts; a continued one
+// keeps them.
+class LaneReviewSteps implements ReviewTurnSteps {
+  private readonly target: Issue;
+  private readonly lane: TargetLane;
+  private readonly begin: () => ReviewStart | null;
+  private readonly cycles: number;
+
+  constructor(target: Issue, lane: TargetLane, stored: ReviewState | null, cycles: number) {
+    this.target = target;
+    this.lane = lane;
+    this.cycles = cycles;
+    const { tail, handle } = lane;
+    this.begin =
+      stored === null
+        ? () => startReview(target, tail, handle)
+        : () => resumeReview(tail, handle);
   }
-  const fixed = await fixFindings(target, counts, lane);
-  if (fixed && isDone(target.number)) return true;
+
+  async findChange(): Promise<ChangeFound> {
+    await startStage("review", this.lane);
+    const start = this.begin();
+    if (start === null) {
+      this.stop(stopNotes.noReviewReport);
+      return "failed";
+    }
+    return start === "review" ? "change" : "no change";
+  }
+
+  snapshot(): string | null {
+    try {
+      return snapshotFingerprint(treeSnapshot());
+    } catch (error) {
+      this.lane.tail.push(`review failed: ${errorMessage(error)}`);
+      return this.stop(stopNotes.seeUnblockLine);
+    }
+  }
+
+  async review(turn: ReviewTurn): Promise<ReviewedTurn | null> {
+    // After a fix turn, the lane is back in the review stage.
+    if (this.lane.stages.stage !== "review") await startStage("review", this.lane);
+    const { tail, handle } = this.lane;
+    announceReviewTurn(handle, turn, this.cycles);
+    const reviewed = await reviewPerspective(this.target, turn, tail, handle);
+    return reviewed ?? this.stop(stopNotes.noReviewReport);
+  }
+
+  async fix(turn: FixTurn): Promise<FixCounts | null> {
+    await startStage("fix", this.lane);
+    const { tail, handle } = this.lane;
+    announceReviewTurn(handle, turn, this.cycles);
+    if (!(await fixTarget(this.target, turn, tail, handle)))
+      return this.stop(openStepsStopNote(this.target.number));
+    try {
+      return turnFixCounts(readReviewReport(this.target.number), turn.numbers);
+    } catch (error) {
+      tail.push(`fix failed: ${errorMessage(error)}`);
+      return this.stop(stopNotes.noReviewReport);
+    }
+  }
+
+  // A position that cannot be stored fails the review (fail closed).
+  save(state: ReviewState): boolean {
+    try {
+      writeReviewState(this.target.number, state);
+      return true;
+    } catch (error) {
+      this.lane.tail.push(
+        `review failed: could not store the review's position: ${errorMessage(error)}`,
+      );
+      this.stop(stopNotes.seeUnblockLine);
+      return false;
+    }
+  }
+
+  private stop(note: string): null {
+    this.lane.stages.stop(note);
+    return null;
+  }
+}
+
+function reviewEndLine(run: Extract<ReviewRun, { kind: "ended" }>, cycles: number): string {
+  return `review ended: ${endingText(run.ending)} (${run.cyclesRun} of ${cycles} cycle(s) run)`;
+}
+
+// The position an earlier run stored, or null to review from cycle 1. A
+// position the run cannot trust, or an earlier run's report without one,
+// restarts the review with one warning: more review, never less (Design
+// Decision 48).
+function storedReviewPosition(issue: number): ReviewState | null {
+  const stored = readReviewState(issue);
+  if (stored.kind === "valid") return stored.state;
+  const warning = restartWarning(issue, stored);
+  if (warning !== null) console.log(`WARN ${warning}`);
+  return null;
+}
+
+// The review runs in cycles of perspective turns, each perspective's
+// findings fixed before the next reviews (Design Decisions 40, 43–48). The
+// settings are read as they are when the review starts or continues; their
+// warnings were printed at run start. With every perspective switched off,
+// review and fix are skipped and verify still runs.
+async function reviewAndFix(target: Issue, lane: TargetLane): Promise<boolean> {
+  const settings = readReviewSettings();
+  const stored = storedReviewPosition(target.number);
+  const steps = new LaneReviewSteps(target, lane, stored, settings.cycles);
+  const run = await runReviewCycles(settings, steps, stored);
+  if (run.kind === "failed") return false;
+  lane.tail.push(reviewEndLine(run, settings.cycles));
+  if (run.ending.kind === "switched off") {
+    if (stored === null) skipReview(target, lane.tail);
+    lane.stages.skip(["review", "fix"], notRunReasons.switchedOff);
+    return true;
+  }
+  if (!run.findingsRaised) lane.stages.skip(["fix"], notRunReasons.noFindings);
+  if (isDone(target.number)) return true;
   lane.stages.stop(openStepsStopNote(target.number));
   return false;
 }
 
-// A review without findings skips the fix stage.
-async function fixFindings(
-  target: Issue,
-  counts: ReviewCounts,
-  lane: TargetLane,
-): Promise<boolean> {
-  if (counts.findings === 0) {
-    lane.stages.skip(["fix"], notRunReasons.noFindings);
-    return true;
-  }
-  await startStage("fix", lane);
-  return fixTarget(target, counts, lane.tail, lane.handle);
-}
-
-// A target counts as done at launch only when its review stage completed
-// too: a failed review leaves every progress step checked but no valid
-// report, and such a target must be rerun, not skipped. Prototypes skip
-// the review, so their progress log alone decides.
+// A target counts as done at launch only when its review stored its ending
+// too: a failed review leaves every progress step checked but no ending,
+// and such a target must be rerun, not skipped. An earlier run's report
+// without a stored position, or a position that contradicts the report, is
+// reviewed again. Prototypes skip the review, so their progress log alone
+// decides.
 export function alreadyDone(target: Issue): boolean {
   if (!isDone(target.number)) return false;
   if (isPrototype(target.labels)) return true;
-  try {
-    reviewCounts(readReviewReport(target.number));
-    return true;
-  } catch {
-    return false;
-  }
+  const stored = readReviewState(target.number);
+  return stored.kind === "valid" && stored.state.end !== null;
 }
 
 // The bookkeeping of one ordered run: each target's state, stage recorder,
@@ -406,7 +518,9 @@ export async function run(
   await keepAwakeWhileRunning();
   printWalkAwayBanner([...stagesByAgent(agents).keys()]);
   const { timeouts, warnings } = readLaneTimeouts();
-  warnings.forEach((warning) => console.log(`WARN ${warning}`));
+  [...warnings, ...readReviewSettings().warnings].forEach((warning) =>
+    console.log(`WARN ${warning}`),
+  );
   const handle: SessionHandle = {
     laneAgent: agents.implement,
     laneIssue: parent,
