@@ -42,6 +42,7 @@ import {
   type CheckboxChoice,
   DuplicateItemError,
   type Option,
+  type PromptContext,
   type Prompts,
   readRoleDirs,
   readSeededFiles,
@@ -114,6 +115,15 @@ function perspectivesSection(wizard: Wizard): Section {
   const section = wizard.sections.find((candidate) => candidate.isOptionsMultiselect());
   if (section === undefined) {
     throw new Error("no review perspectives section");
+  }
+  return section;
+}
+
+/** The wizard's section with the given id; fails the test when the wizard does not ask it. */
+function sectionById(wizard: Wizard, id: string): Section {
+  const section = wizard.sections.find((candidate) => candidate.id === id);
+  if (section === undefined) {
+    throw new Error(`the wizard has no ${id} section`);
   }
   return section;
 }
@@ -302,18 +312,17 @@ describe("buildWizard", () => {
     expect(wizard.length).toBe(10);
     expect(wizard.sections[0]?.isAgentsMultiselect()).toBe(true);
     expect(wizard.selectedRepoAgents([])).toEqual([AGENT_COPILOT]);
-    expect(wizard.sections[1]?.isStageChoices()).toBe(true);
-    expect(wizard.sections[1]?.chosenAgents()).toEqual({});
-    expect(wizard.sections[2]?.isOptionsMultiselect()).toBe(true);
-    expect(wizard.sections[3]?.isNumber()).toBe(true);
-    expect(wizard.sections[4]?.existing).toEqual(["Tests pass"]);
-    expect(wizard.sections[6]?.id).toBe(PULL_REQUEST_SECTION_ID);
-    expect(wizard.sections[6]?.isSingleSelect()).toBe(true);
-    expect(wizard.sections[6]?.selectedValue()).toBe(CHOICE_YES);
-    expect(wizard.sections[7]?.isRolesList()).toBe(true);
-    expect(wizard.sections[7]?.existing).toEqual(["account-owner.role.md"]);
-    expect(wizard.sections[7]?.dir.name).toBe("roles");
-    expect(wizard.sections[7]?.dir.path).toBe(projectPath(".yaawn/roles"));
+    expect(sectionById(wizard, "stage-choices").isStageChoices()).toBe(true);
+    expect(sectionById(wizard, "stage-choices").chosenAgents()).toEqual({});
+    expect(sectionById(wizard, REVIEW_PERSPECTIVES_SECTION_ID).isOptionsMultiselect()).toBe(true);
+    expect(sectionById(wizard, REVIEW_CYCLES_SECTION_ID).isNumber()).toBe(true);
+    expect(sectionById(wizard, "definition-of-done").existing).toEqual(["Tests pass"]);
+    expect(sectionById(wizard, PULL_REQUEST_SECTION_ID).isSingleSelect()).toBe(true);
+    expect(sectionById(wizard, PULL_REQUEST_SECTION_ID).selectedValue()).toBe(CHOICE_YES);
+    expect(sectionById(wizard, "user-roles").isRolesList()).toBe(true);
+    expect(sectionById(wizard, "user-roles").existing).toEqual(["account-owner.role.md"]);
+    expect(sectionById(wizard, "user-roles").dir.name).toBe("roles");
+    expect(sectionById(wizard, "user-roles").dir.path).toBe(projectPath(".yaawn/roles"));
     expect(wizard.selectedLanguages([])).toEqual(["ts"]);
   });
 
@@ -444,7 +453,7 @@ describe("buildWizard", () => {
       "# DoD\n",
     );
     const { wizard } = build();
-    wizard.sections[4]?.add("Docs updated");
+    sectionById(wizard, "definition-of-done").add("Docs updated");
     const changes = wizard.changes();
 
     await writeFileChanges(projectRoot, planFileChanges(projectRoot, changes));
@@ -484,7 +493,7 @@ describe("buildWizard", () => {
       "# Commands\n",
     );
     const { wizard } = build();
-    wizard.sections[4]?.add("Docs updated");
+    sectionById(wizard, "definition-of-done").add("Docs updated");
     const changes = wizard.changes();
 
     await writeFileChanges(projectRoot, planFileChanges(projectRoot, changes));
@@ -656,15 +665,13 @@ describe("buildWizard", () => {
     );
   });
 
-  it("builds the review perspectives and review cycles sections right after the stage-choices section, all six on and 1 preset", () => {
+  it("builds the review perspectives and review cycles sections, all six on and 1 preset", () => {
     const { wizard } = build();
 
-    const perspectives = wizard.sections[2];
-    const cycles = wizard.sections[3];
-    expect(wizard.sections[1]?.isStageChoices()).toBe(true);
-    expect(perspectives?.id).toBe(REVIEW_PERSPECTIVES_SECTION_ID);
-    expect(perspectives?.isOptionsMultiselect()).toBe(true);
-    expect(perspectives?.options.map((choice) => [choice.value, choice.label])).toEqual([
+    const perspectives = sectionById(wizard, REVIEW_PERSPECTIVES_SECTION_ID);
+    const cycles = sectionById(wizard, REVIEW_CYCLES_SECTION_ID);
+    expect(perspectives.isOptionsMultiselect()).toBe(true);
+    expect(perspectives.options.map((choice) => [choice.value, choice.label])).toEqual([
       ["correctness", "Correctness & robustness"],
       ["security", "Security & privacy"],
       ["api", "API & contract design"],
@@ -672,11 +679,10 @@ describe("buildWizard", () => {
       ["accessibility", "Accessibility"],
       ["maintainability", "Maintainability & clean code"],
     ]);
-    expect(perspectives?.selectedValues()).toEqual([...REVIEW_PERSPECTIVE_IDS]);
-    expect(perspectives?.note).toBe("");
-    expect(cycles?.id).toBe(REVIEW_CYCLES_SECTION_ID);
-    expect(cycles?.isNumber()).toBe(true);
-    expect(cycles?.currentNumber()).toBe(1);
+    expect(perspectives.selectedValues()).toEqual([...REVIEW_PERSPECTIVE_IDS]);
+    expect(perspectives.note).toBe("");
+    expect(cycles.isNumber()).toBe(true);
+    expect(cycles.currentNumber()).toBe(1);
   });
 
   it("says that switching Correctness off also drops the plan check, and Maintainability the instruction files check", () => {
@@ -698,7 +704,7 @@ describe("buildWizard", () => {
     });
 
     expect(perspectivesSection(wizard).selectedValues()).toEqual(["security", "api"]);
-    expect(wizard.sections[3]?.currentNumber()).toBe(3);
+    expect(sectionById(wizard, REVIEW_CYCLES_SECTION_ID).currentNumber()).toBe(3);
   });
 
   it("preselects no perspective when the saved choice switches all off", () => {
@@ -718,7 +724,7 @@ describe("buildWizard", () => {
     expect(wizard.sections.filter((section) => section.note !== "")).toHaveLength(1);
   });
 
-  it("builds the stage-choices section after the agents section with the saved models as current", () => {
+  it("builds the stage-choices section with the saved models as current", () => {
     const { wizard } = build([], {
       previousAgents: { implement: AGENT_CLAUDE, review: AGENT_CLAUDE },
       models: {
@@ -727,10 +733,10 @@ describe("buildWizard", () => {
       },
     });
 
-    const section = wizard.sections[1];
-    expect(section?.isStageChoices()).toBe(true);
-    expect(section?.currentModel("review")).toBe("saved-review");
-    expect(section?.currentModel("implement")).toBe(
+    const section = sectionById(wizard, "stage-choices");
+    expect(section.isStageChoices()).toBe(true);
+    expect(section.currentModel("review")).toBe("saved-review");
+    expect(section.currentModel("implement")).toBe(
       bundledModelDefaults.claude.implement,
     );
   });
@@ -760,7 +766,207 @@ describe("buildWizard", () => {
 
     expect(section.chosenAgents()).toEqual({ review: AGENT_CLAUDE });
   });
+
+  /** The steps of every group in asking order, by their wizard.json ids. */
+  function groupedSteps(wizard: Wizard): { group: string; steps: string[] }[] {
+    return wizard.groups.map((group) => ({
+      group: group.title,
+      steps: group.sections.map((section) => section.id),
+    }));
+  }
+
+  /** Every group with every step, as wizard.json lists them. */
+  const ALL_GROUPED_STEPS = [
+    { group: "Coding agents", steps: ["agents"] },
+    {
+      group: "Team content",
+      steps: [
+        "definition-of-done",
+        "verification-commands",
+        "user-roles",
+        "github-projects",
+        "languages",
+      ],
+    },
+    {
+      group: "Overnight run",
+      steps: [
+        "stage-choices",
+        "review-perspectives",
+        "review-cycles",
+        "verification-opens-pull-request",
+      ],
+    },
+  ];
+
+  async function writeTeamLists(): Promise<void> {
+    await writeFile(projectRoot, ".yaawn/yaawn-definition-of-done.md", "# DoD\n");
+    await writeFile(
+      projectRoot,
+      ".yaawn/yaawn-verification-commands.md",
+      "# Commands\n",
+    );
+  }
+
+  it("groups the steps into Coding agents, Team content and Overnight run, each in its asking order", async () => {
+    await writeTeamLists();
+
+    const { wizard } = build([{ value: "ts", label: "TypeScript", selected: true }]);
+
+    expect(groupedSteps(wizard)).toEqual(ALL_GROUPED_STEPS);
+  });
+
+  it("says per group whether its answers are shared with the team or stay on this machine", async () => {
+    await writeTeamLists();
+
+    const { wizard } = build([{ value: "ts", label: "TypeScript", selected: true }]);
+
+    expect(wizard.groups.map((group) => group.sharing)).toEqual([
+      "Your choice of agents is shared with the team: the agent links created for the chosen agents are meant to be committed.",
+      "The answers in this group are shared with the team and meant to be committed.",
+      "The answers in this group stay on this machine and are git-ignored.",
+    ]);
+  });
+
+  it("asks the groups' steps in the same order as the wizard's steps", async () => {
+    await writeTeamLists();
+
+    const { wizard } = build([{ value: "ts", label: "TypeScript", selected: true }]);
+
+    expect(wizard.groups.flatMap((group) => group.sections)).toEqual(wizard.sections);
+  });
+
+  it("leaves the steps that do not apply to the project out of their group", () => {
+    const { wizard } = build();
+
+    expect(groupedSteps(wizard)).toEqual([
+      { group: "Coding agents", steps: ["agents"] },
+      { group: "Team content", steps: ["user-roles", "github-projects"] },
+      {
+        group: "Overnight run",
+        steps: [
+          "stage-choices",
+          "review-perspectives",
+          "review-cycles",
+          "verification-opens-pull-request",
+        ],
+      },
+    ]);
+  });
+
+  it("leaves the roles step out of Team content without a role directory", () => {
+    const { wizard } = buildWizard(config, {
+      seededFiles: readSeededFiles(config, packageRoot, projectRoot),
+      languages: [],
+    });
+
+    expect(groupedSteps(wizard)[1]).toEqual({
+      group: "Team content",
+      steps: ["github-projects"],
+    });
+  });
+
+  it("groups the steps the same way for a project that is already set up", async () => {
+    await writeTeamLists();
+    await writeFile(
+      projectRoot,
+      ".yaawn/yaawn-settings.json",
+      '{"agents":{"implement":"claude","review":"claude"}}',
+    );
+    await writeFile(
+      projectRoot,
+      ".yaawn/roles/account-owner.role.md",
+      "# Account Owner\n",
+    );
+
+    const { wizard } = build([{ value: "ts", label: "TypeScript", selected: true }], {
+      linkedAgents: [AGENT_CLAUDE],
+      previousChoices: {
+        [PULL_REQUEST_SECTION_ID]: CHOICE_NO,
+        [REVIEW_PERSPECTIVES_SECTION_ID]: ["security"],
+        [REVIEW_CYCLES_SECTION_ID]: "2",
+      },
+    });
+
+    expect(groupedSteps(wizard)).toEqual(ALL_GROUPED_STEPS);
+  });
 });
+
+interface AskedPrompt {
+  /** The id of the section the prompt's context names. */
+  readonly step: string | undefined;
+  readonly message: string;
+  readonly choices: readonly unknown[];
+  /** The preselected choice or shown default; the checked choices of a checkbox. */
+  readonly preset: unknown;
+}
+
+/** Records every prompt with the step its context names, its choices and its preset, and submits the preset like enter. */
+class RecordingPrompts implements Prompts {
+  readonly asked: AskedPrompt[] = [];
+  readonly contexts: (PromptContext | undefined)[] = [];
+
+  async select<Value>(
+    config: {
+      message: string;
+      choices: readonly SelectChoice<Value>[];
+      default?: Value;
+    },
+    context?: PromptContext,
+  ): Promise<Value> {
+    this.record(context, {
+      message: config.message,
+      choices: config.choices.map((choice) => choice.value),
+      preset: config.default,
+    });
+    const choice =
+      config.choices.find((candidate) => candidate.value === config.default) ??
+      config.choices[0];
+    if (choice === undefined) {
+      throw new Error("select without choices");
+    }
+    return choice.value;
+  }
+
+  async input(
+    config: { message: string; default?: string },
+    context?: PromptContext,
+  ): Promise<string> {
+    this.record(context, { message: config.message, choices: [], preset: config.default });
+    return "";
+  }
+
+  async checkbox<Value>(
+    config: { message: string; choices: readonly CheckboxChoice<Value>[] },
+    context?: PromptContext,
+  ): Promise<Value[]> {
+    const checked = config.choices
+      .filter((choice) => choice.checked)
+      .map((choice) => choice.value);
+    this.record(context, {
+      message: config.message,
+      choices: config.choices.map((choice) => choice.value),
+      preset: checked,
+    });
+    return checked;
+  }
+
+  /** The first prompt asked for each step, in asking order. */
+  firstPerStep(): AskedPrompt[] {
+    return this.asked.filter(
+      (prompt, index) =>
+        this.asked.findIndex((other) => other.step === prompt.step) === index,
+    );
+  }
+
+  private record(
+    context: PromptContext | undefined,
+    prompt: Omit<AskedPrompt, "step">,
+  ): void {
+    this.contexts.push(context);
+    this.asked.push({ step: context?.step?.section.id, ...prompt });
+  }
+}
 
 interface ScriptedAnswers {
   readonly agent?: string;
@@ -909,6 +1115,9 @@ function everyStage(agent: Agent): AgentsSetting {
     verify: agent,
   };
 }
+
+/** Ends the definition of done, verification commands, roles and projects lists, which are asked before the overnight stages. */
+const EMPTY_TEAM_LISTS = ["", "", "", ""];
 
 function discardingOutput(): Writable {
   return new Writable({ write: (_chunk, _encoding, done) => done() });
@@ -1197,7 +1406,7 @@ describe("runWizard", () => {
   it("returns any typed model name unchecked as the chosen models", async () => {
     const prompts = new ScriptedPrompts({
       repoAgents: [AGENT_COPILOT],
-      inputs: ["no-such-model", "", "", "", "  "],
+      inputs: [...EMPTY_TEAM_LISTS, "no-such-model", "", "", "", "  "],
     });
 
     const result = await runWizard(
@@ -1267,7 +1476,7 @@ describe("runWizard", () => {
   it("asks one effort per stage, also when the stage's model differs from the agent's default, and returns the typed efforts", async () => {
     const prompts = new ScriptedPrompts({
       repoAgents: [AGENT_COPILOT],
-      inputs: ["", "high", "", "", "", " xhigh ", "", "", "", "turbo"],
+      inputs: [...EMPTY_TEAM_LISTS, "", "high", "", "", "", " xhigh ", "", "", "", "turbo"],
     });
 
     const result = await runWizard(
@@ -1362,7 +1571,7 @@ describe("runWizard", () => {
   it("asks no second effort for a model typed for the same stage", async () => {
     const prompts = new ScriptedPrompts({
       repoAgents: [AGENT_CLAUDE],
-      inputs: ["my-model", "low"],
+      inputs: [...EMPTY_TEAM_LISTS, "my-model", "low"],
     });
 
     const result = await runWizard(
@@ -1690,5 +1899,58 @@ describe("runWizard", () => {
     });
 
     await expect(run).rejects.toMatchObject({ name: "ExitPromptError" });
+  });
+
+  it("asks every step's question with its choices and presets in group order", async () => {
+    const prompts = new RecordingPrompts();
+
+    await runWizard(wizardWithAllSections(), {
+      messages: config.wizard.messages,
+      fallback,
+      prompts,
+      context: { output: discardingOutput() },
+    });
+
+    expect(prompts.firstPerStep()).toEqual([
+      {
+        step: "agents",
+        message: "Coding Agents",
+        choices: [AGENT_COPILOT, AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX],
+        preset: [AGENT_COPILOT],
+      },
+      { step: "definition-of-done", message: "Definition of Done", choices: [], preset: undefined },
+      { step: "verification-commands", message: "Verification Commands", choices: [], preset: undefined },
+      { step: "user-roles", message: "Role name", choices: [], preset: undefined },
+      { step: "github-projects", message: "GitHub Projects", choices: [], preset: undefined },
+      { step: "languages", message: "Languages", choices: ["css", "ts"], preset: ["css"] },
+      { step: "stage-choices", message: "implement agent", choices: [AGENT_COPILOT], preset: undefined },
+      {
+        step: "review-perspectives",
+        message: "Review Perspectives",
+        choices: ["correctness", "security", "api", "performance", "accessibility", "maintainability"],
+        preset: ["correctness", "security", "api", "performance", "accessibility", "maintainability"],
+      },
+      { step: "review-cycles", message: "Review Cycles", choices: [], preset: "1" },
+      {
+        step: "verification-opens-pull-request",
+        message: "Pull Request After Verification",
+        choices: [CHOICE_YES, CHOICE_NO],
+        preset: CHOICE_YES,
+      },
+    ]);
+  });
+
+  it("hands every prompt the wizard's groups", async () => {
+    const wizard = wizardWithAllSections();
+    const prompts = new RecordingPrompts();
+
+    await runWizard(wizard, {
+      messages: config.wizard.messages,
+      fallback,
+      prompts,
+      context: { output: discardingOutput() },
+    });
+
+    expect(prompts.contexts.every((context) => context?.step?.groups === wizard.groups)).toBe(true);
   });
 });

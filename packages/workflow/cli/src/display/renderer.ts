@@ -1,9 +1,10 @@
 import process from "node:process";
 import { type Writable } from "node:stream";
 
-import { confirm, intro, isCancel, log, outro, select, spinner } from "@clack/prompts";
+import { confirm, intro, isCancel, log, select, spinner } from "@clack/prompts";
 
 import { fill, type Messages } from "../config/index.js";
+import { promptCancelled } from "./cancellation.js";
 import { FACE_PAUSE_MS, Owl, type OwlFace, type OwlInput } from "./owl.js";
 import { Palette } from "./palette.js";
 import {
@@ -19,11 +20,6 @@ import { sanitize } from "./sanitize.js";
 export type Output = NodeJS.WriteStream;
 
 const LIST_INDENT = "  ";
-
-/** Throws the same error the guard recognises as a Ctrl+C cancellation. */
-function cancelled(): Error {
-  return Object.assign(new Error("cancelled"), { name: "ExitPromptError" });
-}
 
 /**
  * Writes the installer's output with @clack/prompts: the left-rail guide,
@@ -60,11 +56,6 @@ export class Renderer {
     intro(this.palette.title(this.text(this.messages.introTitle, values)), { output: this.output });
     log.message(this.text(this.messages.introSubtitle, values), { output: this.output });
     log.message(this.text(this.messages.intro, values), { output: this.output });
-  }
-
-  /** Prints the closing block with the next steps; values fill its placeholders. */
-  outro(values: Readonly<Record<string, string>>): void {
-    outro(this.text(this.messages.outro, values), { output: this.output });
   }
 
   info(text: string): void {
@@ -106,25 +97,23 @@ export class Renderer {
   }
 
   /**
-   * Stops the owl with its final face — love pauses so the user can see it —
-   * then prints the warnings and install output, then the failure or, on
-   * success, the outro.
+   * Shows how the install ended: the warnings, then the failure after the
+   * shocked owl, or the owl in love saying how to start — printed once
+   * after the full-screen setup, which never started this owl. The lines of
+   * every file written are left out, as the project's diff shows them.
    */
   installSummary(summary: InstallSummary): void {
-    this.dispose(summary.failure === undefined ? "love" : "shocked", summary.failure === undefined ? FACE_PAUSE_MS : 0);
+    const failed = summary.failure !== undefined;
+    if (failed) {
+      this.dispose("shocked");
+    } else {
+      this.owl?.finish("love", FACE_PAUSE_MS);
+    }
     summary.warnings.forEach((warning) => this.warn(warning));
-    summary.lines.forEach((line) => {
-      if (line.warning) {
-        this.warn(line.text);
-      } else {
-        log.step(sanitize(line.text), { output: this.output });
-      }
-    });
+    summary.lines.filter((line) => line.warning).forEach((line) => this.warn(line.text));
     if (summary.failure !== undefined) {
       log.error(sanitize(summary.failure), { output: this.output });
-      return;
     }
-    this.outro(summary.outroValues);
   }
 
   /** Stops the owl, showing face when given; without one (Ctrl+C) it just clears. When pauseMs is given with a face, the face stays visible for that long. Safe to call more than once. */
@@ -132,8 +121,12 @@ export class Renderer {
     this.owl?.stop(face, pauseMs);
   }
 
-  /** Shows the shocked owl with an "Are you really sure?" speech bubble; the owl stays visible until dispose is called. */
+  /**
+   * Shows the shocked owl with an "Are you really sure?" speech bubble; the owl stays visible until dispose is called.
+   * Starts the owl first, as the mode menu of the full-screen shell asks without it.
+   */
   unsure(): void {
+    this.startOwl();
     this.owl?.unsure();
   }
 
@@ -150,7 +143,7 @@ export class Renderer {
       output: this.output,
     });
     if (isCancel(result)) {
-      throw cancelled();
+      throw promptCancelled();
     }
     return result;
   }
@@ -167,7 +160,7 @@ export class Renderer {
       output: this.output,
     });
     if (isCancel(result)) {
-      throw cancelled();
+      throw promptCancelled();
     }
     return result;
   }

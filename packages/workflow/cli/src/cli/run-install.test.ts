@@ -11,7 +11,7 @@ import {
   MODEL_STAGES,
   REVIEW_PERSPECTIVE_IDS,
 } from "../config/index.js";
-import { MODE_INSTALL } from "../display/index.js";
+import { MODE_INSTALL, MODE_UNINSTALL } from "../display/index.js";
 import type { CheckboxChoice, Prompts, SelectChoice } from "../wizard/index.js";
 import { EXIT_ERROR, EXIT_OK } from "./index.js";
 import {
@@ -28,6 +28,28 @@ import {
 } from "./run.test-harness.js";
 
 let harness: Harness;
+
+const ENTER_ALTERNATE_SCREEN = "\u001b[?1049h";
+
+/** A full-screen run in a 70×20 terminal, below the 80×24 minimum. */
+const BELOW_MINIMUM_FULL_SCREEN = {
+  fullScreen: true,
+  columns: 70,
+  rows: 20,
+} as const;
+
+/** Opts into the inline shell instead of the full-screen one. */
+const INLINE_OPT_IN = { env: { YAAWN_INLINE: "1" } } as const;
+
+/**
+ * A full-screen run gets no scripted wizard prompts, so the inline runs go
+ * through uninstall: its mode menu and confirmation are the only questions,
+ * and the scripted renderer answers both.
+ */
+const UNINSTALL_WITHOUT_WIZARD_PROMPTS = {
+  mode: MODE_UNINSTALL,
+  confirm: true,
+} as const;
 
 beforeEach(async () => {
   harness = await newHarness();
@@ -46,7 +68,7 @@ const SPEECH_TEXT = "Let me help you setup yaawn.";
 
 const OWL_EYES_OPEN = `,___,    ╭${"─".repeat(SPEECH_TEXT.length + 2)}╮\n(◉,◉)   < ${SPEECH_TEXT}  │\n(   )    ╰${"─".repeat(SPEECH_TEXT.length + 2)}╯\n-"-"-\n`;
 
-const LOVE_SPEECH_TEXT = "All done. Happy coding!";
+const LOVE_SPEECH_TEXT = "Start your first story with /yaawn-refine";
 
 const OWL_IN_LOVE = `,___,    ╭${"─".repeat(LOVE_SPEECH_TEXT.length + 2)}╮\n(♥,♥)   < ${LOVE_SPEECH_TEXT}  │\n(   )    ╰${"─".repeat(LOVE_SPEECH_TEXT.length + 2)}╯\n-"-"-\n`;
 
@@ -616,21 +638,6 @@ describe("run: install", () => {
       ".github/instructions/yaawn",
       "../../.yaawn/instructions",
     );
-    expect(copilot.stdout).toContain(
-      fill(harness.messages().linkCreated, {
-        path: ".github/skills",
-        target: "../.yaawn/skills",
-      }),
-    );
-    expect(
-      copilot.stdout.split(
-        fill(harness.messages().synced, { target: ".yaawn" }),
-      ).length - 1,
-    ).toBe(1);
-    expect(copilot.stdout).toContain(
-      fill(harness.messages().synced, { target: ".github" }),
-    );
-    expect(copilot.stdout).not.toMatch(/Synced (agents|yaawn|github)\//);
 
     const claude = await harness.run(["--agent", "claude"], {
       mode: MODE_INSTALL,
@@ -754,6 +761,74 @@ describe("run: install", () => {
     expect(outcome.stdout).toContain(OWL_SHOCKED);
   });
 
+  it("exits with an error naming the minimum and the current size in a terminal smaller than 80×24", async () => {
+    const { code, stderr } = await harness.run([], { fullScreen: true, columns: 70, rows: 20 });
+
+    expect({ code, stderr }).toEqual({
+      code: EXIT_ERROR,
+      stderr: expect.stringContaining(
+        "The setup needs a terminal of at least 80×24 (columns × rows); this one is 70×20.",
+      ) as string,
+    });
+  });
+
+  it("leaves the terminal as it was in a terminal smaller than 80×24", async () => {
+    const { stdout } = await harness.run([], { fullScreen: true, columns: 70, rows: 20 });
+
+    expect(stdout).toBe("");
+  });
+
+  it("names the YAAWN_INLINE=1 opt-in in the error for a terminal smaller than 80×24", async () => {
+    const { stderr } = await harness.run([], { fullScreen: true, columns: 70, rows: 20 });
+
+    expect(stderr).toContain("run it with YAAWN_INLINE=1 to set it up inline");
+  });
+
+  it("completes inline in a terminal smaller than 80×24 when YAAWN_INLINE is 1", async () => {
+    await harness.installWithOwnFiles();
+
+    const { code } = await harness.run([], {
+      ...BELOW_MINIMUM_FULL_SCREEN,
+      ...INLINE_OPT_IN,
+      ...UNINSTALL_WITHOUT_WIZARD_PROMPTS,
+    });
+
+    expect(code).toBe(EXIT_OK);
+  });
+
+  it("never enters the alternate screen when YAAWN_INLINE is 1", async () => {
+    await harness.installWithOwnFiles();
+
+    const { stdout } = await harness.run([], {
+      ...BELOW_MINIMUM_FULL_SCREEN,
+      ...INLINE_OPT_IN,
+      ...UNINSTALL_WITHOUT_WIZARD_PROMPTS,
+    });
+
+    expect(stdout).not.toContain(ENTER_ALTERNATE_SCREEN);
+  });
+
+  it("stays full-screen and fails closed in a terminal smaller than 80×24 when YAAWN_INLINE is not exactly 1", async () => {
+    const { code } = await harness.run([], {
+      ...BELOW_MINIMUM_FULL_SCREEN,
+      env: { YAAWN_INLINE: "true" },
+    });
+
+    expect(code).toBe(EXIT_ERROR);
+  });
+
+  it("leaves the written files out of the output, as the project's diff shows them", async () => {
+    const { stdout } = await harness.run([]);
+
+    expect(stdout).not.toContain(
+      fill(harness.messages().linkCreated, {
+        path: ".github/skills",
+        target: "../.yaawn/skills",
+      }),
+    );
+    expect(stdout).not.toContain(fill(harness.messages().synced, { target: ".yaawn" }));
+  });
+
   it("shows the owl with open eyes before the welcome", async () => {
     const outcome = await harness.run([]);
 
@@ -776,7 +851,7 @@ describe("run: install", () => {
   it("shows the love speech bubble next to the in-love owl", async () => {
     const outcome = await harness.run([]);
 
-    expect(outcome.stdout).toContain("All done. Happy coding!");
+    expect(outcome.stdout).toContain("Start your first story with /yaawn-refine");
   });
 
   it("links the Vibe skills folder without touching AGENTS.md", async () => {

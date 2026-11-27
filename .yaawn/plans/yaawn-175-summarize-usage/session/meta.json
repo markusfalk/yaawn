@@ -1,0 +1,39 @@
+{
+  "session_id": "d0d03e43-8e4c-5918-2394-48296daf605f",
+  "parent_session_id": null,
+  "start_time": "2026-11-27T16:38:40.462000+00:00",
+  "end_time": "2026-11-27T16:39:48.510000+00:00",
+  "git_commit": null,
+  "git_branch": null,
+  "environment": {
+    "working_directory": "/Users/markusfalk/projects/yaawn/yaawn-175-setup-wizard-groups-its-steps-and-says-w"
+  },
+  "origin_directory": "/Users/markusfalk/projects/yaawn/yaawn-175-setup-wizard-groups-its-steps-and-says-w",
+  "username": "markusfalk",
+  "child_sessions": [],
+  "loops": [],
+  "title": null,
+  "title_source": "auto",
+  "bumped_at": "2026-11-27T16:38:40.688740+00:00",
+  "pinned_at": null,
+  "archived_at": null,
+  "unseen_at": "2026-11-27T16:39:48.519478+00:00",
+  "seen_at": null,
+  "experiments": null,
+  "config": {
+    "active_model": "mistral-large-4-0",
+    "model_name": "mistral-large-4-0"
+  },
+  "runtime_path": "session_api",
+  "runtime": "local",
+  "import_provenance": null,
+  "created_worktree": null,
+  "project": null,
+  "artifacts": [],
+  "worktrees": [],
+  "owed_replies": [],
+  "pending_context_notes": [],
+  "repository_root": "/Users/markusfalk/projects/yaawn",
+  "checkout_root": "/Users/markusfalk/projects/yaawn/yaawn-175-setup-wizard-groups-its-steps-and-says-w",
+  "skill_pins": []
+}

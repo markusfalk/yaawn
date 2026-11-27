@@ -69,6 +69,10 @@ interface Script {
   readonly terminal?: boolean;
   /** The width stdout reports; unknown when omitted. */
   readonly columns?: number;
+  /** The height stdout reports; unknown when omitted. */
+  readonly rows?: number;
+  /** Runs the full-screen shell instead of answering with prompts; prompts is ignored with it. */
+  readonly fullScreen?: boolean;
   /** Whether stdout is a terminal that supports colours. */
   readonly colors?: boolean;
   readonly env?: Readonly<Record<string, string>>;
@@ -84,12 +88,14 @@ interface RunOutcome {
 class TextSink extends Writable {
   text = "";
   readonly columns: number | undefined;
+  readonly rows: number | undefined;
   readonly isTTY: boolean | undefined;
   private readonly colors: boolean;
 
   constructor(script: Script = {}) {
     super();
     this.columns = script.columns;
+    this.rows = script.rows;
     this.isTTY = script.colors;
     this.colors = script.colors === true;
   }
@@ -203,7 +209,7 @@ export class Harness {
       env: { INIT_CWD: this.projectRoot, ACCESSIBLE: "1", ...script.env },
       cwd: () => path.join(this.projectRoot, "unused"),
       isTTY: () => script.terminal ?? true,
-      prompts: script.prompts ?? acceptingPrompts,
+      ...(script.fullScreen === true ? {} : { prompts: script.prompts ?? acceptingPrompts }),
       createUi: (messages, brandColor, output, input, env) =>
         new ScriptedRenderer(
           messages,

@@ -337,6 +337,27 @@ describe("Section stage agents", () => {
 
     expect(section.chosenAgents()).toEqual({ implement: AGENT_CLAUDE, fix: AGENT_VIBE });
   });
+
+  it("brings back an option an earlier narrowing dropped", () => {
+    const section = new Section(spec(KIND_STAGE_CHOICES), { options: STAGE_AGENT_OPTIONS });
+
+    section.keepOptions([AGENT_COPILOT]);
+    section.keepOptions([AGENT_COPILOT, AGENT_CLAUDE]);
+
+    expect(section.options.map((offered) => offered.value)).toEqual([AGENT_COPILOT, AGENT_CLAUDE]);
+  });
+
+  it("falls back to the saved agent once the agent chosen in this run is no longer an option", () => {
+    const section = new Section(spec(KIND_STAGE_CHOICES), {
+      options: STAGE_AGENT_OPTIONS,
+      previousAgents: { implement: AGENT_COPILOT },
+    });
+    section.setStageAgent("implement", AGENT_CLAUDE);
+
+    section.keepOptions([AGENT_COPILOT]);
+
+    expect(section.stageAgent("implement")).toBe(AGENT_COPILOT);
+  });
 });
 
 describe("Section models", () => {

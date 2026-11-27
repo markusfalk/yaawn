@@ -53,9 +53,23 @@ export interface WizardFallback {
   readonly languages: readonly string[];
 }
 
-/** The ordered wizard sections. */
+/**
+ * One group of asked sections in asking order: its title and its sharing
+ * text — whether the group's answers are shared with the team or stay on
+ * this machine.
+ */
+export interface WizardGroup {
+  readonly title: string;
+  readonly sharing: string;
+  readonly sections: readonly Section[];
+}
+
+/** The ordered wizard sections and the groups they are asked in; a wizard without groups asks its sections ungrouped. */
 export class Wizard {
-  constructor(readonly sections: readonly Section[]) {}
+  constructor(
+    readonly sections: readonly Section[],
+    readonly groups: readonly WizardGroup[] = [],
+  ) {}
 
   get length(): number {
     return this.sections.length;

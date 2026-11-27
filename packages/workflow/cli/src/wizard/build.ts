@@ -14,6 +14,7 @@ import {
   KIND_TEXT_LIST,
   MODEL_STAGES,
   type Section as SectionSpec,
+  type SectionGroup,
   wholeNumberFromOne,
 } from "../config/index.js";
 import { formatFor, parseItems } from "./items.js";
@@ -25,7 +26,7 @@ import {
   type SectionEffort,
   type SectionModels,
 } from "./section.js";
-import { Wizard } from "./wizard.js";
+import { Wizard, type WizardGroup } from "./wizard.js";
 
 /** A text-list section's output file; content is undefined when it exists neither in the project nor in the package. */
 export interface SeededFile {
@@ -96,7 +97,8 @@ export interface BuildOutput {
  * and efforts of every agent, as each stage resolves them against its
  * own agent. An options-multiselect section checks its saved values, else
  * every option; a number section presets its saved number, else its
- * default; both carry the note given for them.
+ * default; both carry the note given for them. Each configured group keeps
+ * only its asked sections, and a group without any is left out.
  */
 export function buildWizard(config: Config, input: BuildInput): BuildOutput {
   const sections: Section[] = [];
@@ -157,7 +159,24 @@ export function buildWizard(config: Config, input: BuildInput): BuildOutput {
       }
     }
   }
-  return { wizard: new Wizard(sections), skipped };
+  return {
+    wizard: new Wizard(sections, askedGroups(config.wizard.groups, sections)),
+    skipped,
+  };
+}
+
+/** The configured groups resolved against the asked sections; a skipped section leaves its group, an empty group drops out. */
+function askedGroups(
+  groups: readonly SectionGroup[],
+  sections: readonly Section[],
+): WizardGroup[] {
+  return groups
+    .map((group) => ({
+      title: group.title,
+      sharing: group.sharing,
+      sections: sections.filter((section) => group.sections.includes(section.id)),
+    }))
+    .filter((group) => group.sections.length > 0);
 }
 
 /** The saved choice of the section, ignoring inherited keys. */

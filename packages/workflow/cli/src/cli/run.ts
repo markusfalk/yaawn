@@ -1,5 +1,8 @@
+import { Writable } from "node:stream";
+
 import {
   agents,
+  type Config,
   fill,
   loadConfig,
   type Messages,
@@ -10,10 +13,12 @@ import {
   type Output,
   type OwlInput,
   Renderer,
+  Screen,
+  TerminalTooSmallError,
 } from "../display/index.js";
 import { type MetricsConfig, runMetrics } from "../metrics/index.js";
 import type { GhRunner } from "../metrics/outcomes.js";
-import { clackPrompts, type Prompts } from "../wizard/index.js";
+import { clackPrompts, type Prompts, ScreenPrompts } from "../wizard/index.js";
 import { type Options, parseArgs } from "./args.js";
 import {
   describeError,
@@ -33,6 +38,7 @@ import {
 import { Installer } from "./install.js";
 import { resolvePackageRoot } from "./package-root.js";
 import { resolveProjectRoot } from "./project-root.js";
+import { ScreenUi } from "./screen-ui.js";
 import type { Session, Ui, WizardPrompts } from "./session.js";
 import { Uninstaller } from "./uninstall.js";
 import { helpText, versionText } from "./version.js";
@@ -46,11 +52,20 @@ export interface RunDeps {
   readonly cwd: () => string;
   /** Reports whether stdin and stdout are both terminals. */
   readonly isTTY: () => boolean;
-  /** The wizard's prompt functions; @clack/prompts by default. */
+  /**
+   * Picks the shell. Given, the run stays inline: the wizard asks with these
+   * prompts and createUi's renderer draws everything else. Omitted, the run
+   * uses the full-screen shell and its own prompts, unless env opts into the
+   * inline shell, which then asks with @clack/prompts.
+   */
   readonly prompts?: Prompts;
   /** Runs gh for the metrics report; without it the report shows the logged outcomes only. */
   readonly gh?: GhRunner;
-  /** Creates the renderer that prints, animates the owl and asks the mode and uninstall questions; Renderer by default. */
+  /**
+   * Creates the inline renderer; Renderer by default. The inline shell draws
+   * everything with it; the full-screen shell uses it only for the uninstall
+   * and the summary printed after the screen is left.
+   */
   readonly createUi?: (
     messages: Messages,
     brandColor: string,
@@ -90,25 +105,84 @@ async function runChecked(options: Options, deps: RunDeps): Promise<ExitCode> {
     return early;
   }
   const createUi = deps.createUi ?? createRenderer;
+  const inline = createUi(
+    messages,
+    config.settings.brandColor,
+    deps.stdout,
+    deps.stdin,
+    deps.env,
+  );
+  const shell: Shell =
+    deps.prompts === undefined && !isInlineRequested(deps.env)
+      ? fullScreenShell(config, inline, deps)
+      : inlineShell(inline, deps.prompts ?? clackPrompts, deps);
   const session: Session = {
     config,
     packageRoot,
     projectRoot: resolveProjectRoot(deps.env, deps.cwd()),
     version,
-    ui: createUi(
-      messages,
-      config.settings.brandColor,
-      deps.stdout,
-      deps.stdin,
-      deps.env,
-    ),
+    ui: shell.ui,
     templates,
   };
-  const wizardPrompts: WizardPrompts = {
-    prompts: deps.prompts ?? clackPrompts,
-    context: { input: deps.stdin, output: deps.stdout },
+  return new Dispatcher(session, shell.wizardPrompts, deps.stderr).dispatch(
+    options,
+  );
+}
+
+/** What the flows draw with and the wizard asks with. */
+interface Shell {
+  readonly ui: Ui;
+  readonly wizardPrompts: WizardPrompts;
+}
+
+/** Opts into the inline shell, which works at any terminal size; only exactly "1" opts in. */
+const INLINE_ENV = "YAAWN_INLINE";
+
+function isInlineRequested(env: NodeJS.ProcessEnv): boolean {
+  return env[INLINE_ENV] === "1";
+}
+
+/** The inline shell: the renderer draws everything and the wizard asks below it, at any terminal size. */
+function inlineShell(inline: Ui, prompts: Prompts, deps: RunDeps): Shell {
+  return {
+    ui: inline,
+    wizardPrompts: {
+      prompts,
+      context: { input: deps.stdin, output: deps.stdout },
+    },
   };
-  return new Dispatcher(session, wizardPrompts, deps.stderr).dispatch(options);
+}
+
+/**
+ * The full-screen shell: the intro, the mode menu, the spinner, the summary
+ * and every wizard step are drawn in the alternate screen; the uninstall runs
+ * inline. The wizard's inline lines are discarded, as the shell draws every
+ * step itself and nothing else may write into the alternate screen.
+ * ScreenPrompts owns the breadcrumb's group titles: every configured group
+ * until the wizard is built, then the wizard's asked groups.
+ */
+function fullScreenShell(config: Config, inline: Ui, deps: RunDeps): Shell {
+  const { messages } = config.wizard;
+  const groups = config.wizard.groups.map((group) => group.title);
+  const screen = new Screen({
+    messages,
+    output: deps.stdout,
+    input: deps.stdin,
+    brandColor: config.settings.brandColor,
+    env: deps.env,
+  });
+  const prompts = new ScreenPrompts(screen, messages, groups);
+  return {
+    ui: new ScreenUi({ screen, prompts, inline, messages }),
+    wizardPrompts: {
+      prompts,
+      context: { input: deps.stdin, output: discardingOutput() },
+    },
+  };
+}
+
+function discardingOutput(): Writable {
+  return new Writable({ write: (_chunk, _encoding, done) => done() });
 }
 
 function createRenderer(
@@ -200,7 +274,7 @@ class Dispatcher {
           try {
             return await uninstaller.run(installed);
           } finally {
-            this.session.ui.dispose();
+            await this.session.ui.dispose();
           }
         }
         return undefined;
@@ -235,7 +309,12 @@ class Dispatcher {
     );
   }
 
-  /** Ctrl+C at a prompt prints cancelledText and exits 130; any other error prints one described line and exits 1. */
+  /**
+   * Ctrl+C at a prompt prints cancelledText and exits 130; a terminal below
+   * the minimum size prints the size error as it is and exits 1; any other
+   * error prints one described line and exits 1. The full-screen shell is
+   * left before, so every line lands on the normal screen.
+   */
   private async guard<T>(
     action: () => Promise<T>,
     cancelledText: string,
@@ -247,6 +326,10 @@ class Dispatcher {
       if (isPromptCancellation(error)) {
         printError(this.stderr, cancelledText);
         return EXIT_INTERRUPTED;
+      }
+      if (error instanceof TerminalTooSmallError) {
+        printError(this.stderr, error.message);
+        return EXIT_ERROR;
       }
       printError(this.stderr, describe(error));
       return EXIT_ERROR;

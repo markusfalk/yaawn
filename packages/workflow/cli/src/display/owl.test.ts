@@ -11,6 +11,7 @@ import {
   type OwlFace,
   READING_INTERVAL_MS,
   READING_TIMEOUT_MS,
+  SITTING_POSES,
 } from "./owl.js";
 
 const ESC = "\u001b";
@@ -28,7 +29,7 @@ const SPEECH_BUBBLE = [
   `< ${SPEECH_TEXT}  │`,
   ` ╰${"─".repeat(SPEECH_TEXT.length + 2)}╯`,
 ];
-const LOVE_SPEECH_TEXT = "All done. Happy coding!";
+const LOVE_SPEECH_TEXT = "Start your first story with /yaawn-refine";
 const LOVE_SPEECH_BUBBLE = [
   ` ╭${"─".repeat(LOVE_SPEECH_TEXT.length + 2)}╮`,
   `< ${LOVE_SPEECH_TEXT}  │`,
@@ -874,4 +875,14 @@ describe("isStaticTerminal", () => {
       expect(isStaticTerminal(terminal, { ACCESSIBLE: value })).toBe(true);
     },
   );
+});
+
+describe("Owl: poses of the full-screen setup", () => {
+  it("draws the in-love owl of owl.md on success", () => {
+    expect([...SITTING_POSES.love]).toEqual(IN_LOVE);
+  });
+
+  it("draws the shocked owl of owl.md on cancel or error", () => {
+    expect([...SITTING_POSES.shocked]).toEqual(SHOCKED);
+  });
 });

@@ -4,6 +4,8 @@ const RESET_FOREGROUND = "\u001b[39m";
 const BOLD = "\u001b[1m";
 const RESET_BOLD_FAINT = "\u001b[22m";
 const FAINT = "\u001b[2m";
+const UNDERLINE = "\u001b[4m";
+const RESET_UNDERLINE = "\u001b[24m";
 const YELLOW = "\u001b[33m";
 const RED = "\u001b[31m";
 const ORANGE = "#ff8700";
@@ -26,6 +28,10 @@ export class Palette {
   /** Whether the styles write colour codes; false for NO_COLOR and terminals without colour. */
   readonly colors: boolean;
   readonly title: Paint;
+  /** Bold, without the brand colour: a heading below a title. */
+  readonly heading: Paint;
+  /** The title, underlined: the focused choice of a list. */
+  readonly selected: Paint;
   readonly brand: Paint;
   readonly muted: Paint;
   readonly warning: Paint;
@@ -39,6 +45,8 @@ export class Palette {
     const brandCode = colors ? foregroundCode(brandColor, target) : undefined;
     this.brand = brandCode === undefined ? plain : wrap(brandCode, RESET_FOREGROUND);
     this.title = colors ? (text) => wrap(BOLD, RESET_BOLD_FAINT)(this.brand(text)) : plain;
+    this.heading = colors ? wrap(BOLD, RESET_BOLD_FAINT) : plain;
+    this.selected = colors ? (text) => wrap(UNDERLINE, RESET_UNDERLINE)(this.title(text)) : plain;
     this.muted = colors ? wrap(FAINT, RESET_BOLD_FAINT) : plain;
     this.warning = colors ? wrap(YELLOW, RESET_FOREGROUND) : plain;
     this.danger = colors ? wrap(RED, RESET_FOREGROUND) : plain;

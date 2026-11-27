@@ -52,7 +52,7 @@ describe("run: help and version", () => {
         `${helpText(harness.messages(), FIXTURE_VERSION)}\n`,
       );
       expect(outcome.stdout).toContain(
-        "passing verification opens a pull request (default yes; saved in",
+        "passing verification opens a pull request\n(default yes); these answers are saved in .yaawn/yaawn-settings.json.",
       );
       expect(outcome.stdout).toContain(".yaawn/yaawn-settings.json");
       await harness.expectProjectEmpty();

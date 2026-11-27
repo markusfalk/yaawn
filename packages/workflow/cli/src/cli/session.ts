@@ -1,23 +1,26 @@
 import type { Config } from "../config/index.js";
-import type { Renderer } from "../display/index.js";
+import type { InstallSummary, OwlFace, Renderer } from "../display/index.js";
 import type { PromptContext, Prompts } from "../wizard/index.js";
 import type { ErrorTemplates } from "./errors.js";
 
-/** The renderer methods the installer uses; Renderer satisfies it, tests can replace it. */
+/** The renderer methods the installer uses; Renderer and ScreenUi satisfy it, tests can replace it. */
 export type Ui = Pick<
   Renderer,
   | "intro"
   | "installing"
-  | "installSummary"
   | "chooseMode"
   | "confirmUninstall"
   | "uninstalling"
   | "uninstallCancelled"
   | "nothingToRemove"
   | "uninstallSummary"
-  | "dispose"
   | "unsure"
->;
+> & {
+  /** Shows the install summary; the full-screen ui settles once it has held its final frame and left the screen. */
+  installSummary(summary: InstallSummary): void | Promise<void>;
+  /** Tears the owl down, showing face when given; the full-screen ui settles once it has held the shocked owl and left the screen. */
+  dispose(face?: OwlFace): void | Promise<void>;
+};
 
 /** What every flow of one run shares, resolved and validated before anything is written. */
 export interface Session {
