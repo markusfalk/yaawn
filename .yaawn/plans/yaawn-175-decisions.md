@@ -18,7 +18,7 @@
 - Empty group: No criterion — every group always has at least one step that is asked (from issue)
 - Wording: Plain words plus the git term — unmistakable for a Developer (from issue)
 - Closing message: It names the choice of coding agents and the Overnight run answers as staying on this machine and says each teammate sets their own; no what-to-commit list — it is the last thing read; unclear what to commit is not a real pain (from issue)
-- Out of scope: The questions inside the steps, where answers land, how the Developer moves through the wizard, and the order inside Team content stay as today — the story changes only order and orientation (from issue)
+- Out of scope: The questions inside the steps, where answers land, and the order inside Team content stay as today — the story changes only order and orientation (from issue) (superseded: full-screen layout is now in scope — see Full-screen shell below)
 - Story text: States the need — knowing how far along and whether answers are shared — not the solution — groups are one answer to the need and live in the acceptance criteria (from issue)
 - Upkeep: Every future wizard step sits in exactly one group, and step lists, counters, and shared-or-local lines are kept true — accepted: orientation pays off again with every new step (from issue)
 - Value type: Customer — makes yaawn easier to use for the people already using it (from issue)
@@ -88,3 +88,21 @@
 ## Decisions
 
 - Files to change: `packages/workflow/config/wizard.json`, `packages/workflow/cli/src/config/wizard.ts`, `packages/workflow/cli/src/config/messages.ts`, `packages/workflow/cli/src/wizard/build.ts`, `packages/workflow/cli/src/wizard/wizard.ts`, `packages/workflow/cli/src/wizard/prompts.ts`, `packages/workflow/cli/src/wizard/prompts.test.ts`, `packages/workflow/cli/src/wizard/wizard.test.ts`, `packages/workflow/cli/src/config/config.test.ts`, `packages/workflow/cli/src/cli/run.test-harness.ts`, `packages/workflow/cli/src/cli/run-install.test.ts`, `packages/workflow/cli/src/cli/run.test.ts`
+
+## Decisions
+
+- Scope change (product owner): full-screen installer layout is folded into #175 — the earlier "how the Developer moves through the wizard stays as today" decision is superseded; the story's acceptance criteria gain full-screen criteria (added to the issue)
+- Full-screen shell: the whole install flow (intro, mode choice, wizard, spinner, summary/outro) runs in the alternate screen buffer (1049h); metrics stays inline — it is a different command with its own picker
+- Layout: top bar = breadcrumb showing the three groups only (Coding agents › Team content › Overnight run), done groups marked ◇, current highlighted, upcoming dim; bottom bar = help, one row plus separator; left panel = the owl, pinned and animating; right panel = content area (group openings, step headings `Step {n} of {m} — {title}`, descriptions, prompts)
+- Help bar: context-sensitive — choice prompts (select/checkbox) show `↑/↓ navigate · space select · enter submit · ctrl+c cancel`, text inputs show `enter submit · ctrl+c cancel`
+- Minimum terminal size: 80 columns × 24 rows, checked at start and on every resize; below minimum the installer fails closed — error exit naming the minimum and the current size, alternate screen restored cleanly (no inline fallback)
+- Owl panel: state poses only — happy while asking, shocked on cancel/error, in-love on success — pinned to the left panel; no per-group poses
+- Rendering: hand-rolled ANSI, zero new dependencies — extends the owl's existing technique (DECSTBM scroll regions, save/restore cursor, resize handling) with the alternate screen buffer; the wizard keeps talking to the replaceable `Prompts` interface (select/input/checkbox) in cli/src/wizard/prompts.ts, and a full-screen Prompts/Renderer implementation sits behind it, so the wizard logic and its fake-Prompts tests stay unchanged
+- Group openings in full-screen: when a group starts, the content area renders the group opening as decided (name, `Group {index} of {total}`, shared-or-local line, step list of asked steps) and each step its `Step {n} of {m} — {title}` heading; the breadcrumb bar itself shows groups only, no step list
+- Intro/outro: the intro title block and the outro (with the closing note) render as full-screen frames — the outro is the final frame, then the alternate screen exits and the terminal returns to normal
+- Verification: frame-based tests at the Renderer/Prompts boundary — drive the full-screen implementation against a fake 80×24 output stream and assert frames with ANSI codes stripped (the owl.test.ts recorder pattern), plus fake keypress input; the existing fake-Prompts wizard tests stay unchanged because the wizard logic is untouched
+- Security (A03/A05/A10): no new dependency; all rendered text (breadcrumb, group texts, step titles, help bar) passes through the same sanitize() as today; the alternate screen is restored on every exit path including ctrl+c, errors and the too-small-terminal exit — fail closed, no half-drawn screen, no leaked escape sequences
+
+## Decisions
+
+- Files to change (updated with full-screen): `packages/workflow/config/wizard.json`, `packages/workflow/cli/src/config/wizard.ts`, `packages/workflow/cli/src/config/messages.ts`, `packages/workflow/cli/src/wizard/build.ts`, `packages/workflow/cli/src/wizard/wizard.ts`, `packages/workflow/cli/src/wizard/prompts.ts`, `packages/workflow/cli/src/display/screen.ts` (new full-screen shell: alternate buffer, breadcrumb bar, help bar, owl panel, content area, min-size check), `packages/workflow/cli/src/display/renderer.ts`, `packages/workflow/cli/src/display/owl.ts`, `packages/workflow/cli/src/cli/run.ts`, `packages/workflow/cli/src/cli/install.ts`, `packages/workflow/cli/src/display/screen.test.ts` (new), `packages/workflow/cli/src/display/owl.test.ts`, `packages/workflow/cli/src/wizard/prompts.test.ts`, `packages/workflow/cli/src/wizard/wizard.test.ts`, `packages/workflow/cli/src/config/config.test.ts`, `packages/workflow/cli/src/cli/run.test-harness.ts`, `packages/workflow/cli/src/cli/run-install.test.ts`, `packages/workflow/cli/src/cli/run.test.ts`
