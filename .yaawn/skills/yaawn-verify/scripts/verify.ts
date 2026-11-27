@@ -58,6 +58,7 @@ import {
   currentToplevel,
   uncommittedChanges,
 } from "../../../lib/yaawn-worktrees.js";
+import { saveCriteriaTicks } from "./criteria-ticks.js";
 import {
   assignIfUnassigned,
   createPullRequest,
@@ -128,7 +129,7 @@ export interface WorktreeRemover extends RemovalProbe {
 
 const suitesSetupHint = `set them up with \`npx @yaawn/workflow\` or edit ${suitesPath}`;
 const usage =
-  "Usage: npx tsx .yaawn/skills/yaawn-verify/scripts/verify.ts <preflight|resolve-main|abort-main|step|summary|finish|reset-group-labels|remove-worktree> <issue> [<step>]";
+  "Usage: npx tsx .yaawn/skills/yaawn-verify/scripts/verify.ts <preflight|resolve-main|abort-main|step|summary|finish|clear-criteria|reset-group-labels|remove-worktree> <issue> [<step>]";
 const removalLinePrefix = "worktree removal:";
 export const pullRequestNotEnabledNotice =
   "pull request creation is not enabled — enable it by re-running `npx @yaawn/workflow`";
@@ -394,7 +395,13 @@ export async function preflight(
   const suites = loadSuites();
   printSuites(suites);
   const main = failures.length === 0 ? mainUpdateBeforeVerification(parent) : "go";
-  if (main === "go") failures.push(...overnightVerificationFailures(parent, suites));
+  if (main === "go") {
+    const overnightFailures = overnightVerificationFailures(parent, suites);
+    const onlyOvernightFailed =
+      failures.length === 0 && overnightFailures.length > 0;
+    if (onlyOvernightFailed) await clearCriteriaOrWarn(parent);
+    failures.push(...overnightFailures);
+  }
   printFailures(failures);
   await printUncommittedChanges();
   return failures.length === 0 && main === "go";
@@ -472,8 +479,16 @@ export async function summary(
   writeSummary(issue, targets, results);
   printSummary(issue, results);
   const passed = allPassed(results);
-  if (!passed) await moveStateLabel(issue, { back: "implement" });
+  if (!passed) {
+    await clearCriteriaOrWarn(issue);
+    await moveStateLabel(issue, { back: "implement" });
+  }
   return passed;
+}
+
+export async function clearCriteriaOrWarn(issue: number): Promise<void> {
+  const warning = await saveCriteriaTicks(issue, "clear");
+  if (warning !== null) console.log(warning);
 }
 
 function summaryGuardFailures(issue: number): string[] {
@@ -638,12 +653,23 @@ export async function finish(
     printFailures(failures);
     return false;
   }
+  const tickWarning = await saveCriteriaTicks(issue, "tick");
+  if (tickWarning !== null) console.log(tickWarning);
   if (opensPullRequest()) await openOrFindPullRequest(issue);
   else console.log(pullRequestNotEnabledNotice);
   await removeWorkflowLabels(issue);
-  printRemovalOffer(removalEligibility(issue, toplevel, probe));
+  printRemovalOffer(
+    tickWarning === null
+      ? removalEligibility(issue, toplevel, probe)
+      : untickedCriteriaKeepWorktree(issue),
+  );
   return true;
 }
+
+const untickedCriteriaKeepWorktree = (issue: number): RemovalEligibility =>
+  staysBecause(
+    `acceptance criteria not ticked — #${issue}'s worktree stays until the finish rerun sets the ticks`,
+  );
 
 function resolutionFailure(
   resolution: Exclude<MainResolution, { kind: "resolved" }>,
@@ -816,6 +842,7 @@ async function main(): Promise<void> {
     process.exitCode = (await resolveMain(issue)) ? 0 : 1;
   else if (command === "abort-main") process.exitCode = (await abortMain(issue)) ? 0 : 1;
   else if (command === "finish") process.exitCode = (await finish(issue)) ? 0 : 1;
+  else if (command === "clear-criteria") await clearCriteriaOrWarn(issue);
   else if (command === "reset-group-labels") await removeGroupLabels(issue);
   else if (command === "remove-worktree")
     process.exitCode = (await removeWorktree(issue)) ? 0 : 1;
