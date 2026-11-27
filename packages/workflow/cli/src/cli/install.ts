@@ -73,7 +73,7 @@ export class Installer {
     try {
       return await this.install();
     } catch (error) {
-      ui.dispose(isPromptCancellation(error) ? undefined : "shocked");
+      await ui.dispose(isPromptCancellation(error) ? undefined : "shocked");
       throw error;
     }
   }
@@ -96,7 +96,7 @@ export class Installer {
         new InstallReport(config.wizard.messages, collector),
       ),
     );
-    ui.installSummary({
+    await ui.installSummary({
       warnings: preparation.warnings,
       lines: collector.lines,
       outroValues: config.outroValues(),

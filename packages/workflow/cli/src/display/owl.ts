@@ -5,17 +5,20 @@ const SITTING_EYES_OPEN = [",___,", "(◉,◉)", "(   )", '-"-"-'];
 const SITTING_EYES_CLOSED = [",___,", "(‿,‿)", "(   )", '-"-"-'];
 const READING_EYES_LEFT = [",___,", "(.,.)", "(   )", '-"-"-'];
 const READING_EYES_RIGHT = [",___,", "(.⹁.)", "(   )", '-"-"-'];
-const SITTING_IN_LOVE = [",___,", "(♥,♥)", "(   )", '-"-"-'];
-const SITTING_SHOCKED = [",___,", "(x,x)", "(   )", '-"-"-'];
 
 type Frame = readonly string[];
 
 /** The final face the owl shows when it stops: love on success, shocked on failure. */
 export type OwlFace = "love" | "shocked";
 
-const FACES: Readonly<Record<OwlFace, Frame>> = {
-  love: SITTING_IN_LOVE,
-  shocked: SITTING_SHOCKED,
+/** How the owl the full-screen setup pins sits: happy while asking, in love on success, shocked on cancel or error. */
+export type OwlPose = "happy" | OwlFace;
+
+/** The sitting owl of every pose; the final faces of the animated owl are among them. */
+export const SITTING_POSES: Readonly<Record<OwlPose, Frame>> = {
+  happy: [",___,", "(^,^)", "(   )", '-"-"-'],
+  love: [",___,", "(♥,♥)", "(   )", '-"-"-'],
+  shocked: [",___,", "(x,x)", "(   )", '-"-"-'],
 };
 
 const OWL_HEIGHT = SITTING_EYES_OPEN.length;
@@ -172,7 +175,7 @@ export class Owl {
     if (!this.animated) {
       this.state = "stopped";
       if (face !== undefined) {
-        this.printInline(FACES[face], resolvedBubble);
+        this.printInline(SITTING_POSES[face], resolvedBubble);
       }
       return;
     }
@@ -180,7 +183,7 @@ export class Owl {
     if (face !== undefined && pauseMs > 0) {
       this.removeKeypressListener();
       this.output.off("resize", this.handleResize);
-      const frame = FACES[face];
+      const frame = SITTING_POSES[face];
       this.draw(frame, resolvedBubble);
       this.state = "stopped";
       this.animated = false;
@@ -198,7 +201,7 @@ export class Owl {
     this.detachListeners();
     this.state = "stopped";
     this.animated = false;
-    this.releaseRegion(face === undefined ? undefined : FACES[face]);
+    this.releaseRegion(face === undefined ? undefined : SITTING_POSES[face]);
   }
 
   /** Shows the shocked face with an "Are you really sure?" speech bubble and stops animating, but keeps the region so prompts render below. Call stop() to tear down. */
@@ -208,14 +211,14 @@ export class Owl {
     }
     if (!this.animated) {
       this.state = "waiting";
-      this.printInline(SITTING_SHOCKED, UNSURE_SPEECH_BUBBLE);
+      this.printInline(SITTING_POSES.shocked, UNSURE_SPEECH_BUBBLE);
       return;
     }
     this.clearTimer();
     this.removeKeypressListener();
     this.output.off("resize", this.handleResize);
     this.state = "waiting";
-    this.draw(SITTING_SHOCKED, UNSURE_SPEECH_BUBBLE);
+    this.draw(SITTING_POSES.shocked, UNSURE_SPEECH_BUBBLE);
   }
 
   /** Shows the in-love face with an "All done. Happy coding!" speech bubble and stops animating, but keeps the region so the summary renders below. Call stop() to tear down. */
@@ -225,14 +228,14 @@ export class Owl {
     }
     if (!this.animated) {
       this.state = "waiting";
-      this.printInline(SITTING_IN_LOVE, LOVE_SPEECH_BUBBLE);
+      this.printInline(SITTING_POSES.love, LOVE_SPEECH_BUBBLE);
       return;
     }
     this.clearTimer();
     this.removeKeypressListener();
     this.output.off("resize", this.handleResize);
     this.state = "waiting";
-    this.draw(SITTING_IN_LOVE, LOVE_SPEECH_BUBBLE);
+    this.draw(SITTING_POSES.love, LOVE_SPEECH_BUBBLE);
   }
 
   private readonly handleKeypress = (): void => {

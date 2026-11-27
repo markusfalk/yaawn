@@ -1,4 +1,37 @@
 {
+  "groups": [
+    {
+      "id": "coding-agents",
+      "title": "Coding agents",
+      "sharing": "Your choice of agents stays on this machine and is git-ignored. The agent links created for the chosen agents are shared with the team and meant to be committed.",
+      "sections": [
+        "agents"
+      ]
+    },
+    {
+      "id": "team-content",
+      "title": "Team content",
+      "sharing": "The answers in this group are shared with the team and meant to be committed.",
+      "sections": [
+        "definition-of-done",
+        "verification-commands",
+        "user-roles",
+        "github-projects",
+        "languages"
+      ]
+    },
+    {
+      "id": "overnight-run",
+      "title": "Overnight run",
+      "sharing": "The answers in this group stay on this machine and are git-ignored.",
+      "sections": [
+        "stage-choices",
+        "review-perspectives",
+        "review-cycles",
+        "verification-opens-pull-request"
+      ]
+    }
+  ],
   "sections": [
     {
       "id": "agents",
@@ -26,6 +59,46 @@
         }
       ],
       "default": "copilot"
+    },
+    {
+      "id": "definition-of-done",
+      "title": "Definition of Done",
+      "description": "What tasks must be completed by the developer for work to be considered done?",
+      "kind": "text-list",
+      "targetFile": "definitionOfDone",
+      "placeholder": "Changelog entry written"
+    },
+    {
+      "id": "verification-commands",
+      "title": "Verification Commands",
+      "description": "What commands should be automatically run during verification phase?",
+      "kind": "text-list",
+      "targetFile": "verificationCommands",
+      "placeholder": "npm run test"
+    },
+    {
+      "id": "user-roles",
+      "title": "User Roles",
+      "description": "What user roles should be considered when writing user stories?",
+      "kind": "roles-list",
+      "targetFile": "userRoles",
+      "placeholder": "Product Owner"
+    },
+    {
+      "id": "github-projects",
+      "title": "GitHub Projects",
+      "description": "What GitHub projects should new issues be added to? (GitHub convention for issue templates)",
+      "kind": "projects-list",
+      "targetFile": "",
+      "placeholder": "my-org/42"
+    },
+    {
+      "id": "languages",
+      "title": "Languages",
+      "description": "What languages are you using in your project?",
+      "kind": "multiselect",
+      "targetFile": "",
+      "placeholder": ""
     },
     {
       "id": "stage-choices",
@@ -103,22 +176,6 @@
       "default": "1"
     },
     {
-      "id": "definition-of-done",
-      "title": "Definition of Done",
-      "description": "What tasks must be completed by the developer for work to be considered done?",
-      "kind": "text-list",
-      "targetFile": "definitionOfDone",
-      "placeholder": "Changelog entry written"
-    },
-    {
-      "id": "verification-commands",
-      "title": "Verification Commands",
-      "description": "What commands should be automatically run during verification phase?",
-      "kind": "text-list",
-      "targetFile": "verificationCommands",
-      "placeholder": "npm run test"
-    },
-    {
       "id": "verification-opens-pull-request",
       "title": "Pull Request After Verification",
       "description": "Should a passing verification open a pull request?",
@@ -136,41 +193,17 @@
         }
       ],
       "default": "yes"
-    },
-    {
-      "id": "user-roles",
-      "title": "User Roles",
-      "description": "What user roles should be considered when writing user stories?",
-      "kind": "roles-list",
-      "targetFile": "userRoles",
-      "placeholder": "Product Owner"
-    },
-    {
-      "id": "github-projects",
-      "title": "GitHub Projects",
-      "description": "What GitHub projects should new issues be added to? (GitHub convention for issue templates)",
-      "kind": "projects-list",
-      "targetFile": "",
-      "placeholder": "my-org/42"
-    },
-    {
-      "id": "languages",
-      "title": "Languages",
-      "description": "What languages are you using in your project?",
-      "kind": "multiselect",
-      "targetFile": "",
-      "placeholder": ""
     }
   ],
   "messages": {
-    "help": "@yaawn/workflow v{version} — installs .yaawn/ skills, instructions and config and .github/ issue templates\n\nUsage:\n  npx @yaawn/workflow [options]\n  npx @yaawn/workflow metrics\n\nCommands:\n  metrics          Print the token trend and the peak context limit check\n                   of the runs in .yaawn/metrics/runs/*.jsonl, then\n                   let you pick an issue to see its token details over\n                   all its runs; takes no arguments and needs a terminal\n\nOptions:\n  --agent <name>   Coding agent to check for the project: copilot, claude,\n                   vibe or codex; the only agent checked and so the only\n                   one offered for the overnight stages. Omitted: the\n                   agents whose yaawn links already exist, else the\n                   saved stage agents, else copilot. Other values exit\n                   with code 1\n  --uninstall      Remove the yaawn files after listing them and asking\n  -v, --version    Print the version\n  -h, --help       Show this help\n\nThe setup asks, one question after another, for the coding agents your\nteam uses in the project (check one or more), then for each overnight\nstage in order (implement, summarize, review, fix and verify) the agent\nthat runs it (one of the checked agents), the model that agent uses and,\nright after it, the thinking effort it uses (not asked for an agent that takes none, such as Mistral\nVibe; enter keeps the shown model or\neffort, levels are not checked; the agent of every stage and only models and efforts that\ndiffer from the agent's defaults are saved in\n.yaawn/yaawn-settings.json), which perspectives the overnight review\nchecks each change from (correctness, security, API, performance,\naccessibility and maintainability; all six checked by default, none\nrequired), how many review cycles it runs (a whole number from 1,\ndefault 1; each cycle can run every checked perspective's review and\nfix again; both saved in .yaawn/yaawn-settings.json), your team's definition of done,\nyour verification commands, whether a\npassing verification opens a pull request (default yes; saved in\n.yaawn/yaawn-settings.json), the user roles your stories are written for\n(one file per role in .yaawn/roles/; none listed means Developer), the GitHub\nprojects new issues are added to (written to the projects line of the\n.github/ issue templates), and which languages your project uses. Only\nthe matching language-tagged instructions (yaawn-*.<lang>.instructions.md)\nare installed. Nothing is written until the setup is complete; ctrl+c\ncancels without writing anything. The installer needs a terminal and\nstops with an error without one.\n\nThen .yaawn/ is linked for every checked agent, and only for them:\nCopilot gets .github/instructions/yaawn and .github/skills, Claude Code\ngets .claude/rules/yaawn and one link per skill and output style in\n.claude/skills/ and .claude/output-styles/, Vibe gets the\n.vibe/skills link to .yaawn/skills, and Codex gets one link per skill\nin .agents/skills/ and a root AGENTS.md link to\n.yaawn/instructions/yaawn-codex.instructions.md. The links of the\nunchecked agents are removed. yaawn never edits or overwrites a file of\nyour own: an existing AGENTS.md or CLAUDE.md and your own skills in\n.agents/skills/ stay untouched. When the project already has its own\nAGENTS.md, it is kept and the installer names the line to add so Codex\nloads yaawn, unless the file already points to\n.yaawn/instructions/yaawn-codex.instructions.md. A link that cannot be\ncreated is reported with the ln -s command to run by hand, and the\ninstaller exits with an error; only a .vibe/skills link that cannot be\ncreated just warns and the install still succeeds.\n\nWhen yaawn is already installed, the installer first asks whether to\ninstall / update or uninstall. Uninstall removes only the files and\nagent links yaawn installed, keeps .yaawn/plans/, .yaawn/roles/,\n.yaawn/adr/ and your answers, and is cancelled unless you confirm.",
+    "help": "@yaawn/workflow v{version} — installs .yaawn/ skills, instructions and config and .github/ issue templates\n\nUsage:\n  npx @yaawn/workflow [options]\n  npx @yaawn/workflow metrics\n\nCommands:\n  metrics          Print the token trend and the peak context limit check\n                   of the runs in .yaawn/metrics/runs/*.jsonl, then\n                   let you pick an issue to see its token details over\n                   all its runs; takes no arguments and needs a terminal\n\nOptions:\n  --agent <name>   Coding agent to check for the project: copilot, claude,\n                   vibe or codex; the only agent checked and so the only\n                   one offered for the overnight stages. Omitted: the\n                   agents whose yaawn links already exist, else the\n                   saved stage agents, else copilot. Other values exit\n                   with code 1\n  --uninstall      Remove the yaawn files after listing them and asking\n  -v, --version    Print the version\n  -h, --help       Show this help\n\nThe setup runs full-screen and needs a terminal of at least {minColumns}×{minRows}\n(columns × rows); a smaller terminal, at start or after a resize, stops\nit with an error that names both sizes. Set YAAWN_INLINE=1 to run the\nsetup inline instead, without the full-screen view and at any terminal\nsize; any other value keeps it full-screen. It asks its questions in three\ngroups, one question after another. Coding agents: the coding agents\nyour team uses in the project (check one or more); the choice stays on\nthis machine and is git-ignored, the agent links created for them are\nshared with the team. Team content, shared with the team and meant to\nbe committed: your team's definition of done, your verification\ncommands, the user roles your stories are written for (one file per\nrole in .yaawn/roles/; none listed means Developer), the GitHub\nprojects new issues are added to (written to the projects line of the\n.github/ issue templates), and which languages your project uses. Only\nthe matching language-tagged instructions (yaawn-*.<lang>.instructions.md)\nare installed. Overnight run, kept on this machine and git-ignored: for\neach overnight stage in order (implement, summarize, review, fix and\nverify) the agent that runs it (one of the checked agents), the model\nthat agent uses and, right after it, the thinking effort it uses (not\nasked for an agent that takes none, such as Mistral Vibe; enter keeps\nthe shown model or effort, levels are not checked; the agent of every\nstage and only models and efforts that differ from the agent's\ndefaults are saved), which perspectives the overnight review checks\neach change from (correctness, security, API, performance,\naccessibility and maintainability; all six checked by default, none\nrequired), how many review cycles it runs (a whole number from 1,\ndefault 1; each cycle can run every checked perspective's review and\nfix again), and whether a passing verification opens a pull request\n(default yes); these answers are saved in .yaawn/yaawn-settings.json.\nA step that does not apply to the project is left out of its group.\nNothing is written until the setup is complete; ctrl+c cancels without\nwriting anything. The installer needs a terminal and stops with an\nerror without one.\n\nThen .yaawn/ is linked for every checked agent, and only for them:\nCopilot gets .github/instructions/yaawn and .github/skills, Claude Code\ngets .claude/rules/yaawn and one link per skill and output style in\n.claude/skills/ and .claude/output-styles/, Vibe gets the\n.vibe/skills link to .yaawn/skills, and Codex gets one link per skill\nin .agents/skills/ and a root AGENTS.md link to\n.yaawn/instructions/yaawn-codex.instructions.md. The links of the\nunchecked agents are removed. yaawn never edits or overwrites a file of\nyour own: an existing AGENTS.md or CLAUDE.md and your own skills in\n.agents/skills/ stay untouched. When the project already has its own\nAGENTS.md, it is kept and the installer names the line to add so Codex\nloads yaawn, unless the file already points to\n.yaawn/instructions/yaawn-codex.instructions.md. A link that cannot be\ncreated is reported with the ln -s command to run by hand, and the\ninstaller exits with an error; only a .vibe/skills link that cannot be\ncreated just warns and the install still succeeds.\n\nWhen yaawn is already installed, the installer first asks whether to\ninstall / update or uninstall. Uninstall removes only the files and\nagent links yaawn installed, keeps .yaawn/plans/, .yaawn/roles/,\n.yaawn/adr/ and your answers, and is cancelled unless you confirm.",
     "version": "@yaawn/workflow v{version}",
     "headerTitle": "yaawn setup",
     "introTitle": "yaawn",
     "introSubtitle": "@yaawn/workflow v{version}",
     "intro": "Installing skills, instructions, output styles and issue templates...",
     "outroTitle": "All set — yaawn is installed.",
-    "outro": "Next steps:\n  1. Review .yaawn/{definitionOfDone}, .yaawn/{verificationCommands} and .yaawn/{userRoles}/\n  2. Commit .yaawn/, .github/ and the agent links listed above — they're meant to be tracked\n  3. Start your first work item: /yaawn-refine",
+    "outro": "Next steps:\n  1. Review .yaawn/{definitionOfDone}, .yaawn/{verificationCommands} and .yaawn/{userRoles}/\n  2. Commit .yaawn/, .github/ and the agent links listed above — they're meant to be tracked\n  3. Start your first work item: /yaawn-refine\n\nThe choice of coding agents and the overnight run answers stay on this machine and are not shared; each teammate sets them on their own machine.",
     "noTerminal": "No terminal detected. The installer is interactive and needs a terminal.",
     "configLoadFailed": "Could not load {file}: {error}",
     "invalidConfig": "Invalid {file}: {field} {problem}",
@@ -395,6 +428,15 @@
     "metricsPerspectiveNothingToJudge": "nothing to judge in {count} of {turns} turns",
     "metricsPerspectiveCyclesTitle": "Findings raised per cycle",
     "metricsPerspectiveCycle": "cycle {cycle}: {blocking} blocking, {nonBlocking} non-blocking",
-    "metricsPerspectiveNone": "No run has review perspective numbers yet."
+    "metricsPerspectiveNone": "No run has review perspective numbers yet.",
+    "screenGroupOpening": "Group {index} of {total} — {group}",
+    "screenGroupSteps": "Steps in this group:",
+    "screenStepHeading": "Step {step} of {total} — {title}",
+    "screenHelpChoices": "↑/↓ navigate · space select · enter submit · ctrl+c cancel",
+    "screenHelpText": "enter submit · ctrl+c cancel",
+    "screenMoreChoices": "… {count} more",
+    "screenTextHidden": "… text hidden — enlarge the terminal to see it",
+    "terminalTooSmall": "The setup needs a terminal of at least {minColumns}×{minRows} (columns × rows); this one is {columns}×{rows}. Enlarge the terminal and run the setup again, or run it with YAAWN_INLINE=1 to set it up inline, without the full-screen view, at any terminal size.",
+    "terminalTooSmallAfterInstall": "The setup finished and wrote its files; only the full-screen view closed early, because the terminal shrank to {columns}×{rows}, below the minimum of {minColumns}×{minRows} (columns × rows). The summary above is complete — there is no need to run the setup again."
   }
 }

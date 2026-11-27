@@ -24,6 +24,7 @@ export {
   type CheckboxChoice,
   type PromptContext,
   type Prompts,
+  type PromptStep,
   type RunOptions,
   type SelectChoice,
 } from "./prompts.js";
@@ -46,4 +47,11 @@ export {
   type SectionFile,
   type SectionModels,
 } from "./section.js";
-export { Wizard, type FileChange, type WizardFallback, type WizardResult } from "./wizard.js";
+export { ScreenPrompts } from "./screen-prompts.js";
+export {
+  Wizard,
+  type FileChange,
+  type WizardFallback,
+  type WizardGroup,
+  type WizardResult,
+} from "./wizard.js";

@@ -116,6 +116,7 @@ export {
   wholeNumberFromOne,
   WIZARD_FILE,
   type Section,
+  type SectionGroup,
   type SectionKind,
   type SectionOption,
   type Wizard,

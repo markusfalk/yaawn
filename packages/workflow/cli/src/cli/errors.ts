@@ -1,6 +1,7 @@
 import process from "node:process";
 
 import { fill, LoadError, PathEscapeError, ValidationError, type Messages } from "../config/index.js";
+import { PROMPT_CANCELLED_NAME } from "../display/index.js";
 import { EXIT_ERROR, EXIT_INTERRUPTED, type ExitCode } from "./exit-codes.js";
 
 /** The message templates used to describe an error. */
@@ -56,7 +57,7 @@ export function describeError(templates: ErrorTemplates, error: unknown): string
 
 /** Reports whether error is the rejection of a prompt cancelled with Ctrl+C. */
 export function isPromptCancellation(error: unknown): boolean {
-  return error instanceof Error && error.name === "ExitPromptError";
+  return error instanceof Error && error.name === PROMPT_CANCELLED_NAME;
 }
 
 export function printError(stream: NodeJS.WritableStream, text: string): void {

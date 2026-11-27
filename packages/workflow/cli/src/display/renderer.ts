@@ -4,6 +4,7 @@ import { type Writable } from "node:stream";
 import { confirm, intro, isCancel, log, outro, select, spinner } from "@clack/prompts";
 
 import { fill, type Messages } from "../config/index.js";
+import { promptCancelled } from "./cancellation.js";
 import { FACE_PAUSE_MS, Owl, type OwlFace, type OwlInput } from "./owl.js";
 import { Palette } from "./palette.js";
 import {
@@ -19,11 +20,6 @@ import { sanitize } from "./sanitize.js";
 export type Output = NodeJS.WriteStream;
 
 const LIST_INDENT = "  ";
-
-/** Throws the same error the guard recognises as a Ctrl+C cancellation. */
-function cancelled(): Error {
-  return Object.assign(new Error("cancelled"), { name: "ExitPromptError" });
-}
 
 /**
  * Writes the installer's output with @clack/prompts: the left-rail guide,
@@ -132,8 +128,12 @@ export class Renderer {
     this.owl?.stop(face, pauseMs);
   }
 
-  /** Shows the shocked owl with an "Are you really sure?" speech bubble; the owl stays visible until dispose is called. */
+  /**
+   * Shows the shocked owl with an "Are you really sure?" speech bubble; the owl stays visible until dispose is called.
+   * Starts the owl first, as the mode menu of the full-screen shell asks without it.
+   */
   unsure(): void {
+    this.startOwl();
     this.owl?.unsure();
   }
 
@@ -150,7 +150,7 @@ export class Renderer {
       output: this.output,
     });
     if (isCancel(result)) {
-      throw cancelled();
+      throw promptCancelled();
     }
     return result;
   }
@@ -167,7 +167,7 @@ export class Renderer {
       output: this.output,
     });
     if (isCancel(result)) {
-      throw cancelled();
+      throw promptCancelled();
     }
     return result;
   }

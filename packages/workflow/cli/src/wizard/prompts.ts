@@ -16,29 +16,45 @@ import {
   MODEL_STAGES,
   type ModelStage,
 } from "../config/index.js";
-import { sanitize } from "../display/index.js";
+import { promptCancelled, sanitize } from "../display/index.js";
 import type { Section } from "./section.js";
-import type { Wizard, WizardFallback, WizardResult } from "./wizard.js";
+import type {
+  Wizard,
+  WizardFallback,
+  WizardGroup,
+  WizardResult,
+} from "./wizard.js";
 
-/** Where the prompts read from and write to; defaults to the process's stdin and stdout. */
+/** The section being asked and the groups of its wizard — only those with an asked step; lets a full-screen prompt show where the step stands. */
+export interface PromptStep {
+  readonly section: Section;
+  readonly groups: readonly WizardGroup[];
+  /** Lines shown above the prompt's question, such as the current items of a list; a frame too tall for the screen shortens them. The inline prompts log them instead. */
+  readonly notes?: readonly string[];
+  /** How to answer the prompt, such as how to finish a list; shown below the notes and never shortened. The inline prompts log them instead. */
+  readonly hints?: readonly string[];
+}
+
+/** Where the prompts read from and write to; defaults to the process's stdin and stdout. runWizard adds the step being asked. */
 export interface PromptContext {
   readonly input?: NodeJS.ReadableStream;
   readonly output?: NodeJS.WritableStream;
+  readonly step?: PromptStep;
 }
 
 export interface SelectChoice<Value> {
   readonly value: Value;
   readonly name: string;
   /**
-   * The name with colour codes added, shown instead of name; ignored unless it adds nothing but colour codes to
-   * the sanitized name, so no other escape sequence reaches the terminal.
+   * The name with colour codes added, which an implementation may show instead of name; ignored unless it adds
+   * nothing but colour codes to the sanitized name, so no other escape sequence reaches the terminal.
    */
   readonly styled?: string;
 }
 
 export interface CheckboxChoice<Value> extends SelectChoice<Value> {
   readonly checked: boolean;
-  /** Shown next to the choice while it is focused. */
+  /** Shown with the choice while it is focused. */
   readonly hint?: string;
 }
 
@@ -76,11 +92,6 @@ export interface Prompts {
   ): Promise<Value[]>;
 }
 
-/** Throws the same error the guard recognises as a Ctrl+C cancellation. */
-function cancelled(): Error {
-  return Object.assign(new Error("cancelled"), { name: "ExitPromptError" });
-}
-
 function toClackOptions<Value>(
   choices: readonly SelectChoice<Value>[],
 ): Option<Value>[] {
@@ -100,6 +111,9 @@ function labelOf<Value>(choice: SelectChoice<Value>): string {
   return styled !== undefined && styled.replace(COLOUR_CODE, "") === name ? styled : name;
 }
 
+/** The warning for a validator that rejects without a text of its own. */
+export const INVALID_INPUT_MESSAGE = "Invalid input";
+
 /** Adapts the wizard's boolean|string validator to clack's string|undefined validator. */
 function adaptValidate(
   validate:
@@ -117,7 +131,7 @@ function adaptValidate(
     if (verdict === true) {
       return undefined;
     }
-    return typeof verdict === "string" ? verdict : "Invalid input";
+    return typeof verdict === "string" ? verdict : INVALID_INPUT_MESSAGE;
   };
 }
 
@@ -149,7 +163,7 @@ export const clackPrompts: Prompts = {
       ...streams(context),
     });
     if (isCancel(result)) {
-      throw cancelled();
+      throw promptCancelled();
     }
     return result;
   },
@@ -174,7 +188,7 @@ export const clackPrompts: Prompts = {
       ...streams(context),
     });
     if (isCancel(result)) {
-      throw cancelled();
+      throw promptCancelled();
     }
     return result;
   },
@@ -201,7 +215,7 @@ export const clackPrompts: Prompts = {
       ...streams(context),
     });
     if (isCancel(result)) {
-      throw cancelled();
+      throw promptCancelled();
     }
     return result;
   },
@@ -223,21 +237,23 @@ export interface RunOptions {
 /**
  * Asks one prompt per section in wizard.json order and returns what was
  * chosen; the stage-choices section offers only the agents checked
- * before it. Nothing is written; Ctrl+C rejects with an ExitPromptError,
+ * before it. Every prompt's context names the section being asked and the
+ * wizard's groups. Nothing is written; Ctrl+C rejects with an ExitPromptError,
  * which is passed on unchanged.
  */
 export async function runWizard(
   wizard: Wizard,
   options: RunOptions,
 ): Promise<WizardResult> {
-  const session = new PromptSession(
-    options.messages,
-    options.prompts ?? clackPrompts,
-    options.context ?? {},
-  );
+  const prompts = options.prompts ?? clackPrompts;
+  const context = options.context ?? {};
   const total = wizard.length;
   for (const [index, section] of wizard.sections.entries()) {
     wizard.narrow(section);
+    const session = new PromptSession(options.messages, prompts, {
+      ...context,
+      step: { section, groups: wizard.groups },
+    });
     await session.ask(section, index + 1, total);
   }
   return wizard.result(options.fallback);
@@ -346,13 +362,14 @@ class PromptSession {
 
   /** Asks for items until an empty submit; duplicates and control characters are rejected in the prompt. */
   private async askItems(section: Section): Promise<void> {
-    this.printItems(section.existing, this.messages.emptySubmit);
+    const hints = [sanitize(this.messages.emptySubmit)];
+    this.printLines([...this.itemLines(section), ...hints]);
     const validate = (value: string): boolean | string =>
       this.validateItem(section, value);
     for (;;) {
       const value = await this.prompts.input(
         { message: sanitize(section.title), validate },
-        this.context,
+        this.withStepLines({ notes: this.itemLines(section), hints }),
       );
       if (section.checkItem(value).status === "empty") {
         return;
@@ -365,39 +382,42 @@ class PromptSession {
    * Asks per stage in MODEL_STAGES order its agent, then the model of that
    * agent, then — when the agent takes one — the stage's thinking effort.
    * Every stage asks its agent, even with a sole agent option. Models are asked only with default models, efforts only with
-   * default efforts.
+   * default efforts. The agent prompts show the keep hints as notes; the model and effort prompts each keep their own
+   * keep hint on screen.
    */
   private async askStageChoices(section: Section): Promise<void> {
-    this.printStageHints(section);
+    const keepHints = this.stageHints(section);
+    this.printLines(keepHints);
+    const agentContext = this.withStepLines({ notes: keepHints });
+    const modelContext = this.withStepLines({
+      hints: [sanitize(this.messages.modelsKeepHint)],
+    });
+    const effortContext = this.withStepLines({
+      hints: [sanitize(this.messages.effortKeepHint)],
+    });
     for (const stage of MODEL_STAGES) {
-      await this.askStageAgent(section, stage);
+      await this.askStageAgent(section, stage, agentContext);
       if (section.asksModels()) {
-        await this.askModel(section, stage);
+        await this.askModel(section, stage, modelContext);
       }
       if (section.asksEffort(stage)) {
-        await this.askStageEffort(section, stage);
+        await this.askStageEffort(section, stage, effortContext);
       }
     }
   }
 
-  /** Prints the keep hints for models and efforts before the stage questions, each only when the section asks it. */
-  private printStageHints(section: Section): void {
-    if (section.asksModels()) {
-      log.message(sanitize(this.messages.modelsKeepHint), {
-        output: this.output,
-      });
-    }
-    if (section.hasEffort()) {
-      log.message(sanitize(this.messages.effortKeepHint), {
-        output: this.output,
-      });
-    }
+  /** The keep hints for models and efforts, each only when the section asks it; logged before the stage questions and shown as their notes. */
+  private stageHints(section: Section): string[] {
+    const models = section.asksModels() ? [this.messages.modelsKeepHint] : [];
+    const effort = section.hasEffort() ? [this.messages.effortKeepHint] : [];
+    return [...models, ...effort].map((hint) => sanitize(hint));
   }
 
   /** Asks the agent of one stage among the options, preselecting the saved one when it is offered; a value that is not an option leaves the stage unchanged. */
   private async askStageAgent(
     section: Section,
     stage: ModelStage,
+    context: PromptContext,
   ): Promise<void> {
     const preselected = section.preselectedAgent(stage);
     const agent = await this.prompts.select(
@@ -409,19 +429,23 @@ class PromptSession {
         })),
         ...(preselected === undefined ? {} : { default: preselected }),
       },
-      this.context,
+      context,
     );
     section.setStageAgent(stage, agent);
   }
 
   /** Asks the model of one stage showing the current one; an empty answer keeps it, any other name is taken unchecked. */
-  private async askModel(section: Section, stage: ModelStage): Promise<void> {
+  private async askModel(
+    section: Section,
+    stage: ModelStage,
+    context: PromptContext,
+  ): Promise<void> {
     const model = await this.prompts.input(
       {
         message: sanitize(fill(this.messages.modelPrompt, { stage })),
         default: section.currentModel(stage),
       },
-      this.context,
+      context,
     );
     section.setModel(stage, model);
   }
@@ -434,13 +458,14 @@ class PromptSession {
   private async askStageEffort(
     section: Section,
     stage: ModelStage,
+    context: PromptContext,
   ): Promise<void> {
     const effort = await this.prompts.input(
       {
         message: sanitize(fill(this.messages.effortPrompt, { stage })),
         default: section.currentEffort(stage),
       },
-      this.context,
+      context,
     );
     section.setEffort(stage, effort);
   }
@@ -451,7 +476,8 @@ class PromptSession {
    * characters are rejected in the prompt; empty goals are accepted.
    */
   private async askRoles(section: Section): Promise<void> {
-    this.printItems(section.existing, this.messages.roleEmptySubmit);
+    const hints = [sanitize(this.messages.roleEmptySubmit)];
+    this.printLines([...this.itemLines(section), ...hints]);
     const validateName = (value: string): boolean | string =>
       this.validateRoleName(section, value);
     const validateDescription = (value: string): boolean | string =>
@@ -461,7 +487,7 @@ class PromptSession {
     for (;;) {
       const name = await this.prompts.input(
         { message: sanitize(this.messages.roleName), validate: validateName },
-        this.context,
+        this.withStepLines({ notes: this.itemLines(section), hints }),
       );
       if (section.checkRoleName(name).status === "empty") {
         return;
@@ -559,17 +585,32 @@ class PromptSession {
     }
   }
 
-  private printItems(items: readonly string[], hint: string): void {
-    if (items.length === 0) {
-      log.message(sanitize(this.messages.noItems), { output: this.output });
-    } else {
-      log.message(sanitize(this.messages.currentItems), {
-        output: this.output,
-      });
-      items.forEach((item) =>
-        log.message(ITEM_INDENT + sanitize(item), { output: this.output }),
-      );
-    }
-    log.message(sanitize(hint), { output: this.output });
+  /** The section's current items under their heading, or the no-items text; logged before the first prompt and shown as each prompt's notes. */
+  private itemLines(section: Section): string[] {
+    const items = section.currentItems();
+    return items.length === 0
+      ? [sanitize(this.messages.noItems)]
+      : [
+          sanitize(this.messages.currentItems),
+          ...items.map((item) => ITEM_INDENT + sanitize(item)),
+        ];
+  }
+
+  private printLines(lines: readonly string[]): void {
+    lines.forEach((line) => log.message(line, { output: this.output }));
+  }
+
+  /** The session's context with notes, then hints, shown above the prompt's question; a missing kind shows none. */
+  private withStepLines({
+    notes = [],
+    hints = [],
+  }: {
+    readonly notes?: readonly string[];
+    readonly hints?: readonly string[];
+  }): PromptContext {
+    const { step } = this.context;
+    return step === undefined
+      ? this.context
+      : { ...this.context, step: { ...step, notes, hints } };
   }
 }

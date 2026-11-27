@@ -7,6 +7,7 @@ import {
   readArray,
   readStrictObject,
   readString,
+  readStringArray,
   required,
 } from "./strict-json.js";
 
@@ -114,13 +115,30 @@ export interface Section {
   readonly default: string;
 }
 
-/** The ordered wizard sections and all messages. */
+/**
+ * One group of wizard steps as configured in wizard.json: its title, its
+ * sharing text — whether the group's answers are shared with the team or
+ * stay on this machine — and the ids of its sections in asking order; the
+ * sections array must list them in the same order.
+ */
+export interface SectionGroup {
+  readonly id: string;
+  readonly title: string;
+  readonly sharing: string;
+  readonly sections: readonly string[];
+}
+
+/** The wizard groups, the sections in group order and all messages. */
 export interface Wizard {
+  readonly groups: readonly SectionGroup[];
   readonly sections: readonly Section[];
   readonly messages: Messages;
 }
 
-const WIZARD_KEYS = ["sections", "messages"] as const;
+const WIZARD_KEYS = ["groups", "sections", "messages"] as const;
+const GROUP_KEYS = ["id", "title", "sharing", "sections"] as const;
+const GROUP_TEXTS = ["id", "title", "sharing"] as const;
+const SECTION_TEXTS = ["id", "title", "description"] as const;
 const SECTION_KEYS = [
   "id",
   "title",
@@ -138,10 +156,23 @@ export function decodeWizard(document: unknown): Wizard {
   const at = new JsonLocation(WIZARD_FILE);
   const object = readStrictObject(document, at, WIZARD_KEYS);
   return {
+    groups: required(object, "groups", at, (value, location) =>
+      readArray(value, location, decodeGroup),
+    ),
     sections: required(object, "sections", at, (value, location) =>
       readArray(value, location, decodeSection),
     ),
     messages: required(object, "messages", at, decodeMessages),
+  };
+}
+
+function decodeGroup(value: unknown, at: JsonLocation): SectionGroup {
+  const object = readStrictObject(value, at, GROUP_KEYS);
+  return {
+    id: required(object, "id", at, readString),
+    title: required(object, "title", at, readString),
+    sharing: required(object, "sharing", at, readString),
+    sections: required(object, "sections", at, readStringArray),
   };
 }
 
@@ -190,7 +221,11 @@ export function wholeNumberFromOne(text: string): number | undefined {
   return Number.isSafeInteger(value) && value >= 1 ? value : undefined;
 }
 
-/** Validates the sections against the settings; messages are complete once decoded. */
+/**
+ * Validates the sections against the settings, then the groups against the
+ * sections, so every section sits in exactly one group and the sections
+ * follow the group order; messages are complete once decoded.
+ */
 export function validateWizard(
   wizard: Wizard,
   settings: SettingsDocument,
@@ -204,18 +239,100 @@ export function validateWizard(
   );
   validateUniqueIds(wizard.sections, at);
   validateSingletonKinds(wizard.sections, at);
+  validateGroups(wizard, new JsonLocation(WIZARD_FILE).key("groups"));
+  validateEverySectionGrouped(wizard, at);
+  validateGroupOrder(wizard, at);
+}
+
+/**
+ * Every group has a unique id, a title, a sharing text and at least one section;
+ * each listed id names a section and is listed only once across all groups.
+ */
+function validateGroups(wizard: Wizard, at: JsonLocation): void {
+  if (wizard.groups.length === 0) {
+    throw at.error("must be a non-empty array");
+  }
+  const sectionIds = new Set(wizard.sections.map((section) => section.id));
+  wizard.groups.forEach((group, position) => {
+    validateRequiredTexts(group, GROUP_TEXTS, at.index(position));
+    validateGroupSections(group, at.index(position), sectionIds);
+  });
+  validateUniqueIds(wizard.groups, at);
+  validateSingleListing(wizard.groups, at);
+}
+
+/** A group lists at least one section, and every id it lists names a section. */
+function validateGroupSections(
+  group: SectionGroup,
+  at: JsonLocation,
+  sectionIds: ReadonlySet<string>,
+): void {
+  const sectionsAt = at.key("sections");
+  if (group.sections.length === 0) {
+    throw sectionsAt.error("must be a non-empty array");
+  }
+  const unknown = group.sections.findIndex((id) => !sectionIds.has(id));
+  if (unknown !== -1) {
+    throw sectionsAt.index(unknown).error("must be the id of a section");
+  }
+}
+
+/** Fails on the first section id listed a second time, in the same group or another. */
+function validateSingleListing(
+  groups: readonly SectionGroup[],
+  at: JsonLocation,
+): void {
+  const listed = new Set<string>();
+  groups.forEach((group, position) => {
+    const sectionsAt = at.index(position).key("sections");
+    group.sections.forEach((id, index) => {
+      if (listed.has(id)) {
+        throw sectionsAt.index(index).error("must be listed in only one group");
+      }
+      listed.add(id);
+    });
+  });
+}
+
+/** Fails on the first section that no group lists, so no step can ship ungrouped. */
+function validateEverySectionGrouped(wizard: Wizard, at: JsonLocation): void {
+  const groupedIds = new Set(wizard.groups.flatMap((group) => group.sections));
+  const position = wizard.sections.findIndex(
+    (section) => !groupedIds.has(section.id),
+  );
+  if (position !== -1) {
+    throw at.index(position).key("id").error("must be listed in one group");
+  }
+}
+
+/**
+ * Fails on the first section out of group order: the wizard asks the
+ * sections in array order, so a group's steps must sit together in the
+ * order its list gives.
+ */
+function validateGroupOrder(wizard: Wizard, at: JsonLocation): void {
+  const groupOrder = wizard.groups.flatMap((group) => group.sections);
+  const position = wizard.sections.findIndex(
+    (section, index) => section.id !== groupOrder[index],
+  );
+  if (position !== -1) {
+    throw at
+      .index(position)
+      .key("id")
+      .error("must follow the order of the groups");
+  }
 }
 
 function validateUniqueIds(
-  sections: readonly Section[],
+  entries: readonly { readonly id: string }[],
   at: JsonLocation,
 ): void {
   const seen = new Set<string>();
-  sections.forEach((section, position) => {
-    if (seen.has(section.id)) {
+  entries.forEach((entry, position) => {
+    if (seen.has(entry.id)) {
       throw at.index(position).key("id").error("must be unique");
     }
-    seen.add(section.id);
+    seen.add(entry.id);
   });
 }
 
@@ -235,7 +352,7 @@ function validateSection(
   at: JsonLocation,
   settings: SettingsDocument,
 ): void {
-  validateRequiredTexts(section, at);
+  validateRequiredTexts(section, SECTION_TEXTS, at);
   if (CHOICE_KINDS.includes(section.kind)) {
     validateChoices(section, at);
     return;
@@ -254,11 +371,15 @@ function validateSection(
   }
 }
 
-function validateRequiredTexts(section: Section, at: JsonLocation): void {
-  for (const name of ["id", "title", "description"] as const) {
-    if (section[name] === "") {
-      throw at.key(name).error("is required");
-    }
+/** Fails on the first of the named texts that is empty. */
+function validateRequiredTexts<Name extends string>(
+  object: Readonly<Record<NoInfer<Name>, string>>,
+  names: readonly Name[],
+  at: JsonLocation,
+): void {
+  const missing = names.find((name) => object[name] === "");
+  if (missing !== undefined) {
+    throw at.key(missing).error("is required");
   }
 }
 

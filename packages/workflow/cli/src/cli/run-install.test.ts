@@ -11,7 +11,7 @@ import {
   MODEL_STAGES,
   REVIEW_PERSPECTIVE_IDS,
 } from "../config/index.js";
-import { MODE_INSTALL } from "../display/index.js";
+import { MODE_INSTALL, MODE_UNINSTALL } from "../display/index.js";
 import type { CheckboxChoice, Prompts, SelectChoice } from "../wizard/index.js";
 import { EXIT_ERROR, EXIT_OK } from "./index.js";
 import {
@@ -28,6 +28,28 @@ import {
 } from "./run.test-harness.js";
 
 let harness: Harness;
+
+const ENTER_ALTERNATE_SCREEN = "\u001b[?1049h";
+
+/** A full-screen run in a 70×20 terminal, below the 80×24 minimum. */
+const BELOW_MINIMUM_FULL_SCREEN = {
+  fullScreen: true,
+  columns: 70,
+  rows: 20,
+} as const;
+
+/** Opts into the inline shell instead of the full-screen one. */
+const INLINE_OPT_IN = { env: { YAAWN_INLINE: "1" } } as const;
+
+/**
+ * A full-screen run gets no scripted wizard prompts, so the inline runs go
+ * through uninstall: its mode menu and confirmation are the only questions,
+ * and the scripted renderer answers both.
+ */
+const UNINSTALL_WITHOUT_WIZARD_PROMPTS = {
+  mode: MODE_UNINSTALL,
+  confirm: true,
+} as const;
 
 beforeEach(async () => {
   harness = await newHarness();
@@ -752,6 +774,70 @@ describe("run: install", () => {
     const outcome = await harness.run(["--agent", "claude"]);
 
     expect(outcome.stdout).toContain(OWL_SHOCKED);
+  });
+
+  it("exits with an error naming the minimum and the current size in a terminal smaller than 80×24", async () => {
+    const { code, stderr } = await harness.run([], { fullScreen: true, columns: 70, rows: 20 });
+
+    expect({ code, stderr }).toEqual({
+      code: EXIT_ERROR,
+      stderr: expect.stringContaining(
+        "The setup needs a terminal of at least 80×24 (columns × rows); this one is 70×20.",
+      ) as string,
+    });
+  });
+
+  it("leaves the terminal as it was in a terminal smaller than 80×24", async () => {
+    const { stdout } = await harness.run([], { fullScreen: true, columns: 70, rows: 20 });
+
+    expect(stdout).toBe("");
+  });
+
+  it("names the YAAWN_INLINE=1 opt-in in the error for a terminal smaller than 80×24", async () => {
+    const { stderr } = await harness.run([], { fullScreen: true, columns: 70, rows: 20 });
+
+    expect(stderr).toContain("run it with YAAWN_INLINE=1 to set it up inline");
+  });
+
+  it("completes inline in a terminal smaller than 80×24 when YAAWN_INLINE is 1", async () => {
+    await harness.installWithOwnFiles();
+
+    const { code } = await harness.run([], {
+      ...BELOW_MINIMUM_FULL_SCREEN,
+      ...INLINE_OPT_IN,
+      ...UNINSTALL_WITHOUT_WIZARD_PROMPTS,
+    });
+
+    expect(code).toBe(EXIT_OK);
+  });
+
+  it("never enters the alternate screen when YAAWN_INLINE is 1", async () => {
+    await harness.installWithOwnFiles();
+
+    const { stdout } = await harness.run([], {
+      ...BELOW_MINIMUM_FULL_SCREEN,
+      ...INLINE_OPT_IN,
+      ...UNINSTALL_WITHOUT_WIZARD_PROMPTS,
+    });
+
+    expect(stdout).not.toContain(ENTER_ALTERNATE_SCREEN);
+  });
+
+  it("stays full-screen and fails closed in a terminal smaller than 80×24 when YAAWN_INLINE is not exactly 1", async () => {
+    const { code } = await harness.run([], {
+      ...BELOW_MINIMUM_FULL_SCREEN,
+      env: { YAAWN_INLINE: "true" },
+    });
+
+    expect(code).toBe(EXIT_ERROR);
+  });
+
+  it("ends the outro with the closing note", async () => {
+    const { stdout } = await harness.run([]);
+
+    expect(stdout).toContain(
+      "The choice of coding agents and the overnight run answers stay on this machine and are not shared; each teammate sets them on their own machine.",
+    );
   });
 
   it("shows the owl with open eyes before the welcome", async () => {

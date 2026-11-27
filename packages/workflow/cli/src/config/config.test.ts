@@ -125,6 +125,20 @@ function section(fixture: Fixture, index: number): Json {
   return (fixture.wizard["sections"] as Json[])[index] as Json;
 }
 
+function group(fixture: Fixture, index: number): Json {
+  return (fixture.wizard["groups"] as Json[])[index] as Json;
+}
+
+/** Removes the section at index from the sections and from the group that lists it. */
+function removeSection(fixture: Fixture, index: number): void {
+  const [removed] = (fixture.wizard["sections"] as Json[]).splice(index, 1);
+  for (const candidate of fixture.wizard["groups"] as Json[]) {
+    candidate["sections"] = (candidate["sections"] as string[]).filter(
+      (id) => id !== removed?.["id"],
+    );
+  }
+}
+
 function stageAgentOption(fixture: Fixture, index: number): Json {
   return (section(fixture, STAGE_CHOICES_INDEX)["options"] as Json[])[
     index
@@ -140,17 +154,27 @@ function repoAgentOption(fixture: Fixture, index: number): Json {
 /** Index of the agents-multiselect section in the bundled wizard.json. */
 const REPO_AGENTS_INDEX = 0;
 /** Index of the stage-choices section in the bundled wizard.json. */
-const STAGE_CHOICES_INDEX = 1;
+const STAGE_CHOICES_INDEX = 6;
 /** Index of the review perspectives section in the bundled wizard.json. */
-const REVIEW_PERSPECTIVES_INDEX = 2;
+const REVIEW_PERSPECTIVES_INDEX = 7;
 /** Index of the review cycles section in the bundled wizard.json. */
-const REVIEW_CYCLES_INDEX = 3;
+const REVIEW_CYCLES_INDEX = 8;
 /** Index of the first text-list section in the bundled wizard.json. */
-const TEXT_LIST_INDEX = 4;
+const TEXT_LIST_INDEX = 1;
 /** Index of the pull-request section in the bundled wizard.json. */
-const PULL_REQUEST_INDEX = 6;
+const PULL_REQUEST_INDEX = 9;
 /** Index of the roles-list section in the bundled wizard.json. */
-const ROLES_INDEX = 7;
+const ROLES_INDEX = 3;
+/** Index of the Coding agents group in the bundled wizard.json. */
+const CODING_AGENTS_GROUP = 0;
+/** Index of the Team content group in the bundled wizard.json. */
+const TEAM_CONTENT_GROUP = 1;
+/** Index of the Overnight run group in the bundled wizard.json. */
+const OVERNIGHT_GROUP = 2;
+/** Number of steps the Team content group lists in the bundled wizard.json. */
+const TEAM_CONTENT_STEPS = 5;
+/** Number of steps the Overnight run group lists in the bundled wizard.json. */
+const OVERNIGHT_STEPS = 4;
 
 function perspectiveOption(fixture: Fixture, index: number): Json {
   return (section(fixture, REVIEW_PERSPECTIVES_INDEX)["options"] as Json[])[
@@ -244,7 +268,7 @@ describe("loadConfig", () => {
     expect(repoAgents?.default).toBe(AGENT_COPILOT);
   });
 
-  it("loads the bundled stage-choices section right after the agents section", () => {
+  it("loads the bundled stage-choices section first in the overnight run group", () => {
     const stageChoices =
       loadConfig(packageRoot).wizard.sections[STAGE_CHOICES_INDEX];
 
@@ -296,7 +320,7 @@ describe("loadConfig", () => {
 
   it("defaults the pull-request choice to yes without the section", async () => {
     const fixture = await loadFixture();
-    (fixture.wizard["sections"] as Json[]).splice(PULL_REQUEST_INDEX, 1);
+    removeSection(fixture, PULL_REQUEST_INDEX);
 
     expect(
       loadConfig(
@@ -361,7 +385,7 @@ describe("loadConfig", () => {
   it("defaults outputDirNames to none", async () => {
     const fixture = await loadFixture();
     delete fixture.settings["outputDirNames"];
-    (fixture.wizard["sections"] as Json[]).splice(ROLES_INDEX, 1);
+    removeSection(fixture, ROLES_INDEX);
 
     const config = loadConfig(await writeFixture(fixture));
 
@@ -459,6 +483,105 @@ describe("loadConfig", () => {
       (f) => delete f.wizard["sections"],
       WIZARD_FILE,
       "sections",
+    ],
+    [
+      "missing groups",
+      (f) => delete f.wizard["groups"],
+      WIZARD_FILE,
+      "groups",
+    ],
+    [
+      "unknown group key",
+      (f) => (group(f, CODING_AGENTS_GROUP)["extra"] = true),
+      WIZARD_FILE,
+      `groups[${CODING_AGENTS_GROUP}].extra`,
+    ],
+    [
+      "no groups",
+      (f) => (f.wizard["groups"] = []),
+      WIZARD_FILE,
+      "groups",
+    ],
+    [
+      "duplicate group id",
+      (f) =>
+        (group(f, TEAM_CONTENT_GROUP)["id"] = group(
+          f,
+          CODING_AGENTS_GROUP,
+        )["id"]),
+      WIZARD_FILE,
+      `groups[${TEAM_CONTENT_GROUP}].id`,
+    ],
+    [
+      "empty group title",
+      (f) => (group(f, TEAM_CONTENT_GROUP)["title"] = ""),
+      WIZARD_FILE,
+      `groups[${TEAM_CONTENT_GROUP}].title`,
+    ],
+    [
+      "empty group sharing text",
+      (f) => (group(f, OVERNIGHT_GROUP)["sharing"] = ""),
+      WIZARD_FILE,
+      `groups[${OVERNIGHT_GROUP}].sharing`,
+    ],
+    [
+      "empty group",
+      (f) => {
+        group(f, CODING_AGENTS_GROUP)["sections"] = [
+          ...(group(f, CODING_AGENTS_GROUP)["sections"] as string[]),
+          ...(group(f, OVERNIGHT_GROUP)["sections"] as string[]),
+        ];
+        group(f, OVERNIGHT_GROUP)["sections"] = [];
+      },
+      WIZARD_FILE,
+      `groups[${OVERNIGHT_GROUP}].sections`,
+    ],
+    [
+      "unknown section id in a group",
+      (f) =>
+        (group(f, TEAM_CONTENT_GROUP)["sections"] as string[]).push(
+          "no-such-step",
+        ),
+      WIZARD_FILE,
+      `groups[${TEAM_CONTENT_GROUP}].sections[${TEAM_CONTENT_STEPS}]`,
+    ],
+    [
+      "section id in two groups",
+      (f) =>
+        (group(f, OVERNIGHT_GROUP)["sections"] as string[]).push("agents"),
+      WIZARD_FILE,
+      `groups[${OVERNIGHT_GROUP}].sections[${OVERNIGHT_STEPS}]`,
+    ],
+    [
+      "section id twice in one group",
+      (f) =>
+        (group(f, TEAM_CONTENT_GROUP)["sections"] as string[]).push(
+          "languages",
+        ),
+      WIZARD_FILE,
+      `groups[${TEAM_CONTENT_GROUP}].sections[${TEAM_CONTENT_STEPS}]`,
+    ],
+    [
+      "section id missing from all groups",
+      (f) =>
+        (group(f, OVERNIGHT_GROUP)["sections"] = (
+          group(f, OVERNIGHT_GROUP)["sections"] as string[]
+        ).filter((id) => id !== "review-cycles")),
+      WIZARD_FILE,
+      `sections[${REVIEW_CYCLES_INDEX}].id`,
+    ],
+    [
+      "section listed out of group order",
+      (f) => {
+        group(f, OVERNIGHT_GROUP)["sections"] = (
+          group(f, OVERNIGHT_GROUP)["sections"] as string[]
+        ).filter((id) => id !== "review-cycles");
+        (group(f, TEAM_CONTENT_GROUP)["sections"] as string[]).push(
+          "review-cycles",
+        );
+      },
+      WIZARD_FILE,
+      `sections[${STAGE_CHOICES_INDEX}].id`,
     ],
     [
       "bad kind",

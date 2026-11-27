@@ -545,6 +545,12 @@ export class Section {
     }
   }
 
+  /** The existing items followed by the ones added in this session; a roles-list section lists its role file names. */
+  currentItems(): string[] {
+    const addedRoles = this.roles.map((role) => roleFileName(role.name));
+    return [...this.existing, ...this.added, ...addedRoles];
+  }
+
   /** Whether item matches an existing or added item after normalization. */
   isDuplicate(item: string): boolean {
     const key = normalize(item);

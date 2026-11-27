@@ -11,6 +11,7 @@ import {
   type OwlFace,
   READING_INTERVAL_MS,
   READING_TIMEOUT_MS,
+  SITTING_POSES,
 } from "./owl.js";
 
 const ESC = "\u001b";
@@ -63,6 +64,7 @@ const EYES_LEFT = pose("eyes left");
 const EYES_RIGHT = pose("eyes right");
 const IN_LOVE = pose("in love");
 const SHOCKED = pose("shocked");
+const HAPPY = pose("happy");
 const WINGS_SPREAD = pose("wings spread");
 const CLEARED = ["", "", "", ""];
 
@@ -874,4 +876,18 @@ describe("isStaticTerminal", () => {
       expect(isStaticTerminal(terminal, { ACCESSIBLE: value })).toBe(true);
     },
   );
+});
+
+describe("Owl: poses of the full-screen setup", () => {
+  it("draws the happy owl of owl.md while asking", () => {
+    expect([...SITTING_POSES.happy]).toEqual(HAPPY);
+  });
+
+  it("draws the in-love owl of owl.md on success", () => {
+    expect([...SITTING_POSES.love]).toEqual(IN_LOVE);
+  });
+
+  it("draws the shocked owl of owl.md on cancel or error", () => {
+    expect([...SITTING_POSES.shocked]).toEqual(SHOCKED);
+  });
 });
