@@ -68,7 +68,7 @@
             <a href="#installation">Installation</a>
             <a href="#skills">Skills</a>
             <a href="#prerequisites">Prerequisites</a>
-            <a href="#known-issues">Known Issues</a>
+            <a href="#roadmap">Roadmap</a>
             <a href="#changelog">Changelog</a>
           </nav>
         </div>
@@ -915,9 +915,7 @@
             </p>
           </li>
           <li class="flow-step flow-outcome">
-            <span class="flow-label"
-              >Issue labelled To Be Implemented</span
-            >
+            <span class="flow-label">Issue labelled To Be Implemented</span>
             <p>
               Moves the state label once the plan is saved — also with open
               questions; /yaawn-implement answers them. What you get: an issue
@@ -1548,8 +1546,8 @@
               <p>
                 Split oversized stories into vertical, independently deployable
                 slices with the SPIDER technique — created as standalone issues
-                once you approve, linked with native GitHub blocking links
-                where one slice needs another.
+                once you approve, linked with native GitHub blocking links where
+                one slice needs another.
               </p>
               <span class="where">Refinement</span>
             </article>
@@ -1858,18 +1856,17 @@
                 worktree per issue inside the project folder — never next to it.
                 Every file a step writes for an issue — plans, metrics, glossary
                 terms, and ADRs — goes to that issue's worktree, never the main
-                copy, so it arrives with the pull request.
-                Pre-flight refuses to launch until the project uses this layout.
-                Every workflow step starts from the latest shared main: it
-                first fast-forwards the main copy, silently, and stops with a
-                clear reason — before any work — when that is not safe
-                (uncommitted changes, a diverged or off-branch main copy, no
-                upstream, or an unreachable remote). A second step waits up to
-                3 minutes for a running update.
-                Every step that ends green commits all changes in the issue's
-                worktree and pushes its branch, setting the upstream on the
-                first push; a failed step commits and pushes only its metrics.
-                The main copy is never committed or pushed automatically.
+                copy, so it arrives with the pull request. Pre-flight refuses to
+                launch until the project uses this layout. Every workflow step
+                starts from the latest shared main: it first fast-forwards the
+                main copy, silently, and stops with a clear reason — before any
+                work — when that is not safe (uncommitted changes, a diverged or
+                off-branch main copy, no upstream, or an unreachable remote). A
+                second step waits up to 3 minutes for a running update. Every
+                step that ends green commits all changes in the issue's worktree
+                and pushes its branch, setting the upstream on the first push; a
+                failed step commits and pushes only its metrics. The main copy
+                is never committed or pushed automatically.
               </p>
               <span class="where">Overnight</span>
             </article>
@@ -2355,42 +2352,63 @@
                     <td>
                       <code class="label-chip">Yaawn: To Be Refined</code>
                     </td>
-                    <td>Waiting for /yaawn-refine. Replaced by To Be Designed once refined; a spike keeps it</td>
+                    <td>
+                      Waiting for /yaawn-refine. Replaced by To Be Designed once
+                      refined; a spike keeps it
+                    </td>
                     <td>Issue templates</td>
                   </tr>
                   <tr>
                     <td>
                       <code class="label-chip">Yaawn: To Be Designed</code>
                     </td>
-                    <td>Waiting for /yaawn-design. Replaced by To Be Documented when the plan is handed over</td>
+                    <td>
+                      Waiting for /yaawn-design. Replaced by To Be Documented
+                      when the plan is handed over
+                    </td>
                     <td>/yaawn-refine</td>
                   </tr>
                   <tr>
                     <td>
                       <code class="label-chip">Yaawn: To Be Documented</code>
                     </td>
-                    <td>Waiting for /yaawn-document. Replaced by To Be Implemented when the plan is saved</td>
+                    <td>
+                      Waiting for /yaawn-document. Replaced by To Be Implemented
+                      when the plan is saved
+                    </td>
                     <td>/yaawn-design</td>
                   </tr>
                   <tr>
                     <td>
                       <code class="label-chip">Yaawn: To Be Implemented</code>
                     </td>
-                    <td>Waiting for /yaawn-implement, also with open questions. Replaced when an overnight run finishes the issue</td>
-                    <td>/yaawn-document; /yaawn-implement on claim; /yaawn-verify when it fails</td>
+                    <td>
+                      Waiting for /yaawn-implement, also with open questions.
+                      Replaced when an overnight run finishes the issue
+                    </td>
+                    <td>
+                      /yaawn-document; /yaawn-implement on claim; /yaawn-verify
+                      when it fails
+                    </td>
                   </tr>
                   <tr>
                     <td>
                       <code class="label-chip">Yaawn: To Be Verified</code>
                     </td>
-                    <td>Waiting for /yaawn-verify. Removed when it opens the pull request; back to To Be Implemented when it fails</td>
+                    <td>
+                      Waiting for /yaawn-verify. Removed when it opens the pull
+                      request; back to To Be Implemented when it fails
+                    </td>
                     <td>/yaawn-implement</td>
                   </tr>
                   <tr>
                     <td>
                       <code class="label-chip">Yaawn: To Be Extracted</code>
                     </td>
-                    <td>Prototype waiting for /yaawn-extract-learnings. Removed when the extraction ends</td>
+                    <td>
+                      Prototype waiting for /yaawn-extract-learnings. Removed
+                      when the extraction ends
+                    </td>
                     <td>/yaawn-implement</td>
                   </tr>
                   <tr>
@@ -2524,34 +2542,43 @@
         </div>
       </section>
 
-      <section
-        class="section"
-        id="known-issues"
-        aria-labelledby="known-issues-title"
-      >
+      <section class="section" id="roadmap" aria-labelledby="roadmap-title">
         <div class="container">
           <div class="section-head">
-            <h2 id="known-issues-title">Known Issues</h2>
-            <p>What we are working on next.</p>
+            <h2 id="roadmap-title">Roadmap</h2>
           </div>
 
-          <article class="known-issues-card reveal">
-            <ul class="known-issues-list">
-              <li>Support Context.md files and scoping.</li>
-              <li>Include behavior driven development.</li>
+          <article class="roadmap-card reveal">
+            <h3>Next</h3>
+            <ul class="roadmap-list">
+              <li>Drop support for Github Copilot.</li>
               <li>
                 Add configurable pre- and post-hooks for all steps of the
                 workflow.
               </li>
-              <li>Support Claude Dynamic Workflows.</li>
+            </ul>
+
+            <h3>Soon</h3>
+            <ul class="roadmap-list">
+              <li>Switch testing to behavior driven development.</li>
+              <li>Add support for Google Anti Gravity</li>
+              <li>Add support for migration issues.</li>
+              <li>Improve support for context.md files and scoping.</li>
+              <li>Add support for multi-agent refinements and plannings.</li>
+            </ul>
+
+            <h3>Future</h3>
+            <ul class="roadmap-list">
               <li>Migrate old files with new versions of the workflow.</li>
-              <li>Fix overnight handover to session.</li>
+              <li>Support Claude Dynamic Workflows.</li>
+            </ul>
+
+            <h3>Unknown</h3>
+            <ul class="roadmap-list">
               <li>
                 Overnight run requires -yolo flags for agents to enable
                 autonomous operation but could be a security risk if misused.
               </li>
-              <li>Drop support for Copilot.</li>
-              <li>Add support for migration issues.</li>
             </ul>
           </article>
         </div>
