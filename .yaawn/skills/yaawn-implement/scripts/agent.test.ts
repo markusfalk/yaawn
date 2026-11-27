@@ -8,12 +8,17 @@ import {
   type AgentSession,
   agentCli,
   agentToolFailure,
+  failedStageFields,
+  readLaneTimeouts,
   readStageAgents,
 } from "./agent.js";
 import {
   type SessionSpec,
   fixSession,
   implementSession,
+  repairReviewRetrySession,
+  repairReviewSession,
+  reviewRetrySession,
   reviewSession,
   summarizeSession,
 } from "./session-specs.js";
@@ -343,14 +348,14 @@ describe("per-stage agent", () => {
       implementSession(target, { index: 1, step: "Step 1" }),
     );
     const review = commandOf(
-      reviewSession(target, { index: 1, count: 1, files: [] }),
+      reviewSession(target, { index: 1, count: 1, files: [] }, "HEAD"),
     );
 
     expect(implement.binary).toBe("claude");
     expect(valueAfter(implement.args, "--model")).toBe("impl-model");
     expect(review.binary).toBe("codex");
     expect(valueAfter(review.args, "-m")).toBe("review-model");
-    expect(commandOf(summarizeSession(target)).binary).toBe("copilot");
+    expect(commandOf(summarizeSession(target, "HEAD")).binary).toBe("copilot");
     expect(commandOf(fixSession(target, "blocking")).binary).toBe("vibe");
   });
 
@@ -363,6 +368,93 @@ describe("per-stage agent", () => {
     expect(() => implementSession(target, { index: 1, step: "Step 1" })).toThrow(
       /implement stage.*re-run the setup/,
     );
+  });
+});
+
+describe("review base placeholder", () => {
+  const target = { number: 142, title: "t", body: "", labels: [], blockedBy: [] };
+  const chunk = { index: 1, count: 1, files: [{ path: "src/a.ts", size: 10 }] };
+  const base = "0123456789abcdef0123456789abcdef01234567";
+
+  beforeEach(() => {
+    settings.text = JSON.stringify({
+      agents: {
+        implement: "claude",
+        summarize: "claude",
+        review: "claude",
+        fix: "claude",
+        verify: "claude",
+      },
+    });
+  });
+
+  afterEach(() => {
+    settings.text = null;
+  });
+
+  it("fills <review-base> in a review session with the given base", () => {
+    expect(reviewSession(target, chunk, base).placeholders?.["<review-base>"]).toBe(base);
+  });
+
+  it("fills <review-base> in a review retry session with the given base", () => {
+    const spec = reviewRetrySession(target, chunk, base, { retry: 1, reason: "unreadable" });
+
+    expect(spec.placeholders?.["<review-base>"]).toBe(base);
+  });
+
+  it("fills <review-base> in the summarize session with the given base", () => {
+    expect(summarizeSession(target, base).placeholders?.["<review-base>"]).toBe(base);
+  });
+});
+
+describe("repair review sessions", () => {
+  const target = { number: 142, title: "t", body: "", labels: [], blockedBy: [] };
+  const diffs = [".yaawn/plans/yaawn-142-fix-repair-1.diff"];
+
+  beforeEach(() => {
+    settings.text = JSON.stringify({
+      agents: {
+        implement: "copilot",
+        summarize: "copilot",
+        review: "copilot",
+        fix: "copilot",
+        verify: "claude",
+      },
+    });
+  });
+
+  afterEach(() => {
+    settings.text = null;
+  });
+
+  it("runs a stage's repair review as <stage>-repair-review on that stage's agent", () => {
+    const { agent, kind, label, transcriptPath } = repairReviewSession(
+      target,
+      "verify",
+      diffs,
+    );
+
+    expect({ agent, kind, label, transcriptPath }).toEqual({
+      agent: "claude",
+      kind: "verify",
+      label: "verify-repair-review",
+      transcriptPath: ".yaawn/plans/yaawn-142-verify-repair-review.jsonl",
+    });
+  });
+
+  it("runs a repair review's rerun as <stage>-repair-review retry <r>, told why in one line", () => {
+    const { label, transcriptPath, retryReason } = repairReviewRetrySession(
+      target,
+      "fix",
+      diffs,
+      { retry: 1, reason: "no weakened: N line\nunder `## Verdict`" },
+    );
+
+    expect({ label, transcriptPath, retryReason }).toEqual({
+      label: "fix-repair-review retry 1",
+      transcriptPath: ".yaawn/plans/yaawn-142-fix-repair-review-retry-1.md",
+      retryReason: "no weakened: N line under '## Verdict'",
+    });
   });
 });
 
@@ -380,6 +472,88 @@ describe("readStageAgents", () => {
       ok: false,
       failure:
         '.yaawn/yaawn-settings.json: no agent saved for the review stage; unknown agent "/bin/sh" for the fix stage (expected one of: copilot, claude, vibe, codex) — re-run the setup (npx @yaawn/workflow)',
+    });
+  });
+});
+
+describe("failedStageFields", () => {
+  afterEach(() => {
+    settings.text = null;
+  });
+
+  it("names the failed stage with the agent the settings assign to it", () => {
+    settings.text = JSON.stringify({ agents: { review: "codex" } });
+
+    expect(failedStageFields("review")).toEqual({ stage: "review", stageAgent: "codex" });
+  });
+
+  it("keeps the stage and leaves out an agent the settings cannot name", () => {
+    settings.text = JSON.stringify({ agents: { review: "/bin/sh" } });
+
+    expect(failedStageFields("review")).toEqual({ stage: "review" });
+  });
+
+  it("records neither stage nor agent when no stage started", () => {
+    settings.text = JSON.stringify({ agents: { review: "codex" } });
+
+    expect(failedStageFields(undefined)).toEqual({});
+  });
+});
+
+describe("readLaneTimeouts", () => {
+  afterEach(() => {
+    settings.text = null;
+  });
+
+  it("uses 60 minutes per verification command and 120 minutes per session without settings", () => {
+    expect(readLaneTimeouts()).toEqual({
+      timeouts: { verifyCommandMs: 3_600_000, sessionMs: 7_200_000 },
+      warnings: [],
+    });
+  });
+
+  it("reads both timeouts in whole minutes from the settings", () => {
+    settings.text = JSON.stringify({
+      verifyCommandTimeoutMinutes: 5,
+      sessionTimeoutMinutes: 30,
+    });
+
+    expect(readLaneTimeouts().timeouts).toEqual({
+      verifyCommandMs: 300_000,
+      sessionMs: 1_800_000,
+    });
+  });
+
+  it.each([
+    ["a string", '"abc"'],
+    ["zero", "0"],
+    ["a negative number", "-3"],
+    ["a fraction", "1.5"],
+    ["more minutes than a timer can wait", "35792"],
+  ])("falls back to the default with one warning when the command timeout is %s", (_case, value) => {
+    settings.text = `{"verifyCommandTimeoutMinutes": ${value}}`;
+
+    expect(readLaneTimeouts()).toEqual({
+      timeouts: { verifyCommandMs: 3_600_000, sessionMs: 7_200_000 },
+      warnings: [
+        expect.stringMatching(
+          /^verifyCommandTimeoutMinutes in \.yaawn\/yaawn-settings\.json is not a whole number of minutes from 1 to 35791 .* using the default of 60 min$/,
+        ),
+      ],
+    });
+  });
+
+  it("names the session timeout in its own warning and keeps a valid command timeout", () => {
+    settings.text = JSON.stringify({
+      verifyCommandTimeoutMinutes: 10,
+      sessionTimeoutMinutes: "two hours",
+    });
+
+    expect(readLaneTimeouts()).toEqual({
+      timeouts: { verifyCommandMs: 600_000, sessionMs: 7_200_000 },
+      warnings: [
+        'sessionTimeoutMinutes in .yaawn/yaawn-settings.json is not a whole number of minutes from 1 to 35791 (got "two hours") — using the default of 120 min',
+      ],
     });
   });
 });

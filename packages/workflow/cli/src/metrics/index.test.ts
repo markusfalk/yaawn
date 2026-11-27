@@ -703,6 +703,7 @@ describe("runMetrics: issue details", () => {
 
     expect(header).toEqual([
       `Runs from ${localDate("2026-11-01T12:00:00.000Z")} to ${localDate("2026-11-05T12:00:00.000Z")}: 1 done, 1 failed, 1 stopped`,
+      `  ${localDate("2026-11-03T12:00:00.000Z")}  -  cause not recorded`,
       "Agents: copilot, claude red, unknown",
       "█ fresh  ▓ cached  ░ output",
     ]);

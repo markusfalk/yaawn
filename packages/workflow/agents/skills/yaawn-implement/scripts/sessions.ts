@@ -1,18 +1,29 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { constants, createWriteStream, openSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
+import type { AgentName } from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
-import { drainOutput, killProcessGroup } from "../../../lib/yaawn-processes.js";
+import {
+  drainOutput,
+  isProcessAlive,
+  killProcessGroup,
+} from "../../../lib/yaawn-processes.js";
+import { durationText } from "../../../lib/yaawn-verification.js";
 import { agentCli } from "./agent.js";
 import { exitCodeTerminated, keepTail } from "./lane-output.js";
 import { watchClaudePeak } from "./peak.js";
 import { buildPrompt } from "./prompts.js";
 import {
-  classifyFailure,
-  maxResetWaitMs,
-  maxRetries,
-  reauthNeededLine,
-  retryDelayMs,
+  type ClassifiedCause,
+  type OutsideCause,
+  type SessionOutput,
+  classifySession,
+  isOutsideCause,
+  outageWaitMs,
+  outsideCauseLine,
+  sessionEvidenceLimits,
+  usageLimitWaitMs,
 } from "./session-retry.js";
 import {
   type SessionHandle,
@@ -83,7 +94,7 @@ function writePrompt(
 function startSession(
   spec: SessionSpec,
   tail: string[],
-  errorLines: string[],
+  output: { errorLines: string[]; outputLines: string[] },
 ): ChildProcess {
   const command = agentCli(spec.agent, {
     kind: spec.kind,
@@ -105,7 +116,8 @@ function startSession(
   }
   keepTail(session.stdout, tail);
   keepTail(session.stderr, tail);
-  keepTail(session.stderr, errorLines);
+  keepTail(session.stderr, output.errorLines, sessionEvidenceLimits);
+  keepTail(session.stdout, output.outputLines);
   return session;
 }
 
@@ -117,66 +129,214 @@ export function startStopwatch(): () => number {
 }
 
 // A stated reset can lie beyond what a Date can show: never throw over it.
-function resetTime(resetAt: number | null): string {
-  const at = new Date(resetAt ?? Number.NaN);
+function resetTime(resetAt: number): string {
+  const at = new Date(resetAt);
   return Number.isNaN(at.getTime()) ? "an unreadable time" : at.toISOString();
 }
 
-// Injected by tests, so a retry never really waits.
+// Injected by tests, so a wait never really waits. A wait resolves early,
+// never rejects, once <signal> aborts.
 export interface RetryClock {
   readonly now: () => number;
-  readonly wait: (ms: number) => Promise<void>;
+  readonly wait: (ms: number, signal: AbortSignal) => Promise<void>;
 }
 
-const realClock: RetryClock = {
-  now: () => Date.now(),
-  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-};
+// setTimeout fires at once above 2^31-1 ms: a long wait runs in pieces.
+const maxTimerMs = 24 * 60 * 60_000;
 
-// A codex session that hit a rate limit or a transient error runs again, at
-// most maxRetries times; its sign-in expiring stops every later session of
-// the lane, because a headless run cannot sign in again. Each attempt is its
-// own session in the metrics log ("<label> retry <n>"); the failure lines in
-// the tail reach the lane's result, which is posted to the issue.
+async function waitUnlessAborted(ms: number, signal: AbortSignal): Promise<void> {
+  const endsAt = Date.now() + ms;
+  for (let left = ms; left > 0 && !signal.aborted; left = endsAt - Date.now()) {
+    await delay(Math.min(left, maxTimerMs), undefined, { signal }).catch(
+      () => undefined,
+    );
+  }
+}
+
+const realClock: RetryClock = { now: () => Date.now(), wait: waitUnlessAborted };
+
+type WaitableCause = Extract<ClassifiedCause, { kind: "usage-limit" | "outage" }>;
+
+// Waits out a usage limit or an outage before the same session (or gh call)
+// runs again. A usage limit is waited out however long it lasts; an outage
+// that outlasts its waits becomes the lane's outside cause. One waiter per
+// session (or gh call), so its counts start fresh.
+export class CauseWaiter {
+  private usageProbes = 0;
+  private outageWaits = 0;
+
+  constructor(
+    private readonly handle: SessionHandle,
+    private readonly tail: string[],
+    private readonly clock: RetryClock = realClock,
+  ) {}
+
+  // true: run it again; false: the lane stops or the outage lasted too long.
+  async waitOut(
+    cause: WaitableCause,
+    tool: AgentName | "gh",
+    label: string,
+  ): Promise<boolean> {
+    const ms = this.nextWaitMs(cause);
+    if (ms === null) {
+      const lasting: OutsideCause = { kind: "lasting-outage", tool };
+      this.handle.outsideCause = lasting;
+      this.tail.push(outsideCauseLine(lasting));
+      return false;
+    }
+    if (!this.handle.stop.signal.aborted) {
+      await this.clock.wait(ms, this.handle.stop.signal);
+    }
+    if (!this.handle.stop.signal.aborted) return true;
+    this.tail.push(`${label} stopped while waiting: the lane is stopping`);
+    return false;
+  }
+
+  private nextWaitMs(cause: WaitableCause): number | null {
+    if (cause.kind === "outage") {
+      const ms = outageWaitMs(this.outageWaits);
+      this.outageWaits += 1;
+      return ms;
+    }
+    const wait = usageLimitWaitMs(cause.resetAt, this.usageProbes, this.clock.now());
+    if (!wait.stated) this.usageProbes += 1;
+    return wait.ms;
+  }
+}
+
+// The metrics label pattern allows one " retry <n>" suffix (n ≤ 999): a
+// rerun of a repair session bumps the repair's number instead of adding one.
+const retrySuffix = / retry (\d{1,3})$/;
+export function retryLabel(label: string, rerun: number): string {
+  const match = retrySuffix.exec(label);
+  const base = match ? label.slice(0, match.index) : label;
+  const earlier = match ? Number(match[1]) : 0;
+  return `${base} retry ${Math.min(earlier + rerun, 999)}`;
+}
+
+// Every failed session goes through the cause classifier. One that hit a
+// usage limit or an outage waits (see CauseWaiter) and runs again; the rerun
+// is no repair session. An outside cause (an expired login, a full disk, an
+// outage that lasted too long) stops every later session of the lane,
+// because no session can remove it. A session that ran past the session
+// timeout is a failed attempt, never rerun here. Each attempt is its own
+// session in the metrics log ("<label> retry <n>"); the failure lines in the
+// tail reach the lane's result, which is posted to the issue.
 export async function runSession(
   spec: SessionSpec,
   tail: string[],
   handle: SessionHandle,
   clock: RetryClock = realClock,
 ): Promise<number | null> {
-  if (handle.reauthNeeded) {
-    tail.push(`${spec.label} skipped: ${reauthNeededLine}`);
+  if (handle.outsideCause) {
+    tail.push(`${spec.label} skipped: ${outsideCauseLine(handle.outsideCause)}`);
     return 1;
   }
-  for (let retry = 0; ; retry += 1) {
+  const waiter = new CauseWaiter(handle, tail, clock);
+  for (let rerun = 0; ; rerun += 1) {
+    if (handle.stop.signal.aborted) {
+      tail.push(`${spec.label} skipped: the lane is stopping`);
+      return null;
+    }
     const attempt =
-      retry === 0 ? spec : { ...spec, label: `${spec.label} retry ${retry}` };
-    const errorLines: string[] = [];
-    const code = await runSessionOnce(attempt, tail, handle, errorLines);
-    const failure = classifyFailure(spec.agent, code, errorLines, clock.now());
-    if (failure === null) return code;
-    if (failure.kind === "auth-expired") {
-      handle.reauthNeeded = true;
-      tail.push(reauthNeededLine);
-      return code;
+      rerun === 0 ? spec : { ...spec, label: retryLabel(spec.label, rerun) };
+    const output = await runSessionOnce(attempt, tail, handle, clock);
+    if (output.timedOut) return null;
+    const cause = classifySession(spec.agent, output, { now: clock.now() });
+    if (cause === null) return output.code;
+    if (isOutsideCause(cause)) {
+      handle.outsideCause = cause;
+      tail.push(outsideCauseLine(cause));
+      return output.code;
     }
-    if (retry === maxRetries) {
-      tail.push(
-        `${spec.label} failed after ${maxRetries} retries: codex kept hitting a rate limit or a transient error`,
-      );
-      return code;
-    }
-    const delay = retryDelayMs(failure.resetAt, retry + 1, clock.now());
-    if (delay === null) {
-      tail.push(
-        `${spec.label} failed: codex's limit resets at ${resetTime(failure.resetAt)}, more than ${maxResetWaitMs / 3_600_000} hours away — not retried`,
-      );
-      return code;
-    }
-    tail.push(
-      `${spec.label} hit a recoverable codex failure — retry ${retry + 1} of ${maxRetries} in ${Math.round(delay / 1_000)}s${failure.resetAt === null ? "" : " (until the stated reset)"}`,
+    tail.push(waitLine(attempt.label, spec.agent, cause));
+    const runAgain = await waiter.waitOut(cause, spec.agent, spec.label);
+    if (!runAgain) return handle.outsideCause ? output.code : null;
+  }
+}
+
+function waitLine(label: string, agent: AgentName, cause: WaitableCause): string {
+  if (cause.kind === "outage") {
+    return `${label} hit a ${agent} outage — waiting, then running it again`;
+  }
+  const until = cause.resetAt === null ? "" : ` until ${resetTime(cause.resetAt)}`;
+  return `${label} hit ${agent}'s usage limit — waiting${until}, then running it again`;
+}
+
+interface SessionRun extends SessionOutput {
+  readonly timedOut: boolean;
+}
+
+const sessionKillGraceMs = 10_000;
+const groupProbeMs = 250;
+
+// A session that runs past the session timeout gets SIGTERM on its process
+// group, then SIGKILL once the grace period ends — also when its leader
+// exits first, since a member that ignores SIGTERM would keep changing the
+// worktree. The group is probed during the grace period, so a group that is
+// gone settles early and gets no SIGKILL. The deadline runs in pieces (see
+// waitUnlessAborted), so a timeout above 2^31-1 ms never fires at once.
+class SessionTimeout {
+  private readonly deadline = new AbortController();
+  private stopping: Promise<void> | null = null;
+
+  constructor(
+    private readonly session: ChildProcess,
+    private readonly label: string,
+    private readonly tail: string[],
+    private readonly handle: SessionHandle,
+    private readonly clock: RetryClock,
+  ) {
+    const timeoutMs = handle.timeouts.sessionMs;
+    void waitUnlessAborted(timeoutMs, this.deadline.signal).then(() => {
+      if (!this.deadline.signal.aborted) this.expire(timeoutMs);
+    });
+  }
+
+  get fired(): boolean {
+    return this.stopping !== null;
+  }
+
+  disarm(): void {
+    this.deadline.abort();
+  }
+
+  // Resolves once a timed-out group is gone or got SIGKILL; at once for a
+  // session that did not time out.
+  stopped(): Promise<void> {
+    return this.stopping ?? Promise.resolve();
+  }
+
+  // Stored before the first signal, so an exit that signal causes already
+  // sees the session as timed out.
+  private expire(timeoutMs: number): void {
+    this.tail.push(
+      `${this.label} ran past the session timeout of ${durationText(timeoutMs)} and was stopped`,
     );
-    await clock.wait(delay);
+    this.stopping = Promise.resolve().then(() => this.killGroup());
+  }
+
+  private async killGroup(): Promise<void> {
+    const stop = this.handle.stop.signal;
+    this.signal("SIGTERM");
+    const endsAt = this.clock.now() + sessionKillGraceMs;
+    while (this.groupAlive() && this.clock.now() < endsAt && !stop.aborted) {
+      await this.clock.wait(groupProbeMs, stop);
+    }
+    if (this.groupAlive()) this.signal("SIGKILL");
+  }
+
+  private groupAlive(): boolean {
+    const pid = this.session.pid;
+    return pid !== undefined && pid > 1 && isProcessAlive(-pid);
+  }
+
+  private signal(name: NodeJS.Signals): void {
+    try {
+      killProcessGroup(this.session, name);
+    } catch (error) {
+      this.tail.push(`could not stop the timed-out session: ${errorMessage(error)}`);
+    }
   }
 }
 
@@ -184,27 +344,36 @@ function runSessionOnce(
   spec: SessionSpec,
   tail: string[],
   handle: SessionHandle,
-  errorLines: string[],
-): Promise<number | null> {
+  clock: RetryClock,
+): Promise<SessionRun> {
   return new Promise((resolve) => {
     clearUsageReport(spec, tail);
     const elapsed = startStopwatch();
-    const session = startSession(spec, tail, errorLines);
+    const output = { errorLines: [] as string[], outputLines: [] as string[] };
+    const session = startSession(spec, tail, output);
     const resultEvent = watchResultEvent(
       spec.agent === "claude" ? session.stdout : null,
     );
     const claudePeak = watchClaudePeak(
       spec.agent === "claude" ? session.stdout : null,
     );
+    const timeout = new SessionTimeout(session, spec.label, tail, handle, clock);
     handle.current = session;
     handle.inFlight = { spec, claudePeak, elapsed };
     let settled = false;
     const settle = (code: number | null): void => {
       if (settled) return;
       settled = true;
+      timeout.disarm();
       handle.current = null;
       handle.inFlight = null;
-      resolve(code);
+      const timedOut = timeout.fired;
+      resolve({
+        code: timedOut ? null : code,
+        ...output,
+        resultEvent: resultEvent(),
+        timedOut,
+      });
     };
     session.on("error", (error) => {
       tail.push(`failed to start: ${error.message}`);
@@ -212,14 +381,28 @@ function runSessionOnce(
     });
     session.on("exit", (code) => {
       const durationMs = elapsed();
-      killLeftovers(session, tail);
-      void drainOutput(session).then(() => {
-        recordUsage(spec, resultEvent(), claudePeak, durationMs, tail, handle);
-        writeLaneProgress(handle, tail);
-        settle(code);
-      });
+      timeout.disarm();
+      void stopLeftovers(session, timeout, tail)
+        .then(() => drainOutput(session))
+        .then(() => {
+          recordUsage(spec, resultEvent(), claudePeak, durationMs, tail, handle);
+          writeLaneProgress(handle, tail);
+          settle(code);
+        });
     });
   });
+}
+
+// A timed-out group is waited for until its SIGKILL escalation ran, so the
+// stage never resumes while a member still runs in the worktree.
+function stopLeftovers(
+  session: ChildProcess,
+  timeout: SessionTimeout,
+  tail: string[],
+): Promise<void> {
+  if (timeout.fired) return timeout.stopped();
+  killLeftovers(session, tail);
+  return Promise.resolve();
 }
 
 // The session runs in its own process group; whatever it left running
@@ -280,6 +463,7 @@ export function stopSessionOnShutdown(handle: SessionHandle): () => void {
   const stop = (): void => {
     if (stopping) return;
     stopping = true;
+    handle.stop.abort();
     stopCurrentSession(handle);
     recordStoppedLane(handle);
     process.exit(exitCodeTerminated);

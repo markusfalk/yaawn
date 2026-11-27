@@ -20,11 +20,11 @@ export const notRunReasons = {
 } as const;
 
 // Run-authored only, so no agent-written text or error message reaches a
-// stage row; the failure output keeps the why.
+// stage row; the result's To-unblock line names what to do.
 export const stopNotes = {
   noReviewReport: "stopped: the review wrote no valid report",
   progressLogUnreadable: "stopped: progress log unreadable",
-  seeFailureOutput: "stopped: see the failure output",
+  seeUnblockLine: "stopped: see the To-unblock line",
 } as const;
 
 export function openStepsNote(open: number): string {
@@ -42,6 +42,11 @@ export function laneFailedIn(stage: Stage): string {
 export class StageRecorder {
   readonly progress: StageProgress = new Map();
   private current: Stage | null = null;
+
+  // The stage the target is in, or last was.
+  get stage(): Stage | null {
+    return this.current;
+  }
 
   start(stage: Stage): void {
     this.current = stage;

@@ -319,7 +319,7 @@ describe("stage rows from the stage artifacts", () => {
     expect(tableCell("a\u009b2J\u0085\u001bb | c")).toBe("a 2J b \\| c");
   });
 
-  it("names the failed step, command, and a foreign cause in the verify row", () => {
+  it("names the failed step and command in the verify row without a cause note for a foreign cause", () => {
     writeVerify(["step-1 passed", "step-2 failed"], {
       step: 2,
       command: "npm run lint",
@@ -327,7 +327,7 @@ describe("stage rows from the stage artifacts", () => {
       cause: "foreign",
     });
     expect(rowOf(progressOf({ verify: failed }), "verify")).toBe(
-      "failed — 1/3 commands passed; step-2 failed: npm run lint (cause outside the issue)",
+      "failed — 1/3 commands passed; step-2 failed: npm run lint",
     );
   });
 

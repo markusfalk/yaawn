@@ -28,13 +28,13 @@ Work in the product owner persona (`.yaawn/personas/yaawn-product-owner.md`). Ev
 
 ## Procedure
 
-Steps 1–6 assess and propose; they only read. Steps 7–8 change GitHub and need the user's approval. `/yaawn-refine` runs steps 1–6 in a subagent and steps 7–8 itself.
+Step 2 gives the **split hint**: `/yaawn-refine` runs it itself, right after the story draft. Steps 1 and 3–6 are the **split assessor**: they only read and propose how to cut — never whether — and `/yaawn-refine` runs them in a read-only subagent only after the product owner decided to split. Steps 7–8 change GitHub and need the user's approval. A direct run of this skill skips step 2 and goes straight to the cut (steps 1, 3–8): invoking it is the decision to split.
 
 ### 1. Understand the Story
 
 Read the story and identify the persona, goal, benefit, and acceptance criteria. If any are missing, ask the user to clarify before splitting.
 
-### 2. Assess Whether Splitting Is Needed
+### 2. Give the Split Hint
 
 Check against these signals:
 
@@ -43,7 +43,7 @@ Check against these signals:
 - Does it mention "and" in the goal? → Likely compound, split it
 - Does it span multiple domains or bounded contexts? → Split by domain boundary
 
-If the story is already small and focused, say so — don't force a split.
+The output is one line — `split — <reason>` or `no split — <reason>` — whose reason names the signal that fired. Propose no slices. The hint informs the product owner; it never decides.
 
 ### 3. Apply SPIDER to Find Split Points
 
@@ -71,6 +71,8 @@ Each split story must be:
 - **Valuable** — delivers clear user or business value
 
 If a proposed split fails any of these checks, merge it back or re-split differently. A spike is the exception: its output is a decision, not a deployable change.
+
+**No cut:** when no proposed slice survives validation, return `no cut: <one-line reason>` instead of slices — say why no sensible vertical cut exists. Never force a split.
 
 ### 5. Order the Splits
 
@@ -154,7 +156,7 @@ Post a comment on the original issue that records **why** the story was split th
 
 The comment must cover:
 
-- **Why the story needed splitting** — which signal from step 2 triggered it
+- **Why the story needed splitting** — which signal of the split hint (step 2) fired — or that the product owner decided to split without one
 - **Which SPIDER dimensions were used** and why each applies
 - **Why each slice is vertical** — what makes it independently deployable and demonstrable
 - **The chosen delivery order** and the reasoning behind it

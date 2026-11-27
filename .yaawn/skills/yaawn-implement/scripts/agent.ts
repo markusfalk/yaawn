@@ -9,6 +9,7 @@ import { errorMessage } from "../../../lib/yaawn-errors.js";
 import { succeeds } from "../../../lib/yaawn-gh.js";
 import { settingsPath } from "../../../lib/yaawn-paths.js";
 import { mainCopy } from "../../../lib/yaawn-worktrees.js";
+import type { LaneFailure } from "./metrics.js";
 
 // The coding agent CLI that runs each stage's sessions. The binary only ever
 // comes from this fixed allow-list — never from the settings file as free
@@ -440,6 +441,22 @@ export function sessionAgent(kind: SessionKind): AgentName {
   throw new Error(stageAgentsFailure([saved.problem]));
 }
 
+// The stage a failed lane failed in, with the agent the settings assign to
+// it when the metric line is recorded; an agent the settings cannot name is
+// left out. Never throws.
+export function failedStageFields(
+  stage: SessionKind | undefined,
+): Pick<LaneFailure, "stage" | "stageAgent"> {
+  if (stage === undefined) return {};
+  let stageAgent: AgentName;
+  try {
+    stageAgent = sessionAgent(stage);
+  } catch {
+    return { stage };
+  }
+  return { stage, stageAgent };
+}
+
 // Every stage's saved agent, read at run start so an incomplete setup fails
 // before any session. Never throws: one failure names every unusable stage.
 export function readStageAgents(): StageAgentsRead {
@@ -604,4 +621,67 @@ export function agentCli(
     env: {},
     stdin: null,
   };
+}
+
+export interface LaneTimeouts {
+  readonly verifyCommandMs: number;
+  readonly sessionMs: number;
+}
+
+export interface LaneTimeoutsRead {
+  timeouts: LaneTimeouts;
+  warnings: string[];
+}
+
+const minuteMs = 60_000;
+// setTimeout fires at once for a delay above 2^31 - 1 ms, so a longer
+// timeout would cut off every command and session instead of none.
+const maxTimeoutMinutes = Math.floor(2_147_483_647 / minuteMs);
+
+const timeoutSettings = [
+  { key: "verifyCommandTimeoutMinutes", field: "verifyCommandMs", defaultMinutes: 60 },
+  { key: "sessionTimeoutMinutes", field: "sessionMs", defaultMinutes: 120 },
+] as const;
+
+const isTimeoutMinutes = (value: unknown): value is number =>
+  Number.isInteger(value) &&
+  (value as number) >= 1 &&
+  (value as number) <= maxTimeoutMinutes;
+
+// Settings text is untrusted: only a number or a cut string is ever shown.
+const shownSetting = (value: unknown): string =>
+  typeof value === "number" ? String(value) : shownValue(value);
+
+type TimeoutSetting = (typeof timeoutSettings)[number];
+
+function timeoutMinutes(
+  settings: unknown,
+  { key, defaultMinutes }: TimeoutSetting,
+): { minutes: number; warning?: string } {
+  const value = ownValue(settings, key);
+  if (value === undefined || isTimeoutMinutes(value))
+    return { minutes: value ?? defaultMinutes };
+  return {
+    minutes: defaultMinutes,
+    warning: `${key} in ${settingsPath} is not a whole number of minutes from 1 to ${maxTimeoutMinutes} (got ${shownSetting(value)}) — using the default of ${defaultMinutes} min`,
+  };
+}
+
+// Read once per lane. An invalid value falls back to its default with one
+// warning; an unreadable settings file gives the defaults, since the stage
+// agents read at run start already fails the run on it.
+export function readLaneTimeouts(): LaneTimeoutsRead {
+  const read = readSettings();
+  const settings = read.ok ? read.settings : undefined;
+  const entries = timeoutSettings.map((setting) => ({
+    setting,
+    ...timeoutMinutes(settings, setting),
+  }));
+  const timeouts = Object.fromEntries(
+    entries.map(({ setting, minutes }) => [setting.field, minutes * minuteMs]),
+  ) as unknown as LaneTimeouts;
+  const warnings = entries.flatMap(({ warning }) =>
+    warning === undefined ? [] : [warning],
+  );
+  return { timeouts, warnings };
 }

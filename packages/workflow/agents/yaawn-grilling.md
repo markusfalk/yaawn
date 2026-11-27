@@ -6,7 +6,7 @@ How `/yaawn-grill-story`, `/yaawn-grill-design`, `/yaawn-grill-refactor`, `/yaaw
 
 ### Check the scope
 
-A compound or oversized subject makes the session drift and the questions get worse. If the issue is compound or too large for one sprint, stop and recommend `/yaawn-split-story` before the first round, then grill each slice in its own session. Skip this check when a calling skill has already assessed the split.
+A compound or oversized subject makes the session drift and the questions get worse. If the issue is compound or too large for one sprint, stop and recommend `/yaawn-split-story` before the first round, then grill each slice in its own session. Skip this check when a calling skill has already made the split decision.
 
 ### Reconsider existing content
 

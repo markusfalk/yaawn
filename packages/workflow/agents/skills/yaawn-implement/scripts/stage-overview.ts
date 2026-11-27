@@ -151,10 +151,9 @@ function verifyState(issue: number): ArtifactState {
   const counts = `${passed}/${results.length} commands passed`;
   const { failure } = record;
   if (!failure) return { failed: record.outcome === "failed", detail: counts };
-  const cause = failure.cause === "foreign" ? " (cause outside the issue)" : "";
   return {
     failed: true,
-    detail: `${counts}; ${stepName(failure.step)} failed: ${failure.command}${cause}`,
+    detail: `${counts}; ${stepName(failure.step)} failed: ${failure.command}`,
   };
 }
 

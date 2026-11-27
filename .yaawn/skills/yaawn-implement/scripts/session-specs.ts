@@ -2,27 +2,44 @@ import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import type { Issue } from "../../../lib/yaawn-issues.js";
-import { type SessionKind, sessionAgent } from "./agent.js";
+import { type LaneTimeouts, type SessionKind, sessionAgent } from "./agent.js";
 import type { LaneSession } from "./metrics.js";
 import type { PeakContext } from "./peak.js";
 import { type ImplementChunk, sanitizeStepText } from "./progress-log.js";
+import { undoneNote } from "./repair-guard.js";
 import type { ReviewChunk } from "./review-diff.js";
+import type { OutsideCause } from "./session-retry.js";
 import {
+  type ConflictStage,
   type FixPass,
+  type RepairReviewStage,
+  conflictSessionLabel,
+  conflictTranscriptPath,
+  fixRetryTranscriptPath,
   fixSessionLabel,
   fixTranscriptPath,
+  implementRetryFileLabel,
+  implementRetryTranscriptPath,
   implementSessionLabel,
   implementTranscriptPath,
   otherFixPass,
+  repairReviewReportPath,
+  repairReviewRetryTranscriptPath,
+  repairReviewSessionLabel,
+  repairReviewTranscriptPath,
+  repairVerdictPath,
+  retryFileLabel,
   reviewChunkReportPath,
+  reviewRetryTranscriptPath,
   reviewSessionLabel,
   reviewTranscriptPath,
   summarizeTranscriptPath,
   usageReportPath,
   verifyFixSessionLabel,
   verifyFixTranscriptPath,
-  verifyFixVerdictPath,
 } from "./session-files.js";
+import type { Stage } from "./stages.js";
+import type { Blocker } from "./unblock.js";
 
 // What a session is: its agent, target, prompt and files. One builder per
 // session kind; each reads its stage's saved agent at session start.
@@ -44,8 +61,18 @@ export interface SessionHandle {
   readonly usage: Map<number, LaneSession[]>;
   current: ChildProcess | null;
   inFlight: InFlightSession | null;
-  // Set when a codex session's sign-in expired: no later session starts.
-  reauthNeeded?: boolean;
+  // Read once at lane start from the settings.
+  readonly timeouts: LaneTimeouts;
+  // Aborted when the lane stops: every wait ends at once.
+  readonly stop: AbortController;
+  // Set when a session or the plan fetch failed on a cause outside the
+  // project (an expired login, a full disk): no later session starts.
+  outsideCause?: OutsideCause;
+  // Per target, the result's "Also repaired outside this issue" lines, one
+  // or more per repair session that left changes behind.
+  readonly outOfIssue: Map<number, string[]>;
+  // Per target, what stopped it: the first failure a stage recorded.
+  readonly blockers: Map<number, Blocker>;
 }
 
 export interface SessionSpec {
@@ -62,6 +89,22 @@ export interface SessionSpec {
   usagePath: string;
   // Filled in after <target>, so placeholder text inside a value stays literal.
   placeholders?: Record<string, string>;
+  // Set on a repair session: the run appends the repair block to its prompt.
+  repair?: RepairContext;
+  // Set on a read-only session's rerun: the run appends why its previous
+  // session failed — a read-only review gets no repair block.
+  retryReason?: string;
+  // What reruns, named in the appended section's heading.
+  rerunOf?: ReadOnlyRerun;
+}
+
+// The read-only sessions a failed report reruns.
+export type ReadOnlyRerun = "chunk" | "repair review";
+
+// The failure a repair session works and where it writes its verdict.
+export interface RepairContext {
+  failure: string;
+  verdictPath: string;
 }
 
 const sessionPromptPath =
@@ -74,12 +117,19 @@ const fixPromptPath =
   ".yaawn/skills/yaawn-implement/assets/fix-prompt.md";
 const verifyFixPromptPath =
   ".yaawn/skills/yaawn-implement/assets/verify-fix-prompt.md";
+export const repairBlockPath =
+  ".yaawn/skills/yaawn-implement/assets/repair-block.md";
+const conflictPromptPath =
+  ".yaawn/skills/yaawn-implement/assets/conflict-prompt.md";
+const repairReviewPromptPath =
+  ".yaawn/skills/yaawn-implement/assets/repair-review-prompt.md";
 const maxSessionTitleLength = 50;
 const chunkStepPlaceholder = "<chunk-step>";
 const chunkFilesPlaceholder = "<chunk-files>";
 const chunkReportPlaceholder = "<chunk-report>";
 const chunkIndexPlaceholder = "<chunk-index>";
 const chunkCountPlaceholder = "<chunk-count>";
+const reviewBasePlaceholder = "<review-base>";
 const fixPassPlaceholder = "<fix-pass>";
 const otherFixPassPlaceholder = "<other-fix-pass>";
 
@@ -128,7 +178,46 @@ export function implementSession(
   };
 }
 
-export function summarizeSession(target: Issue): SessionSpec {
+// One repair of a plan step a session left unchecked. <retry> counts the
+// repairs of this step and names the session; <repair> counts those of the
+// stage and names its verdict. <undone> names why the repair guard undid
+// the previous repair session.
+export interface ImplementRepair {
+  repair: number;
+  retry: number;
+  undone: string[];
+}
+
+// The step's own implement session again, followed by the repair block.
+export function implementRepairSession(
+  target: Issue,
+  chunk: ImplementChunk,
+  { repair, retry, undone }: ImplementRepair,
+): SessionSpec {
+  const spec = implementSession(target, chunk);
+  const fileLabel = implementRetryFileLabel(chunk.index, retry);
+  return {
+    ...spec,
+    nameSuffix: `-${chunk.index}-retry-${retry}`,
+    label: `${spec.label} retry ${retry}`,
+    transcriptPath: implementRetryTranscriptPath(
+      target.number,
+      chunk.index,
+      retry,
+      spec.agent,
+    ),
+    usagePath: usageReportPath(target.number, fileLabel, spec.agent),
+    repair: repairContext(
+      target.number,
+      "implement",
+      repair,
+      `plan step ${chunk.index} checked no new step in the progress log: ${chunk.step}${undoneNote(undone)}`,
+    ),
+  };
+}
+
+// <review-base>: the commit the summary's diff stat is taken against.
+export function summarizeSession(target: Issue, base: string): SessionSpec {
   const agent = sessionAgent("summarize");
   return {
     agent,
@@ -140,15 +229,18 @@ export function summarizeSession(target: Issue): SessionSpec {
     label: "summarize",
     transcriptPath: summarizeTranscriptPath(target.number, agent),
     usagePath: usageReportPath(target.number, "summarize", agent),
+    placeholders: { [reviewBasePlaceholder]: base },
   };
 }
 
 // The review prompt's chunk placeholders get real values: the chunk's number
 // and count, its file list, and the path of its report — so the reviewer
-// writes a parseable report exactly where the orchestrator reads it back.
+// writes a parseable report exactly where the orchestrator reads it back —
+// and the review base the chunk's files are diffed against.
 export function reviewPlaceholders(
   issue: number,
   chunk: ReviewChunk,
+  base: string,
 ): Record<string, string> {
   return {
     [chunkFilesPlaceholder]: chunk.files
@@ -157,6 +249,7 @@ export function reviewPlaceholders(
     [chunkReportPlaceholder]: reviewChunkReportPath(issue, chunk.index),
     [chunkIndexPlaceholder]: String(chunk.index),
     [chunkCountPlaceholder]: String(chunk.count),
+    [reviewBasePlaceholder]: base,
   };
 }
 
@@ -166,6 +259,7 @@ export function reviewPlaceholders(
 export function reviewSession(
   target: Issue,
   chunk: ReviewChunk,
+  base: string,
 ): SessionSpec {
   const agent = sessionAgent("review");
   return {
@@ -182,7 +276,41 @@ export function reviewSession(
       reviewSessionLabel(chunk.index),
       agent,
     ),
-    placeholders: reviewPlaceholders(target.number, chunk),
+    placeholders: reviewPlaceholders(target.number, chunk, base),
+  };
+}
+
+// One rerun of a review chunk whose report is unreadable. <retry> counts
+// the reruns of this chunk and names the session.
+export interface ReviewRetry {
+  retry: number;
+  reason: string;
+}
+
+// The chunk's own review session again, told why the previous one failed.
+// The reason is sanitized to a single line without backticks, so it cannot
+// close the fence it is embedded in.
+export function reviewRetrySession(
+  target: Issue,
+  chunk: ReviewChunk,
+  base: string,
+  { retry, reason }: ReviewRetry,
+): SessionSpec {
+  const spec = reviewSession(target, chunk, base);
+  const fileLabel = retryFileLabel(spec.label, retry);
+  return {
+    ...spec,
+    nameSuffix: `-${fileLabel}`,
+    label: `${spec.label} retry ${retry}`,
+    transcriptPath: reviewRetryTranscriptPath(
+      target.number,
+      chunk.index,
+      retry,
+      spec.agent,
+    ),
+    usagePath: usageReportPath(target.number, fileLabel, spec.agent),
+    retryReason: sanitizeStepText(reason),
+    rerunOf: "chunk",
   };
 }
 
@@ -205,12 +333,60 @@ export function fixSession(target: Issue, pass: FixPass): SessionSpec {
   };
 }
 
-// One failing verification command and the fix attempt that works it.
+// One repair of the fix steps a fix pass left unchecked; <step> is the
+// first of them.
+export type FixRepair = ImplementRepair & { step: string };
+
+// The pass's own fix session again, followed by the repair block.
+export function fixRepairSession(
+  target: Issue,
+  pass: FixPass,
+  { repair, retry, undone, step }: FixRepair,
+): SessionSpec {
+  const spec = fixSession(target, pass);
+  const fileLabel = retryFileLabel(spec.label, retry);
+  return {
+    ...spec,
+    nameSuffix: `-fix-${pass}-retry-${retry}`,
+    label: `${spec.label} retry ${retry}`,
+    transcriptPath: fixRetryTranscriptPath(
+      target.number,
+      pass,
+      retry,
+      spec.agent,
+    ),
+    usagePath: usageReportPath(target.number, fileLabel, spec.agent),
+    repair: repairContext(
+      target.number,
+      "fix",
+      repair,
+      `fix-steps remain unchecked in the progress log after the ${pass} fix pass: ${step}${undoneNote(undone)}`,
+    ),
+  };
+}
+
+// The failure is sanitized to a single line without backticks, so text from a
+// log or command can never break out of the block it is embedded in.
+export function repairContext(
+  target: number,
+  stage: Stage,
+  repair: number,
+  failure: string,
+): RepairContext {
+  return {
+    failure: sanitizeStepText(failure),
+    verdictPath: repairVerdictPath(target, stage, repair),
+  };
+}
+
+// One failing verification command and the fix attempt that works it;
+// <undone> names why the repair guard undid the previous fix session.
 export interface VerifyFix {
   index: number;
   step: number;
   command: string;
   log: string;
+  undone?: string[];
 }
 
 // The command comes only from the commands file; it is still sanitized to a
@@ -232,9 +408,129 @@ export function verifyFixSession(target: Issue, fix: VerifyFix): SessionSpec {
       "<verify-fix-index>": String(fix.index),
       "<verify-step>": String(fix.step),
       "<verify-log>": fix.log,
-      "<verify-verdict>": verifyFixVerdictPath(target.number, fix.index),
       // Last, so placeholder text inside the command stays literal.
       "<verify-command>": sanitizeStepText(fix.command),
     },
+    repair: repairContext(
+      target.number,
+      "verify",
+      fix.index,
+      `verification command ${fix.step} fails: ${fix.command}${undoneNote(fix.undone ?? [])}`,
+    ),
+  };
+}
+
+// Control, format (bidi, zero-width), and line or paragraph separator
+// characters that JSON.stringify leaves as they are.
+const unescapedInvisibles = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+
+// split("") yields UTF-16 code units, so a character beyond the BMP becomes
+// its escaped surrogate pair.
+const unicodeEscape = (character: string): string =>
+  character
+    .split("")
+    .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)
+    .join("");
+
+// One JSON string on one visible line: JSON.parse gives the exact text back.
+export const jsonStringLine = (text: string): string =>
+  JSON.stringify(text).replace(unescapedInvisibles, unicodeEscape);
+
+// The conflicted files come from git, but their names are written by whoever
+// committed them: each is embedded losslessly as one JSON string per line,
+// so no name can span lines, close the prompt's fence, or hide characters.
+const conflictFileLines = (files: string[]): string =>
+  files.map(jsonStringLine).join("\n");
+
+// Conflict session <index> of <stage>: resolves the conflicts a merge of the
+// remote default branch stopped with, in <files> only. It runs on the
+// stage's own agent and gets no repair block: the run checks and commits
+// the merge itself.
+export function conflictSession(
+  target: Issue,
+  stage: ConflictStage,
+  index: number,
+  files: string[],
+): SessionSpec {
+  const agent = sessionAgent(stage);
+  const label = conflictSessionLabel(stage, index);
+  return {
+    agent,
+    target,
+    promptPath: conflictPromptPath,
+    kind: stage,
+    nameSuffix: `-${label}`,
+    sessionId: randomUUID(),
+    label,
+    transcriptPath: conflictTranscriptPath(target.number, stage, index, agent),
+    usagePath: usageReportPath(target.number, label, agent),
+    placeholders: { "<conflict-files>": conflictFileLines(files) },
+  };
+}
+
+// The repair review prompt's placeholders: the stage, its saved repair
+// diffs one per line, and the report path the orchestrator reads back. The
+// diff paths are listed by the run from names it matched itself, so none
+// can break out of the list.
+export function repairReviewPlaceholders(
+  issue: number,
+  stage: RepairReviewStage,
+  diffs: string[],
+): Record<string, string> {
+  return {
+    "<repair-stage>": stage,
+    "<repair-review-report>": repairReviewReportPath(issue, stage),
+    "<repair-diffs>": diffs.map((diff) => `- \`${diff}\``).join("\n"),
+  };
+}
+
+// The read-only repair review of <stage>: <diffs> are the stage's saved
+// repair diffs, listed one per line in its prompt. It runs on the stage's
+// own agent.
+export function repairReviewSession(
+  target: Issue,
+  stage: RepairReviewStage,
+  diffs: string[],
+): SessionSpec {
+  const agent = sessionAgent(stage);
+  const label = repairReviewSessionLabel(stage);
+  return {
+    agent,
+    target,
+    promptPath: repairReviewPromptPath,
+    kind: stage,
+    nameSuffix: `-${label}`,
+    sessionId: randomUUID(),
+    label,
+    transcriptPath: repairReviewTranscriptPath(target.number, stage, agent),
+    usagePath: usageReportPath(target.number, label, agent),
+    placeholders: repairReviewPlaceholders(target.number, stage, diffs),
+  };
+}
+
+// One rerun of a repair review whose report is unreadable, told why — like
+// a review chunk's rerun, it gets no repair block. The reason is sanitized
+// to a single line without backticks, so it cannot close its fence.
+export function repairReviewRetrySession(
+  target: Issue,
+  stage: RepairReviewStage,
+  diffs: string[],
+  { retry, reason }: ReviewRetry,
+): SessionSpec {
+  const spec = repairReviewSession(target, stage, diffs);
+  const fileLabel = retryFileLabel(spec.label, retry);
+  return {
+    ...spec,
+    nameSuffix: `-${fileLabel}`,
+    label: `${spec.label} retry ${retry}`,
+    transcriptPath: repairReviewRetryTranscriptPath(
+      target.number,
+      stage,
+      retry,
+      spec.agent,
+    ),
+    usagePath: usageReportPath(target.number, fileLabel, spec.agent),
+    retryReason: sanitizeStepText(reason),
+    rerunOf: "repair review",
   };
 }
