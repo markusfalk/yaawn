@@ -1,4 +1,4 @@
-import { type Messages, fill } from "../config/index.js";
+import { type Messages, type ReviewPerspective, fill } from "../config/index.js";
 import { type Palette, sanitize } from "../display/index.js";
 import { causeName } from "./failures-render.js";
 import {
@@ -106,13 +106,14 @@ interface DetailsLayout {
  * and output columns give way to the bar. Widths are measured on the plain text and colours are added last.
  * Below the table come the lifecycle timeline (timelinePanel) and the linked pull request (prPanel), or, without
  * one, the outcome its absence stands for (absentPrLine); now is the report time an open pull request's waiting
- * time runs to.
+ * time runs to. A review perspective's sessions are named by the perspective's name from perspectives.
  */
 export function renderIssueDetails(
   issue: IssueRuns,
   limit: number,
   messages: Messages,
   style: ReportStyle,
+  perspectives: readonly ReviewPerspective[],
   outcomes: readonly LoggedOutcome[] = [],
   now: number = Date.now(),
 ): string[] {
@@ -123,7 +124,7 @@ export function renderIssueDetails(
     now,
   );
   const timeline = timelinePanel(details.timeline, messages, style);
-  const rows = [...details.steps.flatMap((step) => stepRows(step, messages)), totalRow(details, messages)];
+  const rows = [...details.steps.flatMap((step) => stepRows(step, messages, perspectives)), totalRow(details, messages)];
   const titles = [
     messages.metricsColumnFresh,
     messages.metricsColumnCached,
@@ -360,8 +361,11 @@ function stageRowName(stage: StageDetails, messages: Messages): string {
   return oneLine(fill(messages.metricsDetailsStageAgents, { stage: name, agents }));
 }
 
-/** The step's subtotal row, then its stages and sessions (implement) or its runs (every other step). */
-function stepRows(step: StepDetails, messages: Messages): DetailsRow[] {
+/**
+ * The step's subtotal row, then its stages and sessions (implement) or its runs (every other step); a perspective's
+ * session is named by its perspective's name from perspectives.
+ */
+function stepRows(step: StepDetails, messages: Messages, perspectives: readonly ReviewPerspective[]): DetailsRow[] {
   const subtotalRow: DetailsRow = {
     indent: "",
     name: oneLine(stepNameOf(step.kind === "implement" ? "implement" : step.step, messages)),
@@ -372,7 +376,7 @@ function stepRows(step: StepDetails, messages: Messages): DetailsRow[] {
     peak: undefined,
   };
   if (step.kind === "implement") {
-    return [subtotalRow, ...step.stages.flatMap((stage) => stageRows(stage, messages))];
+    return [subtotalRow, ...step.stages.flatMap((stage) => stageRows(stage, messages, perspectives))];
   }
   return [subtotalRow, ...step.runs.map((run) => runRow(step.step, run, messages))];
 }
@@ -390,7 +394,7 @@ function runRow(step: RunStep, run: StepRunRow, messages: Messages): DetailsRow 
   };
 }
 
-function stageRows(stage: StageDetails, messages: Messages): DetailsRow[] {
+function stageRows(stage: StageDetails, messages: Messages, perspectives: readonly ReviewPerspective[]): DetailsRow[] {
   return [
     {
       indent: STAGE_INDENT,
@@ -403,7 +407,7 @@ function stageRows(stage: StageDetails, messages: Messages): DetailsRow[] {
     },
     ...stage.sessions.map((session) => ({
       indent: SESSION_INDENT,
-      name: oneLine(sessionNameText(session.name, messages)),
+      name: oneLine(sessionNameText(session.name, messages, perspectives)),
       partial: session.partial,
       cells: tokenCells(session.tokens, messages),
       duration: formatDuration(session.durationMs),

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readlinkSync } from "node:fs";
-import { plansDir } from "../../../lib/yaawn-paths.js";
+import { outsideInstalledPayload, plansDir } from "../../../lib/yaawn-paths.js";
 import { metricsDir } from "./metrics.js";
 
 // The diff a review covers: files changed against the review base outside
@@ -33,7 +33,8 @@ const estimatedBytesPerDiffLine = 100;
 
 // A full SHA-1 or SHA-256 object name, as git merge-base prints it.
 const commitIdPattern = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
-const headBase = "HEAD";
+// The base without a fetched default branch: it leaves committed work out.
+export const headBase = "HEAD";
 const safePathPattern = /^[A-Za-z0-9._@+/-]+$/;
 const numstatPattern = /^(-|\d+)\t(-|\d+)\t(.*)$/s;
 const gitOutputMaxBuffer = 512 * 1024 * 1024;
@@ -44,6 +45,8 @@ const outsidePlansAndMetrics = [
   `:!${plansDir}`,
   `:!${metricsDir}`,
 ];
+// What a review reads: the installed yaawn payload is never reviewed either.
+const reviewedPaths = [...outsidePlansAndMetrics, ...outsideInstalledPayload];
 
 function git(args: string[]): string {
   return execFileSync("git", args, {
@@ -105,6 +108,17 @@ export function snapshotsMatch(before: TreeSnapshot, after: TreeSnapshot): boole
     before.trackedDiffHash === after.trackedDiffHash &&
     before.untrackedHash === after.untrackedHash
   );
+}
+
+// A snapshot as 64 hex digits, so the stored review position stays small:
+// two fingerprints are equal exactly when snapshotsMatch holds.
+export function snapshotFingerprint({
+  head,
+  status,
+  trackedDiffHash,
+  untrackedHash,
+}: TreeSnapshot): string {
+  return sha256(JSON.stringify([head, status, trackedDiffHash, untrackedHash]));
 }
 
 function unparseable(kind: string, field: string): Error {
@@ -225,13 +239,14 @@ function assertReviewBase(base: string): void {
 const nulSeparated = (output: string): string[] =>
   output.split("\0").filter(Boolean);
 
-// The actual diff outside the plans and metrics directories, not the plan's
-// file list: the working tree against the review base (committed and
-// uncommitted changes alike) plus the untracked files.
+// The actual diff outside the plans and metrics directories and the
+// installed yaawn payload, not the plan's file list: the working tree
+// against the review base (committed and uncommitted changes alike) plus the
+// untracked files.
 export function changedFiles(base = headBase): DiffFile[] {
   assertReviewBase(base);
   const tracked = nulSeparated(
-    git(["diff", base, "--name-only", "-z", ...outsidePlansAndMetrics]),
+    git(["diff", base, "--name-only", "-z", ...reviewedPaths]),
   );
   const untracked = nulSeparated(
     git([
@@ -239,12 +254,12 @@ export function changedFiles(base = headBase): DiffFile[] {
       "--others",
       "--exclude-standard",
       "-z",
-      ...outsidePlansAndMetrics,
+      ...reviewedPaths,
     ]),
   );
   assertSafePaths([...tracked, ...untracked]);
   const changedLines = parseNumstat(
-    git(["diff", base, "--numstat", "-z", ...outsidePlansAndMetrics]),
+    git(["diff", base, "--numstat", "-z", ...reviewedPaths]),
   );
   return [
     ...tracked.map((path) => ({

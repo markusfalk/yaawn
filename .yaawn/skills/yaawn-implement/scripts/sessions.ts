@@ -25,6 +25,7 @@ import {
   sessionEvidenceLimits,
   usageLimitWaitMs,
 } from "./session-retry.js";
+import type { ReviewTurn } from "./session-files.js";
 import {
   type SessionHandle,
   type SessionSpec,
@@ -37,7 +38,7 @@ import {
   writeLaneFile,
   writeLaneProgress,
 } from "./session-usage.js";
-import { type Stage, stageMarker } from "./stages.js";
+import { type Stage, reviewTurnMarker, stageMarker } from "./stages.js";
 import { watchResultEvent } from "./usage.js";
 
 // Session lifecycle: start an agent session, wait for it, and stop it when
@@ -253,6 +254,29 @@ export async function runSession(
     const runAgain = await waiter.waitOut(cause, spec.agent, spec.label);
     if (!runAgain) return handle.outsideCause ? output.code : null;
   }
+}
+
+// One attempt, never waited out or rerun: a usage limit or an outage fails
+// it like any other failure, so no second session builds on what a failed
+// one left behind. An outside cause is still recorded on the handle.
+export async function runSessionAttempt(
+  spec: SessionSpec,
+  tail: string[],
+  handle: SessionHandle,
+  clock: RetryClock = realClock,
+): Promise<number | null> {
+  if (handle.stop.signal.aborted) {
+    tail.push(`${spec.label} skipped: the lane is stopping`);
+    return null;
+  }
+  const output = await runSessionOnce(spec, tail, handle, clock);
+  if (output.timedOut) return null;
+  const cause = classifySession(spec.agent, output, { now: clock.now() });
+  if (cause !== null && isOutsideCause(cause)) {
+    handle.outsideCause = cause;
+    tail.push(outsideCauseLine(cause));
+  }
+  return output.code;
 }
 
 function waitLine(label: string, agent: AgentName, cause: WaitableCause): string {
@@ -482,6 +506,16 @@ export function stopSessionOnShutdown(handle: SessionHandle): () => void {
 
 export function announceStage(handle: SessionHandle, stage: Stage): void {
   console.log(stageMarker(handle.laneIssue, stage));
+}
+
+// Printed after the stage marker, before each turn's review and fix, so the
+// launcher can name the perspective and the cycle on the lane's progress line.
+export function announceReviewTurn(
+  handle: SessionHandle,
+  { perspective, cycle }: ReviewTurn,
+  cycles: number,
+): void {
+  console.log(reviewTurnMarker(handle.laneIssue, perspective.id, cycle, cycles));
 }
 
 export function recordExitCode(

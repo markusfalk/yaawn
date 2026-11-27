@@ -1,0 +1,4 @@
+# Never format .yaawn/: its agent payload is a copy of packages/workflow/agents/,
+# the only source, so a formatted copy is drift (see AGENTS.md). ESLint and
+# tsc skip it as well.
+.yaawn/

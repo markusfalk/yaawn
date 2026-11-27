@@ -79,6 +79,7 @@ export function recordRunMetric(
       worktree: run.worktree,
       branch: run.branch,
       ...laneDurationOf(run.startedAt),
+      ...(lane.review === null ? {} : { review: lane.review }),
       sessions: lane.sessions,
     });
   } catch (error) {

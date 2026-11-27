@@ -64,6 +64,12 @@ jobs:
         working-directory: .
         run: npm test
 
+      # npm test leaves the .yaawn/ copy out: a yaawn run syncs it only at the
+      # end of /yaawn-verify. This catches a missed sync on main at release.
+      - name: Check the .yaawn/ copy of the agent payload
+        working-directory: .
+        run: npm run check:sync
+
       - name: Audit installer dependencies
         run: npm audit --omit=dev
 

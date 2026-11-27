@@ -15,6 +15,7 @@ import {
 import { basename } from "node:path";
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
+import type { ReviewPerspective } from "../../../lib/yaawn-review-perspectives.js";
 import { plansDir } from "../../../lib/yaawn-paths.js";
 import { transcriptExtension, usageExtension } from "./agent.js";
 import type { Stage } from "./stages.js";
@@ -60,26 +61,60 @@ export const summarizeTranscriptPath = (issue: number, agent: AgentName): string
   `${plansDir}/yaawn-${issue}-summarize-session${transcriptExtension(agent)}`;
 export const reviewReportPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-review.md`;
-export const reviewChunkReportPath = (issue: number, chunk: number): string =>
-  `${plansDir}/yaawn-${issue}-review-${chunk}.md`;
-export const reviewChunkReportName = (issue: number): RegExp =>
-  new RegExp(`^yaawn-${issue}-review(-\\d+)?\\.md$`);
-export const reviewSessionLabel = (chunk: number): string => `review-${chunk}`;
+
+// One review turn: a perspective from the shipped list and the review cycle
+// it runs in. Labels and paths are built only from the list's own ids.
+export interface ReviewTurn {
+  perspective: ReviewPerspective;
+  cycle: number;
+}
+
+// A change too large for one session is reviewed in parts plus one
+// whole-change pass per perspective, named "whole" where a part has its number.
+export const wholeChangePass = "whole";
+
+// A part of a turn by its number, or the turn's whole-change pass.
+export type ReviewPart = number | typeof wholeChangePass;
+
+// <id>-c<cycle>-<part>: names a turn's part in its label and its files.
+const reviewPartName = ({ perspective, cycle }: ReviewTurn, part: ReviewPart): string =>
+  `${perspective.id}-c${cycle}-${part}`;
+
+export const reviewSessionLabel = (turn: ReviewTurn, part: ReviewPart): string =>
+  `review-${reviewPartName(turn, part)}`;
+
+// A part's report, or with wholeChangePass the whole-change pass's report.
+export const reviewPartReportPath = (
+  issue: number,
+  turn: ReviewTurn,
+  part: ReviewPart,
+): string => `${plansDir}/yaawn-${issue}-${reviewSessionLabel(turn, part)}.md`;
+
+// The merged report, every part report, and every whole-change report — an
+// earlier run's review-<i> chunk reports too.
+export const reviewReportName = (issue: number): RegExp =>
+  new RegExp(`^yaawn-${issue}-review(?:-\\d+|-[a-z]+-c\\d+-(?:\\d+|whole))?\\.md$`);
+
+// The review's stored position; reviewReportName never matches it, so the
+// stale-report cleanup of a fresh start leaves it to be overwritten.
+export const reviewStatePath = (issue: number): string =>
+  `${plansDir}/yaawn-${issue}-review-state.json`;
 
 export const reviewTranscriptPath = (
   issue: number,
-  chunk: number,
+  turn: ReviewTurn,
+  part: ReviewPart,
   agent: AgentName,
 ): string =>
-  `${plansDir}/yaawn-${issue}-review-session-${chunk}${transcriptExtension(agent)}`;
+  `${plansDir}/yaawn-${issue}-review-session-${reviewPartName(turn, part)}${transcriptExtension(agent)}`;
 
 export const reviewRetryTranscriptPath = (
   issue: number,
-  chunk: number,
-  retry: number,
-  agent: AgentName,
+  turn: ReviewTurn,
+  part: ReviewPart,
+  { retry, agent }: { retry: number; agent: AgentName },
 ): string =>
-  `${plansDir}/yaawn-${issue}-review-session-${chunk}-retry-${retry}${transcriptExtension(agent)}`;
+  `${plansDir}/yaawn-${issue}-review-session-${reviewPartName(turn, part)}-retry-${retry}${transcriptExtension(agent)}`;
 
 export type FixPass = "blocking" | "non-blocking";
 
@@ -88,22 +123,28 @@ export const otherFixPass: Record<FixPass, FixPass> = {
   "non-blocking": "blocking",
 };
 
-export const fixSessionLabel = (pass: FixPass): string => `fix-session-${pass}`;
+// fix-<id>-c<cycle>: names a perspective's fix turn in its labels and files.
+const fixTurnName = ({ perspective, cycle }: ReviewTurn): string =>
+  `fix-${perspective.id}-c${cycle}`;
+
+export const fixSessionLabel = (turn: ReviewTurn, pass: FixPass): string =>
+  `${fixTurnName(turn)}-${pass}`;
 
 export const fixTranscriptPath = (
   issue: number,
+  turn: ReviewTurn,
   pass: FixPass,
   agent: AgentName,
 ): string =>
-  `${plansDir}/yaawn-${issue}-${fixSessionLabel(pass)}${transcriptExtension(agent)}`;
+  `${plansDir}/yaawn-${issue}-${fixSessionLabel(turn, pass)}${transcriptExtension(agent)}`;
 
 export const fixRetryTranscriptPath = (
   issue: number,
+  turn: ReviewTurn,
   pass: FixPass,
-  retry: number,
-  agent: AgentName,
+  { retry, agent }: { retry: number; agent: AgentName },
 ): string =>
-  `${plansDir}/yaawn-${issue}-${retryFileLabel(fixSessionLabel(pass), retry)}${transcriptExtension(agent)}`;
+  `${plansDir}/yaawn-${issue}-${retryFileLabel(fixSessionLabel(turn, pass), retry)}${transcriptExtension(agent)}`;
 
 export const verifyFixSessionLabel = (fix: number): string =>
   `verify-fix-${fix}`;
@@ -134,6 +175,16 @@ export const conflictTranscriptPath = (
 ): string =>
   `${plansDir}/yaawn-${issue}-${conflictSessionLabel(stage, index)}${transcriptExtension(agent)}`;
 
+// The conflict session of a main update outside a lane (design, document,
+// the launcher): one per update, on the fix stage's agent.
+export const mainUpdateConflictLabel = "main-update-conflict";
+
+export const mainUpdateConflictTranscriptPath = (
+  issue: number,
+  agent: AgentName,
+): string =>
+  `${plansDir}/yaawn-${issue}-${mainUpdateConflictLabel}${transcriptExtension(agent)}`;
+
 export const repairVerdictPath = (
   issue: number,
   stage: Stage,
@@ -152,28 +203,42 @@ export const repairDiffPath = (
 // repairs are covered by the review stage that follows it.
 export type RepairReviewStage = Extract<Stage, "fix" | "verify">;
 
-export const repairReviewSessionLabel = (stage: RepairReviewStage): string =>
-  `${stage}-repair-review`;
+// Whose repairs a repair review checks: the verify stage's, or one fix
+// turn's — each fix turn reviews its own repairs (Design Decision 41).
+export type RepairReviewScope = "verify" | ReviewTurn;
 
+export const repairReviewStage = (scope: RepairReviewScope): RepairReviewStage =>
+  scope === "verify" ? "verify" : "fix";
+
+export const repairReviewSessionLabel = (scope: RepairReviewScope): string =>
+  `${scope === "verify" ? "verify" : fixTurnName(scope)}-repair-review`;
+
+// "-session" like a review session's transcript: an agent whose transcript
+// ends in .md would otherwise write it to the report's own path.
 export const repairReviewTranscriptPath = (
   issue: number,
-  stage: RepairReviewStage,
+  scope: RepairReviewScope,
   agent: AgentName,
 ): string =>
-  `${plansDir}/yaawn-${issue}-${repairReviewSessionLabel(stage)}${transcriptExtension(agent)}`;
+  `${plansDir}/yaawn-${issue}-${repairReviewSessionLabel(scope)}-session${transcriptExtension(agent)}`;
 
 export const repairReviewRetryTranscriptPath = (
   issue: number,
-  stage: RepairReviewStage,
+  scope: RepairReviewScope,
   retry: number,
   agent: AgentName,
 ): string =>
-  `${plansDir}/yaawn-${issue}-${retryFileLabel(repairReviewSessionLabel(stage), retry)}${transcriptExtension(agent)}`;
+  `${plansDir}/yaawn-${issue}-${retryFileLabel(repairReviewSessionLabel(scope), retry)}${transcriptExtension(agent)}`;
 
 export const repairReviewReportPath = (
   issue: number,
-  stage: RepairReviewStage,
-): string => `${plansDir}/yaawn-${issue}-${repairReviewSessionLabel(stage)}.md`;
+  scope: RepairReviewScope,
+): string => `${plansDir}/yaawn-${issue}-${repairReviewSessionLabel(scope)}.md`;
+
+// Every fix turn's repair review report — and the one report of the fix
+// stage before fix turns — so an earlier run's never stands in for this one's.
+export const fixRepairReviewReportName = (issue: number): RegExp =>
+  new RegExp(`^yaawn-${issue}-fix(?:-[a-z]+-c\\d+)?-repair-review\\.md$`);
 
 // A relaunch keeps the stage's repair diffs an earlier run left unreviewed
 // in this one file, which the repair review reads first.
@@ -330,15 +395,19 @@ const sessionStages: [RegExp, Stage][] = [
   [/^overnight-session-\d+$/, "implement"],
   [/^summarize$/, "summarize"],
   [/^review-\d+$/, "review"],
+  [/^review-[a-z]+-c\d+-(?:\d+|whole)$/, "review"],
   [/^fix-session-(blocking|non-blocking)$/, "fix"],
+  [/^fix-[a-z]+-c\d+-(?:blocking|non-blocking)$/, "fix"],
   [/^verify-fix-\d+$/, "verify"],
 ];
 
 // Labels that name their stage first: a conflict session
-// (conflictSessionLabel) and a repair review (repairReviewSessionLabel).
+// (conflictSessionLabel) and a repair review (repairReviewSessionLabel) —
+// a fix turn's too.
 const stagePrefixedSessions: RegExp[] = [
   /^(implement|fix|verify)-conflict-\d+$/,
   /^(fix|verify)-repair-review$/,
+  /^(fix)-[a-z]+-c\d+-repair-review$/,
 ];
 
 // A retried session is recorded as "<label> retry <n>" (see runSession).

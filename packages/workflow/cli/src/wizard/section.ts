@@ -7,6 +7,8 @@ import {
   isEffortAgent,
   KIND_AGENTS_MULTISELECT,
   KIND_MULTISELECT,
+  KIND_NUMBER,
+  KIND_OPTIONS_MULTISELECT,
   KIND_PROJECTS_LIST,
   KIND_ROLES_LIST,
   KIND_SINGLE_SELECT,
@@ -19,6 +21,7 @@ import {
   type SectionKind,
   type Section as SectionSpec,
   type StageEffort,
+  wholeNumberFromOne,
 } from "../config/index.js";
 import {
   appendItems,
@@ -54,6 +57,20 @@ export class ControlCharacterError extends Error {
     this.name = "ControlCharacterError";
   }
 }
+
+/** Thrown when a typed number is not a whole number from 1. */
+export class InvalidNumberError extends Error {
+  constructor() {
+    super("not a whole number from 1");
+    this.name = "InvalidNumberError";
+  }
+}
+
+/** The outcome of checking a typed number: accepted, empty (keeps the current one) or invalid. */
+export type NumberCheck =
+  | { readonly status: "accepted"; readonly value: number }
+  | { readonly status: "empty" }
+  | { readonly status: "invalid" };
 
 /** The outcome of checking a typed item: accepted (trimmed) or why it is rejected. */
 export type ItemCheck =
@@ -93,10 +110,11 @@ export type RoleDescriptionCheck =
   | { readonly status: "empty" }
   | { readonly status: "control-character" };
 
-/** One choice of a multiselect, agents-multiselect, stage-choices or single-select section. */
+/** One choice of a multiselect, agents-multiselect, stage-choices, options-multiselect or single-select section; hint is only shown for an options-multiselect section. */
 export interface Option {
   readonly value: string;
   readonly label: string;
+  readonly hint?: string;
   selected: boolean;
 }
 
@@ -180,6 +198,9 @@ export class Section {
   readonly file: SectionFile;
   readonly dir: SectionDir;
   readonly roles: Role[] = [];
+  /** Shown right above the section's question; empty for none. */
+  readonly note: string;
+  private number: number;
   private readonly modelDefaults: ModelDefaults | undefined;
   private readonly previousModels: ModelsSetting;
   private readonly typedModels: ModelsSetting = {};
@@ -199,6 +220,9 @@ export class Section {
       readonly models?: SectionModels;
       readonly effort?: SectionEffort;
       readonly previousAgents?: AgentsSetting;
+      /** The number a number section shows as current until another one is typed. */
+      readonly preset?: number;
+      readonly note?: string;
     } = {},
   ) {
     this.id = spec.id;
@@ -215,6 +239,8 @@ export class Section {
     this.effortDefaults = state.effort?.defaults;
     this.previousEffort = state.effort?.previous ?? {};
     this.previousAgents = state.previousAgents ?? {};
+    this.number = state.preset ?? 1;
+    this.note = state.note ?? "";
   }
 
   /** The output file a text-list section appends to. */
@@ -252,6 +278,51 @@ export class Section {
   /** Whether the section asks per overnight stage its agent, then that agent's model and thinking effort. */
   isStageChoices(): boolean {
     return this.kind === KIND_STAGE_CHOICES;
+  }
+
+  /** Whether the section checks any of its options, none required, each shown with its hint. */
+  isOptionsMultiselect(): boolean {
+    return this.kind === KIND_OPTIONS_MULTISELECT;
+  }
+
+  /** Whether the section asks for a whole number from 1. */
+  isNumber(): boolean {
+    return this.kind === KIND_NUMBER;
+  }
+
+  /** Every option's value with whether it is selected, so an unselected option is saved as switched off. */
+  switches(): Record<string, boolean> {
+    return Object.fromEntries(
+      this.options.map((option) => [option.value, option.selected]),
+    );
+  }
+
+  /** The number shown as current: typed in this run, else the preset. */
+  currentNumber(): number {
+    return this.number;
+  }
+
+  /** Checks a typed number without changing the section: plain digits spelling a whole number from 1, trimmed. */
+  checkNumber(text: string): NumberCheck {
+    const trimmed = text.trim();
+    if (trimmed === "") {
+      return { status: "empty" };
+    }
+    const value = wholeNumberFromOne(trimmed);
+    return value === undefined
+      ? { status: "invalid" }
+      : { status: "accepted", value };
+  }
+
+  /** Takes a typed whole number from 1; an empty answer keeps the current one, anything else throws InvalidNumberError. */
+  setNumber(text: string): void {
+    const check = this.checkNumber(text);
+    if (check.status === "invalid") {
+      throw new InvalidNumberError();
+    }
+    if (check.status === "accepted") {
+      this.number = check.value;
+    }
   }
 
   /** The saved agent of stage when it is one of the options left, else undefined, so a stage preselects no unlinked agent. */
@@ -439,6 +510,7 @@ export class Section {
       this.isMultiselect() ||
       this.isAgentsMultiselect() ||
       this.isStageChoices() ||
+      this.isOptionsMultiselect() ||
       this.isSingleSelect()
     );
   }

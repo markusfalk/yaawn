@@ -52,6 +52,7 @@ describe("recordRunMetric: failure cause, stage and stage agent", () => {
     tail: [],
     result: "",
     startedAt: null,
+    mainLines: [],
     ...overrides,
   });
 
@@ -185,5 +186,149 @@ describe("recordRunMetric: failure cause, stage and stage agent", () => {
     recordRunMetric(laneRun({ state: "stopped", stage: "review" }), "unknown");
 
     expect(failureOf(recordedLine())).toEqual({ stage: "review" });
+  });
+});
+
+describe("recordRunMetric: the lane's review", () => {
+  const issue = 165;
+  let worktree: string;
+
+  const correctnessTurn = {
+    cycle: 1,
+    perspective: "correctness",
+    state: "reviewed",
+    blocking: 1,
+    nonBlocking: 0,
+    applied: 1,
+    rejected: 0,
+  };
+
+  const securityTurn = {
+    cycle: 1,
+    perspective: "security",
+    state: "reviewed",
+    blocking: 0,
+    nonBlocking: 0,
+    applied: 0,
+    rejected: 0,
+  };
+
+  const doneRun = (): LaneRun => ({
+    lane: { issue, targets: [], title: `Issue ${issue}`, labels: [] },
+    agent: "copilot",
+    debug: false,
+    worktree,
+    branch: `yaawn/${issue}-issue`,
+    state: "done",
+    stage: "verify",
+    tail: [],
+    result: "",
+    startedAt: null,
+    mainLines: [],
+  });
+
+  // What the lane child wrote into its metrics file in the worktree.
+  const writeLaneFile = (fields: Record<string, unknown>): void => {
+    const file = path.join(worktree, laneMetricsPath(issue));
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(
+      file,
+      JSON.stringify({ issue, state: "done", agent: "copilot", sessions: [], ...fields }),
+    );
+  };
+
+  const recordedLine = (): RunMetric => {
+    const lines = readFileSync(path.join(worktree, issueMetricsLogPath(issue)), "utf-8")
+      .trim()
+      .split("\n");
+    return JSON.parse(lines.at(-1) ?? "") as RunMetric;
+  };
+
+  beforeEach(() => {
+    worktree = mkdtempSync(path.join(tmpdir(), "yaawn-lane-review-metric-"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(worktree, { recursive: true, force: true });
+  });
+
+  it("appends the review the lane recorded", () => {
+    writeLaneFile({
+      review: {
+        cycles: 2,
+        cyclesRun: 1,
+        ending: "configured",
+        parts: 1,
+        switchedOff: ["api"],
+        turns: [correctnessTurn, securityTurn],
+      },
+    });
+
+    recordRunMetric(doneRun());
+
+    expect(recordedLine().review).toEqual({
+      cycles: 2,
+      cyclesRun: 1,
+      ending: "configured",
+      parts: 1,
+      switchedOff: ["api"],
+      turns: [
+        {
+          cycle: 1,
+          perspective: "correctness",
+          state: "reviewed",
+          blocking: 1,
+          nonBlocking: 0,
+          applied: 1,
+          rejected: 0,
+        },
+        {
+          cycle: 1,
+          perspective: "security",
+          state: "reviewed",
+          blocking: 0,
+          nonBlocking: 0,
+          applied: 0,
+          rejected: 0,
+        },
+      ],
+    });
+  });
+
+  it("drops a review entry that names an unknown perspective from the appended line", () => {
+    writeLaneFile({
+      review: {
+        cycles: 1,
+        cyclesRun: 1,
+        ending: "clean",
+        parts: 1,
+        switchedOff: [],
+        turns: [{ ...correctnessTurn, perspective: "$(whoami)" }, securityTurn],
+      },
+    });
+
+    recordRunMetric(doneRun());
+
+    expect(recordedLine().review?.turns).toEqual([
+      {
+        cycle: 1,
+        perspective: "security",
+        state: "reviewed",
+        blocking: 0,
+        nonBlocking: 0,
+        applied: 0,
+        rejected: 0,
+      },
+    ]);
+  });
+
+  it("appends no review when the lane recorded none", () => {
+    writeLaneFile({});
+
+    recordRunMetric(doneRun());
+
+    expect(recordedLine()).not.toHaveProperty("review");
   });
 });

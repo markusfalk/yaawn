@@ -1,0 +1,15 @@
+# The agent payload in .yaawn/ is a generated copy of packages/workflow/agents/,
+# the only source: never reviewed, tested or linted (see AGENTS.md). -diff
+# shows no content in git diff, show and log -p, so no reviewer reads it;
+# linguist-generated collapses it in GitHub pull requests. Every top-level
+# entry of the payload needs a line here: scripts/sync-self.test.ts checks it.
+.yaawn/instructions/** -diff linguist-generated=true
+.yaawn/lib/** -diff linguist-generated=true
+.yaawn/output-styles/** -diff linguist-generated=true
+.yaawn/personas/** -diff linguist-generated=true
+.yaawn/skills/** -diff linguist-generated=true
+.yaawn/yaawn-adr.md -diff linguist-generated=true
+.yaawn/yaawn-glossary.md -diff linguist-generated=true
+.yaawn/yaawn-grilling.md -diff linguist-generated=true
+.yaawn/yaawn-issue-writing.md -diff linguist-generated=true
+.yaawn/yaawn-worktrees.md -diff linguist-generated=true

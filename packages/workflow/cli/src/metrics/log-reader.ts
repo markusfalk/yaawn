@@ -51,6 +51,27 @@ export interface LoggedSession {
   readonly agent: string | undefined;
 }
 
+/** The states a review turn ends in. */
+export const REVIEW_TURN_STATES = ["reviewed", "nothing to judge", "sat out"] as const;
+
+export type ReviewTurnState = (typeof REVIEW_TURN_STATES)[number];
+
+/** One finished review turn of a lane: its cycle, perspective id and state, and the findings it raised and settled. */
+export interface LoggedReviewTurn {
+  readonly cycle: number;
+  readonly perspective: string;
+  readonly state: ReviewTurnState;
+  readonly blocking: number;
+  readonly nonBlocking: number;
+  readonly applied: number;
+  readonly rejected: number;
+}
+
+/** The review a lane recorded: its valid turns, at most MAX_REVIEW_TURNS of them. */
+export interface LoggedReview {
+  readonly turns: readonly LoggedReviewTurn[];
+}
+
 /**
  * One logged run of a workflow step. issue is undefined when it is not a number, branch and agent when not a string,
  * durationMs when it is not a non-negative whole number of milliseconds. unassigned is true only when the line says
@@ -73,6 +94,7 @@ export interface LoggedRun {
   readonly stageAgent: string | undefined;
   readonly durationMs: number | undefined;
   readonly unassigned: boolean;
+  readonly review: LoggedReview | undefined;
   readonly sessions: readonly LoggedSession[];
 }
 
@@ -485,8 +507,48 @@ function parseRun(value: Readonly<Record<string, unknown>>): LoggedRun | undefin
     stageAgent: state === "failed" ? boundedText(value["stageAgent"], MAX_NAME_LENGTH) : undefined,
     durationMs: isCount(durationMs) ? durationMs : undefined,
     unassigned: value["unassigned"] === true,
+    review: reviewOf(value["review"]),
     sessions: sessions.filter(isRecord).map(parseSession),
   };
+}
+
+// As many turns as the lane's stored review position holds; a longer list is malformed.
+const MAX_REVIEW_TURNS = 600;
+// A perspective id as the perspective list allows it; whether the list holds it is the report's concern.
+const PERSPECTIVE_ID = /^[a-z]{1,32}$/;
+
+/**
+ * The review a line recorded, read as untrusted data: undefined when it is missing, not an object, its counts are
+ * not whole numbers or its turns not a list of at most MAX_REVIEW_TURNS; a turn that does not validate is dropped on
+ * its own. A bad review never makes the line unreadable.
+ */
+function reviewOf(value: unknown): LoggedReview | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const { cycles, cyclesRun, parts, turns } = value;
+  if (!isIssueNumber(cycles) || !isCount(cyclesRun) || !isCount(parts)) {
+    return undefined;
+  }
+  if (!Array.isArray(turns) || turns.length > MAX_REVIEW_TURNS) {
+    return undefined;
+  }
+  return { turns: turns.flatMap(reviewTurnOf) };
+}
+
+function reviewTurnOf(value: unknown): LoggedReviewTurn[] {
+  if (!isRecord(value)) {
+    return [];
+  }
+  const { cycle, perspective, blocking, nonBlocking, applied, rejected } = value;
+  const state = REVIEW_TURN_STATES.find((known) => known === value["state"]);
+  if (!isIssueNumber(cycle) || typeof perspective !== "string" || !PERSPECTIVE_ID.test(perspective)) {
+    return [];
+  }
+  if (state === undefined || !isCount(blocking) || !isCount(nonBlocking) || !isCount(applied) || !isCount(rejected)) {
+    return [];
+  }
+  return [{ cycle, perspective, state, blocking, nonBlocking, applied, rejected }];
 }
 
 /** The cause id a failed line uses when the lane could not tell why it failed; a bad cause value reads as it too. */

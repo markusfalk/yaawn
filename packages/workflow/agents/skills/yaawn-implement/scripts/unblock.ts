@@ -5,10 +5,11 @@ import {
   unblockText,
 } from "./failure-causes.js";
 import { namedFiles, plainText } from "./result-text.js";
-import type {
-  RepairReviewStage,
-  RepairStatus,
-  RepairVerdict,
+import {
+  type RepairReviewStage,
+  type RepairStatus,
+  type RepairVerdict,
+  wholeChangePass,
 } from "./session-files.js";
 import { type OutsideCause, outsideUnblockCall } from "./session-retry.js";
 import type { SessionHandle } from "./session-specs.js";
@@ -28,8 +29,19 @@ export type StuckPoint =
       readonly step: number;
       readonly command: string;
     }
-  | { readonly kind: "review-chunk"; readonly chunk: number; readonly count: number }
+  | {
+      readonly kind: "review-chunk";
+      // The perspective's name, from the shipped list.
+      readonly perspective: string;
+      readonly cycle: number;
+      readonly part: ReviewStuckPart;
+    }
   | { readonly kind: "repair-review"; readonly stage: RepairReviewStage };
+
+// A part of a perspective's review, or its whole-change pass.
+export type ReviewStuckPart =
+  | { readonly index: number; readonly count: number }
+  | typeof wholeChangePass;
 
 type OutsideVerdict = Extract<RepairStatus, { status: "outside" }>;
 
@@ -69,6 +81,17 @@ function field(text: string): string {
 const filesField = (files: readonly string[]): string =>
   field(namedFiles(files.map(plainText)));
 
+const reviewPartName = (part: ReviewStuckPart): string =>
+  part === wholeChangePass ? "whole-change pass" : `part ${part.index} of ${part.count}`;
+
+// Design Decision 35: "the <perspective> review (cycle <c>, part <i> of <n>)".
+const reviewStuckName = ({
+  perspective,
+  cycle,
+  part,
+}: Extract<StuckPoint, { kind: "review-chunk" }>): string =>
+  `the ${field(perspective)} review (cycle ${cycle}, ${reviewPartName(part)})`;
+
 function stuckPointName(at: StuckPoint): string {
   switch (at.kind) {
     case "plan-step":
@@ -78,7 +101,7 @@ function stuckPointName(at: StuckPoint): string {
     case "verification-command":
       return `verification command ${at.step} (${field(at.command)})`;
     case "review-chunk":
-      return `review chunk ${at.chunk} of ${at.count}`;
+      return reviewStuckName(at);
     case "repair-review":
       return `the ${at.stage} stage's repair review`;
   }

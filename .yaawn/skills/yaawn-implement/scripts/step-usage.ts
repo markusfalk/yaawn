@@ -23,6 +23,7 @@ import {
 import { ensureIssueWorktree } from "./issue-worktree.js";
 import { commitFailedStepMetrics } from "./metrics-commit.js";
 import { commitAndPushStep } from "../../../lib/yaawn-step-push.js";
+import { mainUpdateLine, takeMainUpdateNote } from "../../../lib/yaawn-worktree-update.js";
 import {
   codexHome,
   codexTokenCountEvents,
@@ -640,7 +641,8 @@ function reportUnassigned(
 // recorded: the main copy is never written. Only an outcome of `done`
 // commits and pushes the whole worktree; anything else commits its metrics
 // alone and pushes them only when no other local commit would be published
-// with them.
+// with them. Either way, the step ends by printing the files a clash with
+// main settled, even when the commit or push throws.
 export async function finishStep(
   step: RecordedStep,
   issue: number | undefined,
@@ -660,18 +662,28 @@ export async function finishStep(
     if (issue === undefined) return null;
     const worktree = await context.issueWorktree(issue, step);
     if (worktree === null) return null;
-    reportUnassigned(step, claim);
-    appendIssueRunMetric(worktree, issue, record);
-    if (outcome === "done") {
-      commitAndPushStep({ worktree, step, issue, mainCopyOf: () => context.mainCopy });
-    } else {
-      commitFailedStepMetrics(worktree, step, issue, () => context.mainCopy);
+    try {
+      reportUnassigned(step, claim);
+      appendIssueRunMetric(worktree, issue, record);
+      if (outcome === "done") {
+        commitAndPushStep({ worktree, step, issue, mainCopyOf: () => context.mainCopy });
+      } else {
+        commitFailedStepMetrics(worktree, step, issue, () => context.mainCopy);
+      }
+    } finally {
+      reportMainUpdate(worktree);
     }
   } finally {
     // Ambiguous markers stay: one of them is another session's, still running.
     if (claim.kind === "own") removeMarkers(claim.markers);
   }
   return record;
+}
+
+// The files a conflict session settled while main was brought in, so the
+// Developer sees them at the step's very end.
+function reportMainUpdate(worktree: string): void {
+  takeMainUpdateNote(worktree).map(mainUpdateLine).forEach((line) => console.log(line));
 }
 
 // --- command line

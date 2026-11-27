@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { plansDir } from "../../../lib/yaawn-paths.js";
+import { outsideInstalledPayload, plansDir } from "../../../lib/yaawn-paths.js";
 import { suitesPath } from "../../../lib/yaawn-verification.js";
 import {
   removeRepairDiff,
@@ -581,6 +581,8 @@ export function restoreRepairSnapshot(snapshot: RepairSnapshot): void {
   restoreIndex(snapshot.index);
 }
 
+// The repair review reads this diff, so the installed yaawn payload stays
+// out of it like out of every review; the guard's own checks still see it.
 function saveDiff(before: string, after: string, diffPath: string): void {
   const diff = git([
     "diff",
@@ -591,6 +593,9 @@ function saveDiff(before: string, after: string, diffPath: string): void {
     "-M",
     before,
     after,
+    "--",
+    ".",
+    ...outsideInstalledPayload,
   ]);
   mkdirSync(plansDir, { recursive: true });
   saveRepairDiff(diffPath, diff);

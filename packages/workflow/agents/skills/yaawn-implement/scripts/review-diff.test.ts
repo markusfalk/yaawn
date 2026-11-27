@@ -8,6 +8,7 @@ import {
   type DiffFile,
   packDiffChunks,
   reviewBase,
+  snapshotFingerprint,
   snapshotsMatch,
   treeSnapshot,
 } from "./review-diff.js";
@@ -152,6 +153,37 @@ describe("changedFiles", () => {
     expect(changedFiles()).toEqual([]);
   });
 
+  it("skips a tracked change to the installed yaawn payload", () => {
+    write(".yaawn/skills/yaawn-a/SKILL.md", "old\n");
+    commitAll();
+    write(".yaawn/skills/yaawn-a/SKILL.md", "new\n");
+
+    expect(changedFiles()).toEqual([]);
+  });
+
+  it("skips untracked files in every part of the installed yaawn payload", () => {
+    write(".yaawn/skills/yaawn-a/scripts/run.ts", "export {};\n");
+    write(".yaawn/lib/yaawn-paths.ts", "export {};\n");
+    write(".yaawn/instructions/yaawn-x.instructions.md", "x\n");
+    write(".yaawn/output-styles/yaawn-terse.md", "x\n");
+    write(".yaawn/personas/yaawn-developer.md", "x\n");
+    write(".yaawn/yaawn-worktrees.md", "x\n");
+
+    expect(changedFiles()).toEqual([]);
+  });
+
+  it("still collects the team's own files next to the installed payload", () => {
+    write(".yaawn/yaawn-definition-of-done.md", "- tests pass\n");
+    write(".yaawn/adr/package/yaawn-0001-copies.adr.md", "# ADR\n");
+    write(".yaawn/roles/yaawn-team.role.md", "# Role\n");
+
+    expect(changedFiles().map((file) => file.path).sort()).toEqual([
+      ".yaawn/adr/package/yaawn-0001-copies.adr.md",
+      ".yaawn/roles/yaawn-team.role.md",
+      ".yaawn/yaawn-definition-of-done.md",
+    ]);
+  });
+
   it("still collects other .yaawn files and source files", () => {
     write(".yaawn/yaawn-settings.json", "{}\n");
     write(".yaawn/metrics-notes.md", "not a metrics run log\n");
@@ -187,6 +219,41 @@ describe("treeSnapshot", () => {
     write("src/app.ts", "export const app = 2;\n");
 
     expect(snapshotsMatch(before, treeSnapshot())).toBe(false);
+  });
+});
+
+describe("snapshotFingerprint", () => {
+  useTemporaryRepository("yaawn-review-fingerprint-", {
+    ".yaawn/plans/yaawn-9-progress.md": "- [ ] Step 1\n",
+  });
+
+  const fingerprintNow = (): string => snapshotFingerprint(treeSnapshot());
+
+  it("is 64 hex digits and the same for the same tree", () => {
+    write("src/app.ts", "export const app = 2;\n");
+    const before = fingerprintNow();
+
+    expect({ shape: /^[0-9a-f]{64}$/.test(before), same: fingerprintNow() === before }).toEqual({
+      shape: true,
+      same: true,
+    });
+  });
+
+  it("changes when a reviewed file changes", () => {
+    const before = fingerprintNow();
+
+    write("src/app.ts", "export const app = 2;\n");
+
+    expect(fingerprintNow()).not.toBe(before);
+  });
+
+  it("ignores changes under the plans directory", () => {
+    const before = fingerprintNow();
+
+    write(".yaawn/plans/yaawn-9-progress.md", "- [x] Step 1\n- [x] Fix 1 — guard added\n");
+    write(".yaawn/plans/yaawn-9-review-state.json", "{}\n");
+
+    expect(fingerprintNow()).toBe(before);
   });
 });
 

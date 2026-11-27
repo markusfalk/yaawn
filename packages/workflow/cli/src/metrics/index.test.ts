@@ -14,6 +14,7 @@ import type { GhRunner } from "./outcomes.js";
 import { formatDuration } from "./render.js";
 
 const realPackageRoot = fileURLToPath(new URL("../../..", import.meta.url));
+const reviewPerspectives = () => loadConfig(realPackageRoot).reviewPerspectives(realPackageRoot);
 const METRICS_LOG = path.join(".yaawn", "metrics", "runs", "yaawn-1.jsonl");
 
 class TextSink extends Writable {
@@ -189,6 +190,7 @@ async function stdoutPicking(
     {
       settingsPathOf: (root) => path.join(root, ".yaawn", "yaawn-settings.json"),
       brandColor: "#000000",
+      reviewPerspectives,
     },
   );
   return stdout.text;
@@ -520,6 +522,60 @@ describe("readMetricsLog: session agent", () => {
   });
 });
 
+describe("readMetricsLog: review", () => {
+  const validTurn = {
+    cycle: 1,
+    perspective: "security",
+    state: "reviewed",
+    blocking: 2,
+    nonBlocking: 1,
+    applied: 3,
+    rejected: 0,
+  };
+
+  /** One done run of issue 160 whose line carries the given review value, or none when it is undefined. */
+  function reviewLine(review: unknown): string {
+    const line = JSON.parse(runLine(160, "done", "2026-11-06T12:00:00.000Z", [session("review-security-c1-1", 100, 0, 0)])) as object;
+    return JSON.stringify(review === undefined ? line : { ...line, review });
+  }
+
+  function reviewOf(turns: unknown): unknown {
+    return { cycles: 2, cyclesRun: 1, ending: "clean", parts: 1, switchedOff: [], turns };
+  }
+
+  it("reads a line whose review object is missing or malformed as a run without perspective numbers", async () => {
+    const logPath = path.join(projectRoot, METRICS_LOG);
+    const malformed: readonly unknown[] = [undefined, "review", 7, null, [], {}, reviewOf("turns"), reviewOf(Array(601).fill(validTurn))];
+    await fs.writeFile(logPath, `${malformed.map(reviewLine).join("\n")}\n`);
+
+    const log = await readMetricsLog(logPath);
+
+    expect({ unreadable: log.unreadableLines, reviews: log.runs.map((run) => run.review) }).toEqual({
+      unreadable: [],
+      reviews: malformed.map(() => undefined),
+    });
+  });
+
+  it("keeps the valid turns of a review and drops each turn that does not validate on its own", async () => {
+    const logPath = path.join(projectRoot, METRICS_LOG);
+    const invalidTurns = [
+      "turn",
+      { ...validTurn, cycle: 0 },
+      { ...validTurn, perspective: "Security" },
+      { ...validTurn, perspective: "x".repeat(33) },
+      { ...validTurn, state: "skipped" },
+      { ...validTurn, blocking: -1 },
+      { ...validTurn, applied: 1.5 },
+      { ...validTurn, rejected: "0" },
+    ];
+    await fs.writeFile(logPath, `${reviewLine(reviewOf([...invalidTurns, validTurn]))}\n`);
+
+    const log = await readMetricsLog(logPath);
+
+    expect(log.runs[0]?.review).toEqual({ turns: [validTurn] });
+  });
+});
+
 describe("runMetrics: issue picker", () => {
   it("clears the screen before each picked issue, so only its details show after the report", async () => {
     const stdout = await stdoutPicking(["#106", "#107"]);
@@ -570,7 +626,7 @@ describe("runMetrics: issue picker", () => {
         isTTY: () => true,
         prompts: capturing,
       },
-      { settingsPathOf: (root) => path.join(root, ".yaawn", "yaawn-settings.json"), brandColor: "#000000" },
+      { settingsPathOf: (root) => path.join(root, ".yaawn", "yaawn-settings.json"), brandColor: "#000000", reviewPerspectives },
     );
 
     expect(names.find((name) => name.includes("#150"))).toMatch(/\s3k\s+1h 05m$/);

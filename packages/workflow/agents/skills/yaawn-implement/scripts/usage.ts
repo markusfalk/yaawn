@@ -43,7 +43,7 @@ export type Usage =
 export type SessionUsage = Usage | null;
 
 // One session's usage under the name it ran as, e.g. "overnight-session-2",
-// "summarize", "review-1", or "fix-session-blocking".
+// "summarize", "review-correctness-c1-1", or "fix-correctness-c1-blocking".
 export interface NamedSessionUsage {
   session: string;
   usage: SessionUsage;

@@ -72,8 +72,12 @@ export function isLaneDone(code: number | null, result: string | null): boolean 
 const prototypeNotes = (run: LaneRun): string[] =>
   isPrototype(run.lane.labels) ? [prototypeNote(run.lane.issue)] : [];
 
+// The lane-start update's `main:` lines, as one block of their own.
+const mainBlock = (run: LaneRun): string[] =>
+  run.mainLines.length > 0 ? [run.mainLines.join("\n")] : [];
+
 export function laneReport(run: LaneRun, body: string): string {
-  return [body, ...prototypeNotes(run)].join("\n\n");
+  return [body, ...prototypeNotes(run), ...mainBlock(run)].join("\n\n");
 }
 
 // A lane that wrote no result file still shows its stages from its last
@@ -105,18 +109,20 @@ function failedLaneResult(run: LaneRun): string {
     `#${run.lane.issue} ${run.state}`,
     stageTable(rows),
     ...prototypeNotes(run),
+    ...mainBlock(run),
     unblockLine(laneEnded(run)),
   ].join("\n\n");
 }
 
 // The lane's own result already carries each target's prototype note. A
 // lane that failed after it wrote an all-done result keeps that result but
-// ends with a To-unblock line, so it never reads as done.
+// ends with a To-unblock line, so it never reads as done. The lane-start
+// update's lines follow the lane's own result, before any To-unblock line.
 export function laneResult(run: LaneRun, worktreeResult: string | null): string {
   if (worktreeResult === null) return failedLaneResult(run);
   if (failsAfterAllDone(run, worktreeResult))
-    return [worktreeResult, unblockLine(failedAfterResult)].join("\n\n");
-  return worktreeResult;
+    return [worktreeResult, ...mainBlock(run), unblockLine(failedAfterResult)].join("\n\n");
+  return [worktreeResult, ...mainBlock(run)].join("\n\n");
 }
 
 // The cause id the To-unblock line laneResult adds names, or null when the
@@ -160,7 +166,7 @@ export function writeLiveResult(run: LaneRun): void {
 }
 
 export function saveRunningResult(run: LaneRun): void {
-  run.result = laneReport(run, runningResult(run.lane.issue, run.stage));
+  run.result = laneReport(run, runningResult(run.lane.issue, run.stage, run.turn));
   writeLiveResult(run);
 }
 

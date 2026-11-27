@@ -15,6 +15,7 @@ import type { PeakContext } from "./peak.js";
 import { type LaneOutcomeState, STAGES, type Stage, type StageLabel } from "./stages.js";
 import { valueLabelPrefix, yaawnLabelPrefix } from "../../../lib/yaawn-labels.js";
 import { plansDir } from "../../../lib/yaawn-paths.js";
+import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
 import type { TokenCount } from "../../../lib/yaawn-tokens.js";
 import {
   type NamedSessionUsage,
@@ -69,12 +70,50 @@ export interface LaneFailure {
   stageAgent?: AgentName;
 }
 
+export const laneReviewTurnStates = ["reviewed", "nothing to judge", "sat out"] as const;
+export type LaneReviewTurnState = (typeof laneReviewTurnStates)[number];
+export const laneReviewEndings = [
+  "clean",
+  "configured",
+  "unchanged",
+  "nothing to review",
+  "switched off",
+] as const;
+export type LaneReviewEnding = (typeof laneReviewEndings)[number];
+
+// One finished review turn: its perspective id, the findings it raised by
+// severity, and the ones its fix applied and rejected. Tokens and time come
+// from the session labels, not from here.
+export interface LaneReviewTurn {
+  cycle: number;
+  perspective: string;
+  state: LaneReviewTurnState;
+  blocking: number;
+  nonBlocking: number;
+  applied: number;
+  rejected: number;
+}
+
+// The lane's review as its stored position left it: ending is absent while
+// the review has not ended, so a lane that failed mid-review still records
+// its finished turns.
+export interface LaneReview {
+  cycles: number;
+  cyclesRun: number;
+  ending?: LaneReviewEnding;
+  parts: number;
+  switchedOff: string[];
+  turns: LaneReviewTurn[];
+}
+
 // What the lane writes into its own metrics file. A failed lane's final
 // write adds its failure; the progress writes after each session never do.
+// review is absent when the lane has no stored review position.
 export interface LaneMetric extends Partial<LaneFailure> {
   issue: number;
   state: RunMetricState;
   agent: AgentName;
+  review?: LaneReview;
   sessions: LaneSession[];
 }
 
@@ -100,6 +139,8 @@ export interface RunMetric {
   branch: string;
   // The lane's wall-clock time from start to end, whatever its state.
   durationMs?: number;
+  // The lane's review, when it recorded one (see LaneReview).
+  review?: LaneReview;
   sessions: LaneSession[];
 }
 
@@ -447,6 +488,129 @@ export function parseLaneFailure(value: unknown, issue: number): LaneFailure | n
   };
 }
 
+// The lane's review holds only whole numbers, ids from the shipped
+// perspective list, known states and endings, and at most as many turns as
+// a stored review position holds. Errors name the field, never its value.
+const maxLaneReviewTurns = 600;
+
+const isWholeAtLeast = (value: unknown, least: number): value is number =>
+  Number.isSafeInteger(value) && (value as number) >= least;
+
+function wholeOf(value: unknown, label: string, least: number): number {
+  if (!isWholeAtLeast(value, least)) {
+    throw new Error(`metrics field ${label} is not a whole number of at least ${least}`);
+  }
+  return value;
+}
+
+function knownOf<T extends string>(
+  known: readonly T[],
+  value: unknown,
+  label: string,
+  kind: string,
+): T {
+  const match = known.find((candidate) => candidate === value);
+  if (match === undefined) throw new Error(`metrics field ${label} is not ${kind}`);
+  return match;
+}
+
+const reviewPerspectiveIds = (): string[] => reviewPerspectives().map(({ id }) => id);
+
+function laneReviewTurnOf(value: unknown, label: string, ids: string[]): LaneReviewTurn {
+  const fields = fieldsOf(value, label);
+  return {
+    cycle: wholeOf(fields.cycle, `${label}.cycle`, 1),
+    perspective: knownOf(ids, fields.perspective, `${label}.perspective`, "a review perspective"),
+    state: knownOf(laneReviewTurnStates, fields.state, `${label}.state`, "a review turn state"),
+    blocking: wholeOf(fields.blocking, `${label}.blocking`, 0),
+    nonBlocking: wholeOf(fields.nonBlocking, `${label}.nonBlocking`, 0),
+    applied: wholeOf(fields.applied, `${label}.applied`, 0),
+    rejected: wholeOf(fields.rejected, `${label}.rejected`, 0),
+  };
+}
+
+function laneReviewTurnsOf(value: unknown): unknown[] {
+  if (!Array.isArray(value) || value.length > maxLaneReviewTurns) {
+    throw new Error(`metrics field review.turns is not a list of at most ${maxLaneReviewTurns} turns`);
+  }
+  return value;
+}
+
+function laneReviewCountsOf(fields: Fields): Pick<LaneReview, "cycles" | "cyclesRun" | "parts"> {
+  return {
+    cycles: wholeOf(fields.cycles, "review.cycles", 1),
+    cyclesRun: wholeOf(fields.cyclesRun, "review.cyclesRun", 0),
+    parts: wholeOf(fields.parts, "review.parts", 0),
+  };
+}
+
+function switchedOffOf(value: unknown, ids: string[]): string[] {
+  if (!Array.isArray(value) || new Set(value).size !== value.length) {
+    throw new Error("metrics field review.switchedOff is not a list of distinct ids");
+  }
+  value.forEach((id, index) =>
+    knownOf(ids, id, `review.switchedOff[${index}]`, "a review perspective"),
+  );
+  return ids.filter((id) => value.includes(id));
+}
+
+// A copy of the lane's review holding only its own fields, each validated;
+// throws on anything else, so an invalid review never reaches the file.
+export function checkedLaneReview(value: unknown): LaneReview {
+  const fields = fieldsOf(value, "review");
+  const ids = reviewPerspectiveIds();
+  return {
+    ...laneReviewCountsOf(fields),
+    ...optionalField(fields, "ending", (ending) =>
+      knownOf(laneReviewEndings, ending, "review.ending", "a review ending"),
+    ),
+    switchedOff: switchedOffOf(fields.switchedOff, ids),
+    turns: laneReviewTurnsOf(fields.turns).map((turn, index) =>
+      laneReviewTurnOf(turn, `review.turns[${index}]`, ids),
+    ),
+  };
+}
+
+// An invalid turn is dropped on its own, never the review.
+function validTurnOrNone(value: unknown, label: string, ids: string[]): LaneReviewTurn[] {
+  try {
+    return [laneReviewTurnOf(value, label, ids)];
+  } catch {
+    return [];
+  }
+}
+
+function knownEndingOf(value: unknown): { ending?: LaneReviewEnding } {
+  const ending = laneReviewEndings.find((known) => known === value);
+  return ending === undefined ? {} : { ending };
+}
+
+// The review the lane recorded, read as untrusted data: an unknown ending is
+// left out, switched-off ids keep only known ones, once each, in list order,
+// and a turn that does not validate is dropped. null when the lane recorded
+// no review, names another issue, or the review's own counts or turn list
+// are malformed.
+export function parseLaneReview(value: unknown, issue: number): LaneReview | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const record = value as Fields;
+  if (record.issue !== issue) return null;
+  try {
+    const fields = fieldsOf(record.review, "review");
+    const ids = reviewPerspectiveIds();
+    const switchedOff: unknown[] = Array.isArray(fields.switchedOff) ? fields.switchedOff : [];
+    return {
+      ...laneReviewCountsOf(fields),
+      ...knownEndingOf(fields.ending),
+      switchedOff: ids.filter((id) => switchedOff.includes(id)),
+      turns: laneReviewTurnsOf(fields.turns).flatMap((turn, index) =>
+        validTurnOrNone(turn, `review.turns[${index}]`, ids),
+      ),
+    };
+  } catch {
+    return null;
+  }
+}
+
 // Appends one line. O_NOFOLLOW: never append through a symlink planted at
 // the log path; the whole line goes out in one write.
 export function appendRunMetric(
@@ -518,13 +682,16 @@ function appendIssueLine(worktree: string, issue: number, line: MetricLine): str
 
 // Replaces the lane's metrics file with one JSON line, after every session
 // and at the lane's end. O_NOFOLLOW: never write through a planted symlink.
+// An invalid review throws before the file is touched.
 export function writeLaneMetric(file: string, record: LaneMetric): void {
+  const line =
+    record.review === undefined ? record : { ...record, review: checkedLaneReview(record.review) };
   const descriptor = openSync(
     file,
     constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW,
   );
   try {
-    writeSync(descriptor, `${JSON.stringify(record)}\n`);
+    writeSync(descriptor, `${JSON.stringify(line)}\n`);
   } finally {
     closeSync(descriptor);
   }
@@ -547,17 +714,18 @@ function readBoundedJson(file: string, maxBytes: number): unknown {
 export interface LaneRecord {
   sessions: LaneSession[];
   failure: LaneFailure | null;
+  review: LaneReview | null;
 }
 
 // Reads the lane's metrics file from its worktree, once. Anything unreadable
-// or malformed yields no sessions and no failure, never a failed append: the
-// log records the run either way.
+// or malformed yields no sessions, no failure and no review, never a failed
+// append: the log records the run either way.
 export function readLaneRecord(file: string, issue: number): LaneRecord {
   let value: unknown;
   try {
     value = readBoundedJson(file, maxLaneMetricBytes);
   } catch {
-    return { sessions: [], failure: null };
+    return { sessions: [], failure: null, review: null };
   }
   let sessions: LaneSession[];
   try {
@@ -565,7 +733,11 @@ export function readLaneRecord(file: string, issue: number): LaneRecord {
   } catch {
     sessions = [];
   }
-  return { sessions, failure: parseLaneFailure(value, issue) };
+  return {
+    sessions,
+    failure: parseLaneFailure(value, issue),
+    review: parseLaneReview(value, issue),
+  };
 }
 
 export const readLaneSessions = (file: string, issue: number): LaneSession[] =>

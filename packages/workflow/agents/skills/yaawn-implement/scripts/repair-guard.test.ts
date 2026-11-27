@@ -464,5 +464,15 @@ describe("checkRepair against a temp git repo", () => {
 
       expect(readFileSync(diffPath, "utf-8")).toContain("+export const a = 2;");
     });
+
+    it("leaves the installed yaawn payload out of the saved diff", () => {
+      guarded(() => {
+        cleanSession();
+        mkdirSync(".yaawn/skills/yaawn-a", { recursive: true });
+        writeFileSync(".yaawn/skills/yaawn-a/SKILL.md", "# copy\n");
+      });
+
+      expect(readFileSync(diffPath, "utf-8")).not.toContain(".yaawn/skills/");
+    });
   });
 });

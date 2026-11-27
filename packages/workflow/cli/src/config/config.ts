@@ -12,10 +12,15 @@ import {
   readAgentsSetting,
   readEffortSetting,
   readModelsSetting,
+  readReviewCyclesSetting,
+  readReviewPerspectivesSetting,
   readVerificationOpensPullRequestSetting,
+  type ReviewPerspectivesSetting,
   writeAgentsSetting,
   writeEffortSetting,
   writeModelsSetting,
+  writeReviewCyclesSetting,
+  writeReviewPerspectivesSetting,
   writeVerificationOpensPullRequestSetting,
 } from "./agents.js";
 import {
@@ -39,6 +44,11 @@ import {
   settingsError,
   validateSettings,
 } from "./settings.js";
+import {
+  decodeReviewPerspectives,
+  REVIEW_PERSPECTIVES_FILE,
+  type ReviewPerspective,
+} from "./review-perspectives.js";
 import { readJsonDocument, sortedKeys } from "./strict-json.js";
 import {
   decodeInstallTasks,
@@ -252,6 +262,16 @@ export class Config {
     );
   }
 
+  /** The review perspectives shipped in the package's agent payload, in review order; throws when they cannot be read or are invalid. */
+  reviewPerspectives(packageRoot: string): readonly ReviewPerspective[] {
+    return decodeReviewPerspectives(
+      readJsonDocument(
+        contain(packageRoot, AGENT_LIB_DIR, REVIEW_PERSPECTIVES_FILE),
+        REVIEW_PERSPECTIVES_FILE,
+      ),
+    );
+  }
+
   /** The thinking effort saved per stage in the project's settings file; undefined whenever it cannot be read safely. */
   previousEffort(projectRoot: string): EffortSetting | undefined {
     try {
@@ -269,6 +289,55 @@ export class Config {
   saveEffort(projectRoot: string, effort: EffortSetting): void {
     createSettingsDir(this.agentSettingsPath(projectRoot));
     writeEffortSetting(this.agentSettingsPath(projectRoot), effort);
+  }
+
+  /** Whether each review perspective is switched on in the project's settings file; undefined whenever it cannot be read safely or no valid choice is saved. */
+  previousReviewPerspectives(
+    projectRoot: string,
+  ): ReviewPerspectivesSetting | undefined {
+    try {
+      return readReviewPerspectivesSetting(
+        this.agentSettingsPath(projectRoot),
+      );
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Writes whether each review perspective is switched on to the project's
+   * settings file, replacing the saved switches and keeping the other
+   * choices. Contained like saveAgents.
+   */
+  saveReviewPerspectives(
+    projectRoot: string,
+    perspectives: ReviewPerspectivesSetting,
+  ): void {
+    createSettingsDir(this.agentSettingsPath(projectRoot));
+    writeReviewPerspectivesSetting(
+      this.agentSettingsPath(projectRoot),
+      perspectives,
+    );
+  }
+
+  /** The number of review cycles saved in the project's settings file; undefined whenever it cannot be read safely or is not a whole number from 1. */
+  previousReviewCycles(projectRoot: string): number | undefined {
+    try {
+      return readReviewCyclesSetting(this.agentSettingsPath(projectRoot));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Writes the number of review cycles to the project's settings file,
+   * keeping the other choices; throws a TypeError before anything is
+   * written when it is not a whole number from 1. Contained like
+   * saveAgents.
+   */
+  saveReviewCycles(projectRoot: string, cycles: number): void {
+    createSettingsDir(this.agentSettingsPath(projectRoot));
+    writeReviewCyclesSetting(this.agentSettingsPath(projectRoot), cycles);
   }
 
   /** The default thinking efforts shipped in the package's agent payload; throws when they cannot be read or are incomplete. */

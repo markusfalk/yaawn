@@ -6,7 +6,7 @@ import { toIssueNumber } from "./launch-request.js";
 // Finds other overnight runs that are still active, so a launch never
 // races one over the same lanes.
 
-interface ActiveRun {
+export interface ActiveRun {
   pid: number;
   tokens: string[];
 }

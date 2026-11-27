@@ -68,7 +68,7 @@
             <a href="#installation">Installation</a>
             <a href="#skills">Skills</a>
             <a href="#prerequisites">Prerequisites</a>
-            <a href="#known-issues">Known Issues</a>
+            <a href="#roadmap">Roadmap</a>
             <a href="#changelog">Changelog</a>
           </nav>
         </div>
@@ -632,8 +632,11 @@
                     another, each built separately.
                   </li>
                   <li>
-                    Review the code and fix every finding — blocking and
-                    non-blocking alike.
+                    Review the code from up to six perspectives, one after
+                    another — correctness, security, API design, performance,
+                    accessibility, maintainability — and fix each one's
+                    findings, blocking and non-blocking alike, before the next
+                    one looks.
                   </li>
                   <li>
                     Run your team's checks and fix what fails — up to 3 fix
@@ -915,9 +918,7 @@
             </p>
           </li>
           <li class="flow-step flow-outcome">
-            <span class="flow-label"
-              >Issue labelled To Be Implemented</span
-            >
+            <span class="flow-label">Issue labelled To Be Implemented</span>
             <p>
               Moves the state label once the plan is saved — also with open
               questions; /yaawn-implement answers them. What you get: an issue
@@ -1004,6 +1005,26 @@
             </ul>
           </li>
           <li class="flow-step">
+            <span class="flow-label"
+              >Which perspectives review, and how many cycles — set up
+              once</span
+            >
+            <p>
+              The setup asks which of the six review perspectives check each
+              change — all six preselected, none required — and how many review
+              cycles run, 1 by default — each cycle can run every checked
+              perspective's review and fix again and cost as many tokens as
+              the first. Saved as
+              <code>reviewPerspectives</code> and <code>reviewCycles</code> in
+              <code>.yaawn/yaawn-settings.json</code>. Switching Correctness
+              off also drops the check against the plan and the acceptance
+              criteria; switching Maintainability off, the check against your
+              instruction files. An invalid value never switches a review off.
+              <code>npx @yaawn/workflow metrics</code> shows each perspective's
+              tokens, time and findings, so you can decide which to keep.
+            </p>
+          </li>
+          <li class="flow-step">
             <span class="flow-label">Run unattended on your coding agent</span>
             <p>
               One issue or several in parallel, each in its own
@@ -1031,11 +1052,37 @@
             </ul>
           </li>
           <li class="flow-step">
-            <span class="flow-label">Self-review like a staff engineer</span>
-            <p>
-              Flags what matters with file and line, and every finding is fixed
-              — blocking and non-blocking alike.
-            </p>
+            <span class="flow-label"
+              >Review from six perspectives, one after another</span
+            >
+            <ul class="flow-nodes">
+              <li>
+                <p>
+                  Each switched-on perspective reviews the whole change in its
+                  own turn — Correctness &amp; robustness, Security &amp;
+                  privacy, API &amp; contract design, Performance &amp;
+                  scalability, Accessibility, Maintainability &amp; clean code
+                  — and its findings are fixed, blocking ones first, before the
+                  next one starts. API, Performance and Accessibility review
+                  only when the change holds something they can judge.
+                </p>
+              </li>
+              <li>
+                <p>
+                  One report keeps every finding's number; when two
+                  perspectives find the same problem, it becomes one finding
+                  that names both. A change too large for one session is
+                  reviewed in parts, then judged as a whole.
+                </p>
+              </li>
+              <li>
+                <p>
+                  Further cycles run when you set them, and the review stops
+                  early once a cycle finds nothing. A relaunch continues at the
+                  first turn that is not finished.
+                </p>
+              </li>
+            </ul>
           </li>
           <li class="flow-step">
             <span class="flow-label">Run your verification commands</span>
@@ -1049,7 +1096,8 @@
               A run that ends green commits all changes and pushes the issue's
               branch; a failed run commits and pushes only its metrics lines.
               All review feedback worked through, and the morning summary shows
-              one row per stage with its result.
+              one row per stage with its result, then one row per review
+              perspective with its findings in each cycle.
             </p>
           </li>
         </ol>
@@ -1401,7 +1449,8 @@
                 The final gate: check every Definition of Done step from your
                 project's shared checklist, run your verification commands, walk
                 the manual checks with you, then open the pull request — when
-                setup enabled it.
+                setup enabled it. A passing verify ticks the story's acceptance
+                criteria in the issue; a failing one clears them.
               </p>
               <span class="where">Verification</span>
             </article>
@@ -1547,8 +1596,8 @@
               <p>
                 Split oversized stories into vertical, independently deployable
                 slices with the SPIDER technique — created as standalone issues
-                once you approve, linked with native GitHub blocking links
-                where one slice needs another.
+                once you approve, linked with native GitHub blocking links where
+                one slice needs another.
               </p>
               <span class="where">Refinement</span>
             </article>
@@ -1599,14 +1648,75 @@
               <span class="where">Everything else</span>
             </article>
 
-            <article class="skill-cell" id="skill-yaawn-reviewer">
-              <h3 class="name">yaawn-reviewer.md</h3>
+            <article class="skill-cell" id="skill-yaawn-reviewer-correctness">
+              <h3 class="name">yaawn-reviewer-correctness.md</h3>
               <p>
-                Reviews like a staff engineer: flags only what matters, names
-                file and line, proposes a concrete fix, and ranks findings by
-                severity.
+                Correctness &amp; robustness: wrong or missing behaviour, edge
+                cases, error handling, missing tests — and whether the change
+                follows the plan and meets every acceptance criterion.
               </p>
-              <span class="where">Reviews &amp; audits</span>
+              <span class="where">Reviews — every change</span>
+            </article>
+
+            <article class="skill-cell" id="skill-yaawn-reviewer-security">
+              <h3 class="name">yaawn-reviewer-security.md</h3>
+              <p>
+                Security &amp; privacy: the OWASP Top 10, secrets, personal
+                data, access checks, unsafe input, and risky dependencies.
+              </p>
+              <span class="where">Reviews — every change</span>
+            </article>
+
+            <article class="skill-cell" id="skill-yaawn-reviewer-api">
+              <h3 class="name">yaawn-reviewer-api.md</h3>
+              <p>
+                API &amp; contract design: public interfaces — HTTP, CLI,
+                exported code, config and file formats — their naming, breaking
+                changes, and error contracts.
+              </p>
+              <span class="where">Reviews — when the change has an API</span>
+            </article>
+
+            <article class="skill-cell" id="skill-yaawn-reviewer-performance">
+              <h3 class="name">yaawn-reviewer-performance.md</h3>
+              <p>
+                Performance &amp; scalability: needless work, slow queries,
+                blocking calls, memory, and behaviour under growing data or
+                load.
+              </p>
+              <span class="where">Reviews — when the change has a hot path</span>
+            </article>
+
+            <article class="skill-cell" id="skill-yaawn-reviewer-accessibility">
+              <h3 class="name">yaawn-reviewer-accessibility.md</h3>
+              <p>
+                Accessibility: what people perceive and operate — markup,
+                keyboard, contrast, labels, motion, and terminal output.
+              </p>
+              <span class="where">Reviews — when the change has a UI</span>
+            </article>
+
+            <article
+              class="skill-cell"
+              id="skill-yaawn-reviewer-maintainability"
+            >
+              <h3 class="name">yaawn-reviewer-maintainability.md</h3>
+              <p>
+                Maintainability &amp; clean code: naming, structure,
+                duplication, complexity, dead code, test readability, and your
+                project's instruction files.
+              </p>
+              <span class="where">Reviews — every change</span>
+            </article>
+
+            <article class="skill-cell" id="skill-yaawn-verifier">
+              <h3 class="name">yaawn-verifier.md</h3>
+              <p>
+                Proves every acceptance criterion with evidence, runs every
+                check as written, and guards the checks themselves: never
+                weakens or skips a test, and neither fixes nor reviews code.
+              </p>
+              <span class="where">Verification &amp; weakened tests</span>
             </article>
 
             <article class="skill-cell" id="skill-yaawn-product-owner">
@@ -1764,9 +1874,11 @@
             <article class="skill-cell" id="skill-yaawn-personas-instructions">
               <h3 class="name">yaawn-personas.instructions.md</h3>
               <p>
-                Picks the agent persona for every task under the hood — Reviewer
-                for reviews, Product Owner for story work, Developer for
-                everything else. You never have to choose.
+                Picks the agent persona for every task under the hood — for a
+                review, the one or two reviewer perspectives that fit the change
+                or your request best; Verifier for verification, Product Owner
+                for story work, Developer for everything else. You never have to
+                choose.
               </p>
               <span class="where">Always-on instruction</span>
             </article>
@@ -1857,18 +1969,17 @@
                 worktree per issue inside the project folder — never next to it.
                 Every file a step writes for an issue — plans, metrics, glossary
                 terms, and ADRs — goes to that issue's worktree, never the main
-                copy, so it arrives with the pull request.
-                Pre-flight refuses to launch until the project uses this layout.
-                Every workflow step starts from the latest shared main: it
-                first fast-forwards the main copy, silently, and stops with a
-                clear reason — before any work — when that is not safe
-                (uncommitted changes, a diverged or off-branch main copy, no
-                upstream, or an unreachable remote). A second step waits up to
-                3 minutes for a running update.
-                Every step that ends green commits all changes in the issue's
-                worktree and pushes its branch, setting the upstream on the
-                first push; a failed step commits and pushes only its metrics.
-                The main copy is never committed or pushed automatically.
+                copy, so it arrives with the pull request. Pre-flight refuses to
+                launch until the project uses this layout. Every workflow step
+                starts from the latest shared main: it first fast-forwards the
+                main copy, silently, and stops with a clear reason — before any
+                work — when that is not safe (uncommitted changes, a diverged or
+                off-branch main copy, no upstream, or an unreachable remote). A
+                second step waits up to 3 minutes for a running update. Every
+                step that ends green commits all changes in the issue's worktree
+                and pushes its branch, setting the upstream on the first push; a
+                failed step commits and pushes only its metrics. The main copy
+                is never committed or pushed automatically.
               </p>
               <span class="where">Overnight</span>
             </article>
@@ -2354,42 +2465,63 @@
                     <td>
                       <code class="label-chip">Yaawn: To Be Refined</code>
                     </td>
-                    <td>Waiting for /yaawn-refine. Replaced by To Be Designed once refined; a spike keeps it</td>
+                    <td>
+                      Waiting for /yaawn-refine. Replaced by To Be Designed once
+                      refined; a spike keeps it
+                    </td>
                     <td>Issue templates</td>
                   </tr>
                   <tr>
                     <td>
                       <code class="label-chip">Yaawn: To Be Designed</code>
                     </td>
-                    <td>Waiting for /yaawn-design. Replaced by To Be Documented when the plan is handed over</td>
+                    <td>
+                      Waiting for /yaawn-design. Replaced by To Be Documented
+                      when the plan is handed over
+                    </td>
                     <td>/yaawn-refine</td>
                   </tr>
                   <tr>
                     <td>
                       <code class="label-chip">Yaawn: To Be Documented</code>
                     </td>
-                    <td>Waiting for /yaawn-document. Replaced by To Be Implemented when the plan is saved</td>
+                    <td>
+                      Waiting for /yaawn-document. Replaced by To Be Implemented
+                      when the plan is saved
+                    </td>
                     <td>/yaawn-design</td>
                   </tr>
                   <tr>
                     <td>
                       <code class="label-chip">Yaawn: To Be Implemented</code>
                     </td>
-                    <td>Waiting for /yaawn-implement, also with open questions. Replaced when an overnight run finishes the issue</td>
-                    <td>/yaawn-document; /yaawn-implement on claim; /yaawn-verify when it fails</td>
+                    <td>
+                      Waiting for /yaawn-implement, also with open questions.
+                      Replaced when an overnight run finishes the issue
+                    </td>
+                    <td>
+                      /yaawn-document; /yaawn-implement on claim; /yaawn-verify
+                      when it fails
+                    </td>
                   </tr>
                   <tr>
                     <td>
                       <code class="label-chip">Yaawn: To Be Verified</code>
                     </td>
-                    <td>Waiting for /yaawn-verify. Removed when it opens the pull request; back to To Be Implemented when it fails</td>
+                    <td>
+                      Waiting for /yaawn-verify. Removed when it opens the pull
+                      request; back to To Be Implemented when it fails
+                    </td>
                     <td>/yaawn-implement</td>
                   </tr>
                   <tr>
                     <td>
                       <code class="label-chip">Yaawn: To Be Extracted</code>
                     </td>
-                    <td>Prototype waiting for /yaawn-extract-learnings. Removed when the extraction ends</td>
+                    <td>
+                      Prototype waiting for /yaawn-extract-learnings. Removed
+                      when the extraction ends
+                    </td>
                     <td>/yaawn-implement</td>
                   </tr>
                   <tr>
@@ -2523,34 +2655,43 @@
         </div>
       </section>
 
-      <section
-        class="section"
-        id="known-issues"
-        aria-labelledby="known-issues-title"
-      >
+      <section class="section" id="roadmap" aria-labelledby="roadmap-title">
         <div class="container">
           <div class="section-head">
-            <h2 id="known-issues-title">Known Issues</h2>
-            <p>What we are working on next.</p>
+            <h2 id="roadmap-title">Roadmap</h2>
           </div>
 
-          <article class="known-issues-card reveal">
-            <ul class="known-issues-list">
-              <li>Support Context.md files and scoping.</li>
-              <li>Include behavior driven development.</li>
+          <article class="roadmap-card reveal">
+            <h3>Next</h3>
+            <ul class="roadmap-list">
+              <li>Drop support for Github Copilot.</li>
               <li>
                 Add configurable pre- and post-hooks for all steps of the
                 workflow.
               </li>
-              <li>Support Claude Dynamic Workflows.</li>
+            </ul>
+
+            <h3>Soon</h3>
+            <ul class="roadmap-list">
+              <li>Switch testing to behavior driven development.</li>
+              <li>Add support for Google Anti Gravity</li>
+              <li>Add support for migration issues.</li>
+              <li>Improve support for context.md files and scoping.</li>
+              <li>Add support for multi-agent refinements and plannings.</li>
+            </ul>
+
+            <h3>Future</h3>
+            <ul class="roadmap-list">
               <li>Migrate old files with new versions of the workflow.</li>
-              <li>Fix overnight handover to session.</li>
+              <li>Support Claude Dynamic Workflows.</li>
+            </ul>
+
+            <h3>Unknown</h3>
+            <ul class="roadmap-list">
               <li>
                 Overnight run requires -yolo flags for agents to enable
                 autonomous operation but could be a security risk if misused.
               </li>
-              <li>Drop support for Copilot.</li>
-              <li>Add support for migration issues.</li>
             </ul>
           </article>
         </div>

@@ -1,3 +1,4 @@
+import type { ReviewPerspective } from "../config/index.js";
 import {
   type AgentUsage,
   type DeployOutcomeLine,
@@ -13,6 +14,7 @@ import {
   YAAWN_LABEL_PREFIX,
 } from "./log-reader.js";
 import { type AgentShare, agentSharesOf, type FailureCauses, failureCausesOf } from "./failures.js";
+import { type PerspectiveStats, perspectiveStatsOf } from "./perspectives.js";
 
 /** A pull request with every field its outcome lines recorded, folded in log order; undefined is not recorded. */
 export type PrOutcome = Omit<PrOutcomeLine, "kind" | "time" | "issue">;
@@ -211,6 +213,7 @@ export interface LimitCheck {
 
 export interface MetricsReport {
   readonly statistics: RunStatistics;
+  readonly perspectives: PerspectiveStats;
   readonly totalPerRun: TrendLine;
   readonly totalPerPlanStep: TrendLine;
   readonly limitCheck: LimitCheck;
@@ -235,9 +238,14 @@ interface IssueRuns {
  * merging the sessions of all its runs of all five steps, ordered by its latest run, ties in file order (the sort
  * is stable); the per-plan-step line counts only the implement runs and leaves out issues without plan-step
  * sessions. The limit check holds the sessions of runs of every state whose recorded peak is near or over limit,
- * the newest run first.
+ * the newest run first. The review perspectives are summed over every run that recorded its review, in the order
+ * of perspectives.
  */
-export function buildReport(log: MetricsLog, limit: number): MetricsReport {
+export function buildReport(
+  log: MetricsLog,
+  limit: number,
+  perspectives: readonly ReviewPerspective[],
+): MetricsReport {
   const byTime = [...log.runs].sort((a, b) => a.time - b.time);
   const trendIssues = issueRunsOf(byTime).filter(isTrendIssue);
   const perPlanStep = trendIssues.flatMap((issue) => {
@@ -247,6 +255,7 @@ export function buildReport(log: MetricsLog, limit: number): MetricsReport {
   });
   return {
     statistics: statisticsOf(log),
+    perspectives: perspectiveStatsOf(log.runs, perspectives),
     totalPerRun: trendLine(trendIssues.map(totalRow)),
     totalPerPlanStep: trendLine(perPlanStep),
     limitCheck: limitCheckOf(byTime, limit),

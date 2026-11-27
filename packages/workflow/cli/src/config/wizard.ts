@@ -1,4 +1,4 @@
-import { agents, isAgent } from "./agents.js";
+import { agents, isAgent, REVIEW_PERSPECTIVE_IDS } from "./agents.js";
 import { decodeMessages, type Messages } from "./messages.js";
 import { SETTINGS_FILE, type SettingsDocument } from "./settings.js";
 import {
@@ -27,6 +27,14 @@ export const KIND_AGENTS_MULTISELECT = "agents-multiselect";
  * it has no default, as a stage without a saved agent preselects none.
  */
 export const KIND_STAGE_CHOICES = "stage-choices";
+/**
+ * Checks any of its options, each shown with a hint; none is required. Its
+ * options are review perspectives; it has no default, as the caller
+ * preselects the saved choice, else every option.
+ */
+export const KIND_OPTIONS_MULTISELECT = "options-multiselect";
+/** Asks for a whole number from 1, preset with the saved one, else its default. */
+export const KIND_NUMBER = "number";
 const SECTION_KINDS = [
   KIND_TEXT_LIST,
   KIND_MULTISELECT,
@@ -35,6 +43,8 @@ const SECTION_KINDS = [
   KIND_ROLES_LIST,
   KIND_AGENTS_MULTISELECT,
   KIND_STAGE_CHOICES,
+  KIND_OPTIONS_MULTISELECT,
+  KIND_NUMBER,
 ] as const;
 const SINGLETON_KINDS = [
   KIND_MULTISELECT,
@@ -47,6 +57,12 @@ const CHOICE_KINDS: readonly SectionKind[] = [
   KIND_SINGLE_SELECT,
   KIND_AGENTS_MULTISELECT,
   KIND_STAGE_CHOICES,
+  KIND_OPTIONS_MULTISELECT,
+];
+/** The choice kinds without a default, as the caller preselects them. */
+const NO_DEFAULT_KINDS: readonly SectionKind[] = [
+  KIND_STAGE_CHOICES,
+  KIND_OPTIONS_MULTISELECT,
 ];
 /** The kinds whose options are agents. */
 const AGENT_KINDS: readonly SectionKind[] = [
@@ -58,24 +74,32 @@ const AGENT_KINDS: readonly SectionKind[] = [
 export const PULL_REQUEST_SECTION_ID = "verification-opens-pull-request";
 export const CHOICE_YES = "yes";
 export const CHOICE_NO = "no";
+/** Id of the options-multiselect section that switches the overnight review perspectives on and off. */
+export const REVIEW_PERSPECTIVES_SECTION_ID = "review-perspectives";
+/** Id of the number section that sets how many review cycles the overnight review runs. */
+export const REVIEW_CYCLES_SECTION_ID = "review-cycles";
 const YES_NO_CHOICES: readonly string[] = [CHOICE_YES, CHOICE_NO];
 
 export type SectionKind = (typeof SECTION_KINDS)[number];
 
 /**
- * One choice of a single-select, agents-multiselect or stage-choices
- * section. The agent sections' values are agents; the pull-request
- * section's values are yes or no.
+ * One choice of a single-select, agents-multiselect, stage-choices or
+ * options-multiselect section. The agent sections' values are agents; the
+ * pull-request section's values are yes or no; the options-multiselect
+ * section's values are review perspectives. hint is only set on an
+ * options-multiselect section's choices, else empty.
  */
 export interface SectionOption {
   readonly value: string;
   readonly label: string;
+  readonly hint?: string;
 }
 
 /**
  * One wizard step as configured in wizard.json. options are only set on
- * single-select, agents-multiselect and stage-choices sections, default
- * only on the first two; targetFile
+ * single-select, agents-multiselect, stage-choices and options-multiselect
+ * sections; default only on the first two and on a number section, where
+ * it is a whole number from 1; targetFile
  * names an outputFileNames key for a text-list section, an outputDirNames
  * key for a roles-list section, and is empty for every other section.
  */
@@ -107,7 +131,8 @@ const SECTION_KEYS = [
   "options",
   "default",
 ] as const;
-const OPTION_KEYS = ["value", "label"] as const;
+const OPTION_KEYS = ["value", "label", "hint"] as const;
+const WHOLE_NUMBER = /^\d+$/;
 
 export function decodeWizard(document: unknown): Wizard {
   const at = new JsonLocation(WIZARD_FILE);
@@ -155,7 +180,14 @@ function decodeOption(value: unknown, at: JsonLocation): SectionOption {
   return {
     value: required(object, "value", at, readString),
     label: required(object, "label", at, readString),
+    hint: optional(object, "hint", at, readString, ""),
   };
+}
+
+/** The whole number from 1 that text spells in plain digits, else undefined; signs, decimals and exponents are refused. */
+export function wholeNumberFromOne(text: string): number | undefined {
+  const value = WHOLE_NUMBER.test(text) ? Number(text) : Number.NaN;
+  return Number.isSafeInteger(value) && value >= 1 ? value : undefined;
 }
 
 /** Validates the sections against the settings; messages are complete once decoded. */
@@ -209,12 +241,16 @@ function validateSection(
     return;
   }
   validateTargetFile(section, at, settings);
-  if (section.options.length > 0 || section.default !== "") {
+  const isNumber = section.kind === KIND_NUMBER;
+  if (section.options.length > 0 || (!isNumber && section.default !== "")) {
     throw at
       .key("options")
       .error(
-        `are only allowed on a ${KIND_SINGLE_SELECT}, ${KIND_AGENTS_MULTISELECT} or ${KIND_STAGE_CHOICES} section`,
+        `are only allowed on a ${KIND_SINGLE_SELECT}, ${KIND_AGENTS_MULTISELECT}, ${KIND_STAGE_CHOICES} or ${KIND_OPTIONS_MULTISELECT} section`,
       );
+  }
+  if (isNumber && wholeNumberFromOne(section.default) === undefined) {
+    throw at.key("default").error("must be a whole number from 1");
   }
 }
 
@@ -256,9 +292,10 @@ function validateTargetFile(
 
 /**
  * Requires a non-empty, unique set of allowed values and a default that is
- * one of them; a stage-choices section must have no default instead. The
- * agent sections allow only agents and the pull-request section only yes
- * and no.
+ * one of them; a stage-choices or options-multiselect section must have no
+ * default instead. The agent sections allow only agents, the pull-request
+ * section only yes and no, and the options-multiselect section only review
+ * perspectives; only the options-multiselect section's choices take a hint.
  */
 function validateChoices(section: Section, at: JsonLocation): void {
   if (section.targetFile !== "") {
@@ -280,12 +317,17 @@ function validateChoices(section: Section, at: JsonLocation): void {
     if (option.label === "") {
       throw optionAt.key("label").error("is required");
     }
+    if ((option.hint ?? "") !== "" && section.kind !== KIND_OPTIONS_MULTISELECT) {
+      throw optionAt
+        .key("hint")
+        .error(`is only allowed on an ${KIND_OPTIONS_MULTISELECT} section`);
+    }
   });
-  if (section.kind === KIND_STAGE_CHOICES) {
+  if (NO_DEFAULT_KINDS.includes(section.kind)) {
     if (section.default !== "") {
       throw at
         .key("default")
-        .error(`must be empty for a ${KIND_STAGE_CHOICES} section`);
+        .error(`must be empty for a ${section.kind} section`);
     }
     return;
   }
@@ -302,6 +344,12 @@ function validateOptionValue(
   if (AGENT_KINDS.includes(section.kind)) {
     if (!isAgent(value)) {
       throw at.error(`must be one of ${quoted(agents())}`);
+    }
+    return;
+  }
+  if (section.kind === KIND_OPTIONS_MULTISELECT) {
+    if (!(REVIEW_PERSPECTIVE_IDS as readonly string[]).includes(value)) {
+      throw at.error(`must be one of ${quoted(REVIEW_PERSPECTIVE_IDS)}`);
     }
     return;
   }
