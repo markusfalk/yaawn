@@ -1,5 +1,6 @@
 import { readdirSync, rmSync } from "node:fs";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
+import { headingsOf } from "../../../lib/yaawn-markdown.js";
 import { plansDir } from "../../../lib/yaawn-paths.js";
 import {
   maxSessionFileBytes,
@@ -24,16 +25,30 @@ const actionPattern =
 // Lines only the run or a fix session may write; a review session's copy is
 // dropped, so a part report can never relabel a finding or mark it fixed.
 const runWrittenLines =
-  /^[ \t]*- \*\*(?:Perspective|Cycle|Same as|Action):\*\*.*$\n?/gm;
+  /^[ \t]*- \*\*(?:Perspective|Cycle|Same as|Action|Raised again):\*\*.*$\n?/gm;
 const actionLines = /^[ \t]*- \*\*Action:\*\*.*$\n?/gm;
 const reportLabelLines = /^- \*\*(?:Perspective|Cycle):\*\*.*$\n?/gm;
-const sectionEndPattern = /^#{1,2} /;
+const verdictHeading = "## Verdict";
+const findingsHeading = "## Findings";
 const blockingHeading = "## Blocking findings";
 const digestHeading = "## Digest";
 // Design Decision 13: a part's digest stays short, so the whole-change pass
 // reads every part's digest in one session.
 export const maxDigestLines = 20;
 const nonBlockingHeading = "## Non-blocking findings";
+// The one report's sections: a part finding's line that reads as one of
+// them, even indented or inside a code block, is refused, so no reader of
+// the report can take a quoted heading for a section.
+const reportSectionHeadings = [verdictHeading, blockingHeading, nonBlockingHeading];
+// The one report must stay under the 256 KB cap however many turns add to
+// it, so a part's findings and assessment are bounded: at the bound a
+// finding or a Raised again entry takes about 2.3 KB of the report and an
+// assessment line about 0.5 KB, so some 100 of them fit — six perspectives
+// raising five findings each over three cycles — and typical findings are
+// a fraction of the bound.
+export const maxFindingTitleBytes = 200;
+export const maxFindingBytes = 2048;
+export const maxAssessmentBytes = 400;
 const nameSeparator = ", ";
 
 // The merged report and every part report of an earlier run go first, so a
@@ -49,17 +64,27 @@ export function readReviewReport(issue: number): string {
   return readSessionFile(reviewReportPath(issue), maxSessionFileBytes);
 }
 
+const reportLines = (report: string): string[] => report.replace(/\r\n/g, "\n").split("\n");
+
+// The lines of <lines> that are headings named <heading>. A heading counts
+// only at column 0 and outside a code fence (headingsOf), so a heading
+// quoted in a finding — indented, or in a code block — never reads as one.
+const headingLines = (lines: string[], heading: string): number[] =>
+  headingsOf(lines)
+    .map(({ line }) => line)
+    .filter((line) => lines[line].trimEnd() === heading);
+
+// The section runs to the next # or ## heading, by the same rule.
 function sectionLines(report: string, heading: string): string[] {
-  const lines = report.replace(/\r\n/g, "\n").split("\n");
-  const start = lines.findIndex((line) => line.trim() === heading);
-  if (start === -1) throw new Error(`review report has no ${heading} section`);
-  const rest = lines.slice(start + 1);
-  const end = rest.findIndex((line) => sectionEndPattern.test(line));
-  return end === -1 ? rest : rest.slice(0, end);
+  const lines = reportLines(report);
+  const [start] = headingLines(lines, heading);
+  if (start === undefined) throw new Error(`review report has no ${heading} section`);
+  const end = headingsOf(lines).find(({ line, level }) => line > start && level <= 2);
+  return lines.slice(start + 1, end?.line ?? lines.length);
 }
 
 function verdictSection(report: string): string {
-  return sectionLines(report, "## Verdict").join("\n");
+  return sectionLines(report, verdictHeading).join("\n");
 }
 
 function verdictCount(report: string, name: string): number {
@@ -138,19 +163,54 @@ interface RawFinding {
 }
 
 // Text before the first finding heading (e.g. "No findings.") is dropped.
+// A finding heading counts only where any heading does, so a "### 2." line
+// inside a code block stays part of its finding.
 function rawFindings(lines: string[]): RawFinding[] {
-  const raw: RawFinding[] = [];
-  for (const line of lines) {
-    const heading = findingHeadingPattern.exec(line);
-    if (heading)
-      raw.push({ number: heading[1], title: heading[2].trim(), lines: [] });
-    else raw.at(-1)?.lines.push(line);
-  }
-  return raw;
+  const starts = headingsOf(lines).flatMap(({ line }) => {
+    const heading = findingHeadingPattern.exec(lines[line]);
+    return heading === null ? [] : [{ line, number: heading[1], title: heading[2].trim() }];
+  });
+  return starts.map(({ line, number, title }, index) => ({
+    number,
+    title,
+    lines: lines.slice(line + 1, starts[index + 1]?.line ?? lines.length),
+  }));
 }
 
 function findingBody(lines: string[]): string {
   return stripLeadingBlankLines(lines.join("\n")).trimEnd();
+}
+
+function checkSize(name: string, text: string, limit: number): void {
+  const size = Buffer.byteLength(text);
+  if (size > limit)
+    throw new Error(`${name} is ${size} bytes (limit ${limit}) — shorten it`);
+}
+
+// The finding's lines as a later turn's Raised again entry holds them:
+// indented, so its Severity line never counts as the finding's and its
+// text never reads as a heading of the report.
+const indentedLines = (text: string): string[] =>
+  text.split("\n").map((line) => (line.trim() === "" ? "" : `  ${line}`));
+
+// A code fence left open hides every heading after it: a probe heading
+// after the lines still reads as one only when they close every fence.
+const closesItsFences = (lines: string[]): boolean =>
+  headingsOf([...lines, "# probe"]).some(({ line }) => line === lines.length);
+
+// A part finding's text joins the one report as written, or indented under
+// a Raised again line: a line that reads as a section heading of the
+// report, or a code fence left open in either form, would split the report
+// or hide the findings after it, so the part is unreadable and runs again.
+function checkFindingText(body: string, label: string): void {
+  const lines = body.split("\n");
+  const heading = lines.find((line) => reportSectionHeadings.includes(line.trim()));
+  if (heading !== undefined)
+    throw new Error(
+      `${label} holds the line "${heading.trim()}", a section heading of the review report — quote it differently`,
+    );
+  if (!closesItsFences(lines) || !closesItsFences(indentedLines(body)))
+    throw new Error(`${label} leaves a code fence open — close every fence it opens`);
 }
 
 function isBlocking(body: string, label: string): boolean {
@@ -171,21 +231,27 @@ function sameAsMark(body: string, label: string): number | null {
 function parsePartFinding({ title, lines }: RawFinding, index: number): PartFinding {
   const label = `finding ${index + 1}`;
   const written = findingBody(lines);
+  const body = stripLeadingBlankLines(written.replace(runWrittenLines, "")).trimEnd();
+  checkSize(`${label}'s title`, title, maxFindingTitleBytes);
+  checkSize(`${label}'s text`, body, maxFindingBytes);
+  checkFindingText(body, label);
   return {
     title,
-    body: stripLeadingBlankLines(written.replace(runWrittenLines, "")).trimEnd(),
+    body,
     blocking: isBlocking(written, label),
     sameAs: sameAsMark(written, label),
   };
 }
 
 function assessmentOf(report: string): string {
-  return verdictSection(report)
+  const assessment = verdictSection(report)
     .split("\n")
-    .filter((line) => !/^(blocking|findings|judged):/.test(line))
+    .filter((line) => !/^(blocking|findings|judged|reviewed):/.test(line))
     .join(" ")
     .replace(/\s+/g, " ")
     .trim();
+  checkSize("the assessment", assessment, maxAssessmentBytes);
+  return assessment;
 }
 
 function judgedVerdict(report: string): Judged {
@@ -198,23 +264,42 @@ function judgedVerdict(report: string): Judged {
   return matches[0][1] as Judged;
 }
 
-// "nothing" from an always-on perspective, or next to findings, would let a
-// session skip its review, so the part is unreadable and runs again.
+// "nothing" from an always-on perspective, from a whole-change pass, or
+// next to findings, would let a session skip its review, so the part is
+// unreadable and runs again.
 function checkJudged(judged: Judged, counts: ReviewCounts, onDemand: boolean): void {
   if (judged === "yes") return;
   if (!onDemand)
-    throw new Error("judged: nothing is only allowed from an on-demand perspective");
+    throw new Error(
+      "judged: nothing is not allowed here — only a part of an on-demand perspective may find nothing to judge; write judged: yes",
+    );
   if (counts.findings !== 0)
     throw new Error("judged: nothing must come with findings: 0");
 }
 
-const headingCount = (report: string, heading: string): number =>
-  report.split(/\r?\n/).filter((line) => line.trim() === heading).length;
+// A report counts only for a session that covered every file it was given.
+// "partial" or "none" — a session that could not read a diff, or could not
+// tell what to judge — is unreadable, so the part runs again and the turn
+// gives up rather than pass unreviewed code as a clean review.
+function checkReviewedAll(report: string): void {
+  const matches = [
+    ...verdictSection(report).matchAll(/^reviewed:[ \t]*(all|partial|none)[ \t]*$/gm),
+  ];
+  if (matches.length !== 1) {
+    throw new Error(
+      `review verdict needs exactly one "reviewed: all", "reviewed: partial", or "reviewed: none" line, found ${matches.length}`,
+    );
+  }
+  if (matches[0][1] !== "all")
+    throw new Error(
+      `the session reviewed ${matches[0][1] === "none" ? "none" : "only part"} of its files — only a report with "reviewed: all" counts`,
+    );
+}
 
 // The non-blank lines of a part's one ## Digest section. Its text is data
 // for the whole-change pass, never a finding, and no error repeats it.
 export function partDigest(report: string): string[] {
-  const headings = headingCount(report, digestHeading);
+  const headings = headingLines(reportLines(report), digestHeading).length;
   if (headings !== 1)
     throw new Error(
       `a part of a review in parts needs exactly one ${digestHeading} section, found ${headings}`,
@@ -236,7 +321,7 @@ function parsePartReport(
   digestRule: DigestRule = "no digest",
 ): PartReport {
   const counts = reviewCounts(report);
-  const findings = rawFindings(sectionLines(report, "## Findings")).map(
+  const findings = rawFindings(sectionLines(report, findingsHeading)).map(
     parsePartFinding,
   );
   const blocking = findings.filter((finding) => finding.blocking).length;
@@ -247,6 +332,7 @@ function parsePartReport(
   }
   const judged = judgedVerdict(report);
   checkJudged(judged, counts, onDemand);
+  checkReviewedAll(report);
   const digest = digestRule === "digest" ? partDigest(report) : null;
   return { counts, judged, assessment: assessmentOf(report), findings, digest };
 }
@@ -265,8 +351,9 @@ export function readChunkReport(path: string): string {
 }
 
 // Why the part report at <path> cannot be added, or null when it can: it
-// must be readable and parse with verdict counts matching its findings, a
-// judged verdict the perspective may give, and the digest <digestRule> asks
+// must be readable and parse with verdict counts matching its findings,
+// findings and an assessment within their bounds, a judged verdict the
+// perspective may give, "reviewed: all", and the digest <digestRule> asks
 // for.
 export function chunkReportProblem(
   path: string,
@@ -280,6 +367,12 @@ export function chunkReportProblem(
     return errorMessage(error);
   }
 }
+
+// Why the whole-change report at <path> cannot be added, or null when it
+// can. Design Decision 51: the pass runs only when a part judged, so it
+// always judges — also for an on-demand perspective — and adds no digest.
+export const wholeReportProblem = (path: string): string | null =>
+  chunkReportProblem(path, false);
 
 // An on-demand perspective whose every part said "judged: nothing" has
 // nothing to judge, so it runs no whole-change pass.
@@ -493,22 +586,26 @@ export interface ReviewTurnResult {
   raised: RaisedCounts;
 }
 
-// A turn's report with the name its assessment line and errors give it.
+// A turn's report with the name its assessment line and errors give it,
+// and whether it may say it had nothing to judge.
 interface TurnPart {
   name: string;
   report: string;
+  onDemand: boolean;
 }
 
 // The parts in part order, then the whole-change pass, whose findings join
-// the turn's like one more part's.
-function turnPartReports({ reports, whole }: ReviewTurnReports): TurnPart[] {
+// the turn's like one more part's. The pass runs only when a part judged,
+// so it always judges (Design Decision 51).
+function turnPartReports({ reports, whole, onDemand }: ReviewTurnReports): TurnPart[] {
   const parts = reports.map((report, index) => ({
     name: `part ${index + 1} of ${reports.length}`,
     report,
+    onDemand,
   }));
   return whole === undefined
     ? parts
-    : [...parts, { name: "whole-change pass", report: whole }];
+    : [...parts, { name: "whole-change pass", report: whole, onDemand: false }];
 }
 
 interface NamedPartReport extends PartReport {
@@ -516,10 +613,10 @@ interface NamedPartReport extends PartReport {
 }
 
 function parseTurnParts(turn: ReviewTurnReports): NamedPartReport[] {
-  const { perspective, onDemand, cycle, reports } = turn;
+  const { perspective, cycle, reports } = turn;
   if (reports.length === 0)
     throw new Error(`${perspective}, cycle ${cycle}: no part reports`);
-  return turnPartReports(turn).map(({ name, report }) => {
+  return turnPartReports(turn).map(({ name, report, onDemand }) => {
     try {
       return { ...parsePartReport(report, onDemand), name };
     } catch (error) {
@@ -531,20 +628,35 @@ function parseTurnParts(turn: ReviewTurnReports): NamedPartReport[] {
 const addUnique = <T>(list: T[], item: T): T[] =>
   list.includes(item) ? list : [...list, item];
 
+// The later finding's own fields under a run-written line, indented.
+function raisedAgainLines(
+  finding: PartFinding,
+  { perspective, cycle }: ReviewTurnReports,
+): string {
+  return [
+    `- **Raised again:** ${perspective}, cycle ${cycle}`,
+    ...indentedLines(finding.body),
+  ].join("\n");
+}
+
 // Design Decision 36: the same problem again names this perspective too,
 // takes the higher severity, and loses its Action line so this turn's fix
-// handles it again. The earlier finding's text stays.
+// handles it again. The earlier finding's text stays, and the later one's
+// location and text join it under a Raised again line: the earlier text
+// may describe a place its fix already settled, while the later one names
+// where the problem is still there.
 function mergeSameAs(
   earlier: ReportFinding,
   finding: PartFinding,
-  { perspective, cycle }: ReviewTurnReports,
+  turn: ReviewTurnReports,
 ): ReportFinding {
   const blocking = earlier.blocking || finding.blocking;
-  const details = stripLeadingBlankLines(earlier.details.replace(actionLines, "")).trimEnd();
+  const kept = stripLeadingBlankLines(earlier.details.replace(actionLines, "")).trimEnd();
+  const details = `${kept}\n${raisedAgainLines(finding, turn)}`;
   return {
     ...earlier,
-    perspectives: addUnique(earlier.perspectives, perspective),
-    cycles: addUnique(earlier.cycles, cycle),
+    perspectives: addUnique(earlier.perspectives, turn.perspective),
+    cycles: addUnique(earlier.cycles, turn.cycle),
     blocking,
     details: blocking
       ? details.replace(severityPattern, "- **Severity:** blocking")
@@ -567,21 +679,30 @@ function newFinding(
   };
 }
 
+const nextFreeNumber = (findings: ReportFinding[]): number =>
+  Math.max(0, ...findings.map(({ number }) => number)) + 1;
+
 // Adds every finding of the turn in the order raised; the severity a turn
-// raised a number with is the highest any of its parts gave it.
+// raised a number with is the highest any of its parts gave it. A Same as
+// mark merges only into a finding the report listed before the turn — the
+// one its session read: a number the run gave another finding of this turn
+// is one no session saw, so the finding stays a finding of its own.
 function addFindings(
   findings: ReportFinding[],
   parts: PartReport[],
   turn: ReviewTurnReports,
 ): { findings: ReportFinding[]; raised: Map<number, boolean> } {
+  const listedBefore = new Set(findings.map(({ number }) => number));
   const raised = new Map<number, boolean>();
   let all = findings;
   for (const finding of parts.flatMap((part) => part.findings)) {
-    const earlier = all.find(({ number }) => number === finding.sameAs);
-    const number = earlier?.number ?? Math.max(0, ...all.map((f) => f.number)) + 1;
-    all = earlier
-      ? all.map((f) => (f === earlier ? mergeSameAs(earlier, finding, turn) : f))
-      : [...all, newFinding(number, finding, turn)];
+    const sameAs =
+      finding.sameAs !== null && listedBefore.has(finding.sameAs) ? finding.sameAs : null;
+    const number = sameAs ?? nextFreeNumber(all);
+    all =
+      sameAs === null
+        ? [...all, newFinding(number, finding, turn)]
+        : all.map((f) => (f.number === sameAs ? mergeSameAs(f, finding, turn) : f));
     raised.set(number, (raised.get(number) ?? false) || finding.blocking);
   }
   return { findings: all, raised };
@@ -592,6 +713,17 @@ function turnAssessment(parts: NamedPartReport[], turn: ReviewTurnReports): stri
     (part) =>
       `- ${turn.perspective}, cycle ${turn.cycle}, ${part.name}: ${part.assessment || "no assessment given"}`,
   );
+}
+
+// The run never writes a report it cannot read back: every later reader
+// parses it as strictly as this.
+function readableReport(report: string): string {
+  try {
+    parseReviewReport(report);
+    return report;
+  } catch (error) {
+    throw new Error(`the review report would not read back: ${errorMessage(error)}`);
+  }
 }
 
 // Numbers are given once and never change: a new finding takes the next
@@ -606,11 +738,13 @@ export function addReviewTurn(
   const blocking = [...raised.values()].filter(Boolean).length;
   const numbers = [...raised.keys()];
   return {
-    report: renderReport({
-      target: current.target,
-      assessment: [...current.assessment, ...turnAssessment(parts, turn)],
-      findings,
-    }),
+    report: readableReport(
+      renderReport({
+        target: current.target,
+        assessment: [...current.assessment, ...turnAssessment(parts, turn)],
+        findings,
+      }),
+    ),
     numbers,
     blockingNumbers: numbers.filter((number) =>
       findings.some((finding) => finding.number === number && finding.blocking),

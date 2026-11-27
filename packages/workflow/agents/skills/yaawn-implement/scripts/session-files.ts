@@ -213,12 +213,14 @@ export const repairReviewStage = (scope: RepairReviewScope): RepairReviewStage =
 export const repairReviewSessionLabel = (scope: RepairReviewScope): string =>
   `${scope === "verify" ? "verify" : fixTurnName(scope)}-repair-review`;
 
+// "-session" like a review session's transcript: an agent whose transcript
+// ends in .md would otherwise write it to the report's own path.
 export const repairReviewTranscriptPath = (
   issue: number,
   scope: RepairReviewScope,
   agent: AgentName,
 ): string =>
-  `${plansDir}/yaawn-${issue}-${repairReviewSessionLabel(scope)}${transcriptExtension(agent)}`;
+  `${plansDir}/yaawn-${issue}-${repairReviewSessionLabel(scope)}-session${transcriptExtension(agent)}`;
 
 export const repairReviewRetryTranscriptPath = (
   issue: number,

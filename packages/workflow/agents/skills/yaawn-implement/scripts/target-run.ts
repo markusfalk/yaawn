@@ -22,10 +22,16 @@ import { implementTarget, summarizeTarget } from "./implement-stage.js";
 import { keepAwakeWhileRunning, printWalkAwayBanner } from "./keep-awake.js";
 import { printFailures } from "./lane-output.js";
 import { type LaneSession, laneMetricsPath } from "./metrics.js";
-import { parseUncheckedSteps, readProgressLog } from "./progress-log.js";
+import {
+  type OpenWork,
+  openWorkOf,
+  parseUncheckedSteps,
+  readProgressLog,
+} from "./progress-log.js";
 import { snapshotFingerprint, treeSnapshot } from "./review-diff.js";
 import { type FixCounts, readReviewReport, turnFixCounts } from "./review-report.js";
 import {
+  ReviewBase,
   type ReviewStart,
   fixTarget,
   resumeReview,
@@ -34,14 +40,18 @@ import {
   startReview,
 } from "./review-stage.js";
 import {
+  type ReviewEnd,
   type ReviewState,
+  changedAfterReviewWarning,
   readReviewState,
   restartWarning,
   writeReviewState,
 } from "./review-state.js";
 import {
   type ChangeFound,
+  type ReviewEnding,
   type ReviewRun,
+  type ReviewSettings,
   type ReviewTurnSteps,
   endingText,
   runReviewCycles,
@@ -49,6 +59,7 @@ import {
 import { reportFinalResult } from "./run-result.js";
 import type { ReviewTurn } from "./session-files.js";
 import type { FixTurn, ReviewedTurn, SessionHandle } from "./session-specs.js";
+import { noteReviewAtLaunch, noteReviewStored } from "./session-usage.js";
 import { announceReviewTurn, announceStage, stopSessionOnShutdown } from "./sessions.js";
 import {
   type StageProgress,
@@ -151,8 +162,19 @@ function openStepsStopNote(issue: number): string {
   return open > 0 ? openStepsNote(open) : stopNotes.seeUnblockLine;
 }
 
+// The implement stage's work as the lane starts; an unreadable log counts as
+// a plan step, so a stored review is never continued on changed code.
+function openWorkAtStart(issue: number): OpenWork {
+  try {
+    return openWorkOf(readProgressLog(issue));
+  } catch {
+    return { open: true, planStep: true };
+  }
+}
+
 async function runTarget(target: Issue, lane: TargetLane): Promise<boolean> {
   const { tail, handle } = lane;
+  const work = openWorkAtStart(target.number);
   await startStage("implement", lane);
   const implemented = await implementTarget(target, tail, handle);
   if (!implemented || !isDone(target.number)) {
@@ -167,7 +189,7 @@ async function runTarget(target: Issue, lane: TargetLane): Promise<boolean> {
     lane.stages.skip(["review", "fix", "verify"], notRunReasons.prototype);
     return true;
   }
-  if (!(await reviewAndFix(target, lane))) return false;
+  if (!(await reviewAndFix(target, lane, work))) return false;
   // A project without verification commands skips the stage and its record.
   if (!verificationConfigured()) {
     lane.stages.skip(["verify"], notRunReasons.noVerification);
@@ -185,22 +207,27 @@ async function runVerify(target: Issue, lane: TargetLane): Promise<boolean> {
 // again and announces its turn with the configured cycles, and a stop
 // records its note on the stage it stopped in. A fresh
 // review clears an earlier run's reports when it starts; a continued one
-// keeps them.
+// keeps them. Every turn diffs against the review's one base.
 class LaneReviewSteps implements ReviewTurnSteps {
   private readonly target: Issue;
   private readonly lane: TargetLane;
   private readonly begin: () => ReviewStart | null;
   private readonly cycles: number;
+  private readonly fresh: boolean;
+  private readonly base: ReviewBase;
 
   constructor(target: Issue, lane: TargetLane, stored: ReviewState | null, cycles: number) {
     this.target = target;
     this.lane = lane;
     this.cycles = cycles;
+    this.fresh = stored === null;
     const { tail, handle } = lane;
+    // A stored position is only written once the review found a change.
+    this.base = new ReviewBase(handle, stored !== null);
     this.begin =
       stored === null
-        ? () => startReview(target, tail, handle)
-        : () => resumeReview(tail, handle);
+        ? () => startReview(target, tail, this.base)
+        : () => resumeReview(tail, this.base);
   }
 
   async findChange(): Promise<ChangeFound> {
@@ -227,7 +254,7 @@ class LaneReviewSteps implements ReviewTurnSteps {
     if (this.lane.stages.stage !== "review") await startStage("review", this.lane);
     const { tail, handle } = this.lane;
     announceReviewTurn(handle, turn, this.cycles);
-    const reviewed = await reviewPerspective(this.target, turn, tail, handle);
+    const reviewed = await reviewPerspective(this.target, turn, tail, handle, this.base);
     return reviewed ?? this.stop(stopNotes.noReviewReport);
   }
 
@@ -235,7 +262,7 @@ class LaneReviewSteps implements ReviewTurnSteps {
     await startStage("fix", this.lane);
     const { tail, handle } = this.lane;
     announceReviewTurn(handle, turn, this.cycles);
-    if (!(await fixTarget(this.target, turn, tail, handle)))
+    if (!(await fixTarget(this.target, turn, tail, handle, this.base)))
       return this.stop(openStepsStopNote(this.target.number));
     try {
       return turnFixCounts(readReviewReport(this.target.number), turn.numbers);
@@ -249,6 +276,7 @@ class LaneReviewSteps implements ReviewTurnSteps {
   save(state: ReviewState): boolean {
     try {
       writeReviewState(this.target.number, state);
+      noteReviewStored(this.target.number, this.fresh);
       return true;
     } catch (error) {
       this.lane.tail.push(
@@ -281,24 +309,73 @@ function storedReviewPosition(issue: number): ReviewState | null {
   return null;
 }
 
+// The implement stage worked a plan step in this run, or any step after
+// the review had ended: the code changed since the stored review saw it.
+const changedSinceReview = ({ end }: ReviewState, work: OpenWork): boolean =>
+  work.open && (work.planStep || end !== null);
+
+// A review that ended with every perspective switched off reviewed
+// nothing: once the settings switch one on, it no longer stands.
+const switchedOnSince = ({ end }: ReviewState, { perspectives }: ReviewSettings): boolean =>
+  end?.ending.kind === "switched off" && perspectives.length > 0;
+
+// A stored review covers the code as its turns saw it, with the
+// perspectives switched on then. When the code changed since, the review
+// starts again from cycle 1 with one warning — more review, never less
+// (Design Decision 48); so it does once a perspective is switched on after
+// a review that ended with all of them off. Only the fix steps a stopped
+// fix turn left open keep the position: its fix goes on where it stopped.
+function reviewPositionAfter(
+  issue: number,
+  work: OpenWork,
+  settings: ReviewSettings,
+): ReviewState | null {
+  const stored = storedReviewPosition(issue);
+  if (stored === null) return null;
+  if (changedSinceReview(stored, work)) {
+    console.log(`WARN ${changedAfterReviewWarning(issue)}`);
+    return null;
+  }
+  return switchedOnSince(stored, settings) ? null : stored;
+}
+
+// The endings no perspective session ran in, and the reason their rows give.
+const notRunEndings: Partial<Record<ReviewEnding["kind"], string>> = {
+  "switched off": notRunReasons.switchedOff,
+  "nothing to review": notRunReasons.nothingToReview,
+};
+
+// The review and fix rows of an ended review. A row this run did not start
+// — a continued review whose last turns raised nothing, say — reads from
+// the turns an earlier run of the lane stored (Design Decision 48).
+function recordReviewRows(stages: StageRecorder, { ending, findingsRaised }: ReviewEnd): void {
+  const notRun = notRunEndings[ending.kind];
+  if (notRun !== undefined) {
+    stages.skip(["review", "fix"], notRun);
+    return;
+  }
+  stages.ranInEarlierRun(["review"]);
+  if (findingsRaised) stages.ranInEarlierRun(["fix"]);
+  else stages.skip(["fix"], notRunReasons.noFindings);
+}
+
 // The review runs in cycles of perspective turns, each perspective's
-// findings fixed before the next reviews (Design Decisions 40, 43–48). The
+// findings fixed before the next reviews (Design Decisions 40, 43–49). The
 // settings are read as they are when the review starts or continues; their
 // warnings were printed at run start. With every perspective switched off,
 // review and fix are skipped and verify still runs.
-async function reviewAndFix(target: Issue, lane: TargetLane): Promise<boolean> {
+async function reviewAndFix(target: Issue, lane: TargetLane, work: OpenWork): Promise<boolean> {
   const settings = readReviewSettings();
-  const stored = storedReviewPosition(target.number);
+  const stored = reviewPositionAfter(target.number, work, settings);
   const steps = new LaneReviewSteps(target, lane, stored, settings.cycles);
   const run = await runReviewCycles(settings, steps, stored);
   if (run.kind === "failed") return false;
   lane.tail.push(reviewEndLine(run, settings.cycles));
+  recordReviewRows(lane.stages, run);
   if (run.ending.kind === "switched off") {
     if (stored === null) skipReview(target, lane.tail);
-    lane.stages.skip(["review", "fix"], notRunReasons.switchedOff);
     return true;
   }
-  if (!run.findingsRaised) lane.stages.skip(["fix"], notRunReasons.noFindings);
   if (isDone(target.number)) return true;
   lane.stages.stop(openStepsStopNote(target.number));
   return false;
@@ -306,15 +383,20 @@ async function reviewAndFix(target: Issue, lane: TargetLane): Promise<boolean> {
 
 // A target counts as done at launch only when its review stored its ending
 // too: a failed review leaves every progress step checked but no ending,
-// and such a target must be rerun, not skipped. An earlier run's report
-// without a stored position, or a position that contradicts the report, is
-// reviewed again. Prototypes skip the review, so their progress log alone
-// decides.
+// and such a target must be rerun, not skipped — as must one whose review
+// ended with every perspective switched off, once one is switched on. An
+// earlier run's report without a stored position, or a position that
+// contradicts the report, is reviewed again. Prototypes skip the review, so
+// their progress log alone decides.
 export function alreadyDone(target: Issue): boolean {
   if (!isDone(target.number)) return false;
   if (isPrototype(target.labels)) return true;
   const stored = readReviewState(target.number);
-  return stored.kind === "valid" && stored.state.end !== null;
+  return (
+    stored.kind === "valid" &&
+    stored.state.end !== null &&
+    !switchedOnSince(stored.state, readReviewSettings())
+  );
 }
 
 // The bookkeeping of one ordered run: each target's state, stage recorder,
@@ -515,6 +597,9 @@ export async function run(
   // A resumed run must not report an earlier run's usage.
   rmSync(laneMetricsPath(parent), { force: true });
   const ordered = await resolveTargets(parent);
+  // Before any session: the review turns an earlier run stored stay out of
+  // this run's metrics line.
+  ordered.forEach(({ number }) => noteReviewAtLaunch(number));
   await keepAwakeWhileRunning();
   printWalkAwayBanner([...stagesByAgent(agents).keys()]);
   const { timeouts, warnings } = readLaneTimeouts();

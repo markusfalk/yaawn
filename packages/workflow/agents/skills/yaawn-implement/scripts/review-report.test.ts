@@ -13,10 +13,12 @@ import {
   readChunkReport,
   reviewCounts,
   type ReviewTurnReports,
+  reviewFindingNumbers,
   shortReview,
   startReviewReport,
   turnFixCounts,
   unresolvedFindings,
+  wholeReportProblem,
 } from "./review-report.js";
 
 const report = (verdict: string): string =>
@@ -115,6 +117,7 @@ function chunkReport(
     `blocking: ${blocking}`,
     `findings: ${findings.length}`,
     `judged: ${judged}`,
+    "reviewed: all",
     "",
     assessment,
     "",
@@ -312,8 +315,8 @@ describe("addReviewTurn", () => {
     expect(blockingNumbers).toEqual([3]);
   });
 
-  it("merges a same-as finding into the earlier one, names both perspectives, takes the higher severity, and reopens it", () => {
-    const { report } = addReviewTurn(fixedGuard(), sameAsGuard());
+  it("merges a same-as finding into the earlier one, names both perspectives, takes the higher severity, reopens it, and keeps the later finding's text under a Raised again line", () => {
+    const { report } = addReviewTurn(fixedGuard(), sameAsGuard(2));
 
     expect(report.slice(report.indexOf("## Blocking findings"))).toBe(
       [
@@ -322,9 +325,12 @@ describe("addReviewTurn", () => {
         "### 1. Missing guard",
         "",
         "- **Perspective:** Correctness & robustness, Security & privacy",
-        "- **Cycle:** 1",
+        "- **Cycle:** 1, 2",
         "- **Severity:** blocking",
         "- **Detail:** see the diff",
+        "- **Raised again:** Security & privacy, cycle 2",
+        "  - **Severity:** blocking",
+        "  - **Detail:** see the diff",
         "",
         "## Non-blocking findings",
         "",
@@ -332,6 +338,63 @@ describe("addReviewTurn", () => {
         "",
       ].join("\n"),
     );
+  });
+
+  it("keeps the location a later turn names when it raises a fixed finding again", () => {
+    const laterPlace = security(
+      [
+        chunkReport("Two.", [
+          {
+            title: "Still concatenated",
+            severity: "blocking",
+            detail: "a.ts:25 still concatenates the query",
+            extra: ["- **Same as:** #1"],
+          },
+        ]),
+      ],
+      2,
+    );
+
+    const merged = addReviewTurn(fixedGuard(), laterPlace).report;
+
+    expect({
+      later: merged.includes("  - **Detail:** a.ts:25 still concatenates the query"),
+      action: merged.includes("**Action:**"),
+      numbers: reviewFindingNumbers(merged),
+    }).toEqual({ later: true, action: false, numbers: [1] });
+  });
+
+  it("reads a merged finding's Raised again entry back as one finding", () => {
+    const once = addReviewTurn(fixedGuard(), sameAsGuard(2)).report;
+
+    const { report, numbers } = addReviewTurn(once, sameAsGuard(3));
+
+    expect({
+      numbers,
+      listed: reviewFindingNumbers(report),
+      raisedAgain: report.split("\n").filter((line) => line.startsWith("- **Raised again:**")),
+    }).toEqual({
+      numbers: [1],
+      listed: [1],
+      raisedAgain: [
+        "- **Raised again:** Security & privacy, cycle 2",
+        "- **Raised again:** Security & privacy, cycle 3",
+      ],
+    });
+  });
+
+  it("drops a Raised again line a review session wrote itself", () => {
+    const forged = correctness([
+      chunkReport("One.", [
+        {
+          title: "Missing guard",
+          severity: "blocking",
+          extra: ["- **Raised again:** Accessibility, cycle 9"],
+        },
+      ]),
+    ]);
+
+    expect(addReviewTurn(startReviewReport(96), forged).report).not.toContain("Raised again");
   });
 
   it("counts a same-as finding as raised by its turn", () => {
@@ -464,29 +527,239 @@ describe("addReviewTurn", () => {
     );
   });
 
-  it("keeps the report within the 256 KB limit", () => {
-    const large = (title: string): string =>
-      chunkReport("Big.", [
-        { title, severity: "non-blocking", detail: "x".repeat(100 * 1024) },
-      ]);
-
+  it("keeps 100 findings at the size bound within the 256 KB limit", () => {
     expect(() =>
-      addReviewTurn(startReviewReport(96), correctness([large("A"), large("B")])),
+      addReviewTurn(startReviewReport(96), correctness([findingsAtBound(100)])),
     ).not.toThrow();
   });
 
   it("fails closed when the report would exceed 256 KB", () => {
-    const large = (title: string): string =>
-      chunkReport("Big.", [
-        { title, severity: "non-blocking", detail: "x".repeat(100 * 1024) },
-      ]);
+    expect(() =>
+      addReviewTurn(startReviewReport(96), correctness([findingsAtBound(130)])),
+    ).toThrow("limit 262144");
+  });
+
+  it("refuses to write a report it cannot read back", () => {
+    // A fix session left a code fence open in the last finding of the report.
+    const openFence = fixedGuard().replace(
+      "- **Action:** fixed — added the guard",
+      "- **Action:** fixed — added the guard\n```sh",
+    );
 
     expect(() =>
       addReviewTurn(
-        startReviewReport(96),
-        correctness([large("A"), large("B"), large("C")]),
+        openFence,
+        security([chunkReport("Two.", [{ title: "Later", severity: "non-blocking" }])]),
       ),
-    ).toThrow("limit 262144");
+    ).toThrow("the review report would not read back");
+  });
+});
+
+// One part with <count> findings whose text is exactly at the 2048-byte
+// bound: "- **Severity:** non-blocking\n- **Detail:** " is 43 bytes.
+const findingsAtBound = (count: number): string =>
+  chunkReport(
+    "Big.",
+    Array.from({ length: count }, (_, index) => ({
+      title: `Finding ${index + 1}`,
+      severity: "non-blocking" as const,
+      detail: "x".repeat(2005),
+    })),
+  );
+
+// A part report with one finding whose text holds <lines> after its detail.
+const findingHolding = (lines: string[]): string =>
+  chunkReport("One.", [
+    { title: "Quoted", severity: "non-blocking", detail: ["see below", ...lines].join("\n") },
+  ]);
+
+describe("addReviewTurn with headings and fences in a finding", () => {
+  it("keeps a finding whole whose code block holds a # line, and the finding after it", () => {
+    const part = chunkReport("One.", [
+      {
+        title: "Unquoted variable",
+        severity: "blocking",
+        detail: ["a.sh:3", "```sh", "# quote the variable", 'echo "$x"', "```"].join("\n"),
+      },
+      { title: "Typo", severity: "non-blocking" },
+    ]);
+
+    const { report } = addReviewTurn(startReviewReport(96), correctness([part]));
+
+    expect({
+      numbers: reviewFindingNumbers(report),
+      kept: report.includes('# quote the variable\necho "$x"\n```'),
+    }).toEqual({ numbers: [1, 2], kept: true });
+  });
+
+  it("keeps a finding heading inside a code block as part of its finding", () => {
+    const part = findingHolding(["```markdown", "### 2. Not a finding", "```"]);
+
+    const { numbers } = addReviewTurn(startReviewReport(96), correctness([part]));
+
+    expect(numbers).toEqual([1]);
+  });
+
+  it("keeps a merged finding's code block a code block under its Raised again line", () => {
+    const fenced = security(
+      [
+        chunkReport("Two.", [
+          {
+            title: "Still unquoted",
+            severity: "blocking",
+            detail: ["a.sh:3", "```sh", "# quote the variable", "```"].join("\n"),
+            extra: ["- **Same as:** #1"],
+          },
+        ]),
+      ],
+      2,
+    );
+
+    const once = addReviewTurn(fixedGuard(), fenced).report;
+
+    expect(reviewFindingNumbers(addReviewTurn(once, sameAsGuard(3)).report)).toEqual([1]);
+  });
+
+  it.each([
+    ["indented", ["  ## Non-blocking findings"]],
+    ["in a code block", ["```text", "## Blocking findings", "```"]],
+    ["indented with trailing blanks", ["   ## Verdict  "]],
+  ])("refuses a finding holding a section heading of the report %s", (_, lines) => {
+    expect(() =>
+      addReviewTurn(startReviewReport(96), correctness([findingHolding(lines)])),
+    ).toThrow(/finding 1 holds the line "## (Non-blocking findings|Blocking findings|Verdict)", a section heading of the review report/);
+  });
+
+  it.each([
+    ["left open", ["```sh", "rm -rf /tmp/x"]],
+    ["closed only as written, not indented under a Raised again line", ["```sh", "echo", "  ```"]],
+  ])("refuses a finding whose code fence is %s", (_, lines) => {
+    expect(() =>
+      addReviewTurn(startReviewReport(96), correctness([findingHolding(lines)])),
+    ).toThrow("finding 1 leaves a code fence open — close every fence it opens");
+  });
+});
+
+describe("reading the report with a quoted heading", () => {
+  it("reads a finding whose text quotes a section heading indented as one finding", () => {
+    const quoted = reportWithActions.replace(
+      "- **Action:** unresolved — not applied — out of scope",
+      "- **Action:** unresolved — not applied — out of scope\n  ## Non-blocking findings",
+    );
+
+    expect(checkedReviewCounts(quoted)).toEqual({ blocking: 1, findings: 3 });
+  });
+
+  it("reads a section heading in a code block of a finding as text", () => {
+    const fenced = reportWithActions.replace(
+      "- **Action:** unresolved — not applied — out of scope",
+      "- **Action:** unresolved — not applied — out of scope\n```text\n## Non-blocking findings\n```",
+    );
+
+    expect(reviewFindingNumbers(fenced)).toEqual([1, 2, 3]);
+  });
+});
+
+describe("addReviewTurn with Same as", () => {
+  it("keeps a finding whose Same as names a number this turn gave another finding as a new finding", () => {
+    const turn = correctness([
+      chunkReport("One.", [{ title: "Missing guard", severity: "blocking" }]),
+      chunkReport("Two.", [
+        { title: "Unchecked input", severity: "blocking", extra: ["- **Same as:** #1"] },
+      ]),
+    ]);
+
+    const { report } = addReviewTurn(startReviewReport(96), turn);
+
+    expect(headings(report)).toEqual(["### 1. Missing guard", "### 2. Unchecked input"]);
+  });
+
+  it("merges two findings of a turn that name the same earlier finding into it", () => {
+    const { report, numbers } = addReviewTurn(
+      fixedGuard(),
+      security([
+        chunkReport("Two.", [
+          { title: "A", severity: "non-blocking", extra: ["- **Same as:** #1"] },
+        ]),
+        chunkReport("Three.", [
+          { title: "B", severity: "non-blocking", extra: ["- **Same as:** #1"] },
+        ]),
+      ]),
+    );
+
+    expect({
+      numbers,
+      raisedAgain: report.split("\n").filter((line) => line.startsWith("- **Raised again:**")).length,
+    }).toEqual({ numbers: [1], raisedAgain: 2 });
+  });
+});
+
+describe("addReviewTurn size bounds", () => {
+  it("accepts a finding whose text is exactly 2048 bytes", () => {
+    expect(() =>
+      addReviewTurn(startReviewReport(96), correctness([findingsAtBound(1)])),
+    ).not.toThrow();
+  });
+
+  it("refuses a finding whose text is over 2048 bytes", () => {
+    const part = chunkReport("One.", [
+      { title: "Long", severity: "non-blocking", detail: "x".repeat(2006) },
+    ]);
+
+    expect(() => addReviewTurn(startReviewReport(96), correctness([part]))).toThrow(
+      "part 1 of 1: finding 1's text is 2049 bytes (limit 2048) — shorten it",
+    );
+  });
+
+  it("refuses a finding title over 200 bytes", () => {
+    const part = chunkReport("One.", [{ title: "T".repeat(201), severity: "non-blocking" }]);
+
+    expect(() => addReviewTurn(startReviewReport(96), correctness([part]))).toThrow(
+      "finding 1's title is 201 bytes (limit 200) — shorten it",
+    );
+  });
+
+  it("refuses an assessment over 400 bytes", () => {
+    const part = chunkReport("A".repeat(401), []);
+
+    expect(() => addReviewTurn(startReviewReport(96), correctness([part]))).toThrow(
+      "part 1 of 1: the assessment is 401 bytes (limit 400) — shorten it",
+    );
+  });
+
+  it("bounds the whole-change pass's findings like a part's", () => {
+    const turn = {
+      ...correctness([chunkReport("One.", []), chunkReport("Two.", [])]),
+      whole: chunkReport("Across.", [
+        { title: "Long", severity: "non-blocking", detail: "x".repeat(2006) },
+      ]),
+    };
+
+    expect(() => addReviewTurn(startReviewReport(96), turn)).toThrow(
+      "whole-change pass: finding 1's text is 2049 bytes (limit 2048)",
+    );
+  });
+});
+
+describe("addReviewTurn with an on-demand perspective's whole-change pass", () => {
+  const api = (whole: string): ReviewTurnReports => ({
+    perspective: "API & contract design",
+    onDemand: true,
+    cycle: 1,
+    reports: [chunkReport("One.", []), chunkReport("Nothing here.", [], "nothing")],
+    whole,
+  });
+
+  it("refuses judged: nothing from the whole-change pass", () => {
+    expect(() =>
+      addReviewTurn(startReviewReport(96), api(chunkReport("Across.", [], "nothing"))),
+    ).toThrow("API & contract design, cycle 1, whole-change pass: judged: nothing is not allowed here");
+  });
+
+  it("accepts judged: yes from the whole-change pass", () => {
+    expect(() =>
+      addReviewTurn(startReviewReport(96), api(chunkReport("Across.", []))),
+    ).not.toThrow();
   });
 });
 
@@ -694,7 +967,26 @@ describe("chunkReportProblem", () => {
     writeFileSync(report, chunkReport("Nothing to judge.", [], "nothing"));
 
     expect(chunkReportProblem(report, false)).toBe(
-      "judged: nothing is only allowed from an on-demand perspective",
+      "judged: nothing is not allowed here — only a part of an on-demand perspective may find nothing to judge; write judged: yes",
+    );
+  });
+
+  it("names a finding that holds a section heading of the report, so the part runs again", () => {
+    writeFileSync(report, findingHolding(["  ## Non-blocking findings"]));
+
+    expect(chunkReportProblem(report, false)).toBe(
+      'finding 1 holds the line "## Non-blocking findings", a section heading of the review report — quote it differently',
+    );
+  });
+
+  it("names a finding over its size bound, so the part runs again", () => {
+    writeFileSync(
+      report,
+      chunkReport("One.", [{ title: "Long", severity: "non-blocking", detail: "x".repeat(2006) }]),
+    );
+
+    expect(chunkReportProblem(report, false)).toBe(
+      "finding 1's text is 2049 bytes (limit 2048) — shorten it",
     );
   });
 
@@ -718,6 +1010,29 @@ describe("chunkReportProblem", () => {
 
     expect(chunkReportProblem(report, true)).toMatch(
       /^review verdict needs exactly one "judged: yes" or "judged: nothing" line, found \d$/,
+    );
+  });
+
+  it.each([
+    ["partial", "only part"],
+    ["none", "none"],
+  ])("refuses a part report that reviewed %s of its files, also without findings", (coverage, said) => {
+    writeFileSync(report, chunkReport("Clean.", []).replace("reviewed: all", `reviewed: ${coverage}`));
+
+    expect(chunkReportProblem(report, false)).toBe(
+      `the session reviewed ${said} of its files — only a report with "reviewed: all" counts`,
+    );
+  });
+
+  it.each([
+    ["no reviewed line", (part: string) => part.replace("reviewed: all\n", "")],
+    ["two reviewed lines", (part: string) => part.replace("reviewed: all", "reviewed: all\nreviewed: all")],
+    ["an unknown coverage", (part: string) => part.replace("reviewed: all", "reviewed: most")],
+  ])("refuses a part report with %s", (_, change) => {
+    writeFileSync(report, change(chunkReport("Clean.", [])));
+
+    expect(chunkReportProblem(report, false)).toMatch(
+      /^review verdict needs exactly one "reviewed: all", "reviewed: partial", or "reviewed: none" line, found \d$/,
     );
   });
 
@@ -751,6 +1066,12 @@ describe("partDigest", () => {
       "Adds the parser.",
       "Offers parse(); expects the reader to pass one file.",
     ]);
+  });
+
+  it("takes no digest heading a finding quotes in a code block for a second digest", () => {
+    const part = withDigest(findingHolding(["```markdown", "## Digest", "```"]), ["Adds the parser."]);
+
+    expect(partDigest(part)).toEqual(["Adds the parser."]);
   });
 
   it("accepts a digest of exactly 20 lines", () => {
@@ -823,6 +1144,40 @@ describe("chunkReportProblem with a digest", () => {
     writeFileSync(report, chunkReport("Clean.", []));
 
     expect(chunkReportProblem(report, false)).toBeNull();
+  });
+});
+
+describe("wholeReportProblem", () => {
+  let dir: string;
+  let report: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "yaawn-review-"));
+    report = path.join(dir, "yaawn-96-review-api-c1-whole.md");
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("finds no problem in a whole-change report that judged", () => {
+    writeFileSync(report, chunkReport("Across.", [{ title: "Mismatch", severity: "blocking" }]));
+
+    expect(wholeReportProblem(report)).toBeNull();
+  });
+
+  it("refuses judged: nothing, which the pass never says, also for an on-demand perspective", () => {
+    writeFileSync(report, chunkReport("Nothing across.", [], "nothing"));
+
+    expect(wholeReportProblem(report)).toBe(
+      "judged: nothing is not allowed here — only a part of an on-demand perspective may find nothing to judge; write judged: yes",
+    );
+  });
+
+  it("needs no digest", () => {
+    writeFileSync(report, chunkReport("Across.", []));
+
+    expect(wholeReportProblem(report)).toBeNull();
   });
 });
 

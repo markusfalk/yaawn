@@ -700,6 +700,10 @@ export interface ReviewSettingsRead {
 const reviewPerspectivesKey = "reviewPerspectives";
 const reviewCyclesKey = "reviewCycles";
 const defaultReviewCycles = 1;
+// Design Decision 43 sets no upper limit, but each cycle may run every
+// switched-on perspective's review and fix again, so a typo such as 100 for
+// 10 can fill the night: above this number the run obeys with one warning.
+const manyReviewCycles = 5;
 
 const isSettingsMap = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -745,12 +749,18 @@ function switchedOffPerspectives(
 
 function reviewCycles(settings: unknown): { cycles: number; warning?: string } {
   const value = ownValue(settings, reviewCyclesKey);
-  if (value === undefined || isReviewCycles(value))
-    return { cycles: value ?? defaultReviewCycles };
-  return {
-    cycles: defaultReviewCycles,
-    warning: `${reviewCyclesKey} in ${settingsPath} is not a whole number from 1 (got ${shownSetting(value)}) — using ${defaultReviewCycles} cycle`,
-  };
+  if (value === undefined) return { cycles: defaultReviewCycles };
+  if (!isReviewCycles(value))
+    return {
+      cycles: defaultReviewCycles,
+      warning: `${reviewCyclesKey} in ${settingsPath} is not a whole number from 1 (got ${shownSetting(value)}) — using ${defaultReviewCycles} cycle`,
+    };
+  if (value > manyReviewCycles)
+    return {
+      cycles: value,
+      warning: `${reviewCyclesKey} in ${settingsPath} is ${value}, more than ${manyReviewCycles} — each cycle may run every switched-on perspective's review and fix again; running up to ${value} cycles`,
+    };
+  return { cycles: value };
 }
 
 // Which perspectives review and in how many cycles. Like the lane

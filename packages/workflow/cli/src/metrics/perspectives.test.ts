@@ -39,6 +39,14 @@ function session(label: string, inputTokens: number, durationMs: number): Logged
   };
 }
 
+/** A session of the given label that logged no usage ("usage": null) but its duration. */
+function sessionWithoutUsage(label: string, durationMs: number): LoggedSession {
+  return { ...session(label, 0, durationMs), usage: undefined };
+}
+
+/** A row's counts for a run that adds only sessions: no findings and no turns. */
+const NO_FINDINGS = { blocking: 0, nonBlocking: 0, applied: 0, rejected: 0, nothingToJudge: 0, turnsRun: 0 };
+
 function turn(
   perspective: string,
   cycle: number,
@@ -84,12 +92,14 @@ describe("perspectiveStatsOf", () => {
     const stats = perspectiveStatsOf([firstRun, secondRun], perspectives);
 
     expect(stats.runs).toBe(2);
+    // The styling session names an id the list does not hold, and a plan step names no perspective.
+    expect(stats.sessions).toBe(7);
     expect(stats.perspectives.map((row) => row.id)).toEqual(perspectives.map(({ id }) => id));
     expect(stats.perspectives.find((row) => row.id === "correctness")).toMatchObject({
       name: "Correctness & robustness",
       onDemand: false,
-      review: { tokens: 1_800, durationMs: 105_000 },
-      fix: { tokens: 800, durationMs: 30_000 },
+      review: { tokens: 1_800, partial: false, durationMs: 105_000 },
+      fix: { tokens: 800, partial: false, durationMs: 30_000 },
       blocking: 3,
       nonBlocking: 4,
       applied: 6,
@@ -97,18 +107,18 @@ describe("perspectiveStatsOf", () => {
     });
     expect(stats.perspectives.find((row) => row.id === "api")).toMatchObject({
       onDemand: true,
-      review: { tokens: 200, durationMs: 5_000 },
-      fix: { tokens: 400, durationMs: 25_000 },
+      review: { tokens: 200, partial: false, durationMs: 5_000 },
+      fix: { tokens: 400, partial: false, durationMs: 25_000 },
       blocking: 0,
       nonBlocking: 2,
       applied: 1,
       rejected: 1,
       nothingToJudge: 1,
-      turns: 2,
+      turnsRun: 2,
     });
     expect(stats.perspectives.find((row) => row.id === "security")).toMatchObject({
-      review: { tokens: 0, durationMs: undefined },
-      fix: { tokens: 0, durationMs: undefined },
+      review: { tokens: undefined, partial: false, durationMs: undefined },
+      fix: { tokens: undefined, partial: false, durationMs: undefined },
       blocking: 1,
       nonBlocking: 0,
       applied: 1,
@@ -120,29 +130,63 @@ describe("perspectiveStatsOf", () => {
     ]);
   });
 
-  it("counts nothing for a run without a review object, not even its perspective-labelled sessions", () => {
+  it("sums only the sessions that logged usage, marked partial, and has no tokens when none of them did", () => {
+    const run = lane({ turns: [] }, [
+      session("review-correctness-c1-1", 1_000, 60_000),
+      sessionWithoutUsage("review-correctness-c1-whole", 30_000),
+      sessionWithoutUsage("fix-correctness-c1-blocking", 20_000),
+      sessionWithoutUsage("fix-correctness-c1-blocking retry 1", 5_000),
+    ]);
+
+    const correctness = perspectiveStatsOf([run], perspectives).perspectives.find((row) => row.id === "correctness");
+
+    expect(correctness).toMatchObject({
+      review: { tokens: 1_000, partial: true, durationMs: 90_000 },
+      fix: { tokens: undefined, partial: false, durationMs: 25_000 },
+    });
+  });
+
+  it("attributes the sessions of a run without a review object by their labels, counting no run and no finding", () => {
     const withoutReview = lane(undefined, [
       session("review-correctness-c1-1", 5_000, 50_000),
+      session("fix-correctness-c1-blocking retry 1", 2_000, 20_000),
+      // Labels from before review perspectives existed name no perspective.
       session("review-1", 3_000, 30_000),
       session("fix-session-blocking", 2_000, 20_000),
     ]);
 
     const stats = perspectiveStatsOf([withoutReview], perspectives);
 
-    expect(stats.runs).toBe(0);
-    expect(stats.cycles).toEqual([]);
-    for (const row of stats.perspectives) {
+    expect(stats).toMatchObject({ runs: 0, sessions: 2, cycles: [] });
+    expect(stats.perspectives.find((row) => row.id === "correctness")).toMatchObject({
+      review: { tokens: 5_000, partial: false, durationMs: 50_000 },
+      fix: { tokens: 2_000, partial: false, durationMs: 20_000 },
+      ...NO_FINDINGS,
+    });
+    for (const row of stats.perspectives.filter(({ id }) => id !== "correctness")) {
       expect(row).toMatchObject({
-        review: { tokens: 0, durationMs: undefined },
-        fix: { tokens: 0, durationMs: undefined },
-        blocking: 0,
-        nonBlocking: 0,
-        applied: 0,
-        rejected: 0,
-        nothingToJudge: 0,
-        turns: 0,
+        review: { tokens: undefined, durationMs: undefined },
+        fix: { tokens: undefined, durationMs: undefined },
+        ...NO_FINDINGS,
       });
     }
+  });
+
+  it("finds nothing to judge out of the turns that ran the perspective, never counting a sat-out turn", () => {
+    const run = lane(
+      {
+        turns: [
+          turn("performance", 1, "nothing to judge", [0, 0, 0, 0]),
+          turn("performance", 2, "sat out", [0, 0, 0, 0]),
+          turn("performance", 3, "reviewed", [0, 1, 1, 0]),
+        ],
+      },
+      [],
+    );
+
+    const performance = perspectiveStatsOf([run], perspectives).perspectives.find((row) => row.id === "performance");
+
+    expect(performance).toMatchObject({ nothingToJudge: 1, turnsRun: 2 });
   });
 });
 

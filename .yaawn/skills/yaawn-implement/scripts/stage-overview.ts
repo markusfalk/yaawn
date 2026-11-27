@@ -11,6 +11,7 @@ import {
   suiteResults,
   type VerifyOvernightRecord,
 } from "../../../lib/yaawn-verification.js";
+import { readReviewSettings } from "./agent.js";
 import {
   checkedReviewCounts,
   type ReviewCounts,
@@ -331,20 +332,27 @@ function turnText(turn: StoredTurn): string {
   }
 }
 
+function endLine({ end, cycle, cycles }: ReviewState): string {
+  return end === null
+    ? `Review stopped in cycle ${cycle} of ${cycles}`
+    : `Review ended: ${endingText(end.ending)} (${end.cyclesRun} of ${cycles} cycle(s) run)`;
+}
+
 // One row per perspective of the list, one column per cycle that ran. A
-// perspective without a turn in such a cycle was switched off — except in
-// the cycle a stopped review was in, where the perspectives after its last
-// stored turn were simply not reached.
+// perspective without a turn in such a cycle was switched off — the review
+// ended so, or the settings switch it off now — or else simply not run: a
+// stopped review did not reach it, or the review ended before its turn.
 class PerspectivesTable {
   private readonly perspectives = reviewPerspectives();
+  private readonly switchedOn = new Set(readReviewSettings().perspectives.map(({ id }) => id));
 
   constructor(private readonly state: ReviewState) {}
 
   section(): string {
     const cycles = this.cyclesRun();
     const header = ["Perspective", ...cycles.map((cycle) => `Cycle ${cycle}`)];
-    const body = this.perspectives.map(({ id, name }, index) =>
-      [name, ...cycles.map((cycle) => this.cell(id, index, cycle))].map(tableCell),
+    const body = this.perspectives.map(({ id, name }) =>
+      [name, ...cycles.map((cycle) => this.cell(id, cycle))].map(tableCell),
     );
     const parts = this.partsLine();
     return [
@@ -352,7 +360,7 @@ class PerspectivesTable {
       "",
       ...alignTable(header, body),
       "",
-      this.endLine(),
+      endLine(this.state),
       ...(parts === null ? [] : [parts]),
     ].join("\n");
   }
@@ -363,28 +371,16 @@ class PerspectivesTable {
     return Array.from({ length: last }, (_, index) => index + 1);
   }
 
-  private cell(id: string, index: number, cycle: number): string {
+  private cell(id: string, cycle: number): string {
     const turn = this.state.turns.find(
       (stored) => stored.perspective === id && stored.cycle === cycle,
     );
     if (turn !== undefined) return turnText(turn);
-    return this.isUnreached(index, cycle) ? "not run" : "switched off";
+    return this.isSwitchedOff(id) ? "switched off" : "not run";
   }
 
-  private isUnreached(index: number, cycle: number): boolean {
-    const { end, turns } = this.state;
-    if (end !== null || cycle !== this.state.cycle) return false;
-    const reached = turns
-      .filter((turn) => turn.cycle === cycle)
-      .map(({ perspective }) => this.perspectives.findIndex(({ id }) => id === perspective));
-    return index > Math.max(-1, ...reached);
-  }
-
-  private endLine(): string {
-    const { end, cycle, cycles } = this.state;
-    return end === null
-      ? `Review stopped in cycle ${cycle} of ${cycles}`
-      : `Review ended: ${endingText(end.ending)} (${end.cyclesRun} of ${cycles} cycle(s) run)`;
+  private isSwitchedOff(id: string): boolean {
+    return this.state.end?.ending.kind === "switched off" || !this.switchedOn.has(id);
   }
 
   // Only a reviewed turn of more than one part ran a whole-change pass; part
@@ -404,12 +400,17 @@ class PerspectivesTable {
 }
 
 // The section after ## Stages, read from the stored review position through
-// its strict reader. No section when the review never ran a turn — no
-// position, or every perspective switched off — since the stage rows already
-// say why.
+// its strict reader. A review without a turn shows only its ending when
+// there was nothing to review (Design Decision 49); otherwise — no
+// position, or every perspective switched off — there is no section, since
+// the stage rows already say why.
 export function reviewPerspectivesSection(issue: number): string | null {
   const stored = readReviewState(issue);
   if (stored.kind === "missing") return null;
   if (stored.kind === "invalid") return [perspectivesHeading, "", unreadablePosition].join("\n");
-  return stored.state.turns.length === 0 ? null : new PerspectivesTable(stored.state).section();
+  const { state } = stored;
+  if (state.turns.length > 0) return new PerspectivesTable(state).section();
+  return state.end?.ending.kind === "nothing to review"
+    ? [perspectivesHeading, "", endLine(state)].join("\n")
+    : null;
 }

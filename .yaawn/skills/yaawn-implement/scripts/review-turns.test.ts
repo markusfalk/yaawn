@@ -63,6 +63,7 @@ class FakeSteps implements ReviewTurnSteps {
       ...turn,
       numbers,
       blockingNumbers: numbers,
+      fixLinesBefore: numbers.map(() => 0),
       raised: { blocking: numbers.length, nonBlocking: 0 },
       parts: 1,
       nothingToJudge: false,
@@ -223,6 +224,7 @@ const cleanTurn = (id: string, cycle: number, tree = 0): StoredTurn => ({
   rejected: 0,
   numbers: [],
   blockingNumbers: [],
+  fixLinesBefore: [],
   snapshot: fingerprint(tree),
   finished: true,
 });

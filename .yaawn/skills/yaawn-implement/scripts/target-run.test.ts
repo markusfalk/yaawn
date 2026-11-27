@@ -11,6 +11,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Issue } from "../../../lib/yaawn-issues.js";
+import { tableCells } from "../../../lib/yaawn-markdown.js";
+import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
 import {
   readStepStates,
   suitesPath,
@@ -18,6 +20,7 @@ import {
 import { failedLaneCause, laneResult as failedLaneResult } from "./lane-results.js";
 import type { LaneRun } from "./parallel.js";
 import { emptyReviewReport } from "./review-report.js";
+import type { StoredTurn } from "./review-state.js";
 import { reportFinalResult, targetCause } from "./run-result.js";
 import { workingTreeFingerprint } from "../../../lib/yaawn-verification.js";
 import { summaryPath } from "./session-files.js";
@@ -147,6 +150,10 @@ vi.mock("node:child_process", async (importOriginal) => {
   };
 });
 
+// The reviewPerspectives setting that switches every perspective off.
+const allPerspectivesOff = (): Record<string, false> =>
+  Object.fromEntries(reviewPerspectives().map(({ id }) => [id, false]));
+
 describe("alreadyDone", () => {
   let dir: string;
   let previousCwd: string;
@@ -194,6 +201,7 @@ describe("alreadyDone", () => {
             rejected: 0,
             numbers,
             blockingNumbers: numbers,
+            fixLinesBefore: numbers.map(() => 0),
             snapshot: "0".repeat(64),
             finished: true,
           },
@@ -251,6 +259,41 @@ describe("alreadyDone", () => {
     writeReviewState([1], true);
 
     expect(alreadyDone(issue())).toBe(false);
+  });
+
+  // A review that ended with every perspective switched off: no turn ran.
+  const writeSwitchedOffReview = (): void => {
+    writeReviewReport(emptyReviewReport(96));
+    writeFileSync(
+      ".yaawn/plans/yaawn-96-review-state.json",
+      JSON.stringify({
+        version: 1,
+        cycles: 1,
+        cycle: 1,
+        turns: [],
+        end: { ending: { kind: "switched off" }, cyclesRun: 0, findingsRaised: false },
+      }),
+    );
+  };
+
+  it("is false when the review ended with every perspective switched off and one is switched on now", () => {
+    writeProgress(true);
+    writeSwitchedOffReview();
+
+    expect(alreadyDone(issue())).toBe(false);
+  });
+
+  it("is true when the review ended with every perspective switched off and all still are", () => {
+    writeProgress(true);
+    writeSwitchedOffReview();
+    // The main copy on main, whose settings switch every perspective off.
+    execFileSync("git", ["init", "-q", "-b", "main"], { stdio: "ignore" });
+    writeFileSync(
+      ".yaawn/yaawn-settings.json",
+      JSON.stringify({ reviewPerspectives: allPerspectivesOff() }),
+    );
+
+    expect(alreadyDone(issue())).toBe(true);
   });
 
   it("is true for prototypes with steps checked and no review report", () => {
@@ -312,7 +355,7 @@ describe("run", { timeout: 30_000 }, () => {
   };
   // A part report without findings, as a clean review session writes it.
   const cleanPartReport =
-    "# Review: #97\n\n## Verdict\n\nblocking: 0\nfindings: 0\njudged: yes\n\nClean.\n\n## Findings\n\nNo findings.\n";
+    "# Review: #97\n\n## Verdict\n\nblocking: 0\nfindings: 0\njudged: yes\nreviewed: all\n\nClean.\n\n## Findings\n\nNo findings.\n";
   const oneBlockingFinding = [
     "# Review: #97",
     "",
@@ -321,6 +364,7 @@ describe("run", { timeout: 30_000 }, () => {
     "blocking: 1",
     "findings: 1",
     "judged: yes",
+    "reviewed: all",
     "",
     "One guard is missing.",
     "",
@@ -400,6 +444,20 @@ describe("run", { timeout: 30_000 }, () => {
     vi.mocked(console.log).mock.calls.map(([line]) => String(line));
 
   const laneResultText = (): string => readFileSync(laneResultPath(97), "utf-8");
+
+  // The state cell of <stage>'s row in target 97's ## Stages table.
+  const stageRow = (stage: string): string | undefined => {
+    const row = laneResultText()
+      .split("\n")
+      .find((line) => line.startsWith(`| ${stage} `));
+    return row === undefined ? undefined : tableCells(row)[1];
+  };
+
+  const saveReviewSettings = (review: object): void =>
+    writeFileSync(
+      ".yaawn/yaawn-settings.json",
+      JSON.stringify({ ...copilotStages, ...review }),
+    );
 
   const target = (number: number, blockedBy: number[] = []): Issue => ({
     number,
@@ -565,6 +623,7 @@ describe("run", { timeout: 30_000 }, () => {
       "blocking: 0",
       "findings: 1",
       "judged: yes",
+      "reviewed: all",
       "",
       "One label is built from untrusted text.",
       "",
@@ -646,6 +705,26 @@ describe("run", { timeout: 30_000 }, () => {
         "review-maintainability-c1-1",
       ],
       warned: true,
+    });
+  });
+
+  it("skips review and fix with every perspective switched off, still verifies, and ends done", async () => {
+    saveReviewSettings({ reviewPerspectives: allPerspectivesOff() });
+
+    const succeeded = await run(97, false);
+
+    expect({
+      succeeded,
+      reviewOrFixSessions: boundary.agentPrompts.filter((prompt) => /^(review|fix) /.test(prompt)),
+      verified: readRecord().outcome,
+      review: stageRow("review"),
+      fix: stageRow("fix"),
+    }).toEqual({
+      succeeded: true,
+      reviewOrFixSessions: [],
+      verified: "passed",
+      review: "not run — every perspective is switched off",
+      fix: "not run — every perspective is switched off",
     });
   });
 
@@ -742,6 +821,182 @@ describe("run", { timeout: 30_000 }, () => {
         "WARN #97: an earlier review report has no stored review position — reviewing again from cycle 1",
       ]);
     });
+
+    const progressLogPath = ".yaawn/plans/yaawn-97-progress.md";
+    // The implement session works the plan step the Developer unchecked.
+    const implementStepOne = (prompt: string): number => {
+      if (!prompt.startsWith("implement ")) return actLikeAgent(prompt);
+      writeFileSync(progressLogPath, "- [x] Step 1\n");
+      return 0;
+    };
+
+    it("reviews again from cycle 1 when the implement stage redid a plan step after the review stored its ending", async () => {
+      await run(97, false);
+      writeFileSync(progressLogPath, "- [ ] Step 1\n");
+      boundary.actOut = implementStepOne;
+
+      await run(97, false);
+
+      expect(reviewLabels()).toEqual([
+        "review-correctness-c1-1",
+        "review-security-c1-1",
+        "review-api-c1-1",
+        "review-performance-c1-1",
+        "review-accessibility-c1-1",
+        "review-maintainability-c1-1",
+      ]);
+    });
+
+    it("warns once that the implement stage changed the code after the stored review", async () => {
+      await run(97, false);
+      writeFileSync(progressLogPath, "- [ ] Step 1\n");
+      boundary.actOut = implementStepOne;
+      vi.mocked(console.log).mockClear();
+
+      await run(97, false);
+
+      expect(printedLines().filter((line) => line.includes("changed the code"))).toEqual([
+        "WARN #97: the implement stage changed the code after the stored review — reviewing again from cycle 1",
+      ]);
+    });
+
+    // The correctness fix pass writes its fix step but leaves it open, and
+    // its repair sessions check nothing, so the lane gives up in that fix.
+    const fixStepLeftOpen = (prompt: string): number => {
+      const [kind, file] = prompt.trim().split(/\s+/);
+      if (kind === "review") reviewOneBlockingFinding(file);
+      else if (kind === "fix" && !isRepair(prompt))
+        writeFileSync(progressLogPath, "- [x] Step 1\n- [ ] Fix 1 — blocking — Missing guard\n");
+      else if (kind !== "fix") return actLikeAgent(prompt);
+      return 0;
+    };
+
+    it("continues a fix whose step was finished by hand without a repair session", async () => {
+      boundary.actOut = fixStepLeftOpen;
+      await run(97, false);
+      writeFileSync(
+        progressLogPath,
+        "- [x] Step 1\n- [x] Fix 1 — blocking — Missing guard — guard added by hand\n",
+      );
+      // The relaunched fix finds its step written and checked: it appends none.
+      boundary.actOut = (prompt) => (prompt.startsWith("fix ") ? 0 : fixStepLeftOpen(prompt));
+      boundary.agentPrompts = [];
+
+      await run(97, false);
+
+      expect({
+        fixes: sessionsOf("fix").length,
+        repairs: boundary.agentPrompts.filter(isRepair),
+        ended: (JSON.parse(readFileSync(statePath, "utf-8")) as { end: unknown }).end !== null,
+      }).toEqual({ fixes: 1, repairs: [], ended: true });
+    });
+
+    const storedState = (): { end: unknown; turns: StoredTurn[] } =>
+      JSON.parse(readFileSync(statePath, "utf-8")) as { end: unknown; turns: StoredTurn[] };
+
+    it("stores the review's position at the turn whose fix gave up", async () => {
+      boundary.actOut = fixStepLeftOpen;
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        end: storedState().end,
+        turns: storedState().turns.map(
+          ({ perspective, cycle, state, finished }) =>
+            `${perspective} c${cycle} ${state}${finished ? " finished" : ""}`,
+        ),
+      }).toEqual({ succeeded: false, end: null, turns: ["correctness c1 reviewed"] });
+    });
+
+    it("fails a continued review rather than end it with nothing to review when its committed change is gone against HEAD", async () => {
+      boundary.actOut = performanceUnreadable;
+      await run(97, false);
+      // The lane's work is committed; without a remote the review base is HEAD.
+      commitAll();
+      boundary.actOut = actLikeAgent;
+
+      const succeeded = await run(97, false);
+
+      expect({ succeeded, end: storedState().end, reviewLabels: reviewLabels() }).toEqual({
+        succeeded: false,
+        end: null,
+        reviewLabels: [],
+      });
+    });
+
+    // Run 1: correctness raises a finding and its fix passes; the
+    // performance review gives up.
+    const fixThenPerformanceUnreadable = (prompt: string): number => {
+      const [kind, file] = prompt.trim().split(/\s+/);
+      return kind === "review" && file.includes("-review-performance-")
+        ? performanceUnreadable(prompt)
+        : fixFindingOne(prompt);
+    };
+
+    it("reads the fix row of a continued review from the fix an earlier run made", async () => {
+      boundary.actOut = fixThenPerformanceUnreadable;
+      await run(97, false);
+      boundary.actOut = actLikeAgent;
+
+      const succeeded = await run(97, false);
+
+      expect({ succeeded, fix: stageRow("fix") }).toEqual({
+        succeeded: true,
+        // The fix wrote no Action line, so the report counts it unresolved.
+        fix: "failed — 1 unresolved",
+      });
+    });
+
+    it("reads the review and fix rows from the stored turns when a lowered reviewCycles ends the review without a session", async () => {
+      // Cycle 1's fix changes the file; cycle 2's correctness review gives up.
+      saveReviewSettings({ reviewCycles: 2 });
+      boundary.actOut = (prompt) => {
+        const [kind, file] = prompt.trim().split(/\s+/);
+        if (kind === "review" && file.includes("-review-correctness-c2-")) {
+          writeFileSync(file, "no verdict here\n");
+          return 0;
+        }
+        if (kind === "fix") writeFileSync("feature.txt", "implemented with a guard\n");
+        return fixFindingOne(prompt);
+      };
+      await run(97, false);
+      saveReviewSettings({ reviewCycles: 1 });
+      boundary.actOut = actLikeAgent;
+      boundary.agentPrompts = [];
+
+      const succeeded = await run(97, false);
+
+      expect({
+        succeeded,
+        reviewSessions: sessionsOf("review"),
+        review: stageRow("review"),
+        fix: stageRow("fix"),
+      }).toEqual({
+        succeeded: true,
+        reviewSessions: [],
+        review: "failed — 1 finding(s), 1 blocking; unresolved: Missing guard (not fixed)",
+        fix: "failed — 1 unresolved",
+      });
+    });
+
+    it("reviews a lane whose review ended with every perspective switched off once one is switched on", async () => {
+      saveReviewSettings({ reviewPerspectives: allPerspectivesOff() });
+      await run(97, false);
+      writeFileSync(recordPath, JSON.stringify({ ...readRecord(), outcome: "failed" }));
+      saveReviewSettings({});
+
+      await run(97, false);
+
+      expect(reviewLabels()).toEqual([
+        "review-correctness-c1-1",
+        "review-security-c1-1",
+        "review-api-c1-1",
+        "review-performance-c1-1",
+        "review-accessibility-c1-1",
+        "review-maintainability-c1-1",
+      ]);
+    });
   });
 
   // Four sessions per perspective: a lane in parts takes longer still.
@@ -754,7 +1009,7 @@ describe("run", { timeout: 30_000 }, () => {
       );
     const digest = "\n## Digest\n\nAdds one part of the feature.\n";
     const nothingToJudge =
-      "# Review: #97\n\n## Verdict\n\nblocking: 0\nfindings: 0\njudged: nothing\n\nNothing to judge.\n\n## Findings\n\nNo findings.\n";
+      "# Review: #97\n\n## Verdict\n\nblocking: 0\nfindings: 0\njudged: nothing\nreviewed: all\n\nNothing to judge.\n\n## Findings\n\nNo findings.\n";
     // A part session adds its digest; the whole-change session writes a
     // clean report without one where its prompt says.
     const reviewInParts =
@@ -1182,6 +1437,36 @@ describe("run", { timeout: 30_000 }, () => {
       expect(sessionsOf("fix")).toHaveLength(2);
     });
 
+    it("runs a repair session, told why, on a fix pass that checked its step but left the review report unreadable", async () => {
+      const reportPath = ".yaawn/plans/yaawn-97-review.md";
+      // The repair block names the failure, so the test can read it.
+      writeFileSync(`${assetsDir}/repair-block.md`, "<repair-failure>\n\nrepair <repair-verdict>");
+      let report = "";
+      boundary.actOut = (prompt) => {
+        const [kind, file] = prompt.trim().split(/\s+/);
+        if (kind === "review") reviewOneBlockingFinding(file);
+        else if (kind !== "fix") return actLikeAgent(prompt);
+        else if (isRepair(prompt)) writeFileSync(reportPath, report);
+        else {
+          report = readFileSync(reportPath, "utf-8");
+          writeFileSync(progressPath, "- [x] Step 1\n- [x] Fix 1 — Missing guard — guard added\n");
+          writeFileSync(reportPath, "no verdict here\n");
+        }
+        return 0;
+      };
+
+      const succeeded = await run(97, false);
+
+      const repairs = sessionsOf("fix").filter(isRepair);
+      expect({
+        succeeded,
+        repairs: repairs.length,
+        toldWhy: repairs.every((prompt) =>
+          prompt.includes("the blocking fix pass left the review report unreadable"),
+        ),
+      }).toEqual({ succeeded: true, repairs: 1, toldWhy: true });
+    });
+
     it("gives up on a fix step after 2 repair sessions in a row that check nothing", async () => {
       boundary.actOut = fixStuckUntilRepaired(() => undefined);
 
@@ -1218,6 +1503,7 @@ describe("run", { timeout: 30_000 }, () => {
       "blocking: 0",
       "findings: 1",
       "judged: yes",
+      "reviewed: all",
       "",
       "The new guard leaks which inputs exist.",
       "",
@@ -1270,6 +1556,34 @@ describe("run", { timeout: 30_000 }, () => {
         "review-performance-c1-1",
         "review-accessibility-c1-1",
         "review-maintainability-c1-1",
+      ]);
+    });
+
+    it("reviews again in cycle 2 what a cycle-1 fix changed, while the perspectives that saw the fix sit out", async () => {
+      saveReviewSettings({ reviewCycles: 2 });
+      boundary.actOut = (prompt) => {
+        const [kind, file] = prompt.trim().split(/\s+/);
+        if (kind === "review" && file.includes("-review-correctness-c1-"))
+          reviewOneBlockingFinding(file);
+        else if (kind === "review") writeFileSync(file, cleanPartReport);
+        else if (kind === "fix") {
+          fixEveryNumber(prompt);
+          writeFileSync("feature.txt", "implemented with a guard\n");
+        } else return actLikeAgent(prompt);
+        return 0;
+      };
+
+      await run(97, false);
+
+      expect(reviewOrFixLabels()).toEqual([
+        "review-correctness-c1-1",
+        "fix-correctness-c1-blocking",
+        "review-security-c1-1",
+        "review-api-c1-1",
+        "review-performance-c1-1",
+        "review-accessibility-c1-1",
+        "review-maintainability-c1-1",
+        "review-correctness-c2-1",
       ]);
     });
 
@@ -1972,6 +2286,75 @@ describe("run", { timeout: 30_000 }, () => {
       });
     });
 
+    it("reviews the lane's committed work in every perspective's turn though main cannot be fetched after the first", async () => {
+      laneCommits({ "own.txt": "own work\n" });
+      boundary.actOut = (prompt) => {
+        const [kind, file] = prompt.trim().split(/\s+/);
+        if (kind === "review" && file.includes("-review-correctness-"))
+          rmSync(remote, { recursive: true, force: true });
+        return actLikeAgent(prompt);
+      };
+
+      await run(97, false);
+
+      expect(sessionsOf("review")).toHaveLength(6);
+    });
+
+    it("reviews the lane's committed work against main as last fetched when the review's first fetch fails", async () => {
+      laneCommits({ "own.txt": "own work\n" });
+      boundary.actOut = (prompt) => {
+        if (prompt.trim().startsWith("summarize ")) rmSync(remote, { recursive: true, force: true });
+        return actLikeAgent(prompt);
+      };
+
+      await run(97, false);
+
+      expect(sessionsOf("review")).toHaveLength(6);
+    });
+
+    it("diffs the turns after a fix merged main against the merged branch's base", async () => {
+      const progressPath = ".yaawn/plans/yaawn-97-progress.md";
+      const splitPoint = gitOut(["rev-parse", "HEAD"]);
+      // The review prompt names its base, so the test can read it.
+      laneCommits({
+        "own.txt": "own work\n",
+        [`${assetsDir}/review-prompt.md`]: "review <chunk-report> <review-base>",
+      });
+      mainMovesAhead("fix.txt", "fixed\n");
+      const bases = new Map<string, string>();
+      let fixes = 0;
+      // The first blocking fix pass leaves its step open, so the fix stage
+      // merges main before it reruns the pass, which checks the step.
+      boundary.actOut = (prompt) => {
+        const [kind, file, base] = prompt.trim().split(/\s+/);
+        if (kind === "review") {
+          bases.set(/-review-([a-z]+)-c/.exec(file)?.[1] ?? file, base);
+          reviewOneBlockingFinding(file);
+        } else if (kind === "fix") {
+          fixes += 1;
+          writeFileSync(
+            progressPath,
+            fixes === 1
+              ? "- [x] Step 1\n- [ ] Fix 1 — blocking — Missing guard\n"
+              : "- [x] Step 1\n- [x] Fix 1 — Missing guard — guard added\n",
+          );
+        } else return actLikeAgent(prompt);
+        return 0;
+      };
+
+      await run(97, false);
+
+      expect({
+        correctness: bases.get("correctness"),
+        security: bases.get("security"),
+        merged: holdsMain(),
+      }).toEqual({
+        correctness: splitPoint,
+        security: gitOut(["rev-parse", "refs/remotes/origin/main"]),
+        merged: true,
+      });
+    });
+
     it("aborts a merge an earlier lane run left in progress before the first target runs", async () => {
       laneCommits({ "shared.txt": "ours\n" });
       mainMovesAhead("shared.txt", "theirs\n");
@@ -2026,6 +2409,27 @@ describe("run", { timeout: 30_000 }, () => {
       expect(laneResult()).toContain(
         "| verify    | not run — no verification commands configured |",
       );
+    });
+
+    it("records review and fix as not run and ends the result with the review's ending when there is nothing to review", async () => {
+      // Everything outside the plans directory is committed: no change.
+      commitAll();
+
+      await run(97, false);
+
+      expect({
+        reviewSessions: sessionsOf("review"),
+        review: stageRow("review"),
+        fix: stageRow("fix"),
+        ending: laneResult().includes(
+          "## Review perspectives\n\nReview ended: nothing to review (0 of 1 cycle(s) run)",
+        ),
+      }).toEqual({
+        reviewSessions: [],
+        review: "not run — nothing to review",
+        fix: "not run — nothing to review",
+        ending: true,
+      });
     });
 
     it("records that fix did not run when the review found nothing", async () => {

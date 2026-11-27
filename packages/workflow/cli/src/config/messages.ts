@@ -51,6 +51,7 @@ const MESSAGE_KEYS = [
   "effortPrompt",
   "effortKeepHint",
   "numberInvalid",
+  "reviewCyclesNote",
   "reviewPerspectivesUpdateNote",
   "modeTitle",
   "modeInstall",

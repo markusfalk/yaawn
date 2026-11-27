@@ -2,7 +2,7 @@ import { fill, type Messages, type ReviewPerspective } from "../config/index.js"
 import { type Palette, sanitize } from "../display/index.js";
 import { renderLaneFailures } from "./failures-render.js";
 import type { RecordedPeak, UnreadableLine } from "./log-reader.js";
-import { issueName, localMinute, sessionNameOf, sessionNameText, two } from "./names.js";
+import { issueName, localMinute, retriedLabelOf, sessionNameOf, sessionNameText, two } from "./names.js";
 import { renderPerspectiveStats } from "./perspectives-render.js";
 import {
   type FlaggedSession,
@@ -148,7 +148,8 @@ function limitCells(
   return {
     issue: issueName(session.issue, messages),
     time: localMinute(session.time),
-    name: oneLine(sessionNameText(sessionNameOf(session.label), messages, perspectives)),
+    // A retry is named as the session it ran again, as in the issue details.
+    name: oneLine(sessionNameText(sessionNameOf(retriedLabelOf(session.label)), messages, perspectives)),
     peak: session.peak,
     total: compactCount(session.peak.tokens),
     markers: peakMarkers(session.peak, limit, messages),

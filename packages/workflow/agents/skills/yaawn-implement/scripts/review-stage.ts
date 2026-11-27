@@ -12,7 +12,8 @@ import {
   checkedStepCount,
   firstOpenFix,
   firstUncheckedBlockingFix,
-  fixStepCounts,
+  fixLinesOf,
+  fixStepCountsOf,
   parseUncheckedSteps,
   readProgressLog,
   sanitizeStepText,
@@ -36,6 +37,7 @@ import {
 import {
   type ReviewChunk,
   changedFiles,
+  headBase,
   packDiffChunks,
   toReviewChunks,
 } from "./review-diff.js";
@@ -43,8 +45,11 @@ import {
   chunkReportProblem,
   hasNothingToJudge,
   readChunkReport,
+  readReviewReport,
   recordReviewTurn,
   removeStaleReviewReports,
+  turnFixCounts,
+  wholeReportProblem,
   writeEmptyReviewReport,
 } from "./review-report.js";
 import {
@@ -229,9 +234,11 @@ class ReviewStage implements RepairStage<UnreadablePart, ReviewStop> {
     });
   }
 
-  // Design Decision 51: only a part of a review in parts adds a digest.
+  // Design Decision 51: only a part of a review in parts adds a digest, and
+  // the whole-change pass always judges — it runs only when a part judged.
   private reportProblem(part: ReviewPart): string | null {
-    const digest = part !== wholeChangePass && this.parts() > 1 ? "digest" : "no digest";
+    if (part === wholeChangePass) return wholeReportProblem(this.reportPath(part));
+    const digest = this.parts() > 1 ? "digest" : "no digest";
     return chunkReportProblem(
       this.reportPath(part),
       this.turn.perspective.onDemand,
@@ -308,11 +315,57 @@ async function reviewTurn(
   return stage.reports;
 }
 
-// The change as it is now: later perspectives also review the fixes of the
-// perspectives before them (Design Decision 40), so each turn diffs afresh.
-function currentChange(handle: SessionHandle): ReviewChange {
-  const base = reviewBaseOf(handle);
-  return { chunks: toReviewChunks(packDiffChunks(changedFiles(base))), base };
+// Run-written, so no fetch error reaches the line.
+const lostChange =
+  "the change this review saw is gone against HEAD — the review base when the remote default branch cannot be fetched, which leaves committed work out; relaunch once it can be fetched";
+
+// The base every turn of one review diffs against. Resolved once, so a
+// fetch that fails between turns never shrinks the change, and again only
+// after a main merge moved the branch. A change the review saw never turns
+// into no change against a HEAD base: that base leaves the lane's committed
+// work out, so the turn fails instead (fail closed).
+export class ReviewBase {
+  private base: string | null = null;
+  private moved = false;
+  private seenChange: boolean;
+  private readonly handle: SessionHandle;
+
+  // <seenChange>: the stored review this one continues found a change.
+  constructor(handle: SessionHandle, seenChange: boolean) {
+    this.handle = handle;
+    this.seenChange = seenChange;
+  }
+
+  // The change as it is now: later perspectives also review the fixes of
+  // the perspectives before them (Design Decision 40), so each turn diffs
+  // afresh — against the review's one base.
+  change(): ReviewChange {
+    const base = this.current();
+    const chunks = toReviewChunks(packDiffChunks(changedFiles(base)));
+    if (chunks.length === 0 && this.seenChange && base === headBase)
+      throw new Error(lostChange);
+    this.seenChange ||= chunks.length > 0;
+    return { chunks, base };
+  }
+
+  // The fix stage merged main into the branch before a repair session.
+  mainMerged(): void {
+    this.moved = true;
+  }
+
+  private current(): string {
+    if (this.base === null || this.moved) this.base = this.resolved(this.base);
+    this.moved = false;
+    return this.base;
+  }
+
+  // HEAD after a merge means the fetch failed — the merge proves a remote
+  // and a shared history — so the earlier base stays: it also holds the
+  // merged main changes, which is more review, never less.
+  private resolved(earlier: string | null): string {
+    const base = reviewBaseOf(this.handle);
+    return base === headBase && earlier !== null ? earlier : base;
+  }
 }
 
 function removeStaleReports(issue: number): void {
@@ -343,11 +396,11 @@ export type ReviewStart = "review" | "no changes";
 export function startReview(
   target: Issue,
   tail: string[],
-  handle: SessionHandle,
+  base: ReviewBase,
 ): ReviewStart | null {
   try {
     removeStaleReports(target.number);
-    if (currentChange(handle).chunks.length > 0) return "review";
+    if (base.change().chunks.length > 0) return "review";
     writeEmptyReviewReport(target.number);
     tail.push("review: no changes to review");
     return "no changes";
@@ -359,9 +412,9 @@ export function startReview(
 
 // A relaunch that continues a stored review keeps the one report its
 // stored turns name, so nothing is removed or rewritten here.
-export function resumeReview(tail: string[], handle: SessionHandle): ReviewStart | null {
+export function resumeReview(tail: string[], base: ReviewBase): ReviewStart | null {
   try {
-    if (currentChange(handle).chunks.length > 0) return "review";
+    if (base.change().chunks.length > 0) return "review";
     tail.push("review: no changes to review");
     return "no changes";
   } catch (error) {
@@ -370,11 +423,13 @@ export function resumeReview(tail: string[], handle: SessionHandle): ReviewStart
   }
 }
 
-// A turn whose change is gone ran no part and raised nothing.
+// A turn whose change is gone against the review's base — its fixes undid
+// it — ran no part and raised nothing.
 const noChangeTurn = (turn: ReviewTurn): ReviewedTurn => ({
   ...turn,
   numbers: [],
   blockingNumbers: [],
+  fixLinesBefore: [],
   raised: { blocking: 0, nonBlocking: 0 },
   parts: 0,
   nothingToJudge: false,
@@ -392,9 +447,10 @@ export async function reviewPerspective(
   turn: ReviewTurn,
   tail: string[],
   handle: SessionHandle,
+  base: ReviewBase,
 ): Promise<ReviewedTurn | null> {
   try {
-    const change = currentChange(handle);
+    const change = base.change();
     if (change.chunks.length === 0) return noChangeTurn(turn);
     const reports = await reviewTurn({ target, turn, change }, tail, handle);
     if (reports === null) return null;
@@ -413,6 +469,8 @@ export async function reviewPerspective(
       ...turn,
       numbers,
       blockingNumbers,
+      // Review sessions are read-only, so the log is as the fix will find it.
+      fixLinesBefore: fixLinesOf(readProgressLog(target.number) ?? "", numbers),
       raised,
       parts: change.chunks.length,
       nothingToJudge: hasNothingToJudge(reports.parts, perspective.onDemand),
@@ -438,7 +496,7 @@ type FixStop = "outside cause" | "main conflict" | VerdictStop;
 
 const fixStepNumberPattern = /^Fix (\d+) —/;
 
-function fixStepNumber({ step }: OpenFixSteps): number | null {
+function fixStepNumber({ step }: Pick<OpenFixSteps, "step">): number | null {
   const number = fixStepNumberPattern.exec(step)?.[1];
   return number === undefined ? null : Number(number);
 }
@@ -448,18 +506,20 @@ const fixStepPoint = (open: OpenFixSteps): StuckPoint => ({
   step: fixStepNumber(open),
 });
 
-function fixStepLabel(open: OpenFixSteps): string {
+function fixStepLabel(open: Pick<OpenFixSteps, "step">): string {
   const step = fixStepNumber(open);
   return step === null ? "the fix steps" : `fix step ${step}`;
 }
 
-// One perspective's fix turn: the findings its review raised, and how
-// many fix-step lines each number had before the turn — a number is done
-// only once the turn wrote a new, checked line for it (Design Decision 36).
+// One perspective's fix turn: the findings its review raised, how many
+// fix-step lines each number had before the turn — a number is done only
+// once the turn wrote a new, checked line for it (Design Decision 36) —
+// and the review's base, which a main merge moves.
 interface FixScope {
   target: Issue;
   turn: FixTurn;
   before: FixStepCounts;
+  base: ReviewBase;
 }
 
 // Blocking pass first, in a session of its own, so its fixes land even if
@@ -467,11 +527,12 @@ interface FixScope {
 // no findings in the turn is skipped, and each pass runs once: a pass that
 // leaves fix steps unchecked or unwritten is a failed try, and a repair
 // session reruns that pass with the repair block, under the repair guard —
-// the next try only reads the log. A pass session stopped before it
-// finished (the session timeout, a stopping lane) or ended by an outside
-// cause is a failed try too, even when its fix steps are checked. The
-// non-blocking pass never starts while a blocking fix-step of the turn is
-// still open.
+// the next try only reads the log. A pass that leaves the review report
+// unreadable is a failed try as well: the run reads its Action lines once
+// the turn passed. A pass session stopped before it finished (the session
+// timeout, a stopping lane) or ended by an outside cause is a failed try
+// too, even when its fix steps are checked. The non-blocking pass never
+// starts while a blocking fix-step of the turn is still open.
 class FixStage implements RepairStage<OpenFixSteps, FixStop> {
   private readonly passesRun = new Set<FixPass>();
   // Passes whose last session did not finish, until a repair reruns them.
@@ -480,14 +541,16 @@ class FixStage implements RepairStage<OpenFixSteps, FixStop> {
   private readonly target: Issue;
   private readonly turn: FixTurn;
   private readonly before: FixStepCounts;
+  private readonly base: ReviewBase;
   private readonly tail: string[];
   private readonly handle: SessionHandle;
   private readonly main: BehindMainCheck;
 
-  constructor({ target, turn, before }: FixScope, tail: string[], handle: SessionHandle) {
+  constructor({ target, turn, before, base }: FixScope, tail: string[], handle: SessionHandle) {
     this.target = target;
     this.turn = turn;
     this.before = before;
+    this.base = base;
     this.tail = tail;
     this.handle = handle;
     this.main = new BehindMainCheck("fix", target, tail, handle);
@@ -549,7 +612,8 @@ class FixStage implements RepairStage<OpenFixSteps, FixStop> {
     return after.checked > before.checked;
   }
 
-  // Once main came in, the try reruns the pass that left the steps open.
+  // Once main came in, the try reruns the pass that left the steps open,
+  // and the next review turn diffs against the moved branch's base.
   async syncMain(
     failure: OpenFixSteps,
     conflictSession: number | null,
@@ -558,8 +622,10 @@ class FixStage implements RepairStage<OpenFixSteps, FixStop> {
       conflictSession,
       "main conflict",
     );
-    if (synced.end === "merged" || synced.end === "resolved")
+    if (synced.end === "merged" || synced.end === "resolved") {
       this.passesRun.delete(failure.pass);
+      this.base.mainMerged();
+    }
     return synced;
   }
 
@@ -582,24 +648,53 @@ class FixStage implements RepairStage<OpenFixSteps, FixStop> {
     );
   }
 
-  // Passed when <pass>'s session finished and no step is open after it.
+  // Passed when <pass>'s session finished, no step is open after it, and
+  // the review report it edits still reads.
   private outcome(pass: FixPass): StageAttempt<OpenFixSteps> {
     const log = readProgressLog(this.target.number) ?? "";
-    const unfinished = this.unfinished.has(pass);
-    const step = unfinished
+    const step = this.unfinished.has(pass)
       ? this.unfinishedStep(pass)
-      : this.openStep(pass, log);
+      : this.failedStep(pass, log);
     if (step === null) return { passed: true, failure: null };
-    const open = {
-      pass,
-      checked: checkedStepCount(log),
-      step: sanitizeStepText(step),
+    return {
+      passed: false,
+      failure: { pass, checked: checkedStepCount(log), step: sanitizeStepText(step) },
     };
-    if (!unfinished)
+  }
+
+  // What a finished pass left undone, named in the tail: an open step,
+  // else a review report no reader parses.
+  private failedStep(pass: FixPass, log: string): string | null {
+    const open = this.openStep(pass, log);
+    if (open !== null) {
       this.tail.push(
-        `fix failed: ${fixStepLabel(open)} is still unchecked after the ${pass} fix pass`,
+        `fix failed: ${fixStepLabel({ step: sanitizeStepText(open) })} is still unchecked after the ${pass} fix pass`,
       );
-    return { passed: false, failure: open };
+      return open;
+    }
+    const problem = this.reportProblem();
+    if (problem === null) return null;
+    this.tail.push(
+      `fix failed: the review report is unreadable after the ${pass} fix pass: ${problem}`,
+    );
+    return this.unreadableReportStep(pass, problem);
+  }
+
+  // Read as the run reads the turn's Action lines once the turn passed.
+  private reportProblem(): string | null {
+    try {
+      turnFixCounts(readReviewReport(this.target.number), this.turn.numbers);
+      return null;
+    } catch (error) {
+      return errorMessage(error);
+    }
+  }
+
+  // Named after the pass's first fix step, so its repair reruns the pass
+  // and the reason reaches the repair block.
+  private unreadableReportStep(pass: FixPass, problem: string): string {
+    const first = this.passNumbers(pass)[0] ?? this.sortedNumbers()[0];
+    return `Fix ${first} — the ${pass} fix pass left the review report unreadable (${problem}); make it read again, keeping every finding and its Action line`;
   }
 
   // Every number of the pass needs a new, checked fix-step line from this
@@ -648,13 +743,17 @@ export async function fixTarget(
   turn: FixTurn,
   tail: string[],
   handle: SessionHandle,
+  base: ReviewBase,
 ): Promise<boolean> {
   try {
     prepareRepairReview(target.number, turn);
-    const before = fixStepCounts(readProgressLog(target.number) ?? "");
+    // Taken when the turn's review ended and stored with it, so a relaunch
+    // that continues this fix still counts the lines its earlier sessions
+    // wrote as the turn's own.
+    const before = fixStepCountsOf(turn.numbers, turn.fixLinesBefore);
     const budget = freshRepairBudget();
     const result = await runRepairLoop(
-      new FixStage({ target, turn, before }, tail, handle),
+      new FixStage({ target, turn, before, base }, tail, handle),
       budget,
     );
     if (result.end === "gave-up") {

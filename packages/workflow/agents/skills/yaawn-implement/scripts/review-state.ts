@@ -1,5 +1,6 @@
 import { lstatSync } from "node:fs";
 import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
+import { fixLinesOf, readProgressLog } from "./progress-log.js";
 import { readReviewReport, reviewFindingNumbers } from "./review-report.js";
 import type { ReviewEnding } from "./review-turns.js";
 import {
@@ -35,6 +36,9 @@ export interface StoredTurn {
   rejected: number;
   numbers: number[];
   blockingNumbers: number[];
+  // The fix-step lines each of <numbers> had before the turn's fix, in the
+  // order of <numbers>; empty while the turn raised nothing.
+  fixLinesBefore: number[];
   // The fingerprint of the files as the turn found them.
   snapshot: string;
   finished: boolean;
@@ -62,9 +66,12 @@ export type StoredReview =
   | { kind: "valid"; state: ReviewState };
 
 const maxReviewStateBytes = 64 * 1024;
-// Six perspectives over many cycles, and many findings per turn, fit well
-// inside the size cap; anything longer is no position this run wrote.
-const maxTurns = 600;
+// So a position at the limit fits the size cap: a turn without findings at
+// its longest (the longest perspective id and state, a three-digit cycle and
+// part count) takes 287 bytes of compact JSON, 200 of them about 57 KB, which
+// leaves about 8 KB for finding numbers. Six perspectives fill it in 33
+// cycles. The write refuses whatever the read would refuse for its size.
+const maxTurns = 200;
 const maxNumbersPerTurn = 1000;
 
 const stateKeys = ["version", "cycles", "cycle", "turns", "end"];
@@ -79,17 +86,34 @@ const turnKeys = [
   "rejected",
   "numbers",
   "blockingNumbers",
+  "fixLinesBefore",
   "snapshot",
   "finished",
 ];
+// A turn stored before turns kept their fix-step line counts; still
+// version 1, so a relaunch continues it (see withZeroFixLines).
+const earlierTurnKeys = turnKeys.filter((key) => key !== "fixLinesBefore");
 const countKeys = ["parts", "blocking", "nonBlocking", "applied", "rejected"] as const;
 const endKeys = ["ending", "cyclesRun", "findingsRaised"];
 const turnStates: readonly string[] = ["started", "reviewed", "nothing to judge", "sat out"];
 const plainEndings: readonly string[] = ["clean", "configured", "nothing to review", "switched off"];
 const fingerprintPattern = /^[0-9a-f]{64}$/;
 
+// Why the read would refuse <state> for its length, or null.
+function storedSizeProblem(state: ReviewState, bytes: number): string | null {
+  if (state.turns.length > maxTurns)
+    return `it has ${state.turns.length} turns (limit ${maxTurns})`;
+  return bytes > maxReviewStateBytes ? `it is ${bytes} bytes (limit ${maxReviewStateBytes})` : null;
+}
+
+// Compact, and never a position too long for the read: the throw stops the
+// review through its caller's failure path, and the position stored before
+// stays for the relaunch.
 export function writeReviewState(issue: number, state: ReviewState): void {
-  writeReportFile(reviewStatePath(issue), `${JSON.stringify(state, null, 2)}\n`);
+  const text = `${JSON.stringify(state)}\n`;
+  const problem = storedSizeProblem(state, Buffer.byteLength(text));
+  if (problem !== null) throw new Error(problem);
+  writeReportFile(reviewStatePath(issue), text);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -111,6 +135,12 @@ const isNumberList = (value: unknown): value is number[] =>
   value.every((number) => isWholeAtLeast(number, 1)) &&
   new Set(value).size === value.length;
 
+// One whole count of at least 0 per finding number of the turn.
+const isLineCountsOf = (value: unknown, numbers: number[]): value is number[] =>
+  Array.isArray(value) &&
+  value.length === numbers.length &&
+  value.every((count) => isWholeAtLeast(count, 0));
+
 // Why <turn> is not a turn this run could have stored, or null. Only fixed
 // texts and the turn's position, never a value from the file.
 function turnShapeProblem(turn: unknown, cycle: number, ids: string[]): string | null {
@@ -125,6 +155,8 @@ function turnShapeProblem(turn: unknown, cycle: number, ids: string[]): string |
     return "has a count that is not a whole number of at least 0";
   if (!isNumberList(turn.numbers) || !isNumberList(turn.blockingNumbers))
     return "has finding numbers that are not distinct whole numbers of at least 1";
+  if (!isLineCountsOf(turn.fixLinesBefore, turn.numbers))
+    return "has fix-step line counts that are not one whole number per finding number";
   if (typeof turn.snapshot !== "string" || !fingerprintPattern.test(turn.snapshot))
     return "has a snapshot that is not 64 lower-case hex digits";
   if (typeof turn.finished !== "boolean") return "has a finished flag that is not true or false";
@@ -223,12 +255,12 @@ function reportProblem(issue: number, state: ReviewState): string | null {
     : "names a finding the review report does not list";
 }
 
-const invalid = (reason: string): StoredReview => ({ kind: "invalid", reason });
+type Unread = Exclude<StoredReview, { kind: "valid" }>;
 
-// Anything but a valid position that matches the report is missing or
-// invalid, with a run-written reason. Throws only when the shipped
-// perspective list is unreadable, which stops every lane anyway.
-export function readReviewState(issue: number): StoredReview {
+const invalid = (reason: string): Unread => ({ kind: "invalid", reason });
+
+// The file's JSON, or why there is none.
+function parsedStateFile(issue: number): Unread | { kind: "parsed"; value: unknown } {
   let text: string;
   try {
     text = readSessionFile(reviewStatePath(issue), maxReviewStateBytes);
@@ -237,14 +269,72 @@ export function readReviewState(issue: number): StoredReview {
       ? { kind: "missing" }
       : invalid(`is not a regular file of at most ${maxReviewStateBytes} bytes`);
   }
-  let value: unknown;
   try {
-    value = JSON.parse(text);
+    return { kind: "parsed", value: JSON.parse(text) as unknown };
   } catch {
     return invalid("is not valid JSON");
   }
+}
+
+// A position stored before turns kept their fix-step line counts: every
+// turn has exactly the earlier keys. A mix of both forms is no position any
+// run wrote, so it stays invalid.
+function isEarlierForm(value: unknown): value is { turns: unknown[] } {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.turns) &&
+    value.turns.every((turn) => hasExactKeys(turn, earlierTurnKeys))
+  );
+}
+
+// One 0 per finding number: a finished turn's counts are never used again.
+// A turn whose numbers are no list fails the checks for them anyway.
+const withZeroFixLines = (value: { turns: unknown[] }): unknown => ({
+  ...value,
+  turns: (value.turns as Record<string, unknown>[]).map((turn) => ({
+    ...turn,
+    fixLinesBefore: isNumberList(turn.numbers) ? turn.numbers.map(() => 0) : [],
+  })),
+});
+
+const hasOpenFix = ({ state, finished }: StoredTurn): boolean =>
+  state === "reviewed" && !finished;
+
+// A fix still open takes the progress log's counts as they are now, as its
+// fix did before turns kept them: lines its sessions already wrote count as
+// earlier turns', which costs at most one extra repair session and never
+// skips a fix.
+function withOpenFixLines(issue: number, state: ReviewState): StoredReview {
+  if (!state.turns.some(hasOpenFix)) return { kind: "valid", state };
+  let progressLog: string;
+  try {
+    progressLog = readProgressLog(issue) ?? "";
+  } catch {
+    return invalid(
+      "was stored without fix-step line counts, and the progress log to take them from is unreadable",
+    );
+  }
+  const turns = state.turns.map((turn) =>
+    hasOpenFix(turn) ? { ...turn, fixLinesBefore: fixLinesOf(progressLog, turn.numbers) } : turn,
+  );
+  return { kind: "valid", state: { ...state, turns } };
+}
+
+// Anything but a valid position that matches the report is missing or
+// invalid, with a run-written reason. A position of the earlier form is
+// migrated in memory; the run's next save writes the current form. Throws
+// only when the shipped perspective list is unreadable, which stops every
+// lane anyway.
+export function readReviewState(issue: number): StoredReview {
+  const file = parsedStateFile(issue);
+  if (file.kind !== "parsed") return file;
+  const stored = file.value;
+  const earlier = isEarlierForm(stored);
+  const value = earlier ? withZeroFixLines(stored) : stored;
   const problem = stateProblem(value) ?? reportProblem(issue, value as ReviewState);
-  return problem === null ? { kind: "valid", state: value as ReviewState } : invalid(problem);
+  if (problem !== null) return invalid(problem);
+  const state = value as ReviewState;
+  return earlier ? withOpenFixLines(issue, state) : { kind: "valid", state };
 }
 
 function reviewReportExists(issue: number): boolean {
@@ -266,3 +356,8 @@ export function restartWarning(issue: number, stored: StoredReview): string | nu
     return `#${issue}: an earlier review report has no stored review position — reviewing again from cycle 1`;
   return null;
 }
+
+// The warning of a valid stored position the implement stage outdated: it
+// worked a step after the review saw the code.
+export const changedAfterReviewWarning = (issue: number): string =>
+  `#${issue}: the implement stage changed the code after the stored review — reviewing again from cycle 1`;

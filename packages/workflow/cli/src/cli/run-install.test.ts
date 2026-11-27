@@ -345,6 +345,9 @@ describe("run: stage choices", () => {
 /** The start of the update note; short enough that the terminal does not wrap it. */
 const UPDATE_NOTE_START = "The overnight review now runs six";
 
+/** The start of the review cycles note; short enough that the terminal does not wrap it. */
+const CYCLES_NOTE_START = "Each cycle can run every checked";
+
 function occurrences(text: string, part: string): number {
   return text.split(part).length - 1;
 }
@@ -422,6 +425,33 @@ describe("run: review perspectives and cycles", () => {
     expect(second.code).toBe(EXIT_OK);
     expect(second.stdout).not.toContain(UPDATE_NOTE_START);
     expect(await harness.savedSettings()).toMatchObject(REVIEW_DEFAULTS);
+  });
+
+  it("warns on every install, right above the cycles question, that each cycle can cost as much as the first", async () => {
+    const first = await harness.run([]);
+    const update = await harness.run([], { mode: MODE_INSTALL });
+
+    expect(first.code).toBe(EXIT_OK);
+    expect(update.code).toBe(EXIT_OK);
+    for (const { stdout } of [first, update]) {
+      expect(occurrences(stdout, CYCLES_NOTE_START)).toBe(1);
+      expect(stdout.indexOf(CYCLES_NOTE_START)).toBeGreaterThan(stdout.indexOf("Review Cycles"));
+    }
+  });
+
+  it("preselects the five perspectives a partly saved choice leaves on and saves all six back", async () => {
+    await harness.writeProjectFile(SETTINGS_PATH, '{"reviewPerspectives":{"api":false}}');
+    const prompts = new RecordingReviewPrompts();
+
+    const outcome = await harness.run([], { mode: MODE_INSTALL, prompts });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(
+      prompts.perspectives[0]?.choices.map((choice) => [choice.value, choice.checked]),
+    ).toEqual(REVIEW_PERSPECTIVE_IDS.map((id) => [id, id !== "api"]));
+    expect((await harness.savedSettings())["reviewPerspectives"]).toEqual(
+      Object.fromEntries(REVIEW_PERSPECTIVE_IDS.map((id) => [id, id !== "api"])),
+    );
   });
 
   it("saves every perspective switched off and preselects none on the next run", async () => {

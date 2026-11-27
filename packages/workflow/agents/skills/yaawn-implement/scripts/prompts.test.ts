@@ -15,7 +15,7 @@ import {
   numberedAcceptanceCriteria,
 } from "./prompts.js";
 import type { DiffFile, ReviewChunk } from "./review-diff.js";
-import { readRepairVerdict } from "./session-files.js";
+import { type ReviewTurn, readRepairVerdict } from "./session-files.js";
 import {
   type SessionSpec,
   repairBlockPath,
@@ -214,6 +214,7 @@ describe("fix placeholders", () => {
     cycle: 1,
     numbers: [5, 2],
     blockingNumbers: [5],
+    fixLinesBefore: [0, 0],
   };
 
   it("fills <fix-numbers> with the turn's finding numbers in number order", () => {
@@ -224,6 +225,16 @@ describe("fix placeholders", () => {
     );
 
     expect(filled).toBe("Work #2, #5 in the blocking pass, not the non-blocking one.");
+  });
+
+  it("fills <fix-turn-tag> with the perspective id and the cycle", () => {
+    const filled = fillPlaceholders(
+      "- [ ] Fix 2 — blocking — A <fix-turn-tag>",
+      96,
+      fixPlaceholders({ ...fixTurn, cycle: 2 }, "blocking"),
+    );
+
+    expect(filled).toBe("- [ ] Fix 2 — blocking — A [security c2]");
   });
 });
 
@@ -479,6 +490,71 @@ describe("review and summarize prompts", () => {
     );
 
     expect(filled.match(/<[a-z]+(?:-[a-z]+)+>/g)).toBeNull();
+  });
+
+  it.each([
+    ["review-prompt.md", (turn: ReviewTurn, parts: ReviewChunk[]) =>
+      reviewPlaceholders(96, turn, parts[0], { chunks: parts, base: "HEAD" })],
+    ["review-whole-prompt.md", (turn: ReviewTurn, parts: ReviewChunk[]) =>
+      reviewWholePlaceholders(96, turn, { chunks: parts, base: "HEAD" })],
+  ])("tells the %s session the bounds the run reads a finding with", (name, placeholders) => {
+    const parts: ReviewChunk[] = [
+      { index: 1, count: 2, files: [file("a.ts", 10)] },
+      { index: 2, count: 2, files: [file("b.ts", 10)] },
+    ];
+    const turn = { perspective: reviewPerspectives()[0], cycle: 1 };
+
+    const filled = fillPlaceholders(asset(name), 96, placeholders(turn, parts));
+
+    expect(filled).toContain(
+      "Keep each finding's title within 200 bytes, each finding's text — every line under its heading — within 2048 bytes, and the assessment within 400 bytes",
+    );
+  });
+
+  it.each(["blocking", "non-blocking"] as const)(
+    "fills every placeholder of the fix prompt for the %s pass",
+    (pass) => {
+      const turn = {
+        perspective: reviewPerspectives()[1],
+        cycle: 1,
+        numbers: [1, 3],
+        blockingNumbers: [1],
+        fixLinesBefore: [1, 0],
+      };
+
+      const filled = fillPlaceholders(asset("fix-prompt.md"), 96, fixPlaceholders(turn, pass));
+
+      expect(filled.match(/<[a-z]+(?:-[a-z]+)+>|<target>/g)).toBeNull();
+    },
+  );
+
+  it("asks the fix session to end every fix-step line with its turn's tag", () => {
+    const turn = {
+      perspective: reviewPerspectives()[1],
+      cycle: 2,
+      numbers: [3],
+      blockingNumbers: [3],
+      fixLinesBefore: [0],
+    };
+
+    const filled = fillPlaceholders(asset("fix-prompt.md"), 96, fixPlaceholders(turn, "blocking"));
+
+    expect(filled).toContain(
+      "- [ ] Fix 3 — blocking — <finding title> (`path/to/file.ts:42`) [security c2]",
+    );
+  });
+
+  it.each([
+    ["the verify stage", "verify" as const],
+    ["a fix turn", { perspective: reviewPerspectives()[1], cycle: 1 }],
+  ])("fills every placeholder of the repair review prompt for %s", (_, scope) => {
+    const filled = fillPlaceholders(
+      asset("repair-review-prompt.md"),
+      96,
+      repairReviewPlaceholders(96, scope, [".yaawn/plans/yaawn-96-fix-repair-1.diff"]),
+    );
+
+    expect(filled.match(/<[a-z]+(?:-[a-z]+)+>|<target>/g)).toBeNull();
   });
 
   it("keeps the whole-change pass read-only and its report without a digest", () => {

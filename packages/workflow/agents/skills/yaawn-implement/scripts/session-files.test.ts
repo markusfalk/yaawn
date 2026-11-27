@@ -159,9 +159,27 @@ describe("repair review naming", () => {
     expect(repairReviewSessionLabel(securityTurn())).toBe("fix-security-c1-repair-review");
   });
 
-  it("names a repair review's transcript after its label", () => {
+  it("names a repair review's transcript yaawn-<n>-<label>-session", () => {
     expect(repairReviewTranscriptPath(96, "verify", "claude")).toBe(
-      ".yaawn/plans/yaawn-96-verify-repair-review.jsonl",
+      ".yaawn/plans/yaawn-96-verify-repair-review-session.jsonl",
+    );
+  });
+
+  it.each([
+    ["copilot", "verify" as const],
+    ["codex", securityTurn()],
+  ] as const)(
+    "keeps the transcript of a %s repair review, which ends in .md, off its report path",
+    (agent, scope) => {
+      expect(repairReviewTranscriptPath(96, scope, agent)).not.toBe(
+        repairReviewReportPath(96, scope),
+      );
+    },
+  );
+
+  it("names a fix turn's repair review transcript of an .md agent yaawn-<n>-fix-<id>-c<cycle>-repair-review-session.md", () => {
+    expect(repairReviewTranscriptPath(96, securityTurn(), "copilot")).toBe(
+      ".yaawn/plans/yaawn-96-fix-security-c1-repair-review-session.md",
     );
   });
 

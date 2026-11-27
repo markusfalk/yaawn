@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -155,6 +156,21 @@ describe("stage overview in the result", () => {
   });
 
   it("appends the review perspectives section after the stage overview", () => {
+    // Only correctness is switched on, so the others took no turn. The
+    // settings are read from the main copy on main.
+    execFileSync("git", ["init", "-q", "-b", "main"], { stdio: "ignore" });
+    writeFileSync(
+      ".yaawn/yaawn-settings.json",
+      JSON.stringify({
+        reviewPerspectives: {
+          security: false,
+          api: false,
+          performance: false,
+          accessibility: false,
+          maintainability: false,
+        },
+      }),
+    );
     writeReviewState(96, {
       version: 1,
       cycles: 1,
@@ -171,6 +187,7 @@ describe("stage overview in the result", () => {
           rejected: 0,
           numbers: [],
           blockingNumbers: [],
+          fixLinesBefore: [],
           snapshot: "a".repeat(64),
           finished: true,
         },

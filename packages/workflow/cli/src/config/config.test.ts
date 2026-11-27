@@ -899,6 +899,12 @@ describe("loadConfig", () => {
       "messages.numberInvalid",
     ],
     [
+      "missing reviewCyclesNote message",
+      (f) => delete messages(f)["reviewCyclesNote"],
+      WIZARD_FILE,
+      "messages.reviewCyclesNote",
+    ],
+    [
       "output file not seeded",
       (f) => (syncTarget(f, 1)["seedOnly"] = []),
       SETTINGS_FILE,

@@ -139,13 +139,7 @@ export class Installer {
           switchedOnPerspectives(previousPerspectives),
         [REVIEW_CYCLES_SECTION_ID]: previousCycles?.toString(),
       },
-      notes:
-        this.installed && previousPerspectives === undefined
-          ? {
-              [REVIEW_PERSPECTIVES_SECTION_ID]:
-                config.wizard.messages.reviewPerspectivesUpdateNote,
-            }
-          : {},
+      notes: this.notes(previousPerspectives),
     });
     return {
       wizard,
@@ -159,6 +153,24 @@ export class Installer {
           previousPullRequest ?? config.verificationOpensPullRequestDefault(),
         languages: installedLanguageTags(languages),
       },
+    };
+  }
+
+  /**
+   * The notes above the review questions: the cycles question always warns
+   * that each cycle can cost as much as the first, as the number has no upper
+   * limit; the perspectives question shows the update note to an installed
+   * project without a saved choice.
+   */
+  private notes(
+    previousPerspectives: ReviewPerspectivesSetting | undefined,
+  ): Record<string, string> {
+    const { messages } = this.session.config.wizard;
+    return {
+      ...(this.installed && previousPerspectives === undefined
+        ? { [REVIEW_PERSPECTIVES_SECTION_ID]: messages.reviewPerspectivesUpdateNote }
+        : {}),
+      [REVIEW_CYCLES_SECTION_ID]: messages.reviewCyclesNote,
     };
   }
 

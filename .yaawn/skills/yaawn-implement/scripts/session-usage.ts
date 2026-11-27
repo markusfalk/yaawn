@@ -158,17 +158,71 @@ const reviewTurnEntry = ({
   rejected,
 });
 
-// The lane's review from its stored position. Only finished turns count, so
-// a lane that failed mid-review records the turns it finished; until the
-// review ends it has no ending, and its cycles run are the highest cycle
-// with a finished turn. An unchanged ending's rejected count is not repeated:
-// the turns carry it.
-export function laneReviewOf(state: ReviewState, switchedOff: string[]): LaneReview {
-  const finished = state.turns.filter(isFinishedTurn);
+// What the stored review held when this lane run started: the turns it had
+// finished and whether it had ended. They belong to earlier runs, whose
+// lines already hold them, so this run's line leaves them out and the
+// report can sum the lines of one issue without counting a turn twice.
+export interface EarlierReview {
+  turns: ReadonlySet<string>;
+  ended: boolean;
+}
+
+// The review of one lane run: what an earlier run left, and whether this
+// run stored a position of its own.
+interface RunReview {
+  earlier: EarlierReview;
+  stored: boolean;
+}
+
+const noEarlierReview: EarlierReview = { turns: new Set(), ended: false };
+const runReviews = new Map<number, RunReview>();
+
+const turnKey = ({ perspective, cycle }: StoredTurn): string => `${perspective} ${cycle}`;
+
+const earlierReviewOf = (state: ReviewState): EarlierReview => ({
+  turns: new Set(state.turns.filter(isFinishedTurn).map(turnKey)),
+  ended: state.end !== null,
+});
+
+// At lane start, before any session: the stored position as this run finds
+// it. A missing or invalid one holds nothing of an earlier run's.
+export function noteReviewAtLaunch(issue: number): void {
+  let earlier = noEarlierReview;
+  try {
+    const stored = readReviewState(issue);
+    if (stored.kind === "valid") earlier = earlierReviewOf(stored.state);
+  } catch {
+    // A metric problem never fails the lane: nothing is left out.
+  }
+  runReviews.set(issue, { earlier, stored: false });
+}
+
+// After every position this run stores. A fresh review's position replaces
+// the earlier run's, so from its first one on every stored turn is this
+// run's; a continued review keeps leaving out what it continued from.
+export function noteReviewStored(issue: number, fresh: boolean): void {
+  const earlier = fresh ? noEarlierReview : (runReviews.get(issue)?.earlier ?? noEarlierReview);
+  runReviews.set(issue, { earlier, stored: true });
+}
+
+// The lane's review from its stored position: only the turns this run
+// finished, and the ending only when this run reached it. Until the review
+// ends it has no ending, and its cycles run are the highest cycle with a
+// finished turn. An unchanged ending's rejected count is not repeated: the
+// turns carry it.
+export function laneReviewOf(
+  state: ReviewState,
+  switchedOff: string[],
+  earlier: EarlierReview = noEarlierReview,
+): LaneReview {
+  const finished = state.turns
+    .filter(isFinishedTurn)
+    .filter((turn) => !earlier.turns.has(turnKey(turn)));
+  const end = earlier.ended ? null : state.end;
   return {
     cycles: state.cycles,
-    cyclesRun: state.end?.cyclesRun ?? highestOf(finished.map(({ cycle }) => cycle)),
-    ...(state.end === null ? {} : { ending: state.end.ending.kind }),
+    cyclesRun: end?.cyclesRun ?? highestOf(finished.map(({ cycle }) => cycle)),
+    ...(end === null ? {} : { ending: end.ending.kind }),
     parts: highestOf(finished.map(({ parts }) => parts)),
     switchedOff,
     turns: finished.map(reviewTurnEntry),
@@ -184,15 +238,22 @@ function switchedOffPerspectiveIds(): string[] {
 }
 
 // The review key of the lane's metrics file, absent without a valid stored
-// position. A metric problem never fails the lane: an unreadable position,
-// perspective list or settings file, or a review that does not validate,
-// only leaves the key out.
+// position, and absent when this lane run stored none of its own — a
+// relaunch that only verified, or a lane that failed before its review —
+// so no run line repeats an earlier run's review. A metric problem never
+// fails the lane: an unreadable position, perspective list or settings
+// file, or a review that does not validate, only leaves the key out.
 function laneReviewField(issue: number): { review?: LaneReview } {
+  const run = runReviews.get(issue);
+  if (run !== undefined && !run.stored) return {};
   try {
     const stored = readReviewState(issue);
     if (stored.kind !== "valid") return {};
+    const earlier = run?.earlier ?? noEarlierReview;
     return {
-      review: checkedLaneReview(laneReviewOf(stored.state, switchedOffPerspectiveIds())),
+      review: checkedLaneReview(
+        laneReviewOf(stored.state, switchedOffPerspectiveIds(), earlier),
+      ),
     };
   } catch {
     return {};

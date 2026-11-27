@@ -245,6 +245,40 @@ describe("firstOpenFix", () => {
   });
 });
 
+describe("fix-step lines tagged with their turn", () => {
+  // An earlier turn's untagged line and the security turn's tagged lines.
+  const tagged = [
+    "- [x] Fix 1 — Missing guard — guard added",
+    "- [x] Fix 1 — Missing guard — guard added again [security c1]",
+    "- [ ] Fix 2 — blocking — Unchecked input (`b.ts:1`) [security c1]",
+  ].join("\n");
+
+  it("counts tagged and untagged fix-step lines alike", () => {
+    expect([...fixStepCounts(tagged)]).toEqual([
+      [1, 2],
+      [2, 1],
+    ]);
+  });
+
+  it("takes a tagged checked line past the earlier turn's lines as the turn's own", () => {
+    expect(
+      firstOpenFix(tagged, [1], fixStepCounts("- [x] Fix 1 — Missing guard — guard added\n")),
+    ).toBeNull();
+  });
+
+  it("returns a tagged open line with its tag", () => {
+    expect(firstOpenFix(tagged, [1, 2])).toBe(
+      "Fix 2 — blocking — Unchecked input (`b.ts:1`) [security c1]",
+    );
+  });
+
+  it("reads a tagged open blocking line as blocking", () => {
+    expect(firstUncheckedBlockingFix(tagged, [2])).toBe(
+      "Fix 2 — blocking — Unchecked input (`b.ts:1`) [security c1]",
+    );
+  });
+});
+
 describe("fixStepCounts", () => {
   it("counts the fix-step lines of every number, checked and open", () => {
     expect([

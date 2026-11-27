@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -470,6 +471,8 @@ describe("review perspectives section", () => {
     previousCwd = process.cwd();
     dir = mkdtempSync(path.join(tmpdir(), "yaawn-review-perspectives-"));
     process.chdir(dir);
+    // The main copy on main: the review settings are read from it.
+    execFileSync("git", ["init", "-q", "-b", "main"], { stdio: "ignore" });
     mkdirSync(".yaawn/plans", { recursive: true });
   });
 
@@ -495,6 +498,7 @@ describe("review perspectives section", () => {
     rejected: 0,
     numbers: [],
     blockingNumbers: [],
+    fixLinesBefore: (overrides.numbers ?? []).map(() => 0),
     snapshot: fingerprint,
     finished: true,
     ...overrides,
@@ -535,7 +539,15 @@ describe("review perspectives section", () => {
       ...state,
     });
 
+  const switchOff = (perspectives: Record<string, false>): void =>
+    writeFileSync(
+      ".yaawn/yaawn-settings.json",
+      JSON.stringify({ reviewPerspectives: perspectives }),
+    );
+
+  // Accessibility is switched off, so it takes no turn in either cycle.
   const twoCycles = (): void => {
+    switchOff({ accessibility: false });
     writeFindingsReport();
     writeState({
       cycles: 3,
@@ -633,6 +645,58 @@ describe("review perspectives section", () => {
       "| Maintainability & clean code | not run             |",
       "",
       "Review stopped in cycle 1 of 2",
+    ]);
+  });
+
+  it("names a switched-on perspective the review ended before reaching as not run", () => {
+    // Stopped in cycle 2, then relaunched with reviewCycles lowered to 1.
+    writeState({
+      cycles: 1,
+      cycle: 2,
+      end: { ending: { kind: "configured" }, cyclesRun: 2, findingsRaised: false },
+      turns: [
+        ...["correctness", "security", "maintainability"].map((id) => turn(id, 1)),
+        ...["api", "performance", "accessibility"].map((id) => nothingToJudge(id, 1)),
+        turn("correctness", 2),
+      ],
+    });
+    expect(cellOf("Security & privacy", 2)).toBe("not run");
+  });
+
+  it("names a perspective without a turn as switched off when the review ended with every perspective switched off", () => {
+    writeState({
+      cycle: 1,
+      end: { ending: { kind: "switched off" }, cyclesRun: 1, findingsRaised: false },
+      turns: [turn("correctness", 1)],
+    });
+    expect(cellOf("Security & privacy", 1)).toBe("switched off");
+  });
+
+  it("names a perspective the settings switch off as switched off in a stopped review", () => {
+    switchOff({ maintainability: false });
+    writeState({ end: null, turns: [turn("correctness", 1)] });
+    expect(cellOf("Maintainability & clean code", 1)).toBe("switched off");
+  });
+
+  it("shows only the ending line when there was nothing to review", () => {
+    writeState({
+      end: { ending: { kind: "nothing to review" }, cyclesRun: 0, findingsRaised: false },
+    });
+    expect(reviewPerspectivesSection(96)).toBe(
+      [
+        "## Review perspectives",
+        "",
+        "Review ended: nothing to review (0 of 1 cycle(s) run)",
+      ].join("\n"),
+    );
+  });
+
+  it("reads the review and fix rows as not run when there was nothing to review", () => {
+    const nothing: StageStatus = { ran: false, reason: notRunReasons.nothingToReview };
+    const progress = progressOf({ review: nothing, fix: nothing });
+    expect([rowOf(progress, "review"), rowOf(progress, "fix")]).toEqual([
+      "not run — nothing to review",
+      "not run — nothing to review",
     ]);
   });
 

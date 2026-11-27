@@ -10,7 +10,13 @@ import type { PeakContext } from "./peak.js";
 import { type ImplementChunk, sanitizeStepText } from "./progress-log.js";
 import { undoneNote } from "./repair-guard.js";
 import type { ReviewChunk } from "./review-diff.js";
-import { type RaisedCounts, maxDigestLines } from "./review-report.js";
+import {
+  type RaisedCounts,
+  maxAssessmentBytes,
+  maxDigestLines,
+  maxFindingBytes,
+  maxFindingTitleBytes,
+} from "./review-report.js";
 import type { OutsideCause } from "./session-retry.js";
 import {
   type ConflictStage,
@@ -156,6 +162,8 @@ const wholeReportPlaceholder = "<whole-report>";
 const fixPassPlaceholder = "<fix-pass>";
 const otherFixPassPlaceholder = "<other-fix-pass>";
 const fixNumbersPlaceholder = "<fix-numbers>";
+const fixTurnTagPlaceholder = "<fix-turn-tag>";
+const findingLimitsPlaceholder = "<finding-limits>";
 
 function slugify(text: string): string {
   return text
@@ -259,7 +267,7 @@ export function summarizeSession(target: Issue, base: string): SessionSpec {
 
 // Design Decision 51: only an on-demand perspective may find nothing to judge.
 const onDemandJudgingRule =
-  "This perspective reviews only when the change holds something within its subject. Decide that first, from your persona's subject and its \"Has something to judge when\" section — when in doubt, review. When nothing in this part belongs to the subject, write the report with `judged: nothing`, `blocking: 0`, `findings: 0`, and `No findings.`, and stop. Otherwise write `judged: yes` and review.";
+  "This perspective reviews only when the change holds something within its subject. Decide that first, from your persona's subject and its \"Has something to judge when\" section — when in doubt, review. When nothing in this part belongs to the subject, write the report with `judged: nothing`, `reviewed: all`, `blocking: 0`, `findings: 0`, and `No findings.`, and stop. Otherwise write `judged: yes` and review.";
 const alwaysOnJudgingRule =
   "This perspective always reviews: always write `judged: yes`, also when you find nothing. Never write `judged: nothing` — the run reads that report as unreadable and runs the review again.";
 
@@ -301,12 +309,17 @@ const inPartsSection = (issue: number, chunks: ReviewChunk[]): string =>
 const allPartsSection = (issue: number, chunks: ReviewChunk[]): string =>
   chunks.length > 1 ? inPartsSection(issue, chunks) : "";
 
+// The bounds the run reads a review report with, so a session keeps to
+// them instead of learning them from a rerun.
+const findingLimits = `Keep each finding's title within ${maxFindingTitleBytes} bytes, each finding's text — every line under its heading — within ${maxFindingBytes} bytes, and the assessment within ${maxAssessmentBytes} bytes: a longer one makes the report unreadable.`;
+
 // The review prompt's placeholders get real values: the perspective's name
 // and persona file from the shipped list, its fixed judging rule, the
-// chunk's number and count, its file list, and the path of its report — so
-// the reviewer writes a parseable report exactly where the orchestrator reads
-// it back — the review base the chunk's files are diffed against, and in a
-// review in parts the section naming every part. The section comes last, so
+// bounds of a finding and the assessment, the chunk's number and count, its
+// file list, and the path of its report — so the reviewer writes a
+// parseable report exactly where the orchestrator reads it back — the
+// review base the chunk's files are diffed against, and in a review in
+// parts the section naming every part. The section comes last, so
 // placeholder text inside it stays literal.
 export function reviewPlaceholders(
   issue: number,
@@ -318,6 +331,7 @@ export function reviewPlaceholders(
     [perspectiveNamePlaceholder]: turn.perspective.name,
     [personaFilePlaceholder]: turn.perspective.persona,
     [judgingRulePlaceholder]: judgingRule(turn.perspective),
+    [findingLimitsPlaceholder]: findingLimits,
     [chunkFilesPlaceholder]: chunk.files
       .map((file) => `- \`${file.path}\``)
       .join("\n"),
@@ -369,7 +383,8 @@ export function reviewSession(
 // The whole-change prompt's placeholders: the perspective, every part's
 // report path and every changed file with its part — all built by the run
 // from the shipped list and the validated file names, never from a report
-// — the review base for opening single files, and its own report path.
+// — the bounds of a finding and the assessment, the review base for
+// opening single files, and its own report path.
 export function reviewWholePlaceholders(
   issue: number,
   turn: ReviewTurn,
@@ -378,6 +393,7 @@ export function reviewWholePlaceholders(
   return {
     [perspectiveNamePlaceholder]: turn.perspective.name,
     [personaFilePlaceholder]: turn.perspective.persona,
+    [findingLimitsPlaceholder]: findingLimits,
     [partCountPlaceholder]: String(chunks.length),
     [partReportsPlaceholder]: chunks
       .map(({ index }) => `- \`${reviewPartReportPath(issue, turn, index)}\``)
@@ -464,6 +480,10 @@ export function reviewWholeRetrySession(
 export interface FixTurn extends ReviewTurn {
   numbers: number[];
   blockingNumbers: number[];
+  // How many fix-step lines each of <numbers> had in the progress log when
+  // the turn's review ended, in the order of <numbers>: lines past them are
+  // the turn's own, also on a relaunch that continues its fix.
+  fixLinesBefore: number[];
 }
 
 // A perspective's review as the run stores it: what its fix works, how many
@@ -476,14 +496,23 @@ export interface ReviewedTurn extends FixTurn {
   nothingToJudge: boolean;
 }
 
-// The fix prompt's placeholders: the pass, the other pass, and the turn's
-// finding numbers in number order, as "#2, #5" — run-built whole numbers.
+// The tag every fix-step line of a turn ends with, e.g. "[security c1]":
+// a session tells its own turn's lines from an earlier turn's by it, also
+// when both name the same finding numbers. Built from the shipped list's id
+// and the run's cycle only.
+const fixTurnTag = ({ perspective, cycle }: ReviewTurn): string =>
+  `[${perspective.id} c${cycle}]`;
+
+// The fix prompt's placeholders: the pass, the other pass, the turn's
+// finding numbers in number order, as "#2, #5" — run-built whole numbers —
+// and the turn's fix-step tag.
 export function fixPlaceholders(turn: FixTurn, pass: FixPass): Record<string, string> {
   const numbers = [...turn.numbers].sort((left, right) => left - right);
   return {
     [fixPassPlaceholder]: pass,
     [otherFixPassPlaceholder]: otherFixPass[pass],
     [fixNumbersPlaceholder]: numbers.map((number) => `#${number}`).join(", "),
+    [fixTurnTagPlaceholder]: fixTurnTag(turn),
   };
 }
 

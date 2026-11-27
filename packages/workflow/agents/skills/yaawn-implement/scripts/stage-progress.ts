@@ -14,6 +14,7 @@ export const notRunReasons = {
   prototype: "prototypes skip review, fix, and verify",
   noVerification: "no verification commands configured",
   noFindings: "no findings",
+  nothingToReview: "nothing to review",
   switchedOff: "every perspective is switched off",
   alreadyDone: "already done at launch",
   agentNotReady: "stage agent not ready",
@@ -61,6 +62,15 @@ export class StageRecorder {
 
   skip(stages: readonly Stage[], reason: string): void {
     stages.forEach((stage) => this.progress.set(stage, { ran: false, reason }));
+  }
+
+  // Stages an earlier run of the lane ran and this run did not start, such
+  // as the turns of a continued review: their rows read from their
+  // artifacts like those of a stage this run ran.
+  ranInEarlierRun(stages: readonly Stage[]): void {
+    stages
+      .filter((stage) => !this.progress.has(stage))
+      .forEach((stage) => this.progress.set(stage, { ran: true, outcome: "unresolved" }));
   }
 
   // A deliberate stop: the note stays on the stage the target stopped in.

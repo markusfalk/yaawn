@@ -60,7 +60,7 @@ export function endingText(ending: ReviewEnding): string {
     case "unchanged":
       return `nothing changed since the last review, ${ending.rejected} findings rejected`;
     case "nothing to review":
-      return "nothing to review";
+      return notRunReasons.nothingToReview;
     case "switched off":
       return notRunReasons.switchedOff;
   }
@@ -112,6 +112,7 @@ const emptyTurn = (
   rejected: 0,
   numbers: [],
   blockingNumbers: [],
+  fixLinesBefore: [],
   snapshot,
 });
 
@@ -137,6 +138,7 @@ const reviewedTurn = (reviewed: ReviewedTurn, snapshot: string): StoredTurn => (
   nonBlocking: reviewed.raised.nonBlocking,
   numbers: reviewed.numbers,
   blockingNumbers: reviewed.blockingNumbers,
+  fixLinesBefore: reviewed.fixLinesBefore,
   finished: reviewed.numbers.length === 0,
 });
 
@@ -222,8 +224,8 @@ class ReviewCycles {
   }
 
   private async fixTurn(turn: ReviewTurn, stored: StoredTurn): Promise<boolean> {
-    const { numbers, blockingNumbers } = stored;
-    const counts = await this.steps.fix({ ...turn, numbers, blockingNumbers });
+    const { numbers, blockingNumbers, fixLinesBefore } = stored;
+    const counts = await this.steps.fix({ ...turn, numbers, blockingNumbers, fixLinesBefore });
     if (counts === null) return false;
     const { applied, rejected } = counts;
     return this.record({ ...stored, applied, rejected, finished: true });

@@ -367,7 +367,13 @@ describe("per-stage agent", () => {
       commandOf(
         fixSession(
           target,
-          { perspective: reviewPerspectives()[0], cycle: 1, numbers: [1], blockingNumbers: [1] },
+          {
+            perspective: reviewPerspectives()[0],
+            cycle: 1,
+            numbers: [1],
+            blockingNumbers: [1],
+            fixLinesBefore: [0],
+          },
           "blocking",
         ),
       ).binary,
@@ -459,7 +465,7 @@ describe("repair review sessions", () => {
       agent: "claude",
       kind: "verify",
       label: "verify-repair-review",
-      transcriptPath: ".yaawn/plans/yaawn-142-verify-repair-review.jsonl",
+      transcriptPath: ".yaawn/plans/yaawn-142-verify-repair-review-session.jsonl",
     });
   });
 
@@ -907,6 +913,28 @@ describe("readReviewSettings", () => {
       warnings: [
         `reviewCycles in .yaawn/yaawn-settings.json is not a whole number from 1 (got ${shown}) — using 1 cycle`,
       ],
+    });
+  });
+
+  it("runs more than 5 cycles as set, with one warning that each cycle may run every perspective again", () => {
+    settings.text = '{"reviewCycles": 100}';
+
+    expect(readReviewSettings()).toEqual({
+      perspectives: reviewPerspectives(),
+      cycles: 100,
+      warnings: [
+        "reviewCycles in .yaawn/yaawn-settings.json is 100, more than 5 — each cycle may run every switched-on perspective's review and fix again; running up to 100 cycles",
+      ],
+    });
+  });
+
+  it("runs 5 cycles without a warning", () => {
+    settings.text = '{"reviewCycles": 5}';
+
+    expect(readReviewSettings()).toEqual({
+      perspectives: reviewPerspectives(),
+      cycles: 5,
+      warnings: [],
     });
   });
 

@@ -19,6 +19,7 @@ const maxChunkStepLength = 500;
 const firstChunkStep =
   "No progress log exists yet: create it, then work its first unchecked step.";
 const fixStepPattern = /^\s*- \[( |x)\] (Fix (\d+)\b.*)$/;
+const fixStepTextPattern = /^Fix \d+\b/;
 const blockingFixStepPattern = /^Fix \d+ — blocking —/;
 const verificationFixesHeading = "## Verification fixes";
 const sectionHeadingPattern = /^## /;
@@ -75,6 +76,24 @@ export function madeProgress(before: string | null, after: string | null): boole
   return checkedStepCount(after) > checkedStepCount(before ?? "");
 }
 
+// The open steps the implement stage finds when the lane starts: whether it
+// has work, and whether a plan step is among it rather than only the fix
+// steps a stopped fix turn left open. A missing log is a lane whose plan
+// steps all lie ahead.
+export interface OpenWork {
+  open: boolean;
+  planStep: boolean;
+}
+
+export function openWorkOf(progressLog: string | null): OpenWork {
+  if (progressLog === null) return { open: true, planStep: true };
+  const open = parseUncheckedSteps(progressLog);
+  return {
+    open: open.length > 0,
+    planStep: open.some((step) => !fixStepTextPattern.test(step)),
+  };
+}
+
 // One fix-step line: its number, whether it is checked, and its text.
 interface FixStep {
   number: number;
@@ -100,6 +119,20 @@ export function fixStepCounts(progressLog: string): FixStepCounts {
     (counts, { number }) => counts.set(number, (counts.get(number) ?? 0) + 1),
     new Map<number, number>(),
   );
+}
+
+// How many fix-step lines each of <numbers> has, in their order. Stored with
+// a reviewed turn before its fix starts, they tell the turn's own lines from
+// earlier turns' — also when a relaunch continues the fix after a session
+// of the turn already wrote its lines.
+export function fixLinesOf(progressLog: string, numbers: number[]): number[] {
+  const counts = fixStepCounts(progressLog);
+  return numbers.map((number) => counts.get(number) ?? 0);
+}
+
+// The counts <fixLinesOf> took, keyed by finding number again.
+export function fixStepCountsOf(numbers: number[], lines: number[]): FixStepCounts {
+  return new Map(numbers.map((number, index) => [number, lines[index] ?? 0]));
 }
 
 // The latest fix-step line of <number> written after <before> counted its

@@ -5,7 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { laneMetricsPath } from "./metrics.js";
 import { type ReviewState, type StoredTurn, writeReviewState } from "./review-state.js";
 import type { SessionHandle, SessionSpec } from "./session-specs.js";
-import { recordUsage, reportLaneMetric, writeLaneFile } from "./session-usage.js";
+import {
+  noteReviewAtLaunch,
+  noteReviewStored,
+  recordUsage,
+  reportLaneMetric,
+  writeLaneFile,
+} from "./session-usage.js";
 import type { RunOutcome } from "./target-run.js";
 
 const rolloutId = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -196,6 +202,7 @@ describe("the lane's review in its metrics file", () => {
     rejected: 0,
     numbers: [],
     blockingNumbers: [],
+    fixLinesBefore: (fields.numbers ?? []).map(() => 0),
     snapshot: fingerprint,
     finished: true,
     ...fields,
@@ -285,6 +292,8 @@ describe("the lane's review in its metrics file", () => {
   });
 
   afterEach(() => {
+    // A fresh review leaves out nothing: no test sees another's lane start.
+    noteReviewStored(134, true);
     process.chdir(previousCwd);
     rmSync(dir, { recursive: true, force: true });
   });
@@ -368,5 +377,64 @@ describe("the lane's review in its metrics file", () => {
     reportLaneMetric(134, outcome("done"), "copilot", null);
 
     expect(laneFile()).toEqual({ issue: 134, state: "done", agent: "copilot", sessions: [] });
+  });
+
+  describe("on a relaunch", () => {
+    // The relaunch continued the stored review: both perspectives finished
+    // their second cycle and the review ended at the configured cycles.
+    const continuedToEnd: ReviewState = {
+      ...failedMidReview,
+      turns: [
+        ...failedMidReview.turns.slice(0, 2),
+        turn("correctness", 2),
+        turn("security", 2),
+      ],
+      end: { ending: { kind: "configured" }, cyclesRun: 2, findingsRaised: true },
+    };
+
+    it("records only the turns and the ending this run reached when it continues a stored review", () => {
+      writeReviewState(134, failedMidReview);
+      noteReviewAtLaunch(134);
+      writeReviewState(134, continuedToEnd);
+      noteReviewStored(134, false);
+
+      reportLaneMetric(134, outcome("done"), "copilot", null);
+
+      expect(laneFile().review).toEqual({
+        cycles: 2,
+        cyclesRun: 2,
+        ending: "configured",
+        parts: 1,
+        switchedOff: [],
+        turns: ["correctness", "security"].map((perspective) => ({
+          cycle: 2,
+          perspective,
+          state: "reviewed",
+          blocking: 0,
+          nonBlocking: 0,
+          applied: 0,
+          rejected: 0,
+        })),
+      });
+    });
+
+    it("writes no review for a run that stored no review position of its own", () => {
+      writeReviewState(134, finishedState);
+      noteReviewAtLaunch(134);
+
+      reportLaneMetric(134, outcome("done"), "copilot", null);
+
+      expect(laneFile()).not.toHaveProperty("review");
+    });
+
+    it("records every turn of a review this run started afresh", () => {
+      writeReviewState(134, finishedState);
+      noteReviewAtLaunch(134);
+      noteReviewStored(134, true);
+
+      reportLaneMetric(134, outcome("done"), "copilot", null);
+
+      expect((laneFile().review as { turns: unknown[] }).turns).toHaveLength(2);
+    });
   });
 });
