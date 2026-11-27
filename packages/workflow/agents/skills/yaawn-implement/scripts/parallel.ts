@@ -3,17 +3,18 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import { moveStateLabel } from "../../../lib/yaawn-labels.js";
 import { syncMainCopy } from "../../../lib/yaawn-main-copy-sync.js";
-import { drainOutput } from "../../../lib/yaawn-processes.js";
-import { commitAndPushStep } from "../../../lib/yaawn-step-push.js";
 import {
-  ensureWorktree,
-  fastForwardWorktree,
-  mainCopy,
-} from "../../../lib/yaawn-worktrees.js";
+  drainOutput,
+  isProcessAlive,
+  killProcessGroup,
+} from "../../../lib/yaawn-processes.js";
+import { commitAndPushStep } from "../../../lib/yaawn-step-push.js";
+import { ensureWorktree, mainCopy } from "../../../lib/yaawn-worktrees.js";
 import { readStageAgents, stagesByAgent } from "./agent.js";
 import { keepAwakeWhileRunning, printWalkAwayBanner } from "./keep-awake.js";
 import { recordRunMetric } from "./lane-metric.js";
@@ -37,6 +38,15 @@ import {
   saveRunningResult,
   writeLiveResult,
 } from "./lane-results.js";
+import { unsettledExitCode } from "./issue-worktree.js";
+import {
+  type LaneUpdate,
+  isStillBehindLine,
+  laneUpdateLines,
+  leadsProcessGroup,
+  updateLane,
+  updatedRunOf,
+} from "./lane-update.js";
 import { type TitledLane, laneWorktreeAndBranchFor } from "./lanes.js";
 import { type LaunchRequest, debugFlag } from "./launch-request.js";
 import { checkedLanes } from "./preflight.js";
@@ -68,6 +78,12 @@ export interface LaneRun {
   result: string;
   // Epoch ms when the lane started; null while it waits in the pool.
   startedAt: number | null;
+  // The `main:` lines of the pre-launch and lane-start updates, appended to
+  // every result.
+  mainLines: string[];
+  // Set when the stop path had to kill the lane's update: its worktree may
+  // hold the update's open merge, so its metrics are never committed.
+  worktreeNotRestored?: true;
 }
 
 const overnightScript =
@@ -158,11 +174,22 @@ function runLaneProcess(
   });
 }
 
+// An update child gets the signal on its whole process group, so neither tsx
+// nor its conflict session outlives the npx wrapper; a lane gets it itself.
 function terminateChild(child: ChildProcess): void {
   try {
-    child.kill("SIGTERM");
+    if (leadsProcessGroup(child)) killProcessGroup(child, "SIGTERM");
+    else child.kill("SIGTERM");
   } catch (error) {
     console.error(`could not stop lane process: ${errorMessage(error)}`);
+  }
+}
+
+function killUpdateGroup(child: ChildProcess): void {
+  try {
+    killProcessGroup(child, "SIGKILL");
+  } catch (error) {
+    console.error(`could not kill the main update: ${errorMessage(error)}`);
   }
 }
 
@@ -180,12 +207,27 @@ function stopLane(run: LaneRun): void {
 }
 
 // Set once a shutdown signal arrives: from then on the stop path owns every
-// unfinished lane, so no lane starts and none finishes as done or failed.
-interface Shutdown {
+// unfinished lane, so no update or lane starts and none finishes as done or
+// failed.
+export interface Shutdown {
   stopping: boolean;
 }
 
 const laneExitWaitMs = 5000;
+// An update stops its conflict session's group within sessionStopWaitMs
+// (main-update-conflict.ts), then undoes its merge, so it gets longer.
+const updateExitWaitMs = 15_000;
+
+const groupProbeMs = 100;
+
+const exitWaitMs = (child: ChildProcess): number =>
+  leadsProcessGroup(child) ? updateExitWaitMs : laneExitWaitMs;
+
+const abortedBy = (signal: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
+    if (signal.aborted) resolve();
+    else signal.addEventListener("abort", () => resolve(), { once: true });
+  });
 
 function laneExited(child: ChildProcess): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) {
@@ -194,19 +236,59 @@ function laneExited(child: ChildProcess): Promise<void> {
   return new Promise((resolve) => child.once("exit", () => resolve()));
 }
 
+const groupAlive = (child: ChildProcess): boolean =>
+  leadsProcessGroup(child) &&
+  child.pid !== undefined &&
+  child.pid > 1 &&
+  isProcessAlive(-child.pid);
+
+// An update child is gone only once every process of its group is; a lane
+// once it exited. Each child is waited for its own exit wait at most, and
+// never past the whole wait.
+async function childGone(child: ChildProcess, waitEnded: AbortSignal): Promise<void> {
+  const bound = AbortSignal.any([waitEnded, AbortSignal.timeout(exitWaitMs(child))]);
+  await Promise.race([laneExited(child), abortedBy(bound)]);
+  while (groupAlive(child) && !bound.aborted) {
+    await delay(groupProbeMs);
+  }
+}
+
+const updateKilledLine =
+  "the main update did not stop in time and was killed — worktree NOT restored — check the issue's worktree (merge or partial edits may remain)";
+
+function markNotRestored(run: LaneRun): void {
+  run.worktreeNotRestored = true;
+  run.tail.push(updateKilledLine);
+}
+
+// Fails closed: an update group still running once the wait ended gets
+// SIGKILL, so it never outlives the launcher; its undo may not have run,
+// so its lane's worktree counts as not restored.
+function killUnstoppedUpdates(children: ChildProcess[]): LaneRun[] {
+  const unstopped = children.filter(groupAlive);
+  unstopped.forEach(killUpdateGroup);
+  const runs = unstopped
+    .map(updatedRunOf)
+    .filter((run): run is LaneRun => run !== undefined);
+  runs.forEach(markNotRestored);
+  return runs;
+}
+
 const isDone = (run: LaneRun): boolean => run.state === "done";
 
 // Commits the metrics of each lane that did not end done — failed or stopped —
 // on its own issue branch at the implement step's end; its other changes stay
 // uncommitted, and a commit its agent made locally is never pushed with the
 // metrics. A lane without a worktree recorded nothing, so it is skipped
-// quietly; a failed commit only warns and never keeps the other lanes or the exit.
+// quietly; so is a lane whose killed update may have left a merge open, which
+// a commit would complete. A failed commit only warns and never keeps the
+// other lanes or the exit.
 export function commitLaneMetrics(
   runs: LaneRun[],
   mainCopyOf: () => string = mainCopy,
 ): void {
   runs
-    .filter((run) => !isDone(run) && existsSync(run.worktree))
+    .filter((run) => !isDone(run) && !run.worktreeNotRestored && existsSync(run.worktree))
     .forEach((run) =>
       commitFailedStepMetrics(run.worktree, "implement", run.lane.issue, mainCopyOf),
     );
@@ -268,36 +350,43 @@ interface LaneExitWait {
   endEarly: () => void;
 }
 
-// Ends once every lane exited, after laneExitWaitMs at the latest, or as soon
-// as endEarly is called.
+// Ends once every lane and update child is gone or ran past its own exit
+// wait, or as soon as endEarly is called.
 function waitForLaneExits(lanes: ChildProcess[]): LaneExitWait {
   let endEarly = (): void => {};
-  let timer: NodeJS.Timeout | undefined;
+  const waitEnded = new AbortController();
   const waits = [
-    Promise.all(lanes.map(laneExited)),
-    new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, laneExitWaitMs);
-    }),
+    Promise.all(lanes.map((child) => childGone(child, waitEnded.signal))),
     new Promise<void>((resolve) => {
       endEarly = resolve;
     }),
   ];
-  const ended = Promise.race(waits).then(() => clearTimeout(timer));
+  const ended = Promise.race(waits).then(() => waitEnded.abort());
   return { ended, endEarly };
 }
 
 // Writes synchronously and exits: one lane's failed write never keeps the
-// others, the summary, or the exit from happening.
-function finishShutdown(runs: LaneRun[]): void {
-  stopRun(runs);
-  printSummary(runs);
+// others, the summary, or the exit from happening. Stopped before any lane
+// launched, there is no lane to close and no summary to print. A lane whose
+// update was killed is named, launched or not.
+function finishShutdown(runs: LaneRun[], unrestored: LaneRun[]): void {
+  unrestored.forEach((run) => console.log(`#${run.lane.issue} ${updateKilledLine}`));
+  if (runs.length === 0) {
+    console.log("\nrun stopped before any lane launched");
+  } else {
+    stopRun(runs);
+    printSummary(runs);
+  }
   process.exit(exitCodeTerminated);
 }
 
-// Lanes get up to laneExitWaitMs in total to record their in-flight session
-// and exit; a second signal cuts the wait short and records what is on disk.
+// Lanes get up to laneExitWaitMs to record their in-flight session and exit,
+// updates up to updateExitWaitMs to undo their merge; a second signal cuts
+// the wait short and records what is on disk. An update still running then
+// is killed. runsToStop is read once the wait ends: the launched lanes, none
+// before.
 function stopLanesOnSignal(
-  runs: LaneRun[],
+  runsToStop: () => LaneRun[],
   children: Set<ChildProcess>,
   shutdown: Shutdown,
 ): void {
@@ -312,7 +401,7 @@ function stopLanesOnSignal(
     lanes.forEach(terminateChild);
     const wait = waitForLaneExits(lanes);
     endWait = wait.endEarly;
-    void wait.ended.then(() => finishShutdown(runs));
+    void wait.ended.then(() => finishShutdown(runsToStop(), killUnstoppedUpdates(lanes)));
   };
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
@@ -342,26 +431,115 @@ export async function moveLaneStateLabel(run: LaneRun): Promise<void> {
   writeLiveResult(run);
 }
 
-// A worktree created by planning may lag the freshly synced main copy. A lag
-// that cannot be fast-forwarded is reported, never fatal.
-function bringWorktreeUpToDate(run: LaneRun): void {
-  try {
-    const stays = fastForwardWorktree(run.worktree);
-    if (stays !== null) {
-      console.log(`#${run.lane.issue}: worktree not brought up to date — ${stays}`);
-    }
-  } catch (error) {
-    console.log(
-      `#${run.lane.issue}: worktree not brought up to date — ${errorMessage(error)}`,
-    );
+export interface LaneStartDeps {
+  updateLane: (run: LaneRun, children: Set<ChildProcess>) => Promise<LaneUpdate>;
+  startLane: (run: LaneRun, children: Set<ChildProcess>) => Promise<number | null>;
+}
+
+const laneStartDeps: LaneStartDeps = { updateLane, startLane: runLaneProcess };
+
+// Before the lane is spawned, so the lane runs the updated worktree's own
+// orchestrator. The lane starts whatever the update returns: a main it could
+// not bring in shows as a still-behind line, and the run brings main in again
+// before verification.
+async function bringMainIn(
+  run: LaneRun,
+  children: Set<ChildProcess>,
+  updateLaneOf: LaneStartDeps["updateLane"],
+): Promise<void> {
+  const update = await updateSafely(run, children, updateLaneOf);
+  addMainLines(run, laneUpdateLines(update));
+}
+
+// A rejected update counts as one that could not start: it never crashes
+// the launcher.
+function updateSafely(
+  run: LaneRun,
+  children: Set<ChildProcess>,
+  updateLaneOf: LaneStartDeps["updateLane"],
+): Promise<LaneUpdate> {
+  return updateLaneOf(run, children).catch(
+    (error: unknown): LaneUpdate => ({ code: null, stdout: "", stderr: "", failure: errorMessage(error) }),
+  );
+}
+
+// Printed as they come and kept for the lane's result, after any lines an
+// earlier update of the same run kept.
+function addMainLines(run: LaneRun, lines: string[]): void {
+  run.mainLines = [...run.mainLines, ...lines];
+  lines.forEach((line) => console.log(`#${run.lane.issue} ${line}`));
+}
+
+export interface PreLaunch {
+  launched: LaneRun[];
+  // One `#<n> not launched — <why>` line per dropped lane.
+  notLaunched: string[];
+}
+
+const stillBehindSuffix = "; the run brings main in again before verification";
+
+// The why of a still-behind line; a line capped before its end keeps all it has.
+function stillBehindWhy(line: string): string | undefined {
+  const why = /^main: still behind \S+ — (.+)$/.exec(line)?.[1];
+  return why?.endsWith(stillBehindSuffix) ? why.slice(0, -stillBehindSuffix.length) : why;
+}
+
+// The lines are laneUpdateLines', already cleaned: the child's raw output is
+// never printed.
+function notLaunchedLine(issue: number, lines: string[]): string {
+  const why =
+    lines.map(stillBehindWhy).find((reason) => reason !== undefined) ??
+    `pre-launch update exited with code ${unsettledExitCode}`;
+  return `#${issue} not launched — ${why}`;
+}
+
+// The not-launched line of a lane whose clash stayed unsettled, or null for a
+// lane that launches. A settled clash's lines join the lane's result; an
+// unreachable main or a failed update drops nothing and keeps nothing — the
+// lane start reports its own.
+async function preLaunchUpdate(
+  run: LaneRun,
+  children: Set<ChildProcess>,
+  updateLaneOf: LaneStartDeps["updateLane"],
+): Promise<string | null> {
+  const update = await updateSafely(run, children, updateLaneOf);
+  const lines = laneUpdateLines(update);
+  if (update.code === unsettledExitCode) return notLaunchedLine(run.lane.issue, lines);
+  if (update.code === 0) addMainLines(run, lines.filter((line) => !isStillBehindLine(line)));
+  return null;
+}
+
+const hasWorktree = (run: LaneRun): boolean => existsSync(run.worktree);
+
+// Before any lane launches, every lane whose worktree already exists is
+// brought up to date with the remote main, one at a time. A lane whose clash
+// cannot be settled is not launched; a lane without a worktree is left to its
+// own lane start, which creates it. Once the run is stopping, no further
+// update starts.
+export async function updateBeforeLaunch(
+  runs: LaneRun[],
+  children: Set<ChildProcess>,
+  shutdown: Shutdown,
+  updateLaneOf: LaneStartDeps["updateLane"] = updateLane,
+): Promise<PreLaunch> {
+  const notLaunched = new Map<LaneRun, string>();
+  for (const run of runs.filter(hasWorktree)) {
+    if (shutdown.stopping) break;
+    const line = await preLaunchUpdate(run, children, updateLaneOf);
+    if (line !== null) notLaunched.set(run, line);
   }
+  return {
+    launched: runs.filter((run) => !notLaunched.has(run)),
+    notLaunched: [...notLaunched.values()],
+  };
 }
 
 // A lane that cannot get its worktree fails alone; the other lanes go on.
-async function runLane(
+export async function runLane(
   run: LaneRun,
   children: Set<ChildProcess>,
   shutdown: Shutdown,
+  deps: LaneStartDeps = laneStartDeps,
 ): Promise<void> {
   if (shutdown.stopping) return;
   run.startedAt = Date.now();
@@ -375,16 +553,17 @@ async function runLane(
     finishLane(run, null);
     return;
   }
-  bringWorktreeUpToDate(run);
+  await bringMainIn(run, children, deps.updateLane);
+  if (shutdown.stopping) return;
   saveRunningResult(run);
-  const code = await runLaneProcess(run, children);
+  const code = await deps.startLane(run, children);
   if (shutdown.stopping) return;
   finishLane(run, code);
   await moveLaneStateLabel(run);
 }
 
 // A waiting lane starts as soon as a running one ends.
-async function runPool(
+export async function runPool(
   runs: LaneRun[],
   maxParallel: number,
   runOne: (run: LaneRun) => Promise<void>,
@@ -417,6 +596,7 @@ function newLaneRun(
     tail: [],
     result: "",
     startedAt: null,
+    mainLines: [],
   };
 }
 
@@ -434,15 +614,28 @@ export async function runMany(request: LaunchRequest): Promise<boolean> {
   }
   const { lanes } = checked;
   const { agents } = stageAgents;
-  const runs = lanes.map((lane) =>
-    newLaneRun(lane, agents.implement, request.debug),
-  );
-  runs.forEach(removeEarlierResult);
-  await keepAwakeWhileRunning();
-  printWalkAwayBanner([...stagesByAgent(agents).keys()]);
   const children = new Set<ChildProcess>();
   const shutdown: Shutdown = { stopping: false };
-  stopLanesOnSignal(runs, children, shutdown);
+  // Before the pre-launch update, so a signal also stops and awaits an
+  // update in flight. The lanes become the stop path's once they can start.
+  let runsToStop: LaneRun[] = [];
+  stopLanesOnSignal(() => runsToStop, children, shutdown);
+  // Before the banner, so settled clashes and dropped lanes show while the
+  // user is still there.
+  const { launched: runs, notLaunched } = await updateBeforeLaunch(
+    lanes.map((lane) => newLaneRun(lane, agents.implement, request.debug)),
+    children,
+    shutdown,
+  );
+  // The stop path awaits the stopped update and exits.
+  if (shutdown.stopping) return false;
+  printLines(notLaunched);
+  if (runs.length === 0) return false;
+  runs.forEach(removeEarlierResult);
+  await keepAwakeWhileRunning();
+  if (shutdown.stopping) return false;
+  printWalkAwayBanner([...stagesByAgent(agents).keys()]);
+  runsToStop = runs;
   await runPool(runs, request.maxParallel ?? runs.length, (run) =>
     runLane(run, children, shutdown),
   );
@@ -450,5 +643,11 @@ export async function runMany(request: LaunchRequest): Promise<boolean> {
   if (shutdown.stopping) return false;
   closeLanes(runs);
   console.log(`\n${combinedResult(runs)}`);
-  return runs.every((run) => run.state === "done");
+  // Again at the end of the step, so the dropped lanes are named there too.
+  printLines(notLaunched);
+  return notLaunched.length === 0 && runs.every(isDone);
+}
+
+function printLines(lines: string[]): void {
+  lines.forEach((line) => console.log(line));
 }

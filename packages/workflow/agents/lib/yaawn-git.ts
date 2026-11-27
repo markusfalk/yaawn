@@ -1,4 +1,7 @@
 import { execFile, execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { promisify } from "node:util";
 
 // Runs git: synchronously, unattended, or async with redacted errors.
@@ -21,6 +24,34 @@ export function gitUnattended(args: string[]): string {
     stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
   });
+}
+
+const singleQuotedForShell = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
+
+// Runs `git rebase --interactive <rebaseArgs>` in the worktree with the given
+// todo in place of git's own, unattended: the sequence editor only copies the
+// todo in, and no other editor opens. The environment, not config, names the
+// sequence editor, so a developer's own setting never replaces the todo.
+// Throws on failure.
+export function gitRebaseWithTodo(worktree: string, rebaseArgs: string[], todo: string): string {
+  const folder = mkdtempSync(path.join(tmpdir(), "yaawn-rebase-todo-"));
+  try {
+    const todoFile = path.join(folder, "git-rebase-todo");
+    writeFileSync(todoFile, todo, { mode: 0o600 });
+    const args = ["-c", "rebase.missingCommitsCheck=ignore", "-C", worktree, "rebase", "--interactive", ...rebaseArgs];
+    return execFileSync("git", args, {
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        ...process.env,
+        GIT_TERMINAL_PROMPT: "0",
+        GIT_SEQUENCE_EDITOR: `cp ${singleQuotedForShell(todoFile)}`,
+        GIT_EDITOR: ":",
+      },
+    });
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 }
 
 // A push that still waits past this is killed and fails like a rejection.

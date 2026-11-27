@@ -133,6 +133,48 @@ describe("commitAndPushStep to an existing upstream", () => {
   });
 });
 
+const mainMergeSubject = "chore(yaawn): merge origin/main for #115";
+
+// Main moves ahead and the issue branch takes it in with a merge commit, as
+// the update before a step does; returns the id of main's new commit.
+const issueBranchMergesMovedMain = (): string => {
+  writeFileSync(path.join(mainCopy, "main-work.md"), "main's work\n");
+  gitIn(mainCopy, ["add", "-A"]);
+  gitIn(mainCopy, ["commit", "-q", "-m", "main's commit"]);
+  gitIn(mainCopy, ["push", "-q", "origin", "HEAD"]);
+  gitIn(worktree, ["merge", "-q", "--no-ff", "--no-edit", "-m", mainMergeSubject, head(mainCopy)]);
+  return head(mainCopy);
+};
+
+const remoteCommitsWithSubject = (subject: string, options: string[] = []): string[] =>
+  gitIn(remote(), ["log", ...options, "--format=%H", "--fixed-strings", `--grep=${subject}`, remoteBranch])
+    .split("\n")
+    .filter(Boolean);
+
+describe("commitAndPushStep with a main merge on the issue branch", () => {
+  it("keeps the main merge commit when it rebases onto the remote branch that moved ahead", () => {
+    issueWorktreeWithUpstream();
+    issueBranchMergesMovedMain();
+    remoteMovesAhead("theirs.md");
+    writeFileSync(path.join(worktree, "notes.md"), "the step's work\n");
+
+    pushStep();
+
+    expect(remoteCommitsWithSubject(mainMergeSubject, ["--merges"])).toHaveLength(1);
+  });
+
+  it("keeps the ids of main's commits when it rebases onto the remote branch that moved ahead", () => {
+    issueWorktreeWithUpstream();
+    const mainCommit = issueBranchMergesMovedMain();
+    remoteMovesAhead("theirs.md");
+    writeFileSync(path.join(worktree, "notes.md"), "the step's work\n");
+
+    pushStep();
+
+    expect(remoteCommitsWithSubject("main's commit")).toEqual([mainCommit]);
+  });
+});
+
 describe("commitAndPushStep failure paths", () => {
   it("aborts a conflicting rebase and keeps the local commit", () => {
     issueWorktreeWithUpstream();

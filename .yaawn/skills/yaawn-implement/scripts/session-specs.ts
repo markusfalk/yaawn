@@ -1,5 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import type { Issue } from "../../../lib/yaawn-issues.js";
 import { type LaneTimeouts, type SessionKind, sessionAgent } from "./agent.js";
@@ -22,6 +23,8 @@ import {
   implementRetryTranscriptPath,
   implementSessionLabel,
   implementTranscriptPath,
+  mainUpdateConflictLabel,
+  mainUpdateConflictTranscriptPath,
   otherFixPass,
   repairReviewReportPath,
   repairReviewRetryTranscriptPath,
@@ -121,6 +124,9 @@ export const repairBlockPath =
   ".yaawn/skills/yaawn-implement/assets/repair-block.md";
 const conflictPromptPath =
   ".yaawn/skills/yaawn-implement/assets/conflict-prompt.md";
+const mainUpdateConflictPromptPath = fileURLToPath(
+  new URL("../assets/conflict-prompt.md", import.meta.url),
+);
 const repairReviewPromptPath =
   ".yaawn/skills/yaawn-implement/assets/repair-review-prompt.md";
 const maxSessionTitleLength = 50;
@@ -442,15 +448,28 @@ export const jsonStringLine = (text: string): string =>
 const conflictFileLines = (files: string[]): string =>
   files.map(jsonStringLine).join("\n");
 
+// The file names come last, so placeholder text inside one stays literal;
+// the reason is fixed text from the run.
+const conflictPlaceholders = (
+  files: string[],
+  reason: string,
+  report: string,
+): Record<string, string> => ({
+  "<conflict-reason>": reason,
+  "<conflict-report>": report,
+  "<conflict-files>": conflictFileLines(files),
+});
+
 // Conflict session <index> of <stage>: resolves the conflicts a merge of the
-// remote default branch stopped with, in <files> only. It runs on the
-// stage's own agent and gets no repair block: the run checks and commits
-// the merge itself.
+// remote default branch stopped with, in <files> only; <reason> says why the
+// merge ran. It runs on the stage's own agent and gets no repair block nor a
+// report section: the run checks and commits the merge itself.
 export function conflictSession(
   target: Issue,
   stage: ConflictStage,
   index: number,
   files: string[],
+  reason: string,
 ): SessionSpec {
   const agent = sessionAgent(stage);
   const label = conflictSessionLabel(stage, index);
@@ -464,7 +483,57 @@ export function conflictSession(
     label,
     transcriptPath: conflictTranscriptPath(target.number, stage, index, agent),
     usagePath: usageReportPath(target.number, label, agent),
-    placeholders: { "<conflict-files>": conflictFileLines(files) },
+    placeholders: conflictPlaceholders(files, reason, ""),
+  };
+}
+
+// Why a main update outside a lane merged main, as its conflict session
+// reads it.
+const mainUpdateConflictReason =
+  "A workflow step of the issue is starting, and its branch was behind the project's default branch. The run committed the worktree's changes and merged the remote default branch into the issue branch, so the step works on the latest main.";
+
+// The report section a main update's conflict session gets; the report path
+// is embedded as one JSON string line, like the file names.
+const conflictReportSection = (reportPath: string): string =>
+  [
+    "",
+    "",
+    "## Report",
+    "",
+    "Write how you settled the files to the report file below — the one file outside the list you may write. Write one `<file>: <how it was settled>` line per listed file and nothing else: the file's decoded path exactly as listed, a colon and a space, then in a few words how you combined the two sides, for example `README.md: kept the new install step and the issue's renamed heading`. A file you leave unresolved gets a line saying why. The report path, written by the run as one JSON string — decode it like the file names:",
+    "",
+    "```text",
+    jsonStringLine(reportPath),
+    "```",
+  ].join("\n");
+
+// The main update's conflict session: resolves the clash a merge of the
+// remote default branch stopped with, in <files> only, and writes one line
+// per file to <reportPath>. It runs on the fix stage's agent, model, and
+// effort. Its prompt is read next to this script — the copy the running
+// code ships — never from the worktree, whose copy may be old or itself
+// clashing mid-merge.
+export function mainUpdateConflictSession(
+  target: Issue,
+  files: string[],
+  reportPath: string,
+): SessionSpec {
+  const agent = sessionAgent("fix");
+  return {
+    agent,
+    target,
+    promptPath: mainUpdateConflictPromptPath,
+    kind: "fix",
+    nameSuffix: `-${mainUpdateConflictLabel}`,
+    sessionId: randomUUID(),
+    label: mainUpdateConflictLabel,
+    transcriptPath: mainUpdateConflictTranscriptPath(target.number, agent),
+    usagePath: usageReportPath(target.number, mainUpdateConflictLabel, agent),
+    placeholders: conflictPlaceholders(
+      files,
+      mainUpdateConflictReason,
+      conflictReportSection(reportPath),
+    ),
   };
 }
 

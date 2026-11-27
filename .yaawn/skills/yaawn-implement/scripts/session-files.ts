@@ -134,6 +134,16 @@ export const conflictTranscriptPath = (
 ): string =>
   `${plansDir}/yaawn-${issue}-${conflictSessionLabel(stage, index)}${transcriptExtension(agent)}`;
 
+// The conflict session of a main update outside a lane (design, document,
+// the launcher): one per update, on the fix stage's agent.
+export const mainUpdateConflictLabel = "main-update-conflict";
+
+export const mainUpdateConflictTranscriptPath = (
+  issue: number,
+  agent: AgentName,
+): string =>
+  `${plansDir}/yaawn-${issue}-${mainUpdateConflictLabel}${transcriptExtension(agent)}`;
+
 export const repairVerdictPath = (
   issue: number,
   stage: Stage,

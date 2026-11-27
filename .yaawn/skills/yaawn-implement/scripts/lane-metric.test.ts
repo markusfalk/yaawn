@@ -52,6 +52,7 @@ describe("recordRunMetric: failure cause, stage and stage agent", () => {
     tail: [],
     result: "",
     startedAt: null,
+    mainLines: [],
     ...overrides,
   });
 

@@ -591,6 +591,147 @@ describe("step usage on a step that did not end green", () => {
   });
 });
 
+describe("step usage with a main update note", () => {
+  const noteOf = (repo: string): string =>
+    path.join(gitIn(repo, ["rev-parse", "--absolute-git-dir"]).trim(), "yaawn-main-update.json");
+
+  const settled = [
+    { file: "src/a.ts", how: "kept both changes" },
+    { file: "README.md", how: "took main's wording" },
+  ];
+
+  const writeNote = (repo: string, content: string): string => {
+    const note = noteOf(repo);
+    writeFileSync(note, content);
+    return note;
+  };
+
+  const noteWith = (lines: unknown): string => `${JSON.stringify({ lines })}\n`;
+
+  const mainLines = (): string[] =>
+    vi
+      .mocked(console.log)
+      .mock.calls.map((call) => String(call[0]))
+      .filter((line) => line.startsWith("main:"));
+
+  // A failed step's worktree: its own repo with a remote.
+  const failedStepWorktree = (): void => {
+    initGitRepo(worktree);
+    initRemote(worktree);
+    startInCopilot("design");
+    oneRecordInWindow();
+  };
+
+  const finishFailed = (): Promise<void> =>
+    runStepUsage(
+      ["finish", "design", "--issue", "115", "--outcome", "failed"],
+      () => context(finishedAt),
+    );
+
+  beforeEach(() => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("prints each settled file as `main: <file> — <how>` at a green step's end and deletes the note", async () => {
+    initGitRepo(mainCopy);
+    initRemote(mainCopy);
+    gitIn(mainCopy, ["worktree", "add", "-q", "-b", "yaawn/115-main-note", worktree]);
+    const note = writeNote(worktree, noteWith(settled));
+    startInCopilot("design");
+    oneRecordInWindow();
+
+    await runStepUsage(
+      ["finish", "design", "--issue", "115", "--outcome", "done"],
+      () => context(finishedAt),
+    );
+
+    expect(mainLines()).toEqual([
+      "main: src/a.ts — kept both changes",
+      "main: README.md — took main's wording",
+    ]);
+    expect(existsSync(note)).toBe(false);
+  });
+
+  it("prints each settled file at a failed step's end and deletes the note", async () => {
+    failedStepWorktree();
+    const note = writeNote(worktree, noteWith(settled));
+
+    await finishFailed();
+
+    expect(mainLines()).toEqual([
+      "main: src/a.ts — kept both changes",
+      "main: README.md — took main's wording",
+    ]);
+    expect(existsSync(note)).toBe(false);
+  });
+
+  it("prints nothing without a note", async () => {
+    failedStepWorktree();
+
+    await finishFailed();
+
+    expect(mainLines()).toEqual([]);
+  });
+
+  it("strips control characters, caps the length, and drops malformed lines of the note", async () => {
+    failedStepWorktree();
+    const note = writeNote(
+      worktree,
+      noteWith([
+        { file: "src/\u001b[31ma.ts", how: "kept both\nchanges\r" },
+        { file: "b.ts" },
+        { file: 7, how: "a number" },
+        "c.ts: a string",
+        null,
+        { file: "", how: "no file" },
+        { file: "long.ts", how: "x".repeat(500) },
+      ]),
+    );
+
+    await finishFailed();
+
+    expect(mainLines()).toEqual([
+      "main: src/ [31ma.ts — kept both changes",
+      `main: long.ts — ${"x".repeat(200)}`,
+    ]);
+    expect(existsSync(note)).toBe(false);
+  });
+
+  it.each([
+    ["not JSON", "kept both changes"],
+    ["JSON of another shape", JSON.stringify({ files: settled })],
+    ["JSON null", "null"],
+    ["over 64 KiB", noteWith([{ file: "a.ts", how: "y".repeat(70 * 1024) }])],
+  ])("prints nothing for a note that is %s and still deletes it", async (_case, content) => {
+    failedStepWorktree();
+    const note = writeNote(worktree, content);
+
+    await finishFailed();
+
+    expect(mainLines()).toEqual([]);
+    expect(existsSync(note)).toBe(false);
+  });
+
+  it("never follows a symlinked note: prints nothing, removes the link, keeps its target", async () => {
+    failedStepWorktree();
+    const target = path.join(dir, "outside.json");
+    writeFileSync(target, noteWith(settled));
+    const note = noteOf(worktree);
+    symlinkSync(target, note);
+
+    await finishFailed();
+
+    expect(mainLines()).toEqual([]);
+    expect(existsSync(note)).toBe(false);
+    expect(readFileSync(target, "utf-8")).toBe(noteWith(settled));
+  });
+});
+
 const claudeSessionId = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 
 const claudeMessage = (
