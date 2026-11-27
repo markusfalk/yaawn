@@ -195,6 +195,8 @@ export class Section {
   readonly existing: readonly string[];
   readonly added: string[] = [];
   readonly options: Option[];
+  /** Every option the section was built with, so narrowing again can bring back an option dropped before. */
+  private readonly offered: readonly Option[];
   readonly file: SectionFile;
   readonly dir: SectionDir;
   readonly roles: Role[] = [];
@@ -232,6 +234,7 @@ export class Section {
     this.placeholder = spec.placeholder;
     this.existing = [...(state.existing ?? [])];
     this.options = (state.options ?? []).map((option) => ({ ...option }));
+    this.offered = [...this.options];
     this.file = state.file ?? NO_FILE;
     this.dir = state.dir ?? NO_DIR;
     this.modelDefaults = state.models?.defaults;
@@ -333,11 +336,12 @@ export class Section {
     return this.isAgentOption(agent) ? agent : undefined;
   }
 
-  /** The agent of stage: chosen in this run, else the preselected one, else undefined. */
+  /** The agent of stage: chosen in this run while it is still one of the options, else the preselected one, else undefined. */
   stageAgent(stage: ModelStage): Agent | undefined {
-    return Object.hasOwn(this.typedAgents, stage)
+    const typed = Object.hasOwn(this.typedAgents, stage)
       ? this.typedAgents[stage]
-      : this.preselectedAgent(stage);
+      : undefined;
+    return this.isAgentOption(typed) ? typed : this.preselectedAgent(stage);
   }
 
   /** Takes agent for stage when it is one of the options; any other value leaves the stage's agent unchanged. */
@@ -684,12 +688,13 @@ export class Section {
   }
 
   /**
-   * Drops the options whose value is not in values, unless that would drop
-   * them all. A single-select section whose selection was dropped selects
-   * the first option left.
+   * Keeps of the options the section was built with those whose value is
+   * in values, unless that would keep none, so a later call can bring back
+   * an option an earlier one dropped. A single-select section whose
+   * selection was dropped selects the first option left.
    */
   keepOptions(values: readonly string[]): void {
-    const kept = this.options.filter((option) => values.includes(option.value));
+    const kept = this.offered.filter((option) => values.includes(option.value));
     if (kept.length === 0) {
       return;
     }

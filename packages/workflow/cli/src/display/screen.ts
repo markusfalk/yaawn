@@ -3,7 +3,7 @@ import { emitKeypressEvents } from "node:readline";
 
 import { fill, type Messages } from "../config/index.js";
 import { shortened, wrap } from "./layout.js";
-import { type ExitEmitter, type OwlPose, SITTING_POSES } from "./owl.js";
+import { type ExitEmitter, type Frame, isMotionless, OwlEyes, type OwlFace, SITTING_POSES } from "./owl.js";
 import { type ColorTarget, Palette } from "./palette.js";
 import { sanitize } from "./sanitize.js";
 
@@ -44,7 +44,15 @@ export interface BreadcrumbGroup {
   readonly state: GroupState;
 }
 
-export type LineStyle = "plain" | "title" | "muted" | "warning";
+/**
+ * How a content line is drawn: "heading" is a question below the step title,
+ * "selected" the focused choice of a list — underlined, or marked with a
+ * pointer in its indent on a terminal without colour.
+ */
+export type LineStyle = "plain" | "title" | "heading" | "selected" | "muted" | "warning";
+
+/** Marks the focused choice in its indent where no underline can show it. */
+const SELECTED_MARKER = "›";
 
 /** One paragraph of the content area; it wraps at the area's width. */
 export interface ContentLine {
@@ -80,8 +88,8 @@ export interface ScreenFrame {
   readonly breadcrumb: readonly BreadcrumbGroup[];
   readonly content: readonly ContentLine[];
   readonly help: string;
-  /** The owl's pose; happy when omitted. */
-  readonly pose?: OwlPose;
+  /** The owl's final face, which holds still; when omitted the owl blinks, and reads while keys arrive. */
+  readonly pose?: OwlFace;
 }
 
 /** A key as node:readline reports it. */
@@ -115,6 +123,8 @@ export interface ScreenOptions {
   readonly env?: NodeJS.ProcessEnv;
   /** Where the screen hooks its last-chance restore when the process exits; process by default. */
   readonly exitEmitter?: ExitEmitter;
+  /** Returns a number in [0, 1) that spreads the owl's blinks; Math.random by default. */
+  readonly random?: () => number;
 }
 
 interface TerminalSize {
@@ -147,7 +157,10 @@ export class TerminalTooSmallError extends Error {
  * content row and the help bar — and only the segments that differ from the
  * ones on screen are written, so the screen is never cleared to draw the
  * next frame. Leaving restores the cursor, raw mode and the normal screen,
- * and also runs when the process exits while the screen is entered.
+ * and also runs when the process exits while the screen is entered. While a
+ * frame names no pose, the owl's eyes blink, and read while keys arrive;
+ * each change redraws only the owl's face. They hold still on a terminal
+ * that asks for accessible output or is dumb.
  */
 export class Screen {
   private readonly messages: Messages;
@@ -155,6 +168,9 @@ export class Screen {
   private readonly input: ScreenInput;
   private readonly palette: Palette;
   private readonly exitEmitter: ExitEmitter;
+  private readonly eyes: OwlEyes;
+  /** Whether the owl holds still: on a terminal that asks for accessible output or is dumb. */
+  private readonly still: boolean;
   private entered = false;
   private stopReading: (() => void) | undefined;
   private failReading: ((error: TerminalTooSmallError) => void) | undefined;
@@ -170,6 +186,8 @@ export class Screen {
     this.input = options.input;
     this.palette = new Palette(options.brandColor, options.output, options.env ?? process.env);
     this.exitEmitter = options.exitEmitter ?? process;
+    this.eyes = new OwlEyes(() => this.render(this.lastFrame), options.random);
+    this.still = isMotionless(options.env ?? process.env);
   }
 
   /**
@@ -205,6 +223,7 @@ export class Screen {
     }
     this.entered = false;
     this.drawn = undefined;
+    this.eyes.stop();
     this.exitEmitter.off("exit", this.leave);
     this.output.off?.("resize", this.handleResize);
     this.output.write(SHOW_CURSOR + LEAVE_ALTERNATE_SCREEN);
@@ -228,12 +247,13 @@ export class Screen {
    * unknown — before entering, after leaving, after a resize or at another
    * size. The cursor shows at the caret a content line names and is hidden
    * otherwise. Draws nothing once a resize shrank the terminal below the
-   * minimum.
+   * minimum. A frame with a pose stops the owl's eyes, one without starts them.
    */
   render(frame: ScreenFrame): void {
     if (this.shrunkTo !== undefined) {
       return;
     }
+    this.animateEyes(frame);
     const size = this.size();
     const onScreen = this.drawnAt(size);
     const visible = this.visibleRows(frame.content, size);
@@ -249,15 +269,16 @@ export class Screen {
     }
   }
 
-  /** Redraws the last frame with the owl in pose. */
-  showPose(pose: OwlPose): void {
+  /** Redraws the last frame with the owl in pose, which stops its eyes. */
+  showPose(pose: OwlFace): void {
     this.render({ ...this.lastFrame, pose });
   }
 
   /**
    * Calls onKey with every key pressed until the returned function stops
    * reading; the terminal is in raw mode while reading, so ctrl+c arrives
-   * as a key. Starting to read again stops the previous reader. A resize
+   * as a key, and every key sets the owl reading before onKey sees it.
+   * Starting to read again stops the previous reader. A resize
    * below the minimum size stops reading and calls onTooSmall; once it did,
    * reading throws the size error at once.
    */
@@ -266,6 +287,7 @@ export class Screen {
     this.throwIfTooSmall();
     const listener = (_text: string | undefined, key: Key | undefined): void => {
       if (key !== undefined) {
+        this.eyes.read();
         onKey(key);
       }
     };
@@ -301,6 +323,15 @@ export class Screen {
     this.leave();
     fail?.(tooSmall);
   };
+
+  /** Lets the owl's eyes run while the screen is entered and frame names no pose; stops them otherwise. */
+  private animateEyes(frame: ScreenFrame): void {
+    if (this.entered && frame.pose === undefined && !this.still) {
+      this.eyes.start();
+      return;
+    }
+    this.eyes.stop();
+  }
 
   /** What the screen shows at size; undefined while that is unknown or it was drawn at another size. */
   private drawnAt(size: TerminalSize): DrawnSegments | undefined {
@@ -351,7 +382,7 @@ export class Screen {
   private segments(frame: ScreenFrame, visible: readonly ContentRow[], { rows }: TerminalSize): string[] {
     return [
       this.breadcrumbRow(frame.breadcrumb),
-      ...this.owlRows(frame.pose ?? "happy"),
+      ...this.owlRows(frame.pose === undefined ? this.eyes.frame : SITTING_POSES[frame.pose]),
       ...contentRows(visible, rows),
       this.helpRow(frame.help, rows),
     ];
@@ -372,9 +403,9 @@ export class Screen {
     return group.state === "upcoming" ? this.palette.muted(text) : text;
   }
 
-  /** Every pose has as many lines of the same width, so each line covers the one of the pose before. */
-  private owlRows(pose: OwlPose): string[] {
-    return SITTING_POSES[pose].map(
+  /** Every owl frame has as many lines of the same width, so each line covers the one of the frame before. */
+  private owlRows(owl: Frame): string[] {
+    return owl.map(
       (line, index) => moveTo(PANEL_TOP + index, OWL_COLUMN) + this.palette.brand(line),
     );
   }
@@ -403,15 +434,22 @@ export class Screen {
     return this.wrappedLine({ text: this.messages.screenTextHidden, style: "muted" }, width).slice(0, 1);
   }
 
-  /** The rows line wraps into; the row holding the line's caret names its column, at most the area's last one. */
+  /**
+   * The rows line wraps into; only the text is styled, never its indent or
+   * the padding, so an underline ends with the text. The row holding the
+   * line's caret names its column, at most the area's last one.
+   */
   private wrappedLine(line: ContentLine, width: number): ContentRow[] {
     const indent = " ".repeat(line.indent ?? 0);
     const text = sanitize(line.text).replaceAll("\t", " ");
     const parts = wrap(text, Math.max(1, width - indent.length));
     const caret = line.caret === undefined ? undefined : sanitize(line.text.slice(0, line.caret)).length;
     const caretPart = caret === undefined ? undefined : parts.filter((part) => part.start <= caret).at(-1);
-    return parts.map((part) => ({
-      text: this.styled(line.style ?? "plain", (indent + part.text).padEnd(width)),
+    const style = line.style ?? "plain";
+    const marked = style === "selected" && !this.palette.colors && indent.length > SELECTED_MARKER.length;
+    const firstIndent = marked ? SELECTED_MARKER.padEnd(indent.length) : indent;
+    return parts.map((part, index) => ({
+      text: (index === 0 ? firstIndent : indent) + this.styled(style, part.text) + " ".repeat(Math.max(0, width - indent.length - part.text.length)),
       collapsible: line.collapsible === true,
       caret:
         caret === undefined || part !== caretPart
@@ -424,6 +462,10 @@ export class Screen {
     switch (style) {
       case "title":
         return this.palette.title(text);
+      case "heading":
+        return this.palette.heading(text);
+      case "selected":
+        return this.palette.selected(text);
       case "muted":
         return this.palette.muted(text);
       case "warning":

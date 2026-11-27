@@ -39,6 +39,11 @@ function screenUi(pauseMs = 0): { ui: ScreenUi; prompts: ScreenPrompts; terminal
   return { ui, prompts, terminal, input };
 }
 
+/** Everything written once the alternate screen was left. */
+function afterScreen(terminal: FakeTerminal): string {
+  return terminal.text.split(LEAVE_ALTERNATE_SCREEN).at(-1) ?? "";
+}
+
 /** Waits until a prompt waits for a key, then returns what the screen showed last before the alternate screen was left, whitespace collapsed. */
 async function lastFrame(terminal: FakeTerminal): Promise<string> {
   await nextTick();
@@ -88,13 +93,19 @@ describe("ScreenUi", () => {
     await mode;
 
     expect(frame).toMatch(
-      inOrder([
-        "yaawn is already installed in this project. What do you want to do?",
-        "› Install / update",
-        "Uninstall",
-        "↑/↓ navigate · space select · enter submit · ctrl+c cancel",
-      ]),
+      inOrder(["› ● Install / update", "○ Uninstall", "↑/↓ navigate · space select · enter submit · ctrl+c cancel"]),
     );
+  });
+
+  it("leaves the already-installed question off the mode menu", async () => {
+    const { ui, terminal, input } = screenUi();
+    const mode = ui.chooseMode().catch((error: unknown) => error);
+
+    const frame = await lastFrame(terminal);
+    input.write(ENTER);
+    await mode;
+
+    expect(frame).not.toContain(messages.modeTitle);
   });
 
   it("shows every group as upcoming in the breadcrumb of the mode menu", async () => {
@@ -131,26 +142,59 @@ describe("ScreenUi", () => {
     expect(frame).toContain("◒ Installing…");
   });
 
-  it("shows the in-love owl with the outro on success", async () => {
-    const { ui, terminal } = screenUi();
+  it("leaves the screen at once on success, without an owl in love or a pause inside it", async () => {
+    const { ui, terminal } = screenUi(60_000);
     ui.intro("1.2.3");
 
     await ui.installSummary(SUCCESS);
 
-    expect(await lastFrame(terminal)).toMatch(inOrder(["(♥,♥)", "Next steps:"]));
+    const [inScreen = "", afterScreen = ""] = terminal.text.split(LEAVE_ALTERNATE_SCREEN);
+    expect(inScreen).not.toContain("(♥,♥)");
+    expect(afterScreen).toContain("(♥,♥)");
   });
 
-  it("ends the outro with the closing note", async () => {
+  it("says how to start the first story exactly once in the whole output of a successful install", async () => {
     const { ui, terminal } = screenUi();
     ui.intro("1.2.3");
 
     await ui.installSummary(SUCCESS);
 
-    expect(await lastFrame(terminal)).toMatch(
-      inOrder([
-        "Next steps:",
-        "The choice of coding agents and the overnight run answers stay on this machine and are not shared; each teammate sets them on their own machine.",
-      ]),
+    expect(terminal.text.split("Start your first story with /yaawn-refine")).toHaveLength(2);
+  });
+
+  it("prints the warnings of a successful install once the screen is left", async () => {
+    const { ui, terminal } = screenUi();
+    ui.intro("1.2.3");
+
+    await ui.installSummary({ ...SUCCESS, warnings: ["Step skipped"] });
+
+    expect(afterScreen(terminal)).toContain("Step skipped");
+  });
+
+  it("leaves the written files out of the summary and keeps their warnings", async () => {
+    const { ui, terminal } = screenUi();
+    ui.intro("1.2.3");
+
+    await ui.installSummary({
+      ...SUCCESS,
+      lines: [
+        { text: "Synced .yaawn/", warning: false },
+        { text: "Kept AGENTS.md", warning: true },
+      ],
+    });
+
+    expect(terminal.text).not.toContain("Synced .yaawn/");
+    expect(afterScreen(terminal)).toContain("Kept AGENTS.md");
+  });
+
+  it("prints the owl in love with its speech bubble once the screen is left", async () => {
+    const { ui, terminal } = screenUi();
+    ui.intro("1.2.3");
+
+    await ui.installSummary(SUCCESS);
+
+    expect(terminal.text.split(LEAVE_ALTERNATE_SCREEN).at(-1)).toMatch(
+      /\(♥,♥\)\s+< Start your first story with \/yaawn-refine/,
     );
   });
 
@@ -183,7 +227,7 @@ describe("ScreenUi", () => {
 
     await ui.installSummary(SUCCESS).catch(() => undefined);
 
-    expect(terminal.text.split(LEAVE_ALTERNATE_SCREEN).at(-1)).toContain("Next steps:");
+    expect(terminal.text.split(LEAVE_ALTERNATE_SCREEN).at(-1)).toContain("Start your first story with /yaawn-refine");
   });
 
   it("leaves the alternate screen after the success summary", async () => {
@@ -204,20 +248,20 @@ describe("ScreenUi", () => {
     expect(await lastFrame(terminal)).toMatch(inOrder(["(x,x)", "■ Disk full"]));
   });
 
-  it("marks a skipped-step warning with ▲ in the summary, so it shows without colour", async () => {
+  it("marks a skipped-step warning with ▲ in the failure summary, so it shows without colour", async () => {
     const { ui, terminal } = screenUi();
     ui.intro("1.2.3");
 
-    await ui.installSummary({ ...SUCCESS, warnings: ["Step skipped"] });
+    await ui.installSummary({ ...SUCCESS, warnings: ["Step skipped"], failure: "Disk full" });
 
     expect(await lastFrame(terminal)).toContain("▲ Step skipped");
   });
 
-  it("marks a warning report line with ▲ in the summary", async () => {
+  it("marks a warning report line with ▲ in the failure summary", async () => {
     const { ui, terminal } = screenUi();
     ui.intro("1.2.3");
 
-    await ui.installSummary({ ...SUCCESS, lines: [{ text: "Kept a changed file", warning: true }] });
+    await ui.installSummary({ ...SUCCESS, lines: [{ text: "Kept a changed file", warning: true }], failure: "Disk full" });
 
     expect(await lastFrame(terminal)).toContain("▲ Kept a changed file");
   });
@@ -254,7 +298,7 @@ describe("ScreenUi", () => {
     expect(leftDuringPause).toBe(false);
   });
 
-  it("keeps the owl happy while a wizard prompt is asked", async () => {
+  it("shows the owl with open eyes while a wizard prompt is asked", async () => {
     const { ui, prompts, terminal, input } = screenUi();
     ui.intro("1.2.3");
     const asked = prompts.input({ message: "Your answer" }).catch((error: unknown) => error);
@@ -263,7 +307,7 @@ describe("ScreenUi", () => {
     input.write(CTRL_C);
     await asked;
 
-    expect(frame).toContain("(^,^)");
+    expect(frame).toContain("(◉,◉)");
   });
 
   it("shows the unsure speech bubble below the normal screen when uninstall is chosen", async () => {

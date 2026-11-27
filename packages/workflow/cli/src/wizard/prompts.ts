@@ -235,28 +235,124 @@ export interface RunOptions {
 }
 
 /**
+ * Thrown by a prompt to leave the asked group for target, the group before
+ * or after it; runWizard then goes on with the target's first section.
+ */
+export class GroupJump extends Error {
+  constructor(readonly target: WizardGroup) {
+    super(`Jump to the group ${target.title}`);
+    this.name = "GroupJump";
+  }
+}
+
+/**
+ * Answers every prompt unchanged, as enter would with no other key pressed:
+ * a select its default, else its first choice; a checkbox its checked
+ * choices; a text input its default, else the empty text.
+ */
+export const keptAnswers: Prompts = {
+  async select<Value>(config: {
+    choices: readonly SelectChoice<Value>[];
+    default?: Value;
+  }): Promise<Value> {
+    const kept =
+      config.choices.find((choice) => choice.value === config.default) ??
+      config.choices[0];
+    if (kept === undefined) {
+      throw new Error("A select without choices has no answer to keep.");
+    }
+    return kept.value;
+  },
+
+  async checkbox<Value>(config: {
+    choices: readonly CheckboxChoice<Value>[];
+  }): Promise<Value[]> {
+    return config.choices
+      .filter((choice) => choice.checked)
+      .map((choice) => choice.value);
+  },
+
+  async input(config: { default?: string }): Promise<string> {
+    return config.default ?? "";
+  },
+};
+
+/**
  * Asks one prompt per section in wizard.json order and returns what was
  * chosen; the stage-choices section offers only the agents checked
  * before it. Every prompt's context names the section being asked and the
- * wizard's groups. Nothing is written; Ctrl+C rejects with an ExitPromptError,
- * which is passed on unchanged.
+ * wizard's groups. A GroupJump goes on with the first section of its target
+ * group: a jump back asks that group's sections again with their answers
+ * kept, a jump ahead keeps the answers of the sections it passes, as if each
+ * was submitted unchanged. Nothing is written; Ctrl+C rejects with an
+ * ExitPromptError, which is passed on unchanged.
  */
 export async function runWizard(
   wizard: Wizard,
   options: RunOptions,
 ): Promise<WizardResult> {
-  const prompts = options.prompts ?? clackPrompts;
-  const context = options.context ?? {};
-  const total = wizard.length;
-  for (const [index, section] of wizard.sections.entries()) {
-    wizard.narrow(section);
-    const session = new PromptSession(options.messages, prompts, {
-      ...context,
-      step: { section, groups: wizard.groups },
-    });
-    await session.ask(section, index + 1, total);
+  const asker = new SectionAsker(wizard, options);
+  let index = 0;
+  while (index < wizard.length) {
+    index = await asker.askAt(index);
   }
   return wizard.result(options.fallback);
+}
+
+/** Asks the wizard's sections one at a time, with the prompts the run was given or with keptAnswers. */
+class SectionAsker {
+  private readonly prompts: Prompts;
+  private readonly context: PromptContext;
+
+  constructor(
+    private readonly wizard: Wizard,
+    private readonly options: RunOptions,
+  ) {
+    this.prompts = options.prompts ?? clackPrompts;
+    this.context = options.context ?? {};
+  }
+
+  /** Asks the section at index and returns the index of the section to ask next. */
+  async askAt(index: number): Promise<number> {
+    try {
+      await this.ask(index, this.prompts);
+      return index + 1;
+    } catch (error) {
+      if (!(error instanceof GroupJump)) {
+        throw error;
+      }
+      return this.jump(index, error.target);
+    }
+  }
+
+  /**
+   * Keeps the answers from index up to target's first section when it lies
+   * ahead, and returns that section's index; a target with no section of
+   * the wizard asks the section at index again.
+   */
+  private async jump(index: number, target: WizardGroup): Promise<number> {
+    const first = this.wizard.sections.findIndex((section) =>
+      target.sections.includes(section),
+    );
+    const targetIndex = first < 0 ? index : first;
+    for (let passed = index; passed < targetIndex; passed += 1) {
+      await this.ask(passed, keptAnswers);
+    }
+    return targetIndex;
+  }
+
+  private async ask(index: number, prompts: Prompts): Promise<void> {
+    const section = this.wizard.sections[index];
+    if (section === undefined) {
+      return;
+    }
+    this.wizard.narrow(section);
+    const session = new PromptSession(this.options.messages, prompts, {
+      ...this.context,
+      step: { section, groups: this.wizard.groups },
+    });
+    await session.ask(section, index + 1, this.wizard.length);
+  }
 }
 
 class PromptSession {
@@ -413,13 +509,13 @@ class PromptSession {
     return [...models, ...effort].map((hint) => sanitize(hint));
   }
 
-  /** Asks the agent of one stage among the options, preselecting the saved one when it is offered; a value that is not an option leaves the stage unchanged. */
+  /** Asks the agent of one stage among the options, preselecting the one chosen in this run, else the saved one, when it is offered; a value that is not an option leaves the stage unchanged. */
   private async askStageAgent(
     section: Section,
     stage: ModelStage,
     context: PromptContext,
   ): Promise<void> {
-    const preselected = section.preselectedAgent(stage);
+    const preselected = section.stageAgent(stage);
     const agent = await this.prompts.select(
       {
         message: sanitize(fill(this.messages.stageAgentPrompt, { stage })),

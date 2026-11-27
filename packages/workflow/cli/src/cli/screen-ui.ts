@@ -11,7 +11,6 @@ import {
   MODE_UNINSTALL,
   type Mode,
   type OwlFace,
-  type ReportLine,
   type Screen,
   type UninstallReport,
 } from "../display/index.js";
@@ -29,7 +28,7 @@ export interface ScreenUiOptions {
   readonly screen: Screen;
   /** The prompts drawn in screen; they ask the mode and hand over the group titles of the breadcrumb. */
   readonly prompts: ScreenPrompts;
-  /** Prints the summary again once the screen is left, and runs the uninstall. */
+  /** Prints how the install ended once the screen is left, and runs the uninstall. */
   readonly inline: Ui;
   readonly messages: Messages;
   /** How long the final pose — on success, failure, cancel or error — stays visible before the screen is left; FACE_PAUSE_MS by default. */
@@ -38,10 +37,10 @@ export interface ScreenUiOptions {
 
 /**
  * The install flow in the full-screen shell: the intro, the mode menu, the
- * spinner and the summary are frames with the owl pinned left — happy while
- * asking, in love on success, shocked on a failure, an error or ctrl+c. The
- * summary is printed inline again once the screen is left, so the next steps
- * stay in the scrollback; the uninstall runs inline.
+ * spinner and a failed install are frames with the owl pinned left — blinking,
+ * and reading while keys arrive, as it asks, shocked on a failure, an error or ctrl+c. Once
+ * the screen is left, the owl in love or the warnings and the failure are
+ * printed inline, so they stay in the scrollback; the uninstall runs inline.
  */
 export class ScreenUi implements Ui {
   private readonly screen: Screen;
@@ -74,12 +73,15 @@ export class ScreenUi implements Ui {
     });
   }
 
-  /** Enters the screen and asks whether to install / update or uninstall, install preselected; ctrl+c holds the shocked owl, leaves the screen and rejects. */
+  /**
+   * Enters the screen and asks whether to install / update or uninstall, install preselected; ctrl+c holds the shocked owl, leaves the screen and rejects.
+   * The menu shows only the two choices — the inline renderer alone asks it with the modeTitle question.
+   */
   async chooseMode(): Promise<Mode> {
     this.screen.enter();
     try {
       return await this.prompts.select<Mode>({
-        message: this.messages.modeTitle,
+        message: "",
         choices: [
           { value: MODE_INSTALL, name: this.messages.modeInstall },
           { value: MODE_UNINSTALL, name: this.messages.modeUninstall },
@@ -114,22 +116,24 @@ export class ScreenUi implements Ui {
   }
 
   /**
-   * Draws the warnings, the report lines and the failure with the shocked owl
-   * or the outro with the owl in love, holds that frame, leaves the screen and
-   * prints the same summary inline. When a resize shrank the terminal below
-   * the minimum during the install, which is never interrupted, the screen is
-   * already left: the summary is printed inline and the size error thrown —
-   * after a successful install worded for a finished setup so nobody runs it
-   * again, after a failed one the usual size error.
+   * Leaves the screen and prints the warnings and the failure, or the owl in
+   * love with its speech bubble, inline; a failure is first drawn in the
+   * screen with the shocked owl and held for the pause. The lines of every
+   * file written are left out, as the project's diff shows them. When a
+   * resize shrank the terminal below the minimum during the install, which is
+   * never interrupted, the screen is already left: the summary is printed
+   * inline and the size error thrown — after a successful install worded for
+   * a finished setup so nobody runs it again, after a failed one the usual
+   * size error.
    */
   async installSummary(summary: InstallSummary): Promise<void> {
     try {
-      if (this.screen.isEntered) {
+      if (this.screen.isEntered && summary.failure !== undefined) {
         this.screen.render({
           breadcrumb: this.breadcrumb("done"),
-          content: this.summaryLines(summary),
+          content: failureLines(summary, summary.failure),
           help: "",
-          pose: summary.failure === undefined ? "love" : "shocked",
+          pose: "shocked",
         });
         await delay(this.pauseMs);
       }
@@ -196,23 +200,13 @@ export class ScreenUi implements Ui {
   private breadcrumb(state: GroupState): BreadcrumbGroup[] {
     return this.prompts.groupTitles.map((title) => ({ title, state }));
   }
-
-  private summaryLines(summary: InstallSummary): ContentLine[] {
-    const ending: ContentLine =
-      summary.failure === undefined
-        ? { text: fill(this.messages.outro, summary.outroValues) }
-        : { text: `${FAILURE_SYMBOL} ${summary.failure}`, style: "warning" };
-    return [
-      ...summary.warnings.map(warningLine),
-      ...summary.lines.map(reportLine),
-      { text: "" },
-      ending,
-    ];
-  }
 }
 
-function reportLine(line: ReportLine): ContentLine {
-  return line.warning ? warningLine(line.text) : { text: line.text };
+/** The warnings, then the failure, each marked by a symbol as well as colour. */
+function failureLines(summary: InstallSummary, failure: string): ContentLine[] {
+  const warnings = [...summary.warnings, ...summary.lines.filter((line) => line.warning).map((line) => line.text)];
+  const separator: ContentLine[] = warnings.length > 0 ? [{ text: "" }] : [];
+  return [...warnings.map(warningLine), ...separator, { text: `${FAILURE_SYMBOL} ${failure}`, style: "warning" }];
 }
 
 function warningLine(text: string): ContentLine {

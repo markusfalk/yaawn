@@ -822,7 +822,7 @@ describe("buildWizard", () => {
     const { wizard } = build([{ value: "ts", label: "TypeScript", selected: true }]);
 
     expect(wizard.groups.map((group) => group.sharing)).toEqual([
-      "Your choice of agents stays on this machine and is git-ignored. The agent links created for the chosen agents are shared with the team and meant to be committed.",
+      "Your choice of agents is shared with the team: the agent links created for the chosen agents are meant to be committed.",
       "The answers in this group are shared with the team and meant to be committed.",
       "The answers in this group stay on this machine and are git-ignored.",
     ]);

@@ -17,7 +17,7 @@ import {
   visibleLines,
 } from "../display/virtual-terminal.test-harness.js";
 import { type BuildInput, buildWizard, type RoleDir } from "./build.js";
-import { runWizard } from "./prompts.js";
+import { GroupJump, type PromptContext, runWizard } from "./prompts.js";
 import { ScreenPrompts } from "./screen-prompts.js";
 import { Wizard } from "./wizard.js";
 
@@ -28,6 +28,7 @@ const fallback = { repoAgents: [], verificationOpensPullRequest: true, languages
 const SPACE = " ";
 const UP = "\u001b[A";
 const LEFT = "\u001b[D";
+const RIGHT = "\u001b[C";
 const HOME = "\u001b[H";
 const END = "\u001b[F";
 const DELETE = "\u001b[3~";
@@ -230,50 +231,42 @@ describe("ScreenPrompts", () => {
         "Team content",
         "Overnight run",
         "Group 1 of 3 — Coding agents",
-        "Your choice of agents stays on this machine and is git-ignored. The agent links created for the chosen agents are shared with the team and meant to be committed.",
-        "Steps in this group:",
-        "Coding Agents",
+        "Your choice of agents is shared with the team: the agent links created for the chosen agents are meant to be committed.",
         "Step 1 of 1 — Coding Agents",
         "What coding agents does your team use in this project?",
         "GitHub Copilot",
-        "↑/↓ navigate · space select · enter submit · ctrl+c cancel",
+        "↑/↓ navigate · ←/→ group · space select · enter submit · ctrl+c cancel",
       ]),
     );
+    expect(frame).not.toContain("Steps in this group:");
   });
 
-  it("opens the Team content group with its sharing text and the steps asked in it", async () => {
+  it("opens the Team content group with its sharing text and no list of its steps", async () => {
     const frame = await stepFrame(realWizard(), "definition-of-done");
 
     expect(frame).toMatch(
       inOrder([
         "Group 2 of 3 — Team content",
         "The answers in this group are shared with the team and meant to be committed.",
-        "Steps in this group:",
-        "Definition of Done",
-        "Verification Commands",
-        "User Roles",
-        "GitHub Projects",
-        "Languages",
         "Step 1 of 5 — Definition of Done",
       ]),
     );
+    expect(frame).not.toContain("Steps in this group:");
+    expect(frame).not.toContain("GitHub Projects");
   });
 
-  it("opens the Overnight run group with its sharing text and the steps asked in it", async () => {
+  it("opens the Overnight run group with its sharing text and no list of its steps", async () => {
     const frame = await stepFrame(realWizard(), "stage-choices");
 
     expect(frame).toMatch(
       inOrder([
         "Group 3 of 3 — Overnight run",
         "The answers in this group stay on this machine and are git-ignored.",
-        "Steps in this group:",
-        "Overnight Stages",
-        "Review Perspectives",
-        "Review Cycles",
-        "Pull Request After Verification",
         "Step 1 of 4 — Overnight Stages",
       ]),
     );
+    expect(frame).not.toContain("Steps in this group:");
+    expect(frame).not.toContain("Pull Request After Verification");
   });
 
   it("keeps the Overnight run group opening above the first stage prompt with the keep hints and every agent", async () => {
@@ -283,8 +276,6 @@ describe("ScreenPrompts", () => {
       inOrder([
         "Group 3 of 3 — Overnight run",
         "The answers in this group stay on this machine and are git-ignored.",
-        "Steps in this group:",
-        "Pull Request After Verification",
         "Step 1 of 4 — Overnight Stages",
         "What agent, model and thinking effort should each overnight stage use?",
         "… text hidden — enlarge the terminal to see it",
@@ -295,17 +286,15 @@ describe("ScreenPrompts", () => {
     );
   });
 
-  it("keeps the Team content group opening above the first Definition of Done prompt with several current items", async () => {
+  it("keeps the Team content group opening above the first Definition of Done prompt with many current items", async () => {
     const frame = await firstPromptFrame(
-      definitionOfDoneWizard("# List\n- [ ] Tests pass\n- [ ] Docs updated\n- [ ] Changelog written\n"),
+      definitionOfDoneWizard(`# List\n${Array.from({ length: 12 }, (_, index) => `- [ ] Item ${index + 1}\n`).join("")}`),
     );
 
     expect(frame).toMatch(
       inOrder([
         "Group 2 of 3 — Team content",
         "The answers in this group are shared with the team and meant to be committed.",
-        "Steps in this group:",
-        "Languages",
         "Step 1 of 5 — Definition of Done",
         "… text hidden — enlarge the terminal to see it",
         "Definition of Done",
@@ -359,13 +348,13 @@ describe("ScreenPrompts", () => {
     const frame = await stepFrame(realWizard(), "review-cycles");
 
     expect(frame).toContain("Step 3 of 4 — Review Cycles");
-    expect(frame).not.toContain("Steps in this group:");
+    expect(frame).not.toContain("Group 3 of 3 — Overnight run");
   });
 
-  it("leaves a step that is not asked out of its group's step list", async () => {
+  it("leaves a step that is not asked out of its group's step count", async () => {
     const frame = await stepFrame(wizardWithoutVerificationCommands(), "definition-of-done");
 
-    expect(frame).not.toContain("Verification Commands");
+    expect(frame).toContain("Step 1 of 4 — Definition of Done");
   });
 
   it("counts only the asked steps of a group", async () => {
@@ -409,6 +398,38 @@ describe("ScreenPrompts", () => {
     await cancelAndLeave({ screen, input, result: finished });
 
     expect(terminal.text).not.toContain("\u001b]0;");
+  });
+
+  it.each<[string, (prompts: ScreenPrompts) => Promise<unknown>]>([
+    ["select", (prompts: ScreenPrompts) => prompts.select({ message: "Pick one", choices: PICKS })],
+    [
+      "checkbox",
+      (prompts: ScreenPrompts) =>
+        prompts.checkbox({ message: "Pick one", choices: PICKS.map((pick) => ({ ...pick, checked: false })) }),
+    ],
+  ])("sets the choices of a %s one blank row apart from its question", async (_kind, ask) => {
+    const { screen, terminal, input, result } = asked(ask);
+
+    await nextTick();
+    const rows = visibleLines(terminal.text, terminal);
+    await cancelAndLeave({ screen, input, result });
+
+    const question = rows.findIndex((row) => row.includes("Pick one"));
+    const contentColumn = rows[question]?.indexOf("Pick one") ?? 0;
+    const content = rows.map((row) => row.slice(contentColumn).trim());
+    expect(content.slice(question, question + 3)).toEqual(["Pick one", "", expect.stringContaining("First")]);
+  });
+
+  it("shows a filled radio button in front of the focused choice of a select and empty ones in front of the others", async () => {
+    const { screen, terminal, input, result } = asked((prompts) =>
+      prompts.select({ message: "Pick one", choices: PICKS }),
+    );
+
+    input.write(UP);
+    const frame = await lastFrame(terminal);
+    await cancelAndLeave({ screen, input, result });
+
+    expect(frame).toMatch(inOrder(["○ First", "● Second"]));
   });
 
   it("shows the choices help bar on a select", async () => {
@@ -699,7 +720,7 @@ describe("ScreenPrompts", () => {
     await cancelAndLeave(onScreen);
 
     expect(frame).toContain("Step 1 of 5 — Definition of Done");
-    expect(frame).not.toContain("Steps in this group:");
+    expect(frame).not.toContain("Group 2 of 3 — Team content");
   });
 
   it("shows the current items with the ones added in this run above the question", async () => {
@@ -734,7 +755,7 @@ describe("ScreenPrompts", () => {
     const frame = await lastFrame(terminal);
     await cancelAndLeave({ screen, input, result });
 
-    expect(frame).toContain("› Choice 20");
+    expect(frame).toContain("› ● Choice 20");
   });
 
   it("says how many choices are hidden below a long list", async () => {
@@ -766,5 +787,209 @@ describe("ScreenPrompts", () => {
     await cancelAndLeave({ screen, input, result });
 
     expect(frame).toMatch(inOrder(["Pick one", "… 3 more", "Choice 4"]));
+  });
+});
+
+/** The context of a prompt asked as the step with sectionId of the real wizard. */
+function stepContext(sectionId: string): PromptContext {
+  const wizard = realWizard();
+  const section = wizard.sections.find((candidate) => candidate.id === sectionId);
+  if (section === undefined) {
+    throw new Error(`the wizard asks no section ${sectionId}`);
+  }
+  return { step: { section, groups: wizard.groups } };
+}
+
+/** The title of the target group a prompt's GroupJump names, or the prompt's answer when it settled without one. */
+async function jumpTitle(result: Promise<unknown>): Promise<unknown> {
+  const settled = await result;
+  return settled instanceof GroupJump ? settled.target.title : settled;
+}
+
+/** Writes every key once the prompt before it waits for a key. */
+async function pressed(onScreen: OnScreen, keys: readonly string[]): Promise<void> {
+  for (const key of keys) {
+    await lastFrame(onScreen.terminal);
+    onScreen.input.write(key);
+  }
+}
+
+/** Runs the real wizard on screen, presses keys in order and returns its result; throws when the wizard failed. */
+async function wizardResult(keys: readonly string[]): Promise<unknown> {
+  const onScreen = wizardOnScreen(realWizard());
+  await pressed(onScreen, keys);
+  const result = await onScreen.result;
+  onScreen.screen.leave();
+  if (result instanceof Error) {
+    throw result;
+  }
+  return result;
+}
+
+/**
+ * Enter on every prompt of the real wizard from the Definition of Done's
+ * next item on: each list ends on an empty item and each choice is kept —
+ * five in Team content, then eight in Overnight run, one per stage.
+ */
+const KEEP_FROM_DEFINITION_OF_DONE = Array.from({ length: 13 }, () => ENTER);
+/** The prompts of KEEP_FROM_DEFINITION_OF_DONE in Team content. */
+const TEAM_CONTENT_PROMPTS = 5;
+
+describe("ScreenPrompts group keys", () => {
+  it.each<[string, (prompts: ScreenPrompts, context: PromptContext) => Promise<unknown>]>([
+    ["select", (prompts, context) => prompts.select({ message: "Pick one", choices: PICKS }, context)],
+    [
+      "checkbox",
+      (prompts, context) =>
+        prompts.checkbox({ message: "Pick", choices: PICKS.map((pick) => ({ ...pick, checked: true })) }, context),
+    ],
+    ["text input with nothing typed", (prompts, context) => prompts.input({ message: "Your answer" }, context)],
+  ])("leaves a Team content %s for Overnight run on right", async (_kind, ask) => {
+    const { screen, terminal, input, result } = asked((prompts) => ask(prompts, stepContext("languages")));
+
+    await lastFrame(terminal);
+    input.write(RIGHT);
+    const title = await jumpTitle(result);
+    screen.leave();
+
+    expect(title).toBe("Overnight run");
+  });
+
+  it("leaves a Team content select for Coding agents on left", async () => {
+    const { screen, terminal, input, result } = asked((prompts) =>
+      prompts.select({ message: "Pick one", choices: PICKS }, stepContext("languages")),
+    );
+
+    await lastFrame(terminal);
+    input.write(LEFT);
+    const title = await jumpTitle(result);
+    screen.leave();
+
+    expect(title).toBe("Coding agents");
+  });
+
+  it("moves the caret with left once text is typed instead of leaving the group", async () => {
+    const { screen, input, result } = asked((prompts) =>
+      prompts.input({ message: "Your answer" }, stepContext("definition-of-done")),
+    );
+
+    input.write("abd" + LEFT + "c" + RIGHT + "e" + ENTER);
+    const answer = await result;
+    screen.leave();
+
+    expect(answer).toBe("abcde");
+  });
+
+  it("stays in the first group on left", async () => {
+    const { screen, input, result } = asked((prompts) =>
+      prompts.select({ message: "Pick one", choices: PICKS }, stepContext("agents")),
+    );
+
+    input.write(LEFT + DOWN + ENTER);
+    const answer = await result;
+    screen.leave();
+
+    expect(answer).toBe("second");
+  });
+
+  it("stays in the last group on right", async () => {
+    const { screen, input, result } = asked((prompts) =>
+      prompts.select({ message: "Pick one", choices: PICKS }, stepContext("verification-opens-pull-request")),
+    );
+
+    input.write(RIGHT + DOWN + ENTER);
+    const answer = await result;
+    screen.leave();
+
+    expect(answer).toBe("second");
+  });
+
+  it("leaves no group from a prompt asked outside the wizard", async () => {
+    const { screen, input, result } = asked((prompts) => prompts.select({ message: "Pick one", choices: PICKS }));
+
+    input.write(RIGHT + LEFT + DOWN + ENTER);
+    const answer = await result;
+    screen.leave();
+
+    expect(answer).toBe("second");
+  });
+
+  it("shows the group keys in the choices help bar of a wizard step", async () => {
+    const { screen, terminal, input, result } = asked((prompts) =>
+      prompts.select({ message: "Pick one", choices: PICKS }, stepContext("languages")),
+    );
+
+    const help = await helpBar(terminal);
+    await cancelAndLeave({ screen, input, result });
+
+    expect(help).toBe("↑/↓ navigate · ←/→ group · space select · enter submit · ctrl+c cancel");
+  });
+
+  it("shows the group keys in the text help bar of a wizard step", async () => {
+    const { screen, terminal, input, result } = asked((prompts) =>
+      prompts.input({ message: "Your answer" }, stepContext("definition-of-done")),
+    );
+
+    const help = await helpBar(terminal);
+    await cancelAndLeave({ screen, input, result });
+
+    expect(help).toBe("←/→ group · enter submit · ctrl+c cancel");
+  });
+});
+
+describe("runWizard group keys", () => {
+  it("opens the first step of the next group on right", async () => {
+    const onScreen = wizardOnScreen(realWizard());
+
+    await pressed(onScreen, [RIGHT]);
+    const frame = await lastFrame(onScreen.terminal);
+    await cancelAndLeave(onScreen);
+
+    expect(frame).toMatch(inOrder(["Group 2 of 3 — Team content", "Step 1 of 5 — Definition of Done"]));
+  });
+
+  it("keeps the answers of the steps right skips, as if each was submitted unchanged", async () => {
+    const answered = await wizardResult([ENTER, "Tests pass", ENTER, ...KEEP_FROM_DEFINITION_OF_DONE]);
+
+    const skipped = await wizardResult([ENTER, "Tests pass", ENTER, RIGHT, ...KEEP_FROM_DEFINITION_OF_DONE.slice(TEAM_CONTENT_PROMPTS)]);
+
+    expect(skipped).toEqual(answered);
+  });
+
+  it("asks the previous group again with its items kept on left", async () => {
+    const onScreen = wizardOnScreen(realWizard());
+
+    await pressed(onScreen, [ENTER, "Tests pass", ENTER, RIGHT, LEFT]);
+    const frame = await lastFrame(onScreen.terminal);
+    await cancelAndLeave(onScreen);
+
+    expect(frame).toMatch(
+      inOrder(["Group 2 of 3 — Team content", "Step 1 of 5 — Definition of Done", "Current items:", "Tests pass"]),
+    );
+  });
+
+  it("preselects the stage agent chosen before leaving the group and coming back", async () => {
+    const onScreen = wizardOnScreen(realWizard());
+
+    await pressed(onScreen, [DOWN, SPACE, ENTER, ...KEEP_FROM_DEFINITION_OF_DONE.slice(0, TEAM_CONTENT_PROMPTS), DOWN, ENTER, LEFT, RIGHT]);
+    const frame = await lastFrame(onScreen.terminal);
+    await cancelAndLeave(onScreen);
+
+    expect(frame).toMatch(inOrder(["implement agent", "○ GitHub Copilot", "● Claude Code"]));
+  });
+
+  it("adds an item kept across leaving and asking its group again only once", async () => {
+    const result = await wizardResult([
+      ENTER,
+      "Tests pass",
+      ENTER,
+      RIGHT,
+      LEFT,
+      ...KEEP_FROM_DEFINITION_OF_DONE,
+    ]);
+
+    expect(result).toMatchObject({
+      changes: expect.arrayContaining([expect.objectContaining({ fileName: "yaawn-definition-of-done.md", added: 1 })]),
+    });
   });
 });

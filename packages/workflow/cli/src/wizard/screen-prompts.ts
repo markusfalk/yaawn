@@ -8,6 +8,7 @@ import {
 } from "../display/index.js";
 import {
   type CheckboxChoice,
+  GroupJump,
   INVALID_INPUT_MESSAGE,
   type PromptContext,
   type Prompts,
@@ -18,8 +19,13 @@ import type { Section } from "./section.js";
 import type { WizardGroup } from "./wizard.js";
 
 const POINTER = "›";
+/** Spaces in front of every choice; a terminal without colour marks the focused one in them. */
+const CHOICE_INDENT = 2;
 const CHECKED = "◼";
 const UNCHECKED = "◻";
+/** A select's radio buttons: filled in front of the focused choice, the one enter picks; single-width geometric shapes like the boxes. */
+const RADIO_ON = "●";
+const RADIO_OFF = "○";
 /** In front of the typed text; the terminal cursor shows where the next key types. */
 const INPUT_PREFIX = `${POINTER} `;
 const LIST_INDENT = 2;
@@ -52,6 +58,18 @@ type Outcome<Value> = { readonly value: Value } | undefined;
 /** What a prompt does with a key: settle it now, later, or leave it open. */
 type KeyHandler<Value> = (key: Key) => Outcome<Value> | Promise<Outcome<Value>>;
 
+/** A prompt kind's help bars: alone outside the wizard or in a wizard of one group, inGroups in a wizard step that can switch groups. */
+interface HelpTexts {
+  readonly alone: string;
+  readonly inGroups: string;
+}
+
+/** The keys that leave a wizard step's group, by key name, with the offset of the group they jump to. */
+const GROUP_KEYS: ReadonlyMap<string, number> = new Map([
+  ["left", -1],
+  ["right", 1],
+]);
+
 /**
  * The wizard's prompts drawn in the full-screen shell: every prompt redraws
  * the whole frame with the breadcrumb of the groups, the group opening on the
@@ -67,6 +85,9 @@ type KeyHandler<Value> = (key: Key) => Outcome<Value> | Promise<Outcome<Value>>;
  * home and end move that cursor, typing inserts at it, backspace removes the
  * character before it and delete the one after it. Space and enter both
  * submit the focused choice of a select.
+ * In a wizard step, left and right reject the prompt with a GroupJump to the
+ * group before or after the step's group, if there is one; a text input
+ * takes them that way only while nothing is typed.
  * The breadcrumb's group titles start as the given groups and become the
  * asked groups of the wizard once its first prompt arrives; a prompt asked
  * outside the wizard shows them all as upcoming, and groupTitles hands them
@@ -103,17 +124,18 @@ export class ScreenPrompts implements Prompts {
     const { choices } = config;
     let cursor = Math.max(0, choices.findIndex((choice) => choice.value === config.default));
     const body = (): ContentLine[] => [
-      { text: config.message },
+      ...listHeadingLines(config.message),
       ...this.windowLines(choices, cursor, config.maxItems ?? DEFAULT_MAX_ITEMS, (choice, index) => [
-        choiceLine(choice.name, index === cursor),
+        radioLine(choice.name, index === cursor),
       ]),
     ];
-    return this.interact<Value>(context, body, this.messages.screenHelpChoices, (key) => {
+    const handle: KeyHandler<Value> = (key) => {
       cursor = moved(cursor, key, choices.length);
       const chosen = choices[cursor];
       const picked = isSubmit(key) || key.name === "space";
       return picked && chosen !== undefined ? { value: chosen.value } : undefined;
-    });
+    };
+    return this.interact<Value>(context, body, this.choicesHelp, withGroupJumps(context?.step, handle));
   }
 
   checkbox<Value>(
@@ -129,13 +151,13 @@ export class ScreenPrompts implements Prompts {
     let cursor = 0;
     let warning = "";
     const body = (): ContentLine[] => [
-      { text: config.message },
+      ...listHeadingLines(config.message),
       ...this.windowLines(choices, cursor, DEFAULT_MAX_ITEMS, (choice, index) =>
         checkboxLines(choice, checked[index] === true, index === cursor),
       ),
       ...warningLines(warning),
     ];
-    return this.interact<Value[]>(context, body, this.messages.screenHelpChoices, (key) => {
+    const handle: KeyHandler<Value[]> = (key) => {
       cursor = moved(cursor, key, choices.length);
       if (key.name === "space") {
         checked[cursor] = checked[cursor] !== true;
@@ -147,7 +169,8 @@ export class ScreenPrompts implements Prompts {
       const missing = (config.required ?? true) && values.length === 0;
       warning = missing ? this.messages.noneSelected : "";
       return missing ? undefined : { value: values };
-    });
+    };
+    return this.interact<Value[]>(context, body, this.choicesHelp, withGroupJumps(context?.step, handle));
   }
 
   input(
@@ -161,7 +184,7 @@ export class ScreenPrompts implements Prompts {
     let typed: TypedText = { characters: [], caret: 0 };
     let warning = "";
     const body = (): ContentLine[] => [
-      { text: config.message },
+      { text: config.message, style: "heading" },
       typedLine(typed, config.default),
       ...warningLines(warning),
     ];
@@ -172,23 +195,31 @@ export class ScreenPrompts implements Prompts {
       warning = verdict === true ? "" : typeof verdict === "string" ? verdict : INVALID_INPUT_MESSAGE;
       return verdict === true ? { value: answer === "" ? (config.default ?? "") : answer } : undefined;
     };
-    return this.interact<string>(context, body, this.messages.screenHelpText, (key) => {
+    const handle: KeyHandler<string> = (key) => {
       if (isSubmit(key)) {
         return submit();
       }
       typed = edited(typed, key);
       return undefined;
-    });
+    };
+    const textHelp = { alone: this.messages.screenHelpText, inGroups: this.messages.screenHelpGroupText };
+    const nothingTyped = (): boolean => typed.characters.length === 0;
+    return this.interact<string>(context, body, textHelp, withGroupJumps(context?.step, handle, nothingTyped));
   }
 
-  /** Builds the prompt's frame, then draws it with the body and reads keys until handle settles the prompt. */
+  private get choicesHelp(): HelpTexts {
+    return { alone: this.messages.screenHelpChoices, inGroups: this.messages.screenHelpGroupChoices };
+  }
+
+  /** Builds the prompt's frame, then draws it with the body and the help bar that fits the step, and reads keys until handle settles the prompt. */
   private interact<Value>(
     context: PromptContext | undefined,
     body: () => readonly ContentLine[],
-    help: string,
+    helpTexts: HelpTexts,
     handle: KeyHandler<Value>,
   ): Promise<Value> {
     const step = context?.step;
+    const help = (step?.groups.length ?? 0) > 1 ? helpTexts.inGroups : helpTexts.alone;
     const previousSection = this.askedSection;
     this.askedSection = step?.section;
     const frame = this.frameOf(step, previousSection);
@@ -260,9 +291,6 @@ export class ScreenPrompts implements Prompts {
         style: "title",
       },
       { text: group.sharing },
-      { text: "" },
-      { text: this.messages.screenGroupSteps, style: "muted" },
-      ...group.sections.map((section) => ({ text: section.title, indent: LIST_INDENT })),
       { text: "" },
     ];
   }
@@ -378,6 +406,35 @@ class KeyReading<Value> {
   }
 }
 
+/**
+ * The handler with left and right first leaving a wizard step's group for
+ * the group before or after it, while idle; without such a group, outside
+ * the wizard or while not idle, the keys go to handle.
+ */
+function withGroupJumps<Value>(
+  step: PromptStep | undefined,
+  handle: KeyHandler<Value>,
+  idle: () => boolean = () => true,
+): KeyHandler<Value> {
+  return (key) => {
+    const target = idle() ? jumpTarget(step, key) : undefined;
+    if (target !== undefined) {
+      throw new GroupJump(target);
+    }
+    return handle(key);
+  };
+}
+
+/** The group key's group next to the step's group; undefined for another key, a step in no group or no group there. */
+function jumpTarget(step: PromptStep | undefined, key: Key): WizardGroup | undefined {
+  const offset = GROUP_KEYS.get(key.name ?? "");
+  const position = step === undefined ? undefined : positionOf(step);
+  if (offset === undefined || position === undefined) {
+    return undefined;
+  }
+  return step?.groups[position.groupIndex + offset];
+}
+
 function positionOf(step: PromptStep): Position | undefined {
   const groupIndex = step.groups.findIndex((group) => group.sections.includes(step.section));
   const group = step.groups[groupIndex];
@@ -407,15 +464,26 @@ function hintLine(hint: string): ContentLine {
   return { text: hint, style: "muted" };
 }
 
+/** The question above a choice list and a blank line that sets the list apart; nothing for an empty question. */
+function listHeadingLines(message: string): ContentLine[] {
+  return message === "" ? [] : [{ text: message, style: "heading" }, { text: "" }];
+}
+
+/** The choice, underlined while focused, so moving the focus changes no character of the list. */
 function choiceLine(name: string, focused: boolean): ContentLine {
-  return { text: `${focused ? POINTER : " "} ${name}`, style: focused ? "title" : "plain" };
+  return { text: name, indent: CHOICE_INDENT, style: focused ? "selected" : "plain" };
+}
+
+/** The choice of a select with its radio button, filled while focused. */
+function radioLine(name: string, focused: boolean): ContentLine {
+  return choiceLine(`${focused ? RADIO_ON : RADIO_OFF} ${name}`, focused);
 }
 
 /** The choice with its box, and its hint below it while it is focused. */
 function checkboxLines<Value>(choice: CheckboxChoice<Value>, checked: boolean, focused: boolean): ContentLine[] {
   const line = choiceLine(`${checked ? CHECKED : UNCHECKED} ${choice.name}`, focused);
   const hint = choice.hint ?? "";
-  return focused && hint !== "" ? [line, { text: hint, style: "muted", indent: LIST_INDENT * 2 }] : [line];
+  return focused && hint !== "" ? [line, { text: hint, style: "muted", indent: CHOICE_INDENT + LIST_INDENT }] : [line];
 }
 
 /**

@@ -2,9 +2,15 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../config/index.js";
-import type { OwlPose } from "./owl.js";
+import {
+  BLINK_CLOSED_MS,
+  BLINK_MIN_INTERVAL_MS,
+  type OwlFace,
+  READING_INTERVAL_MS,
+  READING_TIMEOUT_MS,
+} from "./owl.js";
 import { type GroupState, Screen, type ScreenFrame, TerminalTooSmallError } from "./screen.js";
 import { FakeTerminal, screenText } from "./virtual-terminal.test-harness.js";
 
@@ -74,14 +80,15 @@ function drawnScreen(content: readonly string[]): { screen: Screen; terminal: Fa
   return { screen, terminal };
 }
 
-function screenOn(terminal: FakeTerminal): Screen {
+function screenOn(terminal: FakeTerminal, input = new PassThrough(), env: NodeJS.ProcessEnv = {}): Screen {
   return new Screen({
     messages: config.wizard.messages,
     output: terminal,
-    input: new PassThrough(),
+    input,
     brandColor: config.settings.brandColor,
-    env: {},
+    env,
     exitEmitter: new EventEmitter(),
+    random: () => 0,
   });
 }
 
@@ -285,8 +292,7 @@ describe("Screen", () => {
     expect(terminal.text).toContain(`${ESC}[30;3H${ERASE_TO_END_OF_LINE}${HELP}`);
   });
 
-  it.each<[OwlPose, string]>([
-    ["happy", "(^,^)"],
+  it.each<[OwlFace, string]>([
     ["love", "(♥,♥)"],
     ["shocked", "(x,x)"],
   ])("draws the %s owl in the owl panel", (pose, face) => {
@@ -297,12 +303,37 @@ describe("Screen", () => {
     expect(terminal.text).toContain(`${OWL_FACE_ROW}${face}`);
   });
 
-  it("draws the happy owl when the frame names no pose", () => {
+  it("underlines only the text of the focused choice, never its indent or padding, on a terminal with colours", () => {
+    const { screen, terminal } = enteredScreen(new BasicColourTerminal());
+    terminal.text = "";
+    screen.render({ breadcrumb: [], content: [{ text: "Claude Code", indent: 2, style: "selected" }], help: "" });
+    screen.leave();
+
+    expect(terminal.text).toContain(`  ${ESC}[4m${bold("Claude Code")}${ESC}[24m `);
+  });
+
+  it("marks the focused choice with a pointer in its indent on a terminal without colours", () => {
+    const { screen, terminal } = enteredScreen();
+    screen.render({ breadcrumb: [], content: [{ text: "Claude Code", indent: 2, style: "selected" }], help: "" });
+
+    expect(screenText(terminal.text, terminal)).toContain("› Claude Code");
+  });
+
+  it("draws a heading bold without the brand colour on a terminal with colours", () => {
+    const { screen, terminal } = enteredScreen(new BasicColourTerminal());
+    terminal.text = "";
+    screen.render({ breadcrumb: [], content: [{ text: "implement agent", style: "heading" }], help: "" });
+    screen.leave();
+
+    expect(terminal.text).toContain(bold("implement agent"));
+  });
+
+  it("draws the owl with open eyes when the frame names no pose", () => {
     const { screen, terminal } = enteredScreen();
 
     screen.render({ breadcrumb: [], content: [], help: "" });
 
-    expect(terminal.text).toContain(`${OWL_FACE_ROW}(^,^)`);
+    expect(terminal.text).toContain(`${OWL_FACE_ROW}(◉,◉)`);
   });
 
   it("redraws the last frame with the shocked owl", () => {
@@ -378,7 +409,7 @@ describe("Screen", () => {
 
     screen.render({ breadcrumb: [], content: [{ text: "Question" }], help: HELP });
 
-    expect(stripVTControlCharacters(terminal.text)).toMatch(/\(\^,\^\)[\s\S]*Question[\s\S]*ctrl\+c cancel/);
+    expect(stripVTControlCharacters(terminal.text)).toMatch(/\(◉,◉\)[\s\S]*Question[\s\S]*ctrl\+c cancel/);
   });
 
   it.each<[string, ScreenFrame]>([
@@ -420,6 +451,111 @@ describe("Screen", () => {
     const screen = screenOn(terminal);
 
     expect(() => screen.enter()).toThrow(TerminalTooSmallError);
+    expect(terminal.text).toBe("");
+  });
+});
+
+describe("Screen: the owl's eyes", () => {
+  const CARET_PLACEMENT = `${ESC}[3;20H${SHOW_CURSOR}`;
+  const QUESTION: ScreenFrame = { breadcrumb: [], content: [{ text: "Name: abc", caret: 6 }], help: HELP };
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A screen on a fake 80×24 terminal reading keys from input, entered and showing QUESTION; the terminal's record starts empty after it. */
+  function askingScreen(env: NodeJS.ProcessEnv = {}): { screen: Screen; terminal: FakeTerminal; pressKey: () => void } {
+    vi.useFakeTimers();
+    const terminal = new FakeTerminal();
+    const input = new PassThrough();
+    const screen = screenOn(terminal, input, env);
+    screen.enter();
+    screen.readKeys(() => undefined);
+    screen.render(QUESTION);
+    terminal.text = "";
+    return { screen, terminal, pressKey: () => input.emit("keypress", "a", { name: "a" }) };
+  }
+
+  it("redraws only the owl's face with closed eyes, then puts the caret back, when it blinks", () => {
+    const { terminal } = askingScreen();
+
+    vi.advanceTimersByTime(BLINK_MIN_INTERVAL_MS);
+
+    expect(terminal.text).toBe(`${OWL_FACE_ROW}(‿,‿)${CARET_PLACEMENT}`);
+  });
+
+  it("opens the eyes again after a blink", () => {
+    const { terminal } = askingScreen();
+    vi.advanceTimersByTime(BLINK_MIN_INTERVAL_MS);
+    terminal.text = "";
+
+    vi.advanceTimersByTime(BLINK_CLOSED_MS);
+
+    expect(terminal.text).toBe(`${OWL_FACE_ROW}(◉,◉)${CARET_PLACEMENT}`);
+  });
+
+  it("reads left, then right, while keys arrive", () => {
+    const { terminal, pressKey } = askingScreen();
+
+    pressKey();
+    const left = terminal.text;
+    terminal.text = "";
+    vi.advanceTimersByTime(READING_INTERVAL_MS);
+
+    expect([left, terminal.text]).toEqual([
+      `${OWL_FACE_ROW}(.,.)${CARET_PLACEMENT}`,
+      `${OWL_FACE_ROW}(.⹁.)${CARET_PLACEMENT}`,
+    ]);
+  });
+
+  it("keeps reading while keys keep arriving within the timeout", () => {
+    const { terminal, pressKey } = askingScreen();
+    pressKey();
+    vi.advanceTimersByTime(READING_TIMEOUT_MS - 1);
+    pressKey();
+    terminal.text = "";
+
+    vi.advanceTimersByTime(READING_TIMEOUT_MS - 1);
+
+    expect(terminal.text).not.toContain("(◉,◉)");
+  });
+
+  it("opens the eyes again once no key arrived for the timeout", () => {
+    const { terminal, pressKey } = askingScreen();
+    pressKey();
+    terminal.text = "";
+
+    vi.advanceTimersByTime(READING_TIMEOUT_MS);
+
+    expect(terminal.text.endsWith(`${OWL_FACE_ROW}(◉,◉)${CARET_PLACEMENT}`)).toBe(true);
+  });
+
+  it.each<OwlFace>(["love", "shocked"])("holds still once the owl shows its %s face", (pose) => {
+    const { screen, terminal, pressKey } = askingScreen();
+    screen.showPose(pose);
+    terminal.text = "";
+
+    pressKey();
+    vi.advanceTimersByTime(READING_TIMEOUT_MS + BLINK_MIN_INTERVAL_MS * 2);
+
+    expect(terminal.text).toBe("");
+  });
+
+  it("stops the eyes when the screen is left", () => {
+    const { screen } = askingScreen();
+
+    screen.leave();
+
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("holds the eyes still on a terminal that asks for accessible output", () => {
+    const { terminal, pressKey } = askingScreen({ ACCESSIBLE: "1" });
+
+    pressKey();
+    vi.advanceTimersByTime(BLINK_MIN_INTERVAL_MS * 2);
+
+    expect(vi.getTimerCount()).toBe(0);
     expect(terminal.text).toBe("");
   });
 });

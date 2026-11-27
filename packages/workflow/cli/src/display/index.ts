@@ -1,5 +1,5 @@
 export { PROMPT_CANCELLED_NAME, promptCancelled } from "./cancellation.js";
-export { FACE_PAUSE_MS, type OwlFace, type OwlInput, type OwlPose } from "./owl.js";
+export { FACE_PAUSE_MS, type OwlFace, type OwlInput } from "./owl.js";
 export { Renderer, type Output } from "./renderer.js";
 export {
   MODE_INSTALL,

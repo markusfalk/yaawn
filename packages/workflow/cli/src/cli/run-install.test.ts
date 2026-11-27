@@ -68,7 +68,7 @@ const SPEECH_TEXT = "Let me help you setup yaawn.";
 
 const OWL_EYES_OPEN = `,___,    ╭${"─".repeat(SPEECH_TEXT.length + 2)}╮\n(◉,◉)   < ${SPEECH_TEXT}  │\n(   )    ╰${"─".repeat(SPEECH_TEXT.length + 2)}╯\n-"-"-\n`;
 
-const LOVE_SPEECH_TEXT = "All done. Happy coding!";
+const LOVE_SPEECH_TEXT = "Start your first story with /yaawn-refine";
 
 const OWL_IN_LOVE = `,___,    ╭${"─".repeat(LOVE_SPEECH_TEXT.length + 2)}╮\n(♥,♥)   < ${LOVE_SPEECH_TEXT}  │\n(   )    ╰${"─".repeat(LOVE_SPEECH_TEXT.length + 2)}╯\n-"-"-\n`;
 
@@ -638,21 +638,6 @@ describe("run: install", () => {
       ".github/instructions/yaawn",
       "../../.yaawn/instructions",
     );
-    expect(copilot.stdout).toContain(
-      fill(harness.messages().linkCreated, {
-        path: ".github/skills",
-        target: "../.yaawn/skills",
-      }),
-    );
-    expect(
-      copilot.stdout.split(
-        fill(harness.messages().synced, { target: ".yaawn" }),
-      ).length - 1,
-    ).toBe(1);
-    expect(copilot.stdout).toContain(
-      fill(harness.messages().synced, { target: ".github" }),
-    );
-    expect(copilot.stdout).not.toMatch(/Synced (agents|yaawn|github)\//);
 
     const claude = await harness.run(["--agent", "claude"], {
       mode: MODE_INSTALL,
@@ -832,12 +817,16 @@ describe("run: install", () => {
     expect(code).toBe(EXIT_ERROR);
   });
 
-  it("ends the outro with the closing note", async () => {
+  it("leaves the written files out of the output, as the project's diff shows them", async () => {
     const { stdout } = await harness.run([]);
 
-    expect(stdout).toContain(
-      "The choice of coding agents and the overnight run answers stay on this machine and are not shared; each teammate sets them on their own machine.",
+    expect(stdout).not.toContain(
+      fill(harness.messages().linkCreated, {
+        path: ".github/skills",
+        target: "../.yaawn/skills",
+      }),
     );
+    expect(stdout).not.toContain(fill(harness.messages().synced, { target: ".yaawn" }));
   });
 
   it("shows the owl with open eyes before the welcome", async () => {
@@ -862,7 +851,7 @@ describe("run: install", () => {
   it("shows the love speech bubble next to the in-love owl", async () => {
     const outcome = await harness.run([]);
 
-    expect(outcome.stdout).toContain("All done. Happy coding!");
+    expect(outcome.stdout).toContain("Start your first story with /yaawn-refine");
   });
 
   it("links the Vibe skills folder without touching AGENTS.md", async () => {

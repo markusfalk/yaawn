@@ -6,17 +6,14 @@ const SITTING_EYES_CLOSED = [",___,", "(‿,‿)", "(   )", '-"-"-'];
 const READING_EYES_LEFT = [",___,", "(.,.)", "(   )", '-"-"-'];
 const READING_EYES_RIGHT = [",___,", "(.⹁.)", "(   )", '-"-"-'];
 
-type Frame = readonly string[];
+/** The lines of one owl drawing, top to bottom. */
+export type Frame = readonly string[];
 
 /** The final face the owl shows when it stops: love on success, shocked on failure. */
 export type OwlFace = "love" | "shocked";
 
-/** How the owl the full-screen setup pins sits: happy while asking, in love on success, shocked on cancel or error. */
-export type OwlPose = "happy" | OwlFace;
-
-/** The sitting owl of every pose; the final faces of the animated owl are among them. */
-export const SITTING_POSES: Readonly<Record<OwlPose, Frame>> = {
-  happy: [",___,", "(^,^)", "(   )", '-"-"-'],
+/** The sitting owl of every final face. */
+export const SITTING_POSES: Readonly<Record<OwlFace, Frame>> = {
   love: [",___,", "(♥,♥)", "(   )", '-"-"-'],
   shocked: [",___,", "(x,x)", "(   )", '-"-"-'],
 };
@@ -53,7 +50,7 @@ const SPEECH_BUBBLE: readonly string[] = [
   ` ╰${"─".repeat(SPEECH_TEXT.length + 2)}╯`,
 ];
 /** The speech bubble drawn next to the owl's love face on success. */
-const LOVE_SPEECH_TEXT = "All done. Happy coding!";
+const LOVE_SPEECH_TEXT = "Start your first story with /yaawn-refine";
 const LOVE_SPEECH_BUBBLE: readonly string[] = [
   ` ╭${"─".repeat(LOVE_SPEECH_TEXT.length + 2)}╮`,
   `< ${LOVE_SPEECH_TEXT}  │`,
@@ -204,6 +201,20 @@ export class Owl {
     this.releaseRegion(face === undefined ? undefined : SITTING_POSES[face]);
   }
 
+  /**
+   * Shows face with its speech bubble as the owl's last word: stops a
+   * running owl with it, holding it for pauseMs, or prints it as one static
+   * frame when the owl never started — as after the full-screen setup.
+   */
+  finish(face: OwlFace, pauseMs = 0): void {
+    if (this.state !== "idle") {
+      this.stop(face, pauseMs);
+      return;
+    }
+    this.state = "stopped";
+    this.printInline(SITTING_POSES[face], face === "love" ? LOVE_SPEECH_BUBBLE : undefined);
+  }
+
   /** Shows the shocked face with an "Are you really sure?" speech bubble and stops animating, but keeps the region so prompts render below. Call stop() to tear down. */
   unsure(): void {
     if (this.state === "idle" || this.state === "stopped") {
@@ -221,7 +232,7 @@ export class Owl {
     this.draw(SITTING_POSES.shocked, UNSURE_SPEECH_BUBBLE);
   }
 
-  /** Shows the in-love face with an "All done. Happy coding!" speech bubble and stops animating, but keeps the region so the summary renders below. Call stop() to tear down. */
+  /** Shows the in-love face with its "Start your first story" speech bubble and stops animating, but keeps the region so the summary renders below. Call stop() to tear down. */
   showLove(): void {
     if (this.state === "idle" || this.state === "stopped") {
       return;
@@ -420,16 +431,116 @@ export class Owl {
   }
 }
 
+/**
+ * The eyes of the owl the full-screen setup pins: open and blinking while
+ * idle, reading left and right while keys arrive, until READING_TIMEOUT_MS
+ * pass without one. Every frame change is reported to onChange; the timers
+ * are unref'd, so the eyes never keep the process alive.
+ */
+export class OwlEyes {
+  private current: Frame = SITTING_EYES_OPEN;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readingTimer: ReturnType<typeof setTimeout> | undefined;
+  private running = false;
+
+  /** random returns a number in [0, 1) that spreads the blinks; Math.random by default. */
+  constructor(
+    private readonly onChange: () => void,
+    private readonly random: () => number = Math.random,
+  ) {}
+
+  /** The frame the eyes show now. */
+  get frame(): Frame {
+    return this.current;
+  }
+
+  /** Starts blinking with the eyes open; does nothing while the eyes run. */
+  start(): void {
+    if (this.running) {
+      return;
+    }
+    this.running = true;
+    this.scheduleBlink();
+  }
+
+  /** Reads, or keeps reading, until READING_TIMEOUT_MS pass without another call; does nothing while stopped. */
+  read(): void {
+    if (!this.running) {
+      return;
+    }
+    if (this.readingTimer === undefined) {
+      this.look(READING_EYES_LEFT);
+    }
+    clearTimeout(this.readingTimer);
+    this.readingTimer = unrefd(() => {
+      this.readingTimer = undefined;
+      this.show(SITTING_EYES_OPEN);
+      this.scheduleBlink();
+    }, READING_TIMEOUT_MS);
+  }
+
+  /** Stops every timer and opens the eyes for the next start, without reporting a change. */
+  stop(): void {
+    this.running = false;
+    clearTimeout(this.timer);
+    clearTimeout(this.readingTimer);
+    this.timer = undefined;
+    this.readingTimer = undefined;
+    this.current = SITTING_EYES_OPEN;
+  }
+
+  /** Closes the eyes after a random blink interval and opens them BLINK_CLOSED_MS later, over and over. */
+  private scheduleBlink(): void {
+    this.after(this.blinkInterval(), () => {
+      this.show(SITTING_EYES_CLOSED);
+      this.after(BLINK_CLOSED_MS, () => {
+        this.show(SITTING_EYES_OPEN);
+        this.scheduleBlink();
+      });
+    });
+  }
+
+  /** Shows frame, then the other reading frame every READING_INTERVAL_MS. */
+  private look(frame: Frame): void {
+    this.show(frame);
+    const next = frame === READING_EYES_LEFT ? READING_EYES_RIGHT : READING_EYES_LEFT;
+    this.after(READING_INTERVAL_MS, () => this.look(next));
+  }
+
+  private show(frame: Frame): void {
+    this.current = frame;
+    this.onChange();
+  }
+
+  /** Replaces the scheduled frame change with next after delay. */
+  private after(delay: number, next: () => void): void {
+    clearTimeout(this.timer);
+    this.timer = unrefd(next, delay);
+  }
+
+  private blinkInterval(): number {
+    return BLINK_MIN_INTERVAL_MS + Math.floor(this.random() * (BLINK_MAX_INTERVAL_MS - BLINK_MIN_INTERVAL_MS));
+  }
+}
+
+/** A timer that never keeps the process alive. */
+function unrefd(callback: () => void, delay: number): ReturnType<typeof setTimeout> {
+  const timer = setTimeout(callback, delay);
+  timer.unref?.();
+  return timer;
+}
+
+/** Whether the user asks for accessible output or the terminal is dumb, so the owl must not move. */
+export function isMotionless(env: NodeJS.ProcessEnv): boolean {
+  return isTruthy(env["ACCESSIBLE"]) || env["TERM"] === "dumb";
+}
+
 /** Static when the user asks for accessible output, the terminal is dumb, or its size is unknown or too small. */
 export function isStaticTerminal(
   output: OwlOutput,
   env: NodeJS.ProcessEnv,
 ): boolean {
-  if (
-    isTruthy(env["ACCESSIBLE"]) ||
-    env["TERM"] === "dumb" ||
-    output.isTTY !== true
-  ) {
+  if (isMotionless(env) || output.isTTY !== true) {
     return true;
   }
   const rows = output.rows ?? 0;
