@@ -48,7 +48,7 @@ import {
   updatedRunOf,
 } from "./lane-update.js";
 import { type TitledLane, laneWorktreeAndBranchFor } from "./lanes.js";
-import { type LaunchRequest, debugFlag } from "./launch-request.js";
+import { type LaunchRequest } from "./launch-request.js";
 import { checkedLanes } from "./preflight.js";
 import {
   type LaneOutcomeState,
@@ -72,8 +72,6 @@ export interface LaneRun {
   lane: TitledLane;
   // The lane's agent in its metric record: the implement stage's.
   agent: AgentName;
-  // Forwarded to the lane so its result reports token usage only on --debug.
-  debug: boolean;
   worktree: string;
   branch: string;
   state: LaneState;
@@ -161,7 +159,6 @@ export function laneProcessArgs(run: LaneRun): string[] {
     laneScriptPath(run.worktree),
     "lane",
     String(run.lane.issue),
-    ...(run.debug ? [debugFlag] : []),
   ];
 }
 
@@ -607,16 +604,11 @@ export async function runPool(
   );
 }
 
-function newLaneRun(
-  lane: TitledLane,
-  agent: AgentName,
-  debug: boolean,
-): LaneRun {
+function newLaneRun(lane: TitledLane, agent: AgentName): LaneRun {
   const { path: worktree, branch } = laneWorktreeAndBranchFor(lane);
   return {
     lane,
     agent,
-    debug,
     worktree,
     branch,
     state: "started",
@@ -651,7 +643,7 @@ export async function runMany(request: LaunchRequest): Promise<boolean> {
   // Before the banner, so settled clashes and dropped lanes show while the
   // user is still there.
   const { launched: runs, notLaunched } = await updateBeforeLaunch(
-    lanes.map((lane) => newLaneRun(lane, agents.implement, request.debug)),
+    lanes.map((lane) => newLaneRun(lane, agents.implement)),
     children,
     shutdown,
   );

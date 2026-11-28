@@ -27,6 +27,7 @@ import {
   sessionEvidenceLimits,
   usageLimitWaitMs,
 } from "./session-retry.js";
+import type { SessionTiming } from "./metrics.js";
 import type { ReviewTurn } from "./session-files.js";
 import type { SessionHandle, SessionSpec } from "./session-specs.js";
 import {
@@ -132,11 +133,20 @@ function startSession(
   return { session, transcriptWritten };
 }
 
-// Wall-clock, so it covers the whole session as the developer waited for it.
-// A clock that jumps back reads 0, never a negative duration.
-export function startStopwatch(): () => number {
-  const startedAt = Date.now();
-  return () => Math.max(0, Date.now() - startedAt);
+// The session's wall-clock start, and when read its end and the time between,
+// from one clock. Wall-clock, so it covers the whole session as the developer
+// waited for it; the run result shows start and end in the machine's local
+// time. A clock that jumps back reads 0, never a negative duration.
+export function startSessionClock(): () => SessionTiming {
+  const start = new Date();
+  return () => {
+    const end = new Date();
+    return {
+      durationMs: Math.max(0, end.getTime() - start.getTime()),
+      startedAt: start.toISOString(),
+      endedAt: end.toISOString(),
+    };
+  };
 }
 
 // A stated reset can lie beyond what a Date can show: never throw over it.
@@ -385,7 +395,7 @@ function runSessionOnce(
 ): Promise<SessionRun> {
   return new Promise((resolve) => {
     clearUsageReport(spec, tail);
-    const elapsed = startStopwatch();
+    const sessionClock = startSessionClock();
     const output = { errorLines: [] as string[], outputLines: [] as string[] };
     const { session, transcriptWritten } = startSession(spec, tail, output);
     const resultEvent = watchResultEvent(
@@ -396,7 +406,7 @@ function runSessionOnce(
     );
     const timeout = new SessionTimeout(session, spec.label, tail, handle, clock);
     handle.current = session;
-    handle.inFlight = { spec, claudePeak, elapsed };
+    handle.inFlight = { spec, claudePeak, sessionClock };
     let settled = false;
     const settle = (code: number | null): void => {
       if (settled) return;
@@ -417,13 +427,14 @@ function runSessionOnce(
       settle(null);
     });
     session.on("exit", (code) => {
-      const durationMs = elapsed();
+      const timing = sessionClock();
       timeout.disarm();
       void stopLeftovers(session, timeout, tail)
         .then(() => drainOutput(session))
         .then(() => transcriptWritten)
         .then(() => {
-          recordUsage(spec, resultEvent(), claudePeak, durationMs, tail, handle);
+          const outcome = { resultEvent: resultEvent(), claudePeak, timing };
+          recordUsage(spec, outcome, tail, handle);
           writeLaneProgress(handle, tail);
           settle(code);
         });
@@ -469,15 +480,17 @@ function recordStoppedLane(handle: SessionHandle): void {
   try {
     const inFlight = handle.inFlight;
     if (inFlight) {
-      const { spec, claudePeak, elapsed } = inFlight;
+      const { spec, claudePeak, sessionClock } = inFlight;
       const sessions = handle.usage.get(spec.target.number) ?? [];
       handle.usage.set(spec.target.number, sessions);
-      const durationMs = elapsed();
+      const { durationMs, startedAt, endedAt } = sessionClock();
       sessions.push({
         session: spec.label,
         usage: null,
         peakContext: readPeakContext(spec, claudePeak, tail, durationMs),
         durationMs,
+        startedAt,
+        endedAt,
       });
       handle.inFlight = null;
     }

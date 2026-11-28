@@ -389,25 +389,31 @@ export function removeSavedRepairDiffs(
   savedDiffPaths(issue, stage).forEach(removeRepairDiff);
 }
 
+// A perspective's turn sessions, its id captured: review-<id>-c<cycle>-<part>
+// (reviewSessionLabel), and fix-<id>-c<cycle>- with a fix pass
+// (fixSessionLabel) or the fix turn's repair review (repairReviewSessionLabel).
+// The one grammar both stageOfSession and perspectiveOfSession read.
+const reviewTurnLabel = /^review-([a-z]+)-c\d+-(?:\d+|whole)$/;
+const fixTurnLabel = /^fix-([a-z]+)-c\d+-(?:blocking|non-blocking|repair-review)$/;
+
 // The stage each session label above belongs to; a label of no stage
 // matches none.
 const sessionStages: [RegExp, Stage][] = [
   [/^overnight-session-\d+$/, "implement"],
   [/^summarize$/, "summarize"],
   [/^review-\d+$/, "review"],
-  [/^review-[a-z]+-c\d+-(?:\d+|whole)$/, "review"],
+  [reviewTurnLabel, "review"],
   [/^fix-session-(blocking|non-blocking)$/, "fix"],
-  [/^fix-[a-z]+-c\d+-(?:blocking|non-blocking)$/, "fix"],
+  [fixTurnLabel, "fix"],
   [/^verify-fix-\d+$/, "verify"],
 ];
 
 // Labels that name their stage first: a conflict session
-// (conflictSessionLabel) and a repair review (repairReviewSessionLabel) —
-// a fix turn's too.
+// (conflictSessionLabel) and the verify stage's or the pre-turn fix stage's
+// repair review (repairReviewSessionLabel).
 const stagePrefixedSessions: RegExp[] = [
   /^(implement|fix|verify)-conflict-\d+$/,
   /^(fix|verify)-repair-review$/,
-  /^(fix)-[a-z]+-c\d+-repair-review$/,
 ];
 
 // A retried session is recorded as "<label> retry <n>" (see runSession).
@@ -420,6 +426,17 @@ export function stageOfSession(label: string): Stage | undefined {
     .map((pattern) => pattern.exec(baseLabel)?.[1])
     .find(Boolean) as Stage | undefined;
   return fixedStage ?? prefixedStage;
+}
+
+// The perspective of a review or fix turn session; a label of no perspective
+// turn matches none.
+const perspectiveSessions: RegExp[] = [reviewTurnLabel, fixTurnLabel];
+
+export function perspectiveOfSession(label: string): string | undefined {
+  const baseLabel = label.replace(retrySuffix, "");
+  return perspectiveSessions
+    .map((pattern) => pattern.exec(baseLabel)?.[1])
+    .find((id) => id !== undefined);
 }
 
 export const usageReportPath = (issue: number, session: string): string =>

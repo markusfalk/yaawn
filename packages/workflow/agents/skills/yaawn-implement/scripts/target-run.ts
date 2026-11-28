@@ -583,10 +583,7 @@ function abortMergeLeftInProgress(parent: number): boolean {
 
 // An incomplete stage setup fails closed before any side effect, so no
 // session starts on a guessed agent.
-export async function run(
-  parent: number,
-  debug: boolean,
-): Promise<boolean> {
+export async function run(parent: number): Promise<boolean> {
   const stageAgents = readStageAgents();
   if (!stageAgents.ok) {
     printFailures([stageAgents.failure]);
@@ -625,6 +622,6 @@ export async function run(
   } finally {
     releaseShutdownWatch();
   }
-  reportFinalResult(parent, outcome, agents.implement, debug);
+  reportFinalResult(parent, outcome, agents.implement);
   return [...outcome.states.values()].every((state) => state === "done");
 }
