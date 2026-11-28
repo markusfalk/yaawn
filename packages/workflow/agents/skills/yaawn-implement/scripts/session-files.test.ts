@@ -20,6 +20,7 @@ import {
   fixTranscriptPath,
   implementTranscriptPath,
   keepEarlierRepairDiffs,
+  perspectiveOfSession,
   readRepairVerdict,
   readSessionFile,
   removeRepairDiff,
@@ -209,6 +210,33 @@ describe("repair review naming", () => {
       expect(fixRepairReviewReportName(96).test(name)).toBe(false);
     },
   );
+});
+
+describe("perspectiveOfSession", () => {
+  it.each([
+    ["review-security-c1-2", "security"],
+    ["review-api-c2-whole", "api"],
+    ["review-correctness-c1-1 retry 2", "correctness"],
+    ["fix-maintainability-c3-blocking", "maintainability"],
+    ["fix-security-c1-non-blocking retry 1", "security"],
+    ["fix-api-c2-repair-review", "api"],
+  ])("maps the perspective turn session %s to its perspective", (label, perspective) => {
+    expect(perspectiveOfSession(label)).toBe(perspective);
+  });
+
+  it.each([
+    "overnight-session-1",
+    "summarize",
+    "review-2",
+    "fix-session-blocking",
+    "fix-repair-review",
+    "fix-conflict-2",
+    "verify-fix-1",
+    "review-security-c1-2 retry 0",
+    "review-Security-c1-2",
+  ])("maps %s to no perspective", (label) => {
+    expect(perspectiveOfSession(label)).toBeUndefined();
+  });
 });
 
 describe("stageOfSession", () => {

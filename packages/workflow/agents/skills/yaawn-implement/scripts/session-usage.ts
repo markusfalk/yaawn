@@ -13,6 +13,7 @@ import {
   type LaneReviewTurn,
   type LaneReviewTurnState,
   type RunMetricState,
+  type SessionTiming,
   checkedLaneReview,
   laneMetricsPath,
   writeLaneMetric,
@@ -27,11 +28,11 @@ import {
   removeUsageReport,
 } from "./usage.js";
 
-// Token usage, peak context, duration and agent of every session, recorded in
-// the lane's metrics file. A Codex session's usage and peak come from its own
-// rollout, found by the lane's worktree and the session's start. An
-// Antigravity session records no peak: agy's stream-json names no per-call
-// context size.
+// Token usage, peak context, duration, start and end, and agent of every
+// session, recorded in the lane's metrics file. A Codex session's usage and
+// peak come from its own rollout, found by the lane's worktree and the
+// session's start. An Antigravity session records no peak: agy's stream-json
+// names no per-call context size.
 
 export function clearUsageReport(spec: SessionSpec, tail: string[]): void {
   try {
@@ -53,15 +54,24 @@ function codexSession(durationMs: number): CodexSessionContext {
   };
 }
 
+// What one finished session attempt leaves to record: its stream-json result
+// event, how to read its Claude peak, and when it ran.
+export interface SessionOutcome {
+  readonly resultEvent: unknown;
+  readonly claudePeak: () => PeakContext | null;
+  readonly timing: SessionTiming;
+}
+
 // Usage is informational: a missing or malformed report never fails a target.
+// Every agent's session passes through here, so each one records when it ran.
 export function recordUsage(
   spec: SessionSpec,
-  resultEvent: unknown,
-  claudePeak: () => PeakContext | null,
-  durationMs: number,
+  outcome: SessionOutcome,
   tail: string[],
   handle: SessionHandle,
 ): void {
+  const { resultEvent, claudePeak, timing } = outcome;
+  const { durationMs, startedAt, endedAt } = timing;
   const sessions = handle.usage.get(spec.target.number) ?? [];
   handle.usage.set(spec.target.number, sessions);
   const peakContext = readPeakContext(spec, claudePeak, tail, durationMs);
@@ -70,6 +80,8 @@ export function recordUsage(
     usage: readUsageOrNull(spec, resultEvent, durationMs, tail),
     peakContext,
     durationMs,
+    startedAt,
+    endedAt,
     agent: spec.agent,
   });
 }
@@ -289,8 +301,8 @@ export function writeLaneProgress(handle: SessionHandle, tail: string[]): void {
 
 // The lane's own machine-readable record, read by the main copy when the
 // lane ends and appended to the committed metrics log there. Usage is always
-// recorded here, not only in a --debug run. Only a failed lane records its
-// failure; its presence tells the parent the lane made its final write.
+// recorded here. Only a failed lane records its failure; its presence tells
+// the parent the lane made its final write.
 export function reportLaneMetric(
   parent: number,
   outcome: RunOutcome,

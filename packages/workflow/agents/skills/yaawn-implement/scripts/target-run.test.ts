@@ -483,7 +483,7 @@ describe("run", { timeout: 30_000 }, () => {
   // block in the lane result the run wrote.
   const handedOnCause = async (): Promise<{ id: string | null; line: string | undefined }> => {
     const outcome = await runInOrder([target(97)], laneHandle());
-    reportFinalResult(97, outcome, "vibe", false);
+    reportFinalResult(97, outcome, "vibe");
     return {
       id: targetCause(outcome.states.get(97) ?? "pending", outcome.blockers.get(97)),
       line: lastLineOf(laneResultText(), 97),
@@ -533,7 +533,7 @@ describe("run", { timeout: 30_000 }, () => {
   });
 
   it("runs every verification command after review and records each as passed", async () => {
-    const succeeded = await run(97, false);
+    const succeeded = await run(97);
 
     const record = JSON.parse(
       readFileSync(".yaawn/plans/yaawn-97-verify-overnight.json", "utf-8"),
@@ -551,7 +551,7 @@ describe("run", { timeout: 30_000 }, () => {
 
   it("relaunches a failed verification without implementing or reviewing again", async () => {
     writeCommands([`touch ${marker}`]);
-    expect(await run(97, false)).toBe(true);
+    expect(await run(97)).toBe(true);
     writeFileSync(
       recordPath,
       JSON.stringify({ ...readRecord(), outcome: "failed" }),
@@ -559,7 +559,7 @@ describe("run", { timeout: 30_000 }, () => {
     rmSync(marker);
     boundary.agentPrompts = [];
 
-    const succeeded = await run(97, false);
+    const succeeded = await run(97);
 
     expect(boundary.agentPrompts).toEqual([]);
     expect(existsSync(marker)).toBe(true);
@@ -569,10 +569,10 @@ describe("run", { timeout: 30_000 }, () => {
 
   it("relaunches no stage when a passed record still matches the code", async () => {
     writeCommands([`touch ${marker}`]);
-    await run(97, false);
+    await run(97);
     rmSync(marker);
 
-    const succeeded = await run(97, false);
+    const succeeded = await run(97);
 
     expect(existsSync(marker)).toBe(false);
     expect(succeeded).toBe(true);
@@ -580,12 +580,12 @@ describe("run", { timeout: 30_000 }, () => {
 
   it("verifies again on relaunch when the code changed after a pass", async () => {
     writeCommands([`touch ${marker}`]);
-    await run(97, false);
+    await run(97);
     rmSync(marker);
     writeFileSync("changed.txt", "edited after the pass\n");
     boundary.agentPrompts = [];
 
-    await run(97, false);
+    await run(97);
 
     expect(boundary.agentPrompts).toEqual([]);
     expect(existsSync(marker)).toBe(true);
@@ -595,7 +595,7 @@ describe("run", { timeout: 30_000 }, () => {
     boundary.issueLabels = ["Yaawn: Prototype"];
     writeCommands([`touch ${marker}`]);
 
-    const succeeded = await run(97, false);
+    const succeeded = await run(97);
 
     expect(existsSync(marker)).toBe(false);
     expect(existsSync(recordPath)).toBe(false);
@@ -605,7 +605,7 @@ describe("run", { timeout: 30_000 }, () => {
   it("runs as before without the commands file", async () => {
     rmSync(suitesPath);
 
-    const succeeded = await run(97, false);
+    const succeeded = await run(97);
 
     expect(sessionsOf("review")).toHaveLength(6);
     expect(existsSync(recordPath)).toBe(false);
@@ -645,7 +645,7 @@ describe("run", { timeout: 30_000 }, () => {
       return 0;
     };
 
-    await run(97, false);
+    await run(97);
 
     const reviewLabels = (
       JSON.parse(
@@ -681,7 +681,7 @@ describe("run", { timeout: 30_000 }, () => {
       }),
     );
 
-    await run(97, false);
+    await run(97);
 
     const reviewLabels = (
       JSON.parse(
@@ -709,7 +709,7 @@ describe("run", { timeout: 30_000 }, () => {
   it("skips review and fix with every perspective switched off, still verifies, and ends done", async () => {
     saveReviewSettings({ reviewPerspectives: allPerspectivesOff() });
 
-    const succeeded = await run(97, false);
+    const succeeded = await run(97);
 
     expect({
       succeeded,
@@ -764,10 +764,10 @@ describe("run", { timeout: 30_000 }, () => {
 
     it("continues a review that failed in the fourth perspective's review at that perspective", async () => {
       boundary.actOut = performanceUnreadable;
-      await run(97, false);
+      await run(97);
       boundary.actOut = actLikeAgent;
 
-      await run(97, false);
+      await run(97);
 
       expect(reviewLabels()).toEqual([
         "review-performance-c1-1",
@@ -779,12 +779,12 @@ describe("run", { timeout: 30_000 }, () => {
     it("reruns only verify for a lane whose review stored its ending", async () => {
       writeCommands([`touch ${marker}`]);
       boundary.actOut = fixFindingOne;
-      await run(97, false);
+      await run(97);
       writeFileSync(recordPath, JSON.stringify({ ...readRecord(), outcome: "failed" }));
       rmSync(marker);
       boundary.agentPrompts = [];
 
-      await run(97, false);
+      await run(97);
 
       expect({ prompts: boundary.agentPrompts, verified: existsSync(marker) }).toEqual({
         prompts: [],
@@ -793,10 +793,10 @@ describe("run", { timeout: 30_000 }, () => {
     });
 
     it("reviews again a lane with an earlier review report and no stored position", async () => {
-      await run(97, false);
+      await run(97);
       rmSync(statePath, { force: true });
 
-      await run(97, false);
+      await run(97);
 
       expect(reviewLabels()).toEqual([
         "review-correctness-c1-1",
@@ -809,11 +809,11 @@ describe("run", { timeout: 30_000 }, () => {
     });
 
     it("warns once when it reviews again a lane with an earlier review report and no stored position", async () => {
-      await run(97, false);
+      await run(97);
       rmSync(statePath, { force: true });
       vi.mocked(console.log).mockClear();
 
-      await run(97, false);
+      await run(97);
 
       expect(printedLines().filter((line) => line.includes("review position"))).toEqual([
         "WARN #97: an earlier review report has no stored review position — reviewing again from cycle 1",
@@ -829,11 +829,11 @@ describe("run", { timeout: 30_000 }, () => {
     };
 
     it("reviews again from cycle 1 when the implement stage redid a plan step after the review stored its ending", async () => {
-      await run(97, false);
+      await run(97);
       writeFileSync(progressLogPath, "- [ ] Step 1\n");
       boundary.actOut = implementStepOne;
 
-      await run(97, false);
+      await run(97);
 
       expect(reviewLabels()).toEqual([
         "review-correctness-c1-1",
@@ -846,12 +846,12 @@ describe("run", { timeout: 30_000 }, () => {
     });
 
     it("warns once that the implement stage changed the code after the stored review", async () => {
-      await run(97, false);
+      await run(97);
       writeFileSync(progressLogPath, "- [ ] Step 1\n");
       boundary.actOut = implementStepOne;
       vi.mocked(console.log).mockClear();
 
-      await run(97, false);
+      await run(97);
 
       expect(printedLines().filter((line) => line.includes("changed the code"))).toEqual([
         "WARN #97: the implement stage changed the code after the stored review — reviewing again from cycle 1",
@@ -871,7 +871,7 @@ describe("run", { timeout: 30_000 }, () => {
 
     it("continues a fix whose step was finished by hand without a repair session", async () => {
       boundary.actOut = fixStepLeftOpen;
-      await run(97, false);
+      await run(97);
       writeFileSync(
         progressLogPath,
         "- [x] Step 1\n- [x] Fix 1 — blocking — Missing guard — guard added by hand\n",
@@ -880,7 +880,7 @@ describe("run", { timeout: 30_000 }, () => {
       boundary.actOut = (prompt) => (prompt.startsWith("fix ") ? 0 : fixStepLeftOpen(prompt));
       boundary.agentPrompts = [];
 
-      await run(97, false);
+      await run(97);
 
       expect({
         fixes: sessionsOf("fix").length,
@@ -895,7 +895,7 @@ describe("run", { timeout: 30_000 }, () => {
     it("stores the review's position at the turn whose fix gave up", async () => {
       boundary.actOut = fixStepLeftOpen;
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({
         succeeded,
@@ -909,12 +909,12 @@ describe("run", { timeout: 30_000 }, () => {
 
     it("fails a continued review rather than end it with nothing to review when its committed change is gone against HEAD", async () => {
       boundary.actOut = performanceUnreadable;
-      await run(97, false);
+      await run(97);
       // The lane's work is committed; without a remote the review base is HEAD.
       commitAll();
       boundary.actOut = actLikeAgent;
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({ succeeded, end: storedState().end, reviewLabels: reviewLabels() }).toEqual({
         succeeded: false,
@@ -934,10 +934,10 @@ describe("run", { timeout: 30_000 }, () => {
 
     it("reads the fix row of a continued review from the fix an earlier run made", async () => {
       boundary.actOut = fixThenPerformanceUnreadable;
-      await run(97, false);
+      await run(97);
       boundary.actOut = actLikeAgent;
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({ succeeded, fix: stageRow("fix") }).toEqual({
         succeeded: true,
@@ -958,12 +958,12 @@ describe("run", { timeout: 30_000 }, () => {
         if (kind === "fix") writeFileSync("feature.txt", "implemented with a guard\n");
         return fixFindingOne(prompt);
       };
-      await run(97, false);
+      await run(97);
       saveReviewSettings({ reviewCycles: 1 });
       boundary.actOut = actLikeAgent;
       boundary.agentPrompts = [];
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({
         succeeded,
@@ -980,11 +980,11 @@ describe("run", { timeout: 30_000 }, () => {
 
     it("reviews a lane whose review ended with every perspective switched off once one is switched on", async () => {
       saveReviewSettings({ reviewPerspectives: allPerspectivesOff() });
-      await run(97, false);
+      await run(97);
       writeFileSync(recordPath, JSON.stringify({ ...readRecord(), outcome: "failed" }));
       saveReviewSettings({});
 
-      await run(97, false);
+      await run(97);
 
       expect(reviewLabels()).toEqual([
         "review-correctness-c1-1",
@@ -1032,7 +1032,7 @@ describe("run", { timeout: 30_000 }, () => {
       writeLargeChange();
       boundary.actOut = reviewInParts(() => cleanPartReport);
 
-      await run(97, false);
+      await run(97);
 
       expect(reviewLabels()).toEqual(
         [
@@ -1057,7 +1057,7 @@ describe("run", { timeout: 30_000 }, () => {
         file.includes("-review-api-") ? nothingToJudge : cleanPartReport,
       );
 
-      await run(97, false);
+      await run(97);
 
       expect(reviewLabels().filter((label) => label.startsWith("review-api-"))).toEqual([
         "review-api-c1-1",
@@ -1071,7 +1071,7 @@ describe("run", { timeout: 30_000 }, () => {
     const { review: _unsaved, ...agents } = vibeStages.agents;
     saveAgents(agents);
 
-    const succeeded = await run(97, false);
+    const succeeded = await run(97);
 
     expect(succeeded).toBe(false);
     expect(boundary.agentPrompts).toEqual([]);
@@ -1083,7 +1083,7 @@ describe("run", { timeout: 30_000 }, () => {
   it("stops before the review stage naming the stage and its agent when that agent is not installed", async () => {
     saveAgents({ ...vibeStages.agents, review: "claude" });
 
-    const succeeded = await run(97, false);
+    const succeeded = await run(97);
 
     const failure = "review stage not started: agent claude not ready — claude not installed";
     expect(succeeded).toBe(false);
@@ -1137,7 +1137,7 @@ describe("run", { timeout: 30_000 }, () => {
     it("repairs a plan step a session left unchecked and ends the implement stage passed", async () => {
       boundary.actOut = checkStepOnRepair;
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect(succeeded).toBe(true);
     });
@@ -1145,7 +1145,7 @@ describe("run", { timeout: 30_000 }, () => {
     it("runs one repair session on a plan step a session left unchecked", async () => {
       boundary.actOut = checkStepOnRepair;
 
-      await run(97, false);
+      await run(97);
 
       expect(repairSessions()).toHaveLength(1);
     });
@@ -1153,7 +1153,7 @@ describe("run", { timeout: 30_000 }, () => {
     it("leaves the plan step checked that its repair session checked", async () => {
       boundary.actOut = checkStepOnRepair;
 
-      await run(97, false);
+      await run(97);
 
       expect(readFileSync(progressPath, "utf-8")).toContain("- [x] Step 1");
     });
@@ -1197,7 +1197,7 @@ describe("run", { timeout: 30_000 }, () => {
         writeFileSync(progressPath, "- [x] Step 1\n");
       });
 
-      await run(97, false);
+      await run(97);
 
       expect(readFileSync(laneResultPath(97), "utf-8")).toContain(
         "- Also repaired outside this issue: fixed a test that depended on the system language",
@@ -1210,7 +1210,7 @@ describe("run", { timeout: 30_000 }, () => {
         writeFileSync(progressPath, "- [x] Step 1\n");
       });
 
-      await run(97, false);
+      await run(97);
 
       expect(readFileSync(laneResultPath(97), "utf-8")).toContain(
         "- Also repaired outside this issue: other.ts",
@@ -1220,7 +1220,7 @@ describe("run", { timeout: 30_000 }, () => {
     it("gives up on a plan step after 2 repair sessions in a row that check nothing", async () => {
       boundary.actOut = stuckUntilRepaired(() => undefined);
 
-      await run(97, false);
+      await run(97);
 
       expect(sessionsOf("implement")).toHaveLength(3);
     });
@@ -1228,7 +1228,7 @@ describe("run", { timeout: 30_000 }, () => {
     it("ends the lane result with the plan step's To-unblock line after giving up on it", async () => {
       boundary.actOut = stuckUntilRepaired(() => undefined);
 
-      await run(97, false);
+      await run(97);
 
       expect(lastLineOf(laneResultText(), 97)).toBe(
         "**To unblock:** plan step 1 is still unchecked — finish it by hand, then relaunch the lane",
@@ -1264,7 +1264,7 @@ describe("run", { timeout: 30_000 }, () => {
         "**To unblock:** gh login expired — re-authentication needed: run `gh auth login` on this machine, then relaunch the run";
 
       const outcome = await runInOrder([target(97), target(98)], laneHandle());
-      reportFinalResult(97, outcome, "vibe", false);
+      reportFinalResult(97, outcome, "vibe");
 
       const result = laneResultText();
       expect({
@@ -1279,7 +1279,7 @@ describe("run", { timeout: 30_000 }, () => {
         "the token for github.com has expired; please run 'gh auth login' to re-authenticate";
       boundary.actOut = stuckUntilRepaired(() => undefined);
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({
         succeeded,
@@ -1295,7 +1295,7 @@ describe("run", { timeout: 30_000 }, () => {
         writeFileSync(verdictPath, "blocked: the plan names a missing API\n"),
       );
 
-      await run(97, false);
+      await run(97);
 
       expect(readFileSync(laneResultPath(97), "utf-8")).toContain(
         "plan step 1 cannot pass — rework the plan",
@@ -1324,7 +1324,7 @@ describe("run", { timeout: 30_000 }, () => {
         ),
       );
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       // Each of the six perspectives: its chunk session, then one rerun.
       expect(sessionsOf("review")).toHaveLength(12);
@@ -1338,7 +1338,7 @@ describe("run", { timeout: 30_000 }, () => {
         writeFileSync(file, cleanPartReport);
       });
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect(readFileSync("feature.txt", "utf-8")).toBe("implemented\n");
       // Each of the six perspectives: its chunk session, then one rerun.
@@ -1351,7 +1351,7 @@ describe("run", { timeout: 30_000 }, () => {
         writeFileSync(file, "no verdict here\n"),
       );
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect(sessionsOf("review")).toHaveLength(3);
       expect(succeeded).toBe(false);
@@ -1387,7 +1387,7 @@ describe("run", { timeout: 30_000 }, () => {
         ),
       );
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect(sessionsOf("fix")).toHaveLength(2);
       expect(succeeded).toBe(true);
@@ -1406,7 +1406,7 @@ describe("run", { timeout: 30_000 }, () => {
         return 0;
       };
 
-      await run(97, false);
+      await run(97);
 
       expect(sessionsOf("fix")).toHaveLength(2);
     });
@@ -1453,7 +1453,7 @@ describe("run", { timeout: 30_000 }, () => {
         return 0;
       };
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       const repairs = sessionsOf("fix").filter(isRepair);
       expect({
@@ -1468,7 +1468,7 @@ describe("run", { timeout: 30_000 }, () => {
     it("gives up on a fix step after 2 repair sessions in a row that check nothing", async () => {
       boundary.actOut = fixStuckUntilRepaired(() => undefined);
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect(sessionsOf("fix")).toHaveLength(3);
       expect(succeeded).toBe(false);
@@ -1482,7 +1482,7 @@ describe("run", { timeout: 30_000 }, () => {
         ),
       );
 
-      await run(97, false);
+      await run(97);
 
       expect(sessionsOf("fix")).toHaveLength(2);
       expect(readFileSync(laneResultPath(97), "utf-8")).toContain(
@@ -1544,7 +1544,7 @@ describe("run", { timeout: 30_000 }, () => {
     it("the next perspective's review starts only after the previous fix", async () => {
       boundary.actOut = actingOut(reviewOneBlockingFinding);
 
-      await run(97, false);
+      await run(97);
 
       expect(reviewOrFixLabels()).toEqual([
         "review-correctness-c1-1",
@@ -1571,7 +1571,7 @@ describe("run", { timeout: 30_000 }, () => {
         return 0;
       };
 
-      await run(97, false);
+      await run(97);
 
       expect(reviewOrFixLabels()).toEqual([
         "review-correctness-c1-1",
@@ -1597,7 +1597,7 @@ describe("run", { timeout: 30_000 }, () => {
             ),
       );
 
-      await run(97, false);
+      await run(97);
 
       expect(sessionsOf("fix")).toEqual(["fix blocking #1", "fix non-blocking #2"]);
     });
@@ -1700,7 +1700,7 @@ describe("run", { timeout: 30_000 }, () => {
     it("fails the lane naming the test file when a fix repair weakened a test", async () => {
       boundary.actOut = fixRepairedWith(loosenTest);
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({
         succeeded,
@@ -1720,7 +1720,7 @@ describe("run", { timeout: 30_000 }, () => {
     it("passes the lane after one repair review when the fix repair weakened no test", async () => {
       boundary.actOut = fixRepairedWith(fixGuard);
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({
         succeeded,
@@ -1731,7 +1731,7 @@ describe("run", { timeout: 30_000 }, () => {
     it("gives the repair review the fix stage's saved repair diff", async () => {
       boundary.actOut = fixRepairedWith(fixGuard);
 
-      await run(97, false);
+      await run(97);
 
       expect(sessionsOf("repair-review")).toEqual([
         "repair-review .yaawn/plans/yaawn-97-fix-correctness-c1-repair-review.md - `.yaawn/plans/yaawn-97-fix-repair-1.diff`",
@@ -1757,7 +1757,7 @@ describe("run", { timeout: 30_000 }, () => {
     it("starts no repair review when the fix stage needed no repair and no earlier repair is left", async () => {
       boundary.actOut = fixedWithoutRepair;
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({
         succeeded,
@@ -1769,7 +1769,7 @@ describe("run", { timeout: 30_000 }, () => {
       writeFileSync(earlierDiff, `-${strictTest}+${looseTest}`);
       boundary.actOut = fixedWithoutRepair;
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({
         succeeded,
@@ -1781,7 +1781,7 @@ describe("run", { timeout: 30_000 }, () => {
       writeFileSync(earlierDiff, "+guarded\n");
       boundary.actOut = fixedWithoutRepair;
 
-      await run(97, false);
+      await run(97);
 
       expect(sessionsOf("repair-review")).toEqual([
         "repair-review .yaawn/plans/yaawn-97-fix-correctness-c1-repair-review.md - `.yaawn/plans/yaawn-97-fix-earlier-repairs.diff`",
@@ -1792,7 +1792,7 @@ describe("run", { timeout: 30_000 }, () => {
       writeFileSync(earlierDiff, "+guarded\n");
       boundary.actOut = fixedWithoutRepair;
 
-      await run(97, false);
+      await run(97);
 
       expect(
         [earlierDiff, ".yaawn/plans/yaawn-97-fix-earlier-repairs.diff"].filter(
@@ -1824,7 +1824,7 @@ describe("run", { timeout: 30_000 }, () => {
         return 0;
       };
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({
         succeeded,
@@ -1839,7 +1839,7 @@ describe("run", { timeout: 30_000 }, () => {
           : writeFileSync(report, "no verdict here\n"),
       );
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       const [, rerun = ""] = sessionsOf("repair-review");
       expect({
@@ -1862,7 +1862,7 @@ describe("run", { timeout: 30_000 }, () => {
           : writeFileSync(report, "no verdict here\n"),
       );
 
-      await run(97, false);
+      await run(97);
 
       const labels = (
         JSON.parse(
@@ -1882,7 +1882,7 @@ describe("run", { timeout: 30_000 }, () => {
         writeFileSync(report, "no verdict here\n"),
       );
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({
         succeeded,
@@ -1902,7 +1902,7 @@ describe("run", { timeout: 30_000 }, () => {
         reviewingDiffs(prompt, report);
       });
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({
         succeeded,
@@ -1923,7 +1923,7 @@ describe("run", { timeout: 30_000 }, () => {
         return 0;
       };
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({
         succeeded,
@@ -2065,7 +2065,7 @@ describe("run", { timeout: 30_000 }, () => {
       const ownCommits = commits();
       mainMovesAhead("fix.txt", "fixed\n");
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       const after = commits();
       expect({
@@ -2090,7 +2090,7 @@ describe("run", { timeout: 30_000 }, () => {
         writeFileSync(file, "ours\ntheirs\n"),
       );
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({
         succeeded,
@@ -2130,7 +2130,7 @@ describe("run", { timeout: 30_000 }, () => {
       mainMovesAhead("shared.txt", "theirs\n");
       boundary.actOut = resolvingConflicts(() => undefined);
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({
         succeeded,
@@ -2157,7 +2157,7 @@ describe("run", { timeout: 30_000 }, () => {
         writeFileSync("feature.txt", "rewritten by the conflict session\n");
       });
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({
         succeeded,
@@ -2188,7 +2188,7 @@ describe("run", { timeout: 30_000 }, () => {
         writeFileSync("stray.txt", "added by the conflict session\n");
       });
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({
         succeeded,
@@ -2215,7 +2215,7 @@ describe("run", { timeout: 30_000 }, () => {
       commitIn(".", "verification command");
       mainMovesAhead("fix.txt", "fixed\n");
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       const record = JSON.parse(readFileSync(recordPath, "utf-8")) as {
         outcome: string;
@@ -2243,7 +2243,7 @@ describe("run", { timeout: 30_000 }, () => {
         writeFileSync(file, "ours\ntheirs\n"),
       );
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({
         succeeded,
@@ -2267,7 +2267,7 @@ describe("run", { timeout: 30_000 }, () => {
       mainMovesAhead("shared.txt", "theirs\n");
       boundary.actOut = resolvingConflicts(() => undefined);
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({
         succeeded,
@@ -2293,7 +2293,7 @@ describe("run", { timeout: 30_000 }, () => {
         return actLikeAgent(prompt);
       };
 
-      await run(97, false);
+      await run(97);
 
       expect(sessionsOf("review")).toHaveLength(6);
     });
@@ -2305,7 +2305,7 @@ describe("run", { timeout: 30_000 }, () => {
         return actLikeAgent(prompt);
       };
 
-      await run(97, false);
+      await run(97);
 
       expect(sessionsOf("review")).toHaveLength(6);
     });
@@ -2340,7 +2340,7 @@ describe("run", { timeout: 30_000 }, () => {
         return 0;
       };
 
-      await run(97, false);
+      await run(97);
 
       expect({
         correctness: bases.get("correctness"),
@@ -2359,7 +2359,7 @@ describe("run", { timeout: 30_000 }, () => {
       git(["fetch", "-q", "origin"]);
       expect(() => gitOut(["merge", "-q", "origin/main"])).toThrow();
 
-      const succeeded = await run(97, false);
+      const succeeded = await run(97);
 
       expect({
         succeeded,
@@ -2378,6 +2378,11 @@ describe("run", { timeout: 30_000 }, () => {
     const allStagesNotRun = (reason: string): object[] =>
       Array(5).fill({ ran: false, reason });
 
+    const stageStates = (
+      ...stages: string[]
+    ): Record<string, string | undefined> =>
+      Object.fromEntries(stages.map((stage) => [stage, stageRow(stage)]));
+
     it("records why a prototype's review, fix, and verify did not run", async () => {
       boundary.issueLabels = ["Yaawn: Prototype"];
       // A checked prototype counts as done at launch: implement checks the step.
@@ -2388,24 +2393,22 @@ describe("run", { timeout: 30_000 }, () => {
         return actLikeAgent(prompt);
       };
 
-      await run(97, false);
+      await run(97);
 
-      expect(laneResult()).toContain(
-        [
-          "| review    | not run — prototypes skip review, fix, and verify |",
-          "| fix       | not run — prototypes skip review, fix, and verify |",
-          "| verify    | not run — prototypes skip review, fix, and verify |",
-        ].join("\n"),
-      );
+      expect(stageStates("review", "fix", "verify")).toEqual({
+        review: "not run — prototypes skip review, fix, and verify",
+        fix: "not run — prototypes skip review, fix, and verify",
+        verify: "not run — prototypes skip review, fix, and verify",
+      });
     });
 
     it("records that verify did not run without verification commands", async () => {
       rmSync(suitesPath);
 
-      await run(97, false);
+      await run(97);
 
-      expect(laneResult()).toContain(
-        "| verify    | not run — no verification commands configured |",
+      expect(stageRow("verify")).toBe(
+        "not run — no verification commands configured",
       );
     });
 
@@ -2413,7 +2416,7 @@ describe("run", { timeout: 30_000 }, () => {
       // Everything outside the plans directory is committed: no change.
       commitAll();
 
-      await run(97, false);
+      await run(97);
 
       expect({
         reviewSessions: sessionsOf("review"),
@@ -2431,73 +2434,71 @@ describe("run", { timeout: 30_000 }, () => {
     });
 
     it("records that fix did not run when the review found nothing", async () => {
-      await run(97, false);
+      await run(97);
 
-      expect(laneResult()).toContain(
-        "| fix       | not run — no findings        |",
-      );
+      expect(stageRow("fix")).toBe("not run — no findings");
     });
 
     it("records the stages done at launch as not run when only verify reruns", async () => {
-      await run(97, false);
+      await run(97);
       writeFileSync(
         recordPath,
         JSON.stringify({ ...readRecord(), outcome: "failed" }),
       );
 
-      await run(97, false);
+      await run(97);
 
-      expect(laneResult()).toContain(
-        [
-          "| implement | not run — already done at launch |",
-          "| summarize | not run — already done at launch |",
-          "| review    | not run — already done at launch |",
-          "| fix       | not run — already done at launch |",
-          "| verify    | passed — 3/3 commands passed     |",
-        ].join("\n"),
-      );
+      expect(
+        stageStates("implement", "summarize", "review", "fix", "verify"),
+      ).toEqual({
+        implement: "not run — already done at launch",
+        summarize: "not run — already done at launch",
+        review: "not run — already done at launch",
+        fix: "not run — already done at launch",
+        verify: "passed — 3/3 commands passed",
+      });
     });
 
     it("marks the stage a failed target stopped in as failed and the later stages as not run", async () => {
       writeFileSync(progressPath, "- [ ] Step 1\n");
 
-      await run(97, false);
+      await run(97);
 
-      expect(laneResult()).toContain(
-        [
-          "| implement | failed — stopped with 1 unchecked progress-log step(s) |",
-          "| summarize | not run — lane failed in implement                     |",
-          "| review    | not run — lane failed in implement                     |",
-          "| fix       | not run — lane failed in implement                     |",
-          "| verify    | not run — lane failed in implement                     |",
-        ].join("\n"),
-      );
+      expect(
+        stageStates("implement", "summarize", "review", "fix", "verify"),
+      ).toEqual({
+        implement: "failed — stopped with 1 unchecked progress-log step(s)",
+        summarize: "not run — lane failed in implement",
+        review: "not run — lane failed in implement",
+        fix: "not run — lane failed in implement",
+        verify: "not run — lane failed in implement",
+      });
     });
 
     it("notes on the review row that a stopped review wrote no valid report", async () => {
       boundary.actOut = () => 0;
 
-      await run(97, false);
+      await run(97);
 
-      expect(laneResult()).toContain(
-        "| review    | failed — stopped: the review wrote no valid report |",
+      expect(stageRow("review")).toBe(
+        "failed — stopped: the review wrote no valid report",
       );
     });
 
     it("records a stage whose agent was not ready as not run", async () => {
       saveAgents({ ...vibeStages.agents, review: "claude" });
 
-      await run(97, false);
+      await run(97);
 
-      expect(laneResult()).toContain(
-        [
-          "| implement | passed                          |",
-          "| summarize | passed                          |",
-          "| review    | not run — stage agent not ready |",
-          "| fix       | not run — lane failed in review |",
-          "| verify    | not run — lane failed in review |",
-        ].join("\n"),
-      );
+      expect(
+        stageStates("implement", "summarize", "review", "fix", "verify"),
+      ).toEqual({
+        implement: "passed",
+        summarize: "passed",
+        review: "not run — stage agent not ready",
+        fix: "not run — lane failed in review",
+        verify: "not run — lane failed in review",
+      });
     });
 
     it("records every stage of a target blocked by a failed target as skipped", async () => {
@@ -2527,7 +2528,6 @@ describe("laneResult without a lane result file", () => {
   const failedLane = (stage: LaneRun["stage"]): LaneRun => ({
     lane: { issue: 97, targets: [], title: "Issue 97", labels: [] },
     agent: "vibe",
-    debug: false,
     worktree: "/nonexistent",
     branch: "yaawn/97-slug",
     state: "failed",
@@ -2538,7 +2538,7 @@ describe("laneResult without a lane result file", () => {
     mainLines: [],
   });
 
-  it("marks the stage the lane died in unresolved and ends with its To-unblock line instead of an output tail", () => {
+  it("marks the stage the lane died in unresolved, dashes the agent, time, and tokens it holds no session data for, and ends with its To-unblock line instead of an output tail", () => {
     const result = failedLaneResult(failedLane("review"), null);
 
     expect(result).toBe(
@@ -2547,13 +2547,14 @@ describe("laneResult without a lane result file", () => {
         "",
         "## Stages",
         "",
-        "| Stage     | State                           |",
-        "| --------- | ------------------------------- |",
-        "| implement | passed                          |",
-        "| summarize | passed                          |",
-        "| review    | unresolved                      |",
-        "| fix       | not run — lane failed in review |",
-        "| verify    | not run — lane failed in review |",
+        "| Stage      | State                           | Agent | Time | Tokens |",
+        "| ---------- | ------------------------------- | ----- | ---- | ------ |",
+        "| implement  | passed                          | —     | —    | —      |",
+        "| summarize  | passed                          | —     | —    | —      |",
+        "| review     | unresolved                      | —     | —    | —      |",
+        "| fix        | not run — lane failed in review | —     | —    | —      |",
+        "| verify     | not run — lane failed in review | —     | —    | —      |",
+        "| lane total | —                               | —     | —    | —      |",
         "",
         "**To unblock:** the lane ended without a result in the review stage — relaunch the lane",
       ].join("\n"),
@@ -2587,16 +2588,27 @@ describe("laneResult without a lane result file", () => {
 
   it("shows every stage as not run when the lane died before its first stage", () => {
     const result = failedLaneResult(failedLane("started"), null);
+    const stateOf = (stage: string): string | undefined => {
+      const row = result
+        .split("\n")
+        .find((line) => line.startsWith(`| ${stage} `));
+      return row === undefined ? undefined : tableCells(row)[1];
+    };
 
-    expect(result).toContain(
-      [
-        "| implement | not run — lane failed before its first stage |",
-        "| summarize | not run — lane failed before its first stage |",
-        "| review    | not run — lane failed before its first stage |",
-        "| fix       | not run — lane failed before its first stage |",
-        "| verify    | not run — lane failed before its first stage |",
-      ].join("\n"),
-    );
+    expect(
+      Object.fromEntries(
+        ["implement", "summarize", "review", "fix", "verify"].map((stage) => [
+          stage,
+          stateOf(stage),
+        ]),
+      ),
+    ).toEqual({
+      implement: "not run — lane failed before its first stage",
+      summarize: "not run — lane failed before its first stage",
+      review: "not run — lane failed before its first stage",
+      fix: "not run — lane failed before its first stage",
+      verify: "not run — lane failed before its first stage",
+    });
   });
 
   const allDoneResult = ["--- summary", "#97 done", "run result: all 1 targets done"].join("\n\n");

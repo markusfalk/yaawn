@@ -44,7 +44,6 @@ describe("recordRunMetric: failure cause, stage and stage agent", () => {
   const laneRun = (overrides: Partial<LaneRun> = {}): LaneRun => ({
     lane: { issue, targets: [], title: `Issue ${issue}`, labels: [] },
     agent: "vibe",
-    debug: false,
     worktree,
     branch: `yaawn/${issue}-issue`,
     state: "failed",
@@ -216,7 +215,6 @@ describe("recordRunMetric: the lane's review", () => {
   const doneRun = (): LaneRun => ({
     lane: { issue, targets: [], title: `Issue ${issue}`, labels: [] },
     agent: "vibe",
-    debug: false,
     worktree,
     branch: `yaawn/${issue}-issue`,
     state: "done",
@@ -252,6 +250,14 @@ describe("recordRunMetric: the lane's review", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     rmSync(worktree, { recursive: true, force: true });
+  });
+
+  it("records debug: false on every new run line", () => {
+    writeLaneFile({});
+
+    recordRunMetric(doneRun());
+
+    expect(recordedLine().debug).toBe(false);
   });
 
   it("appends the review the lane recorded", () => {

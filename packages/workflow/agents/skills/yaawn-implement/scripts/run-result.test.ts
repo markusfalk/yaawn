@@ -22,6 +22,7 @@ import { writeReviewState } from "./review-state.js";
 import type { StageProgress, StageStatus } from "./stage-progress.js";
 import type { Stage } from "./stages.js";
 import type { RunOutcome } from "./target-run.js";
+import { laneResultPath } from "./targets.js";
 import type { Blocker } from "./unblock.js";
 import { stageAgentsProject } from "./stage-agents.fixture.js";
 
@@ -47,13 +48,14 @@ const progressOf = (
 const allPassedTable = [
   "## Stages",
   "",
-  "| Stage     | State  |",
-  "| --------- | ------ |",
-  "| implement | passed |",
-  "| summarize | passed |",
-  "| review    | passed |",
-  "| fix       | passed |",
-  "| verify    | passed |",
+  "| Stage      | State  | Agent | Time | Tokens |",
+  "| ---------- | ------ | ----- | ---- | ------ |",
+  "| implement  | passed | —     | —    | —      |",
+  "| summarize  | passed | —     | —    | —      |",
+  "| review     | passed | —     | —    | —      |",
+  "| fix        | passed | —     | —    | —      |",
+  "| verify     | passed | —     | —    | —      |",
+  "| lane total | —      | —     | —    | —      |",
 ];
 
 describe("stage overview in the result", () => {
@@ -144,13 +146,14 @@ describe("stage overview in the result", () => {
         "",
         "## Stages",
         "",
-        "| Stage     | State                                                                                                          |",
-        "| --------- | -------------------------------------------------------------------------------------------------------------- |",
-        "| implement | passed                                                                                                         |",
-        "| summarize | passed                                                                                                         |",
-        "| review    | failed — 3 finding(s), 1 blocking; unresolved: Missing guard (not applied — out of scope); Comment (not fixed) |",
-        "| fix       | failed — 2 unresolved                                                                                          |",
-        "| verify    | passed — 3/3 commands passed                                                                                   |",
+        "| Stage      | State                                                                                                          | Agent | Time | Tokens |",
+        "| ---------- | -------------------------------------------------------------------------------------------------------------- | ----- | ---- | ------ |",
+        "| implement  | passed                                                                                                         | —     | —    | —      |",
+        "| summarize  | passed                                                                                                         | —     | —    | —      |",
+        "| review     | failed — 3 finding(s), 1 blocking; unresolved: Missing guard (not applied — out of scope); Comment (not fixed) | —     | —    | —      |",
+        "| fix        | failed — 2 unresolved                                                                                          | —     | —    | —      |",
+        "| verify     | passed — 3/3 commands passed                                                                                   | —     | —    | —      |",
+        "| lane total | —                                                                                                              | —     | —    | —      |",
       ].join("\n"),
     );
   });
@@ -201,14 +204,14 @@ describe("stage overview in the result", () => {
       "",
       "## Review perspectives",
       "",
-      "| Perspective                  | Cycle 1      |",
-      "| ---------------------------- | ------------ |",
-      "| Correctness & robustness     | no findings  |",
-      "| Security & privacy           | switched off |",
-      "| API & contract design        | switched off |",
-      "| Performance & scalability    | switched off |",
-      "| Accessibility                | switched off |",
-      "| Maintainability & clean code | switched off |",
+      "| Perspective                  | Cycle 1      | Agent | Time | Tokens |",
+      "| ---------------------------- | ------------ | ----- | ---- | ------ |",
+      "| Correctness & robustness     | no findings  | —     | —    | —      |",
+      "| Security & privacy           | switched off | —     | —    | —      |",
+      "| API & contract design        | switched off | —     | —    | —      |",
+      "| Performance & scalability    | switched off | —     | —    | —      |",
+      "| Accessibility                | switched off | —     | —    | —      |",
+      "| Maintainability & clean code | switched off | —     | —    | —      |",
       "",
       "Review ended: clean (1 of 1 cycle(s) run)",
     ]);
@@ -231,13 +234,14 @@ describe("stage overview in the result", () => {
         "",
         "## Stages",
         "",
-        "| Stage     | State                                             |",
-        "| --------- | ------------------------------------------------- |",
-        "| implement | passed                                            |",
-        "| summarize | unreadable — summary file missing or malformed    |",
-        "| review    | not run — prototypes skip review, fix, and verify |",
-        "| fix       | not run — prototypes skip review, fix, and verify |",
-        "| verify    | not run — prototypes skip review, fix, and verify |",
+        "| Stage      | State                                             | Agent | Time | Tokens |",
+        "| ---------- | ------------------------------------------------- | ----- | ---- | ------ |",
+        "| implement  | passed                                            | —     | —    | —      |",
+        "| summarize  | unreadable — summary file missing or malformed    | —     | —    | —      |",
+        "| review     | not run — prototypes skip review, fix, and verify | —     | —    | —      |",
+        "| fix        | not run — prototypes skip review, fix, and verify | —     | —    | —      |",
+        "| verify     | not run — prototypes skip review, fix, and verify | —     | —    | —      |",
+        "| lane total | —                                                 | —     | —    | —      |",
       ].join("\n"),
     );
   });
@@ -268,13 +272,14 @@ describe("result layout", () => {
   const failedInImplementTable = [
     "## Stages",
     "",
-    "| Stage     | State                              |",
-    "| --------- | ---------------------------------- |",
-    "| implement | failed                             |",
-    "| summarize | not run — lane failed in implement |",
-    "| review    | not run — lane failed in implement |",
-    "| fix       | not run — lane failed in implement |",
-    "| verify    | not run — lane failed in implement |",
+    "| Stage      | State                              | Agent | Time | Tokens |",
+    "| ---------- | ---------------------------------- | ----- | ---- | ------ |",
+    "| implement  | failed                             | —     | —    | —      |",
+    "| summarize  | not run — lane failed in implement | —     | —    | —      |",
+    "| review     | not run — lane failed in implement | —     | —    | —      |",
+    "| fix        | not run — lane failed in implement | —     | —    | —      |",
+    "| verify     | not run — lane failed in implement | —     | —    | —      |",
+    "| lane total | —                                  | —     | —    | —      |",
   ];
 
   const skippedProgress = (reason: string): StageProgress =>
@@ -455,6 +460,11 @@ describe("token reporting in the result", () => {
         subagents: tokens(58_000, 0, 60),
       },
       peakContext: null,
+      agent: "claude",
+      // Local wall-clock times, so the expected cells hold in any time zone.
+      startedAt: new Date(2026, 0, 1, 2, 14, 5).toISOString(),
+      endedAt: new Date(2026, 0, 1, 3, 1, 47).toISOString(),
+      durationMs: 2_862_000,
     },
   ];
 
@@ -479,17 +489,22 @@ describe("token reporting in the result", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("omits the tokens lists without --debug", () => {
-    expect(targetResult(96, "done", { sessions, debug: false })).toBe(
-      ["#96 done", "", ...allPassedTable].join("\n"),
-    );
-    expect(runLines(outcome(), false)).toBe("run result: all 1 targets done");
-  });
-
-  it("reports the per-target tokens list, the per-stage column, and the run tokens total with --debug", () => {
-    expect(targetResult(96, "done", { sessions, debug: true })).toBe(
+  it("always reports the agent, time, and tokens of every stage that ran and, after the table, the per-target tokens list", () => {
+    expect(targetResult(96, "done", { sessions })).toBe(
       [
         "#96 done",
+        "",
+        "## Stages",
+        "",
+        "| Stage      | State  | Agent  | Time                                 | Tokens                             |",
+        "| ---------- | ------ | ------ | ------------------------------------ | ---------------------------------- |",
+        "| implement  | passed | claude | 02:14:05 → 03:01:47 (47m 42s summed) | 59K input (500 cached), 160 output |",
+        "| summarize  | passed | —      | —                                    | —                                  |",
+        "| review     | passed | —      | —                                    | —                                  |",
+        "| fix        | passed | —      | —                                    | —                                  |",
+        "| verify     | passed | —      | —                                    | —                                  |",
+        "| lane total | —      | claude | 02:14:05 → 03:01:47 (47m 42s summed) | 59K input (500 cached), 160 output |",
+        "",
         "tokens:",
         "- overnight-session-1:",
         "  - main agent: 1K input (500 cached), 100 output",
@@ -497,20 +512,30 @@ describe("token reporting in the result", () => {
         "- total:",
         "  - main agent: 1K input (500 cached), 100 output",
         "  - subagents: 58K input (0 cached), 60 output",
-        "",
-        "",
-        "## Stages",
-        "",
-        "| Stage     | State  | Tokens and time                    |",
-        "| --------- | ------ | ---------------------------------- |",
-        "| implement | passed | 59K input (500 cached), 160 output |",
-        "| summarize | passed | —                                  |",
-        "| review    | passed | —                                  |",
-        "| fix       | passed | —                                  |",
-        "| verify    | passed | —                                  |",
       ].join("\n"),
     );
-    expect(runLines(outcome(), true)).toBe(
+  });
+
+  it("puts the summary right under the state line and the tokens list after the out-of-issue lines", () => {
+    mkdirSync(".yaawn/plans", { recursive: true });
+    writeFileSync(".yaawn/plans/yaawn-96-summary.md", "# Summary: #96 — t\n\nOne gist line.\n");
+    const lines = targetResult(96, "done", {
+      sessions,
+      outOfIssue: ["Also repaired outside this issue: lib/a.ts"],
+    }).split("\n");
+
+    expect([...lines.slice(0, 2), ...lines.slice(-9, -5)]).toEqual([
+      "#96 done",
+      "# Summary: #96 — t",
+      "- Also repaired outside this issue: lib/a.ts",
+      "",
+      "tokens:",
+      "- overnight-session-1:",
+    ]);
+  });
+
+  it("always reports the run tokens total under the run result line", () => {
+    expect(runLines(outcome())).toBe(
       [
         "run result: all 1 targets done",
         "run tokens:",
@@ -518,6 +543,91 @@ describe("token reporting in the result", () => {
         "- subagents: 58K input (0 cached), 60 output",
       ].join("\n"),
     );
+  });
+
+  describe("in a lane that ran two targets", () => {
+    const secondTargetSessions: LaneSession[] = [
+      {
+        session: "overnight-session-1",
+        usage: {
+          mainAgent: tokens(1_000, 500, 40),
+          subagents: tokens(0, 0, 0),
+        },
+        peakContext: null,
+        agent: "codex",
+        startedAt: new Date(2026, 0, 1, 3, 5, 0).toISOString(),
+        endedAt: new Date(2026, 0, 1, 3, 20, 18).toISOString(),
+        durationMs: 918_000,
+      },
+    ];
+
+    const twoTargetOutcome = (): RunOutcome => ({
+      ...outcome(),
+      states: new Map([
+        [96, "done"],
+        [97, "done"],
+      ]),
+      usage: new Map([
+        [96, sessions],
+        [97, secondTargetSessions],
+      ]),
+      progress: new Map([
+        [96, progressOf()],
+        [97, progressOf()],
+      ]),
+    });
+
+    // The cells of every table row whose first cell is the stage, padding
+    // trimmed, in the order the result shows them.
+    const rowCells = (stage: string): string[][] => {
+      reportFinalResult(96, twoTargetOutcome(), "claude");
+      return readFileSync(laneResultPath(96), "utf-8")
+        .split("\n")
+        .map((line) => line.split("|").slice(1, -1).map((cell) => cell.trim()))
+        .filter(([first]) => first === stage);
+    };
+
+    beforeEach(() => {
+      mkdirSync(".yaawn/plans", { recursive: true });
+      vi.spyOn(console, "log").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    // 60K input (1K cached), 200 output is the run tokens total: main agent
+    // 2K input (1K cached), 140 output plus subagents 58K input, 60 output.
+    it("fills each target's lane-total row with every session of the lane, matching the run tokens total", () => {
+      const laneTotal = [
+        "lane total",
+        "—",
+        "claude, codex",
+        "02:14:05 → 03:20:18 (1h 3m summed)",
+        "60K input (1K cached), 200 output",
+      ];
+
+      expect(rowCells("lane total")).toEqual([laneTotal, laneTotal]);
+    });
+
+    it("keeps each target's stage rows to the target's own sessions", () => {
+      expect(rowCells("implement")).toEqual([
+        [
+          "implement",
+          "passed",
+          "claude",
+          "02:14:05 → 03:01:47 (47m 42s summed)",
+          "59K input (500 cached), 160 output",
+        ],
+        [
+          "implement",
+          "passed",
+          "codex",
+          "03:05:00 → 03:20:18 (15m 18s summed)",
+          "1K input (500 cached), 40 output",
+        ],
+      ]);
+    });
   });
 });
 
@@ -777,7 +887,6 @@ describe("the failure the lane records in its metric", () => {
         96,
         outcomeOf({ blockers: new Map([[96, blocker]]), lastStages: new Map([[96, "fix"]]) }),
         "vibe",
-        false,
       );
 
       expect(laneFile()).toEqual(
@@ -796,7 +905,6 @@ describe("the failure the lane records in its metric", () => {
         96,
         outcomeOf({ states: new Map([[96, "done"]]), lastStages: new Map([[96, "verify"]]) }),
         "vibe",
-        false,
       );
 
       expect(Object.keys(laneFile()).sort()).toEqual(["agent", "issue", "sessions", "state"]);

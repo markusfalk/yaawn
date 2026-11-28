@@ -7,6 +7,7 @@ import { laneMetricsPath } from "./metrics.js";
 import { type ReviewState, type StoredTurn, writeReviewState } from "./review-state.js";
 import type { SessionHandle, SessionSpec } from "./session-specs.js";
 import {
+  type SessionOutcome,
   noteReviewAtLaunch,
   noteReviewStored,
   readPeakContext,
@@ -57,6 +58,19 @@ const writeRollout = (codexHome: string, startedAt: Date, lines: string[]): void
 describe("recordUsage", () => {
   let codexHome: string;
 
+  const sessionWindow = {
+    startedAt: "2026-01-01T02:14:05.000Z",
+    endedAt: "2026-01-01T03:01:47.000Z",
+  };
+  const outcomeOf = (
+    durationMs: number,
+    resultEvent: unknown = null,
+  ): SessionOutcome => ({
+    resultEvent,
+    claudePeak: () => null,
+    timing: { durationMs, ...sessionWindow },
+  });
+
   const specFor = (agent: AgentName, label: string, usagePath: string): SessionSpec =>
     ({
       agent,
@@ -96,7 +110,7 @@ describe("recordUsage", () => {
     const spec = specFor("codex", "overnight-session-1", "");
     const handle = handleFor("codex");
 
-    recordUsage(spec, null, () => null, durationMs, [], handle);
+    recordUsage(spec, outcomeOf(durationMs), [], handle);
 
     expect(handle.usage.get(134)).toEqual([
       {
@@ -106,6 +120,7 @@ describe("recordUsage", () => {
         },
         peakContext: { tokens: 50_000, kind: "peak" },
         durationMs,
+        ...sessionWindow,
         agent: "codex",
       },
     ]);
@@ -115,7 +130,7 @@ describe("recordUsage", () => {
     const spec = specFor("claude", "review-1", path.join(codexHome, "missing-usage.json"));
     const handle = handleFor("vibe");
 
-    recordUsage(spec, null, () => null, 1_000, [], handle);
+    recordUsage(spec, outcomeOf(1_000), [], handle);
 
     expect(handle.usage.get(134)).toEqual([
       expect.objectContaining({ session: "review-1", usage: null, agent: "claude" }),
@@ -132,7 +147,7 @@ describe("recordUsage", () => {
     };
     const tail: string[] = [];
 
-    recordUsage(spec, resultEvent, () => null, 2_000, tail, handle);
+    recordUsage(spec, outcomeOf(2_000, resultEvent), tail, handle);
 
     expect({ sessions: handle.usage.get(134), tail }).toEqual({
       sessions: [
@@ -141,11 +156,25 @@ describe("recordUsage", () => {
           usage: { allAgents: { inputTokens: 5_000, cachedTokens: 4_000, outputTokens: 100 } },
           peakContext: null,
           durationMs: 2_000,
+          ...sessionWindow,
           agent: "antigravity",
         },
       ],
       tail: [],
     });
+  });
+
+  it("records the session's wall-clock start and end for every agent", () => {
+    const sessions = agentNames.map((agent) => {
+      const spec = specFor(agent, "overnight-session-1", path.join(codexHome, "missing-usage"));
+      const handle = handleFor(agent);
+      recordUsage(spec, outcomeOf(2_862_000), [], handle);
+      return handle.usage.get(134)?.[0];
+    });
+
+    expect(sessions).toEqual(
+      agentNames.map(() => expect.objectContaining({ durationMs: 2_862_000, ...sessionWindow })),
+    );
   });
 });
 
