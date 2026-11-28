@@ -1013,13 +1013,13 @@
               The setup asks which of the six review perspectives check each
               change — all six preselected, none required — and how many review
               cycles run, 1 by default — each cycle can run every checked
-              perspective's review and fix again and cost as many tokens as
-              the first. Saved as
+              perspective's review and fix again and cost as many tokens as the
+              first. Saved as
               <code>reviewPerspectives</code> and <code>reviewCycles</code> in
-              <code>.yaawn/yaawn-settings.json</code>. Switching Correctness
-              off also drops the check against the plan and the acceptance
-              criteria; switching Maintainability off, the check against your
-              instruction files. An invalid value never switches a review off.
+              <code>.yaawn/yaawn-settings.json</code>. Switching Correctness off
+              also drops the check against the plan and the acceptance criteria;
+              switching Maintainability off, the check against your instruction
+              files. An invalid value never switches a review off.
               <code>npx @yaawn/workflow metrics</code> shows each perspective's
               tokens, time and findings, so you can decide which to keep.
             </p>
@@ -1061,18 +1061,18 @@
                   Each switched-on perspective reviews the whole change in its
                   own turn — Correctness &amp; robustness, Security &amp;
                   privacy, API &amp; contract design, Performance &amp;
-                  scalability, Accessibility, Maintainability &amp; clean code
-                  — and its findings are fixed, blocking ones first, before the
+                  scalability, Accessibility, Maintainability &amp; clean code —
+                  and its findings are fixed, blocking ones first, before the
                   next one starts. API, Performance and Accessibility review
                   only when the change holds something they can judge.
                 </p>
               </li>
               <li>
                 <p>
-                  One report keeps every finding's number; when two
-                  perspectives find the same problem, it becomes one finding
-                  that names both. A change too large for one session is
-                  reviewed in parts, then judged as a whole.
+                  One report keeps every finding's number; when two perspectives
+                  find the same problem, it becomes one finding that names both.
+                  A change too large for one session is reviewed in parts, then
+                  judged as a whole.
                 </p>
               </li>
               <li>
@@ -1684,7 +1684,9 @@
                 blocking calls, memory, and behaviour under growing data or
                 load.
               </p>
-              <span class="where">Reviews — when the change has a hot path</span>
+              <span class="where"
+                >Reviews — when the change has a hot path</span
+              >
             </article>
 
             <article class="skill-cell" id="skill-yaawn-reviewer-accessibility">
@@ -2669,12 +2671,12 @@
                 Add configurable pre- and post-hooks for all steps of the
                 workflow.
               </li>
+              <li>Add support for Google Anti Gravity</li>
             </ul>
 
             <h3>Soon</h3>
             <ul class="roadmap-list">
               <li>Switch testing to behavior driven development.</li>
-              <li>Add support for Google Anti Gravity</li>
               <li>Add support for migration issues.</li>
               <li>Improve support for context.md files and scoping.</li>
               <li>Add support for multi-agent refinements and plannings.</li>
