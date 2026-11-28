@@ -2,7 +2,7 @@
 applyTo: "AGENTS.md"
 paths:
   - "AGENTS.md"
-description: "OpenAI Codex only — every other agent (GitHub Copilot, Claude Code, Mistral Vibe, …) must ignore this file. yaawn links it as the project's root AGENTS.md, or the project's own AGENTS.md points to it, so Codex loads the instruction files it does not load on its own: the yaawn instructions (.yaawn/instructions/yaawn-*.instructions.md) and the repo rules (.agents/instructions/*.instructions.md)"
+description: "OpenAI Codex only — every other agent (Claude Code, Mistral Vibe, …) must ignore this file. yaawn links it as the project's root AGENTS.md, or the project's own AGENTS.md points to it, so Codex loads the instruction files it does not load on its own: the yaawn instructions (.yaawn/instructions/yaawn-*.instructions.md) and the repo rules (.agents/instructions/*.instructions.md)"
 ---
 
 # yaawn instructions for Codex

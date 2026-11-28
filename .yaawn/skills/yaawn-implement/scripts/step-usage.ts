@@ -34,7 +34,6 @@ import {
   type PeakContext,
   claudeWindowPeak,
   codexWindowPeak,
-  copilotWindowPeak,
   forEachSafeLine,
   forEachVibeCallInWindow,
   isInWindow,
@@ -66,7 +65,6 @@ import {
   addTokens,
   claudeTokens,
   codexTokenCount,
-  copilotTokens,
   noTokens,
   vibeTokens,
 } from "../../../lib/yaawn-tokens.js";
@@ -136,7 +134,6 @@ const markerLifetimeMs = 12 * 60 * 60 * 1000;
 // A marker is named after the first part of its start id.
 const markerIdLength = 16;
 const markerIdPattern = `[0-9a-f]{${markerIdLength}}`;
-const usageRecordMarker = '"session.usage_record"';
 
 function fieldsOf(value: unknown): Fields | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -285,34 +282,6 @@ function removeExpiredMarkers(context: StepContext): void {
 
 function removeMarkers(markers: readonly StepMarker[]): void {
   for (const marker of markers) rmSync(marker.file, { force: true });
-}
-
-// One call's tokens, or null when the line is no usage record in the window.
-function recordInWindow(line: string, from: Date, to: Date): TokenCount | null {
-  if (!line.includes(usageRecordMarker)) return null;
-  try {
-    const event = fieldsOf(JSON.parse(line));
-    if (event?.type !== "session.usage_record") return null;
-    if (!isInWindow(event.timestamp, from, to)) return null;
-    return copilotTokens(fieldsOf(event.data)?.usage);
-  } catch {
-    return null;
-  }
-}
-
-// Every usage record in the window counts, main agent and subagents alike:
-// they all land in the one events log. inputTokens include cached tokens.
-export function copilotWindowUsage(
-  eventsPath: string,
-  from: Date,
-  to: Date,
-): TokenCount | null {
-  let total: TokenCount | null = null;
-  forEachSafeLine(eventsPath, (line) => {
-    const call = recordInWindow(line, from, to);
-    if (call) total = addTokens(total ?? noTokens, call);
-  });
-  return total;
 }
 
 interface ClaudeMessage {
@@ -479,13 +448,6 @@ const noWindow: WindowRecord = { usage: null, peakContext: null };
 
 function windowRecord(session: AgentSession, from: Date, to: Date): WindowRecord {
   // An unreadable log is "no data": recording must never block a step.
-  if (session.agent === "copilot") {
-    const { eventsPath } = session;
-    return {
-      usage: orWarn("the Copilot usage", () => copilotWindowUsage(eventsPath, from, to)),
-      peakContext: orWarn("the Copilot peak context", () => copilotWindowPeak(eventsPath, from, to)),
-    };
-  }
   if (session.agent === "claude") {
     const claude = session;
     const transcripts = orWarn("the Claude transcripts", () => claudeTranscripts(claude));
@@ -765,9 +727,8 @@ async function liveIssueWorktree(
 export function agentHomes(
   env: NodeJS.ProcessEnv,
   home: string,
-): Pick<StepContext, "copilotHome" | "claudeHome" | "vibeHome"> {
+): Pick<StepContext, "claudeHome" | "vibeHome"> {
   return {
-    copilotHome: env.COPILOT_HOME || path.join(home, ".copilot"),
     claudeHome: env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"),
     vibeHome: env.VIBE_HOME || path.join(home, ".vibe"),
   };
