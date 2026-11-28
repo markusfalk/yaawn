@@ -1,11 +1,4 @@
 {
-  "copilot": {
-    "implement": "claude-opus-5.5",
-    "summarize": "claude-haiku-5.5",
-    "review": "gpt-6.1-sol",
-    "fix": "claude-opus-5.5",
-    "verify": "claude-opus-5.5"
-  },
   "claude": {
     "implement": "opus",
     "summarize": "haiku",

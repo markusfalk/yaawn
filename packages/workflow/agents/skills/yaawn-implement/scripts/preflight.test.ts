@@ -191,7 +191,7 @@ const readyLaunch: LaunchRequest = { issues: [], ready: true, maxParallel: null,
 const explicitLaunch = (...issues: number[]): LaunchRequest => ({ ...readyLaunch, issues, ready: false });
 const stagesOn = (agents: Partial<StageAgents>): Extract<StageAgentsRead, { ok: true }> => ({
   ok: true,
-  agents: { implement: "copilot", summarize: "copilot", review: "copilot", fix: "copilot", verify: "copilot", ...agents },
+  agents: { implement: "vibe", summarize: "vibe", review: "vibe", fix: "vibe", verify: "vibe", ...agents },
 });
 const agent = stagesOn({});
 
@@ -216,11 +216,11 @@ beforeEach(() => {
   fakeRepository.labels = new Set<string>();
   // An agent session of another project: running, but outside every lane worktree.
   processTable.processes = [
-    { pid: 424242, executable: "/usr/local/bin/copilot", cwd: "/elsewhere/another-project" },
+    { pid: 424242, executable: "/usr/local/bin/vibe", cwd: "/elsewhere/another-project" },
   ];
   vi.stubEnv("GIT_DIR", path.join(projectRoot, ".git"));
   // Signed in through the environment, so no sign-in probe reaches the system.
-  vi.stubEnv("COPILOT_GITHUB_TOKEN", "test-token");
+  vi.stubEnv("MISTRAL_API_KEY", "test-token");
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
   vi.spyOn(console, "log").mockImplementation((line: unknown) => {
     printed.push(String(line));

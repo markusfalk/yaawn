@@ -72,7 +72,7 @@ function runLine(
   state: string,
   timestamp: string,
   sessions: readonly unknown[],
-  agent: unknown = "copilot",
+  agent: unknown = "retired-agent",
 ): string {
   return JSON.stringify({
     timestamp,
@@ -500,7 +500,7 @@ describe("readMetricsLog: session agent", () => {
     await fs.writeFile(
       logPath,
       `${runLine(140, "done", "2026-11-07T12:00:00.000Z", [
-        withAgent("overnight-session-1", "copilot"),
+        withAgent("overnight-session-1", "retired-agent"),
         withAgent("review-1", "claude"),
         session("summarize", 100, 0, 0),
         withAgent("review-2", 42),
@@ -512,7 +512,7 @@ describe("readMetricsLog: session agent", () => {
     const log = await readMetricsLog(logPath);
 
     expect(log.runs[0]?.sessions.map((loggedSession) => loggedSession.agent)).toEqual([
-      "copilot",
+      "retired-agent",
       "claude",
       undefined,
       undefined,
@@ -712,7 +712,7 @@ describe("runMetrics: issue details", () => {
     const withAgent = (label: string, agent: string): unknown => ({ ...(session(label, 100, 0, 0) as object), agent });
     await writeLog([
       runLine(140, "done", "2026-11-07T12:00:00.000Z", [
-        withAgent("overnight-session-1", "copilot"),
+        withAgent("overnight-session-1", "retired-agent"),
         session("summarize", 100, 0, 0),
         withAgent("review-1", "claude"),
         session("review-2", 100, 0, 0),
@@ -722,9 +722,9 @@ describe("runMetrics: issue details", () => {
 
     const { header, cells: lines } = await detailsOf("#140");
 
-    expect(header).toContain("Agents: copilot, claude, codex");
+    expect(header).toContain("Agents: retired-agent, claude, codex");
     expect(lines.filter((line) => /^ {2}\S/.test(line))).toEqual([
-      expect.stringMatching(/^ {2}implement \(copilot\)\s+100\s/),
+      expect.stringMatching(/^ {2}implement \(retired-agent\)\s+100\s/),
       expect.stringMatching(/^ {2}summarize\s+100\s/),
       expect.stringMatching(/^ {2}review \(claude, unknown\)\s+200\s/),
       expect.stringMatching(/^ {2}fix \(codex\)\s+100\s/),
@@ -760,7 +760,7 @@ describe("runMetrics: issue details", () => {
     expect(header).toEqual([
       `Runs from ${localDate("2026-11-01T12:00:00.000Z")} to ${localDate("2026-11-05T12:00:00.000Z")}: 1 done, 1 failed, 1 stopped`,
       `  ${localDate("2026-11-03T12:00:00.000Z")}  -  cause not recorded`,
-      "Agents: copilot, claude red, unknown",
+      "Agents: retired-agent, claude red, unknown",
       "█ fresh  ▓ cached  ░ output",
     ]);
   });

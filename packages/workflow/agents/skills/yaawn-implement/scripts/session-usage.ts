@@ -17,13 +17,7 @@ import {
   laneMetricsPath,
   writeLaneMetric,
 } from "./metrics.js";
-import {
-  type PeakContext,
-  codexPeak,
-  copilotEventsPath,
-  copilotPeak,
-  vibeLastTurn,
-} from "./peak.js";
+import { type PeakContext, codexPeak, vibeLastTurn } from "./peak.js";
 import { type ReviewState, type StoredTurn, readReviewState } from "./review-state.js";
 import type { SessionHandle, SessionSpec } from "./session-specs.js";
 import type { RunOutcome } from "./target-run.js";
@@ -103,8 +97,6 @@ function sessionPeak(
   durationMs: number,
 ): PeakContext {
   switch (spec.agent) {
-    case "copilot":
-      return copilotPeak(copilotEventsPath(spec.sessionId));
     case "claude": {
       const peak = claudePeak();
       if (!peak) throw new Error("no model call seen on stdout");
@@ -114,6 +106,10 @@ function sessionPeak(
       return vibeLastTurn(spec.usagePath);
     case "codex":
       return codexPeak(findCodexRollout(codexSession(durationMs)));
+    default:
+      // The registry is plain JSON, so an agent without a peak reader
+      // fails closed here instead of at compile time.
+      throw new Error(`no peak reader for the ${spec.agent} agent`);
   }
 }
 

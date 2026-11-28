@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   AGENT_CLAUDE,
-  AGENT_COPILOT,
+  AGENT_CODEX,
   AGENT_VIBE,
   CHOICE_NO,
   fill,
@@ -116,7 +116,7 @@ describe("run: pull request choice", () => {
     [
       "default yes",
       undefined,
-      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true,${REVIEW_DEFAULTS_JSON}}\n`,
+      `{"agents":${everyStageJson("claude")},"verificationOpensPullRequest":true,${REVIEW_DEFAULTS_JSON}}\n`,
     ],
     [
       "previous no kept",
@@ -126,7 +126,7 @@ describe("run: pull request choice", () => {
     [
       "previous yes kept",
       '{"verificationOpensPullRequest":true}',
-      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true,${REVIEW_DEFAULTS_JSON}}\n`,
+      `{"agents":${everyStageJson("claude")},"verificationOpensPullRequest":true,${REVIEW_DEFAULTS_JSON}}\n`,
     ],
     [
       "non-boolean previous falls back to yes",
@@ -136,7 +136,7 @@ describe("run: pull request choice", () => {
     [
       "unknown keys and the old agent key dropped",
       '{"agent":"claude","verificationOpensPullRequest":false,"extra":1}',
-      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":false,${REVIEW_DEFAULTS_JSON}}\n`,
+      `{"agents":${everyStageJson("claude")},"verificationOpensPullRequest":false,${REVIEW_DEFAULTS_JSON}}\n`,
     ],
   ])("saves the choice: %s", async (_name, previous, expected) => {
     if (previous !== undefined) {
@@ -202,7 +202,7 @@ describe("run: models choice", () => {
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(await harness.savedSettingsText()).toBe(
-      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true,"models":{"implement":"no-such-model","summarize":"no-such-model","review":"no-such-model","fix":"no-such-model","verify":"no-such-model"},${REVIEW_DEFAULTS_JSON}}\n`,
+      `{"agents":${everyStageJson("claude")},"verificationOpensPullRequest":true,"models":{"implement":"no-such-model","summarize":"no-such-model","review":"no-such-model","fix":"no-such-model","verify":"no-such-model"},${REVIEW_DEFAULTS_JSON}}\n`,
     );
   });
 });
@@ -215,7 +215,7 @@ describe("run: effort choice", () => {
         STAGE_EFFORT_PROMPT.test(config.message) ? "xhigh" : "",
     };
     const savedSettings =
-      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true,"effort":{"implement":{"default":"xhigh"},"summarize":{"default":"xhigh"},"review":{"default":"xhigh"},"fix":{"default":"xhigh"},"verify":{"default":"xhigh"}},${REVIEW_DEFAULTS_JSON}}\n`;
+      `{"agents":${everyStageJson("claude")},"verificationOpensPullRequest":true,"effort":{"implement":{"default":"xhigh"},"summarize":{"default":"xhigh"},"review":{"default":"xhigh"},"fix":{"default":"xhigh"},"verify":{"default":"xhigh"}},${REVIEW_DEFAULTS_JSON}}\n`;
 
     const first = await harness.run([], {
       mode: MODE_INSTALL,
@@ -273,7 +273,7 @@ describe("run: effort choice", () => {
       ]),
     );
     expect(await harness.savedSettingsText()).toBe(
-      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true,"models":{"review":"my-review-model"},${REVIEW_DEFAULTS_JSON}}\n`,
+      `{"agents":${everyStageJson("claude")},"verificationOpensPullRequest":true,"models":{"review":"my-review-model"},${REVIEW_DEFAULTS_JSON}}\n`,
     );
   });
 
@@ -307,7 +307,7 @@ describe("run: effort choice", () => {
 
 describe("run: stage choices", () => {
   it("saves the agent, model and effort chosen per stage and drops the old agent key", async () => {
-    await harness.writeProjectFile(SETTINGS_PATH, '{"agent":"copilot"}');
+    await harness.writeProjectFile(SETTINGS_PATH, '{"agent":"codex"}');
     let agentSelects = 0;
     const prompts: Prompts = {
       ...acceptingPrompts,
@@ -320,7 +320,7 @@ describe("run: stage choices", () => {
         }
         const stage = MODEL_STAGES[agentSelects];
         agentSelects += 1;
-        const wanted = stage === "review" ? AGENT_CLAUDE : AGENT_COPILOT;
+        const wanted = stage === "review" ? AGENT_CLAUDE : AGENT_CODEX;
         return (
           config.choices.find((choice) => choice.value === wanted)?.value ??
           firstChoice(config.choices)
@@ -339,7 +339,7 @@ describe("run: stage choices", () => {
           .filter(
             (choice) =>
               !isAgent(choice.value) ||
-              choice.value === AGENT_COPILOT ||
+              choice.value === AGENT_CODEX ||
               choice.value === AGENT_CLAUDE,
           )
           .map((choice) => choice.value),
@@ -352,11 +352,11 @@ describe("run: stage choices", () => {
       verificationOpensPullRequest: true,
       ...REVIEW_DEFAULTS,
       agents: {
-        implement: AGENT_COPILOT,
-        summarize: AGENT_COPILOT,
+        implement: AGENT_CODEX,
+        summarize: AGENT_CODEX,
         review: AGENT_CLAUDE,
-        fix: AGENT_COPILOT,
-        verify: AGENT_COPILOT,
+        fix: AGENT_CODEX,
+        verify: AGENT_CODEX,
       },
       models: { review: "my-review-model" },
       effort: { implement: { default: "low" } },
@@ -433,7 +433,7 @@ describe("run: review perspectives and cycles", () => {
     expect((await harness.run([])).code).toBe(EXIT_OK);
     await harness.writeProjectFile(
       SETTINGS_PATH,
-      `{"agents":${everyStageJson("copilot")},"verificationOpensPullRequest":true}`,
+      `{"agents":${everyStageJson("claude")},"verificationOpensPullRequest":true}`,
     );
 
     const update = await harness.run([], { mode: MODE_INSTALL });
@@ -499,25 +499,62 @@ describe("run: review perspectives and cycles", () => {
   });
 });
 
+/** Accepts every preselection like acceptingPrompts and records what the agents and stage agent questions preselect. */
+class AgentPresetPrompts implements Prompts {
+  /** The checked agents of every agents question in the order asked. */
+  readonly checkedAgents: unknown[][] = [];
+  /** The preselected agent of every stage agent question in the order asked. */
+  readonly stageAgentDefaults: unknown[] = [];
+
+  select<Value>(config: { message: string; choices: readonly SelectChoice<Value>[]; default?: Value }): Promise<Value> {
+    if (config.choices.every((choice) => isAgent(choice.value))) {
+      this.stageAgentDefaults.push(config.default);
+    }
+    return acceptingPrompts.select(config);
+  }
+
+  input(config: { message: string; default?: string }): Promise<string> {
+    return acceptingPrompts.input(config);
+  }
+
+  checkbox<Value>(config: { message: string; choices: readonly CheckboxChoice<Value>[] }): Promise<Value[]> {
+    if (config.choices.every((choice) => isAgent(choice.value))) {
+      this.checkedAgents.push(config.choices.filter((choice) => choice.checked).map((choice) => choice.value));
+    }
+    return acceptingPrompts.checkbox(config);
+  }
+}
+
 describe("run: agent selection", () => {
+  it.each<[string, string | undefined]>([
+    ["a first install", undefined],
+    ["a broken previous agent", '{"agents":{"implement":"vim"}}'],
+    ["a retired previous agent", '{"agents":{"implement":"retired-agent"}}'],
+    ["the old agent key", '{"agent":"vibe"}'],
+  ])("checks and preselects no agent for %s, so the setup asks", async (_name, previous) => {
+    if (previous !== undefined) {
+      await harness.writeProjectFile(SETTINGS_PATH, previous);
+    }
+    const prompts = new AgentPresetPrompts();
+
+    const outcome = await harness.run([], { mode: MODE_INSTALL, prompts });
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(prompts.checkedAgents).toEqual([[]]);
+    expect(prompts.stageAgentDefaults).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    expect(await harness.savedSettings()).not.toHaveProperty("agent");
+  });
+
   it.each<[string, string | undefined, string[], string]>([
-    ["default copilot", undefined, [], AGENT_COPILOT],
     ["flag claude", undefined, ["--agent", "claude"], AGENT_CLAUDE],
     ["flag with equals", undefined, ["--agent=claude"], AGENT_CLAUDE],
     ["previous kept", `{"agents":${everyStageJson("vibe")}}`, [], AGENT_VIBE],
     [
       "flag overrides previous",
       `{"agents":${everyStageJson("claude")}}`,
-      ["--agent", "copilot"],
-      AGENT_COPILOT,
+      ["--agent", "codex"],
+      AGENT_CODEX,
     ],
-    [
-      "broken previous falls back",
-      '{"agents":{"implement":"vim"}}',
-      [],
-      AGENT_COPILOT,
-    ],
-    ["old agent key ignored", '{"agent":"vibe"}', [], AGENT_COPILOT],
   ])("saves the stage agents: %s", async (_name, previous, args, expected) => {
     if (previous !== undefined) {
       await harness.writeProjectFile(SETTINGS_PATH, previous);
@@ -568,7 +605,10 @@ describe("run: agent selection", () => {
     const outcome = await harness.run([], { prompts });
 
     expect(outcome.code).toBe(EXIT_OK);
-    await harness.expectLink(".github/skills", "../.yaawn/skills");
+    await harness.expectLink(
+      ".agents/skills/yaawn-a",
+      "../../.yaawn/skills/yaawn-a",
+    );
     await harness.expectLink(
       ".claude/rules/yaawn",
       "../../.yaawn/instructions",
@@ -591,14 +631,17 @@ describe("run: agent selection", () => {
     const outcome = await harness.run([], { mode: MODE_INSTALL });
 
     expect(outcome.code).toBe(EXIT_OK);
-    await harness.expectLink(".github/skills", "../.yaawn/skills");
     await harness.expectLink(
       ".claude/rules/yaawn",
       "../../.yaawn/instructions",
     );
     await harness.expectLink(".vibe/skills", "../.yaawn/skills");
+    await harness.expectLink(
+      ".agents/skills/yaawn-a",
+      "../../.yaawn/skills/yaawn-a",
+    );
     expect((await harness.savedSettings()).agents).toEqual(
-      everyStage(AGENT_COPILOT),
+      everyStage(AGENT_CLAUDE),
     );
   });
 
@@ -606,7 +649,9 @@ describe("run: agent selection", () => {
     [["--agent", "vim"]],
     [["--agent=Claude"]],
     [["--agent"]],
-    [["--agent", "copilot,claude"]],
+    [["--agent", "vibe,claude"]],
+    [["--agent", "copilot"]],
+    [["--agent=copilot"]],
     [["--agent", "vim", "--agent", "claude"]],
   ])(
     "rejects the unknown agent in %j without echoing it or writing",
@@ -616,10 +661,11 @@ describe("run: agent selection", () => {
       expect(outcome.code).toBe(EXIT_ERROR);
       expect(outcome.stderr).toContain(
         fill(harness.messages().invalidAgent, {
-          agents: "copilot, claude, vibe, codex",
+          agents: "claude, vibe, codex",
         }),
       );
       expect(outcome.stderr).not.toContain("vim");
+      expect(outcome.stderr).not.toMatch(/copilot/i);
       await harness.expectProjectEmpty();
     },
   );
@@ -627,17 +673,13 @@ describe("run: agent selection", () => {
 
 describe("run: install", () => {
   it("installs the payload to .yaawn and links only the chosen agent", async () => {
-    const copilot = await harness.run([]);
+    const vibe = await harness.run(["--agent", "vibe"]);
 
-    expect(copilot.code).toBe(EXIT_OK);
-    expect(copilot.asked).toEqual([]);
+    expect(vibe.code).toBe(EXIT_OK);
+    expect(vibe.asked).toEqual([]);
     await harness.expectExists([...shippedEntries, ...seededEntries]);
-    await harness.expectRemoved([".agents", ".claude", ".vibe"]);
-    await harness.expectLink(".github/skills", "../.yaawn/skills");
-    await harness.expectLink(
-      ".github/instructions/yaawn",
-      "../../.yaawn/instructions",
-    );
+    await harness.expectRemoved([".agents", ".claude"]);
+    await harness.expectLink(".vibe/skills", "../.yaawn/skills");
 
     const claude = await harness.run(["--agent", "claude"], {
       mode: MODE_INSTALL,
@@ -653,11 +695,7 @@ describe("run: install", () => {
       ".claude/skills/yaawn-a",
       "../../.yaawn/skills/yaawn-a",
     );
-    await harness.expectRemoved([
-      ".github/skills",
-      ".github/instructions",
-      ".vibe",
-    ]);
+    await harness.expectRemoved([".vibe"]);
   });
 
   it("leaves the project's own files byte-identical", async () => {
@@ -673,9 +711,9 @@ describe("run: install", () => {
     }
 
     for (const [index, agent] of [
-      AGENT_COPILOT,
       AGENT_CLAUDE,
       AGENT_VIBE,
+      AGENT_CODEX,
     ].entries()) {
       const outcome = await harness.run(
         ["--agent", agent],
@@ -696,13 +734,13 @@ describe("run: install", () => {
   it("removes the links of the previously chosen agent", async () => {
     expect((await harness.run(["--agent", "claude"])).code).toBe(EXIT_OK);
 
-    const outcome = await harness.run(["--agent", "copilot"], {
+    const outcome = await harness.run(["--agent", "vibe"], {
       mode: MODE_INSTALL,
     });
 
     expect(outcome.code).toBe(EXIT_OK);
     await harness.expectRemoved([".claude"]);
-    await harness.expectLink(".github/skills", "../.yaawn/skills");
+    await harness.expectLink(".vibe/skills", "../.yaawn/skills");
   });
 
   it("changes nothing on a second run with the same answers", async () => {
@@ -818,11 +856,11 @@ describe("run: install", () => {
   });
 
   it("leaves the written files out of the output, as the project's diff shows them", async () => {
-    const { stdout } = await harness.run([]);
+    const { stdout } = await harness.run(["--agent", "vibe"]);
 
     expect(stdout).not.toContain(
       fill(harness.messages().linkCreated, {
-        path: ".github/skills",
+        path: ".vibe/skills",
         target: "../.yaawn/skills",
       }),
     );
@@ -862,11 +900,7 @@ describe("run: install", () => {
     expect(outcome.code).toBe(EXIT_OK);
     expect(await harness.readProjectFile("AGENTS.md")).toBe("# Team rules\n");
     await harness.expectLink(".vibe/skills", "../.yaawn/skills");
-    await harness.expectRemoved([
-      ".github/skills",
-      ".github/instructions",
-      ".claude",
-    ]);
+    await harness.expectRemoved([".agents", ".claude"]);
   });
 
   it("writes no Vibe config file on a fresh Vibe install", async () => {

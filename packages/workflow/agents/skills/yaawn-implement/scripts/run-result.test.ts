@@ -776,7 +776,7 @@ describe("the failure the lane records in its metric", () => {
       reportFinalResult(
         96,
         outcomeOf({ blockers: new Map([[96, blocker]]), lastStages: new Map([[96, "fix"]]) }),
-        "copilot",
+        "vibe",
         false,
       );
 
@@ -795,7 +795,7 @@ describe("the failure the lane records in its metric", () => {
       reportFinalResult(
         96,
         outcomeOf({ states: new Map([[96, "done"]]), lastStages: new Map([[96, "verify"]]) }),
-        "copilot",
+        "vibe",
         false,
       );
 

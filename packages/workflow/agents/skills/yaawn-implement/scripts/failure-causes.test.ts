@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { agentNames } from "../../../lib/yaawn-agents.js";
 import {
   FAILURE_CAUSES,
   type UnblockCall,
@@ -12,7 +13,7 @@ const sampleCalls: readonly UnblockCall[] = [
   { cause: "gh-login", params: {} },
   { cause: "undeclared-tool", params: { tool: "shellcheck", subject: "npm run lint" } },
   { cause: "disk-full", params: {} },
-  { cause: "agent-outage", params: { agent: "copilot" } },
+  { cause: "agent-outage", params: { agent: "codex" } },
   { cause: "github-outage", params: {} },
   {
     cause: "main-conflict",
@@ -61,6 +62,22 @@ describe("unblockText", () => {
     const call = sampleCalls.find((sample) => sample.cause === cause);
 
     expect(call === undefined ? "" : unblockText(call)).not.toBe("");
+  });
+});
+
+describe("unblockText for an expired login of a registry agent", () => {
+  it.each(agentNames)("names the login command of %s", (agent) => {
+    expect(unblockText({ cause: "agent-login", params: { agent } })).toContain(
+      "re-authentication needed: run `",
+    );
+  });
+});
+
+describe("unblockText for an expired login of an agent without a login command", () => {
+  it("names the agent and asks to log in to it again", () => {
+    expect(unblockText({ cause: "agent-login", params: { agent: "retired-agent" } })).toBe(
+      "retired-agent login expired — log in to it again on this machine, then relaunch the run",
+    );
   });
 });
 

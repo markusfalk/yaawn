@@ -7,7 +7,6 @@ import {
   readdirSync,
   readSync,
 } from "node:fs";
-import { homedir } from "node:os";
 import path from "node:path";
 import type { Readable } from "node:stream";
 
@@ -27,7 +26,6 @@ type Fields = Record<string, unknown>;
 const maxLineBytes = 1024 * 1024;
 const chunkBytes = 64 * 1024;
 const newline = 0x0a;
-const usageRecordMarker = '"session.usage_record"';
 export const maxVibeMetaBytes = 8 * 1024 * 1024;
 const coreInputMarker = '"core_input"';
 const journalNamePattern = /^[A-Za-z0-9][A-Za-z0-9._-]*\.jsonl$/;
@@ -62,17 +60,6 @@ export function isInWindow(timestamp: unknown, from: Date, to: Date): boolean {
 
 function isTimeInWindow(timeMs: number, from: Date, to: Date): boolean {
   return timeMs >= from.getTime() && timeMs <= to.getTime();
-}
-
-function usageRecordInputTokens(event: Fields | null): number | null {
-  if (event?.type !== "session.usage_record") return null;
-  const inputTokens = fieldsOf(fieldsOf(event.data)?.usage)?.inputTokens;
-  return isTokenCount(inputTokens) ? inputTokens : null;
-}
-
-function recordInputTokens(line: string): number | null {
-  if (!line.includes(usageRecordMarker)) return null;
-  return usageRecordInputTokens(parsedFields(line));
 }
 
 interface LineSplitter {
@@ -154,46 +141,7 @@ export function forEachSafeLine(
   }
 }
 
-export function copilotPeak(eventsPath: string): PeakContext {
-  const noRecord = -1;
-  let peak = noRecord;
-  forEachSafeLine(eventsPath, (line) => {
-    const inputTokens = recordInputTokens(line);
-    if (inputTokens !== null) peak = Math.max(peak, inputTokens);
-  });
-  if (peak === noRecord) throw new Error(`${eventsPath} has no usage records`);
-  return { tokens: peak, kind: "peak" };
-}
-
-// The largest call in [from, to], main agent and subagents alike; null when
-// the window holds no usage record. Throws when the log cannot be read.
-export function copilotWindowPeak(
-  eventsPath: string,
-  from: Date,
-  to: Date,
-): PeakContext | null {
-  let peak = -1;
-  forEachSafeLine(eventsPath, (line) => {
-    if (!line.includes(usageRecordMarker)) return;
-    const event = parsedFields(line);
-    if (!isInWindow(event?.timestamp, from, to)) return;
-    const inputTokens = usageRecordInputTokens(event);
-    if (inputTokens !== null) peak = Math.max(peak, inputTokens);
-  });
-  return peak < 0 ? null : { tokens: peak, kind: "peak" };
-}
-
 export const isUuid = (value: string): boolean => uuidPattern.test(value);
-
-// The id becomes a path segment, so only a UUID may pass: no separators, no "..".
-export function copilotEventsPath(sessionId: string): string {
-  if (!isUuid(sessionId)) {
-    throw new Error(`session id ${JSON.stringify(sessionId)} is not a UUID`);
-  }
-  const copilotHome =
-    process.env.COPILOT_HOME || path.join(homedir(), ".copilot");
-  return path.join(copilotHome, "session-state", sessionId, "events.jsonl");
-}
 
 // Reads at most maxBytes so a file growing after fstat cannot exceed the limit.
 export function readBoundedRegularFile(file: string, maxBytes: number): string {

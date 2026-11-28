@@ -113,8 +113,6 @@ describe("runSession", () => {
     target: issueOf(134),
     promptPath,
     kind: "implement",
-    nameSuffix: "",
-    sessionId: "0f8c2a4e-3b1d-4c5e-9a7f-1e2d3c4b5a69",
     label: "implement",
     transcriptPath: path.join(dir, "transcript.md"),
     usagePath: path.join(dir, "usage"),
@@ -400,7 +398,7 @@ describe("runSession", () => {
       expect(later).not.toBe(0);
     });
 
-    it("waits out a copilot rate limit until its stated reset, then runs the session again", async () => {
+    it("waits out a vibe rate limit until its stated reset, then runs the session again", async () => {
       spawned.outcomes = [
         {
           code: 1,
@@ -410,7 +408,7 @@ describe("runSession", () => {
         { code: 0 },
       ];
 
-      const code = await runSession(sessionOf("copilot"), [], handleOf("copilot"), clock);
+      const code = await runSession(sessionOf("vibe"), [], handleOf("vibe"), clock);
 
       expect(code).toBe(0);
       expect(spawned.args).toHaveLength(2);

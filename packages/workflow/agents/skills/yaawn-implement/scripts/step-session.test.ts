@@ -21,7 +21,6 @@ const startId = "5f2b8c0d9e4a4b1c8d7e6f5a4b3c2d1e";
 const startedAt = new Date("2026-11-07T10:00:00.000Z");
 const claudeId = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 const codexId = "01a213b6-8e8b-74d3-af5b-e7506ca8cea6";
-const copilotId = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const vibeId = "3b241101-e2bb-4255-8caf-4136c566a962";
 
 let dir: string;
@@ -30,7 +29,6 @@ let homes: SessionHomes;
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "yaawn-step-session-"));
   homes = {
-    copilotHome: path.join(dir, "copilot"),
     claudeHome: path.join(dir, "claude"),
     vibeHome: path.join(dir, "vibe"),
     codexHome: path.join(dir, "codex"),
@@ -51,21 +49,22 @@ const writeIn = (file: string, content: string): string => {
 
 const startOutput = `step-usage: started the design step (start id ${startId})`;
 
+const claudeTranscript = (): string =>
+  path.join(homes.claudeHome, "projects", "-Users-dev-yaawn", `${claudeId}.jsonl`);
+
 const holders = (): string[] =>
   sessionsHoldingStart(homes, start).map((session) => `${session.agent} ${session.sessionId}`);
 
 describe("session ids from the environment", () => {
-  it("names the Claude, Codex and Copilot sessions from the variables each agent sets", () => {
+  it("names the Claude and Codex sessions from the variables each agent sets", () => {
     expect(
       envSessionIdentities({
         CLAUDE_CODE_SESSION_ID: claudeId,
-        CODEX_THREAD_ID: codexId,
-        COPILOT_AGENT_SESSION_ID: copilotId.toUpperCase(),
+        CODEX_THREAD_ID: codexId.toUpperCase(),
       }),
     ).toEqual([
       { agent: "claude", sessionId: claudeId },
       { agent: "codex", sessionId: codexId },
-      { agent: "copilot", sessionId: copilotId },
     ]);
   });
 
@@ -86,13 +85,13 @@ describe("session ids from the environment", () => {
 });
 
 describe("sessions holding a start id", () => {
-  it("finds the Copilot session whose events log holds it", () => {
+  it("finds the Claude session whose main transcript holds it", () => {
     writeIn(
-      path.join(homes.copilotHome, "session-state", copilotId, "events.jsonl"),
-      `${JSON.stringify({ type: "tool.execution_complete", data: { result: { content: startOutput } } })}\n`,
+      claudeTranscript(),
+      `${JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", content: startOutput }] } })}\n`,
     );
 
-    expect(holders()).toEqual([`copilot ${copilotId}`]);
+    expect(holders()).toEqual([`claude ${claudeId}`]);
   });
 
   it("finds the Claude session when only one of its subagent transcripts holds it", () => {
@@ -135,11 +134,8 @@ describe("sessions holding a start id", () => {
   });
 
   it("reads no log that was last written before the start", () => {
-    const events = writeIn(
-      path.join(homes.copilotHome, "session-state", copilotId, "events.jsonl"),
-      `${startOutput}\n`,
-    );
-    utimesSync(events, new Date("2026-11-07T09:00:00.000Z"), new Date("2026-11-07T09:00:00.000Z"));
+    const transcript = writeIn(claudeTranscript(), `${startOutput}\n`);
+    utimesSync(transcript, new Date("2026-11-07T09:00:00.000Z"), new Date("2026-11-07T09:00:00.000Z"));
 
     expect(holders()).toEqual([]);
   });
@@ -156,19 +152,13 @@ describe("sessions holding a start id", () => {
 
   it("finds a start id that a read boundary splits in two", () => {
     const padding = "x".repeat(64 * 1024 - 10);
-    writeIn(
-      path.join(homes.copilotHome, "session-state", copilotId, "events.jsonl"),
-      `${padding}${startId}\n`,
-    );
+    writeIn(claudeTranscript(), `${padding}${startId}\n`);
 
-    expect(holders()).toEqual([`copilot ${copilotId}`]);
+    expect(holders()).toEqual([`claude ${claudeId}`]);
   });
 
   it("does not take part of the start id for the whole", () => {
-    writeIn(
-      path.join(homes.copilotHome, "session-state", copilotId, "events.jsonl"),
-      `${startId.slice(0, 16)}\n`,
-    );
+    writeIn(claudeTranscript(), `${startId.slice(0, 16)}\n`);
 
     expect(holders()).toEqual([]);
   });

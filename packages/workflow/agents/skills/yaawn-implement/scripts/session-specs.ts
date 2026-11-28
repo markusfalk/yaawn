@@ -1,5 +1,4 @@
 import type { ChildProcess } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import type { Issue } from "../../../lib/yaawn-issues.js";
@@ -96,9 +95,6 @@ export interface SessionSpec {
   target: Issue;
   promptPath: string;
   kind: SessionKind;
-  nameSuffix: string;
-  // Chosen by the lane, so it knows where Copilot writes its event log.
-  sessionId: string;
   // Names the session in the per-target tokens: list and its usage file.
   label: string;
   transcriptPath: string;
@@ -144,7 +140,6 @@ const mainUpdateConflictPromptPath = fileURLToPath(
 );
 const repairReviewPromptPath =
   ".yaawn/skills/yaawn-implement/assets/repair-review-prompt.md";
-const maxSessionTitleLength = 50;
 const chunkStepPlaceholder = "<chunk-step>";
 const chunkFilesPlaceholder = "<chunk-files>";
 const chunkReportPlaceholder = "<chunk-report>";
@@ -165,28 +160,6 @@ const fixNumbersPlaceholder = "<fix-numbers>";
 const fixTurnTagPlaceholder = "<fix-turn-tag>";
 const findingLimitsPlaceholder = "<finding-limits>";
 
-function slugify(text: string): string {
-  return text
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
-function truncateAtWord(slug: string, maxLength: number): string {
-  if (slug.length <= maxLength) return slug;
-  const words = slug.slice(0, maxLength + 1).split("-");
-  return words.length > 1
-    ? words.slice(0, -1).join("-")
-    : slug.slice(0, maxLength);
-}
-
-export function sessionName({ number, title }: Issue): string {
-  const shortTitle = truncateAtWord(slugify(title), maxSessionTitleLength);
-  return shortTitle ? `${number}-${shortTitle}` : String(number);
-}
-
 export function implementSession(
   target: Issue,
   chunk: ImplementChunk,
@@ -197,15 +170,9 @@ export function implementSession(
     target,
     promptPath: sessionPromptPath,
     kind: "implement",
-    nameSuffix: `-${chunk.index}`,
-    sessionId: randomUUID(),
     label: implementSessionLabel(chunk.index),
     transcriptPath: implementTranscriptPath(target.number, chunk.index, agent),
-    usagePath: usageReportPath(
-      target.number,
-      implementSessionLabel(chunk.index),
-      agent,
-    ),
+    usagePath: usageReportPath(target.number, implementSessionLabel(chunk.index)),
     placeholders: { [chunkStepPlaceholder]: chunk.step },
   };
 }
@@ -230,7 +197,6 @@ export function implementRepairSession(
   const fileLabel = implementRetryFileLabel(chunk.index, retry);
   return {
     ...spec,
-    nameSuffix: `-${chunk.index}-retry-${retry}`,
     label: `${spec.label} retry ${retry}`,
     transcriptPath: implementRetryTranscriptPath(
       target.number,
@@ -238,7 +204,7 @@ export function implementRepairSession(
       retry,
       spec.agent,
     ),
-    usagePath: usageReportPath(target.number, fileLabel, spec.agent),
+    usagePath: usageReportPath(target.number, fileLabel),
     repair: repairContext(
       target.number,
       "implement",
@@ -256,11 +222,9 @@ export function summarizeSession(target: Issue, base: string): SessionSpec {
     target,
     promptPath: summarizePromptPath,
     kind: "summarize",
-    nameSuffix: "-summarize",
-    sessionId: randomUUID(),
     label: "summarize",
     transcriptPath: summarizeTranscriptPath(target.number, agent),
-    usagePath: usageReportPath(target.number, "summarize", agent),
+    usagePath: usageReportPath(target.number, "summarize"),
     placeholders: { [reviewBasePlaceholder]: base },
   };
 }
@@ -356,11 +320,9 @@ function reviewSpec(
     agent,
     target,
     kind: "review",
-    nameSuffix: `-${label}`,
-    sessionId: randomUUID(),
     label,
     transcriptPath: reviewTranscriptPath(target.number, turn, part, agent),
-    usagePath: usageReportPath(target.number, label, agent),
+    usagePath: usageReportPath(target.number, label),
   };
 }
 
@@ -438,13 +400,12 @@ function reviewRetry(
   const fileLabel = retryFileLabel(spec.label, retry);
   return {
     ...spec,
-    nameSuffix: `-${fileLabel}`,
     label: `${spec.label} retry ${retry}`,
     transcriptPath: reviewRetryTranscriptPath(spec.target.number, turn, part, {
       retry,
       agent: spec.agent,
     }),
-    usagePath: usageReportPath(spec.target.number, fileLabel, spec.agent),
+    usagePath: usageReportPath(spec.target.number, fileLabel),
     retryReason: sanitizeStepText(reason),
     rerunOf: part === wholeChangePass ? "whole-change pass" : "chunk",
   };
@@ -524,11 +485,9 @@ export function fixSession(target: Issue, turn: FixTurn, pass: FixPass): Session
     target,
     promptPath: fixPromptPath,
     kind: "fix",
-    nameSuffix: `-${label}`,
-    sessionId: randomUUID(),
     label,
     transcriptPath: fixTranscriptPath(target.number, turn, pass, agent),
-    usagePath: usageReportPath(target.number, label, agent),
+    usagePath: usageReportPath(target.number, label),
     placeholders: fixPlaceholders(turn, pass),
   };
 }
@@ -548,13 +507,12 @@ export function fixRepairSession(
   const fileLabel = retryFileLabel(spec.label, retry);
   return {
     ...spec,
-    nameSuffix: `-${fileLabel}`,
     label: `${spec.label} retry ${retry}`,
     transcriptPath: fixRetryTranscriptPath(target.number, turn, pass, {
       retry,
       agent: spec.agent,
     }),
-    usagePath: usageReportPath(target.number, fileLabel, spec.agent),
+    usagePath: usageReportPath(target.number, fileLabel),
     repair: repairContext(
       target.number,
       "fix",
@@ -598,11 +556,9 @@ export function verifyFixSession(target: Issue, fix: VerifyFix): SessionSpec {
     target,
     promptPath: verifyFixPromptPath,
     kind: "verify",
-    nameSuffix: `-${label}`,
-    sessionId: randomUUID(),
     label,
     transcriptPath: verifyFixTranscriptPath(target.number, fix.index, agent),
-    usagePath: usageReportPath(target.number, label, agent),
+    usagePath: usageReportPath(target.number, label),
     placeholders: {
       "<verify-fix-index>": String(fix.index),
       "<verify-step>": String(fix.step),
@@ -671,11 +627,9 @@ export function conflictSession(
     target,
     promptPath: conflictPromptPath,
     kind: stage,
-    nameSuffix: `-${label}`,
-    sessionId: randomUUID(),
     label,
     transcriptPath: conflictTranscriptPath(target.number, stage, index, agent),
-    usagePath: usageReportPath(target.number, label, agent),
+    usagePath: usageReportPath(target.number, label),
     placeholders: conflictPlaceholders(files, reason, ""),
   };
 }
@@ -717,11 +671,9 @@ export function mainUpdateConflictSession(
     target,
     promptPath: mainUpdateConflictPromptPath,
     kind: "fix",
-    nameSuffix: `-${mainUpdateConflictLabel}`,
-    sessionId: randomUUID(),
     label: mainUpdateConflictLabel,
     transcriptPath: mainUpdateConflictTranscriptPath(target.number, agent),
-    usagePath: usageReportPath(target.number, mainUpdateConflictLabel, agent),
+    usagePath: usageReportPath(target.number, mainUpdateConflictLabel),
     placeholders: conflictPlaceholders(
       files,
       mainUpdateConflictReason,
@@ -762,11 +714,9 @@ export function repairReviewSession(
     target,
     promptPath: repairReviewPromptPath,
     kind: stage,
-    nameSuffix: `-${label}`,
-    sessionId: randomUUID(),
     label,
     transcriptPath: repairReviewTranscriptPath(target.number, scope, agent),
-    usagePath: usageReportPath(target.number, label, agent),
+    usagePath: usageReportPath(target.number, label),
     placeholders: repairReviewPlaceholders(target.number, scope, diffs),
   };
 }
@@ -784,7 +734,6 @@ export function repairReviewRetrySession(
   const fileLabel = retryFileLabel(spec.label, retry);
   return {
     ...spec,
-    nameSuffix: `-${fileLabel}`,
     label: `${spec.label} retry ${retry}`,
     transcriptPath: repairReviewRetryTranscriptPath(
       target.number,
@@ -792,7 +741,7 @@ export function repairReviewRetrySession(
       retry,
       spec.agent,
     ),
-    usagePath: usageReportPath(target.number, fileLabel, spec.agent),
+    usagePath: usageReportPath(target.number, fileLabel),
     retryReason: sanitizeStepText(reason),
     rerunOf: "repair review",
   };

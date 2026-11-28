@@ -18,6 +18,7 @@
     "packages/workflow/agents/**/*.ts",
     "packages/workflow/cli/src/**/*.ts",
     "packages/workflow/issue-templates.test.ts",
+    "packages/workflow/shipped-surfaces.test.ts",
     "scripts/**/*.ts",
     "scripts/**/*.mjs",
     "eslint.config.mjs",

@@ -145,7 +145,7 @@
                 </li>
                 <li>
                   <button type="button" aria-controls="feature-6">
-                    <span>Multi-agent: Vibe, Claude, Copilot, and Codex</span>
+                    <span>Multi-agent: Vibe, Claude, and Codex</span>
                   </button>
                 </li>
               </ul>
@@ -346,10 +346,10 @@
                     stroke-width="1.5"
                   />
                 </svg>
-                <h2>Multi-agent: Vibe, Claude, Copilot, and Codex</h2>
+                <h2>Multi-agent: Vibe, Claude, and Codex</h2>
                 <p>
                   One committed layout serves Mistral Vibe, Anthropic Claude,
-                  GitHub Copilot, and OpenAI Codex (experimental) side by side.
+                  and OpenAI Codex (experimental) side by side.
                   Check every agent your team uses during setup, and pick the
                   one the overnight sessions run on.
                 </p>
@@ -965,16 +965,6 @@
               The default models per stage:
             </p>
             <ul class="flow-nodes">
-              <li>
-                <span class="flow-label">Copilot</span>
-                <p>
-                  Implement, fix and verify sessions run on
-                  <code>claude-opus-5.5</code>, summaries on
-                  <code>claude-haiku-5.5</code>; review sessions on
-                  <code>gpt-6.1-sol</code> — a different model family, so the
-                  review is independent.
-                </p>
-              </li>
               <li>
                 <span class="flow-label">Claude</span>
                 <p>
@@ -2158,68 +2148,6 @@
                 gh auth login
               </button>
 
-              <p class="prereq-desc"><strong>GitHub Copilot CLI</strong></p>
-              <button
-                class="command"
-                type="button"
-                data-copy="npm install -g @github/copilot"
-                title="Click to copy"
-              >
-                <svg
-                  class="copy-icon"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <rect
-                    x="5.5"
-                    y="5.5"
-                    width="8"
-                    height="8"
-                    rx="1.5"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                  />
-                  <path
-                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                    stroke-linecap="round"
-                  />
-                </svg>
-                npm install -g @github/copilot
-              </button>
-              <button
-                class="command"
-                type="button"
-                data-copy="copilot login"
-                title="Click to copy"
-              >
-                <svg
-                  class="copy-icon"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <rect
-                    x="5.5"
-                    y="5.5"
-                    width="8"
-                    height="8"
-                    rx="1.5"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                  />
-                  <path
-                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                    stroke-linecap="round"
-                  />
-                </svg>
-                copilot login
-              </button>
-
               <p class="prereq-desc"><strong>Mistral Vibe</strong></p>
               <button
                 class="command"
@@ -2639,10 +2567,7 @@
 │   │   ├── yaawn-settings.json <span class="t-link">local only, gitignored</span>
 │   │   └── roles/  adr/  plans/
 │   ├── .github/
-│   │   ├── ISSUE_TEMPLATE/yaawn-*
-│   │   ├── instructions/agents <span class="t-link">-> ../../.agents/instructions</span>
-│   │   ├── instructions/yaawn <span class="t-link">-> ../../.yaawn/instructions</span>
-│   │   └── skills <span class="t-link">-> ../.yaawn/skills</span>
+│   │   └── ISSUE_TEMPLATE/yaawn-*
 │   ├── .claude/
 │   │   ├── CLAUDE.md <span class="t-link">@../AGENTS.md</span>
 │   │   ├── rules/agents <span class="t-link">-> ../../.agents/instructions</span>
@@ -2666,7 +2591,6 @@
           <article class="roadmap-card reveal">
             <h3>Next</h3>
             <ul class="roadmap-list">
-              <li>Drop support for Github Copilot.</li>
               <li>
                 Add configurable pre- and post-hooks for all steps of the
                 workflow.

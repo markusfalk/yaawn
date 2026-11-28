@@ -112,7 +112,7 @@ function userRolesWizard(existing: readonly string[]): Wizard {
 /**
  * The Overnight Stages section of the real wizard.json wizard with the
  * bundled default models and efforts, so it shows both keep hints, asked
- * alone in the real groups, so it offers all four agents.
+ * alone in the real groups, so it offers all three agents.
  */
 function stageChoicesWizard(): Wizard {
   const models = { defaults: payloadJson<ModelDefaults>("yaawn-model-defaults.json") };
@@ -234,7 +234,9 @@ describe("ScreenPrompts", () => {
         "Your choice of agents is shared with the team: the agent links created for the chosen agents are meant to be committed.",
         "Step 1 of 1 — Coding Agents",
         "What coding agents does your team use in this project?",
-        "GitHub Copilot",
+        "Claude Code",
+        "Mistral Vibe",
+        "OpenAI Codex",
         "↑/↓ navigate · ←/→ group · space select · enter submit · ctrl+c cancel",
       ]),
     );
@@ -280,7 +282,8 @@ describe("ScreenPrompts", () => {
         "What agent, model and thinking effort should each overnight stage use?",
         "… text hidden — enlarge the terminal to see it",
         "implement agent",
-        "GitHub Copilot",
+        "Claude Code",
+        "Mistral Vibe",
         "OpenAI Codex",
       ]),
     );
@@ -832,6 +835,8 @@ async function wizardResult(keys: readonly string[]): Promise<unknown> {
  * five in Team content, then eight in Overnight run, one per stage.
  */
 const KEEP_FROM_DEFINITION_OF_DONE = Array.from({ length: 13 }, () => ENTER);
+/** Checks Claude Code, the first agent, and submits the Coding agents step, which checks none by default. */
+const CHECK_CLAUDE = [SPACE, ENTER];
 /** The prompts of KEEP_FROM_DEFINITION_OF_DONE in Team content. */
 const TEAM_CONTENT_PROMPTS = 5;
 
@@ -949,9 +954,9 @@ describe("runWizard group keys", () => {
   });
 
   it("keeps the answers of the steps right skips, as if each was submitted unchanged", async () => {
-    const answered = await wizardResult([ENTER, "Tests pass", ENTER, ...KEEP_FROM_DEFINITION_OF_DONE]);
+    const answered = await wizardResult([...CHECK_CLAUDE, "Tests pass", ENTER, ...KEEP_FROM_DEFINITION_OF_DONE]);
 
-    const skipped = await wizardResult([ENTER, "Tests pass", ENTER, RIGHT, ...KEEP_FROM_DEFINITION_OF_DONE.slice(TEAM_CONTENT_PROMPTS)]);
+    const skipped = await wizardResult([...CHECK_CLAUDE, "Tests pass", ENTER, RIGHT, ...KEEP_FROM_DEFINITION_OF_DONE.slice(TEAM_CONTENT_PROMPTS)]);
 
     expect(skipped).toEqual(answered);
   });
@@ -959,7 +964,7 @@ describe("runWizard group keys", () => {
   it("asks the previous group again with its items kept on left", async () => {
     const onScreen = wizardOnScreen(realWizard());
 
-    await pressed(onScreen, [ENTER, "Tests pass", ENTER, RIGHT, LEFT]);
+    await pressed(onScreen, [...CHECK_CLAUDE, "Tests pass", ENTER, RIGHT, LEFT]);
     const frame = await lastFrame(onScreen.terminal);
     await cancelAndLeave(onScreen);
 
@@ -971,16 +976,26 @@ describe("runWizard group keys", () => {
   it("preselects the stage agent chosen before leaving the group and coming back", async () => {
     const onScreen = wizardOnScreen(realWizard());
 
-    await pressed(onScreen, [DOWN, SPACE, ENTER, ...KEEP_FROM_DEFINITION_OF_DONE.slice(0, TEAM_CONTENT_PROMPTS), DOWN, ENTER, LEFT, RIGHT]);
+    await pressed(onScreen, [
+      SPACE,
+      DOWN,
+      SPACE,
+      ENTER,
+      ...KEEP_FROM_DEFINITION_OF_DONE.slice(0, TEAM_CONTENT_PROMPTS),
+      DOWN,
+      ENTER,
+      LEFT,
+      RIGHT,
+    ]);
     const frame = await lastFrame(onScreen.terminal);
     await cancelAndLeave(onScreen);
 
-    expect(frame).toMatch(inOrder(["implement agent", "○ GitHub Copilot", "● Claude Code"]));
+    expect(frame).toMatch(inOrder(["implement agent", "○ Claude Code", "● Mistral Vibe"]));
   });
 
   it("adds an item kept across leaving and asking its group again only once", async () => {
     const result = await wizardResult([
-      ENTER,
+      ...CHECK_CLAUDE,
       "Tests pass",
       ENTER,
       RIGHT,

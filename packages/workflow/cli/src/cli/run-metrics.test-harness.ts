@@ -26,7 +26,7 @@ export function runLine(fields: Readonly<Record<string, unknown>>): string {
     issue: 106,
     step: "implement",
     state: "done",
-    agent: "copilot",
+    agent: "claude",
     worktree: "/path/yaawn-106-slug",
     branch: "yaawn/106-slug",
     sessions: [],

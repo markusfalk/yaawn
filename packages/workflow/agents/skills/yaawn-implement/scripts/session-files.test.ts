@@ -89,7 +89,7 @@ describe("per-session naming", () => {
   });
 
   it("names an implement chunk's transcript yaawn-<n>-overnight-session-<i>", () => {
-    expect(implementTranscriptPath(96, 3, "copilot")).toBe(
+    expect(implementTranscriptPath(96, 3, "codex")).toBe(
       ".yaawn/plans/yaawn-96-overnight-session-3.md",
     );
     expect(implementTranscriptPath(96, 3, "claude")).toBe(
@@ -111,7 +111,7 @@ describe("per-session naming", () => {
   });
 
   it("names a fix pass's transcript after its label", () => {
-    expect(fixTranscriptPath(96, securityTurn(), "non-blocking", "copilot")).toBe(
+    expect(fixTranscriptPath(96, securityTurn(), "non-blocking", "codex")).toBe(
       ".yaawn/plans/yaawn-96-fix-security-c1-non-blocking.md",
     );
   });
@@ -136,10 +136,10 @@ describe("per-session naming", () => {
   });
 
   it("names a session's usage report after the session", () => {
-    expect(usageReportPath(96, "overnight-session-2", "copilot")).toBe(
-      ".yaawn/plans/yaawn-96-overnight-session-2-usage.json",
+    expect(usageReportPath(96, "overnight-session-2")).toBe(
+      ".yaawn/plans/yaawn-96-overnight-session-2-usage",
     );
-    expect(usageReportPath(96, "fix-security-c1-blocking", "vibe")).toBe(
+    expect(usageReportPath(96, "fix-security-c1-blocking")).toBe(
       ".yaawn/plans/yaawn-96-fix-security-c1-blocking-usage",
     );
   });
@@ -166,25 +166,25 @@ describe("repair review naming", () => {
   });
 
   it.each([
-    ["copilot", "verify" as const],
-    ["codex", securityTurn()],
+    ["verify stage", "verify" as const],
+    ["fix turn", securityTurn()],
   ] as const)(
-    "keeps the transcript of a %s repair review, which ends in .md, off its report path",
-    (agent, scope) => {
-      expect(repairReviewTranscriptPath(96, scope, agent)).not.toBe(
+    "keeps the transcript of a codex %s repair review, which ends in .md, off its report path",
+    (_scopeName, scope) => {
+      expect(repairReviewTranscriptPath(96, scope, "codex")).not.toBe(
         repairReviewReportPath(96, scope),
       );
     },
   );
 
   it("names a fix turn's repair review transcript of an .md agent yaawn-<n>-fix-<id>-c<cycle>-repair-review-session.md", () => {
-    expect(repairReviewTranscriptPath(96, securityTurn(), "copilot")).toBe(
+    expect(repairReviewTranscriptPath(96, securityTurn(), "codex")).toBe(
       ".yaawn/plans/yaawn-96-fix-security-c1-repair-review-session.md",
     );
   });
 
   it("names a repair review rerun's transcript with the dash retry form", () => {
-    expect(repairReviewRetryTranscriptPath(96, securityTurn(), 2, "copilot")).toBe(
+    expect(repairReviewRetryTranscriptPath(96, securityTurn(), 2, "codex")).toBe(
       ".yaawn/plans/yaawn-96-fix-security-c1-repair-review-retry-2.md",
     );
   });

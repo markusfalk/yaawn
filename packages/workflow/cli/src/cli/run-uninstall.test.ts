@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AGENT_CLAUDE, AGENT_COPILOT, AGENT_VIBE } from "../config/index.js";
+import { AGENT_CLAUDE, AGENT_CODEX, AGENT_VIBE } from "../config/index.js";
 import { MODE_INSTALL, MODE_UNINSTALL } from "../display/index.js";
 import { EXIT_ERROR, EXIT_INTERRUPTED, EXIT_OK } from "./index.js";
 import {
@@ -145,7 +145,7 @@ describe("run: uninstall", () => {
     await harness.expectExists(shippedEntries);
   });
 
-  it.each([AGENT_COPILOT, AGENT_CLAUDE, AGENT_VIBE])(
+  it.each([AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX])(
     "removes the %s links and the settings file",
     async (agent) => {
       await harness.installWithOwnFiles();
@@ -157,11 +157,10 @@ describe("run: uninstall", () => {
 
       expect(outcome.code).toBe(EXIT_OK);
       await harness.expectRemoved([
-        ".github/skills",
-        ".github/instructions",
         ".claude/rules",
         ".claude/skills",
         ".vibe",
+        ".agents/skills/yaawn-a",
         SETTINGS_PATH,
       ]);
       await harness.expectExists([...ownFiles, ...seededEntries]);
@@ -179,12 +178,7 @@ describe("run: uninstall", () => {
     const outcome = await harness.run(["--uninstall"], { confirm: true });
 
     expect(outcome.code).toBe(EXIT_OK);
-    await harness.expectRemoved([
-      ".github/skills",
-      ".github/instructions",
-      ".vibe/skills",
-      SETTINGS_PATH,
-    ]);
+    await harness.expectRemoved([".vibe/skills", SETTINGS_PATH]);
     await harness.expectExists(ownFiles);
     expect(await harness.readProjectFile(".vibe/config.toml")).toBe(legacy);
   });

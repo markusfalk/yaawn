@@ -1,10 +1,10 @@
 export {
   AGENT_CLAUDE,
   AGENT_CODEX,
-  AGENT_COPILOT,
   AGENT_VIBE,
   agents,
-  DEFAULT_AGENT,
+  AGENTS_FILE,
+  decodeAgentNames,
   DEFAULT_CONTEXT_LIMIT_TOKENS,
   isAgent,
   MAX_SETTINGS_SIZE,
@@ -97,7 +97,6 @@ export {
   type SyncTarget,
 } from "./tasks.js";
 export {
-  agentsMultiselectSection,
   CHOICE_NO,
   CHOICE_YES,
   KIND_AGENTS_MULTISELECT,

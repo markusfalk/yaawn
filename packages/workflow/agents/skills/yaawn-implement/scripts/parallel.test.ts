@@ -75,7 +75,7 @@ const laneRun = (
   overrides: Partial<Pick<LaneRun, "debug" | "state" | "stage">> = {},
 ): LaneRun => ({
   lane: { issue, targets: [], title: `Issue ${issue}`, labels: [] },
-  agent: "copilot",
+  agent: "vibe",
   debug: false,
   worktree,
   branch: `yaawn/${issue}-issue-${issue}`,

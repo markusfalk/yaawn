@@ -25,12 +25,8 @@ export type SessionKind =
 export interface AgentSession {
   kind: SessionKind;
   prompt: string;
-  name: string;
-  transcriptPath: string;
-  // Copilot writes a usage JSON file here, Vibe an output directory.
+  // Vibe's --output-dir; the other agents leave it unused.
   usagePath: string;
-  // A UUID chosen by the lane; Copilot writes its per-call event log under it.
-  sessionId: string;
   // The lane's worktree; Codex is pinned to it with --cd.
   workingDirectory: string;
 }
@@ -38,9 +34,6 @@ export interface AgentSession {
 export interface AgentCommand {
   binary: AgentName;
   args: string[];
-  // Claude, Vibe and Codex have no --share: the caller writes their stdout
-  // to the transcript.
-  transcriptFromStdout: boolean;
   // Added to the inherited environment of the spawned session.
   env: Record<string, string>;
   // Codex reads its prompt from stdin, so issue text never becomes an
@@ -66,19 +59,9 @@ const effortDefaultsUrl = new URL(
 );
 
 const transcriptExtensions: Record<AgentName, string> = {
-  copilot: ".md",
   claude: ".jsonl",
   vibe: ".jsonl",
   codex: ".md",
-};
-
-// Claude reports usage on stdout only and Codex in its own session rollout
-// file; their usage paths stay unused.
-const usageExtensions: Record<AgentName, string> = {
-  copilot: ".json",
-  claude: "",
-  vibe: "",
-  codex: "",
 };
 
 function isAgentName(value: unknown): value is AgentName {
@@ -256,34 +239,6 @@ async function claudeSignInFailure(): Promise<string | null> {
     : `claude not signed in: no ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN, no readable ${credentialsPath}, no keychain login and claude auth status fails (run claude, then /login)`;
 }
 
-const copilotTokenEnvNames = ["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"];
-const copilotLoginUserPattern =
-  /"(?:lastLoggedInUser|last_logged_in_user|loggedInUsers|logged_in_users)"\s*:\s*\[?\s*\{/;
-
-// Matches the shape of the login-user key only; the config's token fields,
-// present when tokens are stored in plain text, are never looked at.
-async function hasCopilotLoginUser(configPath: string): Promise<boolean> {
-  try {
-    return copilotLoginUserPattern.test(await readFile(configPath, "utf-8"));
-  } catch {
-    return false;
-  }
-}
-
-// Copilot falls back to the gh CLI's login when it has none of its own.
-async function copilotSignInFailure(): Promise<string | null> {
-  if (hasEnvValue(copilotTokenEnvNames)) return null;
-  const copilotHome = process.env.COPILOT_HOME || path.join(homedir(), ".copilot");
-  const configPath = path.join(copilotHome, "config.json");
-  const signedIn = await anySignal([
-    hasCopilotLoginUser(configPath),
-    exitsCleanly("gh", ["auth", "token"]),
-  ]);
-  return signedIn
-    ? null
-    : `copilot not signed in: no COPILOT_GITHUB_TOKEN, GH_TOKEN or GITHUB_TOKEN, no logged-in user in ${configPath} and no gh login (run copilot login)`;
-}
-
 const vibeDefaultKeyEnvName = "MISTRAL_API_KEY";
 const vibeKeyEnvNamePattern =
   /^\s*api_key_env_var\s*=\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/gm;
@@ -315,7 +270,6 @@ async function vibeSignInFailure(): Promise<string | null> {
 }
 
 const signInFailures: Record<AgentName, () => Promise<string | null>> = {
-  copilot: copilotSignInFailure,
   claude: claudeSignInFailure,
   vibe: vibeSignInFailure,
   codex: codexSignInFailure,
@@ -327,19 +281,38 @@ async function installFailure(agent: AgentName): Promise<string | null> {
   return agent === "claude" ? claudeVersionProbeFailure() : null;
 }
 
+// AgentName is a plain string, so every per-agent table fails closed for an
+// agent it has no entry for. Callers pass only allow-listed names, so naming
+// the agent in the failure echoes no free text.
+function hasAgentEntry(entries: object, agent: AgentName): boolean {
+  return Object.hasOwn(entries, agent);
+}
+
+function missingAgentEntry(entryName: string, agent: AgentName): string {
+  return `no ${entryName} for the ${agent} agent`;
+}
+
+function agentEntry<Entry>(
+  entries: Readonly<Record<AgentName, Entry>>,
+  agent: AgentName,
+  entryName: string,
+): Entry {
+  if (!hasAgentEntry(entries, agent))
+    throw new Error(missingAgentEntry(entryName, agent));
+  return entries[agent];
+}
+
 // Names every missing piece at once.
 export async function agentToolFailure(agent: AgentName): Promise<string | null> {
+  if (!hasAgentEntry(signInFailures, agent))
+    return missingAgentEntry("sign-in check", agent);
   const failures = await Promise.all([installFailure(agent), signInFailures[agent]()]);
   const missing = failures.filter((failure): failure is string => failure !== null);
   return missing.length > 0 ? missing.join("; ") : null;
 }
 
 export function transcriptExtension(agent: AgentName): string {
-  return transcriptExtensions[agent];
-}
-
-export function usageExtension(agent: AgentName): string {
-  return usageExtensions[agent];
+  return agentEntry(transcriptExtensions, agent, "transcript extension");
 }
 
 function settingsOrThrow(): unknown {
@@ -498,28 +471,6 @@ export function rejectAgentFlag(args: readonly string[]): void {
     );
 }
 
-function copilotArgs(session: AgentSession): string[] {
-  return [
-    "-p",
-    session.prompt,
-    "--model",
-    sessionModel("copilot", session.kind),
-    "--effort",
-    sessionEffort("copilot", session.kind),
-    "--yolo",
-    "--no-ask-user",
-    "--experimental",
-    "--name",
-    session.name,
-    "--share",
-    session.transcriptPath,
-    "--usage-output-file",
-    session.usagePath,
-    "--session-id",
-    session.sessionId,
-  ];
-}
-
 function claudeArgs(session: AgentSession): string[] {
   return [
     "-p",
@@ -587,44 +538,32 @@ function codexArgs(session: AgentSession): string[] {
   ];
 }
 
+const agentCommands: Record<AgentName, (session: AgentSession) => AgentCommand> = {
+  claude: (session) => ({
+    binary: "claude",
+    args: claudeArgs(session),
+    env: {},
+    stdin: null,
+  }),
+  vibe: (session) => ({
+    binary: "vibe",
+    args: vibeArgs(session),
+    env: { VIBE_ACTIVE_MODEL: sessionModel("vibe", session.kind) },
+    stdin: null,
+  }),
+  codex: (session) => ({
+    binary: "codex",
+    args: codexArgs(session),
+    env: {},
+    stdin: session.prompt,
+  }),
+};
+
 export function agentCli(
   agent: AgentName,
   session: AgentSession,
 ): AgentCommand {
-  if (agent === "claude") {
-    return {
-      binary: "claude",
-      args: claudeArgs(session),
-      transcriptFromStdout: true,
-      env: {},
-      stdin: null,
-    };
-  }
-  if (agent === "vibe") {
-    return {
-      binary: "vibe",
-      args: vibeArgs(session),
-      transcriptFromStdout: true,
-      env: { VIBE_ACTIVE_MODEL: sessionModel("vibe", session.kind) },
-      stdin: null,
-    };
-  }
-  if (agent === "codex") {
-    return {
-      binary: "codex",
-      args: codexArgs(session),
-      transcriptFromStdout: true,
-      env: {},
-      stdin: session.prompt,
-    };
-  }
-  return {
-    binary: "copilot",
-    args: copilotArgs(session),
-    transcriptFromStdout: false,
-    env: {},
-    stdin: null,
-  };
+  return agentEntry(agentCommands, agent, "command")(session);
 }
 
 export interface LaneTimeouts {

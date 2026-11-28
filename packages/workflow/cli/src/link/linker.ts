@@ -13,11 +13,11 @@ import path from "node:path";
 import {
   AGENT_CLAUDE,
   AGENT_CODEX,
-  AGENT_COPILOT,
   AGENT_VIBE,
   type Agent,
   contain,
 } from "../config/index.js";
+import { MissingLinkLayoutError } from "./errors.js";
 import {
   DIR_MODE,
   containEntry,
@@ -48,12 +48,10 @@ import {
 /**
  * How an agent reaches one .yaawn folder or file: "folder" places one
  * link at path to the whole folder; "entries" keeps path a real folder
- * holding one link per yaawn entry; "either" places the folder link
- * while path is missing and links the entries one by one once path is a
- * real folder the project owns; "file" places one link at path to a
+ * holding one link per yaawn entry; "file" places one link at path to a
  * single file.
  */
-type LinkMode = "folder" | "entries" | "either" | "file";
+type LinkMode = "folder" | "entries" | "file";
 
 /** One .yaawn folder or file as one agent reaches it. */
 interface LinkGroup {
@@ -83,26 +81,12 @@ const ELI5_OUTPUT_STYLE = "yaawn-eli5.instructions.md";
 /** The instructions Codex reads as the project's root AGENTS.md. */
 const CODEX_INSTRUCTIONS = "instructions/yaawn-codex.instructions.md";
 
-/** Every yaawn link per agent. */
-const LAYOUT: Readonly<Record<Agent, readonly LinkGroup[]>> = {
-  [AGENT_COPILOT]: [
-    {
-      path: ".github/instructions/yaawn",
-      source: "instructions",
-      mode: "folder",
-      entryIsDir: true,
-      exclude: [],
-      pinsTarget: false,
-    },
-    {
-      path: ".github/skills",
-      source: "skills",
-      mode: "either",
-      entryIsDir: true,
-      exclude: [],
-      pinsTarget: false,
-    },
-  ],
+/**
+ * Every yaawn link per agent. The registry is read at runtime, so the
+ * compiler cannot check that every registry agent has an entry: the
+ * link tests compare layoutAgents with the registry instead.
+ */
+const LAYOUT: Readonly<Partial<Record<Agent, readonly LinkGroup[]>>> = {
   [AGENT_CLAUDE]: [
     {
       path: ".claude/rules/yaawn",
@@ -159,14 +143,30 @@ const LAYOUT: Readonly<Record<Agent, readonly LinkGroup[]>> = {
   ],
 };
 
-/** Whether the group links entries one by one inside a real folder. */
-function linksEntries(group: LinkGroup): boolean {
-  return group.mode === "entries" || group.mode === "either";
+/** The agents with a link layout; the registry must list exactly these. */
+export function layoutAgents(): Agent[] {
+  return Object.keys(LAYOUT);
 }
 
-/** Whether the group places one link at its path. */
-function linksPath(group: LinkGroup): boolean {
-  return group.mode !== "entries";
+/**
+ * The link groups of agent. An agent without a layout entry throws
+ * instead of failing on a missing entry; own keys only, so a name such
+ * as "constructor" never reaches the prototype.
+ */
+function groupsOf(agent: Agent): readonly LinkGroup[] {
+  const groups = Object.hasOwn(LAYOUT, agent) ? LAYOUT[agent] : undefined;
+  if (groups === undefined) {
+    throw new MissingLinkLayoutError(agent);
+  }
+  return groups;
+}
+
+/**
+ * Whether the group links entries one by one inside a real folder;
+ * otherwise it places one link at its path.
+ */
+function linksEntries(group: LinkGroup): boolean {
+  return group.mode === "entries";
 }
 
 /**
@@ -179,28 +179,19 @@ type LinkState = "missing" | "own" | "realDir" | "foreign" | "blocked";
 
 /** The .yaawn source the link at relative must resolve to exactly, for a group that pins its target. */
 function pinnedSource(relative: string): string | undefined {
-  return Object.values(LAYOUT)
-    .flat()
+  return layoutAgents()
+    .flatMap((agent) => groupsOf(agent))
     .find((group) => group.pinsTarget && group.path === relative)?.source;
 }
 
 /** The agent whose links live at relative, a link path or an entry directly inside a folder of links. */
 export function managingAgent(relative: string): Agent | undefined {
   const parent = path.posix.dirname(relative);
-  for (const [agent, groups] of Object.entries(LAYOUT) as [
-    Agent,
-    readonly LinkGroup[],
-  ][]) {
-    const matches = groups.some(
-      (group) =>
-        (linksPath(group) && group.path === relative) ||
-        (linksEntries(group) && group.path === parent),
-    );
-    if (matches) {
-      return agent;
-    }
-  }
-  return undefined;
+  return layoutAgents().find((agent) =>
+    groupsOf(agent).some((group) =>
+      linksEntries(group) ? group.path === parent : group.path === relative,
+    ),
+  );
 }
 
 /**
@@ -227,7 +218,7 @@ export class Linker {
    * links are still attempted.
    */
   async link(agent: Agent): Promise<LinkResult[]> {
-    for (const group of LAYOUT[agent]) {
+    for (const group of groupsOf(agent)) {
       await this.linkGroup(group);
     }
     return this.results.splice(0);
@@ -244,7 +235,7 @@ export class Linker {
   /** Lists the own links of agent; it only reads the file system. */
   async installed(agent: Agent): Promise<LinkEntry[]> {
     const entries: LinkEntry[] = [];
-    for (const group of LAYOUT[agent]) {
+    for (const group of groupsOf(agent)) {
       for (const relative of await this.ownLinks(group)) {
         entries.push({ kind: KIND_SYMLINK, agent, path: relative });
       }
@@ -283,7 +274,7 @@ export class Linker {
     if (isFile && (await this.keepOwnFile(group))) {
       return;
     }
-    if (group.mode === "folder" || isFile) {
+    if (!linksEntries(group)) {
       await this.placeLink(group.path, folderTarget, isFile ? "file" : "dir");
       return;
     }
@@ -294,9 +285,7 @@ export class Linker {
       await this.recordGroup(group, LINK_FAILED, error);
       return;
     }
-    if (group.mode === "either" && (state === "missing" || state === "own")) {
-      await this.placeLink(group.path, folderTarget, "dir");
-    } else if (state === "missing" || state === "realDir") {
+    if (state === "missing" || state === "realDir") {
       await this.placeEntries(group);
     } else {
       await this.recordGroup(group, LINK_SKIPPED);
@@ -362,21 +351,12 @@ export class Linker {
     return stats.isFile() ? readFile(filePath, "utf8") : undefined;
   }
 
-  /** Records the folder link of an "either" group, or each entry link of an "entries" group, with status. */
+  /** Records each entry link of an "entries" group with status. */
   private async recordGroup(
     group: LinkGroup,
     status: LinkStatus,
     error?: unknown,
   ): Promise<void> {
-    if (group.mode === "either") {
-      this.record(
-        status,
-        group.path,
-        relativeTarget(group.path, `${YAAWN_DIR}/${group.source}`),
-        error,
-      );
-      return;
-    }
     for (const name of await this.expectedEntries(group)) {
       const relative = `${group.path}/${name}`;
       this.record(
@@ -522,7 +502,7 @@ export class Linker {
   /** The own links of group: its folder or file link, or the yaawn links inside its real folder. */
   private async ownLinks(group: LinkGroup): Promise<string[]> {
     const state = await this.stateOf(group.path);
-    if (linksPath(group) && state === "own") {
+    if (!linksEntries(group) && state === "own") {
       return [group.path];
     }
     return linksEntries(group) && state === "realDir"

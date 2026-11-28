@@ -89,8 +89,8 @@ export interface BuildOutput {
  * The multiselect section is left out when there are no options; a
  * text-list section is left out when its file is missing. The
  * agents-multiselect section checks only the requested agent, else the
- * linked agents, else the saved stage agents, else its configured
- * default. A single-select section preselects its previous choice, else
+ * linked agents, else the saved stage agents, else none, so the setup
+ * asks. A single-select section preselects its previous choice, else
  * its default. The projects-list section is bound to no file; the
  * roles-list section is bound to its directory. The stage-choices section
  * gets the saved stage agents, models and efforts and the default models
@@ -261,9 +261,6 @@ function optionsOf(spec: SectionSpec): Option[] {
 function newAgentsMultiselect(spec: SectionSpec, input: BuildInput): Section {
   const section = new Section(spec, { options: optionsOf(spec) });
   section.setSelected(repoAgentsPreselection(input));
-  if (section.selectedValues().length === 0) {
-    section.setSelected([spec.default]);
-  }
   return section;
 }
 

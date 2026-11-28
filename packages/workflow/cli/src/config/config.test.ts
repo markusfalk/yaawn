@@ -3,20 +3,22 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { agentNames } from "../../../agents/lib/yaawn-agents.js";
+import { agentNames, checkedAgentNames } from "../../../agents/lib/yaawn-agents.js";
 import {
   AGENT_CLAUDE,
   AGENT_CODEX,
-  AGENT_COPILOT,
   AGENT_VIBE,
   agents,
+  AGENTS_FILE,
   CHOICE_NO,
   CHOICE_YES,
   CONFIG_DIR,
+  decodeAgentNames,
   DEFAULT_CONTEXT_LIMIT_TOKENS,
   DOCUMENT_FIELD,
   EFFORT_DEFAULTS_FILE,
   INSTALL_TASKS_FILE,
+  isAgent,
   isSeedOnly,
   KIND_AGENTS_MULTISELECT,
   KIND_NUMBER,
@@ -235,7 +237,6 @@ describe("loadConfig", () => {
       agents(),
     );
     expect(config.settings.settingsFileName).toBe("yaawn-settings.json");
-    expect(config.agentDefault()).toBe(AGENT_COPILOT);
     const pullRequest = config.wizard.sections[PULL_REQUEST_INDEX];
     expect(pullRequest?.id).toBe(PULL_REQUEST_SECTION_ID);
     expect(pullRequest?.kind).toBe(KIND_SINGLE_SELECT);
@@ -265,7 +266,7 @@ describe("loadConfig", () => {
     expect(repoAgents?.id).toBe("agents");
     expect(repoAgents?.kind).toBe(KIND_AGENTS_MULTISELECT);
     expect(repoAgents?.options.map((option) => option.value)).toEqual(agents());
-    expect(repoAgents?.default).toBe(AGENT_COPILOT);
+    expect(repoAgents?.default).toBe("");
   });
 
   it("loads the bundled stage-choices section first in the overnight run group", () => {
@@ -633,7 +634,7 @@ describe("loadConfig", () => {
     ],
     [
       "duplicate stage agent option",
-      (f) => (stageAgentOption(f, 1)["value"] = AGENT_COPILOT),
+      (f) => (stageAgentOption(f, 1)["value"] = AGENT_CLAUDE),
       WIZARD_FILE,
       `sections[${STAGE_CHOICES_INDEX}].options[1].value`,
     ],
@@ -651,7 +652,7 @@ describe("loadConfig", () => {
     ],
     [
       "default on stage-choices",
-      (f) => (section(f, STAGE_CHOICES_INDEX)["default"] = AGENT_COPILOT),
+      (f) => (section(f, STAGE_CHOICES_INDEX)["default"] = AGENT_CLAUDE),
       WIZARD_FILE,
       `sections[${STAGE_CHOICES_INDEX}].default`,
     ],
@@ -700,13 +701,13 @@ describe("loadConfig", () => {
     ],
     [
       "duplicate repo agent option",
-      (f) => (repoAgentOption(f, 1)["value"] = AGENT_COPILOT),
+      (f) => (repoAgentOption(f, 1)["value"] = AGENT_CLAUDE),
       WIZARD_FILE,
       `sections[${REPO_AGENTS_INDEX}].options[1].value`,
     ],
     [
-      "repo agents default not an option",
-      (f) => (section(f, REPO_AGENTS_INDEX)["default"] = ""),
+      "default on agents-multiselect",
+      (f) => (section(f, REPO_AGENTS_INDEX)["default"] = AGENT_CLAUDE),
       WIZARD_FILE,
       `sections[${REPO_AGENTS_INDEX}].default`,
     ],
@@ -743,7 +744,7 @@ describe("loadConfig", () => {
     ],
     [
       "agent option in the pull-request section",
-      (f) => (pullRequestOption(f, 1)["value"] = AGENT_COPILOT),
+      (f) => (pullRequestOption(f, 1)["value"] = AGENT_CLAUDE),
       WIZARD_FILE,
       `sections[${PULL_REQUEST_INDEX}].options[1].value`,
     ],
@@ -1068,14 +1069,79 @@ describe("loadConfig", () => {
 });
 
 describe("agents", () => {
-  it("lists codex after copilot, claude and vibe", () => {
-    expect(agents()).toEqual([AGENT_COPILOT, AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX]);
+  it("lists claude, vibe and codex in registry order", () => {
+    expect(agents()).toEqual([AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX]);
   });
 
-  it("keeps the cli allow-list identical to the payload's, codex included", () => {
-    expect(agents()).toEqual([...agentNames]);
-    expect(agentNames).toContain(AGENT_CODEX);
+  it("keeps the cli allow-list identical to the payload's, both read from the one registry file", async () => {
+    const registry: unknown = JSON.parse(
+      await fs.readFile(path.join(packageRoot, "agents", "lib", AGENTS_FILE), "utf8"),
+    );
+
+    expect(agents()).toEqual(registry);
+    expect([...agentNames]).toEqual(registry);
   });
+
+  it("no longer accepts copilot", () => {
+    expect(agents()).not.toContain("copilot");
+    expect(isAgent("copilot")).toBe(false);
+  });
+});
+
+// Registry documents both the CLI and the payload accept.
+const validRegistries: [string, unknown][] = [
+  ["a valid list", ["claude", "vibe", "codex"]],
+  ["a 32-character name", ["a".repeat(32)]],
+  ["a name with digits and dashes", ["agent-2"]],
+];
+
+// Registry documents both the CLI and the payload reject.
+const invalidRegistries: [string, unknown][] = [
+  ["an empty list", []],
+  ["a non-array", { agents: ["claude"] }],
+  ["a name that is no string", ["claude", 7]],
+  ["an empty name", [""]],
+  ["an upper-case name", ["Claude"]],
+  ["a name with a slash", ["claude/vibe"]],
+  ["a name with a path separator", ["../claude"]],
+  ["a dot-dot name", [".."]],
+  ["a 33-character name", ["a".repeat(33)]],
+  ["a name starting with a digit", ["2agent"]],
+  ["a duplicate name", ["claude", "claude"]],
+  ["a prototype key", ["__proto__"]],
+];
+
+describe("decodeAgentNames", () => {
+  it("returns the agent names of a valid registry in their order", () => {
+    expect(decodeAgentNames(["codex", "claude"])).toEqual(["codex", "claude"]);
+  });
+
+  it.each(invalidRegistries)("fails closed on %s", (_name, document) => {
+    expect(() => decodeAgentNames(document)).toThrow(ValidationError);
+  });
+});
+
+describe("registry format contract", () => {
+  // The names <decode> reads from <document> as a plain list, or "throws".
+  function outcome(
+    decode: (document: unknown) => readonly string[],
+    document: unknown,
+  ): string[] | "throws" {
+    try {
+      return [...decode(document)];
+    } catch {
+      return "throws";
+    }
+  }
+
+  it.each([...validRegistries, ...invalidRegistries])(
+    "cli and payload agree on %s",
+    (_name, document) => {
+      expect(outcome(decodeAgentNames, document)).toEqual(
+        outcome(checkedAgentNames, document),
+      );
+    },
+  );
 });
 
 describe("Config agents setting", () => {
@@ -1240,7 +1306,7 @@ describe("Config pull request setting", () => {
   it("leaves no temp file behind", async () => {
     const config = loadConfig(packageRoot);
 
-    config.saveAgents(project, { implement: AGENT_COPILOT });
+    config.saveAgents(project, { implement: AGENT_CLAUDE });
     config.saveVerificationOpensPullRequest(project, true);
 
     expect(await fs.readdir(path.join(project, PROJECT_DIR))).toEqual([
@@ -1658,7 +1724,7 @@ describe("readContextLimitSetting", () => {
 
   it("keeps the limit when the stage agents are saved again on a re-install", async () => {
     const filePath = await settingsFileWith(
-      '{"agents":{"implement":"copilot"},"verificationOpensPullRequest":true,"contextLimitTokens":200000}',
+      '{"agents":{"implement":"vibe"},"verificationOpensPullRequest":true,"contextLimitTokens":200000}',
     );
 
     writeAgentsSetting(filePath, { implement: AGENT_CLAUDE });
@@ -1716,7 +1782,7 @@ describe("overnight timeout settings", () => {
 
   it("keeps both timeouts when the stage agents are saved again on a re-install", async () => {
     const filePath = await settingsFileWith(
-      '{"agents":{"implement":"copilot"},"contextLimitTokens":200000,"verifyCommandTimeoutMinutes":90,"sessionTimeoutMinutes":180}',
+      '{"agents":{"implement":"vibe"},"contextLimitTokens":200000,"verifyCommandTimeoutMinutes":90,"sessionTimeoutMinutes":180}',
     );
 
     writeAgentsSetting(filePath, { implement: AGENT_CLAUDE });
@@ -1841,7 +1907,13 @@ describe("Config models", () => {
         expect(defaults[agent][stage]).not.toBe("");
       }
     }
-    expect(defaults.copilot.review).toBe("gpt-6.1-sol");
+    expect(defaults.claude).toEqual({
+      implement: "opus",
+      summarize: "haiku",
+      review: "sonnet",
+      fix: "opus",
+      verify: "opus",
+    });
     expect(defaults.codex).toEqual({
       implement: "gpt-6.1-sol",
       summarize: "gpt-6-luna",
@@ -1870,13 +1942,21 @@ describe("Config models", () => {
   });
 
   it.each([
-    ["unparsable", "{copilot:"],
-    ["missing agent", '{"copilot":{},"claude":{}}'],
+    ["unparsable", "{claude:"],
+    ["missing agent", '{"claude":{},"vibe":{}}'],
+    [
+      "unknown agent",
+      JSON.stringify({
+        "retired-agent": { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
+        claude: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
+        vibe: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
+        codex: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
+      }),
+    ],
     [
       "missing stage",
       JSON.stringify({
-        copilot: { implement: "a", summarize: "a", review: "a", fix: "a" },
-        claude: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
+        claude: { implement: "a", summarize: "a", review: "a", fix: "a" },
         vibe: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
         codex: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
       }),
@@ -1884,8 +1964,7 @@ describe("Config models", () => {
     [
       "empty model",
       JSON.stringify({
-        copilot: { implement: "", summarize: "a", review: "a", fix: "a", verify: "a" },
-        claude: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
+        claude: { implement: "", summarize: "a", review: "a", fix: "a", verify: "a" },
         vibe: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
         codex: { implement: "a", summarize: "a", review: "a", fix: "a", verify: "a" },
       }),
@@ -1929,15 +2008,16 @@ describe("Config effort", () => {
     });
   });
 
-  it("reads the default effort of every effort agent and stage from the package", () => {
+  it("reads claude's default effort per stage from the package", () => {
     const defaults = loadConfig(packageRoot).effortDefaults(packageRoot);
 
-    for (const stage of MODEL_STAGES) {
-      expect(defaults.copilot[stage]).toBe(
-        stage === "summarize" ? "medium" : "high",
-      );
-      expect(defaults.claude[stage]).toBe("high");
-    }
+    expect(defaults.claude).toEqual({
+      implement: "high",
+      summarize: "high",
+      review: "high",
+      fix: "high",
+      verify: "high",
+    });
   });
 
   it("reads codex's default effort per stage from the package", () => {
@@ -1973,30 +2053,35 @@ describe("Config effort", () => {
   });
 
   it.each([
-    ["unparsable", "{copilot:"],
-    ["missing agent", JSON.stringify({ copilot: allStages("medium") })],
+    ["unparsable", "{claude:"],
+    ["missing agent", JSON.stringify({ claude: allStages("high") })],
     [
       "unsupported agent",
       JSON.stringify({
-        copilot: allStages("medium"),
         claude: allStages("high"),
         codex: allStages("high"),
         vibe: allStages("high"),
       }),
     ],
     [
+      "unknown agent",
+      JSON.stringify({
+        "retired-agent": allStages("medium"),
+        claude: allStages("high"),
+        codex: allStages("high"),
+      }),
+    ],
+    [
       "missing stage",
       JSON.stringify({
-        copilot: { implement: "a", summarize: "a", review: "a", fix: "a" },
-        claude: allStages("high"),
+        claude: { implement: "a", summarize: "a", review: "a", fix: "a" },
         codex: allStages("high"),
       }),
     ],
     [
       "empty effort",
       JSON.stringify({
-        copilot: { ...allStages("medium"), review: "" },
-        claude: allStages("high"),
+        claude: { ...allStages("high"), review: "" },
         codex: allStages("high"),
       }),
     ],
@@ -2112,20 +2197,20 @@ describe("review settings", () => {
 
   it("keeps the other keys and their order when the review settings are written", async () => {
     await writeSettingsFile(
-      '{"agents":{"implement":"copilot"},"sessionTimeoutMinutes":180,"effort":{"fix":{"default":"low"}},"reviewPerspectives":{"api":false},"reviewCycles":2}',
+      '{"agents":{"implement":"claude"},"sessionTimeoutMinutes":180,"effort":{"fix":{"default":"low"}},"reviewPerspectives":{"api":false},"reviewCycles":2}',
     );
 
     writeReviewPerspectivesSetting(settingsPath(), { performance: false });
     writeReviewCyclesSetting(settingsPath(), 4);
 
     expect(await fs.readFile(settingsPath(), "utf8")).toBe(
-      '{"agents":{"implement":"copilot"},"sessionTimeoutMinutes":180,"effort":{"fix":{"default":"low"}},"reviewPerspectives":{"performance":false},"reviewCycles":4}\n',
+      '{"agents":{"implement":"claude"},"sessionTimeoutMinutes":180,"effort":{"fix":{"default":"low"}},"reviewPerspectives":{"performance":false},"reviewCycles":4}\n',
     );
   });
 
   it("keeps the review settings when another key is written", async () => {
     await writeSettingsFile(
-      '{"agents":{"implement":"copilot"},"reviewPerspectives":{"api":false},"reviewCycles":2}',
+      '{"agents":{"implement":"vibe"},"reviewPerspectives":{"api":false},"reviewCycles":2}',
     );
 
     writeAgentsSetting(settingsPath(), { implement: AGENT_CLAUDE });
