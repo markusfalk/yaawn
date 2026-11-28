@@ -10,7 +10,9 @@ import {
   LINK_REFERENCED,
   LINK_REMOVED,
   LINK_SKIPPED,
+  LINK_SUPERSEDED,
   type LinkResult,
+  type OwnFileResult,
 } from "../link/index.js";
 import type {
   FileChangeResult,
@@ -110,17 +112,13 @@ export class InstallReport {
     }
   }
 
-  /** Reports every link; a skipped or failed symlink line carries the command to run by hand, a kept file the line to add. */
+  /** Reports every link; a skipped or failed symlink line carries the command to run by hand, a kept file the line to add, a superseded file the line to replace. */
   links(results: readonly LinkResult[]): void {
     results.forEach((result) => this.link(result));
   }
 
   private link(result: LinkResult): void {
-    const values = {
-      path: result.path,
-      target: result.target,
-      command: result.manualCommand ?? "",
-    };
+    const values = linkValues(result);
     switch (result.status) {
       case LINK_CREATED:
         this.reporter.info(fill(this.messages.linkCreated, values));
@@ -135,10 +133,17 @@ export class InstallReport {
         this.reporter.warn(fill(this.messages.linkSkipped, values));
         return;
       case LINK_REFERENCED:
-        this.reporter.info(fill(this.messages.linkReferenced, values));
+        this.reporter.info(
+          fill(this.messages.linkReferenced, ownFileValues(result)),
+        );
         return;
       case LINK_KEPT:
-        this.reporter.warn(fill(this.messages.linkKept, values));
+        this.reporter.warn(fill(this.messages.linkKept, ownFileValues(result)));
+        return;
+      case LINK_SUPERSEDED:
+        this.reporter.warn(
+          fill(this.messages.linkSuperseded, ownFileValues(result)),
+        );
         return;
       default:
         this.reporter.warn(
@@ -149,6 +154,28 @@ export class InstallReport {
         );
     }
   }
+}
+
+/** The placeholder values every link line fills in. */
+function linkValues(result: LinkResult): Record<string, string> {
+  return {
+    path: result.path,
+    target: result.target,
+    command: result.manualCommand ?? "",
+  };
+}
+
+/**
+ * The placeholder values of a line about the project's own file at the
+ * path of a file link: the agents it is meant for, and for a superseded
+ * file the .yaawn file it still names.
+ */
+function ownFileValues(result: OwnFileResult): Record<string, string> {
+  return {
+    ...linkValues(result),
+    readers: result.readers,
+    ...(result.status === LINK_SUPERSEDED ? { outdated: result.outdated } : {}),
+  };
 }
 
 /** The target results grouped by project directory, in the order the directories first appear. */

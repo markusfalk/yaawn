@@ -661,7 +661,7 @@ describe("run: agent selection", () => {
       expect(outcome.code).toBe(EXIT_ERROR);
       expect(outcome.stderr).toContain(
         fill(harness.messages().invalidAgent, {
-          agents: "claude, vibe, codex",
+          agents: "claude, vibe, codex, antigravity",
         }),
       );
       expect(outcome.stderr).not.toContain("vim");

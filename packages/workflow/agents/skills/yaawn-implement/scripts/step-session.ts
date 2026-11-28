@@ -19,7 +19,7 @@ import { isUuid } from "./peak.js";
 // signals come from the step's own session instead:
 //
 // - Its session id: Claude Code and Codex name their session in the
-//   environment of every command they run. Vibe names none.
+//   environment of every command they run. Vibe and Antigravity name none.
 // - The start id: `step-usage.ts start` prints a random id, and every agent
 //   writes a command's output to its own session log. The one log that holds
 //   the id is the log of the session that ran the start.
@@ -32,6 +32,7 @@ export interface SessionHomes {
   claudeHome: string;
   vibeHome: string;
   codexHome: string;
+  antigravityHome: string;
 }
 
 export interface SessionIdentity {
@@ -59,7 +60,14 @@ export interface CodexSession extends CodexRollout {
   agent: "codex";
 }
 
-export type AgentSession = ClaudeSession | VibeSession | CodexSession;
+export interface AntigravitySession {
+  agent: "antigravity";
+  // The brain folder's name: the conversation's UUID.
+  sessionId: string;
+  sessionDir: string;
+}
+
+export type AgentSession = ClaudeSession | VibeSession | CodexSession | AntigravitySession;
 
 // The session a step's usage is read from; when none can be named with
 // certainty, how many session logs hold the start id (none, or several no
@@ -76,7 +84,8 @@ export interface StepStart {
 }
 
 // The variable each agent sets for the commands it runs. Claude Code names
-// the session's transcript, Codex its rollout.
+// the session's transcript, Codex its rollout. Vibe and agy document none,
+// so the start id alone picks their session.
 const sessionIdVariables: readonly (readonly [AgentName, string])[] = [
   ["claude", "CLAUDE_CODE_SESSION_ID"],
   ["codex", "CODEX_THREAD_ID"],
@@ -91,6 +100,10 @@ const chunkBytes = 64 * 1024;
 // A unified Vibe session keeps its records up to two folders deep, e.g.
 // journal/<n>.jsonl, chunks/<sha>.json, generations/<n>/checkpoint.json.
 const unifiedVibeDepth = 2;
+// agy keeps transcript.jsonl directly in a conversation's brain folder; its
+// layout below is undocumented, so one folder more still finds a start id
+// written there, and no deeper.
+const antigravityDepth = 1;
 // Coarse file times must not hide the log line written right after a start.
 const writeTimeSlackMs = 60_000;
 
@@ -245,6 +258,19 @@ export function codexSessions(home: string): CodexSession[] {
     .map((rollout): CodexSession => ({ agent: "codex", ...rollout }));
 }
 
+// agy keeps each conversation in a folder at brain/<uuid>/; only a real
+// folder with a UUID name is a session.
+export function antigravitySessions(antigravityHome: string): AntigravitySession[] {
+  const brainDir = path.join(antigravityHome, "brain");
+  return realSubfolders(brainDir, isUuid).map(
+    (sessionId): AntigravitySession => ({
+      agent: "antigravity",
+      sessionId,
+      sessionDir: path.join(brainDir, sessionId),
+    }),
+  );
+}
+
 // Every file the session writes its commands' output to.
 function sessionLogFiles(session: AgentSession): string[] {
   switch (session.agent) {
@@ -257,6 +283,8 @@ function sessionLogFiles(session: AgentSession): string[] {
         session.sessionDir,
         session.format === "unified" ? unifiedVibeDepth : 0,
       );
+    case "antigravity":
+      return regularFilesBelow(session.sessionDir, antigravityDepth);
   }
 }
 
@@ -315,6 +343,7 @@ function allSessions(homes: SessionHomes): AgentSession[] {
     ...orWarn("the Claude sessions", () => claudeSessions(homes.claudeHome)),
     ...orWarn("the Vibe sessions", () => vibeSessions(homes.vibeHome)),
     ...orWarn("the Codex sessions", () => codexSessions(homes.codexHome)),
+    ...orWarn("the Antigravity sessions", () => antigravitySessions(homes.antigravityHome)),
   ];
 }
 

@@ -20,7 +20,8 @@ discovers skills: run them by name, never copy them.
 ## Steps
 
 1. List `.yaawn/instructions/*.instructions.md` and `.agents/instructions/*.instructions.md` and
-   read them in alphabetical order. Skip this file, `.yaawn/instructions/yaawn-codex.instructions.md`.
+   read them in alphabetical order. Skip this file, `.yaawn/instructions/yaawn-codex.instructions.md`,
+   and the Codex and Antigravity bridge `.yaawn/instructions/yaawn-antigravity.instructions.md`.
 2. Read each file's `applyTo` frontmatter. It can hold several comma-separated globs.
 3. Follow every file whose `applyTo` is `**` or `**/*` for the whole session.
 4. Follow every other file with an `applyTo` whenever you read, write, or review a file that one of

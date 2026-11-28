@@ -22,6 +22,7 @@ const startedAt = new Date("2026-11-07T10:00:00.000Z");
 const claudeId = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 const codexId = "01a213b6-8e8b-74d3-af5b-e7506ca8cea6";
 const vibeId = "3b241101-e2bb-4255-8caf-4136c566a962";
+const antigravityId = "c56a4180-65aa-42ec-a945-5fd21dec0538";
 
 let dir: string;
 let homes: SessionHomes;
@@ -32,6 +33,7 @@ beforeEach(() => {
     claudeHome: path.join(dir, "claude"),
     vibeHome: path.join(dir, "vibe"),
     codexHome: path.join(dir, "codex"),
+    antigravityHome: path.join(dir, "antigravity"),
   };
 });
 
@@ -131,6 +133,25 @@ describe("sessions holding a start id", () => {
     writeIn(path.join(sessionDir, "messages.jsonl"), `${JSON.stringify({ role: "tool", content: startOutput })}\n`);
 
     expect(holders()).toEqual(["vibe session_20261107_095000_abcd1234"]);
+  });
+
+  it("finds the Antigravity session whose brain folder's transcript holds it", () => {
+    writeIn(
+      path.join(homes.antigravityHome, "brain", antigravityId, "transcript.jsonl"),
+      `${JSON.stringify({ type: "tool_result", output: startOutput })}\n`,
+    );
+
+    expect(holders()).toEqual([`antigravity ${antigravityId}`]);
+  });
+
+  it("ignores a brain folder that is not a UUID or sits behind a symlink", () => {
+    const brain = path.join(homes.antigravityHome, "brain");
+    writeIn(path.join(brain, "not-a-uuid", "transcript.jsonl"), `${startOutput}\n`);
+    const outside = path.join(dir, "outside-brain");
+    writeIn(path.join(outside, "transcript.jsonl"), `${startOutput}\n`);
+    symlinkSync(outside, path.join(brain, antigravityId));
+
+    expect(holders()).toEqual([]);
   });
 
   it("reads no log that was last written before the start", () => {

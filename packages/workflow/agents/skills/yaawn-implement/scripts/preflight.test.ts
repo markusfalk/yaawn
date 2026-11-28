@@ -36,13 +36,25 @@ const processTable = vi.hoisted(() => ({
   processes: [] as FakeProcess[],
 }));
 
+// What the fake agy prints for --version (null: the flag fails), and the
+// exit code of its auth smoke `agy models`. No real agy ever runs.
+const fakeAgy = vi.hoisted(() => ({
+  versionOutput: null as string | null,
+  modelsExitCode: 0,
+}));
+
 // git runs for real against the temporary repository; ps and lsof read the
-// fake process table; any other command fails, so no test reaches the system.
+// fake process table; agy is the fake above; any other command fails, so no
+// test reaches the system.
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();
   const { promisify } = await import("node:util");
+  const { EventEmitter } = await import("node:events");
 
   const fakeStdout = (command: string, args: readonly string[]): string => {
+    if (command === "agy" && args.join(" ") === "--version" && fakeAgy.versionOutput !== null) {
+      return fakeAgy.versionOutput;
+    }
     if (command === "ps") {
       return processTable.processes.map(({ pid, executable }) => `${pid} ${executable}`).join("\n");
     }
@@ -57,17 +69,16 @@ vi.mock("node:child_process", async (importOriginal) => {
     args: readonly string[],
     options: ExecFileOptionsWithStringEncoding,
     callback: ExecFileCallback,
-  ): void => {
-    if (command === "git") {
-      actual.execFile(command, args, options, callback);
-      return;
-    }
+  ): { stdin: { end: () => void } | null } => {
+    if (command === "git") return actual.execFile(command, args, options, callback);
     try {
       const stdout = fakeStdout(command, args);
       queueMicrotask(() => callback(null, stdout, ""));
     } catch (error) {
       queueMicrotask(() => callback(error as Error, "", ""));
     }
+    // Like a real child process: the agy version probe closes its stdin.
+    return { stdin: { end: () => undefined } };
   };
 
   const execFileAsync = (
@@ -81,7 +92,18 @@ vi.mock("node:child_process", async (importOriginal) => {
       );
     });
 
-  return { ...actual, execFile: Object.assign(execFile, { [promisify.custom]: execFileAsync }) };
+  const spawn = ((command: string, ...rest: unknown[]) => {
+    if (command !== "agy") return (actual.spawn as (...all: unknown[]) => unknown)(command, ...rest);
+    const smoke = new EventEmitter();
+    queueMicrotask(() => smoke.emit("close", fakeAgy.modelsExitCode));
+    return smoke;
+  }) as typeof actual.spawn;
+
+  return {
+    ...actual,
+    execFile: Object.assign(execFile, { [promisify.custom]: execFileAsync }),
+    spawn,
+  };
 });
 
 vi.mock("../../../lib/yaawn-gh.js", async (importOriginal) => {
@@ -505,5 +527,99 @@ describe("pre-flight with codex", () => {
 
     expect(laneIssues(checked)).toEqual([5]);
     expect(printed.join("\n")).not.toMatch(/WARN|FAIL/);
+  });
+});
+
+describe("pre-flight with antigravity", () => {
+  const antigravity = stagesOn({ review: "antigravity" });
+  const quotaWarning =
+    "WARN antigravity quota: Google AI plans cap usage in rolling 5-hour and weekly windows that parallel lanes share — a lane that hits a cap waits until it resets; check /usage in agy before a long run";
+
+  beforeEach(() => {
+    vi.stubEnv("AGY_ADC_AUTH", "true");
+    fakeAgy.versionOutput = "agy 1.5.19\n";
+    fakeAgy.modelsExitCode = 0;
+    fakeRepository.issues = new Map<number, FakeIssue>([
+      [5, { ready: true, state: "OPEN", blockedBy: [], assignee: "me" }],
+    ]);
+  });
+
+  it("warns about the Google AI plan quota before the lanes start, and still launches", async () => {
+    const checked = await checkedLanes(readyLaunch, antigravity);
+
+    expect(laneIssues(checked)).toEqual([5]);
+    expect(printed.slice(0, 3)).toEqual([
+      "mode: parallel lanes (all at once, one worktree each)",
+      "#5 — Issue 5",
+      quotaWarning,
+    ]);
+  });
+
+  it("warns about an agy below the pinned version, and still launches", async () => {
+    fakeAgy.versionOutput = "agy 1.5.10\n";
+
+    const checked = await checkedLanes(readyLaunch, antigravity);
+
+    expect(laneIssues(checked)).toEqual([5]);
+    expect(printed).toContain(
+      "WARN antigravity: agy 1.5.19+ recommended for yaawn's experimental Antigravity support (found 1.5.10)",
+    );
+  });
+
+  it("blocks the launch when the auth smoke of a signed-in agy fails", async () => {
+    fakeAgy.modelsExitCode = 1;
+
+    const checked = await checkedLanes(readyLaunch, antigravity);
+
+    expect(checked).toBeNull();
+    expect(printed).toEqual([
+      "FAIL review stage: agent antigravity — antigravity sign-in not working: agy models failed (run agy and sign in again, or check the AGY_ADC_AUTH credentials)",
+    ]);
+  });
+
+  describe("with an effort saved for an antigravity stage", () => {
+    const settingsFile = () => path.join(mainCopyDir, settingsPath);
+
+    beforeEach(() => {
+      mkdirSync(path.join(mainCopyDir, ".yaawn"), { recursive: true });
+    });
+
+    afterEach(() => {
+      rmSync(settingsFile(), { force: true });
+    });
+
+    it("warns once per stage whose model slug overrides the saved effort, and still launches", async () => {
+      writeFileSync(settingsFile(), JSON.stringify({ effort: { review: { default: "low" } } }));
+
+      const checked = await checkedLanes(readyLaunch, antigravity);
+
+      expect(laneIssues(checked)).toEqual([5]);
+      expect(printed.filter((line) => line.includes("names its own effort"))).toEqual([
+        "WARN antigravity review stage: model gemini-4-neon-high names its own effort high, which wins over the effort low set for it — pick a slug ending in -low to run at low",
+      ]);
+    });
+
+    it("prints no effort warning when the saved effort matches the model slug's", async () => {
+      writeFileSync(settingsFile(), JSON.stringify({ effort: { review: { default: "high" } } }));
+
+      await checkedLanes(readyLaunch, antigravity);
+
+      expect(printed.join("\n")).not.toMatch(/names its own effort/);
+    });
+
+    it("prints no effort warning for a stage on another agent", async () => {
+      writeFileSync(settingsFile(), JSON.stringify({ effort: { implement: { default: "low" } } }));
+
+      await checkedLanes(readyLaunch, antigravity);
+
+      expect(printed.join("\n")).not.toMatch(/names its own effort/);
+    });
+  });
+
+  it("prints no antigravity warning for a launch without antigravity", async () => {
+    const checked = await checkedLanes(readyLaunch, agent);
+
+    expect(laneIssues(checked)).toEqual([5]);
+    expect(printed.join("\n")).not.toMatch(/WARN|antigravity/);
   });
 });

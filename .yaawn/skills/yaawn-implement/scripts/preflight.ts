@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { createInterface as createPrompt } from "node:readline/promises";
+import type { AgentName } from "../../../lib/yaawn-agents.js";
 import { succeeds } from "../../../lib/yaawn-gh.js";
 import { type Issue } from "../../../lib/yaawn-issues.js";
 import { stateLabelFor } from "../../../lib/yaawn-labels.js";
@@ -24,6 +25,10 @@ import {
   readStageAgents,
   stagesByAgent,
 } from "./agent.js";
+import {
+  antigravityEffortWarnings,
+  antigravityWarnings,
+} from "./antigravity-warnings.js";
 import { codexQuotaWarnings } from "./codex-quota.js";
 import { implementationGroups } from "./group-labels.js";
 import { filesToChange, filesToChangeHeading } from "./groups.js";
@@ -65,12 +70,13 @@ const isFailure = (failure: string | null): failure is string => failure !== nul
 const stagesLabel = (stages: SessionKind[]): string =>
   `${stages.join(", ")} stage${stages.length === 1 ? "" : "s"}`;
 
-// One check per distinct agent; a failure names every stage saved for it.
+// One check per distinct agent, with the auth smoke the stage starts skip; a
+// failure names every stage saved for it.
 async function stageAgentFailures(stageAgents: StageAgentsRead): Promise<string[]> {
   if (!stageAgents.ok) return [stageAgents.failure];
   const failures = await Promise.all(
     [...stagesByAgent(stageAgents.agents)].map(async ([agent, stages]) => {
-      const failure = await agentToolFailure(agent);
+      const failure = await agentToolFailure(agent, { authSmoke: true });
       return failure === null ? null : `${stagesLabel(stages)}: agent ${agent} — ${failure}`;
     }),
   );
@@ -87,11 +93,19 @@ async function toolFailures(stageAgents: StageAgentsRead): Promise<string[]> {
   return [gh, ...agents, keepAwake, worktree].filter(isFailure);
 }
 
-// Advisory: a quota close to its cap warns but never blocks the launch.
-function printQuotaWarnings(stageAgents: StageAgentsRead): void {
-  const usesCodex = stageAgents.ok && stagesByAgent(stageAgents.agents).has("codex");
-  const warnings = usesCodex ? codexQuotaWarnings() : [];
-  warnings.forEach((warning) => console.log(`WARN ${warning}`));
+// Advisory: a quota close to its cap, an agent's shared quota or old version,
+// or a model slug that overrides a saved effort warns but never blocks.
+async function printAgentWarnings(stageAgents: StageAgentsRead): Promise<void> {
+  const agents = stageAgents.ok
+    ? stagesByAgent(stageAgents.agents)
+    : new Map<AgentName, SessionKind[]>();
+  const codex = agents.has("codex") ? codexQuotaWarnings() : [];
+  const antigravityStages = agents.get("antigravity");
+  const antigravity =
+    antigravityStages === undefined
+      ? []
+      : [...(await antigravityWarnings()), ...antigravityEffortWarnings(antigravityStages)];
+  [...codex, ...antigravity].forEach((warning) => console.log(`WARN ${warning}`));
 }
 
 function filesFailures(issue: Issue): string[] {
@@ -232,14 +246,14 @@ function launchFailures(
   ];
 }
 
-function printPreflight(
+async function printPreflight(
   lanes: TitledLane[],
   request: LaunchRequest,
   stageAgents: StageAgentsRead,
   failures: string[],
-): void {
+): Promise<void> {
   printLanes(lanes, request.maxParallel, failures.length > 0);
-  printQuotaWarnings(stageAgents);
+  await printAgentWarnings(stageAgents);
   printFailures(failures);
 }
 
@@ -255,7 +269,7 @@ export async function checkedLanes(
   const failures = launchFailures(lanes, checks, conflicts);
   const leftoversCleared =
     failures.length === 0 && (await leftoverSessionsCleared(lanes));
-  printPreflight(lanes, request, stageAgents, failures);
+  await printPreflight(lanes, request, stageAgents, failures);
   // Labeling the implementation groups is a GitHub side effect, not output.
   const groups = await implementationGroups(request, lanes);
   if (failures.length > 0) {

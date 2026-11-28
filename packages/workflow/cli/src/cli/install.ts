@@ -3,6 +3,7 @@ import {
   CHOICE_NO,
   CHOICE_YES,
   fill,
+  isAgent,
   PULL_REQUEST_SECTION_ID,
   REVIEW_CYCLES_SECTION_ID,
   REVIEW_PERSPECTIVE_IDS,
@@ -110,8 +111,11 @@ export class Installer {
     const languages = await detectLanguages(config, packageRoot, projectRoot);
     const previousPullRequest =
       config.previousVerificationOpensPullRequest(projectRoot);
-    const linked = await this.linkedAgents();
     const previousAgents = config.previousAgents(projectRoot);
+    const savedStageAgents = Object.values(previousAgents ?? {}).filter(
+      isAgent,
+    );
+    const linked = await this.linkedAgents(savedStageAgents);
     const previousPerspectives = config.previousReviewPerspectives(projectRoot);
     const previousCycles = config.previousReviewCycles(projectRoot);
     const { wizard, skipped } = buildWizard(config, {
@@ -171,12 +175,19 @@ export class Installer {
     };
   }
 
-  /** The agents whose yaawn links already exist; none when they cannot be read, as they only preselect. */
-  private async linkedAgents(): Promise<Agent[]> {
+  /**
+   * The agents whose yaawn links already exist, also counting a shared link
+   * as held by every saved stage agent that places it; none when they
+   * cannot be read, as they only preselect.
+   */
+  private async linkedAgents(
+    savedStageAgents: readonly Agent[],
+  ): Promise<Agent[]> {
     try {
       return await linkedAgents(
         this.session.projectRoot,
         this.session.config.settings.filePrefix,
+        savedStageAgents,
       );
     } catch {
       return [];

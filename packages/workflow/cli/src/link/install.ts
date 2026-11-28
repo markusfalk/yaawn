@@ -4,12 +4,18 @@ import { Linker } from "./linker.js";
 import type { LinkResult } from "./types.js";
 
 /**
- * Wires the .yaawn payload for exactly the selected agents: creates their
- * links and removes the ones whose entry the payload no longer ships, and
- * removes every yaawn link of the agents not selected. A failure is
- * recorded in its result and the rest is still attempted; only an
- * unknown agent, a registry agent without a link layout or an unusable
- * project root rejects.
+ * Wires the .yaawn payload for exactly the selected agents. It creates
+ * their links and removes the ones whose entry the payload no longer
+ * ships. It removes every yaawn link of the agents not selected that no
+ * selected agent shares.
+ *
+ * When Codex and Antigravity are both selected, AGENTS.md points to
+ * Antigravity's bridge, and shared links such as .agents/skills are
+ * placed and reported once.
+ *
+ * A failure is recorded in its result and the rest is still attempted.
+ * Only an unknown agent, a registry agent without a link layout or an
+ * unusable project root rejects.
  */
 export async function linkAgents(
   projectRoot: string,
@@ -26,7 +32,9 @@ export async function linkAgents(
   for (const agent of agents()) {
     const wanted = selected.includes(agent);
     results.push(
-      ...(wanted ? await linker.link(agent) : await linker.unlink(agent)),
+      ...(wanted
+        ? await linker.link(agent, selected)
+        : await linker.unlink(agent, selected)),
     );
   }
   return results;

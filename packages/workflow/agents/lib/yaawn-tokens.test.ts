@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sumCodexTokenCounts } from "./yaawn-tokens.js";
+import { antigravityTokens, sumCodexTokenCounts } from "./yaawn-tokens.js";
 
 interface CodexUsage {
   input: number;
@@ -86,5 +86,38 @@ describe("sumCodexTokenCounts", () => {
     const malformed = tokenCount({ input: -1, cached: 0, output: 5 }, firstCall);
 
     expect(() => sumCodexTokenCounts([malformed])).toThrow("input_tokens");
+  });
+});
+
+// The usage of an agy stream-json result event, Gemini API semantics.
+const antigravityUsage = {
+  input_tokens: 12_000,
+  output_tokens: 300,
+  thinking_tokens: 200,
+  cache_read_tokens: 9_000,
+  total_tokens: 12_500,
+};
+
+describe("antigravityTokens", () => {
+  it("keeps cache reads inside input and counts thinking tokens as output", () => {
+    expect(antigravityTokens(antigravityUsage)).toEqual({
+      inputTokens: 12_000,
+      cachedTokens: 9_000,
+      outputTokens: 500,
+    });
+  });
+
+  it("counts missing cache reads and thinking tokens as zero", () => {
+    expect(antigravityTokens({ input_tokens: 800, output_tokens: 40 })).toEqual({
+      inputTokens: 800,
+      cachedTokens: 0,
+      outputTokens: 40,
+    });
+  });
+
+  it("throws naming the field when a count is malformed", () => {
+    expect(() =>
+      antigravityTokens({ ...antigravityUsage, thinking_tokens: "200" }),
+    ).toThrow("thinking_tokens");
   });
 });

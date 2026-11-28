@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { agentNames, checkedAgentNames } from "./yaawn-agents.js";
+import { agentNames, agentOfBinary, checkedAgentNames } from "./yaawn-agents.js";
 
 const notAList = /must be a non-empty list of agent names/;
 const badName = (position: number): RegExp =>
@@ -17,7 +17,7 @@ const errorOf = (run: () => unknown): string => {
 
 describe("agentNames", () => {
   it("loads the shipped list", () => {
-    expect(agentNames).toEqual(["claude", "vibe", "codex"]);
+    expect(agentNames).toEqual(["claude", "vibe", "codex", "antigravity"]);
   });
 });
 
@@ -88,5 +88,19 @@ describe("checkedAgentNames", () => {
     expect(errorOf(() => checkedAgentNames(["claude", "codex", "codex"]))).not.toMatch(
       /codex/,
     );
+  });
+});
+
+describe("agentOfBinary", () => {
+  it("maps a renamed binary to its agent", () => {
+    expect(agentOfBinary("agy")).toBe("antigravity");
+  });
+
+  it("finds no agent by the registry name of an agent whose binary is renamed", () => {
+    expect(agentOfBinary("antigravity")).toBeUndefined();
+  });
+
+  it("reads any other binary as its own agent name", () => {
+    expect(agentOfBinary("claude")).toBe("claude");
   });
 });

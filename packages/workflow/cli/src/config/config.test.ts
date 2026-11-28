@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { agentNames, checkedAgentNames } from "../../../agents/lib/yaawn-agents.js";
 import {
+  AGENT_ANTIGRAVITY,
   AGENT_CLAUDE,
   AGENT_CODEX,
   AGENT_VIBE,
@@ -1069,8 +1070,13 @@ describe("loadConfig", () => {
 });
 
 describe("agents", () => {
-  it("lists claude, vibe and codex in registry order", () => {
-    expect(agents()).toEqual([AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX]);
+  it("lists claude, vibe, codex and antigravity in registry order", () => {
+    expect(agents()).toEqual([
+      AGENT_CLAUDE,
+      AGENT_VIBE,
+      AGENT_CODEX,
+      AGENT_ANTIGRAVITY,
+    ]);
   });
 
   it("keeps the cli allow-list identical to the payload's, both read from the one registry file", async () => {
@@ -2032,6 +2038,23 @@ describe("Config effort", () => {
     });
   });
 
+  it("reads antigravity's default model and effort per stage from the package, each effort the one its model slug names", () => {
+    const config = loadConfig(packageRoot);
+    const models = config.modelDefaults(packageRoot);
+    const efforts = config.effortDefaults(packageRoot);
+
+    expect(models.antigravity).toEqual({
+      implement: "gemini-4-neon-high",
+      summarize: "gemini-3.8-flash-medium",
+      review: "gemini-4-neon-high",
+      fix: "gemini-4-neon-high",
+      verify: "gemini-4-neon-high",
+    });
+    for (const stage of MODEL_STAGES) {
+      expect(models.antigravity[stage].endsWith(`-${efforts.antigravity[stage]}`)).toBe(true);
+    }
+  });
+
   async function packageWithEffortDefaults(content: string): Promise<string> {
     const root = await makeTempDir();
     await fs.mkdir(path.join(root, "agents", "lib"), { recursive: true });
@@ -2060,6 +2083,7 @@ describe("Config effort", () => {
       JSON.stringify({
         claude: allStages("high"),
         codex: allStages("high"),
+        antigravity: allStages("high"),
         vibe: allStages("high"),
       }),
     ],
@@ -2069,6 +2093,7 @@ describe("Config effort", () => {
         "retired-agent": allStages("medium"),
         claude: allStages("high"),
         codex: allStages("high"),
+        antigravity: allStages("high"),
       }),
     ],
     [
@@ -2076,6 +2101,7 @@ describe("Config effort", () => {
       JSON.stringify({
         claude: { implement: "a", summarize: "a", review: "a", fix: "a" },
         codex: allStages("high"),
+        antigravity: allStages("high"),
       }),
     ],
     [
@@ -2083,6 +2109,7 @@ describe("Config effort", () => {
       JSON.stringify({
         claude: { ...allStages("high"), review: "" },
         codex: allStages("high"),
+        antigravity: allStages("high"),
       }),
     ],
   ])("fails closed on %s default efforts", async (_name, content) => {

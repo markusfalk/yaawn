@@ -29,7 +29,9 @@ import {
 
 // Token usage, peak context, duration and agent of every session, recorded in
 // the lane's metrics file. A Codex session's usage and peak come from its own
-// rollout, found by the lane's worktree and the session's start.
+// rollout, found by the lane's worktree and the session's start. An
+// Antigravity session records no peak: agy's stream-json names no per-call
+// context size.
 
 export function clearUsageReport(spec: SessionSpec, tail: string[]): void {
   try {
@@ -91,11 +93,12 @@ function readUsageOrNull(
   }
 }
 
+// null: the agent reports no peak at all, which is not a failure.
 function sessionPeak(
   spec: SessionSpec,
   claudePeak: () => PeakContext | null,
   durationMs: number,
-): PeakContext {
+): PeakContext | null {
   switch (spec.agent) {
     case "claude": {
       const peak = claudePeak();
@@ -106,6 +109,8 @@ function sessionPeak(
       return vibeLastTurn(spec.usagePath);
     case "codex":
       return codexPeak(findCodexRollout(codexSession(durationMs)));
+    case "antigravity":
+      return null;
     default:
       // The registry is plain JSON, so an agent without a peak reader
       // fails closed here instead of at compile time.

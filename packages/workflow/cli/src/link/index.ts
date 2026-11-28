@@ -14,12 +14,17 @@ export {
   LINK_REFERENCED,
   LINK_REMOVED,
   LINK_SKIPPED,
+  LINK_SUPERSEDED,
   YAAWN_DIR,
   type LinkAction,
   type LinkEntry,
   type LinkKind,
+  type LinkPlacementResult,
   type LinkResult,
   type LinkStatus,
+  type OwnFileKeptResult,
+  type OwnFileResult,
+  type OwnFileSupersededResult,
 } from "./types.js";
 export {
   findInstalledLinks,
