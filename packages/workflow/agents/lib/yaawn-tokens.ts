@@ -98,6 +98,21 @@ export function codexTokens(usage: unknown): TokenCount {
   return vibeTokens(usage);
 }
 
+// The usage of one Antigravity (agy) result event, for the whole run, with
+// Gemini API semantics: input_tokens already include cache_read_tokens, and
+// thinking_tokens come apart from output_tokens, so they are added to the
+// output like Codex counts its reasoning tokens.
+export function antigravityTokens(usage: unknown): TokenCount {
+  const fields = fieldsOf(usage, "usage");
+  return {
+    inputTokens: nonNegative(fields.input_tokens, "input_tokens"),
+    cachedTokens: optionalCount(fields.cache_read_tokens, "cache_read_tokens"),
+    outputTokens:
+      nonNegative(fields.output_tokens, "output_tokens") +
+      optionalCount(fields.thinking_tokens, "thinking_tokens"),
+  };
+}
+
 // One token_count event of a Codex session rollout: the call it reports and
 // the session's running total after it.
 export interface CodexTokenCount {

@@ -145,7 +145,10 @@
                 </li>
                 <li>
                   <button type="button" aria-controls="feature-6">
-                    <span>Multi-agent: Vibe, Claude, and Codex</span>
+                    <span
+                      >Multi-agent: Vibe, Claude, Codex, and Antigravity
+                      (experimental)</span
+                    >
                   </button>
                 </li>
               </ul>
@@ -346,10 +349,14 @@
                     stroke-width="1.5"
                   />
                 </svg>
-                <h2>Multi-agent: Vibe, Claude, and Codex</h2>
+                <h2>
+                  Multi-agent: Vibe, Claude, Codex, and Antigravity
+                  (experimental)
+                </h2>
                 <p>
                   One committed layout serves Mistral Vibe, Anthropic Claude,
-                  and OpenAI Codex (experimental) side by side.
+                  OpenAI Codex (experimental), and Google Antigravity
+                  (experimental) side by side.
                   Check every agent your team uses during setup, and pick the
                   one the overnight sessions run on.
                 </p>
@@ -990,6 +997,16 @@
                   <code>gpt-6-luna</code>; reviews on
                   <code>gpt-6.1-terra</code> — a different model family, so the
                   review is independent.
+                </p>
+              </li>
+              <li>
+                <span class="flow-label">Antigravity (experimental)</span>
+                <p>
+                  Implement, review, fix and verify sessions run on
+                  <code>gemini-4-neon-high</code>, summaries on
+                  <code>gemini-3.8-flash-medium</code> — each slug names its
+                  effort, so <code>--effort</code> is passed only for a model
+                  without one.
                 </p>
               </li>
             </ul>
@@ -1890,13 +1907,32 @@
               <h3 class="name">yaawn-codex.instructions.md</h3>
               <p>
                 The Codex bridge: linked as the project's root
-                <code>AGENTS.md</code> when it has none, or pointed to by one
-                line in the project's own <code>AGENTS.md</code>, so Codex reads
-                yaawn's and the project's instructions and follows each one
-                whose <code>applyTo</code> matches. Every other agent ignores
-                it.
+                <code>AGENTS.md</code> when it has none and Antigravity
+                (experimental) is not checked, or pointed to by one line in the
+                project's own <code>AGENTS.md</code>, so Codex reads yaawn's and
+                the project's instructions and follows each one whose
+                <code>applyTo</code> matches. Every other agent ignores it.
               </p>
               <span class="where">Codex only</span>
+            </article>
+
+            <article
+              class="skill-cell"
+              id="skill-yaawn-antigravity-instructions"
+            >
+              <h3 class="name">yaawn-antigravity.instructions.md</h3>
+              <p>
+                The bridge for Google Antigravity (experimental): linked as the
+                project's root <code>AGENTS.md</code> when it has none while
+                Antigravity (experimental) is checked — alone or next to Codex,
+                which it then serves too — or pointed to by one line in the
+                project's own <code>AGENTS.md</code>, so both read yaawn's and
+                the project's instructions and follow each one whose
+                <code>applyTo</code> matches. Every other agent ignores it.
+              </p>
+              <span class="where"
+                >Codex and Antigravity (experimental) only</span
+              >
             </article>
 
             <article class="skill-cell" id="skill-yaawn-eli5-instructions">
@@ -2335,6 +2371,54 @@
                   />
                 </svg>
                 codex login
+              </button>
+
+              <p class="prereq-desc">
+                <strong>Google Antigravity (experimental)</strong>
+              </p>
+              <p class="prereq-desc">
+                Install the <code>agy</code> CLI as described in
+                <a href="https://antigravity.google/docs/install/"
+                  >Google's install guide for Antigravity (experimental)</a
+                >, then run it once and sign in. On a headless machine, set
+                <code>AGY_ADC_AUTH=true</code>, or use
+                <code>GEMINI_API_KEY</code> with
+                <code>"modelProvider": "gemini"</code> in
+                <code>~/.gemini/antigravity-cli/settings.json</code>. Pre-flight
+                checks the sign-in with <code>agy models</code>, and warns —
+                without blocking — about the Google AI plan's rolling usage caps
+                that parallel lanes share and about an <code>agy</code> older
+                than 1.5.19.
+              </p>
+              <button
+                class="command"
+                type="button"
+                data-copy="agy"
+                title="Click to copy"
+              >
+                <svg
+                  class="copy-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="8"
+                    height="8"
+                    rx="1.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M10.5 3.5H4A1.5 1.5 0 0 0 2.5 5v6.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                agy
               </button>
             </article>
 

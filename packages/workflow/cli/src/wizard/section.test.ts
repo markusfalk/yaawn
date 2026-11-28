@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  AGENT_ANTIGRAVITY,
   AGENT_CLAUDE,
   AGENT_CODEX,
   AGENT_VIBE,
@@ -288,9 +289,10 @@ const MODEL_DEFAULTS: ModelDefaults = {
   claude: { implement: "opus", summarize: "opus", review: "sonnet", fix: "opus", verify: "opus" },
   vibe: { implement: "v-model", summarize: "v-model", review: "v-model", fix: "v-model", verify: "v-model" },
   codex: { implement: "c-implement", summarize: "c-summarize", review: "c-review", fix: "c-fix", verify: "c-verify" },
+  antigravity: { implement: "a-model", summarize: "a-model", review: "a-model", fix: "a-model", verify: "a-model" },
 };
 
-const STAGE_AGENT_OPTIONS = [AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX].map(option);
+const STAGE_AGENT_OPTIONS = [AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX, AGENT_ANTIGRAVITY].map(option);
 
 const ALL_CODEX = {
   implement: AGENT_CODEX,
@@ -409,6 +411,7 @@ describe("Section models", () => {
 const EFFORT_DEFAULTS: EffortDefaults = {
   claude: { implement: "high", summarize: "high", review: "high", fix: "high", verify: "high" },
   codex: { implement: "high", summarize: "medium", review: "medium", fix: "high", verify: "medium" },
+  antigravity: { implement: "high", summarize: "medium", review: "low", fix: "high", verify: "high" },
 };
 
 function effortSection(previous?: EffortSetting): Section {
@@ -423,6 +426,20 @@ function effortSection(previous?: EffortSetting): Section {
 describe("Section effort", () => {
   it("asks the effort of a stage whose agent takes one", () => {
     expect(effortSection().asksEffort("review")).toBe(true);
+  });
+
+  it("asks the effort of a stage run by antigravity", () => {
+    const section = effortSection();
+    section.setStageAgent("review", AGENT_ANTIGRAVITY);
+
+    expect(section.asksEffort("review")).toBe(true);
+  });
+
+  it("shows antigravity's default effort for its stage", () => {
+    const section = effortSection();
+    section.setStageAgent("review", AGENT_ANTIGRAVITY);
+
+    expect(section.currentEffort("review")).toBe("low");
   });
 
   it("does not ask the effort of a stage whose agent takes none", () => {

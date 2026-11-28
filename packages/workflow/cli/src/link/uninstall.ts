@@ -1,7 +1,7 @@
 import path from "node:path";
 import { agents, PathEscapeError, type Agent } from "../config/index.js";
 import { UnmanagedLinkError } from "./errors.js";
-import { Linker, managingAgent } from "./linker.js";
+import { Linker, managingAgents } from "./linker.js";
 import { isSafeRelative } from "./names.js";
 import type { LinkEntry } from "./types.js";
 
@@ -19,16 +19,48 @@ export interface LinkRemovalResult {
 
 /**
  * Lists every yaawn link of every agent, whichever agents are selected
- * now. It only reads the file system. A ".yaawn/skills" entry an older
- * yaawn version wrote into Vibe's skill_paths is not listed: it is left
- * untouched.
+ * now, each path once, under the agent the linker names its owner: a link
+ * Codex and Antigravity share, such as AGENTS.md or one in .agents/skills,
+ * is listed under Antigravity while AGENTS.md links Antigravity's .yaawn
+ * file, and under Codex otherwise. It only reads the file system. A
+ * ".yaawn/skills" entry an older yaawn version wrote into Vibe's
+ * skill_paths is not listed: it is left untouched.
  */
 export async function findInstalledLinks(
   projectRoot: string,
   prefix: string,
 ): Promise<LinkEntry[]> {
-  const root = path.resolve(projectRoot);
-  const linker = new Linker(root, prefix);
+  const linker = new Linker(path.resolve(projectRoot), prefix);
+  return listedOnce(linker, await everyAgentsLinks(linker));
+}
+
+/**
+ * The agents with at least one yaawn link, in display order: each agent
+ * findInstalledLinks lists a link under, and each of savedStageAgents
+ * that holds a link, even one listed under another agent sharing it. The
+ * links alone cannot tell an Antigravity install from one with Codex
+ * checked too: both place the same links, listed under Antigravity.
+ */
+export async function linkedAgents(
+  projectRoot: string,
+  prefix: string,
+  savedStageAgents: readonly Agent[] = [],
+): Promise<Agent[]> {
+  const linker = new Linker(path.resolve(projectRoot), prefix);
+  const entries = await everyAgentsLinks(linker);
+  const listed = new Set(
+    (await listedOnce(linker, entries)).map((entry) => entry.agent),
+  );
+  const holding = new Set(entries.map((entry) => entry.agent));
+  return agents().filter(
+    (agent) =>
+      listed.has(agent) ||
+      (savedStageAgents.includes(agent) && holding.has(agent)),
+  );
+}
+
+/** The own links of every agent in registry order; see Linker.installed for links agents share. */
+async function everyAgentsLinks(linker: Linker): Promise<LinkEntry[]> {
   const entries: LinkEntry[] = [];
   for (const agent of agents()) {
     entries.push(...(await linker.installed(agent)));
@@ -36,15 +68,23 @@ export async function findInstalledLinks(
   return entries;
 }
 
-/** The agents with at least one yaawn link, in display order. */
-export async function linkedAgents(
-  projectRoot: string,
-  prefix: string,
-): Promise<Agent[]> {
-  const linked = new Set(
-    (await findInstalledLinks(projectRoot, prefix)).map((entry) => entry.agent),
+/**
+ * Keeps each path once, under its owner as Linker.owner decides it. The
+ * owner of every path is looked up once.
+ */
+async function listedOnce(
+  linker: Linker,
+  entries: readonly LinkEntry[],
+): Promise<LinkEntry[]> {
+  const paths = [...new Set(entries.map((entry) => entry.path))];
+  const owners = new Map(
+    await Promise.all(
+      paths.map(
+        async (relative) => [relative, await linker.owner(relative)] as const,
+      ),
+    ),
   );
-  return agents().filter((agent) => linked.has(agent));
+  return entries.filter((entry) => entry.agent === owners.get(entry.path));
 }
 
 /**
@@ -62,7 +102,7 @@ export async function removeLink(
   if (!isSafeRelative(entry.path)) {
     throw new PathEscapeError(entry.path, projectRoot);
   }
-  if (managingAgent(entry.path) === undefined) {
+  if (managingAgents(entry.path).length === 0) {
     throw new UnmanagedLinkError(entry.path);
   }
   return (await new Linker(root, prefix).removeOwn(entry.path)) !== undefined;

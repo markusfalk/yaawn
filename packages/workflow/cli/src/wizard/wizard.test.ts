@@ -6,6 +6,7 @@ import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  AGENT_ANTIGRAVITY,
   AGENT_CLAUDE,
   AGENT_CODEX,
   AGENT_VIBE,
@@ -586,11 +587,12 @@ describe("buildWizard", () => {
     ]);
   });
 
-  it("offers only Claude Code, Mistral Vibe and OpenAI Codex in the agents and the stage-choices section", () => {
+  it("offers only Claude Code, Mistral Vibe, OpenAI Codex and Google Antigravity (experimental) in the agents and the stage-choices section", () => {
     const expected = [
       { value: AGENT_CLAUDE, label: "Claude Code" },
       { value: AGENT_VIBE, label: "Mistral Vibe" },
       { value: AGENT_CODEX, label: "OpenAI Codex" },
+      { value: AGENT_ANTIGRAVITY, label: "Google Antigravity (experimental)" },
     ];
     const valuesAndLabels = (section: Section | undefined) =>
       section?.options.map(({ value, label }) => ({ value, label }));
@@ -1917,7 +1919,7 @@ describe("runWizard", () => {
       {
         step: "agents",
         message: "Coding Agents",
-        choices: [AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX],
+        choices: [AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX, AGENT_ANTIGRAVITY],
         preset: [],
       },
       { step: "definition-of-done", message: "Definition of Done", choices: [], preset: undefined },
@@ -1928,7 +1930,7 @@ describe("runWizard", () => {
       {
         step: "stage-choices",
         message: "implement agent",
-        choices: [AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX],
+        choices: [AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX, AGENT_ANTIGRAVITY],
         preset: undefined,
       },
       {

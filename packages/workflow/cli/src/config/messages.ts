@@ -89,6 +89,7 @@ const MESSAGE_KEYS = [
   "linkRemoved",
   "linkReferenced",
   "linkKept",
+  "linkSuperseded",
   "linksFailed",
   "projectsUpdated",
   "projectsSkipped",

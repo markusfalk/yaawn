@@ -126,7 +126,7 @@ vi.mock("node:child_process", async (importOriginal) => {
   };
 
   // No real agent CLI ever starts, whichever stage agent is saved.
-  const agentBinaries = ["claude", "vibe", "codex"];
+  const agentBinaries = ["claude", "vibe", "codex", "agy"];
 
   return {
     ...actual,

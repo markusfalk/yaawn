@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { agentNames } from "../../../lib/yaawn-agents.js";
+import { type AgentName, agentNames } from "../../../lib/yaawn-agents.js";
 import { laneMetricsPath } from "./metrics.js";
 import { type ReviewState, type StoredTurn, writeReviewState } from "./review-state.js";
 import type { SessionHandle, SessionSpec } from "./session-specs.js";
@@ -57,6 +57,26 @@ const writeRollout = (codexHome: string, startedAt: Date, lines: string[]): void
 describe("recordUsage", () => {
   let codexHome: string;
 
+  const specFor = (agent: AgentName, label: string, usagePath: string): SessionSpec =>
+    ({
+      agent,
+      target: { number: 134, title: "Usage", body: "", labels: [], blockedBy: [] },
+      label,
+      usagePath,
+    }) as unknown as SessionSpec;
+
+  const handleFor = (laneAgent: AgentName): SessionHandle => ({
+    laneAgent,
+    laneIssue: 134,
+    usage: new Map(),
+    current: null,
+    inFlight: null,
+    timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 120 * 60_000 },
+    stop: new AbortController(),
+    outOfIssue: new Map(),
+    blockers: new Map(),
+  });
+
   beforeEach(() => {
     codexHome = mkdtempSync(path.join(tmpdir(), "yaawn-codex-home-"));
     vi.stubEnv("CODEX_HOME", codexHome);
@@ -73,23 +93,8 @@ describe("recordUsage", () => {
       tokenCount(30_000, 20_000, 400),
       tokenCount(50_000, 45_000, 600),
     ]);
-    const spec = {
-      agent: "codex",
-      target: { number: 134, title: "Codex", body: "", labels: [], blockedBy: [] },
-      label: "overnight-session-1",
-      usagePath: "",
-    } as unknown as SessionSpec;
-    const handle: SessionHandle = {
-      laneAgent: "codex",
-      laneIssue: 134,
-      usage: new Map(),
-      current: null,
-      inFlight: null,
-      timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 120 * 60_000 },
-      stop: new AbortController(),
-      outOfIssue: new Map(),
-      blockers: new Map(),
-    };
+    const spec = specFor("codex", "overnight-session-1", "");
+    const handle = handleFor("codex");
 
     recordUsage(spec, null, () => null, durationMs, [], handle);
 
@@ -107,29 +112,40 @@ describe("recordUsage", () => {
   });
 
   it("records the agent of the session's own stage, not the lane's agent, also without usage", () => {
-    const spec = {
-      agent: "claude",
-      target: { number: 134, title: "Review", body: "", labels: [], blockedBy: [] },
-      label: "review-1",
-      usagePath: path.join(codexHome, "missing-usage.json"),
-    } as unknown as SessionSpec;
-    const handle: SessionHandle = {
-      laneAgent: "vibe",
-      laneIssue: 134,
-      usage: new Map(),
-      current: null,
-      inFlight: null,
-      timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 120 * 60_000 },
-      stop: new AbortController(),
-      outOfIssue: new Map(),
-      blockers: new Map(),
-    };
+    const spec = specFor("claude", "review-1", path.join(codexHome, "missing-usage.json"));
+    const handle = handleFor("vibe");
 
     recordUsage(spec, null, () => null, 1_000, [], handle);
 
     expect(handle.usage.get(134)).toEqual([
       expect.objectContaining({ session: "review-1", usage: null, agent: "claude" }),
     ]);
+  });
+
+  it("records an antigravity session's usage from its result event, with no peak and no tail line", () => {
+    const spec = specFor("antigravity", "overnight-session-1", path.join(codexHome, "missing-usage"));
+    const handle = handleFor("antigravity");
+    const resultEvent = {
+      type: "result",
+      status: "SUCCESS",
+      usage: { input_tokens: 5_000, output_tokens: 80, thinking_tokens: 20, cache_read_tokens: 4_000 },
+    };
+    const tail: string[] = [];
+
+    recordUsage(spec, resultEvent, () => null, 2_000, tail, handle);
+
+    expect({ sessions: handle.usage.get(134), tail }).toEqual({
+      sessions: [
+        {
+          session: "overnight-session-1",
+          usage: { allAgents: { inputTokens: 5_000, cachedTokens: 4_000, outputTokens: 100 } },
+          peakContext: null,
+          durationMs: 2_000,
+          agent: "antigravity",
+        },
+      ],
+      tail: [],
+    });
   });
 });
 

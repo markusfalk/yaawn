@@ -200,6 +200,30 @@ describe("findLeftoverAgentSessions", () => {
     expect(await findLeftoverAgentSessions(["/wt/a"], agents, run)).toEqual([]);
   });
 
+  it("finds a leftover antigravity session, run as its agy binary", async () => {
+    const run = fakeRunner({
+      ps: [
+        "  601 /usr/local/bin/agy",
+        "  602 agy",
+        "  603 antigravity",
+        "  604 agy-helper",
+      ].join("\n"),
+      cwds: { 601: "/wt/a", 602: "/wt/a", 603: "/wt/a", 604: "/wt/a" },
+    });
+
+    const sessions = await findLeftoverAgentSessions(["/wt/a"], agentNames, run);
+
+    expect(sessions).toEqual([601, 602].map((pid) => (
+      { pid, agent: "antigravity", cwd: "/wt/a", worktree: "/wt/a" }
+    )));
+  });
+
+  it("does not report an agy session when antigravity is not a listed agent", async () => {
+    const run = fakeRunner({ ps: "  701 agy", cwds: { 701: "/wt/a" } });
+
+    expect(await findLeftoverAgentSessions(["/wt/a"], agents, run)).toEqual([]);
+  });
+
   it("skips sessions outside the worktrees, including a prefix collision", async () => {
     const run = fakeRunner({
       ps: "  201 vibe\n  202 vibe\n  203 vibe",

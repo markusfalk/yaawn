@@ -37,3 +37,31 @@ export function checkedAgentNames(list: unknown): readonly AgentName[] {
 }
 
 export const agentNames: readonly AgentName[] = checkedAgentNames(agentList);
+
+// Agents whose CLI binary is not named after the agent: Antigravity runs as
+// agy. Every other agent's binary is its registry name.
+const renamedBinaries: Readonly<Record<AgentName, string>> = Object.freeze({
+  antigravity: "agy",
+});
+
+// The binary that runs <agent>; spawned and looked up on the PATH, never
+// through a shell.
+export function agentBinary(agent: AgentName): string {
+  return Object.hasOwn(renamedBinaries, agent) ? renamedBinaries[agent] : agent;
+}
+
+// The registry name of each agent whose binary is named otherwise, keyed by
+// that binary.
+const agentOfRenamedBinary: ReadonlyMap<string, AgentName> = new Map(
+  Object.entries(renamedBinaries).map(([agent, binary]) => [binary, agent]),
+);
+
+// The agent a binary runs: the mapped agent for a renamed binary, else the
+// binary's own name. An agent with a renamed binary is found only by that
+// binary, so a process merely named "antigravity" (such as the desktop app)
+// yields undefined.
+export function agentOfBinary(binary: string): AgentName | undefined {
+  const mapped = agentOfRenamedBinary.get(binary);
+  if (mapped !== undefined) return mapped;
+  return Object.hasOwn(renamedBinaries, binary) ? undefined : binary;
+}

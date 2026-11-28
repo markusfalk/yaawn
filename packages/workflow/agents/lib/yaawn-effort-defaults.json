@@ -12,5 +12,12 @@
     "review": "high",
     "fix": "high",
     "verify": "high"
+  },
+  "antigravity": {
+    "implement": "high",
+    "summarize": "medium",
+    "review": "high",
+    "fix": "high",
+    "verify": "high"
   }
 }
