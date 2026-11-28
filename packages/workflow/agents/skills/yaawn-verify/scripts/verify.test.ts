@@ -1003,7 +1003,7 @@ const runInPassingVerification = (): void => {
 
 const agentSession: LeftoverSession = {
   pid: 4242,
-  agent: "copilot",
+  agent: "claude",
   cwd: worktreePath,
   worktree: worktreePath,
 };
@@ -1671,7 +1671,7 @@ describe("finish: pull request setting", () => {
 
   it("opens the pull request when the main copy settings enable it", async () => {
     writeSettings(
-      JSON.stringify({ agent: "copilot", verificationOpensPullRequest: true }),
+      JSON.stringify({ agent: "claude", verificationOpensPullRequest: true }),
     );
 
     await finish(issue.number, okSwitch(), probeWith(), settingFromMainCopy);
@@ -1682,7 +1682,7 @@ describe("finish: pull request setting", () => {
 
   it("skips the pull request when the main copy settings disable it", async () => {
     writeSettings(
-      JSON.stringify({ agent: "copilot", verificationOpensPullRequest: false }),
+      JSON.stringify({ agent: "claude", verificationOpensPullRequest: false }),
     );
 
     await finish(issue.number, okSwitch(), probeWith(), settingFromMainCopy);
@@ -1697,7 +1697,7 @@ describe("finish: pull request setting", () => {
   });
 
   it("skips the pull request when the setting is missing from the file", async () => {
-    writeSettings(JSON.stringify({ agent: "copilot" }));
+    writeSettings(JSON.stringify({ agent: "claude" }));
 
     await finish(issue.number, okSwitch(), probeWith(), settingFromMainCopy);
 
@@ -1974,7 +1974,7 @@ describe("removeWorktree", () => {
     expect(await removeWorktree(issue.number, remover)).toBe(false);
     expect(remover.remove).not.toHaveBeenCalled();
     expect(printed(log)).toBe(
-      `FAIL an agent session still runs in ${worktreePath} (pid 4242 copilot) — the worktree stays`,
+      `FAIL an agent session still runs in ${worktreePath} (pid 4242 claude) — the worktree stays`,
     );
   });
 

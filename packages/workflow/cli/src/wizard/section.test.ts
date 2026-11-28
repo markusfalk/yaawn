@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AGENT_CLAUDE,
-  AGENT_COPILOT,
+  AGENT_CODEX,
   AGENT_VIBE,
   type EffortDefaults,
   type EffortSetting,
@@ -285,27 +285,26 @@ describe("Section.addRole", () => {
 });
 
 const MODEL_DEFAULTS: ModelDefaults = {
-  copilot: { implement: "c-implement", summarize: "c-summarize", review: "c-review", fix: "c-fix", verify: "c-verify" },
   claude: { implement: "opus", summarize: "opus", review: "sonnet", fix: "opus", verify: "opus" },
   vibe: { implement: "v-model", summarize: "v-model", review: "v-model", fix: "v-model", verify: "v-model" },
-  codex: { implement: "x-model", summarize: "x-model", review: "x-model", fix: "x-model", verify: "x-model" },
+  codex: { implement: "c-implement", summarize: "c-summarize", review: "c-review", fix: "c-fix", verify: "c-verify" },
 };
 
-const STAGE_AGENT_OPTIONS = [AGENT_COPILOT, AGENT_CLAUDE, AGENT_VIBE].map(option);
+const STAGE_AGENT_OPTIONS = [AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX].map(option);
 
-const ALL_COPILOT = {
-  implement: AGENT_COPILOT,
-  summarize: AGENT_COPILOT,
-  review: AGENT_COPILOT,
-  fix: AGENT_COPILOT,
-  verify: AGENT_COPILOT,
+const ALL_CODEX = {
+  implement: AGENT_CODEX,
+  summarize: AGENT_CODEX,
+  review: AGENT_CODEX,
+  fix: AGENT_CODEX,
+  verify: AGENT_CODEX,
 } as const;
 
 function modelsSection(previous?: ModelsSetting): Section {
   return new Section(spec(KIND_STAGE_CHOICES), {
     options: STAGE_AGENT_OPTIONS,
     models: { defaults: MODEL_DEFAULTS, previous },
-    previousAgents: ALL_COPILOT,
+    previousAgents: ALL_CODEX,
   });
 }
 
@@ -317,7 +316,7 @@ describe("Section stage agents", () => {
   it("preselects only a saved agent that is still an option", () => {
     const section = new Section(spec(KIND_STAGE_CHOICES), {
       options: [option(AGENT_CLAUDE)],
-      previousAgents: { implement: AGENT_CLAUDE, review: AGENT_COPILOT },
+      previousAgents: { implement: AGENT_CLAUDE, review: AGENT_CODEX },
     });
 
     expect(section.preselectedAgent("implement")).toBe(AGENT_CLAUDE);
@@ -327,12 +326,12 @@ describe("Section stage agents", () => {
 
   it("takes only an offered agent per stage and chooses the agent of every stage that has one", () => {
     const section = new Section(spec(KIND_STAGE_CHOICES), {
-      options: STAGE_AGENT_OPTIONS,
+      options: [option(AGENT_CLAUDE), option(AGENT_VIBE)],
       previousAgents: { fix: AGENT_VIBE },
     });
 
     section.setStageAgent("implement", AGENT_CLAUDE);
-    section.setStageAgent("review", "codex");
+    section.setStageAgent("review", AGENT_CODEX);
     section.setStageAgent("summarize", "nope");
 
     expect(section.chosenAgents()).toEqual({ implement: AGENT_CLAUDE, fix: AGENT_VIBE });
@@ -341,22 +340,22 @@ describe("Section stage agents", () => {
   it("brings back an option an earlier narrowing dropped", () => {
     const section = new Section(spec(KIND_STAGE_CHOICES), { options: STAGE_AGENT_OPTIONS });
 
-    section.keepOptions([AGENT_COPILOT]);
-    section.keepOptions([AGENT_COPILOT, AGENT_CLAUDE]);
+    section.keepOptions([AGENT_CODEX]);
+    section.keepOptions([AGENT_CODEX, AGENT_CLAUDE]);
 
-    expect(section.options.map((offered) => offered.value)).toEqual([AGENT_COPILOT, AGENT_CLAUDE]);
+    expect(section.options.map((offered) => offered.value)).toEqual([AGENT_CLAUDE, AGENT_CODEX]);
   });
 
   it("falls back to the saved agent once the agent chosen in this run is no longer an option", () => {
     const section = new Section(spec(KIND_STAGE_CHOICES), {
       options: STAGE_AGENT_OPTIONS,
-      previousAgents: { implement: AGENT_COPILOT },
+      previousAgents: { implement: AGENT_CODEX },
     });
     section.setStageAgent("implement", AGENT_CLAUDE);
 
-    section.keepOptions([AGENT_COPILOT]);
+    section.keepOptions([AGENT_CODEX]);
 
-    expect(section.stageAgent("implement")).toBe(AGENT_COPILOT);
+    expect(section.stageAgent("implement")).toBe(AGENT_CODEX);
   });
 });
 
@@ -408,7 +407,6 @@ describe("Section models", () => {
 });
 
 const EFFORT_DEFAULTS: EffortDefaults = {
-  copilot: { implement: "high", summarize: "medium", review: "medium", fix: "high", verify: "medium" },
   claude: { implement: "high", summarize: "high", review: "high", fix: "high", verify: "high" },
   codex: { implement: "high", summarize: "medium", review: "medium", fix: "high", verify: "medium" },
 };
@@ -418,7 +416,7 @@ function effortSection(previous?: EffortSetting): Section {
     options: STAGE_AGENT_OPTIONS,
     models: { defaults: MODEL_DEFAULTS },
     effort: { defaults: EFFORT_DEFAULTS, previous },
-    previousAgents: ALL_COPILOT,
+    previousAgents: ALL_CODEX,
   });
 }
 

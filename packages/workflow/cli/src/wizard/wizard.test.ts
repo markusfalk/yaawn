@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   AGENT_CLAUDE,
   AGENT_CODEX,
-  AGENT_COPILOT,
   AGENT_VIBE,
   type Agent,
   type AgentsSetting,
@@ -171,26 +170,26 @@ describe("Wizard", () => {
         targetFile: "",
         placeholder: "",
         options: [
-          { value: AGENT_COPILOT, label: "GitHub Copilot" },
           { value: AGENT_CLAUDE, label: "Claude Code" },
+          { value: AGENT_CODEX, label: "OpenAI Codex" },
         ],
         default: "",
       },
       {
         options: [
-          { value: AGENT_COPILOT, label: "GitHub Copilot", selected: false },
           { value: AGENT_CLAUDE, label: "Claude Code", selected: false },
+          { value: AGENT_CODEX, label: "OpenAI Codex", selected: false },
         ],
-        previousAgents: { implement: AGENT_COPILOT, review: AGENT_CLAUDE },
+        previousAgents: { implement: AGENT_CODEX, review: AGENT_CLAUDE },
       },
     );
     const result = new Wizard([stages]).result({
-      repoAgents: [AGENT_COPILOT],
+      repoAgents: [AGENT_CODEX],
       verificationOpensPullRequest: true,
       languages: [],
     });
 
-    expect(result.repoAgents).toEqual([AGENT_COPILOT, AGENT_CLAUDE]);
+    expect(result.repoAgents).toEqual([AGENT_CODEX, AGENT_CLAUDE]);
   });
 
   it.each([
@@ -311,7 +310,6 @@ describe("buildWizard", () => {
     expect(skipped).toEqual([]);
     expect(wizard.length).toBe(10);
     expect(wizard.sections[0]?.isAgentsMultiselect()).toBe(true);
-    expect(wizard.selectedRepoAgents([])).toEqual([AGENT_COPILOT]);
     expect(sectionById(wizard, "stage-choices").isStageChoices()).toBe(true);
     expect(sectionById(wizard, "stage-choices").chosenAgents()).toEqual({});
     expect(sectionById(wizard, REVIEW_PERSPECTIVES_SECTION_ID).isOptionsMultiselect()).toBe(true);
@@ -525,7 +523,8 @@ describe("buildWizard", () => {
   it.each([
     ["previous claude", '{"agents":{"review":"claude"}}', AGENT_CLAUDE],
     ["previous vibe", '{"agents":{"review":"vibe"}}', AGENT_VIBE],
-    ["previous copilot", '{"agents":{"review":"copilot"}}', AGENT_COPILOT],
+    ["previous codex", '{"agents":{"review":"codex"}}', AGENT_CODEX],
+    ["retired agent", '{"agents":{"review":"retired-agent"}}', undefined],
     ["unknown agent", '{"agents":{"review":"vim"}}', undefined],
     ["old agent key", '{"agent":"claude"}', undefined],
     ["unparsable", "{agents", undefined],
@@ -556,7 +555,13 @@ describe("buildWizard", () => {
     expect(section.preselectedAgent("review")).toBe(AGENT_CLAUDE);
   });
 
-  it("checks the requested agent alone, else the linked ones, else the saved stage agents, else the default", async () => {
+  it("checks no agent when none is requested, linked or saved, so the setup asks", () => {
+    const { wizard } = build();
+
+    expect(wizard.repoAgentsSection()?.selectedValues()).toEqual([]);
+  });
+
+  it("checks the requested agent alone, else the linked ones, else the saved stage agents", async () => {
     expect(
       build([], {
         linkedAgents: [AGENT_CLAUDE, AGENT_VIBE],
@@ -565,10 +570,9 @@ describe("buildWizard", () => {
     expect(
       build([], {
         linkedAgents: [AGENT_CLAUDE, AGENT_VIBE],
-        requestedAgent: AGENT_COPILOT,
+        requestedAgent: AGENT_CODEX,
       }).wizard.selectedRepoAgents([]),
-    ).toEqual([AGENT_COPILOT]);
-    expect(build().wizard.selectedRepoAgents([])).toEqual([AGENT_COPILOT]);
+    ).toEqual([AGENT_CODEX]);
 
     await writeFile(
       projectRoot,
@@ -582,9 +586,8 @@ describe("buildWizard", () => {
     ]);
   });
 
-  it("offers OpenAI Codex in the agents and the stage-choices section, keeping copilot the default", () => {
+  it("offers only Claude Code, Mistral Vibe and OpenAI Codex in the agents and the stage-choices section", () => {
     const expected = [
-      { value: AGENT_COPILOT, label: "GitHub Copilot" },
       { value: AGENT_CLAUDE, label: "Claude Code" },
       { value: AGENT_VIBE, label: "Mistral Vibe" },
       { value: AGENT_CODEX, label: "OpenAI Codex" },
@@ -597,20 +600,19 @@ describe("buildWizard", () => {
     expect(wizard.sections[0]?.isAgentsMultiselect()).toBe(true);
     expect(valuesAndLabels(wizard.sections[0])).toEqual(expected);
     expect(valuesAndLabels(wizard.stageChoicesSection())).toEqual(expected);
-    expect(wizard.selectedRepoAgents([])).toEqual([AGENT_COPILOT]);
   });
 
   it("narrows the stage-choices section to the checked agents", () => {
     const { wizard } = build([], {
-      linkedAgents: [AGENT_COPILOT, AGENT_CLAUDE],
+      linkedAgents: [AGENT_CLAUDE, AGENT_CODEX],
     });
     const section = stageChoices(wizard);
 
     wizard.narrow(section);
 
     expect(section.options.map((option) => option.value)).toEqual([
-      AGENT_COPILOT,
       AGENT_CLAUDE,
+      AGENT_CODEX,
     ]);
   });
 
@@ -1126,7 +1128,7 @@ function discardingOutput(): Writable {
 describe("runWizard", () => {
   const config = loadConfig(packageConfigRoot);
   const fallback = {
-    repoAgents: [AGENT_COPILOT],
+    repoAgents: [AGENT_CODEX],
     verificationOpensPullRequest: true,
     languages: [],
   } as const;
@@ -1172,7 +1174,7 @@ describe("runWizard", () => {
 
   it("asks one prompt per section and returns the choices", async () => {
     const prompts = new ScriptedPrompts({
-      repoAgents: [AGENT_COPILOT, AGENT_CLAUDE],
+      repoAgents: [AGENT_CLAUDE, AGENT_CODEX],
       agent: AGENT_CLAUDE,
       inputs: [
         "Docs updated",
@@ -1197,8 +1199,8 @@ describe("runWizard", () => {
     });
 
     expect(result.agents).toEqual(everyStage(AGENT_CLAUDE));
-    expect(result.repoAgents).toEqual([AGENT_COPILOT, AGENT_CLAUDE]);
-    expect(prompts.selects[0]).toEqual([AGENT_COPILOT, AGENT_CLAUDE]);
+    expect(result.repoAgents).toEqual([AGENT_CLAUDE, AGENT_CODEX]);
+    expect(prompts.selects[0]).toEqual([AGENT_CLAUDE, AGENT_CODEX]);
     expect(result.verificationOpensPullRequest).toBe(true);
     expect(result.changes.map((change) => change.content)).toEqual([
       "# List\n- [ ] Docs updated\n",
@@ -1355,7 +1357,7 @@ describe("runWizard", () => {
 
   it("asks one model per stage showing the default of the stage agent chosen before", async () => {
     const prompts = new ScriptedPrompts({
-      repoAgents: [AGENT_COPILOT, AGENT_CLAUDE],
+      repoAgents: [AGENT_CLAUDE, AGENT_CODEX],
       agent: AGENT_CLAUDE,
     });
 
@@ -1378,7 +1380,7 @@ describe("runWizard", () => {
   });
 
   it("shows the previously saved models as current and keeps them on enter", async () => {
-    const prompts = new ScriptedPrompts({ repoAgents: [AGENT_COPILOT] });
+    const prompts = new ScriptedPrompts({ repoAgents: [AGENT_CODEX] });
 
     const result = await runWizard(
       wizardWithAllSections({
@@ -1394,18 +1396,18 @@ describe("runWizard", () => {
     );
 
     expect(modelPromptDefaults(prompts)).toEqual([
-      bundledModelDefaults.copilot.implement,
-      bundledModelDefaults.copilot.summarize,
+      bundledModelDefaults.codex.implement,
+      bundledModelDefaults.codex.summarize,
       "saved-review",
-      bundledModelDefaults.copilot.fix,
-      bundledModelDefaults.copilot.verify,
+      bundledModelDefaults.codex.fix,
+      bundledModelDefaults.codex.verify,
     ]);
     expect(result.models).toEqual({ review: "saved-review" });
   });
 
   it("returns any typed model name unchecked as the chosen models", async () => {
     const prompts = new ScriptedPrompts({
-      repoAgents: [AGENT_COPILOT],
+      repoAgents: [AGENT_CODEX],
       inputs: [...EMPTY_TEAM_LISTS, "no-such-model", "", "", "", "  "],
     });
 
@@ -1442,7 +1444,7 @@ describe("runWizard", () => {
   }
 
   it("asks each stage's model immediately followed by its effort, in stage order", async () => {
-    const prompts = new ScriptedPrompts({ repoAgents: [AGENT_COPILOT] });
+    const prompts = new ScriptedPrompts({ repoAgents: [AGENT_CODEX] });
 
     const result = await runWizard(
       wizardWithAllSections(
@@ -1461,11 +1463,11 @@ describe("runWizard", () => {
       MODEL_STAGES.flatMap((stage): { message: string; default: string }[] => [
         {
           message: fill(config.wizard.messages.modelPrompt, { stage }),
-          default: bundledModelDefaults.copilot[stage],
+          default: bundledModelDefaults.codex[stage],
         },
         {
           message: fill(config.wizard.messages.effortPrompt, { stage }),
-          default: bundledEffortDefaults.copilot[stage],
+          default: bundledEffortDefaults.codex[stage],
         },
       ]),
     );
@@ -1475,7 +1477,7 @@ describe("runWizard", () => {
 
   it("asks one effort per stage, also when the stage's model differs from the agent's default, and returns the typed efforts", async () => {
     const prompts = new ScriptedPrompts({
-      repoAgents: [AGENT_COPILOT],
+      repoAgents: [AGENT_CODEX],
       inputs: [...EMPTY_TEAM_LISTS, "", "high", "", "", "", " xhigh ", "", "", "", "turbo"],
     });
 
@@ -1501,11 +1503,11 @@ describe("runWizard", () => {
           message: fill(config.wizard.messages.modelPrompt, { stage }),
           default: stage === "review"
               ? "saved-review"
-              : bundledModelDefaults.copilot[stage],
+              : bundledModelDefaults.codex[stage],
         },
         {
           message: fill(config.wizard.messages.effortPrompt, { stage }),
-          default: bundledEffortDefaults.copilot[stage],
+          default: bundledEffortDefaults.codex[stage],
         },
       ]),
     );
@@ -1517,7 +1519,7 @@ describe("runWizard", () => {
   });
 
   it("shows the effort saved for the stage's model as current and saves it as the stage's on enter", async () => {
-    const prompts = new ScriptedPrompts({ repoAgents: [AGENT_COPILOT] });
+    const prompts = new ScriptedPrompts({ repoAgents: [AGENT_CODEX] });
 
     const result = await runWizard(
       wizardWithAllSections(
@@ -1550,7 +1552,7 @@ describe("runWizard", () => {
           message: fill(config.wizard.messages.modelPrompt, { stage }),
           default: stage === "review"
               ? "saved-review"
-              : bundledModelDefaults.copilot[stage],
+              : bundledModelDefaults.codex[stage],
         },
         {
           message: fill(config.wizard.messages.effortPrompt, { stage }),
@@ -1558,7 +1560,7 @@ describe("runWizard", () => {
               ? "xhigh"
               : stage === "fix"
                 ? "low"
-                : bundledEffortDefaults.copilot[stage],
+                : bundledEffortDefaults.codex[stage],
         },
       ]),
     );
@@ -1604,7 +1606,7 @@ describe("runWizard", () => {
   });
 
   it("asks only the efforts without default models", async () => {
-    const prompts = new ScriptedPrompts({ repoAgents: [AGENT_COPILOT] });
+    const prompts = new ScriptedPrompts({ repoAgents: [AGENT_CODEX] });
 
     const result = await runWizard(
       wizardWithAllSections(undefined, {
@@ -1621,7 +1623,7 @@ describe("runWizard", () => {
     expect(modelEffortPrompts(prompts)).toEqual(
       MODEL_STAGES.map((stage) => ({
         message: fill(config.wizard.messages.effortPrompt, { stage }),
-        default: bundledEffortDefaults.copilot[stage],
+        default: bundledEffortDefaults.codex[stage],
       })),
     );
     expect(result.models).toBeUndefined();
@@ -1703,13 +1705,13 @@ describe("runWizard", () => {
 
   it("asks per stage in order its agent, then that agent's model, then its effort unless the agent takes none", async () => {
     const prompts = new ScriptedPrompts({
-      repoAgents: [AGENT_COPILOT, AGENT_VIBE],
+      repoAgents: [AGENT_VIBE, AGENT_CODEX],
       stageAgents: [
-        AGENT_COPILOT,
+        AGENT_CODEX,
         AGENT_VIBE,
-        AGENT_COPILOT,
+        AGENT_CODEX,
         AGENT_VIBE,
-        AGENT_COPILOT,
+        AGENT_CODEX,
       ],
     });
 
@@ -1726,7 +1728,7 @@ describe("runWizard", () => {
       },
     );
 
-    const agentSelect = `agent: ${AGENT_COPILOT},${AGENT_VIBE}`;
+    const agentSelect = `agent: ${AGENT_VIBE},${AGENT_CODEX}`;
     expect(stageQuestions(prompts)).toEqual([
       agentSelect,
       "implement model",
@@ -1747,18 +1749,18 @@ describe("runWizard", () => {
         .filter((prompt) => prompt.message.endsWith(" model"))
         .map((prompt) => prompt.default),
     ).toEqual([
-      bundledModelDefaults.copilot.implement,
+      bundledModelDefaults.codex.implement,
       bundledModelDefaults.vibe.summarize,
-      bundledModelDefaults.copilot.review,
+      bundledModelDefaults.codex.review,
       bundledModelDefaults.vibe.fix,
-      bundledModelDefaults.copilot.verify,
+      bundledModelDefaults.codex.verify,
     ]);
     expect(result.agents).toEqual({
-      implement: AGENT_COPILOT,
+      implement: AGENT_CODEX,
       summarize: AGENT_VIBE,
-      review: AGENT_COPILOT,
+      review: AGENT_CODEX,
       fix: AGENT_VIBE,
-      verify: AGENT_COPILOT,
+      verify: AGENT_CODEX,
     });
   });
 
@@ -1796,13 +1798,13 @@ describe("runWizard", () => {
 
   it("prefills each stage from the saved agents, models and efforts and preselects no agent that is not saved or not linked", async () => {
     const prompts = new ScriptedPrompts({
-      repoAgents: [AGENT_COPILOT, AGENT_CLAUDE],
+      repoAgents: [AGENT_CLAUDE, AGENT_CODEX],
       stageAgents: [
         AGENT_CLAUDE,
-        AGENT_COPILOT,
-        AGENT_COPILOT,
-        AGENT_COPILOT,
-        AGENT_COPILOT,
+        AGENT_CODEX,
+        AGENT_CODEX,
+        AGENT_CODEX,
+        AGENT_CODEX,
       ],
     });
 
@@ -1915,15 +1917,20 @@ describe("runWizard", () => {
       {
         step: "agents",
         message: "Coding Agents",
-        choices: [AGENT_COPILOT, AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX],
-        preset: [AGENT_COPILOT],
+        choices: [AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX],
+        preset: [],
       },
       { step: "definition-of-done", message: "Definition of Done", choices: [], preset: undefined },
       { step: "verification-commands", message: "Verification Commands", choices: [], preset: undefined },
       { step: "user-roles", message: "Role name", choices: [], preset: undefined },
       { step: "github-projects", message: "GitHub Projects", choices: [], preset: undefined },
       { step: "languages", message: "Languages", choices: ["css", "ts"], preset: ["css"] },
-      { step: "stage-choices", message: "implement agent", choices: [AGENT_COPILOT], preset: undefined },
+      {
+        step: "stage-choices",
+        message: "implement agent",
+        choices: [AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX],
+        preset: undefined,
+      },
       {
         step: "review-perspectives",
         message: "Review Perspectives",

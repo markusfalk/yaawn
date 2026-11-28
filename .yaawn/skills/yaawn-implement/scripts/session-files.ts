@@ -17,7 +17,7 @@ import type { AgentName } from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import type { ReviewPerspective } from "../../../lib/yaawn-review-perspectives.js";
 import { plansDir } from "../../../lib/yaawn-paths.js";
-import { transcriptExtension, usageExtension } from "./agent.js";
+import { transcriptExtension } from "./agent.js";
 import type { Stage } from "./stages.js";
 
 // Where every per-target session file lives, and the safe way to read or
@@ -422,12 +422,8 @@ export function stageOfSession(label: string): Stage | undefined {
   return fixedStage ?? prefixedStage;
 }
 
-export const usageReportPath = (
-  issue: number,
-  session: string,
-  agent: AgentName,
-): string =>
-  `${plansDir}/yaawn-${issue}-${session}-usage${usageExtension(agent)}`;
+export const usageReportPath = (issue: number, session: string): string =>
+  `${plansDir}/yaawn-${issue}-${session}-usage`;
 
 // Reads a file a --yolo session may have written (chunk report, merged
 // report, progress log, summary). lstat first: a symlink is not a regular

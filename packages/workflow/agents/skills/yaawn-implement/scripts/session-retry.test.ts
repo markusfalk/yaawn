@@ -67,39 +67,6 @@ const codexStreamDisconnected =
 const codexRetryLimit503 = "ERROR: exceeded retry limit, last status: 503 Service Unavailable";
 const codexModelAtCapacity = "ERROR: Selected model is at capacity. Please try a different model.";
 
-// copilot — GitHub Copilot CLI 1.0.114, JS bundle (app.js). In -p mode every
-// session.error is written raw to stderr.
-const copilotRateLimitInHours =
-  "You've hit your rate limit. Please wait for your limit to reset in 2 hours 5 minutes or switch to auto model to continue. Learn More (https://docs.github.com/copilot/concepts/rate-limits).";
-const copilotRateLimitOnDate =
-  "You've reached your weekly rate limit. Please wait for your limit to reset on November 28, 2026 at 3:05 PM or switch to auto model to continue. Learn More (https://docs.github.com/copilot/concepts/rate-limits).";
-const copilotRateLimitUnderAMinute =
-  "You've hit your session rate limit. Please wait for your limit to reset in under a minute or switch to auto model to continue. Learn More (https://docs.github.com/copilot/concepts/rate-limits).";
-const copilotRateLimitNoTime =
-  "You've hit your rate limit. Please wait for your limit to reset or switch to auto model to continue. Learn More (https://docs.github.com/copilot/concepts/rate-limits).";
-const copilotQuotaExceeded =
-  "Quota exceeded. Upgrade to increase your limit: https://github.com/settings/copilot/features";
-const copilotNoAuthentication = [
-  "Error: No authentication information found.",
-  "",
-  "Copilot can be authenticated with GitHub using an OAuth Token or a Fine-Grained Personal Access Token.",
-  "",
-  "To authenticate, you can use any of the following methods:",
-  "  • Start 'copilot' and run the '/login' command",
-  "  • Set the COPILOT_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN environment variable",
-  "  • Run 'gh auth login' to authenticate with the GitHub CLI",
-];
-const copilotAuthenticationFailed = [
-  "Error: Authentication failed",
-  "",
-  "Your GitHub token may be invalid, expired, or lacking the required permissions.",
-];
-const copilotAuthorizationError = "Authorization error, you may need to run /login";
-const copilotBadGateway =
-  "Copilot encountered a temporary infrastructure error (bad gateway). Please try again.";
-const copilotFetchFailed =
-  "Execution failed: Error: Failed to get response from the AI model; retried 5 times (total retry wait time: 60 seconds) Last error: TypeError: fetch failed";
-
 // vibe — vibe 3.1.2 (Mistral Vibe), Python site-packages plus the vibe-rs
 // front-end. Not verified whether headless mode prints to stderr or stdout;
 // only stderr counts, since stdout is the streamed answer.
@@ -279,28 +246,6 @@ describe("classifySession for codex", () => {
   });
 });
 
-describe("classifySession for copilot", () => {
-  it.each<[string, string[], ClassifiedCause]>([
-    ["a rate limit that resets in hours", [copilotRateLimitInHours], usageLimit(now + 125 * minutes)],
-    ["a rate limit that resets on a date", [copilotRateLimitOnDate], usageLimit(at(10, 28, 15, 5))],
-    ["a rate limit that resets in under a minute", [copilotRateLimitUnderAMinute], usageLimit(now + 60_000)],
-    ["a rate limit without a reset time", [copilotRateLimitNoTime], usageLimit(null)],
-    ["an exceeded quota", [copilotQuotaExceeded], usageLimit(null)],
-    ["no authentication information", copilotNoAuthentication, expiredLogin("copilot")],
-    ["a failed authentication", copilotAuthenticationFailed, expiredLogin("copilot")],
-    ["an authorization error", [copilotAuthorizationError], expiredLogin("copilot")],
-    ["a bad gateway", [copilotBadGateway], outage],
-    ["a failed fetch after retries", [copilotFetchFailed], outage],
-  ])("classifies %s", (_label, errorLines, expected) => {
-    expect(classifySession("copilot", failed({ errorLines }), options)).toEqual(expected);
-  });
-
-  it("never scans stdout, which is the agent's own answer", () => {
-    const output = failed({ outputLines: [copilotRateLimitInHours, "Total usage est: 1 Premium request"] });
-    expect(classifySession("copilot", output, options)).toBeNull();
-  });
-});
-
 describe("classifySession for vibe", () => {
   it.each<[string, string[], ClassifiedCause]>([
     ["exceeded rate limits", [vibeRateLimit], usageLimit(null)],
@@ -353,9 +298,26 @@ describe("classifySession check order and limits", () => {
     );
   });
 
+  // Phrasings no fixture above carries. Every agent shares these patterns;
+  // vibe stands in for the agents whose stderr is matched unfiltered.
+  it.each<[string, string, ClassifiedCause]>([
+    ["no authentication information found", "Error: No authentication information found.", expiredLogin("vibe")],
+    ["authentication failed", "Authentication failed. Check your credentials.", expiredLogin("vibe")],
+    ["authorization error", "Authorization error: the provider rejected the request.", expiredLogin("vibe")],
+    ["fetch failed", "TypeError: fetch failed", outage],
+    ["infrastructure error", "An infrastructure error occurred while processing the request.", outage],
+    [
+      "a rate limit that resets on a date",
+      "Rate limit reached. Try again on November 28, 2026 at 3:05 PM.",
+      usageLimit(at(10, 28, 15, 5)),
+    ],
+  ])("classifies %s on vibe's error output", (_label, errorLine, expected) => {
+    expect(classifySession("vibe", failed({ errorLines: [errorLine] }), options)).toEqual(expected);
+  });
+
   it("puts an expired login before a usage limit", () => {
-    const output = failed({ errorLines: [copilotRateLimitInHours, copilotAuthorizationError] });
-    expect(classifySession("copilot", output, options)).toEqual(expiredLogin("copilot"));
+    const output = failed({ errorLines: [vibeRateLimit, vibeInvalidApiKey] });
+    expect(classifySession("vibe", output, options)).toEqual(expiredLogin("vibe"));
   });
 
   it("puts a usage limit before an outage", () => {
@@ -363,7 +325,7 @@ describe("classifySession check order and limits", () => {
     expect(classifySession("codex", output, options)).toEqual(usageLimit(null));
   });
 
-  it.each<AgentName>(["claude", "codex", "copilot", "vibe"])(
+  it.each<AgentName>(["claude", "codex", "vibe"])(
     "returns null for a plain %s failure",
     (agent) => {
       const output = failed({ errorLines: testFailure, outputLines: testFailure });
@@ -754,7 +716,7 @@ describe("parseResetTime", () => {
     ["Nov 20, 3pm", at(10, 20, 15, 0, 2027)],
     ["Nov 28th, 2026 3:05 PM.", at(10, 28, 15, 5)],
     [
-      "on November 28, 2026 at 3:05 PM or switch to auto model. Learn More (https://docs.github.com/copilot).",
+      "on November 28, 2026 at 3:05 PM or switch to auto model. Learn More (https://example.com/rate-limits).",
       at(10, 28, 15, 5),
     ],
     ["November 28, 2026 at 3:05 PM", at(10, 28, 15, 5)],
@@ -794,7 +756,7 @@ describe("outsideCauseId", () => {
     ["claude's expired login", { kind: "expired-login", tool: "claude" }, "agent-login", "claude login expired"],
     ["codex's expired login", { kind: "expired-login", tool: "codex" }, "agent-login", "codex authentication expired"],
     ["gh's expired login", { kind: "expired-login", tool: "gh" }, "gh-login", "gh login expired"],
-    ["an agent's lasting outage", { kind: "lasting-outage", tool: "copilot" }, "agent-outage", "copilot stayed unreachable"],
+    ["an agent's lasting outage", { kind: "lasting-outage", tool: "vibe" }, "agent-outage", "vibe stayed unreachable"],
     ["gh's lasting outage", { kind: "lasting-outage", tool: "gh" }, "github-outage", "gh stayed unreachable"],
     ["a full disk", { kind: "full-disk" }, "disk-full", "the disk is full"],
     ["an undeclared tool", { kind: "undeclared-tool", tool: "shellcheck" }, "undeclared-tool", "needs shellcheck, which the project declares nowhere"],

@@ -145,10 +145,7 @@ export class Installer {
       wizard,
       warnings: skipped.map((section) => this.skippedWarning(section)),
       fallback: {
-        repoAgents:
-          linked.length > 0 && this.requestedAgent === undefined
-            ? linked
-            : [this.requestedAgent ?? config.agentDefault()],
+        repoAgents: this.requestedAgent === undefined ? linked : [this.requestedAgent],
         verificationOpensPullRequest:
           previousPullRequest ?? config.verificationOpensPullRequestDefault(),
         languages: installedLanguageTags(languages),

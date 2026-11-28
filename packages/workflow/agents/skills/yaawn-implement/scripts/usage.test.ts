@@ -10,39 +10,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { agentNames } from "../../../lib/yaawn-agents.js";
 import type { TokenCount } from "../../../lib/yaawn-tokens.js";
 import {
   claudeUsage,
-  copilotUsage,
   readSessionUsage,
   sessionUsageBlock,
   usageBlock,
   vibeUsage,
   watchResultEvent,
 } from "./usage.js";
-
-const copilotAgent = (
-  usage: Record<string, number>,
-): { modelMetrics: Record<string, { usage: Record<string, number> }> } => ({
-  modelMetrics: { model: { usage } },
-});
-
-const copilotReport = {
-  totalNanoAiu: 292_699_500,
-  agentMetrics: {
-    main: copilotAgent({
-      inputTokens: 54_763,
-      outputTokens: 155,
-      cacheReadTokens: 44_642,
-    }),
-    "subagent-1": copilotAgent({ inputTokens: 4_529, outputTokens: 5 }),
-    "subagent-2": copilotAgent({
-      inputTokens: 1_000,
-      outputTokens: 20,
-      cacheReadTokens: 400,
-    }),
-  },
-};
 
 const claudeResult = {
   type: "result",
@@ -74,30 +51,6 @@ const tokens = (
   cachedTokens: number,
   outputTokens: number,
 ): TokenCount => ({ inputTokens, cachedTokens, outputTokens });
-
-describe("copilotUsage", () => {
-  it("splits the main agent from the summed subagents", () => {
-    expect(copilotUsage(copilotReport)).toEqual({
-      mainAgent: tokens(54_763, 44_642, 155),
-      subagents: tokens(5_529, 400, 25),
-    });
-  });
-
-  it("counts zero tokens for a session without API calls", () => {
-    expect(copilotUsage({ agentMetrics: {} })).toEqual({
-      mainAgent: tokens(0, 0, 0),
-      subagents: tokens(0, 0, 0),
-    });
-  });
-
-  it("throws on a token count that is not a number", () => {
-    expect(() =>
-      copilotUsage({
-        agentMetrics: { main: copilotAgent({ outputTokens: 1 }) },
-      }),
-    ).toThrow("inputTokens is not a non-negative number");
-  });
-});
 
 describe("claudeUsage", () => {
   it("takes the main agent from usage and the subagents from the rest of modelUsage", () => {
@@ -132,6 +85,9 @@ describe("watchResultEvent", () => {
   });
 });
 
+// The fragment readSessionUsage throws with for an agent it cannot read.
+const noUsageReader = /no usage reader/;
+
 describe("readSessionUsage", () => {
   let dir: string;
 
@@ -141,14 +97,6 @@ describe("readSessionUsage", () => {
 
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
-  });
-
-  it("reads Copilot's usage file", () => {
-    const file = path.join(dir, "usage.json");
-    writeFileSync(file, JSON.stringify(copilotReport));
-    expect(readSessionUsage("copilot", file, null)).toEqual(
-      copilotUsage(copilotReport),
-    );
   });
 
   it("reads export.json inside Vibe's output directory", () => {
@@ -164,11 +112,29 @@ describe("readSessionUsage", () => {
 
   it("never follows a symlink at the usage path", () => {
     const target = path.join(dir, "real.json");
-    writeFileSync(target, JSON.stringify(copilotReport));
-    symlinkSync(target, path.join(dir, "usage.json"));
+    writeFileSync(target, JSON.stringify(vibeExport));
+    mkdirSync(path.join(dir, "out"));
+    symlinkSync(target, path.join(dir, "out", "export.json"));
     expect(() =>
-      readSessionUsage("copilot", path.join(dir, "usage.json"), null),
+      readSessionUsage("vibe", path.join(dir, "out"), null),
     ).toThrow();
+  });
+
+  // Reading the missing path would throw ENOENT instead.
+  it("throws for an agent it has no usage reader for, without reading the usage path", () => {
+    expect(() =>
+      readSessionUsage("retired-agent", path.join(dir, "missing.json"), null),
+    ).toThrow(noUsageReader);
+  });
+
+  // A registry agent's report may be missing here; only a missing reader fails.
+  it.each(agentNames)("has a usage reader for the registry agent %s", (agent) => {
+    const now = new Date();
+    const codexSession = { codexHome: dir, workingDirectory: dir, startedAt: now, now };
+
+    expect(() =>
+      readSessionUsage(agent, path.join(dir, "out"), null, codexSession),
+    ).not.toThrow(noUsageReader);
   });
 
   it("throws when Claude printed no result event", () => {

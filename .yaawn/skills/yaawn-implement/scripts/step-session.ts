@@ -18,7 +18,7 @@ import { isUuid } from "./peak.js";
 // project — so the session whose log was written last says nothing. Two
 // signals come from the step's own session instead:
 //
-// - Its session id: Claude Code, Codex and Copilot name their session in the
+// - Its session id: Claude Code and Codex name their session in the
 //   environment of every command they run. Vibe names none.
 // - The start id: `step-usage.ts start` prints a random id, and every agent
 //   writes a command's output to its own session log. The one log that holds
@@ -29,7 +29,6 @@ import { isUuid } from "./peak.js";
 // nothing behind a symlink counts, and every read is bounded per chunk.
 
 export interface SessionHomes {
-  copilotHome: string;
   claudeHome: string;
   vibeHome: string;
   codexHome: string;
@@ -38,12 +37,6 @@ export interface SessionHomes {
 export interface SessionIdentity {
   agent: AgentName;
   sessionId: string;
-}
-
-export interface CopilotSession {
-  agent: "copilot";
-  sessionId: string;
-  eventsPath: string;
 }
 
 export interface ClaudeSession {
@@ -66,7 +59,7 @@ export interface CodexSession extends CodexRollout {
   agent: "codex";
 }
 
-export type AgentSession = CopilotSession | ClaudeSession | VibeSession | CodexSession;
+export type AgentSession = ClaudeSession | VibeSession | CodexSession;
 
 // The session a step's usage is read from; when none can be named with
 // certainty, how many session logs hold the start id (none, or several no
@@ -82,12 +75,11 @@ export interface StepStart {
   identities: readonly SessionIdentity[];
 }
 
-// The variable each agent sets for the commands it runs. Claude Code and
-// Copilot name the session's log folder or file, Codex its rollout.
+// The variable each agent sets for the commands it runs. Claude Code names
+// the session's transcript, Codex its rollout.
 const sessionIdVariables: readonly (readonly [AgentName, string])[] = [
   ["claude", "CLAUDE_CODE_SESSION_ID"],
   ["codex", "CODEX_THREAD_ID"],
-  ["copilot", "COPILOT_AGENT_SESSION_ID"],
 ];
 
 // Plain names only: no leading dot, so never "." or ".."; a leading "-" is
@@ -177,15 +169,6 @@ function regularFilesBelow(dir: string, depth: number): string[] {
     });
 }
 
-// Copilot keeps one events log per session at session-state/<uuid>/.
-export function copilotSessions(copilotHome: string): CopilotSession[] {
-  const stateDir = path.join(copilotHome, "session-state");
-  return realSubfolders(stateDir, isUuid).flatMap((sessionId): CopilotSession[] => {
-    const eventsPath = path.join(stateDir, sessionId, "events.jsonl");
-    return realEntry(eventsPath)?.isFile ? [{ agent: "copilot", sessionId, eventsPath }] : [];
-  });
-}
-
 // Claude keeps one transcript per session at projects/<project>/<uuid>.jsonl.
 // Only a UUID file name is a session, and only a regular file counts.
 export function claudeSessions(claudeHome: string): ClaudeSession[] {
@@ -265,8 +248,6 @@ export function codexSessions(home: string): CodexSession[] {
 // Every file the session writes its commands' output to.
 function sessionLogFiles(session: AgentSession): string[] {
   switch (session.agent) {
-    case "copilot":
-      return [session.eventsPath];
     case "claude":
       return claudeTranscripts(session);
     case "codex":
@@ -331,7 +312,6 @@ function orWarn<T>(what: string, find: () => T[]): T[] {
 
 function allSessions(homes: SessionHomes): AgentSession[] {
   return [
-    ...orWarn("the Copilot sessions", () => copilotSessions(homes.copilotHome)),
     ...orWarn("the Claude sessions", () => claudeSessions(homes.claudeHome)),
     ...orWarn("the Vibe sessions", () => vibeSessions(homes.vibeHome)),
     ...orWarn("the Codex sessions", () => codexSessions(homes.codexHome)),

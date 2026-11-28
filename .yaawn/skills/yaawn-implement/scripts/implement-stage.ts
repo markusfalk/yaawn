@@ -73,10 +73,9 @@ const stuckPoint = ({ chunk }: StuckStep): StuckPoint => ({
 // unchecked step until none is left; an interrupted run resumes from the
 // progress log. A session that checks no new step leaves the step stuck,
 // and a repair session reruns that step with the repair block, under the
-// repair guard. The agent CLI can exit non-zero after a session that
-// finished normally (a shutdown race: ~/.copilot/logs shows "Cannot invoke
-// native session after disposal has started"), so the progress log, not
-// the exit code, decides; the exit code stays in the tail for diagnosis. A
+// repair guard. The progress log, not the exit code, decides: an agent CLI
+// can exit non-zero after a session that checked its step, so the exit
+// code only stays in the tail for diagnosis. A
 // session stopped before it finished (the session timeout, a stopping lane)
 // is a failed attempt even when it checked a step: the step's work may be
 // cut off partway, so its repair session reruns it.

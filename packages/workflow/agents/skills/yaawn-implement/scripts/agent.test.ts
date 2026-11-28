@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { agentNames } from "../../../lib/yaawn-agents.js";
 import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
 import {
   type AgentCommand,
@@ -13,6 +14,7 @@ import {
   readLaneTimeouts,
   readReviewSettings,
   readStageAgents,
+  transcriptExtension,
 } from "./agent.js";
 import {
   type SessionSpec,
@@ -85,15 +87,10 @@ vi.mock("node:child_process", async (importOriginal) => {
 
 vi.mock("../../../lib/yaawn-gh.js", () => ({ succeeds: succeedsMock }));
 
-const sessionId = "0f8c2a4e-3b1d-4c5e-9a7f-1e2d3c4b5a69";
-
 const session: AgentSession = {
   kind: "implement",
   prompt: "do the step",
-  name: "yaawn-108",
-  transcriptPath: "/tmp/transcript",
   usagePath: "/tmp/usage",
-  sessionId,
   workingDirectory: "/work/yaawn-108",
 };
 
@@ -110,18 +107,18 @@ describe("agentCli", () => {
   it("runs a session on the model configured for its stage", () => {
     settings.text = JSON.stringify({ models: { review: "my-review-model" } });
 
-    const { args } = agentCli("copilot", { ...session, kind: "review" });
+    const { args } = agentCli("claude", { ...session, kind: "review" });
 
     expect(valueAfter(args, "--model")).toBe("my-review-model");
   });
 
-  it("passes the effort configured for the session's model to copilot", () => {
+  it("passes the effort configured for the session's model to claude", () => {
     settings.text = JSON.stringify({
       models: { review: "my-review-model" },
       effort: { review: { default: "low", models: { "my-review-model": "xhigh" } } },
     });
 
-    const { args } = agentCli("copilot", { ...session, kind: "review" });
+    const { args } = agentCli("claude", { ...session, kind: "review" });
 
     expect(valueAfter(args, "--effort")).toBe("xhigh");
   });
@@ -132,7 +129,7 @@ describe("agentCli", () => {
       effort: { review: { default: "low", models: { "other-model": "xhigh" } } },
     });
 
-    const { args } = agentCli("copilot", { ...session, kind: "review" });
+    const { args } = agentCli("claude", { ...session, kind: "review" });
 
     expect(valueAfter(args, "--effort")).toBe("low");
   });
@@ -140,16 +137,15 @@ describe("agentCli", () => {
   it("falls back to the defaults file when no effort is configured", () => {
     settings.text = JSON.stringify({ effort: { review: { default: "low" } } });
 
-    expect(valueAfter(agentCli("copilot", session).args, "--effort")).toBe("high");
     expect(valueAfter(agentCli("claude", session).args, "--effort")).toBe("high");
   });
 
   it("treats a non-string effort entry as absent", () => {
     settings.text = JSON.stringify({
-      effort: { implement: { default: "low", models: { "claude-opus-5.5": 7 } } },
+      effort: { implement: { default: "low", models: { opus: 7 } } },
     });
 
-    const { args } = agentCli("copilot", session);
+    const { args } = agentCli("claude", session);
 
     expect(valueAfter(args, "--effort")).toBe("low");
   });
@@ -157,17 +153,17 @@ describe("agentCli", () => {
   it("treats an empty model name as absent and runs on the default model", () => {
     settings.text = JSON.stringify({ models: { implement: "" } });
 
-    const { args } = agentCli("copilot", session);
+    const { args } = agentCli("claude", session);
 
-    expect(valueAfter(args, "--model")).toBe("claude-opus-5.5");
+    expect(valueAfter(args, "--model")).toBe("opus");
   });
 
   it("treats an empty effort entry as absent", () => {
     settings.text = JSON.stringify({
-      effort: { implement: { default: "low", models: { "claude-opus-5.5": "" } } },
+      effort: { implement: { default: "low", models: { opus: "" } } },
     });
 
-    const { args } = agentCli("copilot", session);
+    const { args } = agentCli("claude", session);
 
     expect(valueAfter(args, "--effort")).toBe("low");
   });
@@ -175,7 +171,7 @@ describe("agentCli", () => {
   it("passes an unsupported effort through unchanged", () => {
     settings.text = JSON.stringify({ effort: { implement: { default: "warp-speed" } } });
 
-    const { args } = agentCli("copilot", session);
+    const { args } = agentCli("claude", session);
 
     expect(valueAfter(args, "--effort")).toBe("warp-speed");
   });
@@ -215,32 +211,24 @@ describe("agentCli", () => {
 
   it("gives a changed effort only to sessions started afterwards", () => {
     settings.text = JSON.stringify({ effort: { implement: { default: "low" } } });
-    const running = agentCli("copilot", session);
+    const running = agentCli("claude", session);
 
     settings.text = JSON.stringify({ effort: { implement: { default: "high" } } });
-    const started = agentCli("copilot", session);
+    const started = agentCli("claude", session);
 
     expect(valueAfter(running.args, "--effort")).toBe("low");
     expect(valueAfter(started.args, "--effort")).toBe("high");
-  });
-
-  it("passes the session id to copilot", () => {
-    const { args } = agentCli("copilot", session);
-
-    expect(valueAfter(args, "--session-id")).toBe(sessionId);
   });
 
   it("forwards subagent text from claude", () => {
     const { args } = agentCli("claude", session);
 
     expect(args).toContain("--forward-subagent-text");
-    expect(args).not.toContain("--session-id");
   });
 
-  it("gives vibe neither the session id nor subagent forwarding", () => {
+  it("gives vibe no subagent forwarding", () => {
     const { args } = agentCli("vibe", session);
 
-    expect(args).not.toContain("--session-id");
     expect(args).not.toContain("--forward-subagent-text");
   });
 });
@@ -269,7 +257,6 @@ describe("agentCli: codex", () => {
         "model_reasoning_effort=high",
         "-",
       ],
-      transcriptFromStdout: true,
       env: {},
       stdin: "do the step",
     });
@@ -317,9 +304,32 @@ describe("agentCli: codex", () => {
   });
 
   it("gives the other agents no stdin", () => {
-    expect(agentCli("copilot", session).stdin).toBeNull();
     expect(agentCli("claude", session).stdin).toBeNull();
     expect(agentCli("vibe", session).stdin).toBeNull();
+  });
+});
+
+describe("transcriptExtension", () => {
+  it("throws naming an agent it has no transcript extension for", () => {
+    expect(() => transcriptExtension("retired-agent")).toThrow(
+      /^no transcript extension for the retired-agent agent$/,
+    );
+  });
+
+  it.each(agentNames)("has a transcript extension for the registry agent %s", (agent) => {
+    expect(() => transcriptExtension(agent)).not.toThrow();
+  });
+});
+
+describe("agentCli: registry", () => {
+  it("throws for an agent it has no command for instead of starting some other agent", () => {
+    expect(() => agentCli("retired-agent", session)).toThrow(
+      "no command for the retired-agent agent",
+    );
+  });
+
+  it.each(agentNames)("runs the registry agent %s on its own binary", (agent) => {
+    expect(agentCli(agent, session).binary).toBe(agent);
   });
 });
 
@@ -338,10 +348,10 @@ describe("per-stage agent", () => {
     settings.text = JSON.stringify({
       agents: {
         implement: "claude",
-        summarize: "copilot",
+        summarize: "vibe",
         review: "codex",
         fix: "vibe",
-        verify: "copilot",
+        verify: "codex",
       },
       models: { implement: "impl-model", review: "review-model" },
     });
@@ -362,7 +372,7 @@ describe("per-stage agent", () => {
     expect(valueAfter(implement.args, "--model")).toBe("impl-model");
     expect(review.binary).toBe("codex");
     expect(valueAfter(review.args, "-m")).toBe("review-model");
-    expect(commandOf(summarizeSession(target, "HEAD")).binary).toBe("copilot");
+    expect(commandOf(summarizeSession(target, "HEAD")).binary).toBe("vibe");
     expect(
       commandOf(
         fixSession(
@@ -441,10 +451,10 @@ describe("repair review sessions", () => {
   beforeEach(() => {
     settings.text = JSON.stringify({
       agents: {
-        implement: "copilot",
-        summarize: "copilot",
-        review: "copilot",
-        fix: "copilot",
+        implement: "codex",
+        summarize: "codex",
+        review: "codex",
+        fix: "codex",
         verify: "claude",
       },
     });
@@ -492,13 +502,13 @@ describe("readStageAgents", () => {
 
   it("names every stage without a usable saved agent in one failure with the re-run-setup hint", () => {
     settings.text = JSON.stringify({
-      agents: { implement: "claude", summarize: "copilot", fix: "/bin/sh", verify: "codex" },
+      agents: { implement: "claude", summarize: "vibe", fix: "/bin/sh", verify: "codex" },
     });
 
     expect(readStageAgents()).toEqual({
       ok: false,
       failure:
-        '.yaawn/yaawn-settings.json: no agent saved for the review stage; unknown agent "/bin/sh" for the fix stage (expected one of: copilot, claude, vibe, codex) — re-run the setup (npx @yaawn/workflow)',
+        '.yaawn/yaawn-settings.json: no agent saved for the review stage; unknown agent "/bin/sh" for the fix stage (expected one of: claude, vibe, codex) — re-run the setup (npx @yaawn/workflow)',
     });
   });
 });
@@ -588,7 +598,6 @@ describe("readLaneTimeouts", () => {
 describe("agentToolFailure", () => {
   beforeEach(() => {
     vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
-    vi.stubEnv("COPILOT_GITHUB_TOKEN", "test-token");
     vi.stubEnv("MISTRAL_API_KEY", "test-key");
   });
 
@@ -643,12 +652,36 @@ describe("agentToolFailure", () => {
     expect(succeedsMock).toHaveBeenCalledWith("which", ["vibe"]);
   });
 
-  it("never probes the version of copilot or vibe", async () => {
+  it("never probes the version of vibe", async () => {
     installed();
 
-    expect(await agentToolFailure("copilot")).toBeNull();
     expect(await agentToolFailure("vibe")).toBeNull();
     expect(execFileMock).not.toHaveBeenCalled();
+  });
+
+  it("fails naming an agent it has no sign-in check for", async () => {
+    installed();
+
+    expect(await agentToolFailure("retired-agent")).toBe(
+      "no sign-in check for the retired-agent agent",
+    );
+  });
+
+  it.each(agentNames)("has a sign-in check for the registry agent %s", async (agent) => {
+    vi.stubEnv("CODEX_HOME", path.join(tmpdir(), "yaawn-no-codex-home"));
+    succeedsMock.mockResolvedValue(false);
+
+    expect(await agentToolFailure(agent)).not.toBe(
+      `no sign-in check for the ${agent} agent`,
+    );
+  });
+
+  it("never looks up an agent it has no sign-in check for on the PATH", async () => {
+    installed();
+
+    await agentToolFailure("retired-agent");
+
+    expect(succeedsMock).not.toHaveBeenCalled();
   });
 });
 
@@ -715,7 +748,7 @@ describe("agentToolFailure: codex", () => {
   });
 });
 
-describe("agentToolFailure: claude, copilot and vibe sign-in", () => {
+describe("agentToolFailure: claude and vibe sign-in", () => {
   let home: string;
 
   // Every probe the check spawns exits with this code unless a test says otherwise.
@@ -730,10 +763,10 @@ describe("agentToolFailure: claude, copilot and vibe sign-in", () => {
     home = mkdtempSync(path.join(tmpdir(), "yaawn-agent-home-"));
     vi.stubEnv("HOME", home);
     [
-      "CLAUDE_CONFIG_DIR", "COPILOT_HOME", "VIBE_HOME",
+      "CLAUDE_CONFIG_DIR", "VIBE_HOME",
       "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN",
       "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
-      "COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "MISTRAL_API_KEY",
+      "MISTRAL_API_KEY",
     ].forEach((name) => vi.stubEnv(name, ""));
     succeedsMock.mockResolvedValue(true);
     execFileMock.mockImplementation(
@@ -768,27 +801,6 @@ describe("agentToolFailure: claude, copilot and vibe sign-in", () => {
     expect(await agentToolFailure("claude")).toBeNull();
   });
 
-  it("fails a signed-out copilot naming where it looked and how to sign in", async () => {
-    expect(await agentToolFailure("copilot")).toBe(
-      `copilot not signed in: no COPILOT_GITHUB_TOKEN, GH_TOKEN or GITHUB_TOKEN, no logged-in user in ${path.join(home, ".copilot", "config.json")} and no gh login (run copilot login)`,
-    );
-  });
-
-  it("passes copilot with a logged-in user in its config", async () => {
-    writeHomeFile(
-      ".copilot/config.json",
-      '// written by copilot\n{ "lastLoggedInUser": { "host": "https://github.com", "login": "octocat" } }\n',
-    );
-
-    expect(await agentToolFailure("copilot")).toBeNull();
-  });
-
-  it("does not count copilot's empty login-user list as signed in", async () => {
-    writeHomeFile(".copilot/config.json", '{ "loggedInUsers": [] }\n');
-
-    expect(await agentToolFailure("copilot")).toMatch(/^copilot not signed in/);
-  });
-
   it("fails a signed-out vibe naming where it looked and how to sign in", async () => {
     expect(await agentToolFailure("vibe")).toBe(
       `vibe not signed in: no MISTRAL_API_KEY, no readable ${path.join(home, ".vibe", ".env")} and no keychain key (run vibe --setup)`,
@@ -803,7 +815,7 @@ describe("agentToolFailure: claude, copilot and vibe sign-in", () => {
   });
 
   it("discards the output of every sign-in probe, so no credential reaches the run", async () => {
-    await Promise.all([agentToolFailure("claude"), agentToolFailure("copilot"), agentToolFailure("vibe")]);
+    await Promise.all([agentToolFailure("claude"), agentToolFailure("vibe")]);
 
     expect(spawnMock.mock.calls.map(([, , options]) => options)).toEqual(
       spawnMock.mock.calls.map(() => expect.objectContaining({ stdio: "ignore" })),

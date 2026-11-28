@@ -1,9 +1,8 @@
 import path from "node:path";
 import {
-  type Agent,
+  AGENT_LIB_DIR,
   type AgentsSetting,
   createSettingsDir,
-  DEFAULT_AGENT,
   type EffortSetting,
   isAgent,
   MODEL_STAGES,
@@ -59,7 +58,6 @@ import {
   validateInstallTasks,
 } from "./tasks.js";
 import {
-  agentsMultiselectSection,
   CHOICE_YES,
   decodeWizard,
   PULL_REQUEST_SECTION_ID,
@@ -71,8 +69,6 @@ import {
 
 /** The config directory inside the package root. */
 export const CONFIG_DIR = "config";
-/** The folder of the agent payload's shared data files inside the package root. */
-const AGENT_LIB_DIR = "agents/lib";
 
 /** A file the wizard appends to: seeded by a sync target and owned by the user afterwards. */
 export class OutputFile {
@@ -348,12 +344,6 @@ export class Config {
         EFFORT_DEFAULTS_FILE,
       ),
     );
-  }
-
-  /** The default of the agents-multiselect section, or DEFAULT_AGENT without one. */
-  agentDefault(): Agent {
-    const fallback = agentsMultiselectSection(this.wizard)?.default;
-    return isAgent(fallback) ? fallback : DEFAULT_AGENT;
   }
 
   /** Whether the pull-request section defaults to yes; true without the section, as new setups default to yes. */

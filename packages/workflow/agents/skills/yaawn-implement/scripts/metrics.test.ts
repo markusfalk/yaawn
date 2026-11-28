@@ -58,7 +58,7 @@ const record = (overrides: Partial<RunMetric> = {}): RunMetric => ({
   issue: 106,
   step: "implement",
   state: "done",
-  agent: "copilot",
+  agent: "vibe",
   debug: false,
   prototype: false,
   worktree: "/tmp/yaawn-106-slug",
@@ -348,14 +348,14 @@ describe("parseLaneSessions", () => {
 
   it("keeps the agent that ran each session and drops one that is no known agent, keeping the session", () => {
     const perStage = [
-      { session: "overnight-session-1", usage: null, agent: "copilot" },
+      { session: "overnight-session-1", usage: null, agent: "vibe" },
       { session: "review-1", usage: null, agent: "claude" },
       { session: "fix-session-blocking", usage: null, agent: "/bin/sh" },
       { session: "verify-fix-1", usage: null, agent: 7 },
     ];
     const parsed = parseLaneSessions({ issue: 106, sessions: perStage }, 106);
     expect(parsed.map((session) => session.agent)).toEqual([
-      "copilot",
+      "vibe",
       "claude",
       undefined,
       undefined,
@@ -448,7 +448,7 @@ describe("parseLaneFailure", () => {
   const failedLane = (fields: Record<string, unknown>): Record<string, unknown> => ({
     issue: 106,
     state: "failed",
-    agent: "copilot",
+    agent: "vibe",
     sessions: [],
     ...fields,
   });
@@ -504,7 +504,7 @@ describe("readLaneRecord", () => {
     writeLaneMetric(file, {
       issue: 106,
       state: "failed",
-      agent: "copilot",
+      agent: "vibe",
       cause: "blocked-step",
       stage: "implement",
       stageAgent: "claude",
@@ -587,14 +587,14 @@ describe("parseLaneReview", () => {
   const laneWith = (review: unknown): Record<string, unknown> => ({
     issue: 106,
     state: "done",
-    agent: "copilot",
+    agent: "vibe",
     sessions: [],
     review,
   });
 
   it("reads back a finished review the lane wrote", () => {
     const file = path.join(dir, "lane.json");
-    writeLaneMetric(file, { issue: 106, state: "done", agent: "copilot", review: finishedReview, sessions });
+    writeLaneMetric(file, { issue: 106, state: "done", agent: "vibe", review: finishedReview, sessions });
 
     expect(readLaneRecord(file, 106).review).toEqual({
       cycles: 2,
@@ -694,12 +694,12 @@ describe("parseLaneReview", () => {
   });
 
   it("reads no review from a lane that recorded none", () => {
-    expect(parseLaneReview({ issue: 106, state: "done", agent: "copilot", sessions: [] }, 106)).toBeNull();
+    expect(parseLaneReview({ issue: 106, state: "done", agent: "vibe", sessions: [] }, 106)).toBeNull();
   });
 });
 
 describe("writeLaneMetric", () => {
-  const lane = { issue: 106, state: "done" as const, agent: "copilot" as const, sessions };
+  const lane = { issue: 106, state: "done" as const, agent: "vibe" as const, sessions };
 
   it("replaces the file with one JSON line that reads back", () => {
     const file = path.join(dir, "lane.json");

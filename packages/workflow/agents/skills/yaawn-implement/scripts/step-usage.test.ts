@@ -26,7 +26,6 @@ import {
 import {
   claudeSessions,
   codexSessions,
-  copilotSessions,
   vibeSessions,
 } from "./step-session.js";
 import {
@@ -46,27 +45,33 @@ vi.mock("node:crypto", async (importOriginal) => {
   return { ...actual, randomBytes: vi.fn(actual.randomBytes) };
 });
 
-const sessionId = "0f8fad5b-d9cb-469f-a165-70867728950e";
+const claudeSessionId = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 const startedAt = new Date("2026-11-07T10:00:00.000Z");
 const finishedAt = new Date("2026-11-07T10:05:00.000Z");
 // After the start and before the finish: when the step's own log was last
 // written in tests where another session's log is written later.
 const midStep = new Date("2026-11-07T10:04:00.000Z");
 
-const usageRecord = (
+// One Claude message: its input counts the uncached input, cache writes and
+// cache reads together; its cached tokens are the cache reads.
+const claudeMessage = (
   timestamp: string,
-  usage: { input: number; cached: number; output: number },
-  initiator = "agent",
+  id: string,
+  usage: { input: number; creation: number; read: number; output: number },
+  isSidechain = false,
 ): string =>
   JSON.stringify({
-    type: "session.usage_record",
+    type: "assistant",
     timestamp,
-    data: {
+    isSidechain,
+    message: {
+      id,
+      content: [{ type: "text", text: "never logged" }],
       usage: {
-        inputTokens: usage.input,
-        cacheReadTokens: usage.cached,
-        outputTokens: usage.output,
-        initiator,
+        input_tokens: usage.input,
+        cache_creation_input_tokens: usage.creation,
+        cache_read_input_tokens: usage.read,
+        output_tokens: usage.output,
       },
     },
   });
@@ -74,36 +79,37 @@ const usageRecord = (
 let dir: string;
 let mainCopy: string;
 let worktree: string;
-let copilotHome: string;
 let claudeHome: string;
 let vibeHome: string;
 let codexHome: string;
-let eventsPath: string;
+// The main transcript of the step's own Claude session.
+let transcriptPath: string;
 
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "yaawn-step-usage-"));
   mainCopy = path.join(dir, "main");
   worktree = path.join(dir, "yaawn-115-worktree");
-  copilotHome = path.join(dir, "copilot");
   claudeHome = path.join(dir, "claude");
   vibeHome = path.join(dir, "vibe");
   codexHome = path.join(dir, "codex");
   mkdirSync(mainCopy);
   mkdirSync(worktree);
-  const sessionDir = path.join(copilotHome, "session-state", sessionId);
-  mkdirSync(sessionDir, { recursive: true });
-  eventsPath = path.join(sessionDir, "events.jsonl");
-  writeFileSync(eventsPath, "");
+  const projectDir = path.join(claudeHome, "projects", "-Users-dev-yaawn");
+  mkdirSync(projectDir, { recursive: true });
+  transcriptPath = path.join(projectDir, `${claudeSessionId}.jsonl`);
+  writeFileSync(transcriptPath, "");
 });
 
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-// A command run in a session whose agent names no session, like Vibe.
+// A command run in a session that names no session id: Vibe always, and in
+// these tests a Claude session whose id is deliberately unknown, so the step's
+// session is found by its start id alone. Tests that pass the Claude session
+// id use `claudeContext`.
 const context = (now: Date, issueWorktree: string | null = worktree): StepContext => ({
   mainCopy,
-  copilotHome,
   claudeHome,
   vibeHome,
   codexHome,
@@ -123,29 +129,33 @@ const appendLines = (file: string, lines: string[]): void =>
 // What the agent writes to its own session log when `start` prints its line.
 const startLine = (startId: string): string => `step-usage: started the step (start id ${startId})`;
 
-const copilotStartOutput = (startId: string): string =>
+const claudeStartOutput = (startId: string): string =>
   JSON.stringify({
-    type: "tool.execution_complete",
+    type: "user",
     timestamp: "2026-11-07T10:00:01.000Z",
-    data: { success: true, result: { content: startLine(startId) } },
+    message: { role: "user", content: [{ type: "tool_result", content: startLine(startId) }] },
   });
 
-// Starts the step as Copilot would run it: the start line lands in the
-// Copilot session's events log.
-const startInCopilot = (step: Parameters<typeof startStep>[0], ctx = context(startedAt)): string => {
+// Starts the step as Claude Code would run it: the start line lands in the
+// Claude session's main transcript.
+const startInClaude = (step: Parameters<typeof startStep>[0], ctx = context(startedAt)): string => {
   const startId = startStep(step, ctx);
-  appendLines(eventsPath, [copilotStartOutput(startId)]);
+  appendLines(transcriptPath, [claudeStartOutput(startId)]);
   return startId;
 };
 
 describe("step usage", () => {
-  it("logs a Copilot step's usage from its start marker to its finish, main agent and subagents together", async () => {
-    startInCopilot("design");
-    appendLines(eventsPath, [
-      usageRecord("2026-11-07T09:59:59.000Z", { input: 900, cached: 900, output: 900 }),
-      usageRecord("2026-11-07T10:01:00.000Z", { input: 1_000, cached: 400, output: 50 }, "user"),
-      usageRecord("2026-11-07T10:02:00.000Z", { input: 3_000, cached: 2_000, output: 70 }),
-      usageRecord("2026-11-07T10:06:00.000Z", { input: 800, cached: 800, output: 800 }),
+  it("writes a Claude step's run line to the issue worktree's log, its session found by the start id alone, and clears its marker", async () => {
+    startInClaude("design");
+    appendLines(transcriptPath, [
+      claudeMessage("2026-11-07T09:59:59.000Z", "msg_before", { input: 0, creation: 0, read: 900, output: 900 }),
+      claudeMessage("2026-11-07T10:01:00.000Z", "msg_main", { input: 600, creation: 0, read: 400, output: 50 }),
+      claudeMessage("2026-11-07T10:06:00.000Z", "msg_after", { input: 0, creation: 0, read: 800, output: 800 }),
+    ]);
+    const subagents = path.join(path.dirname(transcriptPath), claudeSessionId, "subagents");
+    mkdirSync(subagents, { recursive: true });
+    appendLines(path.join(subagents, "agent-a1.jsonl"), [
+      claudeMessage("2026-11-07T10:02:00.000Z", "msg_subagent", { input: 1_000, creation: 0, read: 2_000, output: 70 }, true),
     ]);
 
     await finishStep("design", 115, context(finishedAt));
@@ -161,7 +171,7 @@ describe("step usage", () => {
         issue: 115,
         step: "design",
         state: "done",
-        agent: "copilot",
+        agent: "claude",
         durationMs: 300_000,
         sessions: [
           {
@@ -203,9 +213,10 @@ const loggedLines = (): unknown[] =>
     ? readFileSync(logPath(), "utf-8").trim().split("\n").map((line) => JSON.parse(line))
     : [];
 
+// One message in the window: 1,000 input tokens, 400 of them cached reads.
 const oneRecordInWindow = (): void =>
-  appendLines(eventsPath, [
-    usageRecord("2026-11-07T10:01:00.000Z", { input: 1_000, cached: 400, output: 50 }),
+  appendLines(transcriptPath, [
+    claudeMessage("2026-11-07T10:01:00.000Z", "msg_window", { input: 600, creation: 0, read: 400, output: 50 }),
   ]);
 
 describe("agent homes", () => {
@@ -217,7 +228,6 @@ describe("agent homes", () => {
 
   it("falls back to each agent's default folder below the home folder", () => {
     expect(agentHomes({}, "/home/dev")).toEqual({
-      copilotHome: "/home/dev/.copilot",
       claudeHome: "/home/dev/.claude",
       vibeHome: "/home/dev/.vibe",
     });
@@ -234,7 +244,7 @@ describe("step usage hardening", () => {
   });
 
   it("records nothing on a second finish without a new start", async () => {
-    startInCopilot("document");
+    startInClaude("document");
     oneRecordInWindow();
     await finishStep("document", 115, context(finishedAt));
 
@@ -244,11 +254,11 @@ describe("step usage hardening", () => {
   });
 
   it("counts from the newest start when the same session started the step twice", async () => {
-    startInCopilot("verify", context(new Date("2026-11-07T08:00:00.000Z")));
-    startInCopilot("verify");
-    appendLines(eventsPath, [
-      usageRecord("2026-11-07T09:00:00.000Z", { input: 900, cached: 900, output: 900 }),
-      usageRecord("2026-11-07T10:01:00.000Z", { input: 1_000, cached: 400, output: 50 }),
+    startInClaude("verify", context(new Date("2026-11-07T08:00:00.000Z")));
+    startInClaude("verify");
+    appendLines(transcriptPath, [
+      claudeMessage("2026-11-07T09:00:00.000Z", "msg_early", { input: 0, creation: 0, read: 900, output: 900 }),
+      claudeMessage("2026-11-07T10:01:00.000Z", "msg_1", { input: 600, creation: 0, read: 400, output: 50 }),
     ]);
 
     const record = await finishStep("verify", 115, context(finishedAt));
@@ -260,8 +270,8 @@ describe("step usage hardening", () => {
   });
 
   it("clears every marker of a step the same session started twice", async () => {
-    startInCopilot("verify", context(new Date("2026-11-07T08:00:00.000Z")));
-    startInCopilot("verify");
+    startInClaude("verify", context(new Date("2026-11-07T08:00:00.000Z")));
+    startInClaude("verify");
 
     await finishStep("verify", 115, context(finishedAt));
 
@@ -269,11 +279,11 @@ describe("step usage hardening", () => {
   });
 
   it("logs no data and skips malformed lines when the window holds no usable record", async () => {
-    startInCopilot("refine");
-    appendLines(eventsPath, [
+    startInClaude("refine");
+    appendLines(transcriptPath, [
       "not json",
-      '{"type":"session.usage_record","timestamp":"2026-11-07T10:01:00.000Z","data":{"usage":{"inputTokens":-5,"outputTokens":"many"}}}',
-      '{"type":"session.usage_record","timestamp":"garbage","data":{"usage":{"inputTokens":5,"outputTokens":5}}}',
+      '{"type":"assistant","timestamp":"2026-11-07T10:01:00.000Z","message":{"id":"msg_bad","usage":{"input_tokens":-5,"output_tokens":"many"}}}',
+      '{"type":"assistant","timestamp":"garbage","message":{"id":"msg_late","usage":{"input_tokens":5,"output_tokens":5}}}',
     ]);
 
     const record = await finishStep("refine", 115, context(finishedAt));
@@ -283,7 +293,7 @@ describe("step usage hardening", () => {
   });
 
   it("records nothing without an issue and still clears the marker", async () => {
-    startInCopilot("refine");
+    startInClaude("refine");
     oneRecordInWindow();
 
     expect(await finishStep("refine", undefined, context(finishedAt))).toBeNull();
@@ -293,7 +303,7 @@ describe("step usage hardening", () => {
   });
 
   it("records nothing when the issue has no worktree and still clears the marker", async () => {
-    startInCopilot("verify");
+    startInClaude("verify");
     oneRecordInWindow();
 
     expect(await finishStep("verify", 115, context(finishedAt, null))).toBeNull();
@@ -304,7 +314,7 @@ describe("step usage hardening", () => {
 
   it("stays silent on a finish when no session started the step", async () => {
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
-    startInCopilot("design");
+    startInClaude("design");
 
     await finishStep("document", 115, context(finishedAt));
 
@@ -314,7 +324,7 @@ describe("step usage hardening", () => {
 
   it("stays silent about a marker another session left more than twelve hours ago", async () => {
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
-    startInCopilot("document", context(new Date("2026-11-06T22:04:59.000Z")));
+    startInClaude("document", context(new Date("2026-11-06T22:04:59.000Z")));
 
     await finishStep("document", 115, context(finishedAt));
 
@@ -323,17 +333,17 @@ describe("step usage hardening", () => {
   });
 
   it("deletes the markers past their lifetime at the next start", () => {
-    startInCopilot("document");
+    startInClaude("document");
     const [expired] = markers();
     utimesSync(path.join(markersPath(), String(expired)), new Date(0), new Date(0));
 
-    startInCopilot("design");
+    startInClaude("design");
 
     expect(markers()).not.toContain(expired);
   });
 
   it("names a marker after part of its start id only, so listing the markers reveals none", () => {
-    const startId = startInCopilot("document");
+    const startId = startInClaude("document");
 
     expect(markers().join("\n")).not.toContain(startId);
   });
@@ -342,15 +352,15 @@ describe("step usage hardening", () => {
     "records the usage as not assigned and warns when the session log cannot be read",
     async () => {
       const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
-      startInCopilot("design");
+      startInClaude("design");
       oneRecordInWindow();
-      chmodSync(eventsPath, 0o000);
+      chmodSync(transcriptPath, 0o000);
 
       const record = await finishStep("design", 115, context(finishedAt));
 
       expect(record).toMatchObject({ unassigned: true, sessions: [{ usage: null, peakContext: null }] });
       expect(stderr).toHaveBeenCalledWith(
-        expect.stringMatching(/^step-usage: could not search the copilot session .*\(.+\)$/),
+        expect.stringMatching(/^step-usage: could not search the claude session .*\(.+\)$/),
       );
       stderr.mockRestore();
     },
@@ -383,7 +393,7 @@ describe("step usage hardening", () => {
   it("refuses to append through a symlinked log and still clears the marker", async () => {
     const outside = path.join(dir, "outside.jsonl");
     writeFileSync(outside, "");
-    startInCopilot("document");
+    startInClaude("document");
     oneRecordInWindow();
     mkdirSync(path.dirname(logPath()), { recursive: true });
     symlinkSync(outside, logPath());
@@ -418,7 +428,7 @@ describe("step usage hardening", () => {
 
   it("never throws from the command line, even on invalid input or a failing write", async () => {
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
-    startInCopilot("document");
+    startInClaude("document");
     mkdirSync(path.dirname(logPath()), { recursive: true });
     symlinkSync(path.join(dir, "outside.jsonl"), logPath());
 
@@ -439,7 +449,7 @@ describe("step usage auto-commit", () => {
     initGitRepo(worktree);
     initRemote(worktree);
     writeFileSync(path.join(worktree, "notes.md"), "the human's work\n");
-    startInCopilot("design");
+    startInClaude("design");
     oneRecordInWindow();
 
     await finishStep("design", 115, context(finishedAt));
@@ -460,7 +470,7 @@ describe("step usage auto-commit", () => {
     initRemote(mainCopy);
     gitIn(mainCopy, ["worktree", "add", "-q", "-b", branch, worktree]);
     writeFileSync(path.join(worktree, "notes.md"), "the step's work\n");
-    startInCopilot("design");
+    startInClaude("design");
     oneRecordInWindow();
 
     await runStepUsage(
@@ -508,7 +518,7 @@ describe("step usage on a step that did not end green", () => {
     initGitRepo(worktree);
     initRemote(worktree);
     writeFileSync(path.join(worktree, "notes.md"), "the failed step's work\n");
-    startInCopilot("design");
+    startInClaude("design");
     oneRecordInWindow();
 
     await finishDesign(["--outcome", "failed"]);
@@ -528,7 +538,7 @@ describe("step usage on a step that did not end green", () => {
     writeFileSync(path.join(worktree, "notes.md"), "the failed step's work\n");
     gitIn(worktree, ["add", "notes.md"]);
     gitIn(worktree, ["commit", "-q", "-m", "the failed step's work"]);
-    startInCopilot("design");
+    startInClaude("design");
     oneRecordInWindow();
 
     await finishDesign(["--outcome", "failed"]);
@@ -551,7 +561,7 @@ describe("step usage on a step that did not end green", () => {
     initGitRepo(worktree);
     initRemote(worktree);
     writeFileSync(path.join(worktree, "notes.md"), "the step's work\n");
-    startInCopilot("design");
+    startInClaude("design");
     oneRecordInWindow();
 
     await finishDesign(outcomeFlags);
@@ -574,7 +584,7 @@ describe("step usage on a step that did not end green", () => {
     initRemote(mainCopy);
     writeFileSync(path.join(mainCopy, "notes.md"), "the human's work\n");
     const before = head(mainCopy);
-    startInCopilot("design");
+    startInClaude("design");
     oneRecordInWindow();
 
     await runStepUsage(
@@ -618,7 +628,7 @@ describe("step usage with a main update note", () => {
   const failedStepWorktree = (): void => {
     initGitRepo(worktree);
     initRemote(worktree);
-    startInCopilot("design");
+    startInClaude("design");
     oneRecordInWindow();
   };
 
@@ -642,7 +652,7 @@ describe("step usage with a main update note", () => {
     initRemote(mainCopy);
     gitIn(mainCopy, ["worktree", "add", "-q", "-b", "yaawn/115-main-note", worktree]);
     const note = writeNote(worktree, noteWith(settled));
-    startInCopilot("design");
+    startInClaude("design");
     oneRecordInWindow();
 
     await runStepUsage(
@@ -732,43 +742,6 @@ describe("step usage with a main update note", () => {
   });
 });
 
-const claudeSessionId = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
-
-const claudeMessage = (
-  timestamp: string,
-  id: string,
-  usage: { input: number; creation: number; read: number; output: number },
-  isSidechain = false,
-): string =>
-  JSON.stringify({
-    type: "assistant",
-    timestamp,
-    isSidechain,
-    message: {
-      id,
-      content: [{ type: "text", text: "never logged" }],
-      usage: {
-        input_tokens: usage.input,
-        cache_creation_input_tokens: usage.creation,
-        cache_read_input_tokens: usage.read,
-        output_tokens: usage.output,
-      },
-    },
-  });
-
-const claudeStartOutput = (startId: string): string =>
-  JSON.stringify({
-    type: "user",
-    timestamp: "2026-11-07T10:00:01.000Z",
-    message: { role: "user", content: [{ type: "tool_result", content: startLine(startId) }] },
-  });
-
-const claudeProject = (): string => {
-  const project = path.join(claudeHome, "projects", "-Users-dev-yaawn");
-  mkdirSync(project, { recursive: true });
-  return project;
-};
-
 const claudeContext = (now: Date, id = claudeSessionId): StepContext =>
   withIdentities(now, [{ agent: "claude", sessionId: id }]);
 
@@ -842,10 +815,8 @@ const writeVibeJournal = (sessionDir: string, name: string, lines: string[]): vo
 
 describe("step usage for Claude and Vibe", () => {
   it("logs a Claude step's usage over the window, each message once, subagent transcripts included", async () => {
-    const project = claudeProject();
-    const transcript = path.join(project, `${claudeSessionId}.jsonl`);
     const startId = startStep("design", claudeContext(startedAt));
-    appendLines(transcript, [
+    appendLines(transcriptPath, [
       claudeStartOutput(startId),
       claudeMessage("2026-11-07T09:59:00.000Z", "msg_old", { input: 9, creation: 9, read: 9, output: 9 }),
       claudeMessage("2026-11-07T10:01:00.000Z", "msg_1", { input: 10, creation: 100, read: 1_000, output: 5 }),
@@ -853,7 +824,7 @@ describe("step usage for Claude and Vibe", () => {
       claudeMessage("2026-11-07T10:02:00.000Z", "msg_2", { input: 20, creation: 0, read: 3_000, output: 7 }, true),
       claudeMessage("2026-11-07T10:06:00.000Z", "msg_new", { input: 9, creation: 9, read: 9, output: 9 }),
     ]);
-    const subagents = path.join(project, claudeSessionId, "subagents");
+    const subagents = path.join(path.dirname(transcriptPath), claudeSessionId, "subagents");
     mkdirSync(subagents, { recursive: true });
     appendLines(path.join(subagents, "agent-a1.jsonl"), [
       claudeMessage("2026-11-07T10:02:00.000Z", "msg_2", { input: 20, creation: 0, read: 3_000, output: 7 }, true),
@@ -1134,29 +1105,20 @@ describe("step usage for Codex", () => {
 });
 
 describe("session listing", () => {
-  it("ignores Copilot session directories that are not UUIDs", () => {
-    const planted = path.join(copilotHome, "session-state", "..evil");
+  it("ignores Claude project folders that are not plain names", () => {
+    const planted = path.join(claudeHome, "projects", "..evil");
     mkdirSync(planted);
-    writeFileSync(path.join(planted, "events.jsonl"), "");
+    writeFileSync(path.join(planted, "2a8f5c1e-6b3d-4e7a-9c0f-1d2e3f4a5b6c.jsonl"), "");
 
-    expect(copilotSessions(copilotHome).map((session) => session.sessionId)).toEqual([sessionId]);
-  });
-
-  it("ignores a Copilot session whose events log is a symlink", () => {
-    const target = path.join(dir, "elsewhere.jsonl");
-    writeFileSync(target, "");
-    rmSync(eventsPath);
-    symlinkSync(target, eventsPath);
-
-    expect(copilotSessions(copilotHome)).toEqual([]);
+    expect(claudeSessions(claudeHome).map((session) => session.sessionId)).toEqual([claudeSessionId]);
   });
 
   it("ignores a symlinked or non-UUID Claude transcript", () => {
-    const project = claudeProject();
     const outside = path.join(dir, "outside.jsonl");
     writeFileSync(outside, "");
-    symlinkSync(outside, path.join(project, `${claudeSessionId}.jsonl`));
-    writeFileSync(path.join(project, "not-a-uuid.jsonl"), "");
+    rmSync(transcriptPath);
+    symlinkSync(outside, transcriptPath);
+    writeFileSync(path.join(path.dirname(transcriptPath), "not-a-uuid.jsonl"), "");
 
     expect(claudeSessions(claudeHome)).toEqual([]);
   });
@@ -1181,7 +1143,7 @@ describe("session listing", () => {
     const real = codexRollout("2026-10-31", codexRolloutId);
     const newerDay = path.join(codexHome, "sessions", "2026", "11", "07");
     mkdirSync(newerDay, { recursive: true });
-    symlinkSync(real, path.join(newerDay, `rollout-2026-11-07T10-00-00-${sessionId}.jsonl`));
+    symlinkSync(real, path.join(newerDay, "rollout-2026-11-07T10-00-00-0f8fad5b-d9cb-469f-a165-70867728950e.jsonl"));
     writeFileSync(path.join(newerDay, "rollout-not-a-uuid.jsonl"), "");
 
     expect(codexSessions(codexHome).map((session) => session.rolloutPath)).toEqual([real]);
@@ -1190,27 +1152,26 @@ describe("session listing", () => {
 
 // Another agent session, e.g. an overnight run, whose log is written to
 // after the step's own one, all through the step.
-const otherCopilotId = "9b7e6a5f-4d3c-4b2a-8f1e-d9c8b7a69584";
+const otherClaudeSessionId = "9b7e6a5f-4d3c-4b2a-8f1e-d9c8b7a69584";
 
-const otherCopilotSession = (): string => {
-  const otherDir = path.join(copilotHome, "session-state", otherCopilotId);
-  mkdirSync(otherDir, { recursive: true });
-  const otherEvents = path.join(otherDir, "events.jsonl");
-  appendLines(otherEvents, [
-    usageRecord("2026-11-07T10:02:00.000Z", { input: 9_000, cached: 9_000, output: 900 }),
+const otherClaudeSession = (): string => {
+  const otherProject = path.join(claudeHome, "projects", "-Users-dev-overnight");
+  mkdirSync(otherProject, { recursive: true });
+  const otherTranscript = path.join(otherProject, `${otherClaudeSessionId}.jsonl`);
+  appendLines(otherTranscript, [
+    claudeMessage("2026-11-07T10:02:00.000Z", "msg_other", { input: 0, creation: 0, read: 9_000, output: 900 }),
   ]);
-  return otherEvents;
+  return otherTranscript;
 };
 
 describe("step usage while another agent session is active", () => {
-  it("records the step's own Copilot session, not the one written to most recently", async () => {
-    const own = withIdentities(startedAt, [{ agent: "copilot", sessionId }]);
-    startInCopilot("design", own);
+  it("records the step's own Claude session, not the one written to most recently", async () => {
+    startInClaude("design", claudeContext(startedAt));
     oneRecordInWindow();
-    utimesSync(eventsPath, midStep, midStep);
-    otherCopilotSession();
+    utimesSync(transcriptPath, midStep, midStep);
+    otherClaudeSession();
 
-    const record = await finishStep("design", 115, { ...own, now: finishedAt });
+    const record = await finishStep("design", 115, claudeContext(finishedAt));
 
     expect(record?.sessions[0]?.usage).toEqual({
       allAgents: { inputTokens: 1_000, cachedTokens: 400, outputTokens: 50 },
@@ -1218,14 +1179,15 @@ describe("step usage while another agent session is active", () => {
   });
 
   it("names the step's own agent while a session of another agent is written to more recently", async () => {
-    const transcript = path.join(claudeProject(), `${claudeSessionId}.jsonl`);
     const startId = startStep("refine", claudeContext(startedAt));
-    appendLines(transcript, [
+    appendLines(transcriptPath, [
       claudeStartOutput(startId),
       claudeMessage("2026-11-07T10:01:00.000Z", "msg_1", { input: 10, creation: 0, read: 90, output: 5 }),
     ]);
-    utimesSync(transcript, midStep, midStep);
-    otherCopilotSession();
+    utimesSync(transcriptPath, midStep, midStep);
+    appendLines(codexRollout("2026-11-07", codexRolloutId), [
+      codexTokenCount("2026-11-07T10:02:00.000Z", codexUsage(9_000, 9, 9), codexUsage(9_000, 9, 9)),
+    ]);
 
     const record = await finishStep("refine", 115, claudeContext(finishedAt));
 
@@ -1238,7 +1200,7 @@ describe("step usage while another agent session is active", () => {
     writeVibeJournal(sessionDir, "000001.jsonl", [
       vibeCall("2026-11-07T10:01:00.000Z", "act-1", { input: 2_000, cached: 500, output: 40 }),
     ]);
-    otherCopilotSession();
+    otherClaudeSession();
 
     const record = await finishStep("verify", 115, context(finishedAt));
 
@@ -1248,7 +1210,7 @@ describe("step usage while another agent session is active", () => {
   });
 
   it("records each of two Claude sessions that run the same step at once under its own usage", async () => {
-    const project = claudeProject();
+    const project = path.dirname(transcriptPath);
     const otherClaudeId = "2a8f5c1e-6b3d-4e7a-9c0f-1d2e3f4a5b6c";
     for (const [id, input] of [[claudeSessionId, 10], [otherClaudeId, 9_000]] as const) {
       const startId = startStep("design", claudeContext(startedAt, id));
@@ -1289,12 +1251,11 @@ describe("step usage while another agent session is active", () => {
   });
 
   it("picks the session its session id names when two session logs hold the start id", async () => {
-    const own = withIdentities(startedAt, [{ agent: "copilot", sessionId }]);
-    const startId = startInCopilot("design", own);
+    const startId = startInClaude("design", claudeContext(startedAt));
     oneRecordInWindow();
-    appendLines(otherCopilotSession(), [copilotStartOutput(startId)]);
+    appendLines(otherClaudeSession(), [claudeStartOutput(startId)]);
 
-    const record = await finishStep("design", 115, { ...own, now: finishedAt });
+    const record = await finishStep("design", 115, claudeContext(finishedAt));
 
     expect(record?.sessions[0]?.usage).toEqual({
       allAgents: { inputTokens: 1_000, cachedTokens: 400, outputTokens: 50 },
@@ -1305,7 +1266,7 @@ describe("step usage while another agent session is active", () => {
 describe("step usage that cannot be assigned", () => {
   it("records the usage as not assigned, never another session's, when no session log holds the start id", async () => {
     startStep("design", context(startedAt));
-    otherCopilotSession();
+    otherClaudeSession();
 
     const record = await finishStep("design", 115, context(finishedAt));
 
@@ -1326,7 +1287,7 @@ describe("step usage that cannot be assigned", () => {
 
   it("says why the usage is not assigned when no session log holds the start id", async () => {
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
-    rmSync(copilotHome, { recursive: true });
+    rmSync(claudeHome, { recursive: true });
     startStep("design", context(startedAt));
 
     await finishStep("design", 115, context(finishedAt));
@@ -1339,9 +1300,9 @@ describe("step usage that cannot be assigned", () => {
 
   it("records the usage as not assigned when two session logs hold the start id and no session id picks one", async () => {
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
-    const startId = startInCopilot("design");
+    const startId = startInClaude("design");
     oneRecordInWindow();
-    appendLines(otherCopilotSession(), [copilotStartOutput(startId)]);
+    appendLines(otherClaudeSession(), [claudeStartOutput(startId)]);
 
     const record = await finishStep("design", 115, context(finishedAt));
 
@@ -1354,9 +1315,9 @@ describe("step usage that cannot be assigned", () => {
 
   it("records the usage and duration as not assigned when two sessions without a session id started the step", async () => {
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
-    startInCopilot("verify");
+    startInClaude("verify");
     const otherStartId = startStep("verify", context(startedAt));
-    appendLines(otherCopilotSession(), [copilotStartOutput(otherStartId)]);
+    appendLines(otherClaudeSession(), [claudeStartOutput(otherStartId)]);
 
     const record = await finishStep("verify", 115, context(finishedAt));
 
@@ -1376,9 +1337,9 @@ describe("step usage that cannot be assigned", () => {
   });
 
   it("keeps both markers when two sessions without a session id started the step, as one still runs", async () => {
-    startInCopilot("verify");
+    startInClaude("verify");
     const otherStartId = startStep("verify", context(startedAt));
-    appendLines(otherCopilotSession(), [copilotStartOutput(otherStartId)]);
+    appendLines(otherClaudeSession(), [claudeStartOutput(otherStartId)]);
 
     await finishStep("verify", 115, context(finishedAt));
 

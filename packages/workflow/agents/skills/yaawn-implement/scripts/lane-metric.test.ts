@@ -43,7 +43,7 @@ describe("recordRunMetric: failure cause, stage and stage agent", () => {
 
   const laneRun = (overrides: Partial<LaneRun> = {}): LaneRun => ({
     lane: { issue, targets: [], title: `Issue ${issue}`, labels: [] },
-    agent: "copilot",
+    agent: "vibe",
     debug: false,
     worktree,
     branch: `yaawn/${issue}-issue`,
@@ -62,7 +62,7 @@ describe("recordRunMetric: failure cause, stage and stage agent", () => {
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(
       file,
-      JSON.stringify({ issue, state: "failed", agent: "copilot", sessions: [], ...fields }),
+      JSON.stringify({ issue, state: "failed", agent: "vibe", sessions: [], ...fields }),
     );
   };
 
@@ -215,7 +215,7 @@ describe("recordRunMetric: the lane's review", () => {
 
   const doneRun = (): LaneRun => ({
     lane: { issue, targets: [], title: `Issue ${issue}`, labels: [] },
-    agent: "copilot",
+    agent: "vibe",
     debug: false,
     worktree,
     branch: `yaawn/${issue}-issue`,
@@ -233,7 +233,7 @@ describe("recordRunMetric: the lane's review", () => {
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(
       file,
-      JSON.stringify({ issue, state: "done", agent: "copilot", sessions: [], ...fields }),
+      JSON.stringify({ issue, state: "done", agent: "vibe", sessions: [], ...fields }),
     );
   };
 

@@ -1,22 +1,104 @@
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import { LoadError, ValidationError } from "./errors.js";
+import { contain } from "./paths.js";
+import { JsonLocation, readArray, readJsonDocument } from "./strict-json.js";
+
+/** The folder of the agent payload's shared data files inside the package root. */
+export const AGENT_LIB_DIR = "agents/lib";
 
 /**
- * Coding agents the installer can set up. They are the only values
- * accepted for --agent, the wizard's agent sections and the project's
- * settings file.
+ * Name of the agent registry the agent payload ships in its lib/ folder:
+ * the one list of coding agents, read by the installer and the payload.
  */
-export const AGENT_COPILOT = "copilot";
+export const AGENTS_FILE = "yaawn-agents.json";
+
+/** The agents whose links the installer lays out; the registry decides which are allowed. */
 export const AGENT_CLAUDE = "claude";
 export const AGENT_VIBE = "vibe";
 export const AGENT_CODEX = "codex";
-const AGENTS = [AGENT_COPILOT, AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX] as const;
 
-export type Agent = (typeof AGENTS)[number];
+/**
+ * A coding agent of the registry. Only agents of the registry are accepted
+ * for --agent, the wizard's agent sections and the project's settings
+ * file; check a value with isAgent.
+ */
+export type Agent = string;
 
-export const DEFAULT_AGENT: Agent = AGENT_COPILOT;
+/**
+ * An agent name ends up in link paths and settings, so it stays a short plain word.
+ * The same rules as the payload's own reader (agents/lib/yaawn-agents.ts,
+ * checkedAgentNames); a contract test in config.test.ts keeps them equal.
+ */
+const AGENT_NAME_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
+
+/**
+ * Reads the agent registry: a non-empty list of unique names of 1 to 32
+ * lower-case letters, digits or dashes, starting with a letter. Anything
+ * else throws a ValidationError, so a broken registry fails closed.
+ */
+export function decodeAgentNames(document: unknown): readonly Agent[] {
+  const at = new JsonLocation(AGENTS_FILE);
+  const names = readArray(document, at, readAgentName);
+  if (names.length === 0) {
+    throw at.error("must list at least one agent");
+  }
+  const duplicate = names.findIndex(
+    (name, position) => names.indexOf(name) !== position,
+  );
+  if (duplicate !== -1) {
+    throw at.index(duplicate).error("is a duplicate agent");
+  }
+  return names;
+}
+
+function readAgentName(value: unknown, at: JsonLocation): Agent {
+  if (typeof value !== "string" || !AGENT_NAME_PATTERN.test(value)) {
+    throw at.error(
+      "must be 1 to 32 lower-case letters, digits or dashes, starting with a letter",
+    );
+  }
+  return value;
+}
+
+/**
+ * The package root, which holds agents/lib/, worked out from this module's
+ * own location: it runs from dist/config/ once built and from
+ * cli/src/config/ in the repository. This is the one place that knows both
+ * layouts. The other agent-lib readers in config.ts use the root that
+ * resolvePackageRoot (cli/package-root.ts) computes and run.ts passes
+ * through the session; the registry cannot take that root, because agents()
+ * and isAgent() are called from many places without a parameter.
+ * resolvePackageRoot itself only knows the built layout, so it cannot be
+ * reused here.
+ */
+function moduleRelativePackageRoot(): string {
+  const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+  const parentDir = path.dirname(moduleDir);
+  return path.basename(parentDir) === "dist"
+    ? path.dirname(parentDir)
+    : path.resolve(parentDir, "..", "..");
+}
+
+/**
+ * The registry is read once per process and cached here: it ships with the
+ * package, so it cannot change while the CLI runs, and isAgent() is called
+ * for every value checked.
+ */
+let registry: readonly Agent[] | undefined;
+
+/** The agents of the registry, read and validated once on first use. */
+function registeredAgents(): readonly Agent[] {
+  registry ??= decodeAgentNames(
+    readJsonDocument(
+      contain(moduleRelativePackageRoot(), AGENT_LIB_DIR, AGENTS_FILE),
+      AGENTS_FILE,
+    ),
+  );
+  return registry;
+}
 
 /** yaawn's runtime directory inside the project; the settings file lives there. */
 export const PROJECT_DIR = ".yaawn";
@@ -27,15 +109,13 @@ export const MAX_SETTINGS_SIZE = 64 * 1024;
 const SETTINGS_DIR_MODE = 0o755;
 const SETTINGS_FILE_MODE = 0o644;
 
-/** Returns the allowed coding agents in display order. */
+/** Returns the allowed coding agents in registry order. */
 export function agents(): Agent[] {
-  return [...AGENTS];
+  return [...registeredAgents()];
 }
 
 export function isAgent(value: unknown): value is Agent {
-  return (
-    typeof value === "string" && (AGENTS as readonly string[]).includes(value)
-  );
+  return typeof value === "string" && registeredAgents().includes(value);
 }
 
 /** The keys of the settings file; any other key is dropped on the next write. */

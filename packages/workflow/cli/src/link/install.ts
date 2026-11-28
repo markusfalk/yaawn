@@ -8,7 +8,8 @@ import type { LinkResult } from "./types.js";
  * links and removes the ones whose entry the payload no longer ships, and
  * removes every yaawn link of the agents not selected. A failure is
  * recorded in its result and the rest is still attempted; only an
- * unknown agent or an unusable project root rejects.
+ * unknown agent, a registry agent without a link layout or an unusable
+ * project root rejects.
  */
 export async function linkAgents(
   projectRoot: string,
