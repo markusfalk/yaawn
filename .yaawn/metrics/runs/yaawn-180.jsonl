@@ -1,2 +1,3 @@
 {"timestamp":"2026-11-28T05:36:24.944Z","issue":180,"step":"refine","state":"done","agent":"unknown","unassigned":true,"sessions":[{"session":"refine","usage":null,"peakContext":null}]}
 {"timestamp":"2026-11-28T05:57:40.481Z","issue":180,"step":"design","state":"done","agent":"vibe","durationMs":740633,"sessions":[{"session":"design","usage":{"allAgents":{"inputTokens":1896544,"cachedTokens":1848832,"outputTokens":27727}},"peakContext":{"tokens":117621,"kind":"peak"},"durationMs":740633}]}
+{"type":"outcome","timestamp":"2026-11-28T06:00:39.279Z","issue":180,"kind":"value-class","label":"Yaawn: Value: Market"}
