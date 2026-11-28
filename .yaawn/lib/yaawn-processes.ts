@@ -4,6 +4,7 @@ import path from "node:path";
 import type { Readable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { setTimeout as delay } from "node:timers/promises";
+import { agentOfBinary } from "./yaawn-agents.js";
 
 const outputDrainTimeoutMs = 5000;
 
@@ -144,8 +145,16 @@ function agentProcessFrom(
   // macOS reports comm as the full executable path.
   const agent = path.basename(match[2].trim());
   if (!Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid) return null;
-  const name = codexReleaseBinaryPattern.test(agent) ? "codex" : agent;
-  return agentNames.includes(name) ? { pid, agent: name } : null;
+  const name = agentNameOf(agent);
+  return name !== undefined && agentNames.includes(name)
+    ? { pid, agent: name }
+    : null;
+}
+
+// The registry name of the agent a binary belongs to, with Codex's release
+// binaries counted as codex.
+function agentNameOf(binary: string): string | undefined {
+  return codexReleaseBinaryPattern.test(binary) ? "codex" : agentOfBinary(binary);
 }
 
 async function agentProcesses(

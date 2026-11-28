@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import type { AgentName } from "../../../lib/yaawn-agents.js";
+import { isSuccessResult } from "./antigravity-resume.js";
 import { type FailureCause, type UnblockCall, unblockText } from "./failure-causes.js";
 
 // How long the lane waits before it reruns a session (or a gh call) that hit
@@ -106,7 +107,7 @@ export interface SessionOutput {
   readonly code: number | null;
   readonly errorLines: readonly string[];
   readonly outputLines: readonly string[];
-  // claude's final stream-json result event, else null.
+  // claude's or agy's final stream-json result event, else null.
   readonly resultEvent: unknown;
 }
 
@@ -140,9 +141,9 @@ interface Evidence {
 
 const fullDiskPattern = /ENOSPC|no space left on device/i;
 const expiredLoginPattern =
-  /run \/login|failed to authenticate|login expired|oauth token revoked|not (?:logged|signed) in|sign in again|log ?in again|refresh token|re-?authenticat|could not be refreshed|codex login|claude auth login|(?:status|HTTP) 401|401 unauthorized|no authentication information found|authentication failed|authorization error|invalid api key|missing api key|no api key provided|vibe --setup|bad credentials|gh auth login|token for \S+ has expired|(?:access|auth) token[^\n]{0,80}(?:expired|invalid|revoked)/i;
+  /run \/login|failed to authenticate|login expired|oauth token revoked|not (?:logged|signed) in|sign in again|log ?in again|refresh token|re-?authenticat|could not be refreshed|codex login|claude auth login|(?:status|HTTP) 401|401 unauthorized|no authentication information found|authentication failed|authorization error|invalid api key|missing api key|no api key provided|vibe --setup|bad credentials|gh auth login|token for \S+ has expired|(?:access|auth) token[^\n]{0,80}(?:expired|invalid|revoked)|authentication required|\bunauthenticated\b/i;
 const usageLimitPattern =
-  /usage limit|hit your [\w -]{0,40}limit|out of usage credits|rate.?limit|quota exceeded|too many requests|spend limit|(?:status:? |HTTP |\()429\b/i;
+  /usage limit|hit your [\w -]{0,40}limit|out of usage credits|rate.?limit|quota exceeded|too many requests|spend limit|(?:status:? |HTTP |\()429\b|exhausted your [\w -]{0,40}quota|resource.?exhausted/i;
 const outagePattern =
   /overloaded|service unavailable|bad gateway|gateway time-?out|server error|server-side issue|stream disconnected|at capacity|capacity issue|high demand|connection dropped|connection to the api was lost|unable to connect|error connecting to|fetch failed|infrastructure error|transient api error|timed out connecting|timed out waiting for the model|request timed out|E(?:CONNRESET|CONNREFUSED|NOTFOUND|AI_AGAIN|TIMEDOUT|NETUNREACH)|(?:status:? |HTTP |API Error: )5\d\d\b/i;
 const signalPatterns: ReadonlyArray<readonly [Signal, RegExp]> = [
@@ -257,7 +258,25 @@ function sessionEvidence(agent: AgentName, output: SessionOutput): Evidence {
   if (agent === "codex") {
     return { lines: errorLines.filter((line) => codexErrorLinePattern.test(line)), signals: [] };
   }
+  if (agent === "antigravity") {
+    return { lines: [...antigravityResultErrorLines(output.resultEvent), ...errorLines], signals: [] };
+  }
   return { lines: errorLines, signals: [] };
+}
+
+// agy's stream-json schema is undocumented. A result event that states a
+// status other than success may carry its error in `error` (a string, or an
+// object with a string `message`), `message`, or `result`. A success event,
+// or one that states no status, is the agent's answer and is never read.
+function antigravityResultErrorLines(event: unknown): string[] {
+  if (!isRecord(event)) return [];
+  if (typeof event.status !== "string" || isSuccessResult(event)) return [];
+  const nestedError = isRecord(event.error) ? event.error.message : undefined;
+  return tailOf(
+    [event.error, nestedError, event.message, event.result]
+      .filter((text): text is string => typeof text === "string")
+      .flatMap((text) => text.split("\n")),
+  );
 }
 
 interface ClaudeResultError {

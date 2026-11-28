@@ -78,6 +78,7 @@ const loginCommands: Readonly<Record<AgentName | "gh", string>> = {
   claude: "run `claude auth login`",
   codex: "run `codex login`",
   vibe: "run `vibe --setup`",
+  antigravity: "run `agy` and sign in again",
   gh: "run `gh auth login`",
 };
 

@@ -19,5 +19,12 @@
     "review": "gpt-6.1-terra",
     "fix": "gpt-6.1-sol",
     "verify": "gpt-6.1-sol"
+  },
+  "antigravity": {
+    "implement": "gemini-4-neon-high",
+    "summarize": "gemini-3.8-flash-medium",
+    "review": "gemini-4-neon-high",
+    "fix": "gemini-4-neon-high",
+    "verify": "gemini-4-neon-high"
   }
 }

@@ -113,7 +113,8 @@ interface StageFailure {
 class StageNotStarted extends Error {}
 
 // Re-checked at every stage start, so an agent signed out or uninstalled
-// since the pre-flight stops the run instead of failing each session.
+// since the pre-flight stops the run instead of failing each session. Local
+// signals only: the auth smoke runs at pre-flight.
 async function stageAgentFailure(
   stage: SessionKind,
 ): Promise<StageFailure | null> {
