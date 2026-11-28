@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { constants, createWriteStream, openSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
+import { finished } from "node:stream/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
@@ -11,6 +12,7 @@ import {
 } from "../../../lib/yaawn-processes.js";
 import { durationText } from "../../../lib/yaawn-verification.js";
 import { agentCli } from "./agent.js";
+import { interruptedConversation } from "./antigravity-resume.js";
 import { exitCodeTerminated, keepTail } from "./lane-output.js";
 import { watchClaudePeak } from "./peak.js";
 import { buildPrompt } from "./prompts.js";
@@ -48,18 +50,21 @@ const transcriptFlags =
 
 // O_NOFOLLOW: a session runs with all tools allowed and could leave a
 // symlink at the transcript path — never follow it when writing.
+// Resolves once the transcript file is closed, so a caller that reads it
+// after the session never sees it half-written; never rejects. Closing
+// <stream> ends the transcript, and drainOutput always closes it.
 function writeTranscript(
   stream: Readable | null,
   transcriptPath: string,
   tail: string[],
-): void {
-  if (!stream) return;
+): Promise<void> {
+  if (!stream) return Promise.resolve();
   let descriptor: number;
   try {
     descriptor = openSync(transcriptPath, transcriptFlags);
   } catch (error) {
     tail.push(`could not write the session transcript: ${errorMessage(error)}`);
-    return;
+    return Promise.resolve();
   }
   const transcript = createWriteStream(transcriptPath, { fd: descriptor });
   transcript.on("error", (error) => {
@@ -71,6 +76,7 @@ function writeTranscript(
   stream.on("close", () => {
     if (transcript.writable) transcript.end();
   });
+  return finished(transcript).catch(() => undefined);
 }
 
 // A session that exits before reading its prompt closes the pipe: the
@@ -87,17 +93,30 @@ function writePrompt(
   stream.end(prompt);
 }
 
+// Read before writeTranscript truncates the earlier session's transcript:
+// a rerun after a wait and a relaunched run use the same path.
+function resumedConversation(spec: SessionSpec, tail: string[]): string | undefined {
+  if (spec.agent !== "antigravity") return undefined;
+  const id = interruptedConversation(spec.transcriptPath);
+  if (id === null) return undefined;
+  tail.push(`${spec.label} resumes the interrupted agy conversation ${id}`);
+  return id;
+}
+
 // The session inherits the lane's working directory — the issue's worktree.
 function startSession(
   spec: SessionSpec,
   tail: string[],
   output: { errorLines: string[]; outputLines: string[] },
-): ChildProcess {
+): { session: ChildProcess; transcriptWritten: Promise<void> } {
+  // Before writeTranscript truncates the transcript it reads.
+  const resumeConversation = resumedConversation(spec, tail);
   const command = agentCli(spec.agent, {
     kind: spec.kind,
     prompt: buildPrompt(spec),
     usagePath: spec.usagePath,
     workingDirectory: process.cwd(),
+    resumeConversation,
   });
   const session = spawn(command.binary, command.args, {
     stdio: [command.stdin === null ? "ignore" : "pipe", "pipe", "pipe"],
@@ -105,12 +124,12 @@ function startSession(
     env: { ...process.env, ...command.env },
   });
   if (command.stdin !== null) writePrompt(session.stdin, command.stdin, tail);
-  writeTranscript(session.stdout, spec.transcriptPath, tail);
+  const transcriptWritten = writeTranscript(session.stdout, spec.transcriptPath, tail);
   keepTail(session.stdout, tail);
   keepTail(session.stderr, tail);
   keepTail(session.stderr, output.errorLines, sessionEvidenceLimits);
   keepTail(session.stdout, output.outputLines);
-  return session;
+  return { session, transcriptWritten };
 }
 
 // Wall-clock, so it covers the whole session as the developer waited for it.
@@ -355,6 +374,9 @@ class SessionTimeout {
   }
 }
 
+// The agents that print their usage to stdout as a stream-json "result" event.
+const resultEventAgents: readonly AgentName[] = ["claude", "antigravity"];
+
 function runSessionOnce(
   spec: SessionSpec,
   tail: string[],
@@ -365,9 +387,9 @@ function runSessionOnce(
     clearUsageReport(spec, tail);
     const elapsed = startStopwatch();
     const output = { errorLines: [] as string[], outputLines: [] as string[] };
-    const session = startSession(spec, tail, output);
+    const { session, transcriptWritten } = startSession(spec, tail, output);
     const resultEvent = watchResultEvent(
-      spec.agent === "claude" ? session.stdout : null,
+      resultEventAgents.includes(spec.agent) ? session.stdout : null,
     );
     const claudePeak = watchClaudePeak(
       spec.agent === "claude" ? session.stdout : null,
@@ -399,6 +421,7 @@ function runSessionOnce(
       timeout.disarm();
       void stopLeftovers(session, timeout, tail)
         .then(() => drainOutput(session))
+        .then(() => transcriptWritten)
         .then(() => {
           recordUsage(spec, resultEvent(), claudePeak, durationMs, tail, handle);
           writeLaneProgress(handle, tail);

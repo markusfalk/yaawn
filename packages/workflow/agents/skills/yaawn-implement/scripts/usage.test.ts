@@ -46,6 +46,20 @@ const vibeExport = {
   cost_usd: 0.0079,
 };
 
+// agy's stream-json result event: one usage for the whole run.
+const antigravityResult = {
+  type: "result",
+  status: "SUCCESS",
+  conversation_id: "6f1c2a90-1b7e-4c55-9d0a-3e2f8b7c4d11",
+  usage: {
+    input_tokens: 12_000,
+    output_tokens: 300,
+    thinking_tokens: 200,
+    cache_read_tokens: 9_000,
+    total_tokens: 12_500,
+  },
+};
+
 const tokens = (
   inputTokens: number,
   cachedTokens: number,
@@ -82,6 +96,16 @@ describe("watchResultEvent", () => {
     );
     await new Promise((resolve) => setImmediate(resolve));
     expect(resultEvent()).toEqual({ type: "result", num_turns: 1 });
+  });
+
+  it("reads agy's result event with a space after the type key", async () => {
+    const stream = new PassThrough();
+    const resultEvent = watchResultEvent(stream);
+    stream.end(
+      ['{"type": "step_update"}', '{"type": "result", "status": "SUCCESS"}'].join("\n"),
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(resultEvent()).toEqual({ type: "result", status: "SUCCESS" });
   });
 });
 
@@ -135,6 +159,18 @@ describe("readSessionUsage", () => {
     expect(() =>
       readSessionUsage(agent, path.join(dir, "out"), null, codexSession),
     ).not.toThrow(noUsageReader);
+  });
+
+  it("reads one total for all agents from agy's result event", () => {
+    expect(readSessionUsage("antigravity", dir, antigravityResult)).toEqual({
+      allAgents: tokens(12_000, 9_000, 500),
+    });
+  });
+
+  it("throws when agy printed no result event", () => {
+    expect(() => readSessionUsage("antigravity", dir, null)).toThrow(
+      "no result event on stdout",
+    );
   });
 
   it("throws when Claude printed no result event", () => {

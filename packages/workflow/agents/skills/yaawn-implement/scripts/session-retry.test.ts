@@ -269,6 +269,57 @@ describe("classifySession for vibe", () => {
   });
 });
 
+describe("classifySession for antigravity", () => {
+  it.each<[string, string[], ClassifiedCause]>([
+    ["a headless run without auth", ["Error: authentication required"], expiredLogin("antigravity")],
+    [
+      "an expired OAuth token",
+      ['{"error":{"code":401,"message":"Request had invalid credentials.","status":"UNAUTHENTICATED"}}'],
+      expiredLogin("antigravity"),
+    ],
+    ["an exhausted model quota", ["You have exhausted your quota on this model."], usageLimit(null)],
+    [
+      "an exhausted Gemini API resource",
+      ['{"error":{"code":429,"message":"Quota reached.","status":"RESOURCE_EXHAUSTED"}}'],
+      usageLimit(null),
+    ],
+  ])("classifies %s on stderr", (_label, errorLines, expected) => {
+    expect(classifySession("antigravity", failed({ errorLines }), options)).toEqual(expected);
+  });
+
+  it.each<[string, Record<string, unknown>, ClassifiedCause]>([
+    [
+      "an expired login in `error`",
+      { type: "result", status: "error", error: "Error: authentication required" },
+      expiredLogin("antigravity"),
+    ],
+    [
+      "an expired login in `error.message`",
+      { type: "result", status: "ERROR", error: { message: "Request had invalid credentials. UNAUTHENTICATED" } },
+      expiredLogin("antigravity"),
+    ],
+    [
+      "an exhausted quota in `message`",
+      { type: "result", status: "error", message: "You have exhausted your quota on this model." },
+      usageLimit(null),
+    ],
+    [
+      "an exhausted resource in `result`",
+      { type: "result", status: "failed", result: "429 RESOURCE_EXHAUSTED: Quota reached." },
+      usageLimit(null),
+    ],
+  ])("classifies %s of a failed result event", (_label, resultEvent, expected) => {
+    expect(classifySession("antigravity", failed({ resultEvent }), options)).toEqual(expected);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ["a success result", { type: "result", status: "success", result: "Fixed the 'authentication required' test." }],
+    ["a result with no status", { type: "result", result: "Handled 'exhausted your quota' errors." }],
+  ])("never reads the answer text of %s", (_label, resultEvent) => {
+    expect(classifySession("antigravity", failed({ resultEvent }), options)).toBeNull();
+  });
+});
+
 describe("classifySession check order and limits", () => {
   it.each<[string, number | null]>([
     ["a clean exit", 0],

@@ -24,6 +24,7 @@ import {
   startStep,
 } from "./step-usage.js";
 import {
+  antigravitySessions,
   claudeSessions,
   codexSessions,
   vibeSessions,
@@ -82,6 +83,7 @@ let worktree: string;
 let claudeHome: string;
 let vibeHome: string;
 let codexHome: string;
+let antigravityHome: string;
 // The main transcript of the step's own Claude session.
 let transcriptPath: string;
 
@@ -92,6 +94,7 @@ beforeEach(() => {
   claudeHome = path.join(dir, "claude");
   vibeHome = path.join(dir, "vibe");
   codexHome = path.join(dir, "codex");
+  antigravityHome = path.join(dir, "antigravity");
   mkdirSync(mainCopy);
   mkdirSync(worktree);
   const projectDir = path.join(claudeHome, "projects", "-Users-dev-yaawn");
@@ -113,6 +116,7 @@ const context = (now: Date, issueWorktree: string | null = worktree): StepContex
   claudeHome,
   vibeHome,
   codexHome,
+  antigravityHome,
   identities: [],
   now,
   issueWorktree: () => Promise.resolve(issueWorktree),
@@ -1104,6 +1108,100 @@ describe("step usage for Codex", () => {
   });
 });
 
+const antigravityConversationId = "c56a4180-65aa-42ec-a945-5fd21dec0538";
+
+// An empty transcript in the agy conversation's brain folder.
+const antigravityTranscript = (): string => {
+  const conversationDir = path.join(antigravityHome, "brain", antigravityConversationId);
+  mkdirSync(conversationDir, { recursive: true });
+  const transcript = path.join(conversationDir, "transcript.jsonl");
+  writeFileSync(transcript, "");
+  return transcript;
+};
+
+// One agy model turn. The transcript's schema is undocumented: the usage
+// field names are the docs' result-event names.
+const antigravityTurn = (
+  timestamp: string,
+  usage: { input: number; cacheRead: number; output: number; thinking: number },
+): string =>
+  JSON.stringify({
+    timestamp,
+    type: "model_response",
+    usage: {
+      input_tokens: usage.input,
+      cache_read_tokens: usage.cacheRead,
+      output_tokens: usage.output,
+      thinking_tokens: usage.thinking,
+    },
+  });
+
+const antigravityStartOutput = (startId: string): string =>
+  JSON.stringify({
+    timestamp: "2026-11-07T10:00:01.000Z",
+    type: "tool_result",
+    output: startLine(startId),
+  });
+
+describe("step usage for Antigravity", () => {
+  it("logs an Antigravity step's usage over the window from its brain transcript, with no peak context", async () => {
+    const transcript = antigravityTranscript();
+    const startId = startStep("design", context(startedAt));
+    appendLines(transcript, [
+      antigravityStartOutput(startId),
+      antigravityTurn("2026-11-07T09:59:00.000Z", { input: 9_000, cacheRead: 9, output: 9, thinking: 9 }),
+      antigravityTurn("2026-11-07T10:01:00.000Z", { input: 1_000, cacheRead: 400, output: 30, thinking: 20 }),
+      antigravityTurn("2026-11-07T10:02:00.000Z", { input: 3_000, cacheRead: 2_000, output: 60, thinking: 10 }),
+      antigravityTurn("2026-11-07T10:06:00.000Z", { input: 8_000, cacheRead: 8, output: 8, thinking: 8 }),
+    ]);
+
+    const record = await finishStep("design", 115, context(finishedAt));
+
+    expect(record?.agent).toBe("antigravity");
+    expect(record?.sessions[0]).toEqual({
+      session: "design",
+      usage: {
+        allAgents: { inputTokens: 4_000, cachedTokens: 2_400, outputTokens: 120 },
+      },
+      peakContext: null,
+      durationMs: 300_000,
+    });
+  });
+
+  it("skips malformed and usage-less agy transcript lines without hiding the valid ones", async () => {
+    const transcript = antigravityTranscript();
+    const startId = startStep("design", context(startedAt));
+    appendLines(transcript, [
+      antigravityStartOutput(startId),
+      "not json",
+      JSON.stringify({ type: "model_response", usage: { input_tokens: 7, output_tokens: 7 } }),
+      JSON.stringify({ timestamp: "2026-11-07T10:01:30.000Z", usage: { input_tokens: -1, output_tokens: 5 } }),
+      JSON.stringify({ timestamp: "2026-11-07T10:01:40.000Z", type: "tool_result", output: "done" }),
+      antigravityTurn("2026-11-07T10:02:00.000Z", { input: 1_000, cacheRead: 400, output: 30, thinking: 20 }),
+    ]);
+
+    const record = await finishStep("design", 115, context(finishedAt));
+
+    expect(record?.sessions[0]?.usage).toEqual({
+      allAgents: { inputTokens: 1_000, cachedTokens: 400, outputTokens: 50 },
+    });
+  });
+
+  it("logs no data for an Antigravity step whose window holds no usage line", async () => {
+    const transcript = antigravityTranscript();
+    const startId = startStep("design", context(startedAt));
+    appendLines(transcript, [
+      antigravityStartOutput(startId),
+      antigravityTurn("2026-11-07T10:06:00.000Z", { input: 8_000, cacheRead: 8, output: 8, thinking: 8 }),
+    ]);
+
+    const record = await finishStep("design", 115, context(finishedAt));
+
+    expect(record?.agent).toBe("antigravity");
+    expect(record?.sessions[0]).toMatchObject({ usage: null, peakContext: null });
+  });
+});
+
 describe("session listing", () => {
   it("ignores Claude project folders that are not plain names", () => {
     const planted = path.join(claudeHome, "projects", "..evil");
@@ -1147,6 +1245,18 @@ describe("session listing", () => {
     writeFileSync(path.join(newerDay, "rollout-not-a-uuid.jsonl"), "");
 
     expect(codexSessions(codexHome).map((session) => session.rolloutPath)).toEqual([real]);
+  });
+
+  it("lists only real Antigravity brain folders with a UUID name", () => {
+    const real = path.dirname(antigravityTranscript());
+    const brain = path.join(antigravityHome, "brain");
+    mkdirSync(path.join(brain, "not-a-uuid"));
+    const outside = path.join(dir, "outside-brain");
+    mkdirSync(outside);
+    symlinkSync(outside, path.join(brain, "0f8fad5b-d9cb-469f-a165-70867728950e"));
+    writeFileSync(path.join(brain, "1e2d3c4b-5a69-4788-9a0b-c1d2e3f4a5b6"), "");
+
+    expect(antigravitySessions(antigravityHome).map((session) => session.sessionDir)).toEqual([real]);
   });
 });
 

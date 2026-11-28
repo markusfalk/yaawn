@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  AGENT_ANTIGRAVITY,
   AGENT_CLAUDE,
   AGENT_CODEX,
   AGENT_VIBE,
@@ -23,6 +24,7 @@ import {
   LINK_REFERENCED,
   LINK_REMOVED,
   LINK_SKIPPED,
+  LINK_SUPERSEDED,
   linkAgents,
   linkedAgents,
   type LinkResult,
@@ -76,6 +78,7 @@ async function newProject(): Promise<string> {
     ".yaawn/skills/yaawn-instructions/SKILL.md": "bridge",
     ".yaawn/instructions/yaawn-x.instructions.md": "x",
     ".yaawn/instructions/yaawn-codex.instructions.md": "codex",
+    ".yaawn/instructions/yaawn-antigravity.instructions.md": "antigravity",
     ".yaawn/output-styles/yaawn-s.instructions.md": "style",
     ".yaawn/output-styles/yaawn-eli5.instructions.md": "eli5",
     ".agents/skills/mine/SKILL.md": "mine",
@@ -96,6 +99,14 @@ async function withCustomVibeLink(): Promise<string> {
   const root = await newProject();
   await write(inside(root, ".yaawn/custom-skills/own/SKILL.md"), "own");
   await symlink(CUSTOM_VIBE_TARGET, inside(root, ".vibe/skills"));
+  return root;
+}
+
+/** A project without the Codex and Antigravity files: no .agents folder and no AGENTS.md. */
+async function bareProject(): Promise<string> {
+  const root = await newProject();
+  await fs.rm(inside(root, ".agents"), { recursive: true });
+  await fs.rm(inside(root, "AGENTS.md"));
   return root;
 }
 
@@ -487,6 +498,7 @@ describe("linkAgents: Codex", () => {
     expect(results.get("AGENTS.md")).toMatchObject({
       status: LINK_KEPT,
       target: ".yaawn/instructions/yaawn-codex.instructions.md",
+      readers: "Codex",
     });
     expect(results.get("AGENTS.md")?.manualCommand).toBeUndefined();
     expect(countLinkFailures([...results.values()])).toBe(0);
@@ -586,6 +598,290 @@ describe("linkAgents: Codex", () => {
       }),
     ).toBe(false);
     expect(await readText(root, "AGENTS.md")).toBe("# Team\n");
+  });
+});
+
+describe("linkAgents: Antigravity", () => {
+  const CODEX_INSTRUCTIONS = ".yaawn/instructions/yaawn-codex.instructions.md";
+  const ANTIGRAVITY_INSTRUCTIONS =
+    ".yaawn/instructions/yaawn-antigravity.instructions.md";
+  const ANTIGRAVITY_LINE = `Codex or Antigravity only: read \`${ANTIGRAVITY_INSTRUCTIONS}\` and follow it.\n`;
+
+  function agentsFileResults(results: readonly LinkResult[]): LinkResult[] {
+    return results.filter((result) => result.path === "AGENTS.md");
+  }
+
+  it("links each skill into a new .agents/skills folder, without the bridge skill, and the root AGENTS.md", async () => {
+    const root = await bareProject();
+
+    const results = await install(root, [AGENT_ANTIGRAVITY]);
+
+    expectResult(
+      results,
+      ".agents/skills/yaawn-a",
+      LINK_CREATED,
+      "../../.yaawn/skills/yaawn-a",
+    );
+    expectResult(
+      results,
+      ".agents/skills/yaawn-b",
+      LINK_CREATED,
+      "../../.yaawn/skills/yaawn-b",
+    );
+    expectResult(results, "AGENTS.md", LINK_CREATED, ANTIGRAVITY_INSTRUCTIONS);
+    expect(results.size).toBe(3);
+    expect(await linksBelow(root, ".agents")).toEqual([
+      ".agents/skills/yaawn-a",
+      ".agents/skills/yaawn-b",
+    ]);
+    await expectLink(root, "AGENTS.md", ANTIGRAVITY_INSTRUCTIONS);
+  });
+
+  it("links the root AGENTS.md to the antigravity instructions", async () => {
+    const root = await bareProject();
+
+    const results = await install(root, [AGENT_ANTIGRAVITY]);
+
+    expectResult(results, "AGENTS.md", LINK_CREATED, ANTIGRAVITY_INSTRUCTIONS);
+    expect(await readText(root, "AGENTS.md")).toBe("antigravity");
+  });
+
+  it("links the root AGENTS.md once, to the antigravity instructions, when codex is selected too", async () => {
+    const root = await bareProject();
+
+    const results = await linkAgents(root, PREFIX, [
+      AGENT_CODEX,
+      AGENT_ANTIGRAVITY,
+    ]);
+
+    expect(agentsFileResults(results)).toMatchObject([
+      { status: LINK_CREATED, target: ANTIGRAVITY_INSTRUCTIONS },
+    ]);
+    expect(await readText(root, "AGENTS.md")).toBe("antigravity");
+  });
+
+  it("links the root AGENTS.md back to the codex instructions once antigravity is deselected", async () => {
+    const root = await bareProject();
+    await install(root, [AGENT_CODEX, AGENT_ANTIGRAVITY]);
+
+    const results = await install(root, [AGENT_CODEX]);
+
+    expectResult(results, "AGENTS.md", LINK_CREATED, CODEX_INSTRUCTIONS);
+    expect(await readText(root, "AGENTS.md")).toBe("codex");
+  });
+
+  it("links the root AGENTS.md to the antigravity instructions once antigravity joins codex", async () => {
+    const root = await bareProject();
+    await install(root, [AGENT_CODEX]);
+
+    const results = await install(root, [AGENT_CODEX, AGENT_ANTIGRAVITY]);
+
+    expectResult(results, "AGENTS.md", LINK_CREATED, ANTIGRAVITY_INSTRUCTIONS);
+    expect(await readText(root, "AGENTS.md")).toBe("antigravity");
+  });
+
+  it("keeps the project's own AGENTS.md and names the antigravity line for both readers", async () => {
+    const root = await newProject();
+
+    const results = await linkAgents(root, PREFIX, [
+      AGENT_CODEX,
+      AGENT_ANTIGRAVITY,
+    ]);
+
+    expect(agentsFileResults(results)).toMatchObject([
+      {
+        status: LINK_KEPT,
+        target: ANTIGRAVITY_INSTRUCTIONS,
+        readers: "Codex or Antigravity",
+      },
+    ]);
+    expect(countLinkFailures(results)).toBe(0);
+    expect(await readText(root, "AGENTS.md")).toBe("# Team\n");
+  });
+
+  it("reports the project's own AGENTS.md as referenced once it names the antigravity instructions", async () => {
+    const root = await newProject();
+    const own = `# Team\n\n${ANTIGRAVITY_LINE}`;
+    await write(inside(root, "AGENTS.md"), own);
+
+    const results = await install(root, [AGENT_ANTIGRAVITY]);
+
+    expectResult(
+      results,
+      "AGENTS.md",
+      LINK_REFERENCED,
+      ANTIGRAVITY_INSTRUCTIONS,
+    );
+    expect(await readText(root, "AGENTS.md")).toBe(own);
+  });
+
+  it("reports the project's own AGENTS.md as referenced when codex is selected alone and it names the antigravity instructions", async () => {
+    const root = await newProject();
+    const own = `# Team\n\n${ANTIGRAVITY_LINE}`;
+    await write(inside(root, "AGENTS.md"), own);
+
+    const results = await install(root, [AGENT_CODEX]);
+
+    expect(results.get("AGENTS.md")).toMatchObject({
+      status: LINK_REFERENCED,
+      target: ANTIGRAVITY_INSTRUCTIONS,
+      readers: "Codex or Antigravity",
+    });
+  });
+
+  describe("with the project's own AGENTS.md naming the codex instructions", () => {
+    const CODEX_LINE = `Codex only: read \`${CODEX_INSTRUCTIONS}\` and follow it.\n`;
+    const SUPERSEDED = {
+      status: LINK_SUPERSEDED,
+      target: ANTIGRAVITY_INSTRUCTIONS,
+      outdated: CODEX_INSTRUCTIONS,
+      readers: "Codex or Antigravity",
+    };
+
+    async function projectWith(own: string): Promise<string> {
+      const root = await newProject();
+      await write(inside(root, "AGENTS.md"), own);
+      return root;
+    }
+
+    it("reports the codex line to replace when codex is selected too", async () => {
+      const root = await projectWith(`# Team\n\n${CODEX_LINE}`);
+
+      const results = await linkAgents(root, PREFIX, [
+        AGENT_CODEX,
+        AGENT_ANTIGRAVITY,
+      ]);
+
+      expect(agentsFileResults(results)).toMatchObject([SUPERSEDED]);
+    });
+
+    it("reports the codex line to replace when antigravity is selected alone", async () => {
+      const root = await projectWith(`# Team\n\n${CODEX_LINE}`);
+
+      const results = await linkAgents(root, PREFIX, [AGENT_ANTIGRAVITY]);
+
+      expect(agentsFileResults(results)).toMatchObject([SUPERSEDED]);
+    });
+
+    it("reports the codex line to remove when the antigravity line is there too", async () => {
+      const root = await projectWith(
+        `# Team\n\n${CODEX_LINE}${ANTIGRAVITY_LINE}`,
+      );
+
+      const results = await linkAgents(root, PREFIX, [AGENT_ANTIGRAVITY]);
+
+      expect(agentsFileResults(results)).toMatchObject([SUPERSEDED]);
+    });
+
+    it("reports the codex line to remove when codex is selected alone and the antigravity line is there too", async () => {
+      const root = await projectWith(
+        `# Team\n\n${CODEX_LINE}${ANTIGRAVITY_LINE}`,
+      );
+
+      const results = await linkAgents(root, PREFIX, [AGENT_CODEX]);
+
+      expect(agentsFileResults(results)).toMatchObject([SUPERSEDED]);
+    });
+
+    it("does not fail the install", async () => {
+      const root = await projectWith(`# Team\n\n${CODEX_LINE}`);
+
+      const results = await linkAgents(root, PREFIX, [
+        AGENT_CODEX,
+        AGENT_ANTIGRAVITY,
+      ]);
+
+      expect(countLinkFailures(results)).toBe(0);
+    });
+
+    it("leaves the project's own AGENTS.md untouched", async () => {
+      const own = `# Team\n\n${CODEX_LINE}`;
+      const root = await projectWith(own);
+
+      await linkAgents(root, PREFIX, [AGENT_CODEX, AGENT_ANTIGRAVITY]);
+
+      expect(await readText(root, "AGENTS.md")).toBe(own);
+    });
+  });
+
+  it("keeps the shared links when codex stays selected and antigravity is deselected", async () => {
+    const root = await bareProject();
+    await install(root, [AGENT_CODEX, AGENT_ANTIGRAVITY]);
+
+    const results = await install(root, [AGENT_CODEX]);
+
+    expect(
+      [...results.values()].filter((result) => result.status === LINK_REMOVED),
+    ).toEqual([]);
+  });
+
+  it("keeps the shared links when antigravity stays selected and codex is deselected", async () => {
+    const root = await bareProject();
+    await install(root, [AGENT_CODEX, AGENT_ANTIGRAVITY]);
+
+    const results = await install(root, [AGENT_ANTIGRAVITY]);
+
+    expect(
+      [...results.values()].map((result) => result.status),
+    ).toEqual([LINK_EXISTED, LINK_EXISTED, LINK_EXISTED]);
+  });
+
+  it("removes the shared links once neither codex nor antigravity is selected", async () => {
+    const root = await bareProject();
+    await install(root, [AGENT_CODEX, AGENT_ANTIGRAVITY]);
+
+    await install(root, [AGENT_CLAUDE]);
+
+    await expectMissing(root, ".agents");
+    await expectMissing(root, "AGENTS.md");
+  });
+
+  it("places and reports each shared link once when codex and antigravity are installed together", async () => {
+    const root = await bareProject();
+
+    const results = await linkAgents(root, PREFIX, [
+      AGENT_CODEX,
+      AGENT_ANTIGRAVITY,
+    ]);
+
+    expect(results.map((result) => [result.path, result.status])).toEqual([
+      [".agents/skills/yaawn-a", LINK_CREATED],
+      [".agents/skills/yaawn-b", LINK_CREATED],
+      ["AGENTS.md", LINK_CREATED],
+    ]);
+  });
+
+  it("reports each skill link once when a foreign .agents/skills blocks a combined install", async () => {
+    const root = await bareProject();
+    await fs.mkdir(inside(root, "elsewhere"));
+    await symlink("../elsewhere", inside(root, ".agents/skills"));
+
+    const results = await linkAgents(root, PREFIX, [
+      AGENT_CODEX,
+      AGENT_ANTIGRAVITY,
+    ]);
+
+    expect(
+      results
+        .filter((result) => result.path.startsWith(".agents/skills/"))
+        .map((result) => [result.path, result.status]),
+    ).toEqual([
+      [".agents/skills/yaawn-a", LINK_SKIPPED],
+      [".agents/skills/yaawn-b", LINK_SKIPPED],
+    ]);
+  });
+
+  it("counts each blocked skill link once when a foreign .agents/skills blocks a combined install", async () => {
+    const root = await bareProject();
+    await fs.mkdir(inside(root, "elsewhere"));
+    await symlink("../elsewhere", inside(root, ".agents/skills"));
+
+    const results = await linkAgents(root, PREFIX, [
+      AGENT_CODEX,
+      AGENT_ANTIGRAVITY,
+    ]);
+
+    expect(countLinkFailures(results)).toBe(2);
   });
 });
 
@@ -823,6 +1119,66 @@ describe("findInstalledLinks, linkedAgents and removeLink", () => {
       }),
     ).rejects.toBeInstanceOf(UnmanagedLinkError);
     await expectLink(root, "src/skills", "../.yaawn/skills");
+  });
+
+  it("lists each shared link once for uninstall, under antigravity whose AGENTS.md link is in place", async () => {
+    const root = await bareProject();
+    await install(root, [AGENT_CODEX, AGENT_ANTIGRAVITY]);
+
+    const entries = await findInstalledLinks(root, PREFIX);
+
+    expect(entries.map((entry) => [entry.path, entry.agent])).toEqual([
+      [".agents/skills/yaawn-a", AGENT_ANTIGRAVITY],
+      [".agents/skills/yaawn-b", AGENT_ANTIGRAVITY],
+      ["AGENTS.md", AGENT_ANTIGRAVITY],
+    ]);
+  });
+
+  it("lists the shared skill links under codex once antigravity is deselected", async () => {
+    const root = await bareProject();
+    await install(root, [AGENT_CODEX, AGENT_ANTIGRAVITY]);
+    await install(root, [AGENT_CODEX]);
+
+    const entries = await findInstalledLinks(root, PREFIX);
+
+    expect(entries.map((entry) => [entry.path, entry.agent])).toEqual([
+      [".agents/skills/yaawn-a", AGENT_CODEX],
+      [".agents/skills/yaawn-b", AGENT_CODEX],
+      ["AGENTS.md", AGENT_CODEX],
+    ]);
+  });
+
+  it("still reports a codex-only install as codex only", async () => {
+    const root = await bareProject();
+    await install(root, [AGENT_CODEX]);
+
+    expect(await linkedAgents(root, PREFIX)).toEqual([AGENT_CODEX]);
+  });
+
+  it("reports an antigravity-only install as antigravity only", async () => {
+    const root = await bareProject();
+    await install(root, [AGENT_ANTIGRAVITY]);
+
+    expect(await linkedAgents(root, PREFIX)).toEqual([AGENT_ANTIGRAVITY]);
+  });
+
+  it("still reports codex next to antigravity while codex is saved for a stage", async () => {
+    const root = await bareProject();
+    await install(root, [AGENT_CODEX, AGENT_ANTIGRAVITY]);
+
+    expect(await linkedAgents(root, PREFIX, [AGENT_CODEX])).toEqual([
+      AGENT_CODEX,
+      AGENT_ANTIGRAVITY,
+    ]);
+  });
+
+  it("reports no agent saved for a stage that holds no link", async () => {
+    const root = await bareProject();
+    await install(root, [AGENT_ANTIGRAVITY]);
+
+    expect(await linkedAgents(root, PREFIX, [AGENT_VIBE])).toEqual([
+      AGENT_ANTIGRAVITY,
+    ]);
   });
 });
 

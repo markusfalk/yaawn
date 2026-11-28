@@ -19,6 +19,7 @@ export const AGENTS_FILE = "yaawn-agents.json";
 export const AGENT_CLAUDE = "claude";
 export const AGENT_VIBE = "vibe";
 export const AGENT_CODEX = "codex";
+export const AGENT_ANTIGRAVITY = "antigravity";
 
 /**
  * A coding agent of the registry. Only agents of the registry are accepted

@@ -1,11 +1,12 @@
 import { type ChildProcess, execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { plansDir, settingsPath } from "../../../lib/yaawn-paths.js";
 import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
+import { implementTranscriptPath, usageReportPath } from "./session-files.js";
 import type { SessionHandle, SessionSpec } from "./session-specs.js";
 import {
   CauseWaiter,
@@ -182,6 +183,184 @@ describe("runSession", () => {
     expect(spawned.args[0]).not.toContain("do the step");
     const args = spawned.args[0] ?? [];
     expect(args[args.indexOf("--cd") + 1]).toBe(process.cwd());
+  });
+
+  it("records an antigravity session's usage from the result event it prints to stdout", async () => {
+    spawned.outcomes = [
+      {
+        code: 0,
+        stdout: [
+          JSON.stringify({ type: "init", conversation_id: "c-1" }),
+          JSON.stringify({
+            type: "result",
+            status: "SUCCESS",
+            usage: { input_tokens: 2_000, output_tokens: 30, cache_read_tokens: 1_500 },
+          }),
+          "",
+        ].join("\n"),
+      },
+    ];
+    const handle = handleOf("antigravity");
+
+    await runSession(sessionOf("antigravity"), [], handle);
+
+    expect(handle.usage.get(134)?.[0]?.usage).toEqual({
+      allAgents: { inputTokens: 2_000, cachedTokens: 1_500, outputTokens: 30 },
+    });
+  });
+
+  describe("an antigravity session after an earlier one on the same transcript", () => {
+    const conversationId = "0f6c2a4e-8b1d-4c3e-9a57-2d8e1f0b6c3a";
+    const agySpec = (): SessionSpec =>
+      sessionOf("antigravity", {
+        label: "overnight-session-1",
+        transcriptPath: implementTranscriptPath(134, 1, "antigravity"),
+      });
+    const earlierTranscript = (...events: object[]): void => {
+      writeFileSync(
+        agySpec().transcriptPath,
+        events.map((event) => `${JSON.stringify(event)}\n`).join(""),
+      );
+    };
+    const conversationArgs = (args: string[] = []): string[] =>
+      args.slice(args.indexOf("--conversation"));
+
+    it("goes on with the conversation the earlier session left interrupted", async () => {
+      earlierTranscript({ type: "init", conversation_id: conversationId });
+
+      await runSession(agySpec(), [], handleOf("antigravity"));
+
+      expect(conversationArgs(spawned.args[0])).toEqual(["--conversation", conversationId]);
+    });
+
+    it("names the resumed conversation in the tail", async () => {
+      earlierTranscript({ type: "init", conversation_id: conversationId });
+      const tail: string[] = [];
+
+      await runSession(agySpec(), tail, handleOf("antigravity"));
+
+      expect(tail).toContain(
+        `overnight-session-1 resumes the interrupted agy conversation ${conversationId}`,
+      );
+    });
+
+    it("starts fresh after an earlier session that finished", async () => {
+      earlierTranscript(
+        { type: "init", conversation_id: conversationId },
+        { type: "result", status: "SUCCESS", conversation_id: conversationId },
+      );
+
+      await runSession(agySpec(), [], handleOf("antigravity"));
+
+      expect(spawned.args[0]).not.toContain("--conversation");
+    });
+  });
+
+  // Each lane is its own process in its own worktree, so the lanes run here
+  // one after the other, each with its worktree as the working directory.
+  // parallel.test.ts launches real lane processes and has no seam to fake
+  // the agent spawn inside them, so these lanes are proven here.
+  describe("parallel antigravity lanes", () => {
+    const lanes = [
+      { issue: 201, conversation: "conv-lane-a" },
+      { issue: 202, conversation: "conv-lane-b" },
+    ];
+    let handles: SessionHandle[];
+    let specs: SessionSpec[];
+    let laneDirs: string[];
+
+    const laneStdout = (conversation: string): string =>
+      [
+        JSON.stringify({ type: "init", conversation_id: conversation }),
+        JSON.stringify({
+          type: "result",
+          status: "SUCCESS",
+          conversation_id: conversation,
+          usage: { input_tokens: 100, output_tokens: 10 },
+        }),
+        "",
+      ].join("\n");
+
+    async function runLane(laneDir: string, spec: SessionSpec): Promise<SessionHandle> {
+      process.chdir(laneDir);
+      const handle = handleOf("antigravity", { laneIssue: spec.target.number });
+      await runSession(spec, [], handle);
+      return handle;
+    }
+
+    beforeEach(async () => {
+      laneDirs = lanes.map(({ issue }) => {
+        const laneDir = path.join(dir, `yaawn-${issue}-lane`);
+        mkdirSync(path.join(laneDir, plansDir), { recursive: true });
+        execFileSync("git", ["init", "-q"], { cwd: laneDir, stdio: "ignore" });
+        writeFileSync(path.join(laneDir, "prompt.md"), `lane ${issue} step`);
+        return laneDir;
+      });
+      specs = lanes.map(({ issue }, index) =>
+        sessionOf("antigravity", {
+          target: issueOf(issue),
+          promptPath: path.join(laneDirs[index], "prompt.md"),
+          label: "overnight-session-1",
+          transcriptPath: implementTranscriptPath(issue, 1, "antigravity"),
+          usagePath: usageReportPath(issue, "overnight-session-1"),
+        }),
+      );
+      // Lane A was interrupted in an earlier run; lane B never ran.
+      writeFileSync(
+        path.join(laneDirs[0], specs[0].transcriptPath),
+        `${JSON.stringify({ type: "init", conversation_id: "conv-lane-a" })}\n`,
+      );
+      spawned.outcomes = lanes.map(({ conversation }) => ({
+        code: 0,
+        stdout: laneStdout(conversation),
+      }));
+      handles = [];
+      for (const [index, spec] of specs.entries()) {
+        handles.push(await runLane(laneDirs[index], spec));
+      }
+    });
+
+    it("resumes lane A's conversation in lane A only, never in lane B", () => {
+      expect(spawned.args.map((args) => args.includes("--conversation"))).toEqual([
+        true,
+        false,
+      ]);
+    });
+
+    it("gives each lane's agy its own prompt", () => {
+      expect(spawned.args.map((args) => args[args.indexOf("-p") + 1])).toEqual([
+        "lane 201 step",
+        "lane 202 step",
+      ]);
+    });
+
+    it("writes each lane's transcript into its own worktree", () => {
+      const transcripts = specs.map((spec, index) =>
+        readFileSync(path.join(laneDirs[index], spec.transcriptPath), "utf-8"),
+      );
+
+      expect(transcripts).toEqual(lanes.map(({ conversation }) => laneStdout(conversation)));
+    });
+
+    it("names each lane's session files after its own issue", () => {
+      expect(specs.map(({ transcriptPath, usagePath }) => [transcriptPath, usagePath])).toEqual([
+        [
+          ".yaawn/plans/yaawn-201-overnight-session-1.jsonl",
+          ".yaawn/plans/yaawn-201-overnight-session-1-usage",
+        ],
+        [
+          ".yaawn/plans/yaawn-202-overnight-session-1.jsonl",
+          ".yaawn/plans/yaawn-202-overnight-session-1-usage",
+        ],
+      ]);
+    });
+
+    it("records each lane's usage under its own issue", () => {
+      expect(handles.map((handle, index) => handle.usage.has(lanes[index].issue))).toEqual([
+        true,
+        true,
+      ]);
+    });
   });
 
   describe("codex failures", () => {

@@ -4,7 +4,11 @@ import { access, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { type AgentName, agentNames } from "../../../lib/yaawn-agents.js";
+import {
+  type AgentName,
+  agentBinary,
+  agentNames,
+} from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import { succeeds } from "../../../lib/yaawn-gh.js";
 import { settingsPath } from "../../../lib/yaawn-paths.js";
@@ -13,7 +17,9 @@ import {
   reviewPerspectives,
 } from "../../../lib/yaawn-review-perspectives.js";
 import { mainCopy } from "../../../lib/yaawn-worktrees.js";
+import { antigravityHome, conversationIdPattern } from "./antigravity-resume.js";
 import type { LaneFailure } from "./metrics.js";
+import { firstVersion, isVersionBelow } from "./versions.js";
 
 // The coding agent CLI that runs each stage's sessions. The binary only ever
 // comes from this fixed allow-list — never from the settings file as free
@@ -29,10 +35,14 @@ export interface AgentSession {
   usagePath: string;
   // The lane's worktree; Codex is pinned to it with --cd.
   workingDirectory: string;
+  // The interrupted agy conversation to go on with; antigravity only, the
+  // other agents ignore it.
+  resumeConversation?: string;
 }
 
 export interface AgentCommand {
-  binary: AgentName;
+  // From agentBinary: the registry name, or agy for Antigravity.
+  binary: string;
   args: string[];
   // Added to the inherited environment of the spawned session.
   env: Record<string, string>;
@@ -62,6 +72,8 @@ const transcriptExtensions: Record<AgentName, string> = {
   claude: ".jsonl",
   vibe: ".jsonl",
   codex: ".md",
+  // agy's stream-json output is one JSON event per line.
+  antigravity: ".jsonl",
 };
 
 function isAgentName(value: unknown): value is AgentName {
@@ -116,22 +128,16 @@ function ownValue(record: unknown, key: string): unknown {
 }
 
 const claudeMinimumVersion = [2, 1, 211] as const;
-const versionPattern = /(\d+)\.(\d+)\.(\d+)/;
 
-// The output comes from a binary on the PATH: only the first x.y.z is trusted.
 export function claudeVersionFailure(versionOutput: string): string | null {
-  const match = versionPattern.exec(versionOutput.slice(0, 1024));
-  if (match === null) return "unreadable claude version";
-  const found = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const found = firstVersion(versionOutput);
+  if (found === null) return "unreadable claude version";
   const shown = found.join(".");
   if (!found.every(Number.isSafeInteger))
     return `unreadable claude version (${shown})`;
-  const needed = `claude ${claudeMinimumVersion.join(".")}+ needed (found ${shown})`;
-  for (const [index, minimum] of claudeMinimumVersion.entries()) {
-    if (found[index] > minimum) return null;
-    if (found[index] < minimum) return needed;
-  }
-  return null;
+  return isVersionBelow(found, claudeMinimumVersion)
+    ? `claude ${claudeMinimumVersion.join(".")}+ needed (found ${shown})`
+    : null;
 }
 
 const claudeVersionArgs = ["--version"];
@@ -178,22 +184,31 @@ async function anySignal(signals: Promise<boolean>[]): Promise<boolean> {
 
 const signInProbeTimeoutMs = 10_000;
 
+type ProbeExit = "clean" | "failed" | "not-started";
+
 // The output is discarded unread — `gh auth token` prints a credential — so
-// only the exit code is ever seen. A probe that fails to run or outlasts the
-// timeout counts as not signed in.
-function exitsCleanly(command: string, args: string[]): Promise<boolean> {
+// only the exit code is ever seen. A probe that outlasts the timeout is
+// killed and counts as failed; SIGKILL, so a probe ignoring SIGTERM never
+// hangs the pre-flight.
+function probeExit(command: string, args: string[]): Promise<ProbeExit> {
   return new Promise((resolve) => {
     try {
       const probe = spawn(command, args, {
         stdio: "ignore",
         timeout: signInProbeTimeoutMs,
+        killSignal: "SIGKILL",
       });
-      probe.on("error", () => resolve(false));
-      probe.on("close", (code) => resolve(code === 0));
+      probe.on("error", () => resolve("not-started"));
+      probe.on("close", (code) => resolve(code === 0 ? "clean" : "failed"));
     } catch {
-      resolve(false);
+      resolve("not-started");
     }
   });
+}
+
+// A probe that fails to run counts as not signed in.
+async function exitsCleanly(command: string, args: string[]): Promise<boolean> {
+  return (await probeExit(command, args)) === "clean";
 }
 
 // Asks only whether the item exists: without -w, security never reads the
@@ -269,15 +284,59 @@ async function vibeSignInFailure(): Promise<string | null> {
     : `vibe not signed in: no ${vibeDefaultKeyEnvName}, no readable ${envFilePath} and no keychain key (run vibe --setup)`;
 }
 
-const signInFailures: Record<AgentName, () => Promise<string | null>> = {
+// authSmoke adds a sign-in check that calls the agent's service; without it
+// only local signals count.
+type SignInCheckOptions = { readonly authSmoke: boolean };
+
+// agy keeps its OAuth token in the OS keyring under an undocumented name, so
+// its home folder — created by the first interactive sign-in — stands in for
+// it. A Gemini API key alone is no signal: agy ignores it unless its
+// settings.json names the gemini model provider, and that file lives in the
+// same folder. Vertex ADC needs no folder. Nothing in the folder is read.
+const agyAdcEnvName = "AGY_ADC_AUTH";
+
+async function hasAntigravitySignInSignal(agyHome: string): Promise<boolean> {
+  if (process.env[agyAdcEnvName] === "true") return true;
+  return (await readableStats(agyHome))?.isDirectory() ?? false;
+}
+
+// The folder outlives a /logout and ADC may be stale, so a call that needs a
+// valid sign-in confirms it. It starts agy and asks Google for the models, so
+// only the pre-flight runs it; mid-run, the cause classifier catches an
+// expired sign-in. An agy that cannot start adds nothing: the install check
+// already names the missing binary.
+async function antigravityAuthSmokeFailure(): Promise<string | null> {
+  return (await probeExit(agentBinary("antigravity"), ["models"])) === "failed"
+    ? `antigravity sign-in not working: agy models failed (run agy and sign in again, or check the ${agyAdcEnvName} credentials)`
+    : null;
+}
+
+async function antigravitySignInFailure({
+  authSmoke,
+}: SignInCheckOptions): Promise<string | null> {
+  const agyHome = antigravityHome();
+  if (await hasAntigravitySignInSignal(agyHome))
+    return authSmoke ? antigravityAuthSmokeFailure() : null;
+  return `antigravity not signed in: no ${agyHome} from a first agy sign-in and ${agyAdcEnvName} is not true (run agy once to sign in, or set GEMINI_API_KEY with "modelProvider": "gemini" in ${path.join(agyHome, "settings.json")})`;
+}
+
+const signInFailures: Record<
+  AgentName,
+  (options: SignInCheckOptions) => Promise<string | null>
+> = {
   claude: claudeSignInFailure,
   vibe: vibeSignInFailure,
   codex: codexSignInFailure,
+  antigravity: antigravitySignInFailure,
 };
 
 // The agent comes from the allow-list, so `which` never gets free text.
 async function installFailure(agent: AgentName): Promise<string | null> {
-  if (!(await succeeds("which", [agent]))) return `${agent} not installed`;
+  const binary = agentBinary(agent);
+  if (!(await succeeds("which", [binary])))
+    return binary === agent
+      ? `${agent} not installed`
+      : `${agent} not installed (no ${binary} on the PATH)`;
   return agent === "claude" ? claudeVersionProbeFailure() : null;
 }
 
@@ -303,10 +362,16 @@ function agentEntry<Entry>(
 }
 
 // Names every missing piece at once.
-export async function agentToolFailure(agent: AgentName): Promise<string | null> {
+export async function agentToolFailure(
+  agent: AgentName,
+  { authSmoke = false }: Partial<SignInCheckOptions> = {},
+): Promise<string | null> {
   if (!hasAgentEntry(signInFailures, agent))
     return missingAgentEntry("sign-in check", agent);
-  const failures = await Promise.all([installFailure(agent), signInFailures[agent]()]);
+  const failures = await Promise.all([
+    installFailure(agent),
+    signInFailures[agent]({ authSmoke }),
+  ]);
   const missing = failures.filter((failure): failure is string => failure !== null);
   return missing.length > 0 ? missing.join("; ") : null;
 }
@@ -355,9 +420,10 @@ export function sessionModel(agent: AgentName, kind: SessionKind): string {
   return configuredModel(kind) ?? defaultFor(modelDefaultsUrl, "model", agent, kind);
 }
 
-// A non-string entry reads as absent, so only a well-formed effort string
-// ever reaches the agent CLI.
-function configuredEffort(model: string, kind: SessionKind): string | undefined {
+// The effort saved in the settings for the model at this stage, if any. A
+// non-string entry reads as absent, so only a well-formed effort string ever
+// reaches the agent CLI.
+export function configuredEffort(model: string, kind: SessionKind): string | undefined {
   const stageEffort = ownValue(ownValue(settingsOrThrow(), "effort"), kind);
   return (
     stringOrAbsent(ownValue(ownValue(stageEffort, "models"), model)) ??
@@ -538,6 +604,67 @@ function codexArgs(session: AgentSession): string[] {
   ];
 }
 
+// agy takes its model and effort as separate arguments: a value must not
+// start with "-", so a settings value can never be read as another flag.
+const agyValuePattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+export function agyValue(setting: "model" | "effort", value: string): string {
+  if (!agyValuePattern.test(value))
+    throw new Error(
+      `antigravity ${setting} must be a plain word (letters, digits, ., - or _, not starting with -), got ${shownValue(value)}`,
+    );
+  return value;
+}
+
+// An agy model slug such as gemini-4-neon-high already names its effort, and
+// a differing --effort may conflict with it: --effort goes only with a slug
+// that names none.
+const agyEffortSuffixPattern = /-(low|medium|high|xhigh|max)$/;
+
+// The effort an agy model slug names, or undefined for a slug that names none.
+export function slugEffort(model: string): string | undefined {
+  return agyEffortSuffixPattern.exec(model)?.[1];
+}
+
+function antigravityEffortArgs(model: string, kind: SessionKind): string[] {
+  if (slugEffort(model) !== undefined) return [];
+  return ["--effort", agyValue("effort", sessionEffort("antigravity", kind))];
+}
+
+// The id comes from an earlier transcript the session could write: checked
+// again here, so it can never be read as another flag.
+function resumeArgs(session: AgentSession): string[] {
+  const id = session.resumeConversation;
+  if (id === undefined) return [];
+  if (!conversationIdPattern.test(id))
+    throw new Error(
+      `antigravity conversation id must be letters, digits and - (not starting with -), got ${shownValue(id)}`,
+    );
+  return ["--conversation", id];
+}
+
+// agy's own --print-timeout stops the session at the lane's session timeout
+// too, next to yaawn's watchdog. The session runs in the lane's worktree as
+// its working directory, so agy needs no directory flag. Headless agy fails
+// with "authentication required" instead of waiting for a sign-in.
+function antigravityArgs(session: AgentSession): string[] {
+  const model = agyValue("model", sessionModel("antigravity", session.kind));
+  const timeoutMinutes = readLaneTimeouts().timeouts.sessionMs / minuteMs;
+  return [
+    "-p",
+    session.prompt,
+    "--output-format",
+    "stream-json",
+    "--dangerously-skip-permissions",
+    "--model",
+    model,
+    ...antigravityEffortArgs(model, session.kind),
+    "--print-timeout",
+    `${timeoutMinutes}m`,
+    ...resumeArgs(session),
+  ];
+}
+
 const agentCommands: Record<AgentName, (session: AgentSession) => AgentCommand> = {
   claude: (session) => ({
     binary: "claude",
@@ -556,6 +683,12 @@ const agentCommands: Record<AgentName, (session: AgentSession) => AgentCommand> 
     args: codexArgs(session),
     env: {},
     stdin: session.prompt,
+  }),
+  antigravity: (session) => ({
+    binary: agentBinary("antigravity"),
+    args: antigravityArgs(session),
+    env: {},
+    stdin: null,
   }),
 };
 

@@ -3,7 +3,8 @@ import path from "node:path";
 import { describe, it, expect } from "vitest";
 
 // Guards that no shipped or user-facing surface of the package names the
-// retired GitHub Copilot agent. Lives at the package root, outside every
+// retired GitHub Copilot agent, and that the docs name Google Antigravity only
+// as experimental. Lives at the package root, outside every
 // scanned folder, so its own pattern is never scanned; paths resolve from the
 // repository root. History keeps its mentions on purpose: research/, ADRs,
 // .agents/skills/ and the index.html changelog are not scanned here (the
@@ -59,5 +60,57 @@ describe("shipped surfaces", () => {
 
   it("allow only rejection tests that still mention copilot", () => {
     expect(REJECTION_TESTS.filter((file) => !mentionsRetiredAgent(file))).toEqual([]);
+  });
+});
+
+// The docs surfaces that list the supported agents. Antigravity ships
+// experimental: every mention in their prose reads "Antigravity (experimental)",
+// never as fully supported. Code (file names, commands, lines to copy) and the
+// index.html changelog — release history, checked in review — are skipped.
+const AGENT_DOCS = ["index.html", "packages/workflow/README.md"];
+
+const EXPERIMENTAL_AGENT = "Antigravity (experimental)";
+
+const CODE_SPANS = /<code\b[^>]*>[\s\S]*?<\/code>|<pre\b[^>]*>[\s\S]*?<\/pre>|```[\s\S]*?```|`[^`]*`/g;
+
+const CHANGELOG_SECTION = /<section\b[^>]*\bid="changelog"[\s\S]*?<\/section>/;
+
+function agentDocsProse(text: string): string {
+  return text.replace(CHANGELOG_SECTION, "").replace(CODE_SPANS, " ").replace(/\s+/g, " ");
+}
+
+function unmarkedAntigravityMentions(prose: string): string[] {
+  return [...prose.matchAll(/.{0,40}Antigravity(?! \(experimental\)).{0,40}/g)].map(([mention]) => mention);
+}
+
+function proseOf(file: string): string {
+  return agentDocsProse(readFileSync(path.resolve(process.cwd(), file), "utf8"));
+}
+
+describe("Antigravity in the agent docs", () => {
+  it.each(AGENT_DOCS)("%s lists Antigravity as experimental", (file) => {
+    expect(proseOf(file)).toContain(EXPERIMENTAL_AGENT);
+  });
+
+  it.each(AGENT_DOCS)("%s names Antigravity only as experimental", (file) => {
+    expect(unmarkedAntigravityMentions(proseOf(file))).toEqual([]);
+  });
+
+  it("flags a mention without the experimental mark, across line breaks too", () => {
+    const prose = agentDocsProse("Claude, Codex and Google\n  Antigravity are fully supported.");
+    expect(unmarkedAntigravityMentions(prose)).toEqual(["Claude, Codex and Google Antigravity are fully supported."]);
+  });
+
+  it("accepts the experimental mark when a line break splits it", () => {
+    expect(unmarkedAntigravityMentions(agentDocsProse("Google Antigravity\n  (experimental) runs lanes."))).toEqual([]);
+  });
+
+  it("skips code, file names and the changelog section", () => {
+    const text = [
+      "Run <code>Antigravity login</code> and `Antigravity only: read it`.",
+      '<section class="section" id="changelog"><li>Antigravity support</li></section>',
+      "<p>Google Antigravity (experimental)</p>",
+    ].join("\n");
+    expect(unmarkedAntigravityMentions(agentDocsProse(text))).toEqual([]);
   });
 });

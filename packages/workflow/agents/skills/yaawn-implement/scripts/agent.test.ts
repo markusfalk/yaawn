@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import { agentNames } from "../../../lib/yaawn-agents.js";
+import { agentBinary, agentNames } from "../../../lib/yaawn-agents.js";
 import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
 import {
   type AgentCommand,
@@ -309,6 +309,107 @@ describe("agentCli: codex", () => {
   });
 });
 
+describe("agentCli: antigravity", () => {
+  afterEach(() => {
+    settings.text = null;
+  });
+
+  it("runs agy headless with the prompt, stream-json output, auto-approve and the lane's session timeout", () => {
+    const command = agentCli("antigravity", session);
+
+    expect(command).toEqual({
+      binary: "agy",
+      args: [
+        "-p",
+        "do the step",
+        "--output-format",
+        "stream-json",
+        "--dangerously-skip-permissions",
+        "--model",
+        "gemini-4-neon-high",
+        "--print-timeout",
+        "120m",
+      ],
+      env: {},
+      stdin: null,
+    });
+  });
+
+  it("leaves the effort to a model slug that already names one", () => {
+    settings.text = JSON.stringify({ effort: { implement: { default: "low" } } });
+
+    const { args } = agentCli("antigravity", session);
+
+    expect(valueAfter(args, "--model")).toBe("gemini-4-neon-high");
+    expect(args).not.toContain("--effort");
+  });
+
+  it("passes the configured effort for a model slug that names none", () => {
+    settings.text = JSON.stringify({
+      models: { fix: "gemini-pro-orchestrator" },
+      effort: { fix: { default: "low", models: { "gemini-pro-orchestrator": "xhigh" } } },
+    });
+
+    const { args } = agentCli("antigravity", { ...session, kind: "fix" });
+
+    expect(valueAfter(args, "--model")).toBe("gemini-pro-orchestrator");
+    expect(valueAfter(args, "--effort")).toBe("xhigh");
+  });
+
+  it("summarizes on the flash default model", () => {
+    const { args } = agentCli("antigravity", { ...session, kind: "summarize" });
+
+    expect(valueAfter(args, "--model")).toBe("gemini-3.8-flash-medium");
+  });
+
+  it("stops agy at the session timeout from the settings", () => {
+    settings.text = JSON.stringify({ sessionTimeoutMinutes: 45 });
+
+    const { args } = agentCli("antigravity", session);
+
+    expect(valueAfter(args, "--print-timeout")).toBe("45m");
+  });
+
+  it("goes on with an interrupted conversation as --conversation and its id", () => {
+    const { args } = agentCli("antigravity", {
+      ...session,
+      resumeConversation: "0f6c2a4e-8b1d-4c3e-9a57-2d8e1f0b6c3a",
+    });
+
+    expect(args.slice(args.indexOf("--conversation"))).toEqual([
+      "--conversation",
+      "0f6c2a4e-8b1d-4c3e-9a57-2d8e1f0b6c3a",
+    ]);
+  });
+
+  it("starts a fresh conversation without one to resume, never --continue", () => {
+    const { args } = agentCli("antigravity", session);
+
+    expect(args.filter((arg) => ["--conversation", "--continue", "-c"].includes(arg))).toEqual([]);
+  });
+
+  it.each(["--continue", "abc def", "../brain/abc"])(
+    "refuses a conversation id %s that agy could read as another flag or a path",
+    (resumeConversation) => {
+      expect(() => agentCli("antigravity", { ...session, resumeConversation })).toThrow(
+        /^antigravity conversation id must be/,
+      );
+    },
+  );
+
+  it.each([
+    ["model", { models: { implement: "--sandbox" } }],
+    ["model", { models: { implement: "gemini 4" } }],
+    ["effort", { models: { implement: "gemini-pro" }, effort: { implement: { default: "-x" } } }],
+  ])("refuses an antigravity %s that agy could read as another flag", (setting, saved) => {
+    settings.text = JSON.stringify(saved);
+
+    expect(() => agentCli("antigravity", session)).toThrow(
+      new RegExp(`^antigravity ${setting} must be a plain word`),
+    );
+  });
+});
+
 describe("transcriptExtension", () => {
   it("throws naming an agent it has no transcript extension for", () => {
     expect(() => transcriptExtension("retired-agent")).toThrow(
@@ -329,7 +430,11 @@ describe("agentCli: registry", () => {
   });
 
   it.each(agentNames)("runs the registry agent %s on its own binary", (agent) => {
-    expect(agentCli(agent, session).binary).toBe(agent);
+    expect(agentCli(agent, session).binary).toBe(agentBinary(agent));
+  });
+
+  it("runs every agent but antigravity on a binary named after it", () => {
+    expect(agentNames.map(agentBinary)).toEqual(["claude", "vibe", "codex", "agy"]);
   });
 });
 
@@ -508,7 +613,7 @@ describe("readStageAgents", () => {
     expect(readStageAgents()).toEqual({
       ok: false,
       failure:
-        '.yaawn/yaawn-settings.json: no agent saved for the review stage; unknown agent "/bin/sh" for the fix stage (expected one of: claude, vibe, codex) — re-run the setup (npx @yaawn/workflow)',
+        '.yaawn/yaawn-settings.json: no agent saved for the review stage; unknown agent "/bin/sh" for the fix stage (expected one of: claude, vibe, codex, antigravity) — re-run the setup (npx @yaawn/workflow)',
     });
   });
 });
@@ -745,6 +850,150 @@ describe("agentToolFailure: codex", () => {
     expect(await agentToolFailure("codex")).toBe(
       `codex not signed in: no readable ${path.join(codexHome, ".codex", "auth.json")} (run codex login)`,
     );
+  });
+});
+
+describe("agentToolFailure: antigravity", () => {
+  let home: string;
+  let agyHome: string;
+
+  beforeEach(() => {
+    home = mkdtempSync(path.join(tmpdir(), "yaawn-agy-home-"));
+    agyHome = path.join(home, ".gemini", "antigravity-cli");
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("AGY_ADC_AUTH", "");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(home, { recursive: true, force: true });
+    execFileMock.mockReset();
+    spawnMock.mockReset();
+    succeedsMock.mockReset();
+  });
+
+  // The auth smoke `agy models` ends with this exit code, or null when its
+  // timeout stopped it.
+  const smokeExits = (code: number | null) =>
+    spawnMock.mockImplementation(() => {
+      const smoke = new EventEmitter();
+      queueMicrotask(() => smoke.emit("close", code));
+      return smoke;
+    });
+
+  const smokeCannotStart = () =>
+    spawnMock.mockImplementation(() => {
+      const smoke = new EventEmitter();
+      queueMicrotask(() => smoke.emit("error", Object.assign(new Error("spawn agy ENOENT"), { code: "ENOENT" })));
+      return smoke;
+    });
+
+  const smokeFailed =
+    "antigravity sign-in not working: agy models failed (run agy and sign in again, or check the AGY_ADC_AUTH credentials)";
+
+  const notSignedIn = () =>
+    `antigravity not signed in: no ${agyHome} from a first agy sign-in and AGY_ADC_AUTH is not true (run agy once to sign in, or set GEMINI_API_KEY with "modelProvider": "gemini" in ${path.join(agyHome, "settings.json")})`;
+
+  it("looks for the agy binary on the PATH and names both missing pieces", async () => {
+    succeedsMock.mockResolvedValue(false);
+
+    expect(await agentToolFailure("antigravity")).toBe(
+      `antigravity not installed (no agy on the PATH); ${notSignedIn()}`,
+    );
+    expect(succeedsMock).toHaveBeenCalledWith("which", ["agy"]);
+  });
+
+  it("passes once agy signed in", async () => {
+    succeedsMock.mockResolvedValue(true);
+    smokeExits(0);
+    mkdirSync(agyHome, { recursive: true });
+
+    expect(await agentToolFailure("antigravity")).toBeNull();
+  });
+
+  it("runs no version probe for agy", async () => {
+    succeedsMock.mockResolvedValue(true);
+    smokeExits(0);
+    mkdirSync(agyHome, { recursive: true });
+
+    await agentToolFailure("antigravity");
+
+    expect(execFileMock).not.toHaveBeenCalled();
+  });
+
+  it("does not count a file in place of agy's folder as signed in", async () => {
+    succeedsMock.mockResolvedValue(true);
+    mkdirSync(path.dirname(agyHome), { recursive: true });
+    writeFileSync(agyHome, "");
+
+    expect(await agentToolFailure("antigravity")).toBe(notSignedIn());
+  });
+
+  it("counts Vertex application default credentials as signed in", async () => {
+    succeedsMock.mockResolvedValue(true);
+    smokeExits(0);
+    vi.stubEnv("AGY_ADC_AUTH", "true");
+
+    expect(await agentToolFailure("antigravity")).toBeNull();
+  });
+
+  it("runs agy models as the auth smoke once agy signed in, discarding its output", async () => {
+    succeedsMock.mockResolvedValue(true);
+    smokeExits(0);
+    mkdirSync(agyHome, { recursive: true });
+
+    await agentToolFailure("antigravity", { authSmoke: true });
+
+    expect(spawnMock).toHaveBeenCalledWith("agy", ["models"], expect.objectContaining({ stdio: "ignore" }));
+  });
+
+  it("skips the auth smoke without the authSmoke option, so a stage start never calls Google", async () => {
+    succeedsMock.mockResolvedValue(true);
+    smokeExits(1);
+    mkdirSync(agyHome, { recursive: true });
+
+    await agentToolFailure("antigravity");
+
+    expect(spawnMock).not.toHaveBeenCalled();
+  });
+
+  it("fails a signed-in agy whose auth smoke fails, naming how to sign in again", async () => {
+    succeedsMock.mockResolvedValue(true);
+    smokeExits(1);
+    mkdirSync(agyHome, { recursive: true });
+
+    expect(await agentToolFailure("antigravity", { authSmoke: true })).toBe(smokeFailed);
+  });
+
+  it("fails the auth smoke of Vertex credentials that agy rejects", async () => {
+    succeedsMock.mockResolvedValue(true);
+    smokeExits(1);
+    vi.stubEnv("AGY_ADC_AUTH", "true");
+
+    expect(await agentToolFailure("antigravity", { authSmoke: true })).toBe(smokeFailed);
+  });
+
+  it("fails an auth smoke that its timeout stopped, so a hanging agy never blocks the launch", async () => {
+    succeedsMock.mockResolvedValue(true);
+    smokeExits(null);
+    mkdirSync(agyHome, { recursive: true });
+
+    expect(await agentToolFailure("antigravity", { authSmoke: true })).toBe(smokeFailed);
+  });
+
+  it("leaves a missing agy to the install check when the auth smoke cannot start", async () => {
+    succeedsMock.mockResolvedValue(false);
+    smokeCannotStart();
+    mkdirSync(agyHome, { recursive: true });
+
+    expect(await agentToolFailure("antigravity", { authSmoke: true })).toBe("antigravity not installed (no agy on the PATH)");
+  });
+
+  it("does not count a Gemini API key alone, which agy ignores without its settings", async () => {
+    succeedsMock.mockResolvedValue(true);
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+
+    expect(await agentToolFailure("antigravity")).toBe(notSignedIn());
   });
 });
 

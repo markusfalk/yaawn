@@ -12,16 +12,13 @@ export const LINK_REMOVED = "removed";
 export const LINK_REFERENCED = "referenced";
 /** A file link whose path is the project's own file, kept untouched; it does not name the link's .yaawn file yet. */
 export const LINK_KEPT = "kept";
-
-/** The outcome of one link. */
-export type LinkStatus =
-  | typeof LINK_CREATED
-  | typeof LINK_EXISTED
-  | typeof LINK_SKIPPED
-  | typeof LINK_FAILED
-  | typeof LINK_REMOVED
-  | typeof LINK_REFERENCED
-  | typeof LINK_KEPT;
+/**
+ * A file link whose path is the project's own file, kept untouched; it
+ * names a .yaawn file the link's .yaawn file replaces, such as the Codex
+ * instructions while Antigravity is selected, so its agents would load
+ * the yaawn instructions twice.
+ */
+export const LINK_SUPERSEDED = "superseded";
 
 export const KIND_SYMLINK = "symlink";
 
@@ -36,10 +33,9 @@ export type LinkAction = typeof LINK_ACTION_CREATE | typeof LINK_ACTION_REMOVE;
 /** The kind of a yaawn link: every link is a symlink. */
 export type LinkKind = typeof KIND_SYMLINK;
 
-/** Reports one link. */
-export interface LinkResult {
+/** The fields every link result carries. */
+interface LinkResultFields {
   readonly kind: LinkKind;
-  readonly status: LinkStatus;
   /** Whether the result comes from placing or from removing the link. */
   readonly action: LinkAction;
   /** The project-relative, slash-separated link. */
@@ -47,8 +43,8 @@ export interface LinkResult {
   /**
    * The slash-separated link target relative to the link's folder, as
    * `ln -s <target> <path>` run from the project root would create it;
-   * for a referenced or kept file, the project-relative .yaawn file its
-   * own file should name.
+   * for a referenced, kept or superseded file, the project-relative
+   * .yaawn file its own file should name.
    */
   readonly target: string;
   /**
@@ -59,6 +55,52 @@ export interface LinkResult {
   /** Set when status is "failed". */
   readonly error?: unknown;
 }
+
+/** Reports one link the linker created, kept, skipped, removed or failed on. */
+export interface LinkPlacementResult extends LinkResultFields {
+  readonly status:
+    | typeof LINK_CREATED
+    | typeof LINK_EXISTED
+    | typeof LINK_SKIPPED
+    | typeof LINK_FAILED
+    | typeof LINK_REMOVED;
+}
+
+/** The fields every report of the project's own file at the path of a file link carries. */
+interface OwnFileFields extends LinkResultFields {
+  /**
+   * The agents its .yaawn file is meant for, as the line to add names
+   * them, e.g. "Codex or Antigravity"; the report line names them.
+   */
+  readonly readers: string;
+}
+
+/**
+ * Reports the project's own file at the path of a file link as referenced
+ * or kept.
+ */
+export interface OwnFileKeptResult extends OwnFileFields {
+  readonly status: typeof LINK_REFERENCED | typeof LINK_KEPT;
+}
+
+/** Reports the project's own file at the path of a file link as superseded. */
+export interface OwnFileSupersededResult extends OwnFileFields {
+  readonly status: typeof LINK_SUPERSEDED;
+  /**
+   * The project-relative .yaawn file its own file still names, whose
+   * line target replaces.
+   */
+  readonly outdated: string;
+}
+
+/** Reports the project's own file at the path of a file link: referenced, kept or superseded. */
+export type OwnFileResult = OwnFileKeptResult | OwnFileSupersededResult;
+
+/** Reports one link. */
+export type LinkResult = LinkPlacementResult | OwnFileResult;
+
+/** The outcome of one link. */
+export type LinkStatus = LinkResult["status"];
 
 /** One installed yaawn link, found for removal. */
 export interface LinkEntry {
@@ -86,8 +128,9 @@ const WARN_ONLY_LINKS: readonly string[] = [VIBE_SKILLS_LINK];
 
 /**
  * Counts the skipped and failed links: both leave the agent without a
- * yaawn file and fail the install. A kept file is not counted: the
- * project's own file stays in place and the report names the line to add.
+ * yaawn file and fail the install. A kept or superseded file is not
+ * counted: the project's own file stays in place and the report names the
+ * line to add or to replace.
  * A warn-only link that could not be created is not counted either; one
  * that could not be removed is.
  */

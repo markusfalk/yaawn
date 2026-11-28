@@ -73,6 +73,14 @@ describe("unblockText for an expired login of a registry agent", () => {
   });
 });
 
+describe("unblockText for an expired antigravity login", () => {
+  it("asks to run agy and sign in again", () => {
+    expect(unblockText({ cause: "agent-login", params: { agent: "antigravity" } })).toBe(
+      "antigravity login expired — re-authentication needed: run `agy` and sign in again on this machine, then relaunch the run",
+    );
+  });
+});
+
 describe("unblockText for an expired login of an agent without a login command", () => {
   it("names the agent and asks to log in to it again", () => {
     expect(unblockText({ cause: "agent-login", params: { agent: "retired-agent" } })).toBe(

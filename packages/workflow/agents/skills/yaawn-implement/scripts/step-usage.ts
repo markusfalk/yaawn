@@ -29,6 +29,7 @@ import {
   codexTokenCountEvents,
   sumRolloutTokens,
 } from "./codex-rollout.js";
+import { antigravityHome } from "./antigravity-resume.js";
 import { agentNames } from "../../../lib/yaawn-agents.js";
 import {
   type PeakContext,
@@ -63,6 +64,7 @@ import { anyIssueWorktreeFromPorcelain } from "../../../lib/yaawn-porcelain.js";
 import {
   type TokenCount,
   addTokens,
+  antigravityTokens,
   claudeTokens,
   codexTokenCount,
   noTokens,
@@ -343,6 +345,38 @@ export function codexWindowUsage(
   return events.some((event) => codexTokenCount(event) !== null) ? tokens : null;
 }
 
+const antigravityTranscriptName = "transcript.jsonl";
+
+// The usage of one agy transcript line in the window; null for any other
+// line, and for a malformed usage, so one bad line hides none of the others.
+// The transcript's schema is undocumented: a top-level ISO timestamp and the
+// result event's usage fields are the best guess.
+function antigravityTokensInWindow(line: string, from: Date, to: Date): TokenCount | null {
+  try {
+    const event = fieldsOf(JSON.parse(line));
+    if (!isInWindow(event?.timestamp, from, to)) return null;
+    const usage = fieldsOf(event?.usage);
+    return usage && antigravityTokens(usage);
+  } catch {
+    return null;
+  }
+}
+
+// Every usage line of the transcript in the window; null when the window
+// holds none. Throws when the transcript cannot be read.
+export function antigravityWindowUsage(
+  transcriptPath: string,
+  from: Date,
+  to: Date,
+): TokenCount | null {
+  let total: TokenCount | null = null;
+  forEachSafeLine(transcriptPath, (line) => {
+    const tokens = antigravityTokensInWindow(line, from, to);
+    if (tokens) total = addTokens(total ?? noTokens, tokens);
+  });
+  return total;
+}
+
 interface WindowRecord {
   usage: TokenCount | null;
   peakContext: PeakContext | null;
@@ -462,6 +496,16 @@ function windowRecord(session: AgentSession, from: Date, to: Date): WindowRecord
     return {
       usage: orWarn("the Codex usage", () => codexWindowUsage(rolloutPath, from, to)),
       peakContext: orWarn("the Codex peak context", () => codexWindowPeak(rolloutPath, from, to)),
+    };
+  }
+  // agy names no per-call context size, so its peak stays "no data".
+  if (session.agent === "antigravity") {
+    const transcriptPath = path.join(session.sessionDir, antigravityTranscriptName);
+    return {
+      usage: orWarn("the Antigravity usage", () =>
+        antigravityWindowUsage(transcriptPath, from, to),
+      ),
+      peakContext: null,
     };
   }
   // Unified Vibe sessions journal every call, so they window like the others,
@@ -740,6 +784,7 @@ function liveContext(): StepContext {
     issueWorktree: liveIssueWorktree,
     ...agentHomes(process.env, homedir()),
     codexHome: codexHome(),
+    antigravityHome: antigravityHome(),
     identities: envSessionIdentities(process.env),
     now: new Date(),
   };

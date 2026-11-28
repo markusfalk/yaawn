@@ -364,6 +364,22 @@ describe("parseLaneSessions", () => {
     expect(parsed[3]).not.toHaveProperty("agent");
   });
 
+  it("keeps an antigravity session with its all-agents usage, no peak, and its agent", () => {
+    const antigravity = [
+      {
+        session: "overnight-session-1",
+        usage: {
+          allAgents: { inputTokens: 5_000, cachedTokens: 4_000, outputTokens: 100 },
+        },
+        peakContext: null,
+        agent: "antigravity",
+      },
+    ];
+    expect(parseLaneSessions({ issue: 106, sessions: antigravity }, 106)).toEqual(
+      antigravity,
+    );
+  });
+
   it("rejects a record for another issue", () => {
     expect(() => parseLaneSessions({ issue: 107, sessions }, 106)).toThrow(
       "expected #106",

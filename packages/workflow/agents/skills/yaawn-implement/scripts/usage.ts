@@ -20,6 +20,7 @@ import {
   type Fields,
   type TokenCount,
   addTokens,
+  antigravityTokens,
   claudeTokens,
   fieldsOf,
   nonNegative,
@@ -30,11 +31,12 @@ import {
 } from "../../../lib/yaawn-tokens.js";
 
 // Token usage per agent session. Vibe writes it to export.json in
-// --output-dir, Claude only to stdout as the last stream-json "result" event,
-// Codex only to its own session rollout under $CODEX_HOME/sessions as
-// token_count events.
+// --output-dir, Claude and Antigravity (agy) only to stdout as the last
+// stream-json "result" event, Codex only to its own session rollout under
+// $CODEX_HOME/sessions as token_count events.
 
-// Vibe and Codex report one total for the session, without a subagent split.
+// Vibe, Codex and Antigravity report one total for the session, without a
+// subagent split.
 export type Usage =
   { mainAgent: TokenCount; subagents: TokenCount } | { allAgents: TokenCount };
 
@@ -50,7 +52,10 @@ export interface NamedSessionUsage {
 
 const maxUsageFileBytes = 1024 * 1024;
 const vibeExportFile = "export.json";
-const claudeResultMarker = '"type":"result"';
+// A cheap check before JSON.parse: the "type" key set to "result", with or
+// without whitespace around the colon (Claude prints none, agy's spacing is
+// undocumented). The parse below still decides.
+const resultMarker = /"type"\s*:\s*"result"/;
 const compactNumber = new Intl.NumberFormat("en", {
   notation: "compact",
   maximumFractionDigits: 1,
@@ -93,6 +98,11 @@ export function claudeUsage(resultEvent: unknown): Usage {
   return { mainAgent, subagents: subtractTokens(allAgents, mainAgent) };
 }
 
+export function antigravityUsage(resultEvent: unknown): Usage {
+  const fields = fieldsOf(resultEvent, "result event");
+  return { allAgents: antigravityTokens(fields.usage) };
+}
+
 export function vibeUsage(exported: unknown): Usage {
   return { allAgents: vibeTokens(fieldsOf(exported, "export").usage) };
 }
@@ -130,7 +140,7 @@ export function removeUsageReport(usagePath: string): void {
 }
 
 function parsedResultEvent(line: string): unknown {
-  if (!line.includes(claudeResultMarker)) return null;
+  if (!resultMarker.test(line)) return null;
   try {
     const event: unknown = JSON.parse(line);
     return fieldsOf(event, "event").type === "result" ? event : null;
@@ -150,6 +160,11 @@ export function watchResultEvent(stream: Readable | null): () => unknown {
   return () => resultEvent;
 }
 
+function stdoutResultEvent(resultEvent: unknown): unknown {
+  if (resultEvent === null) throw new Error("no result event on stdout");
+  return resultEvent;
+}
+
 // codexSession locates a Codex session's rollout; other agents ignore it.
 export function readSessionUsage(
   agent: AgentName,
@@ -161,9 +176,9 @@ export function readSessionUsage(
     if (!codexSession) throw new Error("no Codex session to find the rollout of");
     return codexUsage(findCodexRollout(codexSession));
   }
-  if (agent === "claude") {
-    if (resultEvent === null) throw new Error("no result event on stdout");
-    return claudeUsage(resultEvent);
+  if (agent === "claude") return claudeUsage(stdoutResultEvent(resultEvent));
+  if (agent === "antigravity") {
+    return antigravityUsage(stdoutResultEvent(resultEvent));
   }
   if (agent === "vibe") {
     return vibeUsage(readUsageFile(path.join(usagePath, vibeExportFile)));

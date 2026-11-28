@@ -237,6 +237,7 @@ describe("ScreenPrompts", () => {
         "Claude Code",
         "Mistral Vibe",
         "OpenAI Codex",
+        "Google Antigravity (experimental)",
         "↑/↓ navigate · ←/→ group · space select · enter submit · ctrl+c cancel",
       ]),
     );
@@ -285,6 +286,7 @@ describe("ScreenPrompts", () => {
         "Claude Code",
         "Mistral Vibe",
         "OpenAI Codex",
+        "Google Antigravity (experimental)",
       ]),
     );
   });
