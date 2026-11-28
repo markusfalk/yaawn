@@ -31,7 +31,9 @@ import { sessionUsageBlock, usageBlock } from "./usage.js";
 
 export type TargetResultOptions = {
   sessions?: StageSession[];
-  debug?: boolean;
+  // Every session of the lane, for the lane-total row; the target's sessions
+  // when left out.
+  laneSessions?: StageSession[];
   progress?: StageProgress;
   outOfIssue?: string[];
   // A prototype target ends with the prototype note.
@@ -178,17 +180,13 @@ export function targetResult(
 ): string {
   const {
     sessions = [],
-    debug = false,
+    laneSessions = sessions,
     progress,
     outOfIssue = [],
     prototype = false,
     blocker,
   } = options;
   const parts = [`#${issue} ${state}`];
-  // Usage is always recorded; only a --debug run reports it in the result.
-  const tokens = debug ? sessionUsageBlock("tokens", sessions) : null;
-  // The blank line ends the list, so the summary never joins its last item.
-  if (tokens) parts.push(`${tokens}\n`);
   // The console prints the summary file verbatim: console and file stay the
   // same short text.
   try {
@@ -198,17 +196,29 @@ export function targetResult(
       parts.push(`could not read the summary: ${errorMessage(error)}`);
     }
   }
-  // The blank line keeps the table a markdown block of its own. Only a
-  // --debug run adds the per-stage tokens and time column.
-  const debugSessions = debug ? sessions : undefined;
-  // The stage rows carry the review and verification results.
-  parts.push(`\n${stageOverview(issue, state, progress, debugSessions)}`);
-  // Per perspective and cycle what the review did; none when no turn ran.
-  const perspectives = reviewPerspectivesSection(issue);
+  // The blank line keeps the table a markdown block of its own. The stage
+  // rows carry the review and verification results and each stage's agent,
+  // time, and tokens; the lane-total row sums every session of the lane.
+  const stages = stageOverview(issue, state, {
+    progress,
+    sessions,
+    laneSessions,
+  });
+  parts.push(`\n${stages}`);
+  // Per perspective and cycle what the review did, with each perspective's
+  // agent, time, and tokens; none when no turn ran.
+  const perspectives = reviewPerspectivesSection(issue, sessions);
   if (perspectives) parts.push(`\n${perspectives}`);
   // Repairs outside the issue go into its branch: each is named once.
   const repairs = outOfIssueBlock(outOfIssue);
   if (repairs) parts.push(`\n${repairs}`);
+  // A done or failed run always reports its usage; a stopped run never gets
+  // here — its result stays minimal. The per-session list comes after the
+  // tables and the repairs, so its many lines never stand between the state
+  // line and the summary the Developer reads first; its "tokens:" lead line
+  // ends the repairs list, so the two lists never merge.
+  const tokens = sessionUsageBlock("tokens", sessions);
+  if (tokens) parts.push(`\n${tokens}`);
   if (prototype) parts.push(`\n${prototypeNote(issue)}`);
   // Last: what the Developer must do. A done target shows no repair details.
   const shown = shownBlocker(state, blocker);
@@ -237,41 +247,43 @@ function runResultLine(states: Map<number, RunState>): string {
   return `run result: ${done.length} done, ${failed}, ${skipped}`;
 }
 
+// Every session of the lane: the lane total row and run tokens both sum it.
+const laneSessionsOf = (outcome: RunOutcome): StageSession[] =>
+  [...outcome.usage.values()].flat();
+
 // The lane total sits right under the run result line, so the parent's
 // summary shows it per lane.
-export function runLines(outcome: RunOutcome, debug: boolean): string {
-  const tokens = debug
-    ? usageBlock(
-        "run tokens",
-        [...outcome.usage.values()].flat().map((named) => named.usage),
-      )
-    : null;
+export function runLines(outcome: RunOutcome): string {
+  const tokens = usageBlock(
+    "run tokens",
+    laneSessionsOf(outcome).map((named) => named.usage),
+  );
   return [runResultLine(outcome.states), ...(tokens ? [tokens] : [])].join(
     "\n",
   );
 }
 
-function finalResult(outcome: RunOutcome, debug: boolean): string {
+function finalResult(outcome: RunOutcome): string {
+  const laneSessions = laneSessionsOf(outcome);
   const targets = [...outcome.states].map(([issue, state]) =>
     targetResult(issue, state, {
       sessions: outcome.usage.get(issue),
-      debug,
+      laneSessions,
       progress: outcome.progress.get(issue),
       outOfIssue: outcome.outOfIssue.get(issue),
       prototype: outcome.prototypes.has(issue),
       blocker: outcome.blockers.get(issue),
     }),
   );
-  return ["--- summary", ...targets, runLines(outcome, debug)].join("\n\n");
+  return ["--- summary", ...targets, runLines(outcome)].join("\n\n");
 }
 
 export function reportFinalResult(
   parent: number,
   outcome: RunOutcome,
   agent: AgentName,
-  debug: boolean,
 ): void {
-  const result = finalResult(outcome, debug);
+  const result = finalResult(outcome);
   console.log(`\n${result}`);
   writeFileSync(laneResultPath(parent), `${result}\n`);
   reportLaneMetric(parent, outcome, agent, laneFailure(parent, outcome));

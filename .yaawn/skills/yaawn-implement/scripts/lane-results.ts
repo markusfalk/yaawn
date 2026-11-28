@@ -17,7 +17,7 @@ import type { RecordedCause } from "./failure-causes.js";
 import { prototypeNote } from "./lanes.js";
 import { realDirBelow } from "./metrics.js";
 import type { LaneRun } from "./parallel.js";
-import { stageTable } from "./stage-overview.js";
+import { type StageRow, stageTable } from "./stage-overview.js";
 import { laneFailedIn, notRunReasons } from "./stage-progress.js";
 import {
   laneStartedLabel,
@@ -99,9 +99,11 @@ const failsAfterAllDone = (run: LaneRun, worktreeResult: string): boolean =>
   run.state === "failed" && reportsAllDone(worktreeResult);
 
 // Blank lines keep the table a markdown block of its own. The To-unblock
-// line comes last, after the prototype note.
+// line comes last, after the prototype note. The parent holds no session
+// data for a lane without a result, so the table keeps the Agent, Time, and
+// Tokens columns and the lane-total row of every Stages table, all dashes.
 function failedLaneResult(run: LaneRun): string {
-  const rows = STAGES.map((stage) => ({
+  const rows: StageRow[] = STAGES.map((stage) => ({
     stage,
     state: failedLaneState(stage, run.stage),
   }));

@@ -4,7 +4,7 @@ import type { AgentName } from "../../../lib/yaawn-agents.js";
 import type { Issue } from "../../../lib/yaawn-issues.js";
 import type { ReviewPerspective } from "../../../lib/yaawn-review-perspectives.js";
 import { type LaneTimeouts, type SessionKind, sessionAgent } from "./agent.js";
-import type { LaneSession } from "./metrics.js";
+import type { LaneSession, SessionTiming } from "./metrics.js";
 import type { PeakContext } from "./peak.js";
 import { type ImplementChunk, sanitizeStepText } from "./progress-log.js";
 import { undoneNote } from "./repair-guard.js";
@@ -64,7 +64,7 @@ import type { Blocker } from "./unblock.js";
 interface InFlightSession {
   readonly spec: SessionSpec;
   readonly claudePeak: () => PeakContext | null;
-  readonly elapsed: () => number;
+  readonly sessionClock: () => SessionTiming;
 }
 
 export interface SessionHandle {

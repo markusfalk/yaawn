@@ -1,0 +1,39 @@
+{
+  "session_id": "bb5c6b64-9ce4-de28-67e9-71cc093c574d",
+  "parent_session_id": null,
+  "start_time": "2026-11-28T19:06:03.191000+00:00",
+  "end_time": "2026-11-28T19:06:18.739000+00:00",
+  "git_commit": null,
+  "git_branch": null,
+  "environment": {
+    "working_directory": "/Users/markusfalk/projects/yaawn/yaawn-183-run-summary-always-shows-agent-timing-an"
+  },
+  "origin_directory": "/Users/markusfalk/projects/yaawn/yaawn-183-run-summary-always-shows-agent-timing-an",
+  "username": "markusfalk",
+  "child_sessions": [],
+  "loops": [],
+  "title": null,
+  "title_source": "auto",
+  "bumped_at": "2026-11-28T19:06:03.437149+00:00",
+  "pinned_at": null,
+  "archived_at": null,
+  "unseen_at": "2026-11-28T19:06:18.747958+00:00",
+  "seen_at": null,
+  "experiments": null,
+  "config": {
+    "active_model": "mistral-large-4-0",
+    "model_name": "mistral-large-4-0"
+  },
+  "runtime_path": "session_api",
+  "runtime": "local",
+  "import_provenance": null,
+  "created_worktree": null,
+  "project": null,
+  "artifacts": [],
+  "worktrees": [],
+  "owed_replies": [],
+  "pending_context_notes": [],
+  "repository_root": "/Users/markusfalk/projects/yaawn",
+  "checkout_root": "/Users/markusfalk/projects/yaawn/yaawn-183-run-summary-always-shows-agent-timing-an",
+  "skill_pins": []
+}

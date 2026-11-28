@@ -315,6 +315,68 @@ describe("parseLaneSessions", () => {
     ]);
   });
 
+  it("keeps a session's wall-clock startedAt and endedAt", () => {
+    const timed = [
+      {
+        session: "review-1",
+        usage: null,
+        durationMs: 2_862_000,
+        startedAt: "2026-01-01T02:14:05.000Z",
+        endedAt: "2026-01-01T03:01:47.000Z",
+      },
+    ];
+    expect(parseLaneSessions({ issue: 106, sessions: timed }, 106)).toEqual([
+      {
+        session: "review-1",
+        usage: null,
+        peakContext: null,
+        durationMs: 2_862_000,
+        startedAt: "2026-01-01T02:14:05.000Z",
+        endedAt: "2026-01-01T03:01:47.000Z",
+      },
+    ]);
+  });
+
+  it("drops a malformed startedAt or endedAt and keeps the session", () => {
+    const malformed: unknown[] = [
+      "",
+      "1",
+      "yesterday",
+      "2026-01-01",
+      "2026-01-01T02:14:05Z",
+      "2026-13-01T02:14:05.000Z",
+      "2026-02-30T02:14:05.000Z",
+      "2026-01-01T24:00:00.000Z",
+      "2026-01-01T02:14:05.000Z\n",
+      ` 2026-01-01T02:14:05.000Z`,
+      "2026-01-01T02:14:05.000+01:00",
+      `2026-01-01T02:14:05.000Z${"0".repeat(100)}`,
+      0,
+      1_767_233_645_000,
+      null,
+      true,
+      { at: "2026-01-01T02:14:05.000Z" },
+      ["2026-01-01T02:14:05.000Z"],
+    ];
+    const parsed = parseLaneSessions(
+      {
+        issue: 106,
+        sessions: malformed.map((timestamp) => ({
+          session: "review-1",
+          usage: null,
+          startedAt: timestamp,
+          endedAt: timestamp,
+        })),
+      },
+      106,
+    );
+    expect(parsed).toHaveLength(malformed.length);
+    for (const session of parsed) {
+      expect(session).not.toHaveProperty("startedAt");
+      expect(session).not.toHaveProperty("endedAt");
+    }
+  });
+
   it("drops a malformed durationMs and keeps the session", () => {
     const malformed: unknown[] = [
       -1,

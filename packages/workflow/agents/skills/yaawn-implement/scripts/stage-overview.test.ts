@@ -14,6 +14,7 @@ import { type ReviewState, type StoredTurn, writeReviewState } from "./review-st
 import {
   fixSessionLabel,
   implementSessionLabel,
+  repairReviewSessionLabel,
   reviewSessionLabel,
   reviewStatePath,
   summaryPath,
@@ -115,38 +116,69 @@ const tokens = (input: number, cached: number, output: number) => ({
   outputTokens: output,
 });
 
-// The lane's per-session usage records of a --debug run: sessions of several
-// stages, one without a duration, some without usage, and one unknown label.
-const debugRunSessions = (): StageSession[] => [
+// A local wall-clock time as an ISO timestamp, so the expected cells hold in
+// every time zone.
+const at = (hours: number, minutes: number, seconds: number): string =>
+  new Date(2026, 0, 1, hours, minutes, seconds).toISOString();
+
+// The lane's per-session usage records: sessions of several stages and
+// agents, older records without start and end or without any timing, some
+// without usage, and one unknown label that counts only in the lane total.
+const runSessions = (): StageSession[] => [
   {
     session: implementSessionLabel(1),
+    agent: "claude",
     usage: { mainAgent: tokens(1000, 500, 10), subagents: tokens(200, 0, 5) },
     durationMs: 60_000,
+    startedAt: at(2, 14, 5),
+    endedAt: at(2, 15, 5),
   },
   {
     session: implementSessionLabel(2),
+    agent: "codex",
     usage: { allAgents: tokens(2000, 1000, 20) },
     durationMs: 65_000,
+    startedAt: at(2, 15, 10),
+    endedAt: at(2, 16, 15),
   },
-  { session: correctnessReview(1), usage: null, durationMs: 5_000 },
+  {
+    session: correctnessReview(1),
+    agent: "claude",
+    usage: null,
+    durationMs: 5_000,
+    startedAt: at(2, 20, 0),
+    endedAt: at(2, 20, 5),
+  },
   {
     session: fixSessionLabel({ perspective: reviewPerspectives()[0], cycle: 1 }, "blocking"),
+    agent: "claude",
     usage: { allAgents: tokens(100, 0, 1) },
   },
   {
     session: verifyFixSessionLabel(1),
+    agent: "vibe",
     usage: { allAgents: tokens(100, 0, 1) },
     durationMs: 3_600_000,
   },
-  { session: verifyFixSessionLabel(2), usage: null, durationMs: 120_000 },
+  {
+    session: verifyFixSessionLabel(2),
+    agent: "vibe",
+    usage: null,
+    durationMs: 120_000,
+    startedAt: at(3, 30, 0),
+    endedAt: at(3, 32, 0),
+  },
   {
     session: "unknown-session",
+    agent: "codex",
     usage: { allAgents: tokens(9000, 0, 9) },
-    durationMs: 1,
+    durationMs: 1_000,
+    startedAt: at(1, 0, 0),
+    endedAt: at(1, 0, 1),
   },
 ];
 
-const debugRunProgress = (): StageProgress =>
+const runProgress = (): StageProgress =>
   progressOf({
     summarize: { ran: false, reason: "stage agent not ready" },
     review: failed,
@@ -322,16 +354,14 @@ describe("stage rows from the stage artifacts", () => {
 
   it("caps a stop note and sanitizes it with the cell", () => {
     const note = `x\u001b[2J| verify | passed |${"y".repeat(300)}`;
-    const table = stageOverview(
-      96,
-      "failed",
-      progressOf({ implement: { ...failed, note } }),
-    );
+    const table = stageOverview(96, "failed", {
+      progress: progressOf({ implement: { ...failed, note } }),
+    });
     const implementRow =
       table.split("\n").find((line) => line.startsWith("| implement ")) ?? "";
 
     expect(implementRow).toBe(
-      `| implement | failed — x [2J\\| verify \\| passed \\|${"y".repeat(176)}… |`,
+      `| implement  | failed — x [2J\\| verify \\| passed \\|${"y".repeat(176)}… | —     | —    | —      |`,
     );
   });
 
@@ -373,35 +403,113 @@ describe("stage rows from the stage artifacts", () => {
         ),
       ]),
     );
-    const table = stageOverview(96, "done", progressOf());
+    const table = stageOverview(96, "done", { progress: progressOf() });
     const rows = table.split("\n").filter((line) => line.startsWith("| "));
-    expect(rows).toHaveLength(7);
+    expect(rows).toHaveLength(8);
     expect(rows[4]).toBe(
-      "| review    | failed — 1 finding(s), 1 blocking; unresolved: Evil \\| forged \\\\\\| cell (x [2J \\| verify \\| passed \\|) |",
+      "| review     | failed — 1 finding(s), 1 blocking; unresolved: Evil \\| forged \\\\\\| cell (x [2J \\| verify \\| passed \\|) | —     | —    | —      |",
     );
   });
 
-  it("adds a tokens and time column summed per stage with --debug", () => {
-    const lines = stageOverview(
-      96,
-      "failed",
-      debugRunProgress(),
-      debugRunSessions(),
-    )
+  it("fills agent, time, and tokens per stage that ran and appends a lane-total row", () => {
+    expect(
+      stageOverview(96, "failed", {
+        progress: runProgress(),
+        sessions: runSessions(),
+      }),
+    ).toBe(
+      [
+        "## Stages",
+        "",
+        "| Stage      | State                           | Agent               | Time                               | Tokens                                         |",
+        "| ---------- | ------------------------------- | ------------------- | ---------------------------------- | ---------------------------------------------- |",
+        "| implement  | passed                          | claude, codex       | 02:14:05 → 02:16:15 (2m 5s summed) | 3.2K input (1.5K cached), 35 output            |",
+        "| summarize  | not run — stage agent not ready | —                   | —                                  | —                                              |",
+        "| review     | failed                          | claude              | 02:20:00 → 02:20:05 (5s summed)    | no usage reported                              |",
+        "| fix        | failed                          | claude              | —                                  | 100 input (0 cached), 1 output                 |",
+        "| verify     | failed                          | vibe                | 03:30:00 → 03:32:00 (1h 2m summed) | 100 input (0 cached), 1 output (partial)       |",
+        "| lane total | —                               | claude, codex, vibe | 01:00:00 → 03:32:00 (1h 4m summed) | 12.4K input (1.5K cached), 46 output (partial) |",
+        "",
+        "Partial token counts leave out the sessions that reported no usage: verify (1 of 2 sessions), lane total (2 of 7 sessions)",
+      ].join("\n"),
+    );
+  });
+
+  it("dashes a not-run row even when a session names its stage", () => {
+    const sessions = runSessions().map((record) =>
+      record.session === implementSessionLabel(1)
+        ? { ...record, session: "summarize" }
+        : record,
+    );
+    const lines = stageOverview(96, "failed", {
+      progress: runProgress(),
+      sessions,
+    })
+      .split("\n")
+      .filter((line) => line.startsWith("| summarize "));
+    expect(tableCells(lines[0] ?? "").slice(2)).toEqual(["—", "—", "—"]);
+  });
+
+  it("shows a stage's summed time alone when its sessions record no start and end", () => {
+    const sessions = runSessions().map((record) => ({
+      ...record,
+      startedAt: undefined,
+      endedAt: undefined,
+    }));
+    const lines = stageOverview(96, "failed", {
+      progress: runProgress(),
+      sessions,
+    })
       .split("\n")
       .filter((line) => line.startsWith("| "));
-    expect(lines.map((line) => tableCells(line).at(-1))).toEqual([
-      "Tokens and time",
-      expect.stringMatching(/^-+$/),
-      "3.2K input (1.5K cached), 35 output; 2m 5s",
+    expect(lines.slice(2).map((line) => tableCells(line)[3])).toEqual([
+      "2m 5s summed",
       "—",
-      "no usage reported; 5s",
-      "100 input (0 cached), 1 output",
-      "100 input (0 cached), 1 output (1 of 2 sessions reported no usage); 1h 2m",
+      "5s summed",
+      "—",
+      "1h 2m summed",
+      "1h 4m summed",
     ]);
   });
 
-  it("sums a session's retries into its stage with --debug", () => {
+  it("fails closed to a dash on malformed timing", () => {
+    const sessions: StageSession[] = [
+      {
+        session: implementSessionLabel(1),
+        agent: "claude",
+        usage: null,
+        durationMs: -5,
+        startedAt: "not a date",
+        endedAt: at(2, 0, 0),
+      },
+      {
+        session: implementSessionLabel(2),
+        agent: "claude",
+        usage: null,
+        durationMs: Number.NaN,
+        startedAt: at(3, 0, 0),
+        endedAt: at(2, 0, 0),
+      },
+    ];
+    const implementRow =
+      stageOverview(96, "failed", { progress: runProgress(), sessions })
+        .split("\n")
+        .find((line) => line.startsWith("| implement ")) ?? "";
+    expect(tableCells(implementRow)[3]).toBe("—");
+  });
+
+  it("sanitizes the agent cell so a session record cannot forge cells", () => {
+    const sessions: StageSession[] = [
+      { session: implementSessionLabel(1), agent: "x\u001b[2J| y", usage: null },
+    ];
+    const implementRow =
+      stageOverview(96, "failed", { progress: runProgress(), sessions })
+        .split("\n")
+        .find((line) => line.startsWith("| implement ")) ?? "";
+    expect(implementRow).toContain("| x [2J\\| y ");
+  });
+
+  it("sums a session's retries into its stage", () => {
     const review = correctnessReview(1);
     const malformed = (session: string): StageSession => ({
       session,
@@ -423,41 +531,43 @@ describe("stage rows from the stage artifacts", () => {
       malformed(`${review} retry x`),
       malformed(`${review} retry 1 retry 1`),
     ];
-    const lines = stageOverview(96, "failed", debugRunProgress(), sessions)
+    const lines = stageOverview(96, "failed", {
+      progress: runProgress(),
+      sessions,
+    })
       .split("\n")
       .filter((line) => line.startsWith("| "));
-    expect(lines.slice(2).map((line) => tableCells(line).at(-1))).toEqual([
-      "—",
-      "—",
-      "1.5K input (0 cached), 15 output; 45s",
-      "—",
-      "—",
+    expect(lines.slice(2, 7).map((line) => tableCells(line).slice(3))).toEqual([
+      ["—", "—"],
+      ["—", "—"],
+      ["45s summed", "1.5K input (0 cached), 15 output"],
+      ["—", "—"],
+      ["—", "—"],
     ]);
   });
 
-  it("adds no tokens and time column without --debug", () => {
-    expect(stageOverview(96, "failed", debugRunProgress())).toBe(
+  it("dashes every agent, time, and tokens cell without session records", () => {
+    expect(stageOverview(96, "failed", { progress: runProgress() })).toBe(
       [
         "## Stages",
         "",
-        "| Stage     | State                           |",
-        "| --------- | ------------------------------- |",
-        "| implement | passed                          |",
-        "| summarize | not run — stage agent not ready |",
-        "| review    | failed                          |",
-        "| fix       | failed                          |",
-        "| verify    | failed                          |",
+        "| Stage      | State                           | Agent | Time | Tokens |",
+        "| ---------- | ------------------------------- | ----- | ---- | ------ |",
+        "| implement  | passed                          | —     | —    | —      |",
+        "| summarize  | not run — stage agent not ready | —     | —    | —      |",
+        "| review     | failed                          | —     | —    | —      |",
+        "| fix        | failed                          | —     | —    | —      |",
+        "| verify     | failed                          | —     | —    | —      |",
+        "| lane total | —                               | —     | —    | —      |",
       ].join("\n"),
     );
   });
 
   it("pads every table line to the same width so the source stays aligned", () => {
-    const table = stageOverview(
-      96,
-      "failed",
-      debugRunProgress(),
-      debugRunSessions(),
-    );
+    const table = stageOverview(96, "failed", {
+      progress: runProgress(),
+      sessions: runSessions(),
+    });
     const lines = table.split("\n").filter((line) => line.startsWith("| "));
     expect(new Set(lines.map((line) => line.length)).size).toBe(1);
   });
@@ -613,18 +723,117 @@ describe("review perspectives section", () => {
       [
         "## Review perspectives",
         "",
-        "| Perspective                  | Cycle 1                                        | Cycle 2          |",
-        "| ---------------------------- | ---------------------------------------------- | ---------------- |",
-        "| Correctness & robustness     | 2 findings (1 blocking); 1 applied, 1 rejected | no findings      |",
-        "| Security & privacy           | no findings                                    | sat out          |",
-        "| API & contract design        | nothing to judge                               | nothing to judge |",
-        "| Performance & scalability    | nothing to judge                               | nothing to judge |",
-        "| Accessibility                | switched off                                   | switched off     |",
-        "| Maintainability & clean code | 1 finding (0 blocking); 1 applied, 0 rejected  | no findings      |",
+        "| Perspective                  | Cycle 1                                        | Cycle 2          | Agent | Time | Tokens |",
+        "| ---------------------------- | ---------------------------------------------- | ---------------- | ----- | ---- | ------ |",
+        "| Correctness & robustness     | 2 findings (1 blocking); 1 applied, 1 rejected | no findings      | —     | —    | —      |",
+        "| Security & privacy           | no findings                                    | sat out          | —     | —    | —      |",
+        "| API & contract design        | nothing to judge                               | nothing to judge | —     | —    | —      |",
+        "| Performance & scalability    | nothing to judge                               | nothing to judge | —     | —    | —      |",
+        "| Accessibility                | switched off                                   | switched off     | —     | —    | —      |",
+        "| Maintainability & clean code | 1 finding (0 blocking); 1 applied, 0 rejected  | no findings      | —     | —    | —      |",
         "",
         "Review ended: clean (2 of 3 cycle(s) run)",
       ].join("\n"),
     );
+  });
+
+  // Correctness's review and fix turn sessions over two cycles — a retried
+  // whole-change pass and a fix turn's repair review among them — plus a
+  // security turn without timing and sessions of no perspective.
+  const perspectiveSessions = (): StageSession[] => {
+    const [correctness, security] = reviewPerspectives();
+    return [
+      { session: implementSessionLabel(1), agent: "vibe", usage: null, durationMs: 9_000 },
+      {
+        session: reviewSessionLabel({ perspective: correctness, cycle: 1 }, 1),
+        agent: "claude",
+        usage: { allAgents: tokens(100, 0, 1) },
+        durationMs: 60_000,
+        startedAt: at(2, 0, 0),
+        endedAt: at(2, 1, 0),
+      },
+      {
+        session: fixSessionLabel({ perspective: correctness, cycle: 1 }, "blocking"),
+        agent: "codex",
+        usage: { allAgents: tokens(200, 50, 2) },
+        durationMs: 90_000,
+        startedAt: at(2, 5, 0),
+        endedAt: at(2, 6, 30),
+      },
+      {
+        session: repairReviewSessionLabel({
+          perspective: correctness,
+          cycle: 1,
+        }),
+        agent: "claude",
+        usage: null,
+        durationMs: 5_000,
+        startedAt: at(2, 7, 0),
+        endedAt: at(2, 7, 5),
+      },
+      {
+        session: `${reviewSessionLabel({ perspective: correctness, cycle: 2 }, "whole")} retry 1`,
+        agent: "claude",
+        usage: { allAgents: tokens(100, 0, 1) },
+        durationMs: 5_000,
+        startedAt: at(3, 0, 0),
+        endedAt: at(3, 0, 5),
+      },
+      {
+        session: reviewSessionLabel({ perspective: security, cycle: 1 }, 1),
+        agent: "claude",
+        usage: null,
+      },
+      { session: verifyFixSessionLabel(1), agent: "vibe", usage: null, durationMs: 9_000 },
+    ];
+  };
+
+  // The agent, time, and tokens cells after the perspective's cycle cells.
+  const usageCellsOf = (section: string | null, name: string, cycles: number): string[] => {
+    const row = (section ?? "").split("\n").find((line) => line.startsWith(`| ${name} `));
+    return row === undefined ? [] : tableCells(row).slice(1 + cycles);
+  };
+
+  it("adds Agent, Time, and Tokens columns after the cycle columns", () => {
+    twoCycles();
+    const header = reviewPerspectivesSection(96, perspectiveSessions())?.split("\n")[2] ?? "";
+    expect(tableCells(header)).toEqual(["Perspective", "Cycle 1", "Cycle 2", "Agent", "Time", "Tokens"]);
+  });
+
+  it("fills each perspective's agent, time, and tokens from its review and fix turn sessions", () => {
+    twoCycles();
+    const section = reviewPerspectivesSection(96, perspectiveSessions());
+    expect(usageCellsOf(section, "Correctness & robustness", 2)).toEqual([
+      "claude, codex",
+      "02:00:00 → 03:00:05 (2m 40s summed)",
+      "400 input (50 cached), 4 output (partial)",
+    ]);
+  });
+
+  it("names each perspective whose tokens cell is partial in a note between the table and the ending line", () => {
+    twoCycles();
+    const section = reviewPerspectivesSection(96, perspectiveSessions()) ?? "";
+    expect(section.split("\n").slice(-3)).toEqual([
+      "Partial token counts leave out the sessions that reported no usage: Correctness & robustness (1 of 4 sessions)",
+      "",
+      "Review ended: clean (2 of 3 cycle(s) run)",
+    ]);
+  });
+
+  it("dashes the time of a perspective whose sessions carry no timing", () => {
+    twoCycles();
+    const section = reviewPerspectivesSection(96, perspectiveSessions());
+    expect(usageCellsOf(section, "Security & privacy", 2)).toEqual([
+      "claude",
+      "—",
+      "no usage reported",
+    ]);
+  });
+
+  it("dashes the agent, time, and tokens of a perspective without sessions", () => {
+    twoCycles();
+    const section = reviewPerspectivesSection(96, perspectiveSessions());
+    expect(usageCellsOf(section, "Accessibility", 2)).toEqual(["—", "—", "—"]);
   });
 
   it("names the turns a stopped review did not reach as not run and says where it stopped", () => {
@@ -637,12 +846,12 @@ describe("review perspectives section", () => {
       ],
     });
     expect(reviewPerspectivesSection(96)?.split("\n").slice(4)).toEqual([
-      "| Correctness & robustness     | no findings         |",
-      "| Security & privacy           | review not finished |",
-      "| API & contract design        | not run             |",
-      "| Performance & scalability    | not run             |",
-      "| Accessibility                | not run             |",
-      "| Maintainability & clean code | not run             |",
+      "| Correctness & robustness     | no findings         | —     | —    | —      |",
+      "| Security & privacy           | review not finished | —     | —    | —      |",
+      "| API & contract design        | not run             | —     | —    | —      |",
+      "| Performance & scalability    | not run             | —     | —    | —      |",
+      "| Accessibility                | not run             | —     | —    | —      |",
+      "| Maintainability & clean code | not run             | —     | —    | —      |",
       "",
       "Review stopped in cycle 1 of 2",
     ]);

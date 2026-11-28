@@ -209,7 +209,7 @@ vi.mock("../../../lib/yaawn-worktrees.js", async (importOriginal) => ({
   }),
 }));
 
-const readyLaunch: LaunchRequest = { issues: [], ready: true, maxParallel: null, debug: false };
+const readyLaunch: LaunchRequest = { issues: [], ready: true, maxParallel: null };
 const explicitLaunch = (...issues: number[]): LaunchRequest => ({ ...readyLaunch, issues, ready: false });
 const stagesOn = (agents: Partial<StageAgents>): Extract<StageAgentsRead, { ok: true }> => ({
   ok: true,

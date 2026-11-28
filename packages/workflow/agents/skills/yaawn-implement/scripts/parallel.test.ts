@@ -72,11 +72,10 @@ describe("laneScriptPath", () => {
 const laneRun = (
   issue: number,
   worktree: string,
-  overrides: Partial<Pick<LaneRun, "debug" | "state" | "stage">> = {},
+  overrides: Partial<Pick<LaneRun, "state" | "stage">> = {},
 ): LaneRun => ({
   lane: { issue, targets: [], title: `Issue ${issue}`, labels: [] },
   agent: "vibe",
-  debug: false,
   worktree,
   branch: `yaawn/${issue}-issue-${issue}`,
   state: "done",
@@ -181,9 +180,8 @@ describe("watchStages: the progress line of a lane's stage and review turn", () 
 });
 
 describe("laneProcessArgs", () => {
-  it("starts the lane without --agent: each stage reads its own saved agent", () => {
+  it("starts the lane without --agent or --debug: each stage reads its own saved agent", () => {
     const run = laneRun(115, "/repo/yaawn-115-lane", {
-      debug: true,
       state: "started",
       stage: "started",
     });
@@ -193,7 +191,6 @@ describe("laneProcessArgs", () => {
       "/repo/yaawn-115-lane/.yaawn/skills/yaawn-implement/scripts/overnight.ts",
       "lane",
       "115",
-      "--debug",
     ]);
   });
 });

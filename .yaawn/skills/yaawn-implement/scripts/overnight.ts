@@ -22,7 +22,7 @@ import { rejectAgentFlag } from "./agent.js";
 import {
   type LaunchRequest,
   parseLaunchRequest,
-  splitDebugFlag,
+  dropDebugFlag,
 } from "./launch-request.js";
 import { printBlocked } from "./lane-output.js";
 import { readyLaneIssues } from "./lanes.js";
@@ -33,8 +33,8 @@ import { run } from "./target-run.js";
 const scriptPath = ".yaawn/skills/yaawn-implement/scripts/overnight.ts";
 
 const usage = [
-  `Usage: npx tsx ${scriptPath} <questions|preflight|run> <issue> [<issue>...] [--max-parallel N] [--debug]`,
-  `       npx tsx ${scriptPath} <questions|preflight|run> --ready [--max-parallel N] [--debug]`,
+  `Usage: npx tsx ${scriptPath} <questions|preflight|run> <issue> [<issue>...] [--max-parallel N]`,
+  `       npx tsx ${scriptPath} <questions|preflight|run> --ready [--max-parallel N]`,
 ].join("\n");
 
 // Fail closed when the loaded orchestrator is not this worktree's own copy: a
@@ -53,9 +53,7 @@ function runsOwnScript(): boolean {
 // the work never lands in the main copy. Run by hand, it is the manual
 // single-lane run; either way each stage reads its own saved agent.
 async function runLaneCommand(args: string[]): Promise<void> {
-  // parallel.ts appends --debug when the launch was a --debug run, so the
-  // lane reports the recorded token usage in its result.
-  const { debug, rest } = splitDebugFlag(args);
+  const rest = dropDebugFlag(args);
   if (rest.length !== 1 || !/^\d+$/.test(rest[0])) throw new Error(usage);
   const parent = Number(rest[0]);
   const { title, labels } = await fetchIssue(parent);
@@ -70,7 +68,7 @@ async function runLaneCommand(args: string[]): Promise<void> {
     );
   }
   mkdirSync(plansDir, { recursive: true });
-  process.exitCode = (await run(parent, debug)) ? 0 : 1;
+  process.exitCode = (await run(parent)) ? 0 : 1;
 }
 
 function launchRequest(args: string[]): LaunchRequest {

@@ -242,18 +242,14 @@ export function usageBlock(
   return [`${label}:`, ...lines.map((line) => `- ${line}`)].join("\n");
 }
 
-// One line with every session's tokens summed, e.g.
-//   3.2K input (1.5K cached), 35 output (1 of 2 sessions reported no usage)
-// null when no session ran.
+// One line with the tokens of every session that reported usage summed,
+// e.g. "3.2K input (1.5K cached), 35 output"; "no usage reported" when none
+// did. null when no session ran.
 export function usageLine(sessions: SessionUsage[]): string | null {
   if (sessions.length === 0) return null;
   const reported = sessions.filter((usage): usage is Usage => usage !== null);
   if (reported.length === 0) return "no usage reported";
-  const tokens = formatTokens(sumTokens(reported.map(allAgentsTokens)));
-  const missing = sessions.length - reported.length;
-  return missing > 0
-    ? `${tokens} (${missing} of ${sessions.length} sessions reported no usage)`
-    : tokens;
+  return formatTokens(sumTokens(reported.map(allAgentsTokens)));
 }
 
 function nestedLines(lines: string[]): string[] {

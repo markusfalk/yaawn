@@ -54,10 +54,24 @@ export type RunStep = (typeof runSteps)[number];
 // time; it is absent when not recorded, as on lines written before it existed.
 // agent is the agent that ran the session, i.e. its stage's agent; it is
 // absent on lines written before stages had their own agent, and on step lines.
-export interface LaneSession extends NamedSessionUsage {
+// startedAt and endedAt are the session's wall-clock start and end
+// (see SessionWindow); absent on lines written before they existed, and on
+// step lines.
+export interface LaneSession extends NamedSessionUsage, Partial<SessionWindow> {
   peakContext: PeakContext | null;
   durationMs?: number;
   agent?: AgentName;
+}
+
+// When a session ran, as ISO timestamps (Date#toISOString, UTC).
+export interface SessionWindow {
+  startedAt: string;
+  endedAt: string;
+}
+
+// When a session ran and its wall-clock time in ms, read from one clock.
+export interface SessionTiming extends SessionWindow {
+  durationMs: number;
 }
 
 // Why a lane failed, recorded on failed lines only: the cause id its
@@ -133,6 +147,8 @@ export interface RunMetric {
   // Only for failed lanes: the agent the settings assign to the failed stage.
   stageAgent?: AgentName;
   agent: AgentName;
+  // Whether the lane ran with the retired --debug flag: lines written since
+  // its removal record false; older lines keep their recorded value.
   debug: boolean;
   prototype: boolean;
   worktree: string;
@@ -432,6 +448,29 @@ function durationOf(value: unknown): { durationMs?: number } {
   return valid ? { durationMs: value } : {};
 }
 
+// Exactly what Date#toISOString writes: the shape first, then a round trip,
+// so an impossible date such as February 30 never rolls over into March.
+const isoTimestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+export function isIsoTimestamp(value: unknown): value is string {
+  if (typeof value !== "string" || !isoTimestampPattern.test(value))
+    return false;
+  const time = Date.parse(value);
+  return !Number.isNaN(time) && new Date(time).toISOString() === value;
+}
+
+// A malformed start or end is dropped, never trusted, and never loses the
+// session: the run result shows a dash for what it cannot read.
+function sessionWindowOf(
+  startedAt: unknown,
+  endedAt: unknown,
+): Partial<SessionWindow> {
+  return {
+    ...(isIsoTimestamp(startedAt) ? { startedAt } : {}),
+    ...(isIsoTimestamp(endedAt) ? { endedAt } : {}),
+  };
+}
+
 // Only a known agent name is kept: anything else is dropped, never trusted,
 // and never loses the session.
 function sessionAgentOf(value: unknown): { agent?: AgentName } {
@@ -451,6 +490,7 @@ function sessionOf(value: unknown, label: string): LaneSession {
     usage,
     peakContext: peakContextOf(fields.peakContext),
     ...durationOf(fields.durationMs),
+    ...sessionWindowOf(fields.startedAt, fields.endedAt),
     ...sessionAgentOf(fields.agent),
   };
 }

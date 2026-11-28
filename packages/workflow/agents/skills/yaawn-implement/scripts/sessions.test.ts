@@ -6,6 +6,7 @@ import type { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { plansDir, settingsPath } from "../../../lib/yaawn-paths.js";
 import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
+import { type LaneSession, laneMetricsPath } from "./metrics.js";
 import { implementTranscriptPath, usageReportPath } from "./session-files.js";
 import type { SessionHandle, SessionSpec } from "./session-specs.js";
 import {
@@ -13,7 +14,8 @@ import {
   type RetryClock,
   announceReviewTurn,
   runSession,
-  startStopwatch,
+  startSessionClock,
+  stopSessionOnShutdown,
 } from "./sessions.js";
 
 const spawned = vi.hoisted(() => ({
@@ -66,7 +68,7 @@ vi.mock("node:child_process", async (importOriginal) => {
   };
 });
 
-describe("startStopwatch", () => {
+describe("startSessionClock", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-07T01:00:00Z"));
@@ -76,20 +78,36 @@ describe("startStopwatch", () => {
     vi.useRealTimers();
   });
 
-  it("measures the session's wall-clock time in whole milliseconds", () => {
-    const elapsed = startStopwatch();
+  it("keeps the start it read when created and reads the end and duration when called", () => {
+    const clock = startSessionClock();
     vi.advanceTimersByTime(12 * 60_000 + 345);
-    expect(elapsed()).toBe(12 * 60_000 + 345);
-    vi.advanceTimersByTime(1_000);
-    expect(elapsed()).toBe(12 * 60_000 + 1_345);
+
+    expect(clock()).toEqual({
+      durationMs: 12 * 60_000 + 345,
+      startedAt: "2026-11-07T01:00:00.000Z",
+      endedAt: "2026-11-07T01:12:00.345Z",
+    });
   });
 
-  it("reads 0 when the system clock jumps back during the session", () => {
-    const elapsed = startStopwatch();
+  it("reads a later end on a later call, never moving the start", () => {
+    const clock = startSessionClock();
+    vi.advanceTimersByTime(1_000);
+    clock();
+    vi.advanceTimersByTime(4_000);
+
+    expect(clock()).toEqual({
+      durationMs: 5_000,
+      startedAt: "2026-11-07T01:00:00.000Z",
+      endedAt: "2026-11-07T01:00:05.000Z",
+    });
+  });
+
+  it("reads a duration of 0 when the system clock jumps back during the session", () => {
+    const clock = startSessionClock();
     vi.advanceTimersByTime(5_000);
-    expect(elapsed()).toBe(5_000);
     vi.setSystemTime(new Date("2026-11-07T00:00:00Z"));
-    expect(elapsed()).toBe(0);
+
+    expect(clock().durationMs).toBe(0);
   });
 });
 
@@ -133,6 +151,19 @@ describe("runSession", () => {
     outOfIssue: new Map(),
     blockers: new Map(),
     ...overrides,
+  });
+  const endHanging = (code: number | null, signal?: string | number): void => {
+    const child = spawned.hanging;
+    spawned.hanging = null;
+    if (!child) return;
+    (child.stdout as PassThrough | null)?.end();
+    (child.stderr as PassThrough | null)?.end();
+    child.emit("exit", code, signal);
+  };
+  const isoTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+  const isoWindow = expect.objectContaining({
+    startedAt: expect.stringMatching(isoTimestamp),
+    endedAt: expect.stringMatching(isoTimestamp),
   });
 
   beforeEach(() => {
@@ -206,6 +237,63 @@ describe("runSession", () => {
 
     expect(handle.usage.get(134)?.[0]?.usage).toEqual({
       allAgents: { inputTokens: 2_000, cachedTokens: 1_500, outputTokens: 30 },
+    });
+  });
+
+  it("records the wall-clock window a finished session ran in", async () => {
+    const handle = handleOf("codex");
+    const from = Date.now();
+
+    await runSession(sessionOf("codex"), [], handle);
+
+    const to = Date.now();
+    const record = handle.usage.get(134)?.[0];
+    const startedAt = Date.parse(record?.startedAt ?? "");
+    const endedAt = Date.parse(record?.endedAt ?? "");
+
+    expect(record).toEqual(isoWindow);
+    expect(startedAt).toBeGreaterThanOrEqual(from);
+    expect(endedAt).toBeGreaterThanOrEqual(startedAt);
+    expect(endedAt).toBeLessThanOrEqual(to);
+  });
+
+  describe("a lane stopped while a session runs", () => {
+    beforeEach(() => {
+      vi.spyOn(process, "kill").mockImplementation(() => true);
+      vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      // The test runner's own stdin: never watch, drain, or close it.
+      vi.spyOn(process.stdin, "on").mockReturnThis();
+      vi.spyOn(process.stdin, "off").mockReturnThis();
+      vi.spyOn(process.stdin, "resume").mockReturnThis();
+      vi.spyOn(process.stdin, "destroy").mockReturnThis();
+    });
+
+    it("writes the in-flight session's wall-clock window into the lane metrics file", async () => {
+      spawned.outcomes = [{ code: 0, hang: true }];
+      const handle = handleOf("codex");
+      const from = Date.now();
+      const running = runSession(sessionOf("codex"), [], handle);
+      const release = stopSessionOnShutdown(handle);
+      // Only the lane's own handler, never the test runner's.
+      const stopLane = process.listeners("SIGHUP").at(-1);
+
+      stopLane?.("SIGHUP");
+      const to = Date.now();
+      const lane = JSON.parse(readFileSync(laneMetricsPath(134), "utf-8")) as {
+        sessions: LaneSession[];
+      };
+      release();
+      endHanging(null, "SIGTERM");
+      await running;
+      const record = lane.sessions[0];
+      const startedAt = Date.parse(record?.startedAt ?? "");
+      const endedAt = Date.parse(record?.endedAt ?? "");
+
+      expect(record).toEqual(isoWindow);
+      expect(startedAt).toBeGreaterThanOrEqual(from);
+      expect(endedAt).toBeGreaterThanOrEqual(startedAt);
+      expect(endedAt).toBeLessThanOrEqual(to);
     });
   });
 
@@ -629,14 +717,6 @@ describe("runSession", () => {
   describe("session timeout", () => {
     const groupGone = (): never => {
       throw Object.assign(new Error("no such process group"), { code: "ESRCH" });
-    };
-    const endHanging = (code: number | null, signal?: string | number): void => {
-      const child = spawned.hanging;
-      spawned.hanging = null;
-      if (!child) return;
-      (child.stdout as PassThrough | null)?.end();
-      (child.stderr as PassThrough | null)?.end();
-      child.emit("exit", code, signal);
     };
     const timingOut = (sessionMs: number): SessionHandle =>
       handleOf("codex", { timeouts: { verifyCommandMs: 60 * 60_000, sessionMs } });
