@@ -1,1 +1,2 @@
 {"timestamp":"2026-11-28T19:06:02.042Z","issue":185,"step":"refine","state":"done","agent":"unknown","unassigned":true,"sessions":[{"session":"refine","usage":null,"peakContext":null}]}
+{"timestamp":"2026-11-28T20:34:11.132Z","issue":185,"step":"design","state":"done","agent":"vibe","durationMs":1360592,"sessions":[{"session":"design","usage":{"allAgents":{"inputTokens":2725921,"cachedTokens":2679296,"outputTokens":29993}},"peakContext":{"tokens":123227,"kind":"peak"},"durationMs":1360592}]}
