@@ -60,8 +60,9 @@ const CHOICE_KINDS: readonly SectionKind[] = [
   KIND_STAGE_CHOICES,
   KIND_OPTIONS_MULTISELECT,
 ];
-/** The choice kinds without a default, as the caller preselects them. */
+/** The choice kinds without a default, as the caller preselects them; the agents-multiselect section has none so the setup asks when no agent is requested, linked or saved. */
 const NO_DEFAULT_KINDS: readonly SectionKind[] = [
+  KIND_AGENTS_MULTISELECT,
   KIND_STAGE_CHOICES,
   KIND_OPTIONS_MULTISELECT,
 ];
@@ -499,9 +500,3 @@ export function singleSelectSection(
   );
 }
 
-/** Returns the agents-multiselect section, if configured. */
-export function agentsMultiselectSection(wizard: Wizard): Section | undefined {
-  return wizard.sections.find(
-    (section) => section.kind === KIND_AGENTS_MULTISELECT,
-  );
-}

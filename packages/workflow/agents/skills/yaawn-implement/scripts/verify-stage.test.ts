@@ -23,7 +23,7 @@ import {
 import type { SessionHandle } from "./session-specs.js";
 import { verifyTarget } from "./verify-stage.js";
 
-// Only the agent CLI (copilot) is faked, at node:child_process: a fix
+// Only the agent CLI (claude) is faked, at node:child_process: a fix
 // session is a process that acts out its prompt. The project's modules, git
 // and the verification commands all run for real. The repair review after
 // a passing fix loop finds no weakened test and is recorded apart, so
@@ -62,7 +62,7 @@ vi.mock("node:child_process", async (importOriginal) => {
   return {
     ...actual,
     spawn: (command: string, ...rest: unknown[]): ChildProcess => {
-      if (command !== "copilot") {
+      if (command !== "claude") {
         return Reflect.apply(actual.spawn, undefined, [command, ...rest]);
       }
       const args = rest[0] as string[];
@@ -142,8 +142,6 @@ describe("verifyTarget fix loop", () => {
     previousCwd = process.cwd();
     dir = mkdtempSync(path.join(tmpdir(), "yaawn-verify-stage-"));
     process.chdir(dir);
-    // Peak context is read from here, never from the user's own sessions.
-    vi.stubEnv("COPILOT_HOME", dir);
     execFileSync("git", ["init", "-q"], { stdio: "ignore" });
     // The repair review's read-only check needs a HEAD. No hooks and no
     // signing: the user's git config never runs in the test.
@@ -170,11 +168,11 @@ describe("verifyTarget fix loop", () => {
     writeFileSync(repairBlockPath, repairBlock);
     writeFileSync(repairReviewPromptPath, repairReviewPrompt);
     mkdirSync(".yaawn/plans", { recursive: true });
-    writeFileSync(settingsPath, JSON.stringify({ agents: { verify: "copilot" } }));
+    writeFileSync(settingsPath, JSON.stringify({ agents: { verify: "claude" } }));
     writeCommands(["true", failingCommand]);
     tail = [];
     handle = {
-      laneAgent: "copilot",
+      laneAgent: "claude",
       laneIssue: issue,
       usage: new Map(),
       current: null,
@@ -189,7 +187,6 @@ describe("verifyTarget fix loop", () => {
   });
 
   afterEach(() => {
-    vi.unstubAllEnvs();
     process.chdir(previousCwd);
     rmSync(dir, { recursive: true, force: true });
   });
@@ -519,18 +516,13 @@ describe("verifyTarget fix loop", () => {
       "verify-fix-1",
       "verify-fix-2",
     ]);
-    agent.sessions.forEach((args, index) =>
-      expect(argAfter(args, "--usage-output-file")).toContain(
-        `verify-fix-${index + 1}-usage`,
-      ),
-    );
   });
 
   it("runs a fix session on the model configured for the verify stage", async () => {
     writeFileSync(
       settingsPath,
       JSON.stringify({
-        agents: { verify: "copilot" },
+        agents: { verify: "claude" },
         models: { fix: "fix-model", verify: "verify-model" },
       }),
     );

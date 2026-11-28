@@ -77,12 +77,15 @@ const relaunchRun = "then relaunch the run";
 const loginCommands: Readonly<Record<AgentName | "gh", string>> = {
   claude: "run `claude auth login`",
   codex: "run `codex login`",
-  copilot: "run `copilot`, then `/login`",
   vibe: "run `vibe --setup`",
   gh: "run `gh auth login`",
 };
 
+// Callers pass only allow-listed names, so naming the tool echoes no free
+// text — as the agent.ts guards and lastingOutageText do.
 function expiredLoginText(tool: AgentName | "gh"): string {
+  if (!Object.hasOwn(loginCommands, tool))
+    return `${tool} login expired — log in to it again on this machine, ${relaunchRun}`;
   const expired = tool === "codex" ? "codex authentication expired" : `${tool} login expired`;
   return `${expired} — re-authentication needed: ${loginCommands[tool]} on this machine, ${relaunchRun}`;
 }

@@ -3,6 +3,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   AGENT_CLAUDE,
+  agents,
   CONFIG_DIR,
   fill,
   SETTINGS_FILE,
@@ -58,6 +59,17 @@ describe("run: help and version", () => {
       await harness.expectProjectEmpty();
     },
   );
+
+  it("lists exactly the registered agents for --agent in the help and no copilot", async () => {
+    const outcome = await harness.run(["--help"]);
+    const listed = /--agent <name>\s+Coding agent to check for the project, one of:\s+([^.]+)\./.exec(
+      outcome.stdout,
+    )?.[1];
+
+    expect(outcome.code).toBe(EXIT_OK);
+    expect(listed?.split(", ")).toEqual(agents());
+    expect(outcome.stdout).not.toMatch(/copilot/i);
+  });
 
   it.each(["-v", "--version"])("prints the version for %s", async (flag) => {
     const outcome = await harness.run([flag]);

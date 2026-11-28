@@ -267,12 +267,10 @@ describe("buildPrompt", () => {
   let previousCwd: string;
 
   const spec = (overrides: Partial<SessionSpec> = {}): SessionSpec => ({
-    agent: "copilot",
+    agent: "claude",
     target: { number: 96, title: "t", body: "", labels: [], blockedBy: [] },
     promptPath: stagePromptPath,
     kind: "verify",
-    nameSuffix: "-verify-fix-1",
-    sessionId: "id",
     label: "verify-fix-1",
     transcriptPath: "transcript",
     usagePath: "usage",

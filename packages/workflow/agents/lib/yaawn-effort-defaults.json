@@ -1,11 +1,4 @@
 {
-  "copilot": {
-    "implement": "high",
-    "summarize": "medium",
-    "review": "high",
-    "fix": "high",
-    "verify": "high"
-  },
   "claude": {
     "implement": "high",
     "summarize": "high",

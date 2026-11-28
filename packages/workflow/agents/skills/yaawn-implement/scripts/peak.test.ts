@@ -6,151 +6,18 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   codexPeak,
   codexWindowPeak,
-  copilotEventsPath,
-  copilotPeak,
   forEachVibeCallInWindow,
   vibeLastTurn,
   vibeWindowPeak,
   watchClaudePeak,
 } from "./peak.js";
-
-const usageRecord = (inputTokens: unknown, initiator?: string): string =>
-  JSON.stringify({
-    type: "session.usage_record",
-    data: { ...(initiator && { initiator }), usage: { inputTokens } },
-  });
-
-describe("copilotPeak", () => {
-  let dir: string;
-  let eventsPath: string;
-
-  beforeEach(() => {
-    dir = mkdtempSync(path.join(tmpdir(), "yaawn-peak-"));
-    eventsPath = path.join(dir, "events.jsonl");
-  });
-
-  afterEach(() => {
-    rmSync(dir, { recursive: true, force: true });
-  });
-
-  it("returns the largest inputTokens of main and sub-agent records", () => {
-    writeFileSync(
-      eventsPath,
-      [
-        JSON.stringify({ type: "session.start", data: {} }),
-        usageRecord(40_000),
-        usageRecord(130_000, "sub-agent"),
-        usageRecord(90_000),
-      ].join("\n") + "\n",
-    );
-
-    expect(copilotPeak(eventsPath)).toEqual({ tokens: 130_000, kind: "peak" });
-  });
-
-  it("refuses a symlink to an events log", () => {
-    const target = path.join(dir, "target.jsonl");
-    writeFileSync(target, usageRecord(50_000) + "\n");
-    symlinkSync(target, eventsPath);
-
-    expect(() => copilotPeak(eventsPath)).toThrow();
-  });
-
-  it("refuses a directory in place of the events log", () => {
-    mkdirSync(eventsPath);
-
-    expect(() => copilotPeak(eventsPath)).toThrow(/not a regular file/);
-  });
-
-  it("refuses a FIFO in place of the events log without blocking", () => {
-    execFileSync("mkfifo", [eventsPath]);
-
-    expect(() => copilotPeak(eventsPath)).toThrow(/not a regular file/);
-  });
-
-  it("skips a line over 1 MiB and still counts the lines after it", () => {
-    const oversized = JSON.stringify({
-      type: "session.usage_record",
-      data: { usage: { inputTokens: 999_999 } },
-      padding: "x".repeat(1024 * 1024),
-    });
-    writeFileSync(
-      eventsPath,
-      [usageRecord(10_000), oversized, usageRecord(20_000)].join("\n") + "\n",
-    );
-
-    expect(copilotPeak(eventsPath)).toEqual({ tokens: 20_000, kind: "peak" });
-  });
-
-  it("ignores non-numeric, negative and non-finite inputTokens", () => {
-    writeFileSync(
-      eventsPath,
-      [
-        usageRecord("900000"),
-        usageRecord(-5),
-        '{"type":"session.usage_record","data":{"usage":{"inputTokens":1e999}}}',
-        usageRecord(null),
-        "not json session.usage_record",
-        usageRecord(7_000),
-      ].join("\n"),
-    );
-
-    expect(copilotPeak(eventsPath)).toEqual({ tokens: 7_000, kind: "peak" });
-  });
-
-  it("throws when the events log is missing", () => {
-    expect(() => copilotPeak(eventsPath)).toThrow();
-  });
-
-  it("throws when the events log has no usage records", () => {
-    writeFileSync(
-      eventsPath,
-      JSON.stringify({ type: "session.start", data: {} }) + "\n",
-    );
-
-    expect(() => copilotPeak(eventsPath)).toThrow(/no usage records/);
-  });
-});
-
-describe("copilotEventsPath", () => {
-  const sessionId = "0f8fad5b-d9cb-469f-a165-70867728950e";
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
-  it("honours COPILOT_HOME", () => {
-    vi.stubEnv("COPILOT_HOME", "/tmp/copilot-home");
-
-    expect(copilotEventsPath(sessionId)).toBe(
-      path.join("/tmp/copilot-home", "session-state", sessionId, "events.jsonl"),
-    );
-  });
-
-  it("falls back to ~/.copilot without COPILOT_HOME", () => {
-    vi.stubEnv("COPILOT_HOME", "");
-
-    expect(copilotEventsPath(sessionId)).toBe(
-      path.join(homedir(), ".copilot", "session-state", sessionId, "events.jsonl"),
-    );
-  });
-
-  it.each([
-    "",
-    "../../etc",
-    "not-a-uuid",
-    `${sessionId}/../x`,
-    `${sessionId}\n`,
-  ])("rejects the non-UUID session id %j", (badId) => {
-    expect(() => copilotEventsPath(badId)).toThrow(/not a UUID/);
-  });
-});
 
 describe("vibeLastTurn", () => {
   let outputDir: string;
@@ -577,6 +444,47 @@ describe("codexPeak", () => {
     );
 
     expect(codexPeak(rolloutPath)).toEqual({ tokens: 130_000, kind: "peak" });
+  });
+
+  it("refuses a symlink to a rollout", () => {
+    const target = path.join(dir, "target.jsonl");
+    writeFileSync(target, codexTokenCount("2026-11-14T10:01:00.000Z", 50_000) + "\n");
+    symlinkSync(target, rolloutPath);
+
+    expect(() => codexPeak(rolloutPath)).toThrow();
+  });
+
+  it("refuses a directory in place of the rollout", () => {
+    mkdirSync(rolloutPath);
+
+    expect(() => codexPeak(rolloutPath)).toThrow(/not a regular file/);
+  });
+
+  it("refuses a FIFO in place of the rollout without blocking", () => {
+    execFileSync("mkfifo", [rolloutPath]);
+
+    expect(() => codexPeak(rolloutPath)).toThrow(/not a regular file/);
+  });
+
+  it("skips a line over 1 MiB and still counts the lines after it", () => {
+    const oversized = JSON.stringify({
+      type: "event_msg",
+      payload: {
+        type: "token_count",
+        info: { last_token_usage: { input_tokens: 999_999 } },
+      },
+      padding: "x".repeat(1024 * 1024),
+    });
+    writeFileSync(
+      rolloutPath,
+      [
+        codexTokenCount("2026-11-14T10:01:00.000Z", 10_000),
+        oversized,
+        codexTokenCount("2026-11-14T10:02:00.000Z", 20_000),
+      ].join("\n") + "\n",
+    );
+
+    expect(codexPeak(rolloutPath)).toEqual({ tokens: 20_000, kind: "peak" });
   });
 
   it("throws when the rollout has no token_count event", () => {

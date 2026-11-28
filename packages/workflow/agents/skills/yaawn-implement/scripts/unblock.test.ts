@@ -43,10 +43,10 @@ describe("unblockLine for an outside cause", () => {
     expect(
       unblockLine({
         kind: "outside",
-        cause: { kind: "lasting-outage", tool: "copilot" },
+        cause: { kind: "lasting-outage", tool: "codex" },
       }),
     ).toBe(
-      "**To unblock:** copilot stayed unreachable for about an hour — check its service status and this machine's network, then relaunch the run",
+      "**To unblock:** codex stayed unreachable for about an hour — check its service status and this machine's network, then relaunch the run",
     );
   });
 

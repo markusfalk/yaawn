@@ -137,7 +137,7 @@ describe("killProcessGroupByPid", () => {
   });
 });
 
-const agents = ["copilot", "claude", "vibe"] as const;
+const agents = ["claude", "vibe"] as const;
 
 interface FakeSystem {
   ps?: string;
@@ -165,7 +165,7 @@ describe("findLeftoverAgentSessions", () => {
     const run = fakeRunner({
       ps: [
         "  101 /usr/local/bin/claude",
-        "  102 copilot",
+        "  102 vibe",
         "  103 node",
         "  104 /bin/zsh",
       ].join("\n"),
@@ -176,7 +176,7 @@ describe("findLeftoverAgentSessions", () => {
 
     expect(sessions).toEqual([
       { pid: 101, agent: "claude", cwd: "/wt/a", worktree: "/wt/a" },
-      { pid: 102, agent: "copilot", cwd: "/wt/a/src", worktree: "/wt/a" },
+      { pid: 102, agent: "vibe", cwd: "/wt/a/src", worktree: "/wt/a" },
     ]);
   });
 
@@ -246,7 +246,7 @@ describe("findLeftoverAgentSessions", () => {
 
   it("throws when lsof cannot run", async () => {
     const run = fakeRunner({
-      ps: "  401 copilot",
+      ps: "  401 vibe",
       lsofError: errorWithCode("ENOENT"),
     });
 

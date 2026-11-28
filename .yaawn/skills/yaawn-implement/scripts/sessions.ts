@@ -26,11 +26,7 @@ import {
   usageLimitWaitMs,
 } from "./session-retry.js";
 import type { ReviewTurn } from "./session-files.js";
-import {
-  type SessionHandle,
-  type SessionSpec,
-  sessionName,
-} from "./session-specs.js";
+import type { SessionHandle, SessionSpec } from "./session-specs.js";
 import {
   clearUsageReport,
   readPeakContext,
@@ -100,10 +96,7 @@ function startSession(
   const command = agentCli(spec.agent, {
     kind: spec.kind,
     prompt: buildPrompt(spec),
-    name: `${sessionName(spec.target)}${spec.nameSuffix}`,
-    transcriptPath: spec.transcriptPath,
     usagePath: spec.usagePath,
-    sessionId: spec.sessionId,
     workingDirectory: process.cwd(),
   });
   const session = spawn(command.binary, command.args, {
@@ -112,9 +105,7 @@ function startSession(
     env: { ...process.env, ...command.env },
   });
   if (command.stdin !== null) writePrompt(session.stdin, command.stdin, tail);
-  if (command.transcriptFromStdout) {
-    writeTranscript(session.stdout, spec.transcriptPath, tail);
-  }
+  writeTranscript(session.stdout, spec.transcriptPath, tail);
   keepTail(session.stdout, tail);
   keepTail(session.stderr, tail);
   keepTail(session.stderr, output.errorLines, sessionEvidenceLimits);

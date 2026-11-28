@@ -2,12 +2,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { agentNames } from "../../../lib/yaawn-agents.js";
 import { laneMetricsPath } from "./metrics.js";
 import { type ReviewState, type StoredTurn, writeReviewState } from "./review-state.js";
 import type { SessionHandle, SessionSpec } from "./session-specs.js";
 import {
   noteReviewAtLaunch,
   noteReviewStored,
+  readPeakContext,
   recordUsage,
   reportLaneMetric,
   writeLaneFile,
@@ -112,7 +114,7 @@ describe("recordUsage", () => {
       usagePath: path.join(codexHome, "missing-usage.json"),
     } as unknown as SessionSpec;
     const handle: SessionHandle = {
-      laneAgent: "copilot",
+      laneAgent: "vibe",
       laneIssue: 134,
       usage: new Map(),
       current: null,
@@ -128,6 +130,46 @@ describe("recordUsage", () => {
     expect(handle.usage.get(134)).toEqual([
       expect.objectContaining({ session: "review-1", usage: null, agent: "claude" }),
     ]);
+  });
+});
+
+// The fragment readPeakContext reports for an agent it cannot read.
+const noPeakReader = /no peak reader/;
+
+describe("readPeakContext", () => {
+  let codexHome: string;
+
+  beforeEach(() => {
+    codexHome = mkdtempSync(path.join(tmpdir(), "yaawn-codex-home-"));
+    vi.stubEnv("CODEX_HOME", codexHome);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(codexHome, { recursive: true, force: true });
+  });
+
+  const peakTail = (agent: string): string => {
+    const spec = {
+      agent,
+      target: { number: 134, title: "Peak", body: "", labels: [], blockedBy: [] },
+      label: "review-1",
+      usagePath: path.join(codexHome, "missing-usage"),
+    } as unknown as SessionSpec;
+    const tail: string[] = [];
+
+    readPeakContext(spec, () => ({ tokens: 1_000, kind: "peak" }), tail, 1_000);
+
+    return tail.join("\n");
+  };
+
+  it("reports a missing peak reader for an agent outside the registry", () => {
+    expect(peakTail("retired-agent")).toMatch(noPeakReader);
+  });
+
+  // A registry agent's peak may be missing here; only a missing reader fails.
+  it.each(agentNames)("has a peak reader for the registry agent %s", (agent) => {
+    expect(peakTail(agent)).not.toMatch(noPeakReader);
   });
 });
 
@@ -161,7 +203,7 @@ describe("reportLaneMetric", () => {
   });
 
   it("adds a failed lane's cause, stage and stage agent to its metrics file", () => {
-    reportLaneMetric(134, outcome("failed"), "copilot", {
+    reportLaneMetric(134, outcome("failed"), "vibe", {
       cause: "weakened-test",
       stage: "fix",
       stageAgent: "claude",
@@ -170,7 +212,7 @@ describe("reportLaneMetric", () => {
     expect(laneFile()).toEqual({
       issue: 134,
       state: "failed",
-      agent: "copilot",
+      agent: "vibe",
       cause: "weakened-test",
       stage: "fix",
       stageAgent: "claude",
@@ -179,9 +221,9 @@ describe("reportLaneMetric", () => {
   });
 
   it("adds no failure to a done lane's metrics file", () => {
-    reportLaneMetric(134, outcome("done"), "copilot", null);
+    reportLaneMetric(134, outcome("done"), "vibe", null);
 
-    expect(laneFile()).toEqual({ issue: 134, state: "done", agent: "copilot", sessions: [] });
+    expect(laneFile()).toEqual({ issue: 134, state: "done", agent: "vibe", sessions: [] });
   });
 });
 
@@ -269,7 +311,7 @@ describe("the lane's review in its metrics file", () => {
   });
 
   const handle = (): SessionHandle => ({
-    laneAgent: "copilot",
+    laneAgent: "vibe",
     laneIssue: 134,
     usage: new Map(),
     current: null,
@@ -301,7 +343,7 @@ describe("the lane's review in its metrics file", () => {
   it("writes the review of a finished review into the lane's final write", () => {
     writeReviewState(134, finishedState);
 
-    reportLaneMetric(134, outcome("done"), "copilot", null);
+    reportLaneMetric(134, outcome("done"), "vibe", null);
 
     expect(laneFile().review).toEqual({
       cycles: 1,
@@ -374,9 +416,9 @@ describe("the lane's review in its metrics file", () => {
   it("writes the lane's metrics file without a review when the stored position is invalid", () => {
     writeFileSync(".yaawn/plans/yaawn-134-review-state.json", "{not json");
 
-    reportLaneMetric(134, outcome("done"), "copilot", null);
+    reportLaneMetric(134, outcome("done"), "vibe", null);
 
-    expect(laneFile()).toEqual({ issue: 134, state: "done", agent: "copilot", sessions: [] });
+    expect(laneFile()).toEqual({ issue: 134, state: "done", agent: "vibe", sessions: [] });
   });
 
   describe("on a relaunch", () => {
@@ -398,7 +440,7 @@ describe("the lane's review in its metrics file", () => {
       writeReviewState(134, continuedToEnd);
       noteReviewStored(134, false);
 
-      reportLaneMetric(134, outcome("done"), "copilot", null);
+      reportLaneMetric(134, outcome("done"), "vibe", null);
 
       expect(laneFile().review).toEqual({
         cycles: 2,
@@ -422,7 +464,7 @@ describe("the lane's review in its metrics file", () => {
       writeReviewState(134, finishedState);
       noteReviewAtLaunch(134);
 
-      reportLaneMetric(134, outcome("done"), "copilot", null);
+      reportLaneMetric(134, outcome("done"), "vibe", null);
 
       expect(laneFile()).not.toHaveProperty("review");
     });
@@ -432,7 +474,7 @@ describe("the lane's review in its metrics file", () => {
       noteReviewAtLaunch(134);
       noteReviewStored(134, true);
 
-      reportLaneMetric(134, outcome("done"), "copilot", null);
+      reportLaneMetric(134, outcome("done"), "vibe", null);
 
       expect((laneFile().review as { turns: unknown[] }).turns).toHaveLength(2);
     });

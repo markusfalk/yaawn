@@ -133,7 +133,7 @@ describe("commitMetricsChanges", () => {
   it("never stages the git-ignored step markers", () => {
     const markers = path.join(worktree, ".yaawn", "metrics", "step-markers");
     mkdirSync(markers, { recursive: true });
-    writeFileSync(path.join(markers, "copilot-design"), "{}\n");
+    writeFileSync(path.join(markers, "claude-design"), "{}\n");
     writeRunLine(worktree);
 
     commitInWorktree("design", 115);

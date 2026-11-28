@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 /*
  * Release checks on the payload as it lands in .yaawn/ of a project:
- * Claude Code scopes an instruction by paths:, Copilot by applyTo:, so
+ * Claude Code scopes an instruction by paths:, Vibe and Codex by applyTo:, so
  * both must name the same globs; and every path the payload names must
  * resolve inside .yaawn/, whichever agent folder an agent reads it from.
  */

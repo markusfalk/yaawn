@@ -1,4 +1,4 @@
-export { UnmanagedLinkError } from "./errors.js";
+export { MissingLinkLayoutError, UnmanagedLinkError } from "./errors.js";
 export { linkAgents } from "./install.js";
 export {
   countLinkFailures,

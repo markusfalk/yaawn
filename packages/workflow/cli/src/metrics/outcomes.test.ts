@@ -37,7 +37,7 @@ function implementRun(issue: number, branch: string): string {
     issue,
     step: "implement",
     state: "done",
-    agent: "copilot",
+    agent: "claude",
     branch,
     sessions: [],
   });

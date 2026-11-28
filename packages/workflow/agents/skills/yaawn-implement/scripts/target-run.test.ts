@@ -42,7 +42,7 @@ const boundary = vi.hoisted(() => {
     issueLabels: [] as string[],
     agentPrompts: [] as string[],
     // The agent binaries `which` finds.
-    installed: ["copilot"] as string[],
+    installed: ["vibe"] as string[],
     // gh's stderr for every issue fetch after the run's first one (the LLM
     // plan fetches), or null when they succeed.
     planFetchError: null as string | null,
@@ -126,7 +126,7 @@ vi.mock("node:child_process", async (importOriginal) => {
   };
 
   // No real agent CLI ever starts, whichever stage agent is saved.
-  const agentBinaries = ["copilot", "claude", "vibe", "codex"];
+  const agentBinaries = ["claude", "vibe", "codex"];
 
   return {
     ...actual,
@@ -309,14 +309,14 @@ describe("alreadyDone", () => {
   });
 });
 
-// Every stage runs on the copilot the boundary acts out.
-const copilotStages = {
+// Every stage runs on Vibe, the agent the boundary acts out.
+const vibeStages = {
   agents: {
-    implement: "copilot",
-    summarize: "copilot",
-    review: "copilot",
-    fix: "copilot",
-    verify: "copilot",
+    implement: "vibe",
+    summarize: "vibe",
+    review: "vibe",
+    fix: "vibe",
+    verify: "vibe",
   },
 };
 
@@ -456,7 +456,7 @@ describe("run", { timeout: 30_000 }, () => {
   const saveReviewSettings = (review: object): void =>
     writeFileSync(
       ".yaawn/yaawn-settings.json",
-      JSON.stringify({ ...copilotStages, ...review }),
+      JSON.stringify({ ...vibeStages, ...review }),
     );
 
   const target = (number: number, blockedBy: number[] = []): Issue => ({
@@ -468,7 +468,7 @@ describe("run", { timeout: 30_000 }, () => {
   });
 
   const laneHandle = (): SessionHandle => ({
-    laneAgent: "copilot",
+    laneAgent: "vibe",
     laneIssue: 97,
     usage: new Map(),
     current: null,
@@ -483,7 +483,7 @@ describe("run", { timeout: 30_000 }, () => {
   // block in the lane result the run wrote.
   const handedOnCause = async (): Promise<{ id: string | null; line: string | undefined }> => {
     const outcome = await runInOrder([target(97)], laneHandle());
-    reportFinalResult(97, outcome, "copilot", false);
+    reportFinalResult(97, outcome, "vibe", false);
     return {
       id: targetCause(outcome.states.get(97) ?? "pending", outcome.blockers.get(97)),
       line: lastLineOf(laneResultText(), 97),
@@ -495,16 +495,14 @@ describe("run", { timeout: 30_000 }, () => {
     boundary.agentPrompts = [];
     boundary.actOut = actLikeAgent;
     boundary.exitDelayMs = () => 0;
-    boundary.installed = ["copilot"];
+    boundary.installed = ["vibe"];
     boundary.planFetchError = null;
     boundary.issueViews = 0;
     previousCwd = process.cwd();
     dir = mkdtempSync(path.join(tmpdir(), "yaawn-run-"));
     process.chdir(dir);
-    // Peak context is read from here, never from the user's own sessions.
-    vi.stubEnv("COPILOT_HOME", dir);
     // Signed in through the environment, so no sign-in probe reaches the system.
-    vi.stubEnv("COPILOT_GITHUB_TOKEN", "test-token");
+    vi.stubEnv("MISTRAL_API_KEY", "test-token");
     vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
     git(["init", "-q"]);
     mkdirSync(assetsDir, { recursive: true });
@@ -513,7 +511,7 @@ describe("run", { timeout: 30_000 }, () => {
     );
     mkdirSync(".yaawn/plans", { recursive: true });
     writeFileSync(".yaawn/plans/yaawn-97-progress.md", "- [x] Step 1\n");
-    writeFileSync(".yaawn/yaawn-settings.json", JSON.stringify(copilotStages));
+    writeFileSync(".yaawn/yaawn-settings.json", JSON.stringify(vibeStages));
     commitAll();
     // The implemented change the review covers.
     writeFileSync("feature.txt", "implemented\n");
@@ -678,7 +676,7 @@ describe("run", { timeout: 30_000 }, () => {
     writeFileSync(
       ".yaawn/yaawn-settings.json",
       JSON.stringify({
-        ...copilotStages,
+        ...vibeStages,
         reviewPerspectives: { security: false, accessibility: false, api: "off" },
       }),
     );
@@ -1070,7 +1068,7 @@ describe("run", { timeout: 30_000 }, () => {
   });
 
   it("stops at run start with a re-run-setup hint when a stage has no saved agent", async () => {
-    const { review: _unsaved, ...agents } = copilotStages.agents;
+    const { review: _unsaved, ...agents } = vibeStages.agents;
     saveAgents(agents);
 
     const succeeded = await run(97, false);
@@ -1083,7 +1081,7 @@ describe("run", { timeout: 30_000 }, () => {
   });
 
   it("stops before the review stage naming the stage and its agent when that agent is not installed", async () => {
-    saveAgents({ ...copilotStages.agents, review: "claude" });
+    saveAgents({ ...vibeStages.agents, review: "claude" });
 
     const succeeded = await run(97, false);
 
@@ -1099,7 +1097,7 @@ describe("run", { timeout: 30_000 }, () => {
   });
 
   it("hands on the agent-not-ready cause its To-unblock line names when a stage's agent is not installed", async () => {
-    saveAgents({ ...copilotStages.agents, review: "claude" });
+    saveAgents({ ...vibeStages.agents, review: "claude" });
 
     expect(await handedOnCause()).toEqual({
       id: "agent-not-ready",
@@ -1266,7 +1264,7 @@ describe("run", { timeout: 30_000 }, () => {
         "**To unblock:** gh login expired — re-authentication needed: run `gh auth login` on this machine, then relaunch the run";
 
       const outcome = await runInOrder([target(97), target(98)], laneHandle());
-      reportFinalResult(97, outcome, "copilot", false);
+      reportFinalResult(97, outcome, "vibe", false);
 
       const result = laneResultText();
       expect({
@@ -2487,7 +2485,7 @@ describe("run", { timeout: 30_000 }, () => {
     });
 
     it("records a stage whose agent was not ready as not run", async () => {
-      saveAgents({ ...copilotStages.agents, review: "claude" });
+      saveAgents({ ...vibeStages.agents, review: "claude" });
 
       await run(97, false);
 
@@ -2514,7 +2512,7 @@ describe("run", { timeout: 30_000 }, () => {
     });
 
     it("records every stage of a target after a stopped run as skipped", async () => {
-      saveAgents({ ...copilotStages.agents, review: "claude" });
+      saveAgents({ ...vibeStages.agents, review: "claude" });
 
       const outcome = await runInOrder([target(97), target(98)], laneHandle());
 
@@ -2528,7 +2526,7 @@ describe("run", { timeout: 30_000 }, () => {
 describe("laneResult without a lane result file", () => {
   const failedLane = (stage: LaneRun["stage"]): LaneRun => ({
     lane: { issue: 97, targets: [], title: "Issue 97", labels: [] },
-    agent: "copilot",
+    agent: "vibe",
     debug: false,
     worktree: "/nonexistent",
     branch: "yaawn/97-slug",

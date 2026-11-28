@@ -26,13 +26,14 @@ export default tseslint.config(
       "node_modules/",
       ".agents/",
       ".yaawn/",
-      // Lint only the published agents payload, the installer and the issue-template test — what tsconfig.json type-checks.
+      // Lint only the published agents payload, the installer and the package-root tests — what tsconfig.json type-checks.
       "packages/*",
       "!packages/workflow/",
       "packages/workflow/*",
       "!packages/workflow/agents/",
       "!packages/workflow/cli/",
       "!packages/workflow/issue-templates.test.ts",
+      "!packages/workflow/shipped-surfaces.test.ts",
       "docs/",
       "tmp/",
     ],

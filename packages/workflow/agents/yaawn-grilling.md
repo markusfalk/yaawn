@@ -68,8 +68,6 @@ Never ask grilling questions in plain text. Use your agent's interactive ask too
 | ------------------------- | ----------------------------------------- |
 | Vibe                      | `ask_user_question`                       |
 | Claude Code               | `AskUserQuestion`                         |
-| GitHub Copilot CLI        | `ask_user`                                |
-| GitHub Copilot in VS Code | `vscode_askQuestions`                     |
 | Other agents              | use your interactive question/prompt tool |
 
 For each question:

@@ -21,7 +21,6 @@ import {
   type TokenCount,
   addTokens,
   claudeTokens,
-  copilotTokens,
   fieldsOf,
   nonNegative,
   optionalCount,
@@ -30,10 +29,10 @@ import {
   vibeTokens,
 } from "../../../lib/yaawn-tokens.js";
 
-// Token usage per agent session. Copilot writes it to --usage-output-file,
-// Vibe to export.json in --output-dir, Claude only to stdout as the last
-// stream-json "result" event, Codex only to its own session rollout under
-// $CODEX_HOME/sessions as token_count events.
+// Token usage per agent session. Vibe writes it to export.json in
+// --output-dir, Claude only to stdout as the last stream-json "result" event,
+// Codex only to its own session rollout under $CODEX_HOME/sessions as
+// token_count events.
 
 // Vibe and Codex report one total for the session, without a subagent split.
 export type Usage =
@@ -51,7 +50,6 @@ export interface NamedSessionUsage {
 
 const maxUsageFileBytes = 1024 * 1024;
 const vibeExportFile = "export.json";
-const copilotMainAgent = "main";
 const claudeResultMarker = '"type":"result"';
 const compactNumber = new Intl.NumberFormat("en", {
   notation: "compact",
@@ -70,32 +68,6 @@ function perModel(value: unknown, label: string): Fields[] {
   return Object.entries(fieldsOf(value, label)).map(([model, metrics]) =>
     fieldsOf(metrics, model),
   );
-}
-
-// Per-model inputTokens already include cache reads and writes.
-function copilotAgentTokens(metrics: unknown, agent: string): TokenCount {
-  return sumTokens(
-    perModel(fieldsOf(metrics, agent).modelMetrics, `${agent}.modelMetrics`).map(
-      (model) => copilotTokens(model.usage),
-    ),
-  );
-}
-
-// agentMetrics holds "main" and one entry per subagent.
-export function copilotUsage(report: unknown): Usage {
-  const agents = Object.entries(
-    fieldsOf(fieldsOf(report, "report").agentMetrics, "agentMetrics"),
-  ).map(([agent, metrics]) => ({
-    isMain: agent === copilotMainAgent,
-    tokens: copilotAgentTokens(metrics, agent),
-  }));
-  const tokensOf = (isMain: boolean): TokenCount =>
-    sumTokens(
-      agents
-        .filter((agent) => agent.isMain === isMain)
-        .map((agent) => agent.tokens),
-    );
-  return { mainAgent: tokensOf(true), subagents: tokensOf(false) };
 }
 
 // The event's usage covers only the main agent loop; modelUsage covers the
@@ -196,7 +168,7 @@ export function readSessionUsage(
   if (agent === "vibe") {
     return vibeUsage(readUsageFile(path.join(usagePath, vibeExportFile)));
   }
-  return copilotUsage(readUsageFile(usagePath));
+  throw new Error(`no usage reader for the ${agent} agent`);
 }
 
 function allAgentsTokens(usage: Usage): TokenCount {

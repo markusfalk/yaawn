@@ -44,7 +44,7 @@ const writeSettings = (folder: string, content: string): void => {
 };
 
 const settingsWith = (value: unknown): string =>
-  JSON.stringify({ agent: "copilot", [pullRequestSettingKey]: value });
+  JSON.stringify({ agent: "claude", [pullRequestSettingKey]: value });
 
 const porcelainFor = (mainBranch: string): string =>
   [
@@ -98,7 +98,7 @@ describe("pullRequestEnabledIn", () => {
   });
 
   it("is disabled when the key is missing", () => {
-    expect(pullRequestEnabledIn(JSON.stringify({ agent: "copilot" }))).toBe(false);
+    expect(pullRequestEnabledIn(JSON.stringify({ agent: "claude" }))).toBe(false);
   });
 
   it.each([

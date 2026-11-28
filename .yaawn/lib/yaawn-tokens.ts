@@ -56,17 +56,6 @@ export function subtractTokens(total: TokenCount, part: TokenCount): TokenCount 
   };
 }
 
-// One Copilot usage object (a model's usage, or one usage record): its
-// inputTokens already include cache reads and writes.
-export function copilotTokens(usage: unknown): TokenCount {
-  const fields = fieldsOf(usage, "usage");
-  return {
-    inputTokens: nonNegative(fields.inputTokens, "inputTokens"),
-    cachedTokens: optionalCount(fields.cacheReadTokens, "cacheReadTokens"),
-    outputTokens: nonNegative(fields.outputTokens, "outputTokens"),
-  };
-}
-
 // One Vibe usage object (a session export or one journaled call): its
 // snake_case input_tokens already include cached_input_tokens.
 export function vibeTokens(usage: unknown): TokenCount {
