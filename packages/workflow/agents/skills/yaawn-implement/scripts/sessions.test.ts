@@ -520,6 +520,46 @@ describe("runSession", () => {
       ]);
     });
 
+    it("announces the pause as a wait marker with the stated reset, so the launcher can print it", async () => {
+      spawned.outcomes = [
+        {
+          code: 1,
+          stderr:
+            "ERROR: You've hit your usage limit. Upgrade to Pro or try again at Nov 14th, 2026 3:45 AM.",
+        },
+        { code: 0 },
+      ];
+      const log = vi.fn();
+      vi.spyOn(console, "log").mockImplementation(log);
+      try {
+        const code = await runSession(sessionOf("codex"), [], handleOf("codex"), clock);
+
+        expect(code).toBe(0);
+        expect(log).toHaveBeenCalledWith(
+          `yaawn-wait: 134 codex usage-limit ${new Date(2026, 10, 14, 3, 45).getTime()} implement`,
+        );
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
+
+    it("announces an outage wait as a wait marker without a reset", async () => {
+      spawned.outcomes = [
+        { code: 1, stderr: "ERROR: exceeded retry limit, last status: 503 Service Unavailable" },
+        { code: 0 },
+      ];
+      const log = vi.fn();
+      vi.spyOn(console, "log").mockImplementation(log);
+      try {
+        const code = await runSession(sessionOf("codex"), [], handleOf("codex"), clock);
+
+        expect(code).toBe(0);
+        expect(log).toHaveBeenCalledWith("yaawn-wait: 134 codex outage 0 implement");
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
+
     it("waits out a stated reset more than 5 hours away, then runs the session again", async () => {
       spawned.outcomes = [
         { code: 1, stderr: "ERROR: You've hit your usage limit. Try again in 2 days 3 hours." },

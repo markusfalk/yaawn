@@ -192,102 +192,18 @@ function allAgentsTokens(usage: Usage): TokenCount {
     : addTokens(usage.mainAgent, usage.subagents);
 }
 
-// Splits only when every session reported the split.
-function totalUsage(reported: Usage[]): Usage {
-  const split = reported.flatMap((usage) =>
-    "allAgents" in usage ? [] : [usage],
-  );
-  if (split.length < reported.length) {
-    return { allAgents: sumTokens(reported.map(allAgentsTokens)) };
-  }
-  return {
-    mainAgent: sumTokens(split.map((usage) => usage.mainAgent)),
-    subagents: sumTokens(split.map((usage) => usage.subagents)),
-  };
-}
-
 function formatTokens(tokens: TokenCount): string {
   const format = (count: number): string => compactNumber.format(count);
   return `${format(tokens.inputTokens)} input (${format(tokens.cachedTokens)} cached), ${format(tokens.outputTokens)} output`;
 }
 
-function agentLines(usage: Usage): string[] {
-  if ("allAgents" in usage) {
-    return [
-      `all agents: ${formatTokens(usage.allAgents)} (no subagent split reported)`,
-    ];
-  }
-  return [
-    `main agent: ${formatTokens(usage.mainAgent)}`,
-    `subagents: ${formatTokens(usage.subagents)}`,
-  ];
-}
-
-// A markdown list under "<label>:", e.g.
-//   tokens:
-//   - main agent: 54.8K input (44.6K cached), 155 output
-//   - subagents: 4.5K input (0 cached), 5 output
-// null when no session ran.
-export function usageBlock(
-  label: string,
-  sessions: SessionUsage[],
-): string | null {
-  if (sessions.length === 0) return null;
-  const reported = sessions.filter((usage): usage is Usage => usage !== null);
-  const missing = sessions.length - reported.length;
-  const lines = reported.length > 0 ? agentLines(totalUsage(reported)) : [];
-  if (missing > 0) {
-    lines.push(`${missing} of ${sessions.length} sessions reported no usage`);
-  }
-  return [`${label}:`, ...lines.map((line) => `- ${line}`)].join("\n");
-}
-
 // One line with the tokens of every session that reported usage summed,
 // e.g. "3.2K input (1.5K cached), 35 output"; "no usage reported" when none
-// did. null when no session ran.
+// did. null when no session ran. The lane result shows this summed form in
+// its tables' Tokens cells only — never a per-session list.
 export function usageLine(sessions: SessionUsage[]): string | null {
   if (sessions.length === 0) return null;
   const reported = sessions.filter((usage): usage is Usage => usage !== null);
   if (reported.length === 0) return "no usage reported";
   return formatTokens(sumTokens(reported.map(allAgentsTokens)));
-}
-
-function nestedLines(lines: string[]): string[] {
-  return lines.map((line) => `  - ${line}`);
-}
-
-function sessionEntry({ session, usage }: NamedSessionUsage): string[] {
-  if (usage === null) return [`- ${session}: no usage reported`];
-  return [`- ${session}:`, ...nestedLines(agentLines(usage))];
-}
-
-function totalEntry(sessions: SessionUsage[]): string[] {
-  const block = usageBlock("total", sessions);
-  if (block === null) return [];
-  const [heading, ...lines] = block.split("\n");
-  return [`- ${heading}`, ...lines.map((line) => `  ${line}`)];
-}
-
-// A markdown list under "<label>:" with one entry per session, in run
-// order, and the summed total last, e.g.
-//   tokens:
-//   - overnight-session-1:
-//     - main agent: 54.8K input (44.6K cached), 155 output
-//     - subagents: 4.5K input (0 cached), 5 output
-//   - review-1: no usage reported
-//   - total:
-//     - main agent: 54.8K input (44.6K cached), 155 output
-//     - subagents: 4.5K input (0 cached), 5 output
-//     - 1 of 2 sessions reported no usage
-// null when no session ran.
-export function sessionUsageBlock(
-  label: string,
-  sessions: NamedSessionUsage[],
-): string | null {
-  if (sessions.length === 0) return null;
-  return [
-    `${label}:`,
-    ...sessions.flatMap(sessionEntry),
-    ...totalEntry(sessions.map((named) => named.usage)),
-  ].join("\n");
 }

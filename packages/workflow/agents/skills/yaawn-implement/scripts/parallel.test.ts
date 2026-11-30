@@ -216,6 +216,51 @@ describe("watchStages: the progress line of a lane's stage and review turn", () 
   });
 });
 
+describe("watchStages: the pause line of a lane's waited-out session", () => {
+  const log = untaggedStageLog();
+
+  it("prints the pause with the resume time as a top-level line, without moving the stage", async () => {
+    const run = startedLane();
+
+    await laneOutput(run, [
+      "yaawn-stage: 51 review",
+      "yaawn-wait: 51 claude usage-limit 1800000000000 review-security-c1-1 retry 1",
+    ]);
+
+    expect(log).toHaveBeenLastCalledWith(
+      expect.stringMatching(
+        /^#51 review-security-c1-1 retry 1 paused — hit claude's usage limit, resumes at 2027-01-15T08:00:00\.000Z \(in \d+h( \d+m)?\), then runs again$/,
+      ),
+    );
+    expect(run.result.split("\n")[0]).toBe("#51 running — stage review");
+  });
+
+  it("prints an outage pause without a resume time", async () => {
+    await laneOutput(startedLane(), ["yaawn-wait: 51 gh outage 0 plan fetch"]);
+
+    expect(log).toHaveBeenLastCalledWith(
+      "#51 plan fetch paused — hit a gh outage — waiting, then runs again",
+    );
+  });
+
+  it("prints a usage-limit pause without a resume time when no reset was stated", async () => {
+    await laneOutput(startedLane(), ["yaawn-wait: 51 codex usage-limit 0 implement"]);
+
+    expect(log).toHaveBeenLastCalledWith(
+      "#51 implement paused — hit codex's usage limit — waiting, then runs again",
+    );
+  });
+
+  it("ignores a wait marker of another issue or with an unknown tool", async () => {
+    await laneOutput(startedLane(), [
+      "yaawn-wait: 52 claude usage-limit 0 plan fetch",
+      "yaawn-wait: 51 nosuchtool usage-limit 0 plan fetch",
+    ]);
+
+    expect(log).not.toHaveBeenCalled();
+  });
+});
+
 describe("watchStages: the agent tag on a lane's stage lines", () => {
   let scratch: string;
   let mainCopyDir: string;

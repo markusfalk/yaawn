@@ -46,6 +46,7 @@ import {
   stageMarker,
   stepMarker,
   unblockMarker,
+  waitMarker,
 } from "./stages.js";
 import { type Blocker, unblockLineNote } from "./unblock.js";
 import { watchResultEvent } from "./usage.js";
@@ -186,7 +187,7 @@ async function waitUnlessAborted(ms: number, signal: AbortSignal): Promise<void>
 
 const realClock: RetryClock = { now: () => Date.now(), wait: waitUnlessAborted };
 
-type WaitableCause = Extract<ClassifiedCause, { kind: "usage-limit" | "outage" }>;
+export type WaitableCause = Extract<ClassifiedCause, { kind: "usage-limit" | "outage" }>;
 
 // Waits out a usage limit or an outage before the same session (or gh call)
 // runs again. A usage limit is waited out however long it lasts; an outage
@@ -281,6 +282,7 @@ export async function runSession(
       return output.code;
     }
     tail.push(waitLine(attempt.label, spec.agent, cause));
+    announceWait(handle, attempt.label, spec.agent, cause);
     const runAgain = await waiter.waitOut(cause, spec.agent, spec.label);
     if (!runAgain) return handle.outsideCause ? output.code : null;
   }
@@ -583,6 +585,25 @@ export function announceFinding(handle: SessionHandle, finding: number, text: st
 // and hint — never a To-unblock line an agent-written summary holds.
 export function announceUnblock(handle: SessionHandle, blocker: Blocker): void {
   console.log(unblockMarker(handle.laneIssue, unblockLineNote(blocker)));
+}
+
+// Printed when a session (or gh call) hits a usage limit or an outage and the
+// run waits it out, so the launcher's progress line shows the pause and, for a
+// stated reset, when the session resumes.
+export function announceWait(
+  handle: SessionHandle,
+  label: string,
+  tool: AgentName | "gh",
+  cause: WaitableCause,
+): void {
+  console.log(
+    waitMarker(handle.laneIssue, {
+      tool,
+      kind: cause.kind,
+      resetAt: cause.kind === "usage-limit" ? cause.resetAt : null,
+      label,
+    }),
+  );
 }
 
 export function recordExitCode(

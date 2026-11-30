@@ -4,7 +4,6 @@ import type { Issue } from "../../../lib/yaawn-issues.js";
 import { isPrototype } from "../../../lib/yaawn-worktree-names.js";
 import {
   type FailureCause,
-  type RunOptions,
   type Suite,
   type VerifyOvernightRecord,
   allPassed,
@@ -50,7 +49,7 @@ import {
 } from "./session-files.js";
 import { classifyCommandFailure, outsideCauseLine } from "./session-retry.js";
 import { type SessionHandle, verifyFixSession } from "./session-specs.js";
-import { recordExitCode, runSession } from "./sessions.js";
+import { announceStep, recordExitCode, runSession } from "./sessions.js";
 import {
   type Blocker,
   type StuckPoint,
@@ -84,6 +83,14 @@ interface CommandFailure {
   cause?: FailureCause;
   // Null when the log could not be read.
   problems: number | null;
+}
+
+// The values one verify stage run passes unchanged to every attempt.
+interface VerifyRun {
+  target: Issue;
+  suites: Suite[];
+  tail: string[];
+  handle: SessionHandle;
 }
 
 // Records what stopped the stage for the target's result.
@@ -129,17 +136,28 @@ export function verificationPending(target: Issue): boolean {
   }
 }
 
+// The verify step text of a command: a rerun after a fix session or a merge
+// of main names its attempt, so the reader sees the run is retrying.
+const commandStepText = (command: string, attempt: number): string =>
+  attempt === 1 ? command : `${command} (attempt ${attempt})`;
+
+// The verify step text of a fix session, announced under the failed command.
+const fixSessionStepText = (fix: number): string =>
+  `fixing the failed command, fix session ${fix}`;
+
 // Stops at the first failing command; later commands stay unrecorded. An
-// interrupted command counts as failed, never as passed.
+// interrupted command counts as failed, never as passed. Each command is
+// announced as a verify step as it starts.
 async function runSuites(
-  issue: number,
-  suites: Suite[],
-  tail: string[],
-  options: RunOptions,
+  { target, suites, tail, handle }: VerifyRun,
+  attempt: number,
 ): Promise<CommandFailure | null> {
+  const issue = target.number;
+  const options = { timeoutMs: handle.timeouts.verifyCommandMs };
   for (const [index, suite] of suites.entries()) {
     const step = index + 1;
     const log = logPath(issue, suite.name);
+    announceStep(handle, "verify", step, commandStepText(suite.command, attempt));
     const { outcome, exitCode, cause } = await runCommand(
       suite.command,
       log,
@@ -165,13 +183,12 @@ async function runSuites(
 // A command past its timeout is killed and fails like any other command, so
 // the repair loop repairs it; its log keeps the output and the timeout line.
 async function runAttempt(
-  target: Issue,
-  suites: Suite[],
-  tail: string[],
-  options: RunOptions,
+  run: VerifyRun,
+  attempt: number,
 ): Promise<{ passed: boolean; failure: CommandFailure | null }> {
+  const { target, suites } = run;
   clearEarlierRun(target.number);
-  const failure = await runSuites(target.number, suites, tail, options);
+  const failure = await runSuites(run, attempt);
   const results = suiteResults(suites, readStepStates(target.number));
   writeSummary(target.number, [target], results);
   return { passed: failure === null && allPassed(results), failure };
@@ -187,7 +204,9 @@ const stoppedByOutsideCause = (
   handle.outsideCause ? { end: "stopped", reason: "foreign" } : null;
 
 // Runs fix session <fix> on the failure under the repair guard. An undone
-// session's verdict is ignored: the tree is back where it was.
+// session's verdict is ignored: the tree is back where it was. The session
+// is announced as a step of the failed command, so the reader sees the run
+// is repairing it.
 async function runFixSession(
   target: Issue,
   failure: CommandFailure,
@@ -199,6 +218,7 @@ async function runFixSession(
   const label = verifyFixSessionLabel(fix);
   const verdictPath = repairVerdictPath(target.number, "verify", fix);
   rmSync(verdictPath, { force: true });
+  announceStep(handle, "verify", failure.step, fixSessionStepText(fix));
   const snapshot = takeRepairSnapshot();
   const spec = verifyFixSession(target, { index: fix, ...failure, undone });
   const code = await runSession(spec, tail, handle);
@@ -356,12 +376,14 @@ async function verifyWithFixes(
   const first = await main.bringInFirst(budget.repairs + 1);
   if (first === "failed") return { passed: false };
   if (first === "resolved") budget.repairs += 1;
+  const run: VerifyRun = { target, suites, tail, handle };
+  let attempts = 0;
   const result = await runRepairLoop<CommandFailure, RecordedFailure["cause"]>(
     {
-      attempt: () =>
-        runAttempt(target, suites, tail, {
-          timeoutMs: handle.timeouts.verifyCommandMs,
-        }),
+      attempt: () => {
+        attempts += 1;
+        return runAttempt(run, attempts);
+      },
       stopBeforeRepair: (failure) => stopBeforeFix(failure, tail, record),
       repair: (failure, fix, undone) =>
         runFixSession(target, failure, fix, undone, tail, handle),

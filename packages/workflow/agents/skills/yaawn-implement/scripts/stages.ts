@@ -1,4 +1,5 @@
 import { issueRefs } from "../../../lib/yaawn-issues.js";
+import { agentNames } from "../../../lib/yaawn-agents.js";
 import {
   type ReviewPerspective,
   reviewPerspectives,
@@ -260,6 +261,57 @@ export function parseUnblockMarker(line: string, issue: number): FailureNote | u
   return { cause, hint };
 }
 
+// A session (or gh call) that hit a usage limit or an outage waits before it
+// runs again; the lane announces the wait so the terminal shows the pause and
+// when it resumes: "yaawn-wait: <issue> <tool> <kind> <resetAt> <label>".
+export type WaitKind = "usage-limit" | "outage";
+
+export interface WaitMark {
+  readonly tool: string;
+  readonly kind: WaitKind;
+  // Epoch ms of the stated reset; null when the error stated none.
+  readonly resetAt: number | null;
+  readonly label: string;
+}
+
+export const waitLabelMax = 120;
+
+const waitMarkerPrefix = "yaawn-wait:";
+
+// 0 stands for no stated reset, so the field stays digits only.
+export function waitMarker(issue: number, mark: WaitMark): string {
+  const reset = mark.resetAt === null ? 0 : mark.resetAt;
+  return `${waitMarkerPrefix} ${issue} ${mark.tool} ${mark.kind} ${reset} ${markerText(mark.label, waitLabelMax)}`;
+}
+
+// Bounded fields only; the exact form is checked by rebuilding the line.
+const waitPattern = new RegExp(
+  String.raw`^yaawn-wait: \d{1,9} ([a-z]{1,12}) (usage-limit|outage) (\d{1,15}) (${markerTextPattern})$`,
+  "u",
+);
+
+const knownWaitTool = (tool: string): boolean =>
+  tool === "gh" || (agentNames as readonly string[]).includes(tool);
+
+// Lane output is untrusted: accept only the exact marker of the lane's own
+// issue with a shipped agent (or gh) as the tool, a known kind, a safe reset
+// field, and printable label text of at most `waitLabelMax` characters.
+export function parseWaitMarker(line: string, issue: number): WaitMark | undefined {
+  const match = waitPattern.exec(line);
+  if (match === null) return undefined;
+  const [, tool, kind, resetText, label] = match;
+  const reset = Number(resetText);
+  if (!knownWaitTool(tool) || !Number.isSafeInteger(reset) || reset < 0) return undefined;
+  const mark: WaitMark = {
+    tool,
+    kind: kind as WaitKind,
+    resetAt: reset === 0 ? null : reset,
+    label,
+  };
+  if (line !== waitMarker(issue, mark)) return undefined;
+  return mark;
+}
+
 // Nested lines carry no issue prefix: the parent stage or review line names it.
 const stepBulletIndent = "  ";
 
@@ -296,6 +348,33 @@ export function failedLine(issue: number, note: FailureNote | undefined): string
   const hint = markerText(note.hint, failureNoteTextMax);
   if (cause === "" || hint === "") return bare;
   return `${bare} — ${cause} — to unblock: ${hint}`;
+}
+
+// "2h 3m", "45m", "30s": the pause's remaining wait, coarse on purpose.
+function waitDurationText(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes >= 60) {
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
+  }
+  if (minutes >= 1) return `${minutes}m`;
+  return `${Math.floor(ms / 1000)}s`;
+}
+
+// The pause as a progress line: the session's label, what it hit, and when it
+// resumes — "in <duration>" counted from <now>, so tests pass their own clock.
+export function waitLine(issue: number, mark: WaitMark, now = Date.now()): string {
+  const paused = `#${issue} ${mark.label} paused`;
+  if (mark.kind === "outage") {
+    return `${paused} — hit a ${mark.tool} outage — waiting, then runs again`;
+  }
+  const resetAt = mark.resetAt;
+  if (resetAt === null || Number.isNaN(new Date(resetAt).getTime())) {
+    return `${paused} — hit ${mark.tool}'s usage limit — waiting, then runs again`;
+  }
+  const remaining = Math.max(0, resetAt - now);
+  return `${paused} — hit ${mark.tool}'s usage limit, resumes at ${new Date(resetAt).toISOString()} (in ${waitDurationText(remaining)}), then runs again`;
 }
 
 export function runningResult(

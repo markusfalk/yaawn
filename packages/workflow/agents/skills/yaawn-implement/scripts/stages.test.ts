@@ -21,6 +21,9 @@ import {
   stepMarker,
   stoppedResult,
   unblockMarker,
+  waitLine,
+  waitMarker,
+  parseWaitMarker,
   withAgentTag,
 } from "./stages.js";
 
@@ -557,6 +560,112 @@ describe("runResultLine", () => {
 
     expect(runResultLine(lanes)).toBe(
       "run result: 0 done, 0 failed, 1 stopped (#51 in started)",
+    );
+  });
+});
+
+describe("waitMarker", () => {
+  it("builds the marker with the reset as epoch ms, 0 when none was stated", () => {
+    expect(
+      waitMarker(185, { tool: "claude", kind: "usage-limit", resetAt: 1_800_000_000_000, label: "review-security-c1-1 retry 1" }),
+    ).toBe("yaawn-wait: 185 claude usage-limit 1800000000000 review-security-c1-1 retry 1");
+    expect(
+      waitMarker(185, { tool: "gh", kind: "outage", resetAt: null, label: "plan fetch" }),
+    ).toBe("yaawn-wait: 185 gh outage 0 plan fetch");
+  });
+
+  it("folds and caps the label like any marker text", () => {
+    expect(
+      waitMarker(185, { tool: "claude", kind: "usage-limit", resetAt: null, label: "a\u202eb\nc" }),
+    ).toBe("yaawn-wait: 185 claude usage-limit 0 a b c");
+    expect(
+      waitMarker(185, { tool: "claude", kind: "usage-limit", resetAt: null, label: "l".repeat(300) }),
+    ).toBe(`yaawn-wait: 185 claude usage-limit 0 ${"l".repeat(119)}…`);
+  });
+});
+
+describe("parseWaitMarker", () => {
+  it("accepts the built marker of the lane's own issue", () => {
+    expect(
+      parseWaitMarker("yaawn-wait: 185 claude usage-limit 1800000000000 review-security-c1-1 retry 1", 185),
+    ).toEqual({
+      tool: "claude",
+      kind: "usage-limit",
+      resetAt: 1_800_000_000_000,
+      label: "review-security-c1-1 retry 1",
+    });
+  });
+
+  it("reads 0 as no stated reset", () => {
+    expect(parseWaitMarker("yaawn-wait: 185 gh outage 0 plan fetch", 185)).toEqual({
+      tool: "gh",
+      kind: "outage",
+      resetAt: null,
+      label: "plan fetch",
+    });
+  });
+
+  it("round-trips a capped label", () => {
+    const line = waitMarker(185, { tool: "claude", kind: "usage-limit", resetAt: null, label: "l".repeat(300) });
+
+    expect(parseWaitMarker(line, 185)).toEqual({
+      tool: "claude",
+      kind: "usage-limit",
+      resetAt: null,
+      label: `${"l".repeat(119)}…`,
+    });
+  });
+
+  it.each([
+    ["a missing label", "yaawn-wait: 185 claude usage-limit 0"],
+    ["an unknown kind", "yaawn-wait: 185 claude rate-limit 0 plan fetch"],
+    ["an unknown tool", "yaawn-wait: 185 nosuchagent usage-limit 0 plan fetch"],
+    ["a negative reset", "yaawn-wait: 185 claude usage-limit -1 plan fetch"],
+    ["a non-integer reset", "yaawn-wait: 185 claude usage-limit 1.5 plan fetch"],
+    ["an over-long reset field", "yaawn-wait: 185 claude usage-limit 1234567890123456 plan fetch"],
+    ["another issue", "yaawn-wait: 186 claude usage-limit 0 plan fetch"],
+    ["an issue with a leading zero", "yaawn-wait: 0185 claude usage-limit 0 plan fetch"],
+    ["leading text", "echo yaawn-wait: 185 claude usage-limit 0 plan fetch"],
+    ["a label over 120 characters", `yaawn-wait: 185 claude usage-limit 0 ${"l".repeat(121)}`],
+  ])("rejects %s", (_case, line) => {
+    expect(parseWaitMarker(line, 185)).toBeUndefined();
+  });
+
+  it.each(hostileCharacters)("rejects a label with %s", (_case, character) => {
+    expect(
+      parseWaitMarker(`yaawn-wait: 185 claude usage-limit 0 plan${character}fetch`, 185),
+    ).toBeUndefined();
+  });
+});
+
+describe("waitLine", () => {
+  const now = new Date("2026-06-11T12:00:00Z").getTime();
+  // 2026-06-11T14:32:00Z
+  const resetAt = new Date("2026-06-11T14:32:00Z").getTime();
+
+  it("names the pause, the usage limit, and the resume time with the remaining wait", () => {
+    expect(
+      waitLine(185, { tool: "claude", kind: "usage-limit", resetAt, label: "review-security-c1-1" }, now),
+    ).toBe(
+      "#185 review-security-c1-1 paused — hit claude's usage limit, resumes at 2026-06-11T14:32:00.000Z (in 2h 32m), then runs again",
+    );
+  });
+
+  it("rounds the remaining wait to minutes, hours, and seconds", () => {
+    expect(waitLine(185, { tool: "claude", kind: "usage-limit", resetAt: now + 45 * 60_000, label: "s" }, now)).toContain("(in 45m)");
+    expect(waitLine(185, { tool: "claude", kind: "usage-limit", resetAt: now + 2 * 60 * 60_000, label: "s" }, now)).toContain("(in 2h)");
+    expect(waitLine(185, { tool: "claude", kind: "usage-limit", resetAt: now + 30_000, label: "s" }, now)).toContain("(in 30s)");
+  });
+
+  it("waits without a resume time when no reset was stated", () => {
+    expect(waitLine(185, { tool: "claude", kind: "usage-limit", resetAt: null, label: "implement" }, now)).toBe(
+      "#185 implement paused — hit claude's usage limit — waiting, then runs again",
+    );
+  });
+
+  it("names an outage without a resume time", () => {
+    expect(waitLine(185, { tool: "codex", kind: "outage", resetAt: null, label: "verify-fix-1" }, now)).toBe(
+      "#185 verify-fix-1 paused — hit a codex outage — waiting, then runs again",
     );
   });
 });

@@ -489,8 +489,10 @@ describe("token reporting in the result", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("always reports the agent, time, and tokens of every stage that ran and, after the table, the per-target tokens list", () => {
-    expect(targetResult(96, "done", { sessions })).toBe(
+  it("always reports the agent, time, and tokens of every stage that ran, with no per-session token list after the table", () => {
+    const result = targetResult(96, "done", { sessions });
+
+    expect(result).toBe(
       [
         "#96 done",
         "",
@@ -504,45 +506,27 @@ describe("token reporting in the result", () => {
         "| fix        | passed | —      | —                                    | —                                  |",
         "| verify     | passed | —      | —                                    | —                                  |",
         "| lane total | —      | claude | 02:14:05 → 03:01:47 (47m 42s summed) | 59K input (500 cached), 160 output |",
-        "",
-        "tokens:",
-        "- overnight-session-1:",
-        "  - main agent: 1K input (500 cached), 100 output",
-        "  - subagents: 58K input (0 cached), 60 output",
-        "- total:",
-        "  - main agent: 1K input (500 cached), 100 output",
-        "  - subagents: 58K input (0 cached), 60 output",
       ].join("\n"),
     );
+    expect(result).not.toContain("tokens:");
   });
 
-  it("puts the summary right under the state line and the tokens list after the out-of-issue lines", () => {
+  it("puts the summary right under the state line and the out-of-issue lines after the tables, with no token list", () => {
     mkdirSync(".yaawn/plans", { recursive: true });
     writeFileSync(".yaawn/plans/yaawn-96-summary.md", "# Summary: #96 — t\n\nOne gist line.\n");
-    const lines = targetResult(96, "done", {
+    const result = targetResult(96, "done", {
       sessions,
       outOfIssue: ["Also repaired outside this issue: lib/a.ts"],
-    }).split("\n");
+    });
+    const lines = result.split("\n");
 
-    expect([...lines.slice(0, 2), ...lines.slice(-9, -5)]).toEqual([
-      "#96 done",
-      "# Summary: #96 — t",
-      "- Also repaired outside this issue: lib/a.ts",
-      "",
-      "tokens:",
-      "- overnight-session-1:",
-    ]);
+    expect(lines.slice(0, 2)).toEqual(["#96 done", "# Summary: #96 — t"]);
+    expect(lines.at(-1)).toBe("- Also repaired outside this issue: lib/a.ts");
+    expect(result).not.toContain("tokens:");
   });
 
-  it("always reports the run tokens total under the run result line", () => {
-    expect(runLines(outcome())).toBe(
-      [
-        "run result: all 1 targets done",
-        "run tokens:",
-        "- main agent: 1K input (500 cached), 100 output",
-        "- subagents: 58K input (0 cached), 60 output",
-      ].join("\n"),
-    );
+  it("returns only the run result line, with no run tokens list", () => {
+    expect(runLines(outcome())).toBe("run result: all 1 targets done");
   });
 
   describe("in a lane that ran two targets", () => {
@@ -596,9 +580,9 @@ describe("token reporting in the result", () => {
       vi.restoreAllMocks();
     });
 
-    // 60K input (1K cached), 200 output is the run tokens total: main agent
-    // 2K input (1K cached), 140 output plus subagents 58K input, 60 output.
-    it("fills each target's lane-total row with every session of the lane, matching the run tokens total", () => {
+    // 60K input (1K cached), 200 output is the lane's summed usage: main
+    // agent 2K input (1K cached), 140 output plus subagents 58K input, 60 output.
+    it("fills each target's lane-total row with every session of the lane", () => {
       const laneTotal = [
         "lane total",
         "—",

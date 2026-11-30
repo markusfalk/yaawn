@@ -41,6 +41,7 @@ import {
 import {
   CauseWaiter,
   announceStep,
+  announceWait,
   recordExitCode,
   runSession,
 } from "./sessions.js";
@@ -183,6 +184,7 @@ class ImplementStage implements RepairStage<StuckStep, ImplementStop> {
         this.tail.push(outsideCauseLine(cause));
         return planError;
       }
+      announceWait(this.handle, "plan fetch", "gh", cause);
       if (!(await waiter.waitOut(cause, "gh", "plan fetch"))) return planError;
     }
   }

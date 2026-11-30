@@ -61,6 +61,7 @@ import {
   type Stage,
   type StageLabel,
   type StepMark,
+  type WaitMark,
   failedLine,
   findingBullet,
   fixLine,
@@ -71,9 +72,11 @@ import {
   parseStageMarker,
   parseStepMarker,
   parseUnblockMarker,
+  parseWaitMarker,
   stageWithTurn,
   stepBullet,
   stoppedResult,
+  waitLine,
   withAgentTag,
 } from "./stages.js";
 
@@ -232,13 +235,19 @@ function readUnblock(run: LaneRun, note: FailureNote): void {
   if (run.unblock === undefined) run.unblock = note;
 }
 
+// A wait line is top-level: it names its own session label, so it never nests
+// under the stage line, and it does not move the lane's stage.
+function showWait(run: LaneRun, mark: WaitMark): void {
+  printLaneLine(run, waitLine(run.lane.issue, mark));
+}
+
 function readFixCounts(run: LaneRun, mark: FixMark): void {
   run.nextFix = mark;
 }
 
 // Only the exact markers of the lane's own issue are read: stage, review
-// turn, step, finding, fix counts, and unblock. Every other line of lane
-// output is never interpreted, and only text rebuilt from a parsed mark —
+// turn, step, finding, fix counts, unblock, and wait. Every other line of
+// lane output is never interpreted, and only text rebuilt from a parsed mark —
 // with the run's own stage and perspective names — reaches the terminal,
 // never text from the line.
 export function watchStages(run: LaneRun, stream: Readable | null): void {
@@ -258,6 +267,8 @@ export function watchStages(run: LaneRun, stream: Readable | null): void {
     if (fixCounts !== undefined) return readFixCounts(run, fixCounts);
     const unblock = parseUnblockMarker(line, issue);
     if (unblock !== undefined) return readUnblock(run, unblock);
+    const wait = parseWaitMarker(line, issue);
+    if (wait !== undefined) return showWait(run, wait);
   });
 }
 
