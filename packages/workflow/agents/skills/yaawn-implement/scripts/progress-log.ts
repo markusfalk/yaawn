@@ -71,6 +71,25 @@ export function nextChunk(progressLog: string | null): ImplementChunk | null {
   };
 }
 
+// "Step <n> — <text>" with a step number the step marker accepts.
+const numberedStepPattern = /^Step ([1-9]\d{0,8})(?:\s*[—–:-]\s*|\s+)(\S.*)$/u;
+
+// The step and text a chunk's step marker carries; the launcher's bullet puts
+// the number in front. The number travels only in the step field: a step that
+// names its own number gives that number and the text after it, any other —
+// a fix step included — the chunk's number and its whole text.
+export interface ChunkStep {
+  step: number;
+  text: string;
+}
+
+export function chunkStep(chunk: ImplementChunk): ChunkStep {
+  if (chunk.step === firstChunkStep) return { step: chunk.index, text: "creating the progress log" };
+  const numbered = numberedStepPattern.exec(chunk.step);
+  if (numbered === null) return { step: chunk.index, text: chunk.step };
+  return { step: Number(numbered[1]), text: numbered[2] };
+}
+
 export function madeProgress(before: string | null, after: string | null): boolean {
   if (after === null) return false;
   return checkedStepCount(after) > checkedStepCount(before ?? "");

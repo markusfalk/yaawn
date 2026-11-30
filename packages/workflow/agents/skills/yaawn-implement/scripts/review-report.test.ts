@@ -16,6 +16,7 @@ import {
   reviewFindingNumbers,
   shortReview,
   startReviewReport,
+  turnFindingMarks,
   turnFixCounts,
   unresolvedFindings,
   wholeReportProblem,
@@ -812,6 +813,71 @@ describe("turnFixCounts", () => {
       applied: 1,
       rejected: 0,
     });
+  });
+});
+
+describe("turnFindingMarks", () => {
+  const reportWithSuggestions = reportWithActions
+    .replace(
+      "- **Severity:** blocking\n",
+      "- **Severity:** blocking\n- **Suggested change:** in `guard.ts`, reject an empty token\n",
+    )
+    .replace(
+      "- **Severity:** non-blocking\n- **Action:** fixed",
+      "- **Severity:** non-blocking\n- **Suggested change:** rename `x` to `count`\n  and its callers\n- **Action:** fixed",
+    );
+
+  it("names each finding of the turn and what its suggested change does, in number order", () => {
+    expect(turnFindingMarks(reportWithSuggestions, [2, 1])).toEqual([
+      { finding: 1, text: "Missing guard — fix: in `guard.ts`, reject an empty token" },
+      { finding: 2, text: "Naming — fix: rename `x` to `count`" },
+    ]);
+  });
+
+  it("names only the title of a finding without a suggested change", () => {
+    expect(turnFindingMarks(reportWithSuggestions, [3])).toEqual([
+      { finding: 3, text: "Comment" },
+    ]);
+  });
+
+  it("leaves out a number the report does not list", () => {
+    expect(turnFindingMarks(reportWithSuggestions, [1, 9])).toEqual([
+      { finding: 1, text: "Missing guard — fix: in `guard.ts`, reject an empty token" },
+    ]);
+  });
+
+  const reportWithChange = (change: string): string =>
+    reportWithActions.replace(
+      "- **Severity:** blocking\n",
+      `- **Severity:** blocking\n- **Suggested change:** ${change}\n`,
+    );
+
+  it("keeps only the first sentence of a longer suggested change", () => {
+    const change =
+      "In `guard.ts`, reject an empty token, e.g. with an early return. Then add a test; also update the docs.";
+
+    expect(turnFindingMarks(reportWithChange(change), [1])).toEqual([
+      {
+        finding: 1,
+        text: "Missing guard — fix: In `guard.ts`, reject an empty token, e.g. with an early return.",
+      },
+    ]);
+  });
+
+  it("caps a long first sentence at 100 characters with an ellipsis", () => {
+    const change = `reject ${"x".repeat(150)}`;
+
+    expect(turnFindingMarks(reportWithChange(change), [1])).toEqual([
+      { finding: 1, text: `Missing guard — fix: reject ${"x".repeat(92)}…` },
+    ]);
+  });
+
+  it("counts the cap in code points, never splitting a surrogate pair", () => {
+    const change = "🙂".repeat(150);
+
+    expect(turnFindingMarks(reportWithChange(change), [1])).toEqual([
+      { finding: 1, text: `Missing guard — fix: ${"🙂".repeat(99)}…` },
+    ]);
   });
 });
 

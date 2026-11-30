@@ -37,7 +37,17 @@ import {
   writeLaneFile,
   writeLaneProgress,
 } from "./session-usage.js";
-import { type Stage, reviewTurnMarker, stageMarker } from "./stages.js";
+import {
+  type Stage,
+  type StepStage,
+  findingMarker,
+  fixMarker,
+  reviewTurnMarker,
+  stageMarker,
+  stepMarker,
+  unblockMarker,
+} from "./stages.js";
+import { type Blocker, unblockLineNote } from "./unblock.js";
 import { watchResultEvent } from "./usage.js";
 
 // Session lifecycle: start an agent session, wait for it, and stop it when
@@ -543,6 +553,36 @@ export function announceReviewTurn(
   cycles: number,
 ): void {
   console.log(reviewTurnMarker(handle.laneIssue, perspective.id, cycle, cycles));
+}
+
+// Printed as each step of a stage starts, so the launcher can list the step as
+// a bullet under the lane's stage line.
+export function announceStep(
+  handle: SessionHandle,
+  stage: StepStage,
+  step: number,
+  text: string,
+): void {
+  console.log(stepMarker(handle.laneIssue, stage, step, text));
+}
+
+// Printed right before the fix stage's marker, so the launcher can nest the
+// fix line with the turn's finding and blocking counts under its review line.
+export function announceFix(handle: SessionHandle, findings: number, blocking: number): void {
+  console.log(fixMarker(handle.laneIssue, findings, blocking));
+}
+
+// Printed after the fix turn's marker, one per finding, so the launcher can
+// list the finding and its fix as a bullet under the fix line.
+export function announceFinding(handle: SessionHandle, finding: number, text: string): void {
+  console.log(findingMarker(handle.laneIssue, finding, text));
+}
+
+// Printed once, for the blocker that stopped the lane, before the lane prints
+// its final result, so the launcher's failed line names the run's own cause
+// and hint — never a To-unblock line an agent-written summary holds.
+export function announceUnblock(handle: SessionHandle, blocker: Blocker): void {
+  console.log(unblockMarker(handle.laneIssue, unblockLineNote(blocker)));
 }
 
 export function recordExitCode(

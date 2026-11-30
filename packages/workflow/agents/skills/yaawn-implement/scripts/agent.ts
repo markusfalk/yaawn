@@ -391,8 +391,28 @@ function stringOrAbsent(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
 }
 
-function configuredModel(kind: SessionKind): string | undefined {
-  return stringOrAbsent(ownValue(ownValue(settingsOrThrow(), "models"), kind));
+function configuredModel(settings: unknown, kind: SessionKind): string | undefined {
+  return stringOrAbsent(ownValue(ownValue(settings, "models"), kind));
+}
+
+function readDefaults(defaultsUrl: URL, setting: string): unknown {
+  try {
+    return JSON.parse(readFileSync(defaultsUrl, "utf-8"));
+  } catch (error) {
+    throw new Error(`could not read the ${setting} defaults: ${errorMessage(error)}`);
+  }
+}
+
+function defaultIn(
+  defaults: unknown,
+  setting: string,
+  agent: AgentName,
+  kind: SessionKind,
+): string {
+  const value = ownValue(ownValue(defaults, agent), kind);
+  if (typeof value !== "string")
+    throw new Error(`no default ${setting} for ${agent} ${kind} sessions`);
+  return value;
 }
 
 function defaultFor(
@@ -401,44 +421,108 @@ function defaultFor(
   agent: AgentName,
   kind: SessionKind,
 ): string {
-  let defaults: unknown;
-  try {
-    defaults = JSON.parse(readFileSync(defaultsUrl, "utf-8"));
-  } catch (error) {
-    throw new Error(`could not read the ${setting} defaults: ${errorMessage(error)}`);
-  }
-  const value = ownValue(ownValue(defaults, agent), kind);
-  if (typeof value !== "string")
-    throw new Error(`no default ${setting} for ${agent} ${kind} sessions`);
-  return value;
+  return defaultIn(readDefaults(defaultsUrl, setting), setting, agent, kind);
+}
+
+// The model for already-read settings, so one read serves a whole tag.
+function modelFrom(settings: unknown, agent: AgentName, kind: SessionKind): string {
+  return configuredModel(settings, kind) ?? defaultFor(modelDefaultsUrl, "model", agent, kind);
 }
 
 // Read at every session start, so a changed setting reaches only new
 // sessions. The name is never validated: an unsupported model fails with the
 // agent CLI's own error. Throws when the settings or defaults are unusable.
 export function sessionModel(agent: AgentName, kind: SessionKind): string {
-  return configuredModel(kind) ?? defaultFor(modelDefaultsUrl, "model", agent, kind);
+  return modelFrom(settingsOrThrow(), agent, kind);
 }
 
-// The effort saved in the settings for the model at this stage, if any. A
-// non-string entry reads as absent, so only a well-formed effort string ever
-// reaches the agent CLI.
-export function configuredEffort(model: string, kind: SessionKind): string | undefined {
-  const stageEffort = ownValue(ownValue(settingsOrThrow(), "effort"), kind);
+function configuredEffortIn(
+  settings: unknown,
+  model: string,
+  kind: SessionKind,
+): string | undefined {
+  const stageEffort = ownValue(ownValue(settings, "effort"), kind);
   return (
     stringOrAbsent(ownValue(ownValue(stageEffort, "models"), model)) ??
     stringOrAbsent(ownValue(stageEffort, "default"))
   );
 }
 
-// Model-specific effort, else the stage's effort, else the defaults file.
+// The effort saved in the settings for the model at this stage, if any. A
+// non-string entry reads as absent, so only a well-formed effort string ever
+// reaches the agent CLI.
+export function configuredEffort(model: string, kind: SessionKind): string | undefined {
+  return configuredEffortIn(settingsOrThrow(), model, kind);
+}
+
+// Model-specific effort, else the stage's effort, else the defaults file —
+// for already-read settings; the defaults are read only when the settings
+// name no effort.
+function effortFrom(
+  settings: unknown,
+  effortDefaults: () => unknown,
+  agent: AgentName,
+  kind: SessionKind,
+  model: string,
+): string {
+  return (
+    configuredEffortIn(settings, model, kind) ??
+    defaultIn(effortDefaults(), "effort", agent, kind)
+  );
+}
+
 // Read at every session start like sessionModel. The value is never
 // validated: an unsupported effort fails with the agent CLI's own error.
 export function sessionEffort(agent: AgentName, kind: SessionKind): string {
-  return (
-    configuredEffort(sessionModel(agent, kind), kind) ??
-    defaultFor(effortDefaultsUrl, "effort", agent, kind)
+  const settings = settingsOrThrow();
+  return effortFrom(
+    settings,
+    () => readDefaults(effortDefaultsUrl, "effort"),
+    agent,
+    kind,
+    modelFrom(settings, agent, kind),
   );
+}
+
+// Agents with an entry in the effort defaults take a thinking effort per
+// session; vibe has none, so its tag names no effort.
+function takesEffort(effortDefaults: unknown, agent: AgentName): boolean {
+  return ownValue(effortDefaults, agent) !== undefined;
+}
+
+// The effort the session runs with: an agy slug's own effort wins, as
+// antigravityEffortArgs leaves --effort out for it. The effort defaults are
+// read once for both checks.
+function tagEffort(
+  settings: unknown,
+  agent: AgentName,
+  kind: SessionKind,
+  model: string,
+): string[] {
+  const effortDefaults = readDefaults(effortDefaultsUrl, "effort");
+  if (!takesEffort(effortDefaults, agent)) return [];
+  const slug = agent === "antigravity" ? slugEffort(model) : undefined;
+  return [slug ?? effortFrom(settings, () => effortDefaults, agent, kind, model)];
+}
+
+// Printable ASCII without spaces, bounded: a settings value that would carry
+// control or escape sequences to the terminal leaves the whole tag out.
+const tagSegmentPattern = /^[!-~]{1,64}$/;
+
+// The `[agent / model / effort]` tag of a stage's session, read from the main
+// copy's settings like the session itself — once per tag, since it runs on
+// the launcher's event loop at every stage line. Never throws: any unreadable
+// or unprintable value returns undefined, and the line stays untagged.
+export function agentTag(agent: AgentName, kind: SessionKind): string | undefined {
+  try {
+    const settings = settingsOrThrow();
+    const model = modelFrom(settings, agent, kind);
+    const segments = [agent, model, ...tagEffort(settings, agent, kind, model)];
+    if (!segments.every((segment) => tagSegmentPattern.test(segment))) return undefined;
+    return `[${segments.join(" / ")}]`;
+  } catch {
+    return undefined;
+  }
 }
 
 const rerunSetupHint = "re-run the setup (npx @yaawn/workflow)";

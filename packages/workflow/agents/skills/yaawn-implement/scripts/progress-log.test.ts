@@ -7,6 +7,7 @@ import {
   type ImplementChunk,
   appendVerificationFixFiles,
   checkedStepCount,
+  chunkStep,
   firstOpenFix,
   firstUncheckedBlockingFix,
   fixStepCounts,
@@ -134,6 +135,46 @@ describe("nextChunk", () => {
 
   it("is null when no unchecked step is left", () => {
     expect(nextChunk("- [x] Step 1\n- [x] Step 2\n")).toBeNull();
+  });
+});
+
+describe("chunkStep", () => {
+  it("takes the number from a step that names its own and sends the text after it", () => {
+    expect(chunkStep({ index: 4, step: "Step 3 — Step bullets" })).toEqual({
+      step: 3,
+      text: "Step bullets",
+    });
+  });
+
+  it("keeps a fix step's text whole under the chunk's number", () => {
+    expect(chunkStep({ index: 4, step: "Fix 2 — blocking — Missing guard" })).toEqual({
+      step: 4,
+      text: "Fix 2 — blocking — Missing guard",
+    });
+  });
+
+  it("gives a step without a number the chunk's number", () => {
+    expect(chunkStep({ index: 2, step: "pack the diff" })).toEqual({
+      step: 2,
+      text: "pack the diff",
+    });
+  });
+
+  it("keeps a step that names a number without any text after it whole", () => {
+    expect(chunkStep({ index: 2, step: "Step 2" })).toEqual({ step: 2, text: "Step 2" });
+  });
+
+  it("keeps a step numbered 0 whole under the chunk's number", () => {
+    expect(chunkStep({ index: 2, step: "Step 0 — setup" })).toEqual({
+      step: 2,
+      text: "Step 0 — setup",
+    });
+  });
+
+  it("names the progress log's creation when no progress log exists yet", () => {
+    const firstChunk = nextChunk(null) as ImplementChunk;
+
+    expect(chunkStep(firstChunk)).toEqual({ step: 1, text: "creating the progress log" });
   });
 });
 

@@ -29,6 +29,29 @@ export function printBlocked(blocked: BlockedIssue[], chains: string[]): void {
   chains.forEach((chain) => console.log(`  ${chain}`));
 }
 
+// The lanes of one run share one stdout, so a nested line that follows
+// another lane's line first prints its own parent lines again. A lane never
+// interrupts itself, so a single lane's layout stays as it is.
+export interface LanePrinter {
+  line: (issue: number, text: string) => void;
+  nested: (issue: number, parents: string[], text: string) => void;
+}
+
+// One printer per run of lanes: it remembers the issue whose line the
+// terminal shows last.
+export function createLanePrinter(): LanePrinter {
+  let lastIssue: number | undefined;
+  const line = (issue: number, text: string): void => {
+    lastIssue = issue;
+    console.log(text);
+  };
+  const nested = (issue: number, parents: string[], text: string): void => {
+    if (lastIssue !== issue) parents.forEach((parent) => console.log(parent));
+    line(issue, text);
+  };
+  return { line, nested };
+}
+
 export interface TailLimits {
   readonly maxLines: number;
   readonly maxLineLength?: number;

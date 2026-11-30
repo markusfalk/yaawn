@@ -29,7 +29,12 @@ import {
   readProgressLog,
 } from "./progress-log.js";
 import { snapshotFingerprint, treeSnapshot } from "./review-diff.js";
-import { type FixCounts, readReviewReport, turnFixCounts } from "./review-report.js";
+import {
+  type FixCounts,
+  readReviewReport,
+  turnFindingMarks,
+  turnFixCounts,
+} from "./review-report.js";
 import {
   ReviewBase,
   type ReviewStart,
@@ -60,7 +65,15 @@ import { reportFinalResult } from "./run-result.js";
 import type { ReviewTurn } from "./session-files.js";
 import type { FixTurn, ReviewedTurn, SessionHandle } from "./session-specs.js";
 import { noteReviewAtLaunch, noteReviewStored } from "./session-usage.js";
-import { announceReviewTurn, announceStage, stopSessionOnShutdown } from "./sessions.js";
+import {
+  announceFinding,
+  announceFix,
+  announceReviewTurn,
+  announceStage,
+  announceStep,
+  announceUnblock,
+  stopSessionOnShutdown,
+} from "./sessions.js";
 import {
   type StageProgress,
   StageRecorder,
@@ -173,6 +186,21 @@ function openWorkAtStart(issue: number): OpenWork {
   }
 }
 
+// The summarize stage's one step: the run, not the session, names it.
+const summaryStep = "writing the change summary";
+
+// One bullet per finding of the fix turn, under its fix line.
+function announceFindings(handle: SessionHandle, issue: number, numbers: number[]): void {
+  try {
+    turnFindingMarks(readReviewReport(issue), numbers).forEach(({ finding, text }) =>
+      announceFinding(handle, finding, text),
+    );
+  } catch {
+    // The bullets only show progress: an unreadable report leaves the fix
+    // line without them, and the fix stage's own report check names it.
+  }
+}
+
 async function runTarget(target: Issue, lane: TargetLane): Promise<boolean> {
   const { tail, handle } = lane;
   const work = openWorkAtStart(target.number);
@@ -183,6 +211,7 @@ async function runTarget(target: Issue, lane: TargetLane): Promise<boolean> {
     return false;
   }
   await startStage("summarize", lane);
+  announceStep(handle, "summarize", 1, summaryStep);
   await summarizeTarget(target, tail, handle);
   // Prototypes skip the review: throwaway code carries no code-quality
   // requirements, so a review would be wasted effort.
@@ -260,9 +289,11 @@ class LaneReviewSteps implements ReviewTurnSteps {
   }
 
   async fix(turn: FixTurn): Promise<FixCounts | null> {
-    await startStage("fix", this.lane);
     const { tail, handle } = this.lane;
+    announceFix(handle, turn.numbers.length, turn.blockingNumbers.length);
+    await startStage("fix", this.lane);
     announceReviewTurn(handle, turn, this.cycles);
+    announceFindings(handle, this.target.number, turn.numbers);
     if (!(await fixTarget(this.target, turn, tail, handle, this.base)))
       return this.stop(openStepsStopNote(this.target.number));
     try {
@@ -436,7 +467,7 @@ class TargetRuns {
   skip(issue: number, why: string, blocker?: Blocker): void {
     this.setState(issue, "skipped");
     this.stagesOf(issue).skip(STAGES, targetSkipped(why));
-    if (blocker) this.blockers.set(issue, blocker);
+    if (blocker) this.recordBlockerAndAnnounceFirst(issue, blocker);
   }
 
   // The blocker that stops the run — an outside cause, or a stage that could
@@ -502,8 +533,18 @@ class TargetRuns {
       stage: this.failedStage(issue),
     };
     const blocker = outside ?? this.handle.blockers.get(issue) ?? fallback;
-    this.blockers.set(issue, blocker);
+    this.recordBlockerAndAnnounceFirst(issue, blocker);
     return notStarted || isOutsideBlocker(blocker) ? blocker : null;
+  }
+
+  // Records the target's blocker and, for the lane's first blocker only,
+  // prints the `yaawn-unblock:` marker. Targets run in order, so the first
+  // blocker is the first To-unblock line of the lane's result: it names what
+  // stopped the lane, long before the final result prints any agent text.
+  private recordBlockerAndAnnounceFirst(issue: number, blocker: Blocker): void {
+    const first = this.blockers.size === 0;
+    this.blockers.set(issue, blocker);
+    if (first) announceUnblock(this.handle, blocker);
   }
 
   private failedStage(issue: number): Stage {

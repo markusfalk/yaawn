@@ -2,6 +2,7 @@ import {
   type GaveUpWording,
   type RecordedCause,
   type UnblockCall,
+  unblockNote,
   unblockText,
 } from "./failure-causes.js";
 import { namedFiles, plainText } from "./result-text.js";
@@ -13,7 +14,7 @@ import {
 } from "./session-files.js";
 import { type OutsideCause, outsideUnblockCall } from "./session-retry.js";
 import type { SessionHandle } from "./session-specs.js";
-import type { Stage, StageLabel } from "./stages.js";
+import type { FailureNote, Stage, StageLabel } from "./stages.js";
 
 // What stopped a failed target, and the one run-written line that tells the
 // Developer how to unblock it. Every agent- or command-derived part of the
@@ -187,6 +188,11 @@ function blockerCall(blocker: Blocker): UnblockCall {
 // names.
 export const blockerCause = (blocker: Blocker): RecordedCause =>
   blockerCall(blocker).cause;
+
+// The To-unblock text as its two parts, the cause and the hint, for the
+// launcher's failed line: built apart, never split out of the joined text.
+export const unblockLineNote = (blocker: Blocker): FailureNote =>
+  unblockNote(blockerCall(blocker));
 
 export const unblockLine = (blocker: Blocker): string =>
   `${unblockLead}${unblockText(blockerCall(blocker))}`;

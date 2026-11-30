@@ -4,7 +4,6 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
-import type { AgentName } from "../../../lib/yaawn-agents.js";
 import { errorMessage } from "../../../lib/yaawn-errors.js";
 import { moveStateLabel } from "../../../lib/yaawn-labels.js";
 import { syncMainCopy } from "../../../lib/yaawn-main-copy-sync.js";
@@ -15,11 +14,13 @@ import {
 } from "../../../lib/yaawn-processes.js";
 import { commitAndPushStep } from "../../../lib/yaawn-step-push.js";
 import { ensureWorktree, mainCopy } from "../../../lib/yaawn-worktrees.js";
-import { readStageAgents, stagesByAgent } from "./agent.js";
+import { type StageAgents, agentTag, readStageAgents, stagesByAgent } from "./agent.js";
 import { keepAwakeWhileRunning, printWalkAwayBanner } from "./keep-awake.js";
 import { recordRunMetric } from "./lane-metric.js";
 import { commitFailedStepMetrics } from "./metrics-commit.js";
 import {
+  type LanePrinter,
+  createLanePrinter,
   exitCodeTerminated,
   failureLines,
   keepTail,
@@ -28,6 +29,7 @@ import {
 import {
   combinedResult,
   failedLaneCause,
+  failureNote,
   isLaneDone,
   laneReport,
   laneResult,
@@ -51,15 +53,28 @@ import { type TitledLane, laneWorktreeAndBranchFor } from "./lanes.js";
 import { type LaunchRequest } from "./launch-request.js";
 import { checkedLanes } from "./preflight.js";
 import {
+  type FailureNote,
+  type FindingMark,
+  type FixMark,
   type LaneOutcomeState,
   type ReviewTurnMark,
   type Stage,
   type StageLabel,
+  type StepMark,
+  failedLine,
+  findingBullet,
+  fixLine,
   laneStartedLabel,
+  parseFindingMarker,
+  parseFixMarker,
   parseReviewTurnMarker,
   parseStageMarker,
+  parseStepMarker,
+  parseUnblockMarker,
   stageWithTurn,
+  stepBullet,
   stoppedResult,
+  withAgentTag,
 } from "./stages.js";
 
 // Every launch: one lane per issue, each in its own git worktree, each
@@ -70,8 +85,11 @@ type LaneState = LaneOutcomeState;
 
 export interface LaneRun {
   lane: TitledLane;
-  // The lane's agent in its metric record: the implement stage's.
-  agent: AgentName;
+  // Every stage's agent from the run-start settings read: the agent tag on
+  // the stage lines, and the implement stage's is the lane's agent in its
+  // metric record. A stage line stays untagged only when the tag's settings
+  // read fails.
+  agents: StageAgents;
   worktree: string;
   branch: string;
   state: LaneState;
@@ -79,6 +97,18 @@ export interface LaneRun {
   // The review turn the lane announced in its current review or fix stage;
   // unset in every other stage and for a lane that announces none.
   turn?: ReviewTurnMark;
+  // The counts the lane announced for the fix stage it enters next.
+  nextFix?: FixMark;
+  // Set while the lane's fix stage shows its counts on the nested fix line.
+  fix?: NestedFix;
+  // The lane's last top-level stage line: the parent its nested lines print
+  // under again once another lane's line came between.
+  stageLineShown?: string;
+  // Shared by every lane of the run, so it sees whose line came last.
+  printer: LanePrinter;
+  // The cause and the hint of the run's own To-unblock text the lane
+  // announced for the blocker that stopped it; the first marker wins.
+  unblock?: FailureNote;
   tail: string[];
   result: string;
   // Epoch ms when the lane started; null while it waits in the pool.
@@ -91,6 +121,12 @@ export interface LaneRun {
   worktreeNotRestored?: true;
 }
 
+// The fix line's counts and how many finding bullets it shows so far.
+interface NestedFix {
+  mark: FixMark;
+  bullets: number;
+}
+
 const overnightScript =
   ".yaawn/skills/yaawn-implement/scripts/overnight.ts";
 
@@ -101,8 +137,21 @@ export function laneScriptPath(worktree: string): string {
   return path.resolve(worktree, overnightScript);
 }
 
+function printLaneLine(run: LaneRun, line: string): void {
+  run.printer.line(run.lane.issue, line);
+}
+
+// Every parent is a line the lane printed before, rebuilt from its own parsed
+// state, never from lane text.
+function printNestedLine(run: LaneRun, parents: string[], line: string): void {
+  run.printer.nested(run.lane.issue, parents, line);
+}
+
+const stageParents = (run: LaneRun): string[] =>
+  run.stageLineShown === undefined ? [] : [run.stageLineShown];
+
 function logState(run: LaneRun, label: string): void {
-  console.log(`#${run.lane.issue} ${label}`);
+  printLaneLine(run, `#${run.lane.issue} ${label}`);
 }
 
 function setState(run: LaneRun, state: LaneState): void {
@@ -112,35 +161,103 @@ function setState(run: LaneRun, state: LaneState): void {
 
 const turnStages: StageLabel[] = ["review", "fix"];
 
+// The tag of the current stage's session; the lane's states stay bare.
+function stageTag(run: LaneRun): string | undefined {
+  if (run.stage === laneStartedLabel) return undefined;
+  return agentTag(run.agents[run.stage], run.stage);
+}
+
+const topStageLine = (run: LaneRun): string =>
+  `#${run.lane.issue} ${withAgentTag(stageWithTurn(run.stage, run.turn), stageTag(run))}`;
+
+// The fix line nests under the review line above it, whose issue and
+// perspective it does not repeat.
+const nestedFixLine = (run: LaneRun, fix: NestedFix): string =>
+  fixLine(run.lane.issue, fix.mark, stageTag(run));
+
+// A fix stage with counts prints the nested fix line; every other stage its
+// top-level line.
+function printStageLine(run: LaneRun): void {
+  if (run.fix !== undefined)
+    return printNestedLine(run, stageParents(run), nestedFixLine(run, run.fix));
+  run.stageLineShown = topStageLine(run);
+  printLaneLine(run, run.stageLineShown);
+}
+
 function showStage(run: LaneRun): void {
-  logState(run, stageWithTurn(run.stage, run.turn));
+  printStageLine(run);
   saveRunningResult(run);
 }
 
-// A new stage drops the turn: each review and fix announces its own.
+// A new stage drops the turn: each review and fix announces its own. The
+// counts the lane announced count only for the fix stage right after them.
 function enterStage(run: LaneRun, stage: Stage): void {
   run.stage = stage;
   run.turn = undefined;
+  run.fix =
+    stage === "fix" && run.nextFix !== undefined ? { mark: run.nextFix, bullets: 0 } : undefined;
+  run.nextFix = undefined;
   showStage(run);
 }
 
+// The nested fix line already sits under the turn's review line, so its
+// turn only reaches the running result.
 function enterTurn(run: LaneRun, turn: ReviewTurnMark | undefined): void {
   if (turn === undefined || !turnStages.includes(run.stage)) return;
   run.turn = turn;
-  showStage(run);
+  if (run.fix === undefined) showStage(run);
+  else saveRunningResult(run);
 }
 
-// Only the exact stage and review-turn markers of the lane's own issue move
-// its progress; every other line of lane output is never interpreted. The
-// progress line shows only the run's own stage and perspective names, never
-// text from the line.
+// Only the bullet rebuilt from a parsed mark reaches the terminal, never the
+// lane's raw line, and only under the stage the mark belongs to.
+function showStep(run: LaneRun, mark: StepMark): void {
+  if (mark.stage !== run.stage) return;
+  printNestedLine(run, stageParents(run), stepBullet(mark));
+}
+
+// Finding bullets show only under a nested fix line, and no more of them
+// than the findings its counts announced.
+function showFinding(run: LaneRun, mark: FindingMark): void {
+  const { fix } = run;
+  if (fix === undefined || fix.bullets >= fix.mark.findings) return;
+  fix.bullets += 1;
+  const parents = [...stageParents(run), nestedFixLine(run, fix)];
+  printNestedLine(run, parents, findingBullet(run.lane.issue, mark));
+}
+
+// The lane announces its blocker before its final result prints the
+// agent-written summaries, so a marker forged inside one comes too late.
+function readUnblock(run: LaneRun, note: FailureNote): void {
+  if (run.unblock === undefined) run.unblock = note;
+}
+
+function readFixCounts(run: LaneRun, mark: FixMark): void {
+  run.nextFix = mark;
+}
+
+// Only the exact markers of the lane's own issue are read: stage, review
+// turn, step, finding, fix counts, and unblock. Every other line of lane
+// output is never interpreted, and only text rebuilt from a parsed mark —
+// with the run's own stage and perspective names — reaches the terminal,
+// never text from the line.
 export function watchStages(run: LaneRun, stream: Readable | null): void {
   if (!stream) return;
   createInterface({ input: stream }).on("line", (line) => {
     if (run.state !== "started") return;
-    const stage = parseStageMarker(line, run.lane.issue);
-    if (stage !== undefined) enterStage(run, stage);
-    else enterTurn(run, parseReviewTurnMarker(line, run.lane.issue));
+    const { issue } = run.lane;
+    const stage = parseStageMarker(line, issue);
+    if (stage !== undefined) return enterStage(run, stage);
+    const turn = parseReviewTurnMarker(line, issue);
+    if (turn !== undefined) return enterTurn(run, turn);
+    const step = parseStepMarker(line, issue);
+    if (step !== undefined) return showStep(run, step);
+    const finding = parseFindingMarker(line, issue);
+    if (finding !== undefined) return showFinding(run, finding);
+    const fixCounts = parseFixMarker(line, issue);
+    if (fixCounts !== undefined) return readFixCounts(run, fixCounts);
+    const unblock = parseUnblockMarker(line, issue);
+    if (unblock !== undefined) return readUnblock(run, unblock);
   });
 }
 
@@ -433,14 +550,22 @@ function stopLanesOnSignal(
   process.on("SIGHUP", stop);
 }
 
-// The run line of a failed lane names the cause of the To-unblock line the
+// A failed lane's terminal line names the cause and the unblock hint of its
+// run-authored To-unblock line; a result without one keeps the bare line.
+function showFinish(run: LaneRun, worktreeResult: string | null): void {
+  if (run.state === "failed")
+    printLaneLine(run, failedLine(run.lane.issue, failureNote(run, worktreeResult)));
+  else logState(run, run.state);
+}
+
+// The run metric of a failed lane names the cause of the To-unblock line the
 // parent added to its result, if any.
 export function finishLane(run: LaneRun, code: number | null): void {
   const worktreeResult = readWorktreeResult(run);
   run.state = isLaneDone(code, worktreeResult) ? "done" : "failed";
   run.result = laneResult(run, worktreeResult);
   saveLaneResult(run);
-  setState(run, run.state);
+  showFinish(run, worktreeResult);
   recordRunMetric(run, failedLaneCause(run, worktreeResult));
 }
 
@@ -492,7 +617,7 @@ function updateSafely(
 // earlier update of the same run kept.
 function addMainLines(run: LaneRun, lines: string[]): void {
   run.mainLines = [...run.mainLines, ...lines];
-  lines.forEach((line) => console.log(`#${run.lane.issue} ${line}`));
+  lines.forEach((line) => printLaneLine(run, `#${run.lane.issue} ${line}`));
 }
 
 export interface PreLaunch {
@@ -604,15 +729,16 @@ export async function runPool(
   );
 }
 
-function newLaneRun(lane: TitledLane, agent: AgentName): LaneRun {
+function newLaneRun(lane: TitledLane, agents: StageAgents, printer: LanePrinter): LaneRun {
   const { path: worktree, branch } = laneWorktreeAndBranchFor(lane);
   return {
     lane,
-    agent,
+    agents,
     worktree,
     branch,
     state: "started",
     stage: laneStartedLabel,
+    printer,
     tail: [],
     result: "",
     startedAt: null,
@@ -636,6 +762,7 @@ export async function runMany(request: LaunchRequest): Promise<boolean> {
   const { agents } = stageAgents;
   const children = new Set<ChildProcess>();
   const shutdown: Shutdown = { stopping: false };
+  const printer = createLanePrinter();
   // Before the pre-launch update, so a signal also stops and awaits an
   // update in flight. The lanes become the stop path's once they can start.
   let runsToStop: LaneRun[] = [];
@@ -643,7 +770,7 @@ export async function runMany(request: LaunchRequest): Promise<boolean> {
   // Before the banner, so settled clashes and dropped lanes show while the
   // user is still there.
   const { launched: runs, notLaunched } = await updateBeforeLaunch(
-    lanes.map((lane) => newLaneRun(lane, agents.implement)),
+    lanes.map((lane) => newLaneRun(lane, agents, printer)),
     children,
     shutdown,
   );

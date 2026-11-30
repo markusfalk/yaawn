@@ -73,7 +73,7 @@ export function recordRunMetric(
       state,
       ...(state === "stopped" ? { stage: run.stage } : {}),
       ...(state === "failed" ? failureOf(run, lane.failure, failedCause) : {}),
-      agent: run.agent,
+      agent: run.agents.implement,
       // The --debug flag is gone; the field stays so older lines keep their meaning.
       debug: false,
       prototype: isPrototype(run.lane.labels),

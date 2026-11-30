@@ -3,9 +3,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { laneDurationOf, recordRunMetric } from "./lane-metric.js";
+import { createLanePrinter } from "./lane-output.js";
 import { type RunMetric, issueMetricsLogPath, laneMetricsPath } from "./metrics.js";
 import type { LaneRun } from "./parallel.js";
-import { stageAgentsProject } from "./stage-agents.fixture.js";
+import { everyStage, stageAgentsProject } from "./stage-agents.fixture.js";
+
+const vibeEverywhere = everyStage("vibe");
 
 describe("laneDurationOf", () => {
   afterEach(() => {
@@ -43,11 +46,12 @@ describe("recordRunMetric: failure cause, stage and stage agent", () => {
 
   const laneRun = (overrides: Partial<LaneRun> = {}): LaneRun => ({
     lane: { issue, targets: [], title: `Issue ${issue}`, labels: [] },
-    agent: "vibe",
+    agents: vibeEverywhere,
     worktree,
     branch: `yaawn/${issue}-issue`,
     state: "failed",
     stage: "review",
+    printer: createLanePrinter(),
     tail: [],
     result: "",
     startedAt: null,
@@ -214,11 +218,12 @@ describe("recordRunMetric: the lane's review", () => {
 
   const doneRun = (): LaneRun => ({
     lane: { issue, targets: [], title: `Issue ${issue}`, labels: [] },
-    agent: "vibe",
+    agents: vibeEverywhere,
     worktree,
     branch: `yaawn/${issue}-issue`,
     state: "done",
     stage: "verify",
+    printer: createLanePrinter(),
     tail: [],
     result: "",
     startedAt: null,

@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -17,6 +18,7 @@ import {
   readStepStates,
   suitesPath,
 } from "../../../lib/yaawn-verification.js";
+import { createLanePrinter } from "./lane-output.js";
 import { failedLaneCause, laneResult as failedLaneResult } from "./lane-results.js";
 import type { LaneRun } from "./parallel.js";
 import { emptyReviewReport } from "./review-report.js";
@@ -26,6 +28,7 @@ import { workingTreeFingerprint } from "../../../lib/yaawn-verification.js";
 import { summaryPath } from "./session-files.js";
 import type { SessionHandle } from "./session-specs.js";
 import { alreadyDone, run, runInOrder } from "./target-run.js";
+import { everyStage } from "./stage-agents.fixture.js";
 import { laneResultPath } from "./targets.js";
 
 // Only the run's system boundaries are faked, at node:child_process: the
@@ -1301,6 +1304,55 @@ describe("run", { timeout: 30_000 }, () => {
         "plan step 1 cannot pass — rework the plan",
       );
     });
+
+    describe("unblock marker", () => {
+      const unblockLines = (): string[] =>
+        printedLines().filter((line) => line.startsWith("yaawn-unblock: "));
+
+      it("announces the failed target's own To-unblock text", async () => {
+        boundary.actOut = stuckUntilRepaired(() => undefined);
+
+        await run(97);
+
+        expect(unblockLines()).toEqual([
+          "yaawn-unblock: 97 plan step 1 is still unchecked — finish it by hand, then relaunch the lane",
+        ]);
+      });
+
+      it("announces the blocker before the lane prints its final result", async () => {
+        boundary.actOut = stuckUntilRepaired(() => undefined);
+
+        await run(97);
+
+        const lines = printedLines();
+        const marker = lines.findIndex((line) => line.startsWith("yaawn-unblock: 97 "));
+        const finalResult = lines.findIndex((line) => line.startsWith("\n--- summary"));
+        expect({ announced: marker >= 0, beforeResult: marker < finalResult }).toEqual({
+          announced: true,
+          beforeResult: true,
+        });
+      });
+
+      it("announces only the blocker that stopped the lane when the skipped targets carry it too", async () => {
+        boundary.planFetchError =
+          "the token for github.com has expired; please run 'gh auth login' to re-authenticate";
+        boundary.issueViews = 1;
+
+        await runInOrder([target(97), target(98)], laneHandle());
+
+        expect(unblockLines()).toEqual([
+          "yaawn-unblock: 97 gh login expired — re-authentication needed: run `gh auth login` on this machine, then relaunch the run",
+        ]);
+      });
+
+      it("announces no blocker when every target is done", async () => {
+        boundary.actOut = checkStepOnRepair;
+
+        await run(97);
+
+        expect(unblockLines()).toEqual([]);
+      });
+    });
   });
 
   describe("review repairs", () => {
@@ -2371,6 +2423,190 @@ describe("run", { timeout: 30_000 }, () => {
     });
   });
 
+  describe("step markers", () => {
+    const stepLines = (stage: string): string[] =>
+      printedLines().filter((line) => line.startsWith(`yaawn-step: 97 ${stage} `));
+
+    it("announces the plan step each implement chunk works", async () => {
+      const progressLogPath = ".yaawn/plans/yaawn-97-progress.md";
+      writeFileSync(progressLogPath, "- [ ] Step 1 — build the feature\n");
+      boundary.actOut = (prompt) => {
+        if (prompt.startsWith("implement "))
+          writeFileSync(progressLogPath, "- [x] Step 1 — build the feature\n");
+        return actLikeAgent(prompt);
+      };
+
+      await run(97);
+
+      expect(stepLines("implement")).toEqual([
+        "yaawn-step: 97 implement 1 build the feature",
+      ]);
+    });
+
+    it("announces the summary as the one summarize step", async () => {
+      await run(97);
+
+      expect(stepLines("summarize")).toEqual([
+        "yaawn-step: 97 summarize 1 writing the change summary",
+      ]);
+    });
+
+    it("announces each verification command as a verify step as it starts", async () => {
+      await run(97);
+
+      expect(stepLines("verify")).toEqual([
+        "yaawn-step: 97 verify 1 true",
+        "yaawn-step: 97 verify 2 echo passing",
+        "yaawn-step: 97 verify 3 exit 0",
+      ]);
+    });
+
+    it("announces the fix session of a failed command and names the attempt of each rerun command", async () => {
+      writeCommands(["true", "test -f fixed.txt"]);
+      boundary.actOut = (prompt) => {
+        if (prompt.startsWith("verify-fix ")) writeFileSync("fixed.txt", "fixed\n");
+        return actLikeAgent(prompt);
+      };
+
+      await run(97);
+
+      expect(stepLines("verify")).toEqual([
+        "yaawn-step: 97 verify 1 true",
+        "yaawn-step: 97 verify 2 test -f fixed.txt",
+        "yaawn-step: 97 verify 2 fixing the failed command, fix session 1",
+        "yaawn-step: 97 verify 1 true (attempt 2)",
+        "yaawn-step: 97 verify 2 test -f fixed.txt (attempt 2)",
+      ]);
+    });
+  });
+
+  describe("fix markers", () => {
+    const reportPath = ".yaawn/plans/yaawn-97-review.md";
+    const suggestedFinding = oneBlockingFinding.replace(
+      "- **Severity:** blocking\n",
+      "- **Severity:** blocking\n- **Suggested change:** add the guard\n",
+    );
+    const twoSuggestedFindings = [
+      "# Review: #97",
+      "",
+      "## Verdict",
+      "",
+      "blocking: 2",
+      "findings: 2",
+      "judged: yes",
+      "reviewed: all",
+      "",
+      "A guard is missing and a comment is stale.",
+      "",
+      "## Findings",
+      "",
+      "### 1. Missing guard",
+      "",
+      "- **Severity:** blocking",
+      "- **Suggested change:** add the guard",
+      "",
+      "### 2. Stale comment",
+      "",
+      "- **Severity:** blocking",
+      "- **Suggested change:** update the comment",
+      "",
+    ].join("\n");
+    // The correctness review raises <report>'s findings, every other
+    // perspective's review is clean, and the fix session checks <fixSteps>.
+    const reviewAndFix =
+      (report: string, fixSteps: string) =>
+      (prompt: string): number => {
+        const [kind, file] = prompt.trim().split(/\s+/);
+        if (kind === "review")
+          writeFileSync(
+            file,
+            file.includes("-review-correctness-") ? report : cleanPartReport,
+          );
+        else if (kind === "fix")
+          writeFileSync(".yaawn/plans/yaawn-97-progress.md", `- [x] Step 1\n${fixSteps}`);
+        else return actLikeAgent(prompt);
+        return 0;
+      };
+    const fixFindingOne = reviewAndFix(
+      suggestedFinding,
+      "- [x] Fix 1 — Missing guard — guard added\n",
+    );
+    // The first <count> fix, stage, turn, and finding markers from the fix line on.
+    const fixTurnLines = (count: number): string[] => {
+      const lines = printedLines();
+      const start = lines.findIndex((line) => line.startsWith("yaawn-fix: 97 "));
+      return lines
+        .slice(start)
+        .filter((line) => /^yaawn-(fix|stage|review-turn|finding): 97 /.test(line))
+        .slice(0, count);
+    };
+    const findingLines = (): string[] =>
+      printedLines().filter((line) => line.startsWith("yaawn-finding: 97 "));
+
+    it("announces the turn's counts before the fix stage and one bullet per finding after its turn", async () => {
+      boundary.actOut = fixFindingOne;
+
+      await run(97);
+
+      expect(fixTurnLines(4)).toEqual([
+        "yaawn-fix: 97 1 1",
+        "yaawn-stage: 97 fix",
+        "yaawn-review-turn: 97 correctness 1 1",
+        "yaawn-finding: 97 1 Missing guard — fix: add the guard",
+      ]);
+    });
+
+    it("announces one bullet per finding of the turn in number order", async () => {
+      boundary.actOut = reviewAndFix(
+        twoSuggestedFindings,
+        "- [x] Fix 1 — Missing guard — guard added\n- [x] Fix 2 — Stale comment — comment updated\n",
+      );
+
+      await run(97);
+
+      expect(fixTurnLines(5)).toEqual([
+        "yaawn-fix: 97 2 2",
+        "yaawn-stage: 97 fix",
+        "yaawn-review-turn: 97 correctness 1 1",
+        "yaawn-finding: 97 1 Missing guard — fix: add the guard",
+        "yaawn-finding: 97 2 Stale comment — fix: update the comment",
+      ]);
+    });
+
+    it("still announces the fix and runs its session without bullets when the review report is unreadable as the fix starts", async () => {
+      // The report is moved aside as the fix stage starts, so the bullets
+      // cannot read it, and back once the fix session runs, so the fix
+      // stage's own report check still reads it.
+      const asidePath = `${reportPath}.aside`;
+      vi.mocked(console.log).mockImplementation((line: unknown) => {
+        if (line === "yaawn-stage: 97 fix") renameSync(reportPath, asidePath);
+      });
+      boundary.actOut = (prompt) => {
+        if (prompt.startsWith("fix ") && existsSync(asidePath))
+          renameSync(asidePath, reportPath);
+        return fixFindingOne(prompt);
+      };
+
+      const succeeded = await run(97);
+
+      expect({
+        succeeded,
+        markers: fixTurnLines(3),
+        findings: findingLines(),
+        fixSessions: sessionsOf("fix").length,
+      }).toEqual({
+        succeeded: true,
+        markers: [
+          "yaawn-fix: 97 1 1",
+          "yaawn-stage: 97 fix",
+          "yaawn-review-turn: 97 correctness 1 1",
+        ],
+        findings: [],
+        fixSessions: 1,
+      });
+    });
+  });
+
   describe("stage progress", () => {
     const laneResult = (): string => readFileSync(laneResultPath(97), "utf-8");
     const progressPath = ".yaawn/plans/yaawn-97-progress.md";
@@ -2527,11 +2763,12 @@ describe("run", { timeout: 30_000 }, () => {
 describe("laneResult without a lane result file", () => {
   const failedLane = (stage: LaneRun["stage"]): LaneRun => ({
     lane: { issue: 97, targets: [], title: "Issue 97", labels: [] },
-    agent: "vibe",
+    agents: everyStage("vibe"),
     worktree: "/nonexistent",
     branch: "yaawn/97-slug",
     state: "failed",
     stage,
+    printer: createLanePrinter(),
     tail: ["review crashed"],
     result: "",
     startedAt: null,
