@@ -2720,31 +2720,13 @@
                 <span class="changelog-date">2026-11-30</span>
                 <span class="changelog-package">@yaawn/workflow</span>
               </header>
-              <div class="changelog-group">
-                <h4 class="changelog-group-title">Features</h4>
+              <div class="changelog-group changelog-group-highlights">
+                <h4 class="changelog-group-title">Highlights</h4>
                 <ul class="changelog-items">
                   <li>
-                    Google Antigravity (experimental) as a fourth coding
-                    agent: project install through
-                    <code>yaawn-antigravity.instructions.md</code> and the
-                    <code>agy</code> CLI, and overnight stages running on
-                    per-stage models and effort.
-                  </li>
-                  <li>
-                    The setup wizard groups its steps into coding agents, team
-                    content, and the overnight run, and says which answers stay
-                    on your machine.
-                  </li>
-                  <li>
-                    The overnight review checks every change from six
-                    perspectives you can switch off — correctness, security,
-                    performance, API, maintainability, accessibility — over a
-                    configurable number of review cycles.
-                  </li>
-                  <li>
-                    Overnight runs repair the problems they meet — conflicts,
-                    failed fetches, unreadable review reports — and keep
-                    working until every lane is done.
+                    Issue worktree changes are committed and pushed
+                    automatically at the end of each pipeline step, and the
+                    step's result records the push line.
                   </li>
                   <li>
                     Every workflow step and overnight stage starts from the
@@ -2753,9 +2735,42 @@
                     it.
                   </li>
                   <li>
-                    Issue worktree changes are committed and pushed
-                    automatically at the end of each pipeline step, and the
-                    step's result records the push line.
+                    Google Antigravity (experimental) as a fourth coding
+                    agent: project install through
+                    <code>yaawn-antigravity.instructions.md</code> and the
+                    <code>agy</code> CLI, and overnight stages running on
+                    per-stage models and effort.
+                  </li>
+                  <li>
+                    The overnight review checks every change from six
+                    perspectives you can switch off — correctness, security,
+                    performance, API, maintainability, accessibility — over a
+                    configurable number of review cycles.
+                  </li>
+                </ul>
+              </div>
+              <div class="changelog-group">
+                <h4 class="changelog-group-title">Breaking changes</h4>
+                <ul class="changelog-items">
+                  <li>
+                    GitHub Copilot support is removed; the supported agents are
+                    Mistral Vibe, Claude Code, OpenAI Codex, and Google
+                    Antigravity (experimental).
+                  </li>
+                </ul>
+              </div>
+              <div class="changelog-group">
+                <h4 class="changelog-group-title">Features</h4>
+                <ul class="changelog-items">
+                  <li>
+                    The setup wizard groups its steps into coding agents, team
+                    content, and the overnight run, and says which answers stay
+                    on your machine.
+                  </li>
+                  <li>
+                    Overnight runs repair the problems they meet — conflicts,
+                    failed fetches, unreadable review reports — and keep
+                    working until every lane is done.
                   </li>
                   <li>
                     Transparent live progress during overnight runs: a session
@@ -2775,16 +2790,6 @@
                     labels name the next pipeline step; the metrics report
                     shows why overnight lanes failed; and the Vibe desktop app
                     lists yaawn skills after install.
-                  </li>
-                </ul>
-              </div>
-              <div class="changelog-group">
-                <h4 class="changelog-group-title">Other changes</h4>
-                <ul class="changelog-items">
-                  <li>
-                    GitHub Copilot support is removed; the supported agents are
-                    Mistral Vibe, Claude Code, OpenAI Codex, and Google
-                    Antigravity (experimental).
                   </li>
                 </ul>
               </div>

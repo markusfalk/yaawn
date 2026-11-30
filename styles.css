@@ -1442,6 +1442,17 @@ body:has(.hero[hidden]) #workflow .section-head {
   background: var(--blue-400);
 }
 
+.changelog-group-highlights .changelog-items li::before {
+  top: 0.1em;
+  width: auto;
+  height: auto;
+  background: none;
+  content: "★";
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--blue-400);
+}
+
 .changelog-items li ul {
   display: grid;
   gap: 0.25rem;
