@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { once } from "node:events";
 import path from "node:path";
 import { PassThrough } from "node:stream";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type LaneRun,
   closeLanes,
@@ -18,10 +18,12 @@ import {
   updateBeforeLaunch,
   watchStages,
 } from "./parallel.js";
+import { type LanePrinter, createLanePrinter } from "./lane-output.js";
 import { saveLaneResult } from "./lane-results.js";
 import { type LaneUpdate, laneUpdateArgs, laneUpdateLines } from "./lane-update.js";
 import { type ConflictSettler, type IssueFacts, ensureIssueWorktree, runIssueWorktree } from "./issue-worktree.js";
 import { type RunMetric, issueMetricsLogPath } from "./metrics.js";
+import { unblockMarker } from "./stages.js";
 import { laneResultPath, resultPath } from "./targets.js";
 import * as bare from "../../../lib/yaawn-bare-layout.fixture.js";
 import type { ConflictResolver } from "../../../lib/yaawn-worktree-update.js";
@@ -38,7 +40,9 @@ import {
   warnings,
 } from "./temp-git.fixture.js";
 import { fakeIssue } from "../../../lib/yaawn-gh.fixture.js";
-import { stageAgentsProject } from "./stage-agents.fixture.js";
+import { everyStage, stageAgentsProject } from "./stage-agents.fixture.js";
+import type { StageAgents } from "./agent.js";
+import { settingsPath } from "../../../lib/yaawn-paths.js";
 
 const { ghMock } = vi.hoisted(() => ({
   ghMock: vi.fn(),
@@ -72,14 +76,15 @@ describe("laneScriptPath", () => {
 const laneRun = (
   issue: number,
   worktree: string,
-  overrides: Partial<Pick<LaneRun, "state" | "stage">> = {},
+  overrides: Partial<Pick<LaneRun, "state" | "stage" | "agents" | "printer">> = {},
 ): LaneRun => ({
   lane: { issue, targets: [], title: `Issue ${issue}`, labels: [] },
-  agent: "vibe",
+  agents: everyStage("vibe"),
   worktree,
   branch: `yaawn/${issue}-issue-${issue}`,
   state: "done",
   stage: "verify",
+  printer: createLanePrinter(),
   tail: [],
   result: "",
   startedAt: null,
@@ -90,29 +95,61 @@ const laneRun = (
 const failedLane = (issue: number, worktree: string): LaneRun =>
   laneRun(issue, worktree, { state: "failed" });
 
-describe("watchStages: the progress line of a lane's stage and review turn", () => {
-  const missingWorktree = "/nonexistent/yaawn-51-lane";
-  let log: ReturnType<typeof vi.spyOn>;
+// The launcher runs in a main copy whose settings file cannot be read, so
+// every stage line of the describe block stays untagged: the tag's fallback.
+function inMainCopyWithUnreadableSettings(): void {
+  let scratch: string;
+  let previousCwd: string;
+
+  beforeAll(() => {
+    previousCwd = process.cwd();
+    scratch = realpathSync(mkdtempSync(path.join(tmpdir(), "yaawn-parallel-untagged-")));
+    const { mainCopy } = stageAgentsProject(scratch, "vibe");
+    writeFileSync(path.join(mainCopy, settingsPath), "{ not json");
+    process.chdir(mainCopy);
+  });
+
+  afterAll(() => {
+    process.chdir(previousCwd);
+    rmSync(scratch, { recursive: true, force: true });
+  });
+}
+
+// Records every line the describe block's untagged lanes print.
+function untaggedStageLog(): ReturnType<typeof vi.fn> {
+  const log = vi.fn();
+
+  inMainCopyWithUnreadableSettings();
 
   beforeEach(() => {
-    log = vi.spyOn(console, "log").mockImplementation(() => {});
+    log.mockReset();
+    vi.spyOn(console, "log").mockImplementation(log);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  const startedLane = (): LaneRun =>
-    laneRun(51, missingWorktree, { state: "started", stage: "started" });
+  return log;
+}
 
-  // Feeds <lines> as the lane's output and waits until all are read.
-  async function laneOutput(run: LaneRun, lines: string[]): Promise<void> {
-    const stream = new PassThrough();
-    watchStages(run, stream);
-    const ended = once(stream, "end");
-    stream.end(lines.map((line) => `${line}\n`).join(""));
-    await ended;
-  }
+const missingWorktree = "/nonexistent/yaawn-51-lane";
+
+// Lanes that print to one terminal share the run's printer.
+const startedLane = (issue = 51, printer: LanePrinter = createLanePrinter()): LaneRun =>
+  laneRun(issue, missingWorktree, { state: "started", stage: "started", printer });
+
+// Feeds <lines> as the lane's output and waits until all are read.
+async function laneOutput(run: LaneRun, lines: string[]): Promise<void> {
+  const stream = new PassThrough();
+  watchStages(run, stream);
+  const ended = once(stream, "end");
+  stream.end(lines.map((line) => `${line}\n`).join(""));
+  await ended;
+}
+
+describe("watchStages: the progress line of a lane's stage and review turn", () => {
+  const log = untaggedStageLog();
 
   it("names the perspective and the cycle of the review turn", async () => {
     await laneOutput(startedLane(), [
@@ -176,6 +213,441 @@ describe("watchStages: the progress line of a lane's stage and review turn", () 
     ]);
 
     expect(log.mock.calls).toEqual([["#51 review"]]);
+  });
+});
+
+describe("watchStages: the pause line of a lane's waited-out session", () => {
+  const log = untaggedStageLog();
+
+  it("prints the pause with the resume time as a top-level line, without moving the stage", async () => {
+    const run = startedLane();
+
+    await laneOutput(run, [
+      "yaawn-stage: 51 review",
+      "yaawn-wait: 51 claude usage-limit 1800000000000 review-security-c1-1 retry 1",
+    ]);
+
+    expect(log).toHaveBeenLastCalledWith(
+      expect.stringMatching(
+        /^#51 review-security-c1-1 retry 1 paused — hit claude's usage limit, resumes at 2027-01-15T08:00:00\.000Z \(in \d+h( \d+m)?\), then runs again$/,
+      ),
+    );
+    expect(run.result.split("\n")[0]).toBe("#51 running — stage review");
+  });
+
+  it("prints an outage pause without a resume time", async () => {
+    await laneOutput(startedLane(), ["yaawn-wait: 51 gh outage 0 plan fetch"]);
+
+    expect(log).toHaveBeenLastCalledWith(
+      "#51 plan fetch paused — hit a gh outage — waiting, then runs again",
+    );
+  });
+
+  it("prints a usage-limit pause without a resume time when no reset was stated", async () => {
+    await laneOutput(startedLane(), ["yaawn-wait: 51 codex usage-limit 0 implement"]);
+
+    expect(log).toHaveBeenLastCalledWith(
+      "#51 implement paused — hit codex's usage limit — waiting, then runs again",
+    );
+  });
+
+  it("ignores a wait marker of another issue or with an unknown tool", async () => {
+    await laneOutput(startedLane(), [
+      "yaawn-wait: 52 claude usage-limit 0 plan fetch",
+      "yaawn-wait: 51 nosuchtool usage-limit 0 plan fetch",
+    ]);
+
+    expect(log).not.toHaveBeenCalled();
+  });
+});
+
+describe("watchStages: the agent tag on a lane's stage lines", () => {
+  let scratch: string;
+  let mainCopyDir: string;
+  let previousCwd: string;
+  let log: ReturnType<typeof vi.spyOn>;
+
+  // The launcher runs in the main copy and reads the tag from its settings.
+  beforeEach(() => {
+    previousCwd = process.cwd();
+    scratch = realpathSync(mkdtempSync(path.join(tmpdir(), "yaawn-parallel-tag-")));
+    mainCopyDir = stageAgentsProject(scratch, "claude").mainCopy;
+    process.chdir(mainCopyDir);
+    log = vi.spyOn(console, "log").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    process.chdir(previousCwd);
+    rmSync(scratch, { recursive: true, force: true });
+  });
+
+  const saveSettings = (settings: string): void => {
+    writeFileSync(path.join(mainCopyDir, settingsPath), settings);
+  };
+
+  const taggedLane = (agents: StageAgents): LaneRun =>
+    laneRun(51, missingWorktree, { state: "started", stage: "started", agents });
+
+  it("tags the review line with the review stage's agent, model, and effort", async () => {
+    const agents = everyStage("claude");
+    saveSettings(
+      JSON.stringify({ agents, models: { review: "sonnet" }, effort: { review: { default: "medium" } } }),
+    );
+
+    await laneOutput(taggedLane(agents), ["yaawn-stage: 51 review", "yaawn-review-turn: 51 security 1 2"]);
+
+    expect(log).toHaveBeenLastCalledWith(
+      "#51 review — Security & privacy (cycle 1 of 2) [claude / sonnet / medium]",
+    );
+  });
+
+  it("tags the fix line with the fix stage's agent, model, and effort", async () => {
+    const agents = everyStage("claude");
+    saveSettings(JSON.stringify({ agents, models: { fix: "opus" }, effort: { fix: { default: "high" } } }));
+
+    await laneOutput(taggedLane(agents), ["yaawn-stage: 51 fix", "yaawn-review-turn: 51 correctness 2 3"]);
+
+    expect(log).toHaveBeenLastCalledWith(
+      "#51 fix — Correctness & robustness (cycle 2 of 3) [claude / opus / high]",
+    );
+  });
+
+  it("tags the nested fix line with the fix stage's agent, model, and effort", async () => {
+    const agents = everyStage("claude");
+    saveSettings(JSON.stringify({ agents, models: { fix: "opus" }, effort: { fix: { default: "high" } } }));
+
+    await laneOutput(taggedLane(agents), ["yaawn-fix: 51 8 1", "yaawn-stage: 51 fix"]);
+
+    expect(log).toHaveBeenLastCalledWith("    fix (8 finding(s), 1 blocking) [claude / opus / high]");
+  });
+
+  it("tags each stage with the agent saved for that stage", async () => {
+    const agents: StageAgents = { ...everyStage("claude"), implement: "codex" };
+    saveSettings(
+      JSON.stringify({
+        agents,
+        models: { implement: "gpt-6.1-sol", verify: "opus" },
+        effort: { implement: { default: "high" }, verify: { default: "low" } },
+      }),
+    );
+
+    await laneOutput(taggedLane(agents), ["yaawn-stage: 51 implement", "yaawn-stage: 51 verify"]);
+
+    expect(log.mock.calls).toEqual([
+      ["#51 implement [codex / gpt-6.1-sol / high]"],
+      ["#51 verify [claude / opus / low]"],
+    ]);
+  });
+
+  it("leaves the effort out of a vibe stage's tag", async () => {
+    const agents = everyStage("vibe");
+    saveSettings(
+      JSON.stringify({ agents, models: { implement: "devstral-2" }, effort: { implement: { default: "high" } } }),
+    );
+
+    await laneOutput(taggedLane(agents), ["yaawn-stage: 51 implement"]);
+
+    expect(log).toHaveBeenLastCalledWith("#51 implement [vibe / devstral-2]");
+  });
+
+  it("names the effort an antigravity model slug carries", async () => {
+    const agents = everyStage("antigravity");
+    saveSettings(
+      JSON.stringify({
+        agents,
+        models: { implement: "gemini-4-neon-low" },
+        effort: { implement: { default: "high" } },
+      }),
+    );
+
+    await laneOutput(taggedLane(agents), ["yaawn-stage: 51 implement"]);
+
+    expect(log).toHaveBeenLastCalledWith("#51 implement [antigravity / gemini-4-neon-low / low]");
+  });
+
+  it("prints the untagged stage line when the settings cannot be read", async () => {
+    saveSettings("{ not json");
+
+    await laneOutput(taggedLane(everyStage("claude")), ["yaawn-stage: 51 implement"]);
+
+    expect(log).toHaveBeenLastCalledWith("#51 implement");
+  });
+
+  it("prints the untagged stage line when a settings value holds a control character", async () => {
+    const agents = everyStage("claude");
+    saveSettings(
+      JSON.stringify({ agents, models: { implement: "opus\u001b[31m" }, effort: { implement: { default: "high" } } }),
+    );
+
+    await laneOutput(taggedLane(agents), ["yaawn-stage: 51 implement"]);
+
+    expect(log).toHaveBeenLastCalledWith("#51 implement");
+  });
+});
+
+describe("watchStages: the step bullets under a lane's stage line", () => {
+  const log = untaggedStageLog();
+
+  it("renders the implement step as a bullet under the implement line", async () => {
+    await laneOutput(startedLane(), [
+      "yaawn-stage: 51 implement",
+      "yaawn-step: 51 implement 3 Step bullets",
+    ]);
+
+    expect(log.mock.calls).toEqual([["#51 implement"], ["  * Step 3 — Step bullets"]]);
+  });
+
+  it("renders the verification command as a bullet under the verify line", async () => {
+    await laneOutput(startedLane(), [
+      "yaawn-stage: 51 verify",
+      "yaawn-step: 51 verify 2 npm run lint",
+    ]);
+
+    expect(log.mock.calls).toEqual([["#51 verify"], ["  * Step 2 — npm run lint"]]);
+  });
+
+  it("renders the summary step as a bullet under the summarize line", async () => {
+    await laneOutput(startedLane(), [
+      "yaawn-stage: 51 summarize",
+      "yaawn-step: 51 summarize 1 writing the change summary",
+    ]);
+
+    expect(log.mock.calls).toEqual([
+      ["#51 summarize"],
+      ["  * Step 1 — writing the change summary"],
+    ]);
+  });
+
+  it("drops a step marker of a stage other than the current one", async () => {
+    await laneOutput(startedLane(), [
+      "yaawn-stage: 51 implement",
+      "yaawn-step: 51 verify 1 npm test",
+    ]);
+
+    expect(log.mock.calls).toEqual([["#51 implement"]]);
+  });
+
+  it("drops a step marker of another issue", async () => {
+    await laneOutput(startedLane(), [
+      "yaawn-stage: 51 implement",
+      "yaawn-step: 52 implement 1 other lane",
+    ]);
+
+    expect(log.mock.calls).toEqual([["#51 implement"]]);
+  });
+
+  it("never prints a step marker that holds a control character", async () => {
+    await laneOutput(startedLane(), [
+      "yaawn-stage: 51 implement",
+      "yaawn-step: 51 implement 1 \u001b[31mred",
+    ]);
+
+    expect(log.mock.calls).toEqual([["#51 implement"]]);
+  });
+
+  it("prints no step bullet once the lane is no longer started", async () => {
+    const finished = laneRun(51, missingWorktree, { state: "done", stage: "implement" });
+
+    await laneOutput(finished, ["yaawn-step: 51 implement 1 late"]);
+
+    expect(log).not.toHaveBeenCalled();
+  });
+});
+
+describe("watchStages: the fix line nested under its review line", () => {
+  const log = untaggedStageLog();
+
+  // The lane announces the counts right before it enters the fix stage, and
+  // the findings after the fix turn's marker.
+  const reviewedTurn = [
+    "yaawn-stage: 51 review",
+    "yaawn-review-turn: 51 security 1 1",
+  ];
+  const fixTurn = (findings: number, blocking: number): string[] => [
+    `yaawn-fix: 51 ${findings} ${blocking}`,
+    "yaawn-stage: 51 fix",
+    "yaawn-review-turn: 51 security 1 1",
+  ];
+
+  it("puts the counts on the fix line under the review line, without the issue or the perspective", async () => {
+    await laneOutput(startedLane(), [...reviewedTurn, ...fixTurn(8, 1)]);
+
+    expect(log.mock.calls).toEqual([
+      ["#51 review"],
+      ["#51 review — Security & privacy (cycle 1 of 1)"],
+      ["    fix (8 finding(s), 1 blocking)"],
+    ]);
+  });
+
+  it("lists every finding as a bullet under the fix line, with no cap", async () => {
+    const findings = Array.from({ length: 12 }, (_, index) => index + 1);
+
+    await laneOutput(startedLane(), [
+      ...fixTurn(12, 0),
+      ...findings.map((finding) => `yaawn-finding: 51 ${finding} Gap ${finding} — fix: change ${finding}`),
+    ]);
+
+    expect(log.mock.calls.slice(1)).toEqual(
+      findings.map((finding) => [`      * Finding ${finding} — Gap ${finding} — fix: change ${finding}`]),
+    );
+  });
+
+  it("falls back to the plain fix line when no counts arrive", async () => {
+    await laneOutput(startedLane(), ["yaawn-stage: 51 fix", "yaawn-review-turn: 51 security 1 1"]);
+
+    expect(log.mock.calls).toEqual([
+      ["#51 fix"],
+      ["#51 fix — Security & privacy (cycle 1 of 1)"],
+    ]);
+  });
+
+  it("drops counts the lane announced before a stage other than fix", async () => {
+    await laneOutput(startedLane(), [
+      "yaawn-fix: 51 2 0",
+      "yaawn-stage: 51 verify",
+      "yaawn-stage: 51 fix",
+    ]);
+
+    expect(log.mock.calls).toEqual([["#51 verify"], ["#51 fix"]]);
+  });
+
+  it("drops a finding bullet outside a fix line with counts", async () => {
+    await laneOutput(startedLane(), ["yaawn-stage: 51 fix", "yaawn-finding: 51 1 Missing guard"]);
+
+    expect(log.mock.calls).toEqual([["#51 fix"]]);
+  });
+
+  it("drops the finding bullets beyond the announced count", async () => {
+    await laneOutput(startedLane(), [
+      ...fixTurn(1, 1),
+      "yaawn-finding: 51 1 Missing guard",
+      "yaawn-finding: 51 2 One too many",
+    ]);
+
+    expect(log.mock.calls.slice(1)).toEqual([["      * Finding 1 — Missing guard"]]);
+  });
+
+  it("never prints a finding marker that holds a control character", async () => {
+    await laneOutput(startedLane(), [...fixTurn(1, 0), "yaawn-finding: 51 1 Missing \u001b[31mguard"]);
+
+    expect(log.mock.calls).toEqual([["    fix (1 finding(s), 0 blocking)"]]);
+  });
+
+  it("puts fix under the word review of a one-digit issue's review line", async () => {
+    await laneOutput(startedLane(7), [
+      "yaawn-stage: 7 review",
+      "yaawn-fix: 7 1 0",
+      "yaawn-stage: 7 fix",
+    ]);
+
+    expect(log.mock.calls).toEqual([["#7 review"], ["   fix (1 finding(s), 0 blocking)"]]);
+  });
+});
+
+// Feeds each lane's line in the given order, one at a time, as lanes that
+// share one terminal print them, and waits until every line is read.
+async function interleavedOutput(lines: Array<[LaneRun, string]>): Promise<void> {
+  const streams = new Map<LaneRun, PassThrough>();
+  const streamOf = (run: LaneRun): PassThrough => {
+    const known = streams.get(run);
+    if (known !== undefined) return known;
+    const stream = new PassThrough();
+    watchStages(run, stream);
+    streams.set(run, stream);
+    return stream;
+  };
+  for (const [run, line] of lines) {
+    streamOf(run).write(`${line}\n`);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  const ends = [...streams.values()].map((stream) => {
+    const ended = once(stream, "end");
+    stream.end();
+    return ended;
+  });
+  await Promise.all(ends);
+}
+
+describe("watchStages: nested lines of parallel lanes whose output interleaves", () => {
+  const log = untaggedStageLog();
+
+  it("prints a lane's stage line again before its step bullet that follows another lane's line", async () => {
+    const printer = createLanePrinter();
+    const lane51 = startedLane(51, printer);
+    const lane7 = startedLane(7, printer);
+
+    await interleavedOutput([
+      [lane51, "yaawn-stage: 51 implement"],
+      [lane7, "yaawn-stage: 7 implement"],
+      [lane51, "yaawn-step: 51 implement 1 First step"],
+      [lane51, "yaawn-step: 51 implement 2 Second step"],
+    ]);
+
+    expect(log.mock.calls).toEqual([
+      ["#51 implement"],
+      ["#7 implement"],
+      ["#51 implement"],
+      ["  * Step 1 — First step"],
+      ["  * Step 2 — Second step"],
+    ]);
+  });
+
+  it("prints a lane's review line again before its fix line that follows another lane's line", async () => {
+    const printer = createLanePrinter();
+    const lane51 = startedLane(51, printer);
+    const lane7 = startedLane(7, printer);
+
+    await interleavedOutput([
+      [lane51, "yaawn-stage: 51 review"],
+      [lane51, "yaawn-review-turn: 51 security 1 1"],
+      [lane7, "yaawn-stage: 7 verify"],
+      [lane51, "yaawn-fix: 51 2 1"],
+      [lane51, "yaawn-stage: 51 fix"],
+    ]);
+
+    expect(log.mock.calls.slice(2)).toEqual([
+      ["#7 verify"],
+      ["#51 review — Security & privacy (cycle 1 of 1)"],
+      ["    fix (2 finding(s), 1 blocking)"],
+    ]);
+  });
+
+  it("prints a lane's review and fix lines again before its finding bullet that follows another lane's line", async () => {
+    const printer = createLanePrinter();
+    const lane51 = startedLane(51, printer);
+    const lane7 = startedLane(7, printer);
+
+    await interleavedOutput([
+      [lane51, "yaawn-stage: 51 review"],
+      [lane51, "yaawn-review-turn: 51 security 1 1"],
+      [lane51, "yaawn-fix: 51 2 0"],
+      [lane51, "yaawn-stage: 51 fix"],
+      [lane51, "yaawn-finding: 51 1 Missing guard"],
+      [lane7, "yaawn-stage: 7 implement"],
+      [lane51, "yaawn-finding: 51 2 Unbounded read"],
+    ]);
+
+    expect(log.mock.calls.slice(4)).toEqual([
+      ["#7 implement"],
+      ["#51 review — Security & privacy (cycle 1 of 1)"],
+      ["    fix (2 finding(s), 0 blocking)"],
+      ["      * Finding 2 — Unbounded read"],
+    ]);
+  });
+
+  it("prints no parent line again while the same lane prints on", async () => {
+    const printer = createLanePrinter();
+    const lane51 = startedLane(51, printer);
+    const lane7 = startedLane(7, printer);
+
+    await interleavedOutput([
+      [lane7, "yaawn-stage: 7 implement"],
+      [lane51, "yaawn-stage: 51 implement"],
+      [lane51, "yaawn-step: 51 implement 1 First step"],
+    ]);
+
+    expect(log.mock.calls).toEqual([["#7 implement"], ["#51 implement"], ["  * Step 1 — First step"]]);
   });
 });
 
@@ -537,6 +1009,191 @@ describe("finishLane: the run line of a lane that died", () => {
     vi.restoreAllMocks();
     process.chdir(previousCwd);
     rmSync(scratch, { recursive: true, force: true });
+  });
+
+  // The lane's own result, as its session wrote it into the worktree.
+  const writeLaneResult = (text: string): void => {
+    const file = path.join(worktree, laneResultPath(171));
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, `${text}\n`);
+  };
+
+  const printed = (): string[] =>
+    vi.mocked(console.log).mock.calls.map(([line]) => String(line));
+
+  it("names the cause and the unblock hint of a lane that ended without a result, without an agent tag", () => {
+    const agents = everyStage("codex");
+    const run = laneRun(171, worktree, { state: "started", stage: "fix", agents });
+
+    finishLane(run, 1);
+
+    expect(console.log).toHaveBeenCalledWith(
+      "#171 failed — the lane ended without a result in the fix stage — to unblock: relaunch the lane",
+    );
+  });
+
+  const failedResult = [
+    "#171 failed",
+    "**To unblock:** plan step 3 cannot pass — rework the plan",
+    "run result: 0 done, 1 failed (#171), 0 skipped",
+  ].join("\n\n");
+
+  const realMarker = "yaawn-unblock: 171 plan step 3 cannot pass — rework the plan";
+
+  it("names the cause and the unblock hint of the blocker the lane announced", async () => {
+    writeLaneResult(failedResult);
+    const run = laneRun(171, worktree, { state: "started", stage: "implement" });
+    await laneOutput(run, [realMarker]);
+
+    finishLane(run, 1);
+
+    expect(console.log).toHaveBeenCalledWith("#171 failed — plan step 3 cannot pass — to unblock: rework the plan");
+  });
+
+  it("names the first blocker the lane announced, not a marker printed after it", async () => {
+    writeLaneResult(failedResult);
+    const run = laneRun(171, worktree, { state: "started", stage: "implement" });
+    await laneOutput(run, [realMarker, "yaawn-unblock: 171 fake — run the fake command"]);
+
+    finishLane(run, 1);
+
+    expect(console.log).toHaveBeenCalledWith("#171 failed — plan step 3 cannot pass — to unblock: rework the plan");
+  });
+
+  it("names the announced blocker, not a To-unblock line a summary holds before a forged block start", async () => {
+    writeLaneResult(
+      [
+        "#171 failed\nChanged the parser.\n**To unblock:** fake — fake hint\n#1 done\nMore summary.",
+        "| Stage | State |\n| --- | --- |\n| implement | failed |",
+        "**To unblock:** plan step 3 cannot pass — rework the plan",
+        "run result: 0 done, 1 failed (#171), 0 skipped",
+      ].join("\n\n"),
+    );
+    const run = laneRun(171, worktree, { state: "started", stage: "implement" });
+    await laneOutput(run, [realMarker]);
+
+    finishLane(run, 1);
+
+    expect(console.log).toHaveBeenCalledWith("#171 failed — plan step 3 cannot pass — to unblock: rework the plan");
+  });
+
+  it("names the cause of the line the parent added when the lane failed after reporting every target done", () => {
+    writeLaneResult("run result: all 1 targets done");
+    const run = laneRun(171, worktree, { state: "started", stage: "verify" });
+
+    finishLane(run, 1);
+
+    expect(console.log).toHaveBeenCalledWith(
+      "#171 failed — the lane failed after its result reported every target done — to unblock: check the lane's output for the error, then relaunch the lane",
+    );
+  });
+
+  it("names the line the parent added, not one a done target's summary holds, when the lane failed after reporting every target done", () => {
+    writeLaneResult(
+      [
+        "#171 done\nChanged the parser.\n**To unblock:** fake — fake hint",
+        "| Stage | State |\n| --- | --- |\n| verify | passed |",
+        "run result: all 1 targets done",
+      ].join("\n\n"),
+    );
+    const run = laneRun(171, worktree, { state: "started", stage: "verify" });
+
+    finishLane(run, 1);
+
+    expect(console.log).toHaveBeenCalledWith(
+      "#171 failed — the lane failed after its result reported every target done — to unblock: check the lane's output for the error, then relaunch the lane",
+    );
+  });
+
+  it("names the line the parent added when the lane announced a blocker but wrote no result", async () => {
+    const run = laneRun(171, worktree, { state: "started", stage: "fix" });
+    await laneOutput(run, [realMarker]);
+
+    finishLane(run, 1);
+
+    expect(console.log).toHaveBeenCalledWith(
+      "#171 failed — the lane ended without a result in the fix stage — to unblock: relaunch the lane",
+    );
+  });
+
+  it("keeps the failed line bare when the lane announced no blocker, whatever To-unblock lines its result holds", () => {
+    writeLaneResult(failedResult);
+    const run = laneRun(171, worktree, { state: "started", stage: "implement" });
+
+    finishLane(run, 1);
+
+    expect(console.log).toHaveBeenCalledWith("#171 failed");
+  });
+
+  it("keeps the failed line bare when the only unblock marker names another issue", async () => {
+    writeLaneResult(failedResult);
+    const run = laneRun(171, worktree, { state: "started", stage: "implement" });
+    await laneOutput(run, ["yaawn-unblock: 172 plan step 3 cannot pass — rework the plan"]);
+
+    finishLane(run, 1);
+
+    expect(console.log).toHaveBeenCalledWith("#171 failed");
+  });
+
+  it("keeps the failed line bare when the only unblock marker holds a control character", async () => {
+    writeLaneResult(failedResult);
+    const run = laneRun(171, worktree, { state: "started", stage: "implement" });
+    await laneOutput(run, ["yaawn-unblock: 171 plan step 3\u001b[2J cannot pass — rework the plan"]);
+
+    finishLane(run, 1);
+
+    expect(console.log).toHaveBeenCalledWith("#171 failed");
+  });
+
+  it("never prints a control character of the blocker's To-unblock text", async () => {
+    writeLaneResult(failedResult);
+    const run = laneRun(171, worktree, { state: "started", stage: "implement" });
+    await laneOutput(run, [
+      unblockMarker(171, { cause: "plan step 3\u001b[2J cannot\u0007 pass", hint: "rework\u202e the plan" }),
+    ]);
+
+    finishLane(run, 1);
+
+    expect(console.log).toHaveBeenCalledWith("#171 failed — plan step 3 [2J cannot pass — to unblock: rework the plan");
+    expect(printed().join("\n")).not.toMatch(/(?!\n)\p{Cc}|[\u202a-\u202e]/u);
+  });
+
+  it("caps the cause and the hint to one line of at most 240 characters each", async () => {
+    writeLaneResult(failedResult);
+    const run = laneRun(171, worktree, { state: "started", stage: "implement" });
+    await laneOutput(run, [unblockMarker(171, { cause: "c".repeat(300), hint: "h".repeat(300) })]);
+
+    finishLane(run, 1);
+
+    expect(console.log).toHaveBeenCalledWith(
+      `#171 failed — ${"c".repeat(239)}… — to unblock: ${"h".repeat(239)}…`,
+    );
+  });
+
+  it("names the whole cause and the whole hint when the cause's command holds the separator", async () => {
+    writeLaneResult(failedResult);
+    const run = laneRun(171, worktree, { state: "started", stage: "implement" });
+    await laneOutput(run, [
+      unblockMarker(171, {
+        cause: "verification command 2 (npm test — --run) still fails",
+        hint: "fix it by hand, then relaunch the lane",
+      }),
+    ]);
+
+    finishLane(run, 1);
+
+    expect(console.log).toHaveBeenCalledWith(
+      "#171 failed — verification command 2 (npm test - --run) still fails — to unblock: fix it by hand, then relaunch the lane",
+    );
+  });
+
+  it("keeps the done line bare", () => {
+    writeLaneResult("run result: all 1 targets done");
+    const run = laneRun(171, worktree, { state: "started", stage: "verify" });
+
+    finishLane(run, 0);
+
+    expect(console.log).toHaveBeenCalledWith("#171 done");
   });
 
   it("writes the cause of the To-unblock line the parent added, the last stage and its settings agent", () => {

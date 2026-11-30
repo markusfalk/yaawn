@@ -1,0 +1,39 @@
+{
+  "session_id": "583d7f35-4719-383b-9127-48cc92cb35e6",
+  "parent_session_id": null,
+  "start_time": "2026-11-30T08:07:53.157000+00:00",
+  "end_time": "2026-11-30T08:08:05.270000+00:00",
+  "git_commit": null,
+  "git_branch": null,
+  "environment": {
+    "working_directory": "/Users/markusfalk/projects/yaawn/yaawn-185-transparent-live-progress-output-during"
+  },
+  "origin_directory": "/Users/markusfalk/projects/yaawn/yaawn-185-transparent-live-progress-output-during",
+  "username": "markusfalk",
+  "child_sessions": [],
+  "loops": [],
+  "title": null,
+  "title_source": "auto",
+  "bumped_at": "2026-11-30T08:07:53.403353+00:00",
+  "pinned_at": null,
+  "archived_at": null,
+  "unseen_at": "2026-11-30T08:08:05.277735+00:00",
+  "seen_at": null,
+  "experiments": null,
+  "config": {
+    "active_model": "mistral-large-4-0",
+    "model_name": "mistral-large-4-0"
+  },
+  "runtime_path": "session_api",
+  "runtime": "local",
+  "import_provenance": null,
+  "created_worktree": null,
+  "project": null,
+  "artifacts": [],
+  "worktrees": [],
+  "owed_replies": [],
+  "pending_context_notes": [],
+  "repository_root": "/Users/markusfalk/projects/yaawn",
+  "checkout_root": "/Users/markusfalk/projects/yaawn/yaawn-185-transparent-live-progress-output-during",
+  "skill_pins": []
+}

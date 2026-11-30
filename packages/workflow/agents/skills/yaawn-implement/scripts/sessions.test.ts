@@ -9,10 +9,15 @@ import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
 import { type LaneSession, laneMetricsPath } from "./metrics.js";
 import { implementTranscriptPath, usageReportPath } from "./session-files.js";
 import type { SessionHandle, SessionSpec } from "./session-specs.js";
+import { parseUnblockMarker } from "./stages.js";
 import {
   CauseWaiter,
   type RetryClock,
+  announceFinding,
+  announceFix,
   announceReviewTurn,
+  announceStep,
+  announceUnblock,
   runSession,
   startSessionClock,
   stopSessionOnShutdown,
@@ -515,6 +520,46 @@ describe("runSession", () => {
       ]);
     });
 
+    it("announces the pause as a wait marker with the stated reset, so the launcher can print it", async () => {
+      spawned.outcomes = [
+        {
+          code: 1,
+          stderr:
+            "ERROR: You've hit your usage limit. Upgrade to Pro or try again at Nov 14th, 2026 3:45 AM.",
+        },
+        { code: 0 },
+      ];
+      const log = vi.fn();
+      vi.spyOn(console, "log").mockImplementation(log);
+      try {
+        const code = await runSession(sessionOf("codex"), [], handleOf("codex"), clock);
+
+        expect(code).toBe(0);
+        expect(log).toHaveBeenCalledWith(
+          `yaawn-wait: 134 codex usage-limit ${new Date(2026, 10, 14, 3, 45).getTime()} implement`,
+        );
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
+
+    it("announces an outage wait as a wait marker without a reset", async () => {
+      spawned.outcomes = [
+        { code: 1, stderr: "ERROR: exceeded retry limit, last status: 503 Service Unavailable" },
+        { code: 0 },
+      ];
+      const log = vi.fn();
+      vi.spyOn(console, "log").mockImplementation(log);
+      try {
+        const code = await runSession(sessionOf("codex"), [], handleOf("codex"), clock);
+
+        expect(code).toBe(0);
+        expect(log).toHaveBeenCalledWith("yaawn-wait: 134 codex outage 0 implement");
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
+
     it("waits out a stated reset more than 5 hours away, then runs the session again", async () => {
       spawned.outcomes = [
         { code: 1, stderr: "ERROR: You've hit your usage limit. Try again in 2 days 3 hours." },
@@ -808,6 +853,18 @@ describe("runSession", () => {
   });
 });
 
+const laneHandle = (): SessionHandle => ({
+  laneAgent: "claude",
+  laneIssue: 51,
+  usage: new Map(),
+  current: null,
+  inFlight: null,
+  timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 120 * 60_000 },
+  stop: new AbortController(),
+  outOfIssue: new Map(),
+  blockers: new Map(),
+});
+
 describe("announceReviewTurn", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -815,21 +872,77 @@ describe("announceReviewTurn", () => {
 
   it("prints the turn marker with the lane's issue, the perspective id, the cycle, and the configured cycles", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const handle: SessionHandle = {
-      laneAgent: "claude",
-      laneIssue: 51,
-      usage: new Map(),
-      current: null,
-      inFlight: null,
-      timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 120 * 60_000 },
-      stop: new AbortController(),
-      outOfIssue: new Map(),
-      blockers: new Map(),
-    };
+    const handle = laneHandle();
     const security = reviewPerspectives()[1];
 
     announceReviewTurn(handle, { perspective: security, cycle: 1 }, 2);
 
     expect(log.mock.calls).toEqual([["yaawn-review-turn: 51 security 1 2"]]);
+  });
+});
+
+describe("announceStep", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("prints the step marker with the lane's issue, the stage, the step, and the text", () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const handle = laneHandle();
+
+    announceStep(handle, "verify", 2, "npm run lint");
+
+    expect(log.mock.calls).toEqual([["yaawn-step: 51 verify 2 npm run lint"]]);
+  });
+});
+
+describe("announcing a fix turn's findings", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("prints the fix marker with the lane's issue, the finding count, and the blocking count", () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    announceFix(laneHandle(), 8, 1);
+
+    expect(log.mock.calls).toEqual([["yaawn-fix: 51 8 1"]]);
+  });
+
+  it("prints the finding marker with the lane's issue, the finding number, and the text", () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    announceFinding(laneHandle(), 3, "Missing guard — fix: add the guard");
+
+    expect(log.mock.calls).toEqual([["yaawn-finding: 51 3 Missing guard — fix: add the guard"]]);
+  });
+});
+
+describe("announceUnblock", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("prints the unblock marker with the lane's issue and the blocker's cause and hint", () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    announceUnblock(laneHandle(), { kind: "blocked", at: { kind: "plan-step", step: 3 } });
+
+    expect(log.mock.calls).toEqual([["yaawn-unblock: 51 plan step 3 cannot pass — rework the plan"]]);
+  });
+
+  it("prints a marker whose cause and hint parse back apart when the command holds the separator", () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    announceUnblock(laneHandle(), {
+      kind: "gave-up",
+      at: { kind: "verification-command", step: 2, command: "npm test — --run" },
+    });
+
+    const [[line]] = log.mock.calls as [[string]];
+    expect(parseUnblockMarker(line, 51)).toEqual({
+      cause: "verification command 2 (npm test - --run) still fails",
+      hint: "fix it by hand, then relaunch the lane",
+    });
   });
 });

@@ -11,6 +11,7 @@ import { BehindMainCheck, reviewBaseOf } from "./main-sync.js";
 import {
   type ImplementChunk,
   checkedStepCount,
+  chunkStep,
   madeProgress,
   nextChunk,
   readProgressLog,
@@ -37,7 +38,13 @@ import {
   implementSession,
   summarizeSession,
 } from "./session-specs.js";
-import { CauseWaiter, recordExitCode, runSession } from "./sessions.js";
+import {
+  CauseWaiter,
+  announceStep,
+  announceWait,
+  recordExitCode,
+  runSession,
+} from "./sessions.js";
 import { type StuckPoint, recordBlocker, verdictBlocker } from "./unblock.js";
 
 // The implement and summarize stages of a target.
@@ -177,6 +184,7 @@ class ImplementStage implements RepairStage<StuckStep, ImplementStop> {
         this.tail.push(outsideCauseLine(cause));
         return planError;
       }
+      announceWait(this.handle, "plan fetch", "gh", cause);
       if (!(await waiter.waitOut(cause, "gh", "plan fetch"))) return planError;
     }
   }
@@ -208,6 +216,8 @@ class ImplementStage implements RepairStage<StuckStep, ImplementStop> {
     const before = readProgressLog(number);
     const chunk = nextChunk(before);
     if (chunk === null) return "finished";
+    const { step, text } = chunkStep(chunk);
+    announceStep(this.handle, "implement", step, text);
     const checked = checkedStepCount(before ?? "");
     if ((await this.fetchPlan()) !== null) {
       return { chunk, checked, planUnavailable: true };

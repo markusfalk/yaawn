@@ -20,6 +20,7 @@ import type { LaneRun } from "./parallel.js";
 import { type StageRow, stageTable } from "./stage-overview.js";
 import { laneFailedIn, notRunReasons } from "./stage-progress.js";
 import {
+  type FailureNote,
   laneStartedLabel,
   runningResult,
   runResultLine as outcomeResultLine,
@@ -28,7 +29,7 @@ import {
   type StageLabel,
 } from "./stages.js";
 import { laneResultPath, resultPath } from "./targets.js";
-import { type Blocker, blockerCause, unblockLine } from "./unblock.js";
+import { type Blocker, blockerCause, unblockLine, unblockLineNote } from "./unblock.js";
 
 // Each lane's result file in its worktree, and the combined summary.
 
@@ -127,14 +128,33 @@ export function laneResult(run: LaneRun, worktreeResult: string | null): string 
   return [worktreeResult, ...mainBlock(run)].join("\n\n");
 }
 
+// What the To-unblock line laneResult adds names, or null when the lane's own
+// result stands: its targets name their own causes.
+function addedBlocker(run: LaneRun, worktreeResult: string | null): Blocker | null {
+  if (worktreeResult === null) return laneEnded(run);
+  return failsAfterAllDone(run, worktreeResult) ? failedAfterResult : null;
+}
+
 // The cause id the To-unblock line laneResult adds names, or null when the
-// lane's own result stands: its targets name their own causes.
+// lane's own result stands.
 export function failedLaneCause(
   run: LaneRun,
   worktreeResult: string | null,
 ): RecordedCause | null {
-  if (worktreeResult === null) return blockerCause(laneEnded(run));
-  return failsAfterAllDone(run, worktreeResult) ? blockerCause(failedAfterResult) : null;
+  const blocker = addedBlocker(run, worktreeResult);
+  return blocker === null ? null : blockerCause(blocker);
+}
+
+// A failed lane's run-authored To-unblock text as its cause and its unblock
+// hint: the one the parent added, else the one the lane announced for the
+// blocker that stopped it; undefined when the run authored none. Never a line
+// of the lane's result: an agent-written summary there can forge any layout.
+export function failureNote(
+  run: LaneRun,
+  worktreeResult: string | null,
+): FailureNote | undefined {
+  const added = addedBlocker(run, worktreeResult);
+  return added === null ? run.unblock : unblockLineNote(added);
 }
 
 const resultFileOf = (run: LaneRun): string =>

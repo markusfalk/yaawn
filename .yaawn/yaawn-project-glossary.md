@@ -3,6 +3,7 @@
 The project's own settled terms. Technical grilling (`/yaawn-grill-design`) adds each term here the moment it settles, as `- **Term** — definition`, in alphabetical order — terms and short definitions only, no implementation details.
 - **ADR** — an Architecture Decision Record: a permanent document capturing one significant architectural decision with its context, rationale, and consequences. Stored in `.yaawn/adr/<domain>/` and written by design grills when a decision passes all three ADR gates.
 - **Agent comparison** — the part of the run statistics that shows, for each coding agent, how many of the stages it ran failed with a cause tied to it, out of all the stages it ran, and that share in percent.
+- **Agent tag** — the `[agent / model / effort]` suffix on an overnight run's stage lines, derived by the launcher from the main-copy settings for the announced stage; an agent with no effort setting omits the last segment.
 - **Context limit** — the context size, in tokens, above which a session is considered at risk of working less well; 120,000 unless the project settings set another value.
 - **Criteria tick** — a checked box in the Acceptance Criteria section of a story issue; yaawn sets every one when the final verification passes and clears every one when it fails, so a tick always means proven on the final code.
 - **Declarative code** — code that states the desired outcome (the what) instead of the step-by-step control flow (the how)
@@ -29,6 +30,7 @@ The project's own settled terms. Technical grilling (`/yaawn-grill-design`) adds
 - **Owl mascot** — the yaawn brand mascot, a small ASCII-art owl; the installer terminal shows it at five moments and the website uses it as its logo
 - **Peak context** — the input of a session's largest single model call, cached tokens included, from the main agent or a subagent. Where an agent exposes no per-call data, the last turn's context stands in and is marked as such.
 - **Perspective turn** — one review perspective's review of an issue's change followed by the fix of its findings, within one review cycle.
+- **Progress line** — one live terminal line of an overnight run: a stage line `#<issue> <stage> [agent / model / effort]` with its step bullets underneath, a review turn line, a nested fix line with its finding bullets, or a failed line naming the cause and the unblock hint; the final summary is not a progress line.
 - **Projects field** — the `projects` key of an issue template's frontmatter; a list of GitHub project names.
 - **Prototype** — a throwaway build of a feature idea to test with customers and learn what works, before committing to a full implementation. Runs on a `prototype/` branch that is never merged; learnings are extracted into a story.
 - **Repair session** — a coding-agent session the overnight run starts after a stage failed on a problem inside the project, to repair it before the stage tries again. In the review, a repair session is a rerun of the review session whose report was unreadable; it stays read-only.

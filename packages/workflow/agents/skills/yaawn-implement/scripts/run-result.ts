@@ -24,7 +24,6 @@ import type { StageProgress } from "./stage-progress.js";
 import type { RunOutcome, RunState } from "./target-run.js";
 import { laneResultPath } from "./targets.js";
 import { type Blocker, blockerCause, unblockLine } from "./unblock.js";
-import { sessionUsageBlock, usageBlock } from "./usage.js";
 
 // The lane's final result: one short block per target and the run result line.
 // No yaawn-owned file path appears anywhere in it.
@@ -212,13 +211,9 @@ export function targetResult(
   // Repairs outside the issue go into its branch: each is named once.
   const repairs = outOfIssueBlock(outOfIssue);
   if (repairs) parts.push(`\n${repairs}`);
-  // A done or failed run always reports its usage; a stopped run never gets
-  // here — its result stays minimal. The per-session list comes after the
-  // tables and the repairs, so its many lines never stand between the state
-  // line and the summary the Developer reads first; its "tokens:" lead line
-  // ends the repairs list, so the two lists never merge.
-  const tokens = sessionUsageBlock("tokens", sessions);
-  if (tokens) parts.push(`\n${tokens}`);
+  // No per-session token list: the tables' Tokens cells carry the sums, and
+  // every session's usage stays recorded in its usage file and the metrics
+  // log, so the summary the Developer reads stays short.
   if (prototype) parts.push(`\n${prototypeNote(issue)}`);
   // Last: what the Developer must do. A done target shows no repair details.
   const shown = shownBlocker(state, blocker);
@@ -247,20 +242,15 @@ function runResultLine(states: Map<number, RunState>): string {
   return `run result: ${done.length} done, ${failed}, ${skipped}`;
 }
 
-// Every session of the lane: the lane total row and run tokens both sum it.
+// Every session of the lane: the lane-total row sums it.
 const laneSessionsOf = (outcome: RunOutcome): StageSession[] =>
   [...outcome.usage.values()].flat();
 
 // The lane total sits right under the run result line, so the parent's
-// summary shows it per lane.
+// summary shows it per lane. No run-wide token list: usage stays in the
+// metrics log.
 export function runLines(outcome: RunOutcome): string {
-  const tokens = usageBlock(
-    "run tokens",
-    laneSessionsOf(outcome).map((named) => named.usage),
-  );
-  return [runResultLine(outcome.states), ...(tokens ? [tokens] : [])].join(
-    "\n",
-  );
+  return runResultLine(outcome.states);
 }
 
 function finalResult(outcome: RunOutcome): string {

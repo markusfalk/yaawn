@@ -1,6 +1,6 @@
 import type { AgentName } from "../../../lib/yaawn-agents.js";
 import type { RepairReviewStage } from "./session-files.js";
-import { type Stage, type StageLabel, laneStartedLabel } from "./stages.js";
+import { type FailureNote, type Stage, type StageLabel, laneStartedLabel } from "./stages.js";
 
 // Why a lane failed, as one id from a fixed list, and the To-unblock text
 // each id stands for. Only the id is ever recorded: no tool name, agent text
@@ -82,72 +82,106 @@ const loginCommands: Readonly<Record<AgentName | "gh", string>> = {
   gh: "run `gh auth login`",
 };
 
+// The two parts of a To-unblock text: what went wrong, and what to do.
+const note = (cause: string, hint: string): FailureNote => ({ cause, hint });
+
 // Callers pass only allow-listed names, so naming the tool echoes no free
-// text — as the agent.ts guards and lastingOutageText do.
-function expiredLoginText(tool: AgentName | "gh"): string {
+// text — as the agent.ts guards and lastingOutageNote do.
+function expiredLoginNote(tool: AgentName | "gh"): FailureNote {
   if (!Object.hasOwn(loginCommands, tool))
-    return `${tool} login expired — log in to it again on this machine, ${relaunchRun}`;
+    return note(`${tool} login expired`, `log in to it again on this machine, ${relaunchRun}`);
   const expired = tool === "codex" ? "codex authentication expired" : `${tool} login expired`;
-  return `${expired} — re-authentication needed: ${loginCommands[tool]} on this machine, ${relaunchRun}`;
+  return note(
+    expired,
+    `re-authentication needed: ${loginCommands[tool]} on this machine, ${relaunchRun}`,
+  );
 }
 
-const lastingOutageText = (tool: AgentName | "gh"): string =>
-  `${tool} stayed unreachable for about an hour — check its service status and this machine's network, ${relaunchRun}`;
+const lastingOutageNote = (tool: AgentName | "gh"): FailureNote =>
+  note(
+    `${tool} stayed unreachable for about an hour`,
+    `check its service status and this machine's network, ${relaunchRun}`,
+  );
 
-const gaveUpTexts: Readonly<Record<GaveUpWording, (point: string) => string>> = {
-  unchecked: (point) => `${point} is still unchecked — finish it by hand, ${relaunchLane}`,
-  "all-unchecked": (point) => `${point} are still unchecked — finish them by hand, ${relaunchLane}`,
-  "still-fails": (point) => `${point} still fails — fix it by hand, ${relaunchLane}`,
+const gaveUpNotes: Readonly<Record<GaveUpWording, (point: string) => FailureNote>> = {
+  unchecked: (point) => note(`${point} is still unchecked`, `finish it by hand, ${relaunchLane}`),
+  "all-unchecked": (point) =>
+    note(`${point} are still unchecked`, `finish them by hand, ${relaunchLane}`),
+  "still-fails": (point) => note(`${point} still fails`, `fix it by hand, ${relaunchLane}`),
   "no-report": (point) =>
-    `${point} has no readable report — check the review agent's output in the session log, ${relaunchLane}`,
+    note(
+      `${point} has no readable report`,
+      `check the review agent's output in the session log, ${relaunchLane}`,
+    ),
 };
 
-function mainConflictText({ files, ref, aborted }: UnblockParams["main-conflict"]): string {
+function mainConflictNote({ files, ref, aborted }: UnblockParams["main-conflict"]): FailureNote {
   const conflicts = `merging main into the branch conflicts in ${files}`;
   return aborted
-    ? `${conflicts} — the run aborted that merge: merge ${ref} into the branch again, resolve the conflicts by hand, commit the merge, ${relaunchLane}`
-    : `${conflicts} — resolve the conflict by hand, commit the merge, ${relaunchLane}`;
+    ? note(
+        conflicts,
+        `the run aborted that merge: merge ${ref} into the branch again, resolve the conflicts by hand, commit the merge, ${relaunchLane}`,
+      )
+    : note(conflicts, `resolve the conflict by hand, commit the merge, ${relaunchLane}`);
 }
 
-function unknownText(unknown: UnknownWhere): string {
+function unknownNote(unknown: UnknownWhere): FailureNote {
   switch (unknown.where) {
     case "stage-failed":
-      return `the ${unknown.stage} stage failed — fix the cause, ${relaunchLane}`;
+      return note(`the ${unknown.stage} stage failed`, `fix the cause, ${relaunchLane}`);
     case "lane-ended": {
       const where =
         unknown.stage === laneStartedLabel
           ? "before its first stage"
           : `in the ${unknown.stage} stage`;
-      return `the lane ended without a result ${where} — relaunch the lane`;
+      return note(`the lane ended without a result ${where}`, "relaunch the lane");
     }
     case "after-result":
-      return `the lane failed after its result reported every target done — check the lane's output for the error, ${relaunchLane}`;
+      return note(
+        "the lane failed after its result reported every target done",
+        `check the lane's output for the error, ${relaunchLane}`,
+      );
   }
 }
 
-// The To-unblock text per id, without the "**To unblock:** " lead.
+// The To-unblock text per id, as its cause and its hint. Kept apart at the
+// source, so no reader ever splits a joined text on a separator the cause's
+// command or file names can hold too.
 export const unblockTemplates: {
-  readonly [C in RecordedCause]: (params: UnblockParams[C]) => string;
+  readonly [C in RecordedCause]: (params: UnblockParams[C]) => FailureNote;
 } = {
   "agent-login": ({ agent }) =>
     agent === null
-      ? `a repair found an expired login — log in to the coding agent again, ${relaunchLane}`
-      : expiredLoginText(agent),
-  "gh-login": () => expiredLoginText("gh"),
+      ? note("a repair found an expired login", `log in to the coding agent again, ${relaunchLane}`)
+      : expiredLoginNote(agent),
+  "gh-login": () => expiredLoginNote("gh"),
   "undeclared-tool": ({ tool, subject }) =>
-    `${subject} needs ${tool}, which the project declares nowhere — install it, ${relaunchLane}`,
-  "disk-full": () => `the disk is full — free space on this machine, ${relaunchRun}`,
-  "agent-outage": ({ agent }) => lastingOutageText(agent),
-  "github-outage": () => lastingOutageText("gh"),
-  "main-conflict": mainConflictText,
+    note(`${subject} needs ${tool}, which the project declares nowhere`, `install it, ${relaunchLane}`),
+  "disk-full": () => note("the disk is full", `free space on this machine, ${relaunchRun}`),
+  "agent-outage": ({ agent }) => lastingOutageNote(agent),
+  "github-outage": () => lastingOutageNote("gh"),
+  "main-conflict": mainConflictNote,
   "weakened-test": ({ files, stage }) =>
-    `a repair weakened a test in ${files} — restore its checks by hand, delete the ${stage} stage's saved repair diffs in .yaawn/plans/, ${relaunchLane}`,
-  "blocked-step": ({ point }) => `${point} cannot pass — rework the plan`,
-  "gave-up": ({ point, wording }) => gaveUpTexts[wording](point),
+    note(
+      `a repair weakened a test in ${files}`,
+      `restore its checks by hand, delete the ${stage} stage's saved repair diffs in .yaawn/plans/, ${relaunchLane}`,
+    ),
+  "blocked-step": ({ point }) => note(`${point} cannot pass`, "rework the plan"),
+  "gave-up": ({ point, wording }) => gaveUpNotes[wording](point),
   "agent-not-ready": ({ stage, agent }) =>
-    `the ${stage} stage's agent ${agent} is not ready — install it or log in to it again, ${relaunchLane}`,
-  unknown: unknownText,
+    note(
+      `the ${stage} stage's agent ${agent} is not ready`,
+      `install it or log in to it again, ${relaunchLane}`,
+    ),
+  unknown: unknownNote,
 };
 
-export const unblockText = <C extends RecordedCause>(call: UnblockCall<C>): string =>
+// The cause and the hint an id's To-unblock text names.
+export const unblockNote = <C extends RecordedCause>(call: UnblockCall<C>): FailureNote =>
   unblockTemplates[call.cause](call.params);
+
+// The To-unblock text without the "**To unblock:** " lead: "<cause> — <hint>".
+export const unblockText = <C extends RecordedCause>(call: UnblockCall<C>): string => {
+  const { cause, hint } = unblockNote(call);
+  return `${cause} — ${hint}`;
+};

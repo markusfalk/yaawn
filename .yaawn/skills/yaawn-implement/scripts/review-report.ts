@@ -9,6 +9,7 @@ import {
   reviewReportPath,
   writeReportFile,
 } from "./session-files.js";
+import { type FindingMark, capCodePoints } from "./stages.js";
 
 // Review reports: the part reports review sessions write, and the one
 // report the run grows turn by turn from them. The run writes the numbers
@@ -795,6 +796,36 @@ export function turnFixCounts(report: string, numbers: number[]): FixCounts {
     findings.some((finding) => finding.number === number && isFixed(finding)),
   ).length;
   return { applied, rejected: numbers.length - applied };
+}
+
+// Only the first line of the finding's own Suggested change counts; an
+// indented one belongs to a Raised again entry.
+const suggestedChangePattern = /^- \*\*Suggested change:\*\*[ \t]*(.*?)[ \t]*$/m;
+
+// A bullet names the change in a few words: its first sentence, capped at
+// <findingChangeMax> code points. The marker's own cap stays the safety bound.
+const findingChangeMax = 100;
+const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
+
+function shortChange(change: string): string {
+  const [first] = sentences.segment(change);
+  return capCodePoints(first?.segment.trim() ?? "", findingChangeMax);
+}
+
+function findingMark({ number, title, details }: ReportFinding): FindingMark {
+  const change = shortChange(suggestedChangePattern.exec(details)?.[1] ?? "");
+  return { finding: number, text: change === "" ? title : `${title} — fix: ${change}` };
+}
+
+// The turn's findings in number order, each named by its title and what its
+// suggested change does, for the bullets under the live fix line. The text
+// is agent-written: the marker it travels in bounds and sanitizes it.
+export function turnFindingMarks(report: string, numbers: number[]): FindingMark[] {
+  const turn = new Set(numbers);
+  return parseReviewReport(report)
+    .findings.filter((finding) => turn.has(finding.number))
+    .sort((left, right) => left.number - right.number)
+    .map(findingMark);
 }
 
 export interface UnresolvedFinding {

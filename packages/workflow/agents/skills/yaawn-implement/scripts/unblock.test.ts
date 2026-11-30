@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Blocker, blockerCause, unblockLine } from "./unblock.js";
+import { type Blocker, blockerCause, unblockLine, unblockLineNote } from "./unblock.js";
 
 describe("unblockLine for an outside cause", () => {
   it("names the expired agent login and its login command", () => {
@@ -284,6 +284,50 @@ describe("unblockLine for a stage that gave up", () => {
       short: line.length <= 300,
       action: line.endsWith("still fails — fix it by hand, then relaunch the lane"),
     }).toEqual({ short: true, action: true });
+  });
+});
+
+describe("unblockLineNote", () => {
+  it("is the To-unblock text as its cause and its hint", () => {
+    expect(unblockLineNote({ kind: "blocked", at: { kind: "plan-step", step: 3 } })).toEqual({
+      cause: "plan step 3 cannot pass",
+      hint: "rework the plan",
+    });
+  });
+
+  it("keeps a cause whose command holds the separator whole, apart from the hint", () => {
+    const blocker: Blocker = {
+      kind: "gave-up",
+      at: { kind: "verification-command", step: 2, command: "npm test — --run" },
+    };
+
+    expect(unblockLineNote(blocker)).toEqual({
+      cause: "verification command 2 (npm test — --run) still fails",
+      hint: "fix it by hand, then relaunch the lane",
+    });
+  });
+
+  it("keeps a cause whose conflict files hold the separator whole, apart from the hint", () => {
+    const blocker: Blocker = { kind: "conflict", files: ["a — b.ts"], ref: "origin/main", aborted: false };
+
+    expect(unblockLineNote(blocker)).toEqual({
+      cause: "merging main into the branch conflicts in a — b.ts",
+      hint: "resolve the conflict by hand, commit the merge, then relaunch the lane",
+    });
+  });
+
+  it.each<[string, Blocker]>([
+    ["an agent's expired login", { kind: "outside", cause: { kind: "expired-login", tool: "claude" } }],
+    ["a full disk", { kind: "outside", cause: { kind: "full-disk" } }],
+    ["a main conflict", { kind: "conflict", files: ["a.ts"], ref: "origin/main", aborted: true }],
+    ["a weakened test", { kind: "weakened-test", stage: "fix", files: ["a.test.ts"] }],
+    ["an agent that is not ready", { kind: "agent-not-ready", stage: "review", agent: "claude" }],
+    ["a lane that ended without a result", { kind: "lane-ended", stage: "review" }],
+    ["a lane that failed after its result", { kind: "lane-failed-after-result" }],
+  ])("joins to the To-unblock text of %s", (_name, blocker) => {
+    const { cause, hint } = unblockLineNote(blocker);
+
+    expect(unblockLine(blocker)).toBe(`**To unblock:** ${cause} — ${hint}`);
   });
 });
 
