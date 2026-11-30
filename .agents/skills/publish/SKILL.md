@@ -1,6 +1,6 @@
 ---
 name: publish
-description: "Cut a new release of the yaawn project in this repo only (no sync to other copies or registries): sync the explanatory sections of index.html with the payload the release ships, summarize the git log since the last workflow-v* tag into a new changelog entry at the top of the changelog and collapse every older entry, commit index.html with a conventional commit and push it to main, then dispatch the 'Publish @yaawn/workflow' GitHub workflow (publish-workflow.yml) with the matching version bump. Use when: cutting or publishing a new yaawn release, updating the website to the current state of the project, adding a release changelog entry to the website, starting the release workflow for @yaawn/workflow."
+description: "Cut a new release of the yaawn project in this repo only (no sync to other copies or registries): sync the explanatory sections of index.html with the payload the release ships, prune roadmap items the release ships, summarize the git log since the last workflow-v* tag into a new changelog entry at the top of the changelog and collapse every older entry, commit index.html with a conventional commit and push it to main, then dispatch the 'Publish @yaawn/workflow' GitHub workflow (publish-workflow.yml) with the matching version bump. Use when: cutting or publishing a new yaawn release, updating the website to the current state of the project, removing shipped items from the roadmap, adding a release changelog entry to the website, starting the release workflow for @yaawn/workflow."
 argument-hint: "[patch|minor|major]"
 metadata:
   github-repo: https://github.com/markusfalk/yaawn
@@ -26,7 +26,7 @@ Run all commands from the repository root.
 
 ## 2. Sync the website's explanatory sections with the shipped payload
 
-`index.html` documents what the release ships — what the user experiences, not how it is built. This step is the release-time catch-up for drift that slipped past the plan-time website sync (`.yaawn/adr/website/yaawn-0002-create-plan-keeps-the-website-in-sync.adr.md`). Compare every explanatory section of `index.html` against the payload in `packages/workflow/` on the current HEAD and fix the drift in `index.html`, reusing the existing markup and classes. Touch `styles.css` only when a section's structure changes.
+`index.html` documents what the release ships — what the user experiences, not how it is built. This step is the release-time catch-up for drift that slipped past the plan-time website sync (`.yaawn/adr/website/yaawn-0002-create-plan-keeps-the-website-in-sync.adr.md`). Compare every explanatory section of `index.html` against the payload in `packages/workflow/` on the current HEAD and fix the drift in `index.html` — including pruning the `#roadmap` items this release ships — reusing the existing markup and classes. Touch `styles.css` only when a section's structure changes.
 
 | Website section | Source of truth in `packages/workflow/` |
 | --- | --- |
@@ -35,6 +35,7 @@ Run all commands from the repository root.
 | `#skills` tree and grids | `agents/skills/*/SKILL.md` frontmatter (`name`, `description`), `agents/instructions/`, `agents/output-styles/`, `agents/personas/`, shared `agents/yaawn-*.md` docs, seeded `yaawn/` docs, `config/settings.json` |
 | `#installation` | `package.json` (`name`, `bin`) |
 | `#prerequisites` | `package.json` `engines.node`; `config/wizard.json` (agent options, overnight stage choices); `agents/lib/yaawn-agents.ts`, `yaawn-model-defaults.json`, `yaawn-effort-defaults.json`; `github/ISSUE_TEMPLATE/` (labels); `agents/yaawn-worktrees.md` (worktree layout) |
+| `#roadmap` | what this release ships — the `git log <tag>..HEAD` summary from step 1 |
 
 How to compare:
 
@@ -48,6 +49,7 @@ How to compare:
 
 - Check site to payload: `grep -o 'id="skill-[^"]*"' index.html | sort -u` must list no anchor without a matching payload file.
 - Check the lists that drift silently: the five `flow-*` templates (`grep -o '<template id="flow-' index.html | wc -l` prints 5) against the pipeline skills; the agent options and per-stage model and effort choices in the implement flow against `config/wizard.json` and `agents/lib/yaawn-model-defaults.json`; the Node versions against `engines.node`; the label table against `github/ISSUE_TEMPLATE/`; the install commands against `package.json` `bin`.
+- Prune the roadmap: every `#roadmap` item this release ships is removed from the roadmap. Match by meaning against the step-1 change summary, not by exact wording — a roadmap line "Add support for Google Anti Gravity" is shipped by a changelog line "Google Antigravity (experimental) as a fourth coding agent". Cut the item's `<li>`; when a `<ul class="roadmap-list">` is left empty, drop it together with its `<h3>` heading. Never add or reword roadmap items at publish time — new roadmap entries belong in ordinary development commits. Validate with `sed -n '/id="roadmap"/,/id="changelog"/p' index.html`: the removed items' text appears nowhere in the section and it still opens with `<article class="roadmap-card`.
 - Rewrite the copy where shipped behavior differs — wording, lists, commands, file names — keeping the site's voice and the existing HTML structure.
 
 ## 3. Add the changelog entry to the website
