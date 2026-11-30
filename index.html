@@ -120,7 +120,7 @@
                     aria-controls="feature-1"
                     aria-current="true"
                   >
-                    <span> A standardized, comprehensive workflow </span>
+                    <span> One pipeline from issue to verified change </span>
                   </button>
                 </li>
                 <li>
@@ -140,7 +140,7 @@
                 </li>
                 <li>
                   <button type="button" aria-controls="feature-5">
-                    <span>Aims to improve AI coding quality</span>
+                    <span>Every change reviewed overnight</span>
                   </button>
                 </li>
                 <li>
@@ -195,15 +195,14 @@
                     stroke-linejoin="round"
                   />
                 </svg>
-                <h2>
-                  A standardized, comprehensive workflow from idea to shipped
-                  software
-                </h2>
+                <h2>One pipeline from GitHub issue to verified change</h2>
                 <p>
-                  One workflow carries every change from idea to shipped
-                  software: refine the work, design it, document it, implement
-                  it overnight, and verify it. Every issue follows the same
-                  steps, no matter who picks it up.
+                  Refine the work, design it, document the plan in the issue,
+                  implement it overnight, and verify the result — the same steps
+                  for every issue, no matter who picks it up. Each step commits
+                  and pushes its changes automatically and starts from the
+                  latest main, so nothing is built behind and nothing is left
+                  uncommitted.
                 </p>
               </article>
               <article class="hero-feature" id="feature-2" hidden>
@@ -235,8 +234,8 @@
                 </svg>
                 <h2>Made for Scrum teams</h2>
                 <p>
-                  The Scrum team, lead by the Product Owner, prepares the work
-                  during refinement and plans it during Scrum Planning Part 3.
+                  The Scrum team, led by the Product Owner, prepares the work
+                  during refinement and plans it during Sprint Planning Part 3.
                   Each skill fits an event your team already holds.
                 </p>
               </article>
@@ -254,11 +253,16 @@
                     stroke-linejoin="round"
                   />
                 </svg>
-                <h2>Focus on design, coding overnight</h2>
+                <h2>Code written overnight, unattended</h2>
                 <p>
                   Spend your day on what needs a human: grilling the work and
-                  the design. The agent implements the saved plan overnight,
-                  unattended, and you verify the result in the morning.
+                  the design. The agent runs the saved plan overnight — one
+                  issue or several in parallel, each in its own worktree and
+                  branch — and a lane that ends green commits and pushes its
+                  branch, never merges. Live progress shows every stage as it
+                  runs; the morning summary accounts for agent, time, and tokens
+                  per stage and review perspective, and the metrics report shows
+                  why a lane failed.
                 </p>
               </article>
               <article class="hero-feature" id="feature-4" hidden>
@@ -313,11 +317,15 @@
                     stroke-linecap="round"
                   />
                 </svg>
-                <h2>Aims to improve AI coding quality</h2>
+                <h2>Every change reviewed from six perspectives</h2>
                 <p>
-                  Clean code rules, an OWASP security lens, and your Definition
-                  of Done are built into every plan. Each change is verified
-                  against its acceptance criteria before it counts as done.
+                  The overnight run reviews each change from six perspectives
+                  you can switch off — correctness, security, API design,
+                  performance, accessibility, maintainability — over as many
+                  review cycles as you set, and fixes every finding before the
+                  next perspective looks. Clean Code rules and the OWASP
+                  security lens are built into the plan, and your verification
+                  commands must pass before the branch is pushed.
                 </p>
               </article>
               <article class="hero-feature" id="feature-6" hidden>
@@ -354,10 +362,11 @@
                   (experimental)
                 </h2>
                 <p>
-                  One committed layout serves Mistral Vibe, Anthropic Claude,
-                  OpenAI Codex (experimental), and Google Antigravity
-                  (experimental) side by side. Check every agent your team uses
-                  during setup, and pick the one the overnight sessions run on.
+                  One committed layout serves Mistral Vibe, Anthropic Claude
+                  Code, OpenAI Codex, and Google Antigravity (experimental) side
+                  by side. Setup asks which agents your team uses, and for each
+                  overnight stage which agent, model, and thinking effort runs
+                  it.
                 </p>
               </article>
             </div>
@@ -2094,8 +2103,8 @@
                 <a href="https://nodejs.org/" target="_blank" rel="noopener"
                   >Node.js</a
                 >
-                20.17+, 22.13+, or 23.5+ (includes npm). The installer ships
-                compiled JS; skill scripts run via <code>npx tsx</code>.
+                LTS (includes npm). The installer ships compiled JS; skill
+                scripts run via <code>npx tsx</code>.
               </p>
               <button
                 class="command"
@@ -2698,8 +2707,13 @@
             <h3>Unknown</h3>
             <ul class="roadmap-list">
               <li>
-                Overnight run requires -yolo flags for agents to enable
-                autonomous operation but could be a security risk if misused.
+                Overnight runs start agent sessions with permission-skipping
+                flags so they can work unattended:
+                <code>--dangerously-skip-permissions</code> (Claude Code and
+                Antigravity (experimental)) and <code>--auto-approve</code> with
+                <code>--trust</code> (Vibe) — a security risk if misused.
+                Codex sessions instead run sandboxed to the issue's worktree,
+                where anything outside it fails.
               </li>
             </ul>
           </article>
@@ -2724,22 +2738,16 @@
                 <h4 class="changelog-group-title">Highlights</h4>
                 <ul class="changelog-items">
                   <li>
-                    Issue worktree changes are committed and pushed
-                    automatically at the end of each pipeline step, and the
-                    step's result records the push line.
+                    Each workflow step now commits and pushes its changes
+                    automatically.
                   </li>
                   <li>
-                    Every workflow step and overnight stage starts from the
-                    latest <code>main</code>; verify merges <code>main</code>
-                    before opening its pull request and never opens one behind
-                    it.
+                    Every step and overnight stage starts from the latest
+                    main, so pull requests are never opened behind it.
                   </li>
                   <li>
-                    Google Antigravity (experimental) as a fourth coding
-                    agent: project install through
-                    <code>yaawn-antigravity.instructions.md</code> and the
-                    <code>agy</code> CLI, and overnight stages running on
-                    per-stage models and effort.
+                    Google Antigravity (experimental) joins as a fourth coding
+                    agent, for the project and for overnight runs.
                   </li>
                   <li>
                     The overnight review checks every change from six
@@ -2763,33 +2771,29 @@
                 <h4 class="changelog-group-title">Features</h4>
                 <ul class="changelog-items">
                   <li>
-                    The setup wizard groups its steps into coding agents, team
-                    content, and the overnight run, and says which answers stay
-                    on your machine.
+                    The setup wizard is organized into coding agents, team
+                    content, and the overnight run, and tells you which answers
+                    stay on your machine.
                   </li>
                   <li>
                     Overnight runs repair the problems they meet — conflicts,
-                    failed fetches, unreadable review reports — and keep
-                    working until every lane is done.
+                    failed fetches — and keep working until every issue is
+                    done.
                   </li>
                   <li>
-                    Transparent live progress during overnight runs: a session
-                    that hits a usage limit or an outage is announced as a
-                    <code>yaawn-wait:</code> progress line with its resume
-                    time, and the lane result and run summary no longer repeat
-                    per-session token lists.
+                    Overnight runs show live progress: a paused session is
+                    announced with its resume time, and the final summaries are
+                    shorter.
                   </li>
                   <li>
                     The run summary always shows agent, timing, and tokens per
-                    stage and review perspective; <code>--debug</code> is gone.
+                    stage and review perspective; the debug flag is gone.
                   </li>
                   <li>
-                    <code>/yaawn-refine</code>'s split assessor decides whether
-                    to split a work item, not only how; verify ticks the
-                    issue's acceptance criteria once they are proven; state
-                    labels name the next pipeline step; the metrics report
-                    shows why overnight lanes failed; and the Vibe desktop app
-                    lists yaawn skills after install.
+                    Refinement now decides whether to split a work item, not
+                    only how; verify confirms the acceptance criteria once they
+                    are proven; and the metrics report shows why an overnight
+                    lane failed.
                   </li>
                 </ul>
               </div>
@@ -2797,15 +2801,13 @@
                 <h4 class="changelog-group-title">Bug fixes</h4>
                 <ul class="changelog-items">
                   <li>
-                    A step's usage is recorded from the session that ran it, no
-                    longer lost or assigned to another active agent session,
-                    and a finished overnight lane no longer leaves an
-                    uncommitted change — its commit carries the push line.
+                    Token usage is now attributed to the step that actually ran
+                    it, and finished overnight work no longer leaves
+                    uncommitted changes behind.
                   </li>
                   <li>
                     Smaller fixes across the setup wizard, pull request
-                    handling, and the metrics run logs, including a removed
-                    deprecated <code>gh</code> flag and no double tagging.
+                    handling, and the metrics report.
                   </li>
                 </ul>
               </div>
@@ -2824,17 +2826,13 @@
                   <h4 class="changelog-group-title">Bug fixes</h4>
                   <ul class="changelog-items">
                     <li>
-                      A project with its own <code>AGENTS.md</code> no longer
-                      fails the install: the file is kept, and the installer
-                      either confirms it already points Codex to
-                      <code>.yaawn/instructions/yaawn-codex.instructions.md</code>
-                      or warns with the one line to add by hand.
+                      Installing into a project that already has its own
+                      <code>AGENTS.md</code> no longer fails — the file is
+                      kept, with a warning if it needs one line added.
                     </li>
                     <li>
                       The setup asks each overnight stage's thinking effort only
-                      once — the extra effort question for a stage whose model
-                      differs from the agent's default is gone. An effort saved
-                      for the stage's model is replaced by the stage's effort.
+                      once.
                     </li>
                   </ul>
                 </div>
@@ -2851,28 +2849,16 @@
                   <ul class="changelog-items">
                     <li>
                       The five pipeline skills were renamed:
-                      <ul>
-                        <li>
-                          <code>/yaawn-prepare-plan</code> →
-                          <code>/yaawn-refine</code>
-                        </li>
-                        <li>
-                          <code>/yaawn-create-plan</code> →
-                          <code>/yaawn-design</code>
-                        </li>
-                        <li>
-                          <code>/yaawn-save-plan</code> →
-                          <code>/yaawn-document</code>
-                        </li>
-                        <li>
-                          <code>/yaawn-implement-plan</code> →
-                          <code>/yaawn-implement</code>
-                        </li>
-                        <li>
-                          <code>/yaawn-verify-executed-plan</code> →
-                          <code>/yaawn-verify</code>
-                        </li>
-                      </ul>
+                      <code>/yaawn-prepare-plan</code> →
+                      <code>/yaawn-refine</code>,
+                      <code>/yaawn-create-plan</code> →
+                      <code>/yaawn-design</code>,
+                      <code>/yaawn-save-plan</code> →
+                      <code>/yaawn-document</code>,
+                      <code>/yaawn-implement-plan</code> →
+                      <code>/yaawn-implement</code>, and
+                      <code>/yaawn-verify-executed-plan</code> →
+                      <code>/yaawn-verify</code>.
                     </li>
                   </ul>
                 </div>
@@ -2880,43 +2866,27 @@
                   <h4 class="changelog-group-title">Features</h4>
                   <ul class="changelog-items">
                     <li>
-                      Each overnight stage — <code>implement</code>,
-                      <code>summarize</code>, <code>review</code>,
-                      <code>fix</code>, <code>verify</code> — now gets its own
-                      coding agent, model and thinking effort, chosen per stage
-                      in the setup and saved as <code>agents</code>,
-                      <code>models</code> and <code>effort</code> in
-                      <code>.yaawn/yaawn-settings.json</code>. The old single
-                      <code>agent</code> choice and the
-                      <code>--agent</code> flag are gone.
+                      Each overnight stage — implement, summarize, review, fix,
+                      verify — now gets its own coding agent, model, and
+                      thinking effort, chosen in the setup. The old
+                      single-agent choice and its flag are gone.
                     </li>
                     <li>
-                      The overnight result now shows each step: a
-                      <code>## Stages</code> table with one row per stage and
-                      its final state — unresolved review findings, the fix
-                      count, the verification commands passed.
+                      The overnight result now summarizes each stage's outcome —
+                      review findings, fixes, verification — in one table.
                     </li>
                     <li>
-                      Metrics are committed automatically: when a step finishes,
-                      it commits the run log
-                      <code>.yaawn/metrics/runs/yaawn-&lt;issue&gt;.jsonl</code>
-                      in a metrics-only commit and pushes the branch when it has
-                      an upstream, so token usage and failures stay observable
-                      even when plans are deleted.
+                      Run metrics are committed and pushed automatically after
+                      each step, so token usage and failures stay observable
+                      over time.
                     </li>
                     <li>
-                      Run logs now record the business outcome of an issue — its
-                      pull request (opened, merged, review rounds), deployment,
-                      and value-class label — as outcome lines next to the run
-                      lines, reported by
-                      <code>npx @yaawn/workflow metrics</code>.
+                      Run logs now record each issue's business outcome — pull
+                      request, deployment, value — alongside the run details.
                     </li>
                     <li>
-                      Issue branches now carry the title slug: branch
-                      <code>yaawn/&lt;issue&gt;-&lt;slug&gt;</code> shares one
-                      name with the worktree folder
-                      <code>yaawn-&lt;issue&gt;-&lt;slug&gt;</code> and the pull
-                      request's source branch.
+                      Issue branches, worktrees, and pull requests now share one
+                      name derived from the issue title.
                     </li>
                   </ul>
                 </div>
@@ -2932,13 +2902,8 @@
                   <h4 class="changelog-group-title">Bug fixes</h4>
                   <ul class="changelog-items">
                     <li>
-                      Verification metrics writing no longer fails when
-                      <code>.yaawn/plans</code> is gitignored: the working-tree
-                      fingerprint stages all files and removes the excluded
-                      paths from the scratch index with
-                      <code>--ignore-unmatch</code> instead of
-                      <code>:(exclude)</code> pathspecs, which
-                      <code>git add</code> rejects for gitignored paths.
+                      Writing verification metrics no longer fails when the
+                      plans folder is gitignored.
                     </li>
                   </ul>
                 </div>
@@ -2955,47 +2920,30 @@
                   <ul class="changelog-items">
                     <li>
                       OpenAI Codex support (experimental) — in the project and
-                      for overnight sessions: skills link into
-                      <code>.agents/skills/</code>, a root
-                      <code>AGENTS.md</code> links
-                      <code>yaawn-codex.instructions.md</code> so Codex loads
-                      the instructions it skips on its own, and overnight
-                      sessions run as <code>codex exec</code> on the stage's
-                      model and effort, tokens read from Codex's rollout files.
+                      for overnight sessions.
                     </li>
                     <li>
-                      The model of each overnight stage — implement, summarize,
-                      review, fix, verify — is configurable via
-                      <code>models</code> in
-                      <code>.yaawn/yaawn-settings.json</code>. The shipped
-                      defaults are per job: strong model for
-                      implement/fix/verify, small one for summarize, a different
+                      Each overnight stage's model is now configurable, with
+                      per-job defaults: a strong model for implementing, fixing,
+                      and verifying, a small one for summaries, a different
                       family for review.
                     </li>
                     <li>
-                      The thinking effort per stage (and per model within a
-                      stage) is configurable via <code>effort</code> in
-                      <code>.yaawn/yaawn-settings.json</code>:
-                      <code>--effort</code> for Copilot/Claude,
-                      <code>-c model_reasoning_effort=&lt;level&gt;</code> for
-                      Codex; Vibe unchanged.
+                      The thinking effort per overnight stage is configurable as
+                      well.
                     </li>
                     <li>
-                      Issue dependencies now use GitHub's native blocking links
-                      instead of a <code>**Depends on:**</code> line: blocked by
-                      an open issue means skipped, not failed; a closed blocker
-                      counts as satisfied.
+                      Issue dependencies now use GitHub's native blocking links:
+                      an issue blocked by an open issue is skipped, not failed;
+                      a closed blocker counts as satisfied.
                     </li>
                     <li>
-                      <code>--ready</code> now runs only ready issues assigned
-                      to you (<code>@me</code>) — not ones a teammate may
-                      already be implementing.
+                      The ready-issues listing now shows only issues assigned to
+                      you — not ones a teammate may already be working on.
                     </li>
                     <li>
-                      The rollout-flag decision moved to
-                      <code>/yaawn-refine</code>;
-                      <code>/yaawn-design</code> reads the recorded decision
-                      instead of asking again.
+                      The rollout decision moved from the design step to
+                      refinement.
                     </li>
                   </ul>
                 </div>
@@ -3003,19 +2951,14 @@
                   <h4 class="changelog-group-title">Bug fixes</h4>
                   <ul class="changelog-items">
                     <li>
-                      Overnight verification commands no longer have a time
-                      limit; only an interrupted command counts as failed, never
-                      as passed.
+                      Overnight verification commands no longer fail just for
+                      taking long.
                     </li>
                     <li>
-                      A ready issue with no assignee now fails the pre-flight by
-                      name instead of being silently skipped — and never assigns
-                      you to get past it.
+                      A ready issue with no assignee now fails loudly by name
+                      instead of being silently skipped.
                     </li>
-                    <li>
-                      The published installer is executable again (bin mode
-                      fixed in the publish workflow).
-                    </li>
+                    <li>The published installer is executable again.</li>
                   </ul>
                 </div>
               </article>
@@ -3031,55 +2974,41 @@
                   <ul class="changelog-items">
                     <li>
                       All five workflow steps — refine, design, document,
-                      implement and verify — now log their token usage,
-                      durations and peak context to a per-issue log,
-                      <code>.yaawn/metrics/runs/yaawn-&lt;issue&gt;.jsonl</code
-                      >, written in the issue's worktree and committed with its
-                      branch, so token usage and failures can be observed over
-                      time.
+                      implement, verify — now log token usage, duration, and
+                      context size per issue, committed with the issue's
+                      branch, so usage can be observed over time.
                     </li>
                     <li>
-                      New <code>npx @yaawn/workflow metrics</code> command: an
-                      interactive terminal report with run statistics, every
-                      run, the token trend per issue with an up/down/flat
-                      verdict, peak context against the context limit (120,000
-                      tokens, or <code>contextLimitTokens</code> in
-                      <code>.yaawn/yaawn-settings.json</code>), an issue picker,
-                      and per-issue details per step. Needs a terminal; the raw
-                      JSONL stays readable with <code>jq</code>.
+                      New metrics command: an interactive report with run
+                      statistics, the token trend per issue, and context usage
+                      against the limit.
                     </li>
                     <li>
-                      The overnight run now also runs the project's verification
-                      commands on the final code — fixing what fails in up to 3
-                      fix sessions — and leaves a record;
-                      <code>/yaawn-verify</code> skips the commands when that
-                      record passed on exactly this code, and stops when it
-                      failed on it.
+                      Overnight runs now also run the project's verification
+                      commands on the final code and fix what fails; verify
+                      reuses that result when the code is unchanged.
                     </li>
                     <li>
-                      Grilling sessions now run an open grill first —
-                      questioning everything — and only then work through the
-                      checklist over the open frontier.
+                      Grilling sessions now open with a free-form grill —
+                      questioning everything — before working through the
+                      checklist.
                     </li>
-                    <li>
-                      New declarative programming instructions
-                      (<code>yaawn-declarative.instructions.md</code>).
-                    </li>
+                    <li>New declarative programming instructions.</li>
                   </ul>
                 </div>
                 <div class="changelog-group">
                   <h4 class="changelog-group-title">Bug fixes</h4>
                   <ul class="changelog-items">
                     <li>
-                      Verification no longer fingerprints
-                      <code>.yaawn/metrics/</code> together with the code.
+                      Verification no longer mistakes metric files for code
+                      changes.
                     </li>
                     <li>
-                      Plain-language (eli5) summaries no longer use analogies
-                      and print less.
+                      Plain-language summaries are shorter and skip the
+                      analogies.
                     </li>
                     <li>
-                      The implementer now receives the acceptance criteria for
+                      The implementer now gets the acceptance criteria for
                       testing.
                     </li>
                   </ul>
@@ -3096,30 +3025,18 @@
                   <h4 class="changelog-group-title">Features</h4>
                   <ul class="changelog-items">
                     <li>
-                      Setup is reordered around <code>.yaawn/</code> as the
-                      single leading directory: skills, instructions, output
-                      styles, and config live there, and each coding agent you
-                      check pulls in what it can — Copilot gets
-                      <code>.github/instructions/yaawn</code> and
-                      <code>.github/skills</code>, Claude Code gets
-                      <code>.claude/rules/yaawn</code> plus one link per skill
-                      and output style, and Vibe gets
-                      <code>.yaawn/skills</code> in the
-                      <code>skill_paths</code> of
-                      <code>.vibe/config.toml</code>.
+                      Setup now centers on a single yaawn folder holding
+                      skills, instructions, and config; each coding agent you
+                      choose links in what it can use.
                     </li>
                     <li>
-                      The setup now asks which coding agents your team uses —
-                      several can be checked — and, separately, which one runs
-                      the overnight sessions, since overnight runs can only use
-                      one.
+                      The setup asks which coding agents your team uses —
+                      several can be chosen — and, separately, which one runs
+                      the overnight sessions.
                     </li>
                     <li>
-                      yaawn no longer edits your own files: instead of writing
-                      into
-                      <code>AGENTS.md</code> or <code>CLAUDE.md</code>, it only
-                      creates links for the checked agents and removes the links
-                      of the unchecked ones.
+                      yaawn no longer edits your own files; it only adds and
+                      removes its own links.
                     </li>
                   </ul>
                 </div>
@@ -3135,42 +3052,31 @@
                   <h4 class="changelog-group-title">Features</h4>
                   <ul class="changelog-items">
                     <li>
-                      Every story now gets a split assessment: SPIDER runs in a
-                      subagent for every story — never gated on a size guess —
-                      and you decide whether to split it.
+                      Every story now gets a split assessment — you decide
+                      whether to split it.
                     </li>
                     <li>
-                      Pull request creation is now a setup choice: verification
-                      opens a pull request only when enabled in
-                      <code>.yaawn/yaawn-settings.json</code> — otherwise it
-                      tells you how to enable it.
+                      Opening a pull request during verification is now a setup
+                      choice.
                     </li>
                     <li>
-                      New <code>--debug</code> flag for the overnight run: the
-                      lane result and the morning summary then report
-                      per-session and total token usage.
+                      Overnight runs can now show per-session token usage in the
+                      morning summary (debug mode).
                     </li>
                     <li>
-                      User roles now live in one file per role —
-                      <code>.yaawn/roles/&lt;role-name&gt;.role.md</code>, with
-                      the role name in the <code>#</code> heading and its goals
-                      in <code>## Goals</code> — instead of the single
-                      <code>.yaawn/yaawn-user-roles.md</code>.
+                      User roles now live in one file per role instead of a
+                      single file.
                     </li>
                     <li>
-                      A contradicted ADR is now reversed in place — same file
-                      and number, fresh date — instead of being superseded by a
-                      new ADR.
+                      A contradicted architecture decision is now reversed in
+                      place instead of being superseded by a new one.
                     </li>
                   </ul>
                 </div>
                 <div class="changelog-group">
                   <h4 class="changelog-group-title">Bug fixes</h4>
                   <ul class="changelog-items">
-                    <li>
-                      Removed redundant descriptions from the shipped files to
-                      save tokens.
-                    </li>
+                    <li>Leaner shipped files to save tokens.</li>
                   </ul>
                 </div>
               </article>
@@ -3185,12 +3091,9 @@
                   <h4 class="changelog-group-title">Features</h4>
                   <ul class="changelog-items">
                     <li>
-                      Grilling sessions now use Architecture Decision Records: a
-                      settled decision in
-                      <code>.yaawn/adr/&lt;domain&gt;/</code> is cited instead
-                      of argued again, and
-                      <code>/yaawn-grill-design</code> proposes an ADR for each
-                      decision that is hard to reverse.
+                      Grilling sessions now keep architecture decision records:
+                      a settled decision is cited instead of argued again, and
+                      each hard-to-reverse decision gets one proposed.
                     </li>
                     <li>
                       Non-blocking code review findings are now fixed
@@ -3242,18 +3145,15 @@
                   <h4 class="changelog-group-title">Features</h4>
                   <ul class="changelog-items">
                     <li>
-                      Overnight sessions now run on Linux too:
-                      <code>systemd-inhibit</code> keeps the computer awake when
-                      <code>caffeinate</code> is not installed (macOS). yaawn
-                      uses whichever is available,
-                      <code>caffeinate</code> first.
+                      Overnight runs now work on Linux too — the computer is
+                      kept awake for the whole run.
                     </li>
                   </ul>
                 </div>
                 <div class="changelog-group">
                   <h4 class="changelog-group-title">Bug fixes</h4>
                   <ul class="changelog-items">
-                    <li>Fixed indentation of the overnight message text.</li>
+                    <li>Fixed the overnight message formatting.</li>
                   </ul>
                 </div>
               </article>
@@ -3276,10 +3176,9 @@
                 <div class="changelog-group">
                   <h4 class="changelog-group-title">Bug fixes</h4>
                   <ul class="changelog-items">
-                    <li>Fixed the owl message in the handover output.</li>
                     <li>
-                      The human readable plan summary now focuses on the
-                      implementation at the concept level.
+                      Fixed the owl in the handover output; plan summaries now
+                      focus on the concept level.
                     </li>
                   </ul>
                 </div>
@@ -3304,15 +3203,13 @@
                   <h4 class="changelog-group-title">Bug fixes</h4>
                   <ul class="changelog-items">
                     <li>
-                      Migrated interactive prompts to
-                      <code>@clack/prompts</code>.
+                      Leftover agent sessions are now stopped before a new run
+                      starts.
                     </li>
                     <li>
-                      Previously running agent sessions are killed before
-                      starting new ones.
+                      Open questions are saved during planning, and the
+                      interactive prompts feel smoother.
                     </li>
-                    <li>Open questions are saved during prepare-plan.</li>
-                    <li>Added missing type definitions.</li>
                   </ul>
                 </div>
               </article>
@@ -3328,29 +3225,27 @@
                   <ul class="changelog-items">
                     <li>Improved grilling performance.</li>
                     <li>
-                      Delayed codebase exploration until the design discussion
-                      actually needs it.
+                      Codebase exploration now happens only when the design
+                      discussion actually needs it.
                     </li>
                     <li>
-                      Added prototyping: <code>/yaawn-write-prototype</code> and
-                      <code>/yaawn-grill-prototype</code> skills for throwaway
-                      experiments to test feature ideas with customers.
+                      New prototyping skills for throwaway experiments that test
+                      feature ideas with customers.
                     </li>
                   </ul>
                 </div>
                 <div class="changelog-group">
                   <h4 class="changelog-group-title">Bug fixes</h4>
                   <ul class="changelog-items">
-                    <li>Check open questions when saving a plan.</li>
-                    <li>Website is now published with the package.</li>
+                    <li>Open questions are checked when saving a plan.</li>
+                    <li>The website is now published with the package.</li>
                     <li>
-                      Prototypes run on a <code>prototype/</code> branch that is
-                      never merged, and skip code review.
+                      Prototypes run on a dedicated branch that is never merged
+                      and skips code review.
                     </li>
                     <li>
-                      <code>/yaawn-extract-learnings</code> turns prototype
-                      results into a story after approval, or closes the issue
-                      when the prototype is rejected.
+                      Prototype results can be turned into a story after
+                      approval, or close the issue when rejected.
                     </li>
                   </ul>
                 </div>
@@ -3366,9 +3261,8 @@
                   <h4 class="changelog-group-title">Other</h4>
                   <ul class="changelog-items">
                     <li>
-                      Re-release of v0.3.0 — only the version number changed, no
-                      code differences. Published to fix a release that did not
-                      reach npm.
+                      Re-release of v0.3.0 — only the version number changed, to
+                      fix a publish that did not reach npm.
                     </li>
                   </ul>
                 </div>
@@ -3384,20 +3278,21 @@
                   <h4 class="changelog-group-title">Features</h4>
                   <ul class="changelog-items">
                     <li>
-                      Agent choice is saved locally per developer in
-                      <code>.yaawn/yaawn-settings.json</code>, kept out of git.
+                      Your coding-agent choice is now saved locally per
+                      developer and kept out of git.
                     </li>
                     <li>Save plan finds an existing plan in the issue.</li>
                     <li>
-                      Main branch is updated before implementation starts.
+                      The main branch is updated before implementation starts.
                     </li>
                   </ul>
                 </div>
                 <div class="changelog-group">
                   <h4 class="changelog-group-title">Bug fixes</h4>
                   <ul class="changelog-items">
-                    <li>Hardened the no-code rule for preparing work items.</li>
-                    <li>Only lower-level headings are allowed in plans.</li>
+                    <li>
+                      Stricter rules for prepared work items and plan structure.
+                    </li>
                   </ul>
                 </div>
               </article>
@@ -3412,10 +3307,8 @@
                   <h4 class="changelog-group-title">Bug fixes</h4>
                   <ul class="changelog-items">
                     <li>
-                      Patch release: overnight runs now report progress and
-                      results back to the agent session more clearly during
-                      parallel implementation, with new process and stage
-                      tracking.
+                      Overnight runs now report progress and results more
+                      clearly during parallel implementation.
                     </li>
                   </ul>
                 </div>
@@ -3449,17 +3342,14 @@
                       Dedicated grilling sessions per issue type — story,
                       refactor, spike, bug report, and other change.
                     </li>
-                    <li>
-                      Bare-repo layout with worktrees inside the project folder.
-                    </li>
+                    <li>Worktrees now live inside the project folder.</li>
                     <li>
                       Accessibility instructions for HTML, CSS, and JavaScript.
                     </li>
                     <li>Website redesign with a hero feature list.</li>
                     <li>New rollout strategy option.</li>
                     <li>
-                      Broadened the prepare skill to handle different work item
-                      types.
+                      The prepare step now handles different work item types.
                     </li>
                   </ul>
                 </div>
@@ -3485,18 +3375,14 @@
                       style.
                     </li>
                     <li>
-                      Parallel overnight implementation with pull request
-                      creation from worktrees.
+                      Parallel overnight implementation with pull requests.
                     </li>
                     <li>Implementation groups for batching related issues.</li>
                     <li>
                       Agent selection: Mistral Vibe, Claude Code, or GitHub
                       Copilot CLI.
                     </li>
-                    <li>
-                      <code>/yaawn-refine</code> turns ideas into approved work
-                      items.
-                    </li>
+                    <li>Ideas can be turned into approved work items.</li>
                   </ul>
                 </div>
                 <div class="changelog-group">
