@@ -7,28 +7,28 @@
 // touched. Run with `npm run sync:self` once a payload change is complete —
 // never during a yaawn run, which executes its own scripts and prompts from
 // .yaawn/ (see AGENTS.md). `npm run check:sync` only reports drift.
-import fs from "node:fs";
-import path from "node:path";
-import process from "node:process";
-import { fileURLToPath } from "node:url";
+import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  "..",
+  '..',
 );
-export const payloadDir = path.join(repoRoot, "packages", "workflow", "agents");
-export const selfDir = path.join(repoRoot, ".yaawn");
+export const payloadDir = path.join(repoRoot, 'packages', 'workflow', 'agents');
+export const selfDir = path.join(repoRoot, '.yaawn');
 
 // .yaawn/ entries that hold team state: a payload entry of the same name would overwrite it.
 const TEAM_STATE = new Set([
-  "adr",
-  "plans",
-  "roles",
-  "metrics",
-  "yaawn-settings.json",
-  ".gitignore",
+  'adr',
+  'plans',
+  'roles',
+  'metrics',
+  'yaawn-settings.json',
+  '.gitignore',
 ]);
-const IGNORED = new Set([".DS_Store"]);
+const IGNORED = new Set(['.DS_Store']);
 // Tests and fixtures, which the package leaves out too (its "files" list):
 // .yaawn/ holds exactly what ships, so nothing in it is ever tested.
 const UNSHIPPED = /\.(test|fixture)\.ts$/;
@@ -134,11 +134,11 @@ export function syncPayload(sourceDir, targetDir) {
 export function reportDrift(sourceDir, targetDir) {
   const drift = findDrift(sourceDir, targetDir);
   if (drift.length === 0) {
-    process.stdout.write(".yaawn/ matches packages/workflow/agents/\n");
+    process.stdout.write('.yaawn/ matches packages/workflow/agents/\n');
     return;
   }
   process.stderr.write(
-    `.yaawn/ differs from packages/workflow/agents/ — run \`npm run sync:self\`:\n${drift.map((line) => `  ${line}\n`).join("")}`,
+    `.yaawn/ differs from packages/workflow/agents/ — run \`npm run sync:self\`:\n${drift.map((line) => `  ${line}\n`).join('')}`,
   );
   process.exitCode = 1;
 }
@@ -146,7 +146,7 @@ export function reportDrift(sourceDir, targetDir) {
 function copyPayload() {
   syncPayload(payloadDir, selfDir);
   process.stdout.write(
-    `Copied ${payloadEntries(payloadDir).join(", ")} from packages/workflow/agents/ to .yaawn/\n`,
+    `Copied ${payloadEntries(payloadDir).join(', ')} from packages/workflow/agents/ to .yaawn/\n`,
   );
 }
 
@@ -154,7 +154,7 @@ if (
   process.argv[1] !== undefined &&
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  if (process.argv.includes("--check")) {
+  if (process.argv.includes('--check')) {
     reportDrift(payloadDir, selfDir);
   } else {
     copyPayload();

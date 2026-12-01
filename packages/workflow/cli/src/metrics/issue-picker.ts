@@ -1,15 +1,15 @@
-import { type Messages, fill } from "../config/index.js";
-import { type Palette, sanitize } from "../display/index.js";
-import type { LoggedRun, RunState } from "./log-reader.js";
-import { type IssueKey, issueName, localMinute } from "./names.js";
-import { compactCount, formatDuration } from "./render.js";
+import { type Messages, fill } from '../config/index.js';
+import { type Palette, sanitize } from '../display/index.js';
+import type { LoggedRun, RunState } from './log-reader.js';
+import { type IssueKey, issueName, localMinute } from './names.js';
+import { compactCount, formatDuration } from './render.js';
 import {
   type PeakLevel,
   addSplits,
   peakLevel,
   sessionSplit,
   totalDurationOf,
-} from "./report.js";
+} from './report.js';
 
 /** The logged runs of one issue in file order; latest is the newest, the later file line on a tie. */
 export interface IssueRuns {
@@ -44,13 +44,13 @@ export interface PickerLabel {
   readonly styled: string;
 }
 
-const LIMIT_DOT = "●";
+const LIMIT_DOT = '●';
 
 // Without colours the dot could not tell over from near, so a plain mark stands in for it.
-const PLAIN_LIMIT_MARKS: Readonly<Record<Exclude<PeakLevel, "ok">, string>> = { over: "!", near: "~" };
+const PLAIN_LIMIT_MARKS: Readonly<Record<Exclude<PeakLevel, 'ok'>, string>> = { over: '!', near: '~' };
 
-const NO_LIMIT_MARK = " ";
-const MARK_GAP = " ";
+const NO_LIMIT_MARK = ' ';
+const MARK_GAP = ' ';
 
 /**
  * The picker option of an issue: its limit mark, then its name, latest run's local date and time, runs by state,
@@ -69,11 +69,11 @@ export function pickerLabel(issue: IssueRuns, limit: number, messages: Messages,
     }),
   );
   const level = worstPeakLevel(issue.runs, limit);
-  if (level === "ok") {
+  if (level === 'ok') {
     return { name: NO_LIMIT_MARK + MARK_GAP + row, styled: NO_LIMIT_MARK + MARK_GAP + row };
   }
   const mark = palette.colors ? LIMIT_DOT : PLAIN_LIMIT_MARKS[level];
-  const paint = level === "over" ? palette.danger : palette.caution;
+  const paint = level === 'over' ? palette.danger : palette.caution;
   return { name: mark + MARK_GAP + row, styled: paint(mark) + MARK_GAP + row };
 }
 
@@ -82,10 +82,10 @@ export function worstPeakLevel(runs: readonly LoggedRun[], limit: number): PeakL
   const levels = runs
     .flatMap((run) => run.sessions)
     .flatMap((session) => (session.peak === undefined ? [] : [peakLevel(session.peak.tokens, limit)]));
-  if (levels.includes("over")) {
-    return "over";
+  if (levels.includes('over')) {
+    return 'over';
   }
-  return levels.includes("near") ? "near" : "ok";
+  return levels.includes('near') ? 'near' : 'ok';
 }
 
 /** The run count per state in the order done, failed, stopped, zero counts left out, e.g. "2 done, 1 failed". */
@@ -98,10 +98,10 @@ export function runsByState(runs: readonly LoggedRun[], messages: Messages): str
   return RUN_STATE_ORDER.map((state) => [state, runs.filter((run) => run.state === state).length] as const)
     .filter(([, count]) => count > 0)
     .map(([state, count]) => fill(templates[state], { count: String(count) }))
-    .join(", ");
+    .join(', ');
 }
 
-const RUN_STATE_ORDER: readonly RunState[] = ["done", "failed", "stopped"];
+const RUN_STATE_ORDER: readonly RunState[] = ['done', 'failed', 'stopped'];
 
 /** Fresh, cached and output tokens of every session with usage over all runs; "no data" when none has usage. */
 function totalOf(runs: readonly LoggedRun[], messages: Messages): string {

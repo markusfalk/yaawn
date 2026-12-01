@@ -1,15 +1,15 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { errorMessage, firstLine } from "../../../lib/yaawn-errors.js";
-import { gh } from "../../../lib/yaawn-gh.js";
-import { findSection } from "../../../lib/yaawn-markdown.js";
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { errorMessage, firstLine } from '../../../lib/yaawn-errors.js';
+import { gh } from '../../../lib/yaawn-gh.js';
+import { findSection } from '../../../lib/yaawn-markdown.js';
 
 // Verify owns the checkboxes of an issue's "## Acceptance Criteria" section:
 // a passing verify ticks them, a failing one clears them. Only the marks
 // change; every other byte of the body stays as read.
 
-export type CriteriaMode = "tick" | "clear";
+export type CriteriaMode = 'tick' | 'clear';
 
 export interface CriteriaChange {
   body: string;
@@ -17,23 +17,23 @@ export interface CriteriaChange {
 }
 
 const criteriaLevel = 2;
-const criteriaTitle = "Acceptance Criteria";
+const criteriaTitle = 'Acceptance Criteria';
 
 const doneWord: Record<CriteriaMode, string> = {
-  tick: "ticked",
-  clear: "cleared",
+  tick: 'ticked',
+  clear: 'cleared',
 };
 
 const unchangedWord: Record<CriteriaMode, string> = {
-  tick: "already ticked",
-  clear: "already clear",
+  tick: 'already ticked',
+  clear: 'already clear',
 };
 
 // The command that redoes the save: finish re-checks the proof before it
 // ticks; clear-criteria only clears.
 const rerunSubcommand: Record<CriteriaMode, string> = {
-  tick: "finish",
-  clear: "clear-criteria",
+  tick: 'finish',
+  clear: 'clear-criteria',
 };
 
 const rerunCommand = (mode: CriteriaMode, issue: number): string =>
@@ -42,7 +42,7 @@ const rerunCommand = (mode: CriteriaMode, issue: number): string =>
 // GitHub has no compare-and-swap for issue edits: a save is read back and
 // redone once from the fresh body when a concurrent save wiped the marks.
 const maxWrites = 2;
-const staleReason = "a concurrent edit of the issue wiped the marks twice";
+const staleReason = 'a concurrent edit of the issue wiped the marks twice';
 
 // A task box: "- [ ]", "- [x]" or "- [X]" at any indentation. "*", "+" and
 // numbered task items are left as they are.
@@ -50,9 +50,9 @@ const taskBox = /^(\s*- \[)([ xX])\]/;
 const fenceOpening = /^\s*(`{3,}|~{3,})/;
 const fenceClosing = /^\s*(`{3,}|~{3,})\s*$/;
 
-type Mark = "x" | " ";
+type Mark = 'x' | ' ';
 
-const isTicked = (mark: string): boolean => mark !== " ";
+const isTicked = (mark: string): boolean => mark !== ' ';
 
 const closesFence = (line: string, fence: string): boolean => {
   const closing = fenceClosing.exec(line)?.[1];
@@ -65,8 +65,8 @@ const closesFence = (line: string, fence: string): boolean => {
 
 // Whether an HTML comment is still open at the end of the line.
 function commentOpenAfter(line: string, openAtStart: boolean): boolean {
-  const lastOpen = line.lastIndexOf("<!--");
-  const lastClose = line.lastIndexOf("-->");
+  const lastOpen = line.lastIndexOf('<!--');
+  const lastClose = line.lastIndexOf('-->');
   if (lastOpen === -1 && lastClose === -1) return openAtStart;
   return lastOpen > lastClose;
 }
@@ -100,7 +100,7 @@ const withMark = (line: string, target: Mark): string =>
 // lines keeps every index aligned with the original lines.
 function criteriaLines(lines: string[]): boolean[] {
   const prose = proseLines(lines);
-  const proseOnly = lines.map((line, index) => (prose[index] ? line : ""));
+  const proseOnly = lines.map((line, index) => (prose[index] ? line : ''));
   const section = findSection(proseOnly, criteriaLevel, criteriaTitle);
   if (!section) return lines.map(() => false);
   return lines.map(
@@ -112,7 +112,7 @@ function criteriaLines(lines: string[]): boolean[] {
 }
 
 // Split on "\n" only, so a CRLF body keeps its "\r" on every line.
-const bodyLines = (body: string): string[] => body.split("\n");
+const bodyLines = (body: string): string[] => body.split('\n');
 
 const countCriteriaBoxes = (body: string): number => {
   const lines = bodyLines(body);
@@ -129,14 +129,14 @@ function markCriteria(body: string, target: Mark): CriteriaChange {
     isCriteriaLine[index] ? withMark(line, target) : line,
   );
   const changed = marked.filter((line, index) => line !== lines[index]).length;
-  return { body: marked.join("\n"), changed };
+  return { body: marked.join('\n'), changed };
 }
 
 export const tickCriteria = (body: string): CriteriaChange =>
-  markCriteria(body, "x");
+  markCriteria(body, 'x');
 
 export const clearCriteria = (body: string): CriteriaChange =>
-  markCriteria(body, " ");
+  markCriteria(body, ' ');
 
 const markers: Record<CriteriaMode, (body: string) => CriteriaChange> = {
   tick: tickCriteria,
@@ -155,25 +155,25 @@ function issueArgument(issue: number): string {
 // gh's --jq output ends with one newline that is not part of the body.
 async function readIssueBody(issue: string): Promise<string> {
   const output = await gh([
-    "issue",
-    "view",
+    'issue',
+    'view',
     issue,
-    "--json",
-    "body",
-    "--jq",
-    ".body",
+    '--json',
+    'body',
+    '--jq',
+    '.body',
   ]);
-  return output.replace(/\n$/, "");
+  return output.replace(/\n$/, '');
 }
 
 // The body travels through a private temp file, never through a shell or a
 // command-line argument, and the file is removed whatever happens.
 async function writeIssueBody(issue: string, body: string): Promise<void> {
-  const dir = await mkdtemp(path.join(tmpdir(), "yaawn-criteria-"));
+  const dir = await mkdtemp(path.join(tmpdir(), 'yaawn-criteria-'));
   try {
-    const file = path.join(dir, "body.md");
-    await writeFile(file, body, { encoding: "utf-8", mode: 0o600 });
-    await gh(["issue", "edit", issue, "--body-file", file]);
+    const file = path.join(dir, 'body.md');
+    await writeFile(file, body, { encoding: 'utf-8', mode: 0o600 });
+    await gh(['issue', 'edit', issue, '--body-file', file]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

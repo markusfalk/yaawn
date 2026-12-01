@@ -1,8 +1,8 @@
-import { lstatSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { contain, PathEscapeError } from "../config/index.js";
-import { DIR_MODE, FILE_MODE, isMissing } from "./fs-utils.js";
+import { lstatSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { contain, PathEscapeError } from '../config/index.js';
+import { DIR_MODE, FILE_MODE, isMissing } from './fs-utils.js';
 
 /** The new content of a wizard output file; structurally the wizard's FileChange. */
 export interface FileChangeInput {
@@ -33,7 +33,7 @@ export interface FileChangeResult {
 
 /** Two changes target the same file, or a create-only change targets a file that already exists. */
 export class FileChangeConflictError extends Error {
-  override readonly name = "FileChangeConflictError";
+  override readonly name = 'FileChangeConflictError';
 
   constructor(readonly destination: string) {
     super(`refusing to overwrite ${destination}`);
@@ -66,10 +66,10 @@ export function planFileChanges(projectRoot: string, changes: readonly FileChang
 
 function projectRelative(projectRoot: string, target: string): string {
   const relative = path.relative(path.resolve(projectRoot), path.resolve(target));
-  if (relative === "" || path.isAbsolute(relative) || relative === ".." || relative.startsWith(`..${path.sep}`)) {
+  if (relative === '' || path.isAbsolute(relative) || relative === '..' || relative.startsWith(`..${path.sep}`)) {
     throw new PathEscapeError(target, projectRoot);
   }
-  return relative.split(path.sep).join("/");
+  return relative.split(path.sep).join('/');
 }
 
 function existsWithoutFollowing(target: string): boolean {
@@ -106,10 +106,10 @@ async function writeChange(projectRoot: string, change: PlannedFileChange): Prom
   try {
     await writeFile(contain(projectRoot, change.destination), change.content, {
       mode: FILE_MODE,
-      flag: change.createOnly ? "wx" : "w",
+      flag: change.createOnly ? 'wx' : 'w',
     });
   } catch (error) {
-    if (change.createOnly && isErrorCode(error, "EEXIST")) {
+    if (change.createOnly && isErrorCode(error, 'EEXIST')) {
       throw new FileChangeConflictError(change.destination);
     }
     throw error;
@@ -117,5 +117,5 @@ async function writeChange(projectRoot: string, change: PlannedFileChange): Prom
 }
 
 function isErrorCode(error: unknown, code: string): boolean {
-  return error instanceof Error && "code" in error && error.code === code;
+  return error instanceof Error && 'code' in error && error.code === code;
 }

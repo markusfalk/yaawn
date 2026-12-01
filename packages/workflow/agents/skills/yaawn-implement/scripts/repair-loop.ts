@@ -24,10 +24,10 @@ export const maxRepairsWithoutProgress = 2;
 // fetch) goes on to the repair session, "merged" reruns the stage, a
 // "resolved" conflict was the repair session, "stopped" ends the loop.
 export type MainSyncOutcome<StopReason> =
-  | { end: "skipped" }
-  | { end: "merged" }
-  | { end: "resolved" }
-  | { end: "stopped"; reason: StopReason };
+  | { end: 'skipped' }
+  | { end: 'merged' }
+  | { end: 'resolved' }
+  | { end: 'stopped'; reason: StopReason };
 
 export interface StageAttempt<Failure> {
   passed: boolean;
@@ -60,11 +60,11 @@ export interface RepairStage<Failure, StopReason> {
 // "stopped" ends the loop; "undone" means the repair guard restored the
 // worktree to its state before the session.
 export type RepairOutcome<StopReason> =
-  | { end: "stopped"; reason: StopReason }
-  | { end: "repaired" }
-  | { end: "undone"; violations: string[] };
+  | { end: 'stopped'; reason: StopReason }
+  | { end: 'repaired' }
+  | { end: 'undone'; violations: string[] };
 
-export type GiveUpReason = "no-progress" | "budget";
+export type GiveUpReason = 'no-progress' | 'budget';
 
 export interface RepairBudget {
   repairs: number;
@@ -77,17 +77,17 @@ export const freshRepairBudget = (): RepairBudget => ({
 });
 
 export type RepairLoopResult<Failure, StopReason> =
-  | { end: "finished"; passed: boolean }
-  | { end: "stopped"; failure: Failure; reason: StopReason }
+  | { end: 'finished'; passed: boolean }
+  | { end: 'stopped'; failure: Failure; reason: StopReason }
   | {
-      end: "gave-up";
+      end: 'gave-up';
       failure: Failure;
       reason: GiveUpReason;
       repairs: number;
     };
 
 export const repairsGivenUpAfter = (reason: GiveUpReason): string =>
-  reason === "no-progress"
+  reason === 'no-progress'
     ? `${maxRepairsWithoutProgress} repair sessions in a row without progress`
     : `${maxRepairSessions} repair sessions`;
 
@@ -95,8 +95,8 @@ function giveUpReason({
   repairs,
   withoutProgress,
 }: RepairBudget): GiveUpReason | null {
-  if (withoutProgress >= maxRepairsWithoutProgress) return "no-progress";
-  if (repairs >= maxRepairSessions) return "budget";
+  if (withoutProgress >= maxRepairsWithoutProgress) return 'no-progress';
+  if (repairs >= maxRepairSessions) return 'budget';
   return null;
 }
 
@@ -107,7 +107,7 @@ async function syncMain<Failure, StopReason>(
   conflictSession: number | null,
 ): Promise<MainSyncOutcome<StopReason>> {
   if (stage.syncMain === undefined || mergedSinceRepair)
-    return { end: "skipped" };
+    return { end: 'skipped' };
   return stage.syncMain(failure, conflictSession);
 }
 
@@ -120,7 +120,7 @@ export async function runRepairLoop<Failure, StopReason>(
   let undone: string[] = [];
   while (failure !== null) {
     const outside = stage.stopBeforeRepair(failure);
-    if (outside !== null) return { end: "stopped", failure, reason: outside };
+    if (outside !== null) return { end: 'stopped', failure, reason: outside };
     const giveUp = giveUpReason(budget);
     const synced = await syncMain(
       stage,
@@ -128,32 +128,32 @@ export async function runRepairLoop<Failure, StopReason>(
       mergedSinceRepair,
       giveUp === null ? budget.repairs + 1 : null,
     );
-    if (synced.end === "stopped")
-      return { end: "stopped", failure, reason: synced.reason };
+    if (synced.end === 'stopped')
+      return { end: 'stopped', failure, reason: synced.reason };
     // A merge is no repair: the stage reruns, the streak stays as it was.
-    if (synced.end === "merged") {
+    if (synced.end === 'merged') {
       mergedSinceRepair = true;
       ({ passed, failure } = await stage.attempt());
       continue;
     }
     mergedSinceRepair = false;
-    if (synced.end === "resolved") {
+    if (synced.end === 'resolved') {
       // The conflict session was this repair session.
       budget.repairs += 1;
     } else {
       if (giveUp !== null)
         return {
-          end: "gave-up",
+          end: 'gave-up',
           failure,
           reason: giveUp,
           repairs: budget.repairs,
         };
       budget.repairs += 1;
       const outcome = await stage.repair(failure, budget.repairs, undone);
-      if (outcome.end === "stopped")
-        return { end: "stopped", failure, reason: outcome.reason };
+      if (outcome.end === 'stopped')
+        return { end: 'stopped', failure, reason: outcome.reason };
       // An undone session left the tree as it was: no rerun, same failure.
-      if (outcome.end === "undone") {
+      if (outcome.end === 'undone') {
         budget.withoutProgress += 1;
         undone = outcome.violations;
         continue;
@@ -167,5 +167,5 @@ export async function runRepairLoop<Failure, StopReason>(
         : budget.withoutProgress + 1;
     ({ passed, failure } = next);
   }
-  return { end: "finished", passed };
+  return { end: 'finished', passed };
 }

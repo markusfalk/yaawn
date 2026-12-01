@@ -1,7 +1,7 @@
-import { existsSync } from "node:fs";
-import path from "node:path";
-import { execFileAsync, git } from "./yaawn-git.js";
-import { plansDir } from "./yaawn-paths.js";
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { execFileAsync, git } from './yaawn-git.js';
+import { plansDir } from './yaawn-paths.js';
 import {
   fallbackDefaultBranches,
   isBareLayout,
@@ -11,16 +11,16 @@ import {
   projectRootFromPorcelain,
   worktreePathFor,
   worktreesFromPorcelain,
-} from "./yaawn-porcelain.js";
+} from './yaawn-porcelain.js';
 import {
   fetchRemoteBranch,
   resolveStartPoint,
   worktreeAddArgs,
-} from "./yaawn-start-point.js";
-import { branchName } from "./yaawn-worktree-names.js";
+} from './yaawn-start-point.js';
+import { branchName } from './yaawn-worktree-names.js';
 
 const inFolder = (folder?: string): string[] =>
-  folder === undefined ? [] : ["-C", folder];
+  folder === undefined ? [] : ['-C', folder];
 
 // Shared by yaawn-implement (creates one git worktree per issue),
 // yaawn-verify (resolves the issue's worktree to verify in) and
@@ -35,17 +35,17 @@ const inFolder = (folder?: string): string[] =>
 
 // Reads the worktree list in `folder` when given, else in the current folder.
 export const listPorcelain = (folder?: string): string =>
-  git([...inFolder(folder), "worktree", "list", "--porcelain"]);
+  git([...inFolder(folder), 'worktree', 'list', '--porcelain']);
 export const currentToplevel = (): string =>
-  git(["rev-parse", "--show-toplevel"]).trim();
+  git(['rev-parse', '--show-toplevel']).trim();
 
 // Uncommitted changes outside .yaawn/plans/: in an issue worktree, the
 // planning and run files there are the run's own, not the human's. Lists them in `folder` when given, else in the current folder.
 export async function uncommittedChanges(folder?: string): Promise<string> {
   const { stdout } = await execFileAsync(
-    "git",
-    [...inFolder(folder), "status", "--short", "--", ".", `:!${plansDir}`],
-    { encoding: "utf-8" },
+    'git',
+    [...inFolder(folder), 'status', '--short', '--', '.', `:!${plansDir}`],
+    { encoding: 'utf-8' },
   );
   return stdout;
 }
@@ -57,9 +57,9 @@ export async function uncommittedChanges(folder?: string): Promise<string> {
 // copy as clean.
 export async function mainCopyUncommittedChanges(folder: string): Promise<string> {
   const { stdout } = await execFileAsync(
-    "git",
-    ["-C", folder, "status", "--short", "--untracked-files=all"],
-    { encoding: "utf-8" },
+    'git',
+    ['-C', folder, 'status', '--short', '--untracked-files=all'],
+    { encoding: 'utf-8' },
   );
   return stdout;
 }
@@ -69,17 +69,17 @@ function bareHeadBranch(folder?: string): string | null {
   try {
     const commonDir = git([
       ...inFolder(folder),
-      "rev-parse",
-      "--path-format=absolute",
-      "--git-common-dir",
+      'rev-parse',
+      '--path-format=absolute',
+      '--git-common-dir',
     ]).trim();
     const head = git([
-      "--git-dir",
+      '--git-dir',
       commonDir,
-      "symbolic-ref",
-      "--quiet",
-      "--short",
-      "HEAD",
+      'symbolic-ref',
+      '--quiet',
+      '--short',
+      'HEAD',
     ]).trim();
     return head || null;
   } catch {
@@ -103,7 +103,7 @@ export function usesBareLayout(folder?: string): boolean {
 // Why a project without the bare-repo layout stops: worktrees live inside
 // the project only in that layout.
 export const bareLayoutRequired =
-  "this repository does not use the bare-repo layout (project root = bare .git, main copy in <project>/main) — set it up as described in .yaawn/yaawn-worktrees.md, or stay on the previous @yaawn/workflow version";
+  'this repository does not use the bare-repo layout (project root = bare .git, main copy in <project>/main) — set it up as described in .yaawn/yaawn-worktrees.md, or stay on the previous @yaawn/workflow version';
 
 export function worktreePath(
   issue: number,
@@ -182,7 +182,7 @@ export function runsInOwnWorktree(
 export function ensureWorktree(worktree: string, branch: string): void {
   if (registeredWorktrees().has(worktree) && existsSync(worktree)) return;
   const start = resolveStartPoint(branch);
-  if (start.kind === "fail") throw new Error(start.reason);
-  if (start.kind === "track") fetchRemoteBranch(start.remote, branch);
+  if (start.kind === 'fail') throw new Error(start.reason);
+  if (start.kind === 'track') fetchRemoteBranch(start.remote, branch);
   git(worktreeAddArgs(worktree, branch, start));
 }

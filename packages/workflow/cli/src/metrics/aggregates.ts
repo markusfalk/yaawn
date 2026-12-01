@@ -1,4 +1,4 @@
-import { type LoggedSession, type MetricsLog, isIssueNumber } from "./log-reader.js";
+import { type LoggedSession, type MetricsLog, isIssueNumber } from './log-reader.js';
 import {
   type IssueOutcome,
   type PrOutcome,
@@ -11,13 +11,13 @@ import {
   sessionSplit,
   valueLabelOf,
   workItemTypeOf,
-} from "./report.js";
+} from './report.js';
 
 /** The five value classes in report order; any other recorded class follows them alphabetically. */
-const KNOWN_VALUE_CLASSES = ["Commercial", "Efficiency", "Market", "Customer", "Future"] as const;
+const KNOWN_VALUE_CLASSES = ['Commercial', 'Efficiency', 'Market', 'Customer', 'Future'] as const;
 
 /** Where a pull request stands for an issue; none when no pr line is recorded, unknown when its state is not. */
-export type PrStanding = "merged" | "open" | "closed" | "unknown" | "none";
+export type PrStanding = 'merged' | 'open' | 'closed' | 'unknown' | 'none';
 
 /** One value class: its open issues, the tokens spent on its issues and the cycle times of its resolved ones. */
 export interface ValueClassRow {
@@ -77,7 +77,7 @@ interface IssueFacts {
  */
 export function aggregatesOf(log: MetricsLog, openIssues: readonly number[] | undefined): Aggregates {
   const facts = issueNumbersOf(log, openIssues).map((issue) => issueFactsOf(issue, log, openIssues));
-  const resolved = facts.filter((fact) => fact.standing === "merged");
+  const resolved = facts.filter((fact) => fact.standing === 'merged');
   const measuredResolved = resolved.filter((fact) => fact.measured);
   return {
     backlogFromGitHub: openIssues !== undefined,
@@ -101,7 +101,7 @@ function issueFactsOf(issue: number, log: MetricsLog, openIssues: readonly numbe
   const info = issueOutcomeOf(outcomes);
   const pr = prOutcomeOf(outcomes);
   const standing = standingOf(pr);
-  const mergedAt = standing === "merged" ? pr?.mergedAt : undefined;
+  const mergedAt = standing === 'merged' ? pr?.mergedAt : undefined;
   const sessions = log.runs.filter((run) => run.issue === issue).flatMap((run) => run.sessions);
   return {
     tokens: sumOf(sessions.map(sessionTokens)),
@@ -117,12 +117,12 @@ function issueFactsOf(issue: number, log: MetricsLog, openIssues: readonly numbe
 
 function standingOf(pr: PrOutcome | undefined): PrStanding {
   if (pr === undefined) {
-    return "none";
+    return 'none';
   }
-  if (pr.state === "merged" || pr.mergedAt !== undefined) {
-    return "merged";
+  if (pr.state === 'merged' || pr.mergedAt !== undefined) {
+    return 'merged';
   }
-  return pr.state ?? "unknown";
+  return pr.state ?? 'unknown';
 }
 
 function sessionTokens(session: LoggedSession): number {
@@ -149,7 +149,7 @@ function valueClassOf(label: string | undefined): string | undefined {
     return undefined;
   }
   const valueClass = label.startsWith(VALUE_LABEL_PREFIX) ? label.slice(VALUE_LABEL_PREFIX.length) : label;
-  return valueClass.trim() === "" ? undefined : valueClass;
+  return valueClass.trim() === '' ? undefined : valueClass;
 }
 
 /** The value classes with an open issue or spent tokens, the five known ones first, the unclassified last. */
@@ -185,11 +185,11 @@ function workItemTypeRow(type: WorkItemType | undefined, facts: readonly IssueFa
     type,
     issues: facts.length,
     byStanding: {
-      merged: count("merged"),
-      open: count("open"),
-      closed: count("closed"),
-      unknown: count("unknown"),
-      none: count("none"),
+      merged: count('merged'),
+      open: count('open'),
+      closed: count('closed'),
+      unknown: count('unknown'),
+      none: count('none'),
     },
     deployed: facts.filter((fact) => fact.deployed).length,
     tokens: sumOf(facts.map((fact) => fact.tokens)),

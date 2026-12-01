@@ -13,15 +13,15 @@ import {
   tableCells,
   toLines,
   withoutHtmlComments,
-} from "../../../lib/yaawn-markdown.js";
-import { valueTypes, type ValueType } from "../../../lib/yaawn-labels.js";
+} from '../../../lib/yaawn-markdown.js';
+import { valueTypes, type ValueType } from '../../../lib/yaawn-labels.js';
 
-export const implementationPlanTitle = "Implementation Plan";
-export const humanReadableTitle = "Human Readable";
-export const openQuestionsTitle = "Questions";
-export const designDecisionsTitle = "Design Decisions";
-export const filesToChangeTitle = "Files to Change";
-export const llmPlanTitle = "LLM Plan";
+export const implementationPlanTitle = 'Implementation Plan';
+export const humanReadableTitle = 'Human Readable';
+export const openQuestionsTitle = 'Questions';
+export const designDecisionsTitle = 'Design Decisions';
+export const filesToChangeTitle = 'Files to Change';
+export const llmPlanTitle = 'LLM Plan';
 export const planSubsections = [
   openQuestionsTitle,
   designDecisionsTitle,
@@ -33,7 +33,7 @@ export const issueSubsections = [humanReadableTitle, ...planSubsections];
 const subsectionLevel = 3;
 
 export const headingList = (titles: string[]): string =>
-  titles.map((title) => `### ${title}`).join(", ");
+  titles.map((title) => `### ${title}`).join(', ');
 
 function contentRange(section: Section): LineRange {
   return { start: section.contentStart, end: section.contentEnd };
@@ -55,9 +55,9 @@ export function demoteHeadings(markdown: string, minLevel: number): string {
   headings.forEach((heading) => {
     const level = Math.min(6, heading.level + shift);
     lines[heading.line] =
-      "#".repeat(level) + lines[heading.line].slice(heading.level);
+      '#'.repeat(level) + lines[heading.line].slice(heading.level);
   });
-  return lines.join("\n");
+  return lines.join('\n');
 }
 
 function fitUnderSubsections(content: Map<string, string>): Map<string, string> {
@@ -86,7 +86,7 @@ function healedPlanLines(lines: string[], plan: Section): string[] {
     if (heading.line < plan.contentStart) return;
     if (heading.level === 3 && issueSubsections.includes(heading.title)) return;
     if (heading.level > 3) return;
-    healed[heading.line] = "####" + healed[heading.line].slice(heading.level);
+    healed[heading.line] = '####' + healed[heading.line].slice(heading.level);
   });
   return healed;
 }
@@ -98,7 +98,7 @@ function appendImplementationPlan(
   const subsections = issueSubsections.map(
     (title) => `### ${title}\n\n${content.get(title)}`,
   );
-  return [body, `## ${implementationPlanTitle}`, ...subsections].join("\n\n");
+  return [body, `## ${implementationPlanTitle}`, ...subsections].join('\n\n');
 }
 
 function findIssueSubsections(
@@ -127,7 +127,7 @@ function replaceSubsections(
     (a, b) => b.section.headingLine - a.section.headingLine,
   );
   return bottomUp.reduce((result, { title, section }) => {
-    const replacement = ["", ...toLines(content.get(title) ?? ""), ""];
+    const replacement = ['', ...toLines(content.get(title) ?? ''), ''];
     return [
       ...result.slice(0, section.contentStart),
       ...replacement,
@@ -148,7 +148,7 @@ function withFilesToChangeHeading(
   return [
     ...lines.slice(0, llmPlan.headingLine),
     `### ${filesToChangeTitle}`,
-    "",
+    '',
     ...lines.slice(llmPlan.headingLine),
   ];
 }
@@ -172,19 +172,19 @@ export function buildBody(body: string, content: Map<string, string>): string {
     lines,
     contentRange(plan),
     safeContent,
-  ).join("\n");
+  ).join('\n');
   return `${newBody.trimEnd()}\n`;
 }
 
 export function ownLlmPlanContent(body: string): string {
   const lines = toLines(body);
   const plan = findSection(lines, 2, implementationPlanTitle);
-  if (!plan) return "";
+  if (!plan) return '';
   const healed = healedPlanLines(lines, plan);
   const healedPlan = findSection(healed, 2, implementationPlanTitle);
-  if (!healedPlan) return "";
+  if (!healedPlan) return '';
   const llmPlan = findSection(healed, 3, llmPlanTitle, contentRange(healedPlan));
-  if (!llmPlan) return "";
+  if (!llmPlan) return '';
   const firstSubheading = headingsOf(healed).find(
     (heading) =>
       heading.line > llmPlan.headingLine && heading.line < llmPlan.contentEnd,
@@ -192,7 +192,7 @@ export function ownLlmPlanContent(body: string): string {
   return withoutHtmlComments(
     healed
       .slice(llmPlan.contentStart, firstSubheading?.line ?? llmPlan.contentEnd)
-      .join("\n"),
+      .join('\n'),
   ).trim();
 }
 
@@ -211,12 +211,12 @@ function planSubsectionLines(body: string, title: string): string[] | null {
 }
 
 export function filesToChangeContent(body: string): string {
-  return (planSubsectionLines(body, filesToChangeTitle) ?? []).join("\n").trim();
+  return (planSubsectionLines(body, filesToChangeTitle) ?? []).join('\n').trim();
 }
 
-const valueTypeDecision = "value type";
+const valueTypeDecision = 'value type';
 
-const plainCell = (cell: string): string => cell.replace(/[*_`]/g, "").trim();
+const plainCell = (cell: string): string => cell.replace(/[*_`]/g, '').trim();
 
 // One word, optionally followed by "value", then the end of the choice or an
 // explanation after a dash or colon. Alternatives such as "Customer/Future"
@@ -232,19 +232,19 @@ const valueTypeIn = (choice: string): ValueType | null => {
 // table.
 function valueTypeChoices(body: string): string[] {
   const section = planSubsectionLines(body, designDecisionsTitle) ?? [];
-  const [header, ...rows] = toLines(withoutHtmlComments(section.join("\n")))
-    .filter((line) => line.trim().startsWith("|"))
+  const [header, ...rows] = toLines(withoutHtmlComments(section.join('\n')))
+    .filter((line) => line.trim().startsWith('|'))
     .map(tableCells);
   if (!header) return [];
-  const decisionColumn = columnIndex(header, "Decision", 1);
-  const choiceColumn = columnIndex(header, "Choice", 2);
+  const decisionColumn = columnIndex(header, 'Decision', 1);
+  const choiceColumn = columnIndex(header, 'Choice', 2);
   return rows
     .filter(
       (cells) =>
         !isSeparatorRow(cells) &&
-        plainCell(cells[decisionColumn] ?? "").toLowerCase() === valueTypeDecision,
+        plainCell(cells[decisionColumn] ?? '').toLowerCase() === valueTypeDecision,
     )
-    .map((cells) => cells[choiceColumn] ?? "");
+    .map((cells) => cells[choiceColumn] ?? '');
 }
 
 const singleValueType = (choices: string[]): ValueType | null => {
@@ -272,7 +272,7 @@ export function savedValueType(before: string, after: string): ValueType | null 
 
 // A table cell cannot span lines, and a raw pipe would split it.
 const escapeCell = (text: string): string =>
-  text.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ").trim();
+  text.replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ').trim();
 
 // Fills the Answer cell of every row whose "#" cell is a key of `answers`.
 // Never overwrites an existing answer; keys that match no open question come
@@ -284,34 +284,34 @@ export function answerOpenQuestions(
   const lines = toLines(section);
   const rowLines = lines
     .map((line, index) => ({ line, index }))
-    .filter(({ line }) => line.trim().startsWith("|"))
+    .filter(({ line }) => line.trim().startsWith('|'))
     .map(({ index }) => index);
   const header =
-    rowLines.length > 0 ? tableCells(lines[rowLines[0] ?? 0] ?? "") : [];
-  const numberColumn = columnIndex(header, "#", 0);
-  const questionColumn = columnIndex(header, "Questions", 1);
-  const answerColumn = columnIndex(header, "Answer", 3);
+    rowLines.length > 0 ? tableCells(lines[rowLines[0] ?? 0] ?? '') : [];
+  const numberColumn = columnIndex(header, '#', 0);
+  const questionColumn = columnIndex(header, 'Questions', 1);
+  const answerColumn = columnIndex(header, 'Answer', 3);
   const answered: string[] = [];
   const unknown = new Set(answers.keys());
   rowLines.slice(1).forEach((rowLine) => {
-    const raw = lines[rowLine] ?? "";
+    const raw = lines[rowLine] ?? '';
     const cells = tableCells(raw);
     if (isSeparatorRow(cells)) return;
-    const number = cells[numberColumn] ?? "";
+    const number = cells[numberColumn] ?? '';
     const answer = answers.get(number);
-    if (number === "" || answer === undefined) return;
-    if ((cells[questionColumn] ?? "") === "") return;
-    if ((cells[answerColumn] ?? "") !== "") return;
+    if (number === '' || answer === undefined) return;
+    if ((cells[questionColumn] ?? '') === '') return;
+    if ((cells[answerColumn] ?? '') !== '') return;
     const rawCells = raw
       .trim()
-      .replace(/^\|/, "")
-      .replace(/\|$/, "")
+      .replace(/^\|/, '')
+      .replace(/\|$/, '')
       .split(/(?<!\\)\|/);
     if (rawCells.length <= answerColumn) return;
     rawCells[answerColumn] = ` ${escapeCell(answer)} `;
-    lines[rowLine] = `|${rawCells.join("|")}|`;
+    lines[rowLine] = `|${rawCells.join('|')}|`;
     answered.push(number);
     unknown.delete(number);
   });
-  return { section: lines.join("\n"), answered, unknown: [...unknown] };
+  return { section: lines.join('\n'), answered, unknown: [...unknown] };
 }

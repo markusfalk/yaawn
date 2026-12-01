@@ -3,19 +3,19 @@ import {
   gitErrorReason,
   gitFetchUnattended,
   redactedGitError,
-} from "./yaawn-git.js";
-import { withMainCopyLock } from "./yaawn-main-copy-lock.js";
+} from './yaawn-git.js';
+import { withMainCopyLock } from './yaawn-main-copy-lock.js';
 import {
   designatedMainCopyFromPorcelain,
   isBareLayout,
-} from "./yaawn-porcelain.js";
+} from './yaawn-porcelain.js';
 import {
   bareLayoutRequired,
   defaultBranches,
   listPorcelain,
   mainCopyUncommittedChanges,
   samePath,
-} from "./yaawn-worktrees.js";
+} from './yaawn-worktrees.js';
 
 // Fetches the main copy and fast-forwards it to its upstream when safe.
 // Every git command runs in the main copy (`-C`), whatever folder the
@@ -24,7 +24,7 @@ import {
 // the default branch.
 
 const gitIn = (folder: string, args: string[]): Promise<string> =>
-  gitAsync(["-C", folder, ...args]);
+  gitAsync(['-C', folder, ...args]);
 
 export interface AheadBehind {
   ahead: number;
@@ -33,10 +33,10 @@ export interface AheadBehind {
 
 // How the main copy's HEAD relates to its upstream branch.
 export type MainCopyState =
-  | { kind: "up-to-date" }
-  | { kind: "ahead"; ahead: number }
-  | { kind: "behind"; behind: number }
-  | { kind: "diverged"; ahead: number; behind: number };
+  | { kind: 'up-to-date' }
+  | { kind: 'ahead'; ahead: number }
+  | { kind: 'behind'; behind: number }
+  | { kind: 'diverged'; ahead: number; behind: number };
 
 export type MainCopyCheck =
   | { ok: true; state: MainCopyState }
@@ -50,10 +50,10 @@ type MainCopyLocation =
   | { ok: true; mainCopyPath: string }
   | { ok: false; reason: string };
 
-export const unreadableLayoutReason = "could not read the git worktree layout";
+export const unreadableLayoutReason = 'could not read the git worktree layout';
 
 export const missingMainCopyReason =
-  "no main copy at <project>/main — check out the default branch there as described in .yaawn/yaawn-worktrees.md";
+  'no main copy at <project>/main — check out the default branch there as described in .yaawn/yaawn-worktrees.md';
 
 const aheadBehindPattern = /^(\d+)\s+(\d+)$/;
 
@@ -68,31 +68,31 @@ export function classifyMainCopyState({
   ahead,
   behind,
 }: AheadBehind): MainCopyState {
-  if (ahead > 0 && behind > 0) return { kind: "diverged", ahead, behind };
-  if (behind > 0) return { kind: "behind", behind };
-  if (ahead > 0) return { kind: "ahead", ahead };
-  return { kind: "up-to-date" };
+  if (ahead > 0 && behind > 0) return { kind: 'diverged', ahead, behind };
+  if (behind > 0) return { kind: 'behind', behind };
+  if (ahead > 0) return { kind: 'ahead', ahead };
+  return { kind: 'up-to-date' };
 }
 
 export const commits = (count: number): string =>
-  count === 1 ? "1 commit" : `${count} commits`;
+  count === 1 ? '1 commit' : `${count} commits`;
 
 export function describeMainCopyState(state: MainCopyState): string {
   switch (state.kind) {
-    case "up-to-date":
-      return "main copy is up to date";
-    case "ahead":
+    case 'up-to-date':
+      return 'main copy is up to date';
+    case 'ahead':
       return `main copy is ${commits(state.ahead)} ahead — lanes start from it`;
-    case "behind":
+    case 'behind':
       return `main copy is ${commits(state.behind)} behind — the launch will bring it up to date`;
-    case "diverged":
+    case 'diverged':
       return `main copy has diverged (${state.ahead} ahead, ${state.behind} behind) — reconcile it by hand first`;
   }
 }
 
 export async function hasUpstream(folder: string): Promise<boolean> {
   try {
-    await gitIn(folder, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+    await gitIn(folder, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
     return true;
   } catch {
     return false;
@@ -102,7 +102,7 @@ export async function hasUpstream(folder: string): Promise<boolean> {
 async function mainCopyAheadBehind(folder: string): Promise<AheadBehind | null> {
   try {
     return parseAheadBehind(
-      await gitIn(folder, ["rev-list", "--left-right", "--count", "HEAD...@{u}"]),
+      await gitIn(folder, ['rev-list', '--left-right', '--count', 'HEAD...@{u}']),
     );
   } catch {
     return null;
@@ -119,7 +119,7 @@ async function fetchAndCompare(mainCopyPath: string): Promise<MainCopyCheck> {
     };
   }
   try {
-    gitFetchUnattended(mainCopyPath, ["--quiet"]);
+    gitFetchUnattended(mainCopyPath, ['--quiet']);
   } catch (error) {
     return {
       ok: false,
@@ -128,7 +128,7 @@ async function fetchAndCompare(mainCopyPath: string): Promise<MainCopyCheck> {
   }
   const counts = await mainCopyAheadBehind(mainCopyPath);
   return counts === null
-    ? { ok: false, reason: "could not compare the main copy with its upstream" }
+    ? { ok: false, reason: 'could not compare the main copy with its upstream' }
     : { ok: true, state: classifyMainCopyState(counts) };
 }
 
@@ -179,13 +179,13 @@ async function uncommittedChangesFailure(
       ? blockedUpdateReason(behind)
       : null;
   } catch {
-    return "could not list uncommitted changes in the main copy";
+    return 'could not list uncommitted changes in the main copy';
   }
 }
 
 async function fastForwardMainCopy(folder: string): Promise<string | null> {
   try {
-    await gitIn(folder, ["merge", "--ff-only", "--quiet", "@{u}"]);
+    await gitIn(folder, ['merge', '--ff-only', '--quiet', '@{u}']);
     return null;
   } catch (error) {
     return `could not fast-forward the main copy${redactedGitError(error)}`;
@@ -195,14 +195,14 @@ async function fastForwardMainCopy(folder: string): Promise<string | null> {
 // The branch HEAD points at, or null for a detached HEAD.
 async function currentBranch(folder: string): Promise<string | null> {
   try {
-    return (await gitIn(folder, ["symbolic-ref", "--quiet", "--short", "HEAD"])).trim() || null;
+    return (await gitIn(folder, ['symbolic-ref', '--quiet', '--short', 'HEAD'])).trim() || null;
   } catch {
     return null;
   }
 }
 
 export function offBranchReason(branch: string | null, defaultBranch: string): string {
-  const current = branch ?? "a detached HEAD";
+  const current = branch ?? 'a detached HEAD';
   return `main copy is on ${current}, not ${defaultBranch} — switch back to ${defaultBranch} first`;
 }
 
@@ -219,10 +219,10 @@ async function fetchAndFastForward(mainCopyPath: string): Promise<MainCopySync> 
   const check = await fetchAndCompare(mainCopyPath);
   if (!check.ok) return check;
   const { state } = check;
-  if (state.kind === "diverged") {
+  if (state.kind === 'diverged') {
     return { ok: false, reason: describeMainCopyState(state) };
   }
-  if (state.kind !== "behind") return { ok: true, state, updated: false };
+  if (state.kind !== 'behind') return { ok: true, state, updated: false };
   const failure =
     (await uncommittedChangesFailure(mainCopyPath, state.behind)) ??
     (await fastForwardMainCopy(mainCopyPath));

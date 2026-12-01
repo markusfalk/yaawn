@@ -1,16 +1,16 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { tableCells } from "../../../lib/yaawn-markdown.js";
-import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { tableCells } from '../../../lib/yaawn-markdown.js';
+import { reviewPerspectives } from '../../../lib/yaawn-review-perspectives.js';
 import {
   stepStatesPath,
   type VerifyOvernightRecord,
   verifyOvernightPath,
-} from "../../../lib/yaawn-verification.js";
-import { type ReviewState, type StoredTurn, writeReviewState } from "./review-state.js";
+} from '../../../lib/yaawn-verification.js';
+import { type ReviewState, type StoredTurn, writeReviewState } from './review-state.js';
 import {
   fixSessionLabel,
   implementSessionLabel,
@@ -19,21 +19,21 @@ import {
   reviewStatePath,
   summaryPath,
   verifyFixSessionLabel,
-} from "./session-files.js";
+} from './session-files.js';
 import {
   reviewPerspectivesSection,
   type StageSession,
   stageOverview,
   stageRows,
   tableCell,
-} from "./stage-overview.js";
-import { notRunReasons, type StageProgress, type StageStatus } from "./stage-progress.js";
-import type { Stage } from "./stages.js";
+} from './stage-overview.js';
+import { notRunReasons, type StageProgress, type StageStatus } from './stage-progress.js';
+import type { Stage } from './stages.js';
 
-const passed: StageStatus = { ran: true, outcome: "passed" };
+const passed: StageStatus = { ran: true, outcome: 'passed' };
 const correctnessReview = (part: number): string =>
   reviewSessionLabel({ perspective: reviewPerspectives()[0], cycle: 1 }, part);
-const failed: StageStatus = { ran: true, outcome: "failed" };
+const failed: StageStatus = { ran: true, outcome: 'failed' };
 
 const progressOf = (
   overrides: Partial<Record<Stage, StageStatus>> = {},
@@ -55,60 +55,60 @@ const finding = (
   action?: string,
 ): string[] => [
   `### ${title}`,
-  "",
-  "- **Perspective:** Correctness & robustness",
-  "- **Cycle:** 1",
+  '',
+  '- **Perspective:** Correctness & robustness',
+  '- **Cycle:** 1',
   `- **Severity:** ${severity}`,
   ...(action ? [`- **Action:** ${action}`] : []),
-  "",
+  '',
 ];
 
 const isBlockingFinding = (finding: string[]): boolean =>
-  finding.includes("- **Severity:** blocking");
+  finding.includes('- **Severity:** blocking');
 
 const findingsSection = (heading: string, findings: string[][]): string[] => [
   heading,
-  "",
-  ...(findings.length > 0 ? findings.flat() : ["No findings.", ""]),
+  '',
+  ...(findings.length > 0 ? findings.flat() : ['No findings.', '']),
 ];
 
 const reviewReport = (blocking: number, findings: string[][]): string =>
   [
-    "# Review: #96",
-    "",
-    "## Verdict",
-    "",
+    '# Review: #96',
+    '',
+    '## Verdict',
+    '',
     `blocking: ${blocking}`,
     `findings: ${findings.length}`,
-    "",
-    ...findingsSection("## Blocking findings", findings.filter(isBlockingFinding)),
+    '',
+    ...findingsSection('## Blocking findings', findings.filter(isBlockingFinding)),
     ...findingsSection(
-      "## Non-blocking findings",
+      '## Non-blocking findings',
       findings.filter((finding) => !isBlockingFinding(finding)),
     ),
-  ].join("\n");
+  ].join('\n');
 
 const writeReview = (report: string): void =>
-  writeFileSync(".yaawn/plans/yaawn-96-review.md", report);
+  writeFileSync('.yaawn/plans/yaawn-96-review.md', report);
 
 const writeVerify = (
   steps: string[],
-  failure?: VerifyOvernightRecord["failure"],
+  failure?: VerifyOvernightRecord['failure'],
 ): void => {
   const record: VerifyOvernightRecord = {
-    outcome: failure ? "failed" : "passed",
-    fingerprint: "abc123",
-    commands: ["npm test", "npm run lint", "npm run build"],
-    finishedAt: "2026-01-01T00:00:00.000Z",
+    outcome: failure ? 'failed' : 'passed',
+    fingerprint: 'abc123',
+    commands: ['npm test', 'npm run lint', 'npm run build'],
+    finishedAt: '2026-01-01T00:00:00.000Z',
     ...(failure && { failure }),
   };
   writeFileSync(verifyOvernightPath(96), JSON.stringify(record));
-  writeFileSync(stepStatesPath(96), steps.map((step) => `${step}\n`).join(""));
+  writeFileSync(stepStatesPath(96), steps.map((step) => `${step}\n`).join(''));
 };
 
 const rowOf = (progress: StageProgress, stage: Stage): string =>
-  stageRows(96, "done", progress).find((row) => row.stage === stage)?.state ??
-  "";
+  stageRows(96, 'done', progress).find((row) => row.stage === stage)?.state ??
+  '';
 
 const tokens = (input: number, cached: number, output: number) => ({
   inputTokens: input,
@@ -127,7 +127,7 @@ const at = (hours: number, minutes: number, seconds: number): string =>
 const runSessions = (): StageSession[] => [
   {
     session: implementSessionLabel(1),
-    agent: "claude",
+    agent: 'claude',
     usage: { mainAgent: tokens(1000, 500, 10), subagents: tokens(200, 0, 5) },
     durationMs: 60_000,
     startedAt: at(2, 14, 5),
@@ -135,7 +135,7 @@ const runSessions = (): StageSession[] => [
   },
   {
     session: implementSessionLabel(2),
-    agent: "codex",
+    agent: 'codex',
     usage: { allAgents: tokens(2000, 1000, 20) },
     durationMs: 65_000,
     startedAt: at(2, 15, 10),
@@ -143,34 +143,34 @@ const runSessions = (): StageSession[] => [
   },
   {
     session: correctnessReview(1),
-    agent: "claude",
+    agent: 'claude',
     usage: null,
     durationMs: 5_000,
     startedAt: at(2, 20, 0),
     endedAt: at(2, 20, 5),
   },
   {
-    session: fixSessionLabel({ perspective: reviewPerspectives()[0], cycle: 1 }, "blocking"),
-    agent: "claude",
+    session: fixSessionLabel({ perspective: reviewPerspectives()[0], cycle: 1 }, 'blocking'),
+    agent: 'claude',
     usage: { allAgents: tokens(100, 0, 1) },
   },
   {
     session: verifyFixSessionLabel(1),
-    agent: "vibe",
+    agent: 'vibe',
     usage: { allAgents: tokens(100, 0, 1) },
     durationMs: 3_600_000,
   },
   {
     session: verifyFixSessionLabel(2),
-    agent: "vibe",
+    agent: 'vibe',
     usage: null,
     durationMs: 120_000,
     startedAt: at(3, 30, 0),
     endedAt: at(3, 32, 0),
   },
   {
-    session: "unknown-session",
-    agent: "codex",
+    session: 'unknown-session',
+    agent: 'codex',
     usage: { allAgents: tokens(9000, 0, 9) },
     durationMs: 1_000,
     startedAt: at(1, 0, 0),
@@ -180,21 +180,21 @@ const runSessions = (): StageSession[] => [
 
 const runProgress = (): StageProgress =>
   progressOf({
-    summarize: { ran: false, reason: "stage agent not ready" },
+    summarize: { ran: false, reason: 'stage agent not ready' },
     review: failed,
     fix: failed,
     verify: failed,
   });
 
-describe("stage rows from the stage artifacts", () => {
+describe('stage rows from the stage artifacts', () => {
   let dir: string;
   let previousCwd: string;
 
   beforeEach(() => {
     previousCwd = process.cwd();
-    dir = mkdtempSync(path.join(tmpdir(), "yaawn-stage-overview-"));
+    dir = mkdtempSync(path.join(tmpdir(), 'yaawn-stage-overview-'));
     process.chdir(dir);
-    mkdirSync(".yaawn/plans", { recursive: true });
+    mkdirSync('.yaawn/plans', { recursive: true });
   });
 
   afterEach(() => {
@@ -202,252 +202,252 @@ describe("stage rows from the stage artifacts", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("marks summarize unreadable when it left no summary file", () => {
-    expect(rowOf(progressOf(), "summarize")).toBe(
-      "unreadable — summary file missing or malformed",
+  it('marks summarize unreadable when it left no summary file', () => {
+    expect(rowOf(progressOf(), 'summarize')).toBe(
+      'unreadable — summary file missing or malformed',
     );
   });
 
-  it("shows summarize passed when it left a summary file", () => {
-    writeFileSync(summaryPath(96), "# Summary: #96 — t\n");
-    expect(rowOf(progressOf(), "summarize")).toBe("passed");
+  it('shows summarize passed when it left a summary file', () => {
+    writeFileSync(summaryPath(96), '# Summary: #96 — t\n');
+    expect(rowOf(progressOf(), 'summarize')).toBe('passed');
   });
 
-  it("lists only the unresolved findings with their final note in the review row", () => {
+  it('lists only the unresolved findings with their final note in the review row', () => {
     writeReview(
       reviewReport(1, [
         finding(
-          "1. Missing guard",
-          "blocking",
-          "unresolved — not applied — out of scope",
+          '1. Missing guard',
+          'blocking',
+          'unresolved — not applied — out of scope',
         ),
-        finding("2. Naming", "non-blocking", "fixed — renamed the variable"),
-        finding("3. Comment", "non-blocking"),
+        finding('2. Naming', 'non-blocking', 'fixed — renamed the variable'),
+        finding('3. Comment', 'non-blocking'),
       ]),
     );
-    expect(rowOf(progressOf(), "review")).toBe(
-      "failed — 3 finding(s), 1 blocking; unresolved: Missing guard (not applied — out of scope); Comment (not fixed)",
+    expect(rowOf(progressOf(), 'review')).toBe(
+      'failed — 3 finding(s), 1 blocking; unresolved: Missing guard (not applied — out of scope); Comment (not fixed)',
     );
   });
 
-  it("shows a review whose findings were all fixed as passed", () => {
+  it('shows a review whose findings were all fixed as passed', () => {
     writeReview(
       reviewReport(0, [
-        finding("1. Naming", "non-blocking", "fixed — renamed"),
+        finding('1. Naming', 'non-blocking', 'fixed — renamed'),
       ]),
     );
-    expect(rowOf(progressOf(), "review")).toBe(
-      "passed — 1 finding(s), 0 blocking; all fixed",
+    expect(rowOf(progressOf(), 'review')).toBe(
+      'passed — 1 finding(s), 0 blocking; all fixed',
     );
   });
 
-  it("shows a clean review as passed with no findings", () => {
+  it('shows a clean review as passed with no findings', () => {
     writeReview(reviewReport(0, []));
-    expect(rowOf(progressOf(), "review")).toBe("passed — no findings");
+    expect(rowOf(progressOf(), 'review')).toBe('passed — no findings');
   });
 
-  it("shows the fix row as all fixed when every finding was fixed", () => {
+  it('shows the fix row as all fixed when every finding was fixed', () => {
     writeReview(
       reviewReport(1, [
-        finding("1. Missing guard", "blocking", "fixed — guarded"),
+        finding('1. Missing guard', 'blocking', 'fixed — guarded'),
       ]),
     );
-    expect(rowOf(progressOf(), "fix")).toBe("passed — all fixed");
+    expect(rowOf(progressOf(), 'fix')).toBe('passed — all fixed');
   });
 
-  it("shows the fix row as failed with the count still unresolved", () => {
+  it('shows the fix row as failed with the count still unresolved', () => {
     writeReview(
       reviewReport(1, [
-        finding("1. Missing guard", "blocking", "unresolved — out of scope"),
-        finding("2. Comment", "non-blocking"),
+        finding('1. Missing guard', 'blocking', 'unresolved — out of scope'),
+        finding('2. Comment', 'non-blocking'),
       ]),
     );
-    expect(rowOf(progressOf(), "fix")).toBe("failed — 2 unresolved");
+    expect(rowOf(progressOf(), 'fix')).toBe('failed — 2 unresolved');
   });
 
-  it("marks only the review rows unreadable for a malformed report", () => {
-    writeFileSync(summaryPath(96), "# Summary: #96 — t\n");
-    writeReview("# Review: #96\n\nno verdict here\n");
-    writeVerify(["step-1 passed", "step-2 passed", "step-3 passed"]);
-    expect(stageRows(96, "done", progressOf())).toEqual([
-      { stage: "implement", state: "passed" },
-      { stage: "summarize", state: "passed" },
+  it('marks only the review rows unreadable for a malformed report', () => {
+    writeFileSync(summaryPath(96), '# Summary: #96 — t\n');
+    writeReview('# Review: #96\n\nno verdict here\n');
+    writeVerify(['step-1 passed', 'step-2 passed', 'step-3 passed']);
+    expect(stageRows(96, 'done', progressOf())).toEqual([
+      { stage: 'implement', state: 'passed' },
+      { stage: 'summarize', state: 'passed' },
       {
-        stage: "review",
-        state: "unreadable — review report missing or malformed",
+        stage: 'review',
+        state: 'unreadable — review report missing or malformed',
       },
       {
-        stage: "fix",
-        state: "unreadable — review report missing or malformed",
+        stage: 'fix',
+        state: 'unreadable — review report missing or malformed',
       },
-      { stage: "verify", state: "passed — 3/3 commands passed" },
+      { stage: 'verify', state: 'passed — 3/3 commands passed' },
     ]);
   });
 
   it.each<[string, string]>([
     [
-      "a findings count that disagrees with the listed findings",
-      reviewReport(1, []).replace("findings: 0", "findings: 1"),
+      'a findings count that disagrees with the listed findings',
+      reviewReport(1, []).replace('findings: 0', 'findings: 1'),
     ],
     [
-      "a blocking count that disagrees with the listed findings",
-      reviewReport(0, [finding("1. Guard", "blocking", "fixed — guarded")]),
+      'a blocking count that disagrees with the listed findings',
+      reviewReport(0, [finding('1. Guard', 'blocking', 'fixed — guarded')]),
     ],
     [
-      "no findings section",
-      reviewReport(0, []).replace(/## Blocking findings[\s\S]*/, ""),
+      'no findings section',
+      reviewReport(0, []).replace(/## Blocking findings[\s\S]*/, ''),
     ],
-  ])("marks the review rows unreadable for %s", (_case, report) => {
-    const unreadable = "unreadable — review report missing or malformed";
+  ])('marks the review rows unreadable for %s', (_case, report) => {
+    const unreadable = 'unreadable — review report missing or malformed';
     writeReview(report);
-    expect(rowOf(progressOf(), "review")).toBe(unreadable);
-    expect(rowOf(progressOf(), "fix")).toBe(unreadable);
+    expect(rowOf(progressOf(), 'review')).toBe(unreadable);
+    expect(rowOf(progressOf(), 'fix')).toBe(unreadable);
   });
 
   it.each<[string, string[] | null]>([
-    ["no step states", null],
-    ["a failed step", ["step-1 passed", "step-2 failed", "step-3 passed"]],
-    ["an unrecorded step", ["step-1 passed", "step-2 passed"]],
+    ['no step states', null],
+    ['a failed step', ['step-1 passed', 'step-2 failed', 'step-3 passed']],
+    ['an unrecorded step', ['step-1 passed', 'step-2 passed']],
     [
-      "a malformed line",
-      ["step-1 passed", "step-2 passed", "step-3 passed", "x"],
+      'a malformed line',
+      ['step-1 passed', 'step-2 passed', 'step-3 passed', 'x'],
     ],
-  ])("marks a passed verify unreadable with %s", (_case, steps) => {
+  ])('marks a passed verify unreadable with %s', (_case, steps) => {
     writeVerify(steps ?? []);
     if (steps === null) rmSync(stepStatesPath(96));
-    expect(rowOf(progressOf(), "verify")).toBe(
-      "unreadable — verification record missing or malformed",
+    expect(rowOf(progressOf(), 'verify')).toBe(
+      'unreadable — verification record missing or malformed',
     );
   });
 
-  it("keeps the failed step of a failed verify that recorded no step states", () => {
+  it('keeps the failed step of a failed verify that recorded no step states', () => {
     writeVerify([], {
       step: 1,
-      command: "npm test",
-      log: ".yaawn/plans/yaawn-96-verify-step-1.log",
-      cause: "own",
+      command: 'npm test',
+      log: '.yaawn/plans/yaawn-96-verify-step-1.log',
+      cause: 'own',
     });
     rmSync(stepStatesPath(96));
-    expect(rowOf(progressOf({ verify: failed }), "verify")).toBe(
-      "failed — 0/3 commands passed; step-1 failed: npm test",
+    expect(rowOf(progressOf({ verify: failed }), 'verify')).toBe(
+      'failed — 0/3 commands passed; step-1 failed: npm test',
     );
   });
 
-  it("appends a stop note to the implement row", () => {
-    const note = "stopped with 2 unchecked progress-log step(s)";
+  it('appends a stop note to the implement row', () => {
+    const note = 'stopped with 2 unchecked progress-log step(s)';
     expect(
-      rowOf(progressOf({ implement: { ...failed, note } }), "implement"),
+      rowOf(progressOf({ implement: { ...failed, note } }), 'implement'),
     ).toBe(`failed — ${note}`);
   });
 
-  it("appends a stop note to the fix row after its unresolved count", () => {
-    const note = "stopped with 2 unchecked progress-log step(s)";
+  it('appends a stop note to the fix row after its unresolved count', () => {
+    const note = 'stopped with 2 unchecked progress-log step(s)';
     writeReview(
       reviewReport(1, [
-        finding("1. Missing guard", "blocking", "unresolved — out of scope"),
+        finding('1. Missing guard', 'blocking', 'unresolved — out of scope'),
       ]),
     );
-    expect(rowOf(progressOf({ fix: { ...failed, note } }), "fix")).toBe(
+    expect(rowOf(progressOf({ fix: { ...failed, note } }), 'fix')).toBe(
       `failed — 1 unresolved; ${note}`,
     );
   });
 
-  it("caps a stop note and sanitizes it with the cell", () => {
-    const note = `x\u001b[2J| verify | passed |${"y".repeat(300)}`;
-    const table = stageOverview(96, "failed", {
+  it('caps a stop note and sanitizes it with the cell', () => {
+    const note = `x\u001b[2J| verify | passed |${'y'.repeat(300)}`;
+    const table = stageOverview(96, 'failed', {
       progress: progressOf({ implement: { ...failed, note } }),
     });
     const implementRow =
-      table.split("\n").find((line) => line.startsWith("| implement ")) ?? "";
+      table.split('\n').find((line) => line.startsWith('| implement ')) ?? '';
 
     expect(implementRow).toBe(
-      `| implement  | failed — x [2J\\| verify \\| passed \\|${"y".repeat(176)}… | —     | —    | —      |`,
+      `| implement  | failed — x [2J\\| verify \\| passed \\|${'y'.repeat(176)}… | —     | —    | —      |`,
     );
   });
 
-  it("collapses C1 control characters in a cell", () => {
-    expect(tableCell("a\u009b2J\u0085\u001bb | c")).toBe("a 2J b \\| c");
+  it('collapses C1 control characters in a cell', () => {
+    expect(tableCell('a\u009b2J\u0085\u001bb | c')).toBe('a 2J b \\| c');
   });
 
-  it("names the failed step and command in the verify row without a cause note for a foreign cause", () => {
-    writeVerify(["step-1 passed", "step-2 failed"], {
+  it('names the failed step and command in the verify row without a cause note for a foreign cause', () => {
+    writeVerify(['step-1 passed', 'step-2 failed'], {
       step: 2,
-      command: "npm run lint",
-      log: ".yaawn/plans/yaawn-96-verify-step-2.log",
-      cause: "foreign",
+      command: 'npm run lint',
+      log: '.yaawn/plans/yaawn-96-verify-step-2.log',
+      cause: 'foreign',
     });
-    expect(rowOf(progressOf({ verify: failed }), "verify")).toBe(
-      "failed — 1/3 commands passed; step-2 failed: npm run lint",
+    expect(rowOf(progressOf({ verify: failed }), 'verify')).toBe(
+      'failed — 1/3 commands passed; step-2 failed: npm run lint',
     );
   });
 
-  it("shows a failed verify without a verification record as just failed", () => {
-    writeFileSync(stepStatesPath(96), "step-1 passed\nstep-2 failed\n");
-    expect(rowOf(progressOf({ verify: failed }), "verify")).toBe("failed");
+  it('shows a failed verify without a verification record as just failed', () => {
+    writeFileSync(stepStatesPath(96), 'step-1 passed\nstep-2 failed\n');
+    expect(rowOf(progressOf({ verify: failed }), 'verify')).toBe('failed');
   });
 
-  it("marks verify unreadable when it passed but left no valid record", () => {
-    writeFileSync(verifyOvernightPath(96), "{not json");
-    expect(rowOf(progressOf(), "verify")).toBe(
-      "unreadable — verification record missing or malformed",
+  it('marks verify unreadable when it passed but left no valid record', () => {
+    writeFileSync(verifyOvernightPath(96), '{not json');
+    expect(rowOf(progressOf(), 'verify')).toBe(
+      'unreadable — verification record missing or malformed',
     );
   });
 
-  it("escapes pipes and collapses control characters so an artifact cannot forge rows", () => {
+  it('escapes pipes and collapses control characters so an artifact cannot forge rows', () => {
     writeReview(
       reviewReport(1, [
         finding(
-          "1. Evil | forged \\| cell",
-          "blocking",
-          "unresolved — x\u001b[2J\u0007| verify | passed |",
+          '1. Evil | forged \\| cell',
+          'blocking',
+          'unresolved — x\u001b[2J\u0007| verify | passed |',
         ),
       ]),
     );
-    const table = stageOverview(96, "done", { progress: progressOf() });
-    const rows = table.split("\n").filter((line) => line.startsWith("| "));
+    const table = stageOverview(96, 'done', { progress: progressOf() });
+    const rows = table.split('\n').filter((line) => line.startsWith('| '));
     expect(rows).toHaveLength(8);
     expect(rows[4]).toBe(
-      "| review     | failed — 1 finding(s), 1 blocking; unresolved: Evil \\| forged \\\\\\| cell (x [2J \\| verify \\| passed \\|) | —     | —    | —      |",
+      '| review     | failed — 1 finding(s), 1 blocking; unresolved: Evil \\| forged \\\\\\| cell (x [2J \\| verify \\| passed \\|) | —     | —    | —      |',
     );
   });
 
-  it("fills agent, time, and tokens per stage that ran and appends a lane-total row", () => {
+  it('fills agent, time, and tokens per stage that ran and appends a lane-total row', () => {
     expect(
-      stageOverview(96, "failed", {
+      stageOverview(96, 'failed', {
         progress: runProgress(),
         sessions: runSessions(),
       }),
     ).toBe(
       [
-        "## Stages",
-        "",
-        "| Stage      | State                           | Agent               | Time                               | Tokens                                         |",
-        "| ---------- | ------------------------------- | ------------------- | ---------------------------------- | ---------------------------------------------- |",
-        "| implement  | passed                          | claude, codex       | 02:14:05 → 02:16:15 (2m 5s summed) | 3.2K input (1.5K cached), 35 output            |",
-        "| summarize  | not run — stage agent not ready | —                   | —                                  | —                                              |",
-        "| review     | failed                          | claude              | 02:20:00 → 02:20:05 (5s summed)    | no usage reported                              |",
-        "| fix        | failed                          | claude              | —                                  | 100 input (0 cached), 1 output                 |",
-        "| verify     | failed                          | vibe                | 03:30:00 → 03:32:00 (1h 2m summed) | 100 input (0 cached), 1 output (partial)       |",
-        "| lane total | —                               | claude, codex, vibe | 01:00:00 → 03:32:00 (1h 4m summed) | 12.4K input (1.5K cached), 46 output (partial) |",
-        "",
-        "Partial token counts leave out the sessions that reported no usage: verify (1 of 2 sessions), lane total (2 of 7 sessions)",
-      ].join("\n"),
+        '## Stages',
+        '',
+        '| Stage      | State                           | Agent               | Time                               | Tokens                                         |',
+        '| ---------- | ------------------------------- | ------------------- | ---------------------------------- | ---------------------------------------------- |',
+        '| implement  | passed                          | claude, codex       | 02:14:05 → 02:16:15 (2m 5s summed) | 3.2K input (1.5K cached), 35 output            |',
+        '| summarize  | not run — stage agent not ready | —                   | —                                  | —                                              |',
+        '| review     | failed                          | claude              | 02:20:00 → 02:20:05 (5s summed)    | no usage reported                              |',
+        '| fix        | failed                          | claude              | —                                  | 100 input (0 cached), 1 output                 |',
+        '| verify     | failed                          | vibe                | 03:30:00 → 03:32:00 (1h 2m summed) | 100 input (0 cached), 1 output (partial)       |',
+        '| lane total | —                               | claude, codex, vibe | 01:00:00 → 03:32:00 (1h 4m summed) | 12.4K input (1.5K cached), 46 output (partial) |',
+        '',
+        'Partial token counts leave out the sessions that reported no usage: verify (1 of 2 sessions), lane total (2 of 7 sessions)',
+      ].join('\n'),
     );
   });
 
-  it("dashes a not-run row even when a session names its stage", () => {
+  it('dashes a not-run row even when a session names its stage', () => {
     const sessions = runSessions().map((record) =>
       record.session === implementSessionLabel(1)
-        ? { ...record, session: "summarize" }
+        ? { ...record, session: 'summarize' }
         : record,
     );
-    const lines = stageOverview(96, "failed", {
+    const lines = stageOverview(96, 'failed', {
       progress: runProgress(),
       sessions,
     })
-      .split("\n")
-      .filter((line) => line.startsWith("| summarize "));
-    expect(tableCells(lines[0] ?? "").slice(2)).toEqual(["—", "—", "—"]);
+      .split('\n')
+      .filter((line) => line.startsWith('| summarize '));
+    expect(tableCells(lines[0] ?? '').slice(2)).toEqual(['—', '—', '—']);
   });
 
   it("shows a stage's summed time alone when its sessions record no start and end", () => {
@@ -456,35 +456,35 @@ describe("stage rows from the stage artifacts", () => {
       startedAt: undefined,
       endedAt: undefined,
     }));
-    const lines = stageOverview(96, "failed", {
+    const lines = stageOverview(96, 'failed', {
       progress: runProgress(),
       sessions,
     })
-      .split("\n")
-      .filter((line) => line.startsWith("| "));
+      .split('\n')
+      .filter((line) => line.startsWith('| '));
     expect(lines.slice(2).map((line) => tableCells(line)[3])).toEqual([
-      "2m 5s summed",
-      "—",
-      "5s summed",
-      "—",
-      "1h 2m summed",
-      "1h 4m summed",
+      '2m 5s summed',
+      '—',
+      '5s summed',
+      '—',
+      '1h 2m summed',
+      '1h 4m summed',
     ]);
   });
 
-  it("fails closed to a dash on malformed timing", () => {
+  it('fails closed to a dash on malformed timing', () => {
     const sessions: StageSession[] = [
       {
         session: implementSessionLabel(1),
-        agent: "claude",
+        agent: 'claude',
         usage: null,
         durationMs: -5,
-        startedAt: "not a date",
+        startedAt: 'not a date',
         endedAt: at(2, 0, 0),
       },
       {
         session: implementSessionLabel(2),
-        agent: "claude",
+        agent: 'claude',
         usage: null,
         durationMs: Number.NaN,
         startedAt: at(3, 0, 0),
@@ -492,21 +492,21 @@ describe("stage rows from the stage artifacts", () => {
       },
     ];
     const implementRow =
-      stageOverview(96, "failed", { progress: runProgress(), sessions })
-        .split("\n")
-        .find((line) => line.startsWith("| implement ")) ?? "";
-    expect(tableCells(implementRow)[3]).toBe("—");
+      stageOverview(96, 'failed', { progress: runProgress(), sessions })
+        .split('\n')
+        .find((line) => line.startsWith('| implement ')) ?? '';
+    expect(tableCells(implementRow)[3]).toBe('—');
   });
 
-  it("sanitizes the agent cell so a session record cannot forge cells", () => {
+  it('sanitizes the agent cell so a session record cannot forge cells', () => {
     const sessions: StageSession[] = [
-      { session: implementSessionLabel(1), agent: "x\u001b[2J| y", usage: null },
+      { session: implementSessionLabel(1), agent: 'x\u001b[2J| y', usage: null },
     ];
     const implementRow =
-      stageOverview(96, "failed", { progress: runProgress(), sessions })
-        .split("\n")
-        .find((line) => line.startsWith("| implement ")) ?? "";
-    expect(implementRow).toContain("| x [2J\\| y ");
+      stageOverview(96, 'failed', { progress: runProgress(), sessions })
+        .split('\n')
+        .find((line) => line.startsWith('| implement ')) ?? '';
+    expect(implementRow).toContain('| x [2J\\| y ');
   });
 
   it("sums a session's retries into its stage", () => {
@@ -531,59 +531,59 @@ describe("stage rows from the stage artifacts", () => {
       malformed(`${review} retry x`),
       malformed(`${review} retry 1 retry 1`),
     ];
-    const lines = stageOverview(96, "failed", {
+    const lines = stageOverview(96, 'failed', {
       progress: runProgress(),
       sessions,
     })
-      .split("\n")
-      .filter((line) => line.startsWith("| "));
+      .split('\n')
+      .filter((line) => line.startsWith('| '));
     expect(lines.slice(2, 7).map((line) => tableCells(line).slice(3))).toEqual([
-      ["—", "—"],
-      ["—", "—"],
-      ["45s summed", "1.5K input (0 cached), 15 output"],
-      ["—", "—"],
-      ["—", "—"],
+      ['—', '—'],
+      ['—', '—'],
+      ['45s summed', '1.5K input (0 cached), 15 output'],
+      ['—', '—'],
+      ['—', '—'],
     ]);
   });
 
-  it("dashes every agent, time, and tokens cell without session records", () => {
-    expect(stageOverview(96, "failed", { progress: runProgress() })).toBe(
+  it('dashes every agent, time, and tokens cell without session records', () => {
+    expect(stageOverview(96, 'failed', { progress: runProgress() })).toBe(
       [
-        "## Stages",
-        "",
-        "| Stage      | State                           | Agent | Time | Tokens |",
-        "| ---------- | ------------------------------- | ----- | ---- | ------ |",
-        "| implement  | passed                          | —     | —    | —      |",
-        "| summarize  | not run — stage agent not ready | —     | —    | —      |",
-        "| review     | failed                          | —     | —    | —      |",
-        "| fix        | failed                          | —     | —    | —      |",
-        "| verify     | failed                          | —     | —    | —      |",
-        "| lane total | —                               | —     | —    | —      |",
-      ].join("\n"),
+        '## Stages',
+        '',
+        '| Stage      | State                           | Agent | Time | Tokens |',
+        '| ---------- | ------------------------------- | ----- | ---- | ------ |',
+        '| implement  | passed                          | —     | —    | —      |',
+        '| summarize  | not run — stage agent not ready | —     | —    | —      |',
+        '| review     | failed                          | —     | —    | —      |',
+        '| fix        | failed                          | —     | —    | —      |',
+        '| verify     | failed                          | —     | —    | —      |',
+        '| lane total | —                               | —     | —    | —      |',
+      ].join('\n'),
     );
   });
 
-  it("pads every table line to the same width so the source stays aligned", () => {
-    const table = stageOverview(96, "failed", {
+  it('pads every table line to the same width so the source stays aligned', () => {
+    const table = stageOverview(96, 'failed', {
       progress: runProgress(),
       sessions: runSessions(),
     });
-    const lines = table.split("\n").filter((line) => line.startsWith("| "));
+    const lines = table.split('\n').filter((line) => line.startsWith('| '));
     expect(new Set(lines.map((line) => line.length)).size).toBe(1);
   });
 });
 
-describe("review perspectives section", () => {
+describe('review perspectives section', () => {
   let dir: string;
   let previousCwd: string;
 
   beforeEach(() => {
     previousCwd = process.cwd();
-    dir = mkdtempSync(path.join(tmpdir(), "yaawn-review-perspectives-"));
+    dir = mkdtempSync(path.join(tmpdir(), 'yaawn-review-perspectives-'));
     process.chdir(dir);
     // The main copy on main: the review settings are read from it.
-    execFileSync("git", ["init", "-q", "-b", "main"], { stdio: "ignore" });
-    mkdirSync(".yaawn/plans", { recursive: true });
+    execFileSync('git', ['init', '-q', '-b', 'main'], { stdio: 'ignore' });
+    mkdirSync('.yaawn/plans', { recursive: true });
   });
 
   afterEach(() => {
@@ -591,7 +591,7 @@ describe("review perspectives section", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  const fingerprint = "a".repeat(64);
+  const fingerprint = 'a'.repeat(64);
 
   const turn = (
     perspective: string,
@@ -600,7 +600,7 @@ describe("review perspectives section", () => {
   ): StoredTurn => ({
     perspective,
     cycle,
-    state: "reviewed",
+    state: 'reviewed',
     parts: 1,
     blocking: 0,
     nonBlocking: 0,
@@ -615,13 +615,13 @@ describe("review perspectives section", () => {
   });
 
   const sitOut = (perspective: string, cycle: number): StoredTurn =>
-    turn(perspective, cycle, { state: "sat out", parts: 0 });
+    turn(perspective, cycle, { state: 'sat out', parts: 0 });
 
   const nothingToJudge = (perspective: string, cycle: number): StoredTurn =>
-    turn(perspective, cycle, { state: "nothing to judge" });
+    turn(perspective, cycle, { state: 'nothing to judge' });
 
   // Finding 1 is blocking and was applied, finding 2 was rejected.
-  const correctnessWithFindings = turn("correctness", 1, {
+  const correctnessWithFindings = turn('correctness', 1, {
     blocking: 1,
     nonBlocking: 1,
     applied: 1,
@@ -633,9 +633,9 @@ describe("review perspectives section", () => {
   const writeFindingsReport = (): void =>
     writeReview(
       reviewReport(1, [
-        finding("1. Missing guard", "blocking", "fixed — guarded"),
-        finding("2. Naming", "non-blocking", "unresolved — out of scope"),
-        finding("3. Comment", "non-blocking", "fixed — reworded"),
+        finding('1. Missing guard', 'blocking', 'fixed — guarded'),
+        finding('2. Naming', 'non-blocking', 'unresolved — out of scope'),
+        finding('3. Comment', 'non-blocking', 'fixed — reworded'),
       ]),
     );
 
@@ -645,13 +645,13 @@ describe("review perspectives section", () => {
       cycles: 1,
       cycle: 1,
       turns: [],
-      end: { ending: { kind: "clean" }, cyclesRun: 1, findingsRaised: false },
+      end: { ending: { kind: 'clean' }, cyclesRun: 1, findingsRaised: false },
       ...state,
     });
 
   const switchOff = (perspectives: Record<string, false>): void =>
     writeFileSync(
-      ".yaawn/yaawn-settings.json",
+      '.yaawn/yaawn-settings.json',
       JSON.stringify({ reviewPerspectives: perspectives }),
     );
 
@@ -662,78 +662,78 @@ describe("review perspectives section", () => {
     writeState({
       cycles: 3,
       cycle: 2,
-      end: { ending: { kind: "clean" }, cyclesRun: 2, findingsRaised: true },
+      end: { ending: { kind: 'clean' }, cyclesRun: 2, findingsRaised: true },
       turns: [
         correctnessWithFindings,
-        turn("security", 1),
-        nothingToJudge("api", 1),
-        nothingToJudge("performance", 1),
-        turn("maintainability", 1, {
+        turn('security', 1),
+        nothingToJudge('api', 1),
+        nothingToJudge('performance', 1),
+        turn('maintainability', 1, {
           nonBlocking: 1,
           applied: 1,
           numbers: [3],
         }),
-        turn("correctness", 2),
-        sitOut("security", 2),
-        nothingToJudge("api", 2),
-        nothingToJudge("performance", 2),
-        turn("maintainability", 2),
+        turn('correctness', 2),
+        sitOut('security', 2),
+        nothingToJudge('api', 2),
+        nothingToJudge('performance', 2),
+        turn('maintainability', 2),
       ],
     });
   };
 
   // The cell of the perspective's row in the cycle's column.
   const cellOf = (name: string, cycle: number): string => {
-    const row = (reviewPerspectivesSection(96) ?? "")
-      .split("\n")
+    const row = (reviewPerspectivesSection(96) ?? '')
+      .split('\n')
       .find((line) => line.startsWith(`| ${name} `));
-    return row === undefined ? "" : tableCells(row)[cycle];
+    return row === undefined ? '' : tableCells(row)[cycle];
   };
 
   it("names a reviewed turn's findings with the applied and rejected ones", () => {
     twoCycles();
-    expect(cellOf("Correctness & robustness", 1)).toBe(
-      "2 findings (1 blocking); 1 applied, 1 rejected",
+    expect(cellOf('Correctness & robustness', 1)).toBe(
+      '2 findings (1 blocking); 1 applied, 1 rejected',
     );
   });
 
-  it("names a reviewed turn that raised nothing as no findings", () => {
+  it('names a reviewed turn that raised nothing as no findings', () => {
     twoCycles();
-    expect(cellOf("Security & privacy", 1)).toBe("no findings");
+    expect(cellOf('Security & privacy', 1)).toBe('no findings');
   });
 
   it("names an on-demand perspective's turn with nothing to judge", () => {
     twoCycles();
-    expect(cellOf("API & contract design", 1)).toBe("nothing to judge");
+    expect(cellOf('API & contract design', 1)).toBe('nothing to judge');
   });
 
-  it("names a turn that sat out", () => {
+  it('names a turn that sat out', () => {
     twoCycles();
-    expect(cellOf("Security & privacy", 2)).toBe("sat out");
+    expect(cellOf('Security & privacy', 2)).toBe('sat out');
   });
 
-  it("names a perspective without a turn in a cycle that ran as switched off", () => {
+  it('names a perspective without a turn in a cycle that ran as switched off', () => {
     twoCycles();
-    expect(cellOf("Accessibility", 2)).toBe("switched off");
+    expect(cellOf('Accessibility', 2)).toBe('switched off');
   });
 
-  it("shows one row per perspective and one column per cycle run, then the ending line", () => {
+  it('shows one row per perspective and one column per cycle run, then the ending line', () => {
     twoCycles();
     expect(reviewPerspectivesSection(96)).toBe(
       [
-        "## Review perspectives",
-        "",
-        "| Perspective                  | Cycle 1                                        | Cycle 2          | Agent | Time | Tokens |",
-        "| ---------------------------- | ---------------------------------------------- | ---------------- | ----- | ---- | ------ |",
-        "| Correctness & robustness     | 2 findings (1 blocking); 1 applied, 1 rejected | no findings      | —     | —    | —      |",
-        "| Security & privacy           | no findings                                    | sat out          | —     | —    | —      |",
-        "| API & contract design        | nothing to judge                               | nothing to judge | —     | —    | —      |",
-        "| Performance & scalability    | nothing to judge                               | nothing to judge | —     | —    | —      |",
-        "| Accessibility                | switched off                                   | switched off     | —     | —    | —      |",
-        "| Maintainability & clean code | 1 finding (0 blocking); 1 applied, 0 rejected  | no findings      | —     | —    | —      |",
-        "",
-        "Review ended: clean (2 of 3 cycle(s) run)",
-      ].join("\n"),
+        '## Review perspectives',
+        '',
+        '| Perspective                  | Cycle 1                                        | Cycle 2          | Agent | Time | Tokens |',
+        '| ---------------------------- | ---------------------------------------------- | ---------------- | ----- | ---- | ------ |',
+        '| Correctness & robustness     | 2 findings (1 blocking); 1 applied, 1 rejected | no findings      | —     | —    | —      |',
+        '| Security & privacy           | no findings                                    | sat out          | —     | —    | —      |',
+        '| API & contract design        | nothing to judge                               | nothing to judge | —     | —    | —      |',
+        '| Performance & scalability    | nothing to judge                               | nothing to judge | —     | —    | —      |',
+        '| Accessibility                | switched off                                   | switched off     | —     | —    | —      |',
+        '| Maintainability & clean code | 1 finding (0 blocking); 1 applied, 0 rejected  | no findings      | —     | —    | —      |',
+        '',
+        'Review ended: clean (2 of 3 cycle(s) run)',
+      ].join('\n'),
     );
   });
 
@@ -743,18 +743,18 @@ describe("review perspectives section", () => {
   const perspectiveSessions = (): StageSession[] => {
     const [correctness, security] = reviewPerspectives();
     return [
-      { session: implementSessionLabel(1), agent: "vibe", usage: null, durationMs: 9_000 },
+      { session: implementSessionLabel(1), agent: 'vibe', usage: null, durationMs: 9_000 },
       {
         session: reviewSessionLabel({ perspective: correctness, cycle: 1 }, 1),
-        agent: "claude",
+        agent: 'claude',
         usage: { allAgents: tokens(100, 0, 1) },
         durationMs: 60_000,
         startedAt: at(2, 0, 0),
         endedAt: at(2, 1, 0),
       },
       {
-        session: fixSessionLabel({ perspective: correctness, cycle: 1 }, "blocking"),
-        agent: "codex",
+        session: fixSessionLabel({ perspective: correctness, cycle: 1 }, 'blocking'),
+        agent: 'codex',
         usage: { allAgents: tokens(200, 50, 2) },
         durationMs: 90_000,
         startedAt: at(2, 5, 0),
@@ -765,15 +765,15 @@ describe("review perspectives section", () => {
           perspective: correctness,
           cycle: 1,
         }),
-        agent: "claude",
+        agent: 'claude',
         usage: null,
         durationMs: 5_000,
         startedAt: at(2, 7, 0),
         endedAt: at(2, 7, 5),
       },
       {
-        session: `${reviewSessionLabel({ perspective: correctness, cycle: 2 }, "whole")} retry 1`,
-        agent: "claude",
+        session: `${reviewSessionLabel({ perspective: correctness, cycle: 2 }, 'whole')} retry 1`,
+        agent: 'claude',
         usage: { allAgents: tokens(100, 0, 1) },
         durationMs: 5_000,
         startedAt: at(3, 0, 0),
@@ -781,159 +781,159 @@ describe("review perspectives section", () => {
       },
       {
         session: reviewSessionLabel({ perspective: security, cycle: 1 }, 1),
-        agent: "claude",
+        agent: 'claude',
         usage: null,
       },
-      { session: verifyFixSessionLabel(1), agent: "vibe", usage: null, durationMs: 9_000 },
+      { session: verifyFixSessionLabel(1), agent: 'vibe', usage: null, durationMs: 9_000 },
     ];
   };
 
   // The agent, time, and tokens cells after the perspective's cycle cells.
   const usageCellsOf = (section: string | null, name: string, cycles: number): string[] => {
-    const row = (section ?? "").split("\n").find((line) => line.startsWith(`| ${name} `));
+    const row = (section ?? '').split('\n').find((line) => line.startsWith(`| ${name} `));
     return row === undefined ? [] : tableCells(row).slice(1 + cycles);
   };
 
-  it("adds Agent, Time, and Tokens columns after the cycle columns", () => {
+  it('adds Agent, Time, and Tokens columns after the cycle columns', () => {
     twoCycles();
-    const header = reviewPerspectivesSection(96, perspectiveSessions())?.split("\n")[2] ?? "";
-    expect(tableCells(header)).toEqual(["Perspective", "Cycle 1", "Cycle 2", "Agent", "Time", "Tokens"]);
+    const header = reviewPerspectivesSection(96, perspectiveSessions())?.split('\n')[2] ?? '';
+    expect(tableCells(header)).toEqual(['Perspective', 'Cycle 1', 'Cycle 2', 'Agent', 'Time', 'Tokens']);
   });
 
   it("fills each perspective's agent, time, and tokens from its review and fix turn sessions", () => {
     twoCycles();
     const section = reviewPerspectivesSection(96, perspectiveSessions());
-    expect(usageCellsOf(section, "Correctness & robustness", 2)).toEqual([
-      "claude, codex",
-      "02:00:00 → 03:00:05 (2m 40s summed)",
-      "400 input (50 cached), 4 output (partial)",
+    expect(usageCellsOf(section, 'Correctness & robustness', 2)).toEqual([
+      'claude, codex',
+      '02:00:00 → 03:00:05 (2m 40s summed)',
+      '400 input (50 cached), 4 output (partial)',
     ]);
   });
 
-  it("names each perspective whose tokens cell is partial in a note between the table and the ending line", () => {
+  it('names each perspective whose tokens cell is partial in a note between the table and the ending line', () => {
     twoCycles();
-    const section = reviewPerspectivesSection(96, perspectiveSessions()) ?? "";
-    expect(section.split("\n").slice(-3)).toEqual([
-      "Partial token counts leave out the sessions that reported no usage: Correctness & robustness (1 of 4 sessions)",
-      "",
-      "Review ended: clean (2 of 3 cycle(s) run)",
+    const section = reviewPerspectivesSection(96, perspectiveSessions()) ?? '';
+    expect(section.split('\n').slice(-3)).toEqual([
+      'Partial token counts leave out the sessions that reported no usage: Correctness & robustness (1 of 4 sessions)',
+      '',
+      'Review ended: clean (2 of 3 cycle(s) run)',
     ]);
   });
 
-  it("dashes the time of a perspective whose sessions carry no timing", () => {
-    twoCycles();
-    const section = reviewPerspectivesSection(96, perspectiveSessions());
-    expect(usageCellsOf(section, "Security & privacy", 2)).toEqual([
-      "claude",
-      "—",
-      "no usage reported",
-    ]);
-  });
-
-  it("dashes the agent, time, and tokens of a perspective without sessions", () => {
+  it('dashes the time of a perspective whose sessions carry no timing', () => {
     twoCycles();
     const section = reviewPerspectivesSection(96, perspectiveSessions());
-    expect(usageCellsOf(section, "Accessibility", 2)).toEqual(["—", "—", "—"]);
+    expect(usageCellsOf(section, 'Security & privacy', 2)).toEqual([
+      'claude',
+      '—',
+      'no usage reported',
+    ]);
   });
 
-  it("names the turns a stopped review did not reach as not run and says where it stopped", () => {
+  it('dashes the agent, time, and tokens of a perspective without sessions', () => {
+    twoCycles();
+    const section = reviewPerspectivesSection(96, perspectiveSessions());
+    expect(usageCellsOf(section, 'Accessibility', 2)).toEqual(['—', '—', '—']);
+  });
+
+  it('names the turns a stopped review did not reach as not run and says where it stopped', () => {
     writeState({
       cycles: 2,
       end: null,
       turns: [
-        turn("correctness", 1),
-        turn("security", 1, { state: "started", parts: 0, finished: false }),
+        turn('correctness', 1),
+        turn('security', 1, { state: 'started', parts: 0, finished: false }),
       ],
     });
-    expect(reviewPerspectivesSection(96)?.split("\n").slice(4)).toEqual([
-      "| Correctness & robustness     | no findings         | —     | —    | —      |",
-      "| Security & privacy           | review not finished | —     | —    | —      |",
-      "| API & contract design        | not run             | —     | —    | —      |",
-      "| Performance & scalability    | not run             | —     | —    | —      |",
-      "| Accessibility                | not run             | —     | —    | —      |",
-      "| Maintainability & clean code | not run             | —     | —    | —      |",
-      "",
-      "Review stopped in cycle 1 of 2",
+    expect(reviewPerspectivesSection(96)?.split('\n').slice(4)).toEqual([
+      '| Correctness & robustness     | no findings         | —     | —    | —      |',
+      '| Security & privacy           | review not finished | —     | —    | —      |',
+      '| API & contract design        | not run             | —     | —    | —      |',
+      '| Performance & scalability    | not run             | —     | —    | —      |',
+      '| Accessibility                | not run             | —     | —    | —      |',
+      '| Maintainability & clean code | not run             | —     | —    | —      |',
+      '',
+      'Review stopped in cycle 1 of 2',
     ]);
   });
 
-  it("names a switched-on perspective the review ended before reaching as not run", () => {
+  it('names a switched-on perspective the review ended before reaching as not run', () => {
     // Stopped in cycle 2, then relaunched with reviewCycles lowered to 1.
     writeState({
       cycles: 1,
       cycle: 2,
-      end: { ending: { kind: "configured" }, cyclesRun: 2, findingsRaised: false },
+      end: { ending: { kind: 'configured' }, cyclesRun: 2, findingsRaised: false },
       turns: [
-        ...["correctness", "security", "maintainability"].map((id) => turn(id, 1)),
-        ...["api", "performance", "accessibility"].map((id) => nothingToJudge(id, 1)),
-        turn("correctness", 2),
+        ...['correctness', 'security', 'maintainability'].map((id) => turn(id, 1)),
+        ...['api', 'performance', 'accessibility'].map((id) => nothingToJudge(id, 1)),
+        turn('correctness', 2),
       ],
     });
-    expect(cellOf("Security & privacy", 2)).toBe("not run");
+    expect(cellOf('Security & privacy', 2)).toBe('not run');
   });
 
-  it("names a perspective without a turn as switched off when the review ended with every perspective switched off", () => {
+  it('names a perspective without a turn as switched off when the review ended with every perspective switched off', () => {
     writeState({
       cycle: 1,
-      end: { ending: { kind: "switched off" }, cyclesRun: 1, findingsRaised: false },
-      turns: [turn("correctness", 1)],
+      end: { ending: { kind: 'switched off' }, cyclesRun: 1, findingsRaised: false },
+      turns: [turn('correctness', 1)],
     });
-    expect(cellOf("Security & privacy", 1)).toBe("switched off");
+    expect(cellOf('Security & privacy', 1)).toBe('switched off');
   });
 
-  it("names a perspective the settings switch off as switched off in a stopped review", () => {
+  it('names a perspective the settings switch off as switched off in a stopped review', () => {
     switchOff({ maintainability: false });
-    writeState({ end: null, turns: [turn("correctness", 1)] });
-    expect(cellOf("Maintainability & clean code", 1)).toBe("switched off");
+    writeState({ end: null, turns: [turn('correctness', 1)] });
+    expect(cellOf('Maintainability & clean code', 1)).toBe('switched off');
   });
 
-  it("shows only the ending line when there was nothing to review", () => {
+  it('shows only the ending line when there was nothing to review', () => {
     writeState({
-      end: { ending: { kind: "nothing to review" }, cyclesRun: 0, findingsRaised: false },
+      end: { ending: { kind: 'nothing to review' }, cyclesRun: 0, findingsRaised: false },
     });
     expect(reviewPerspectivesSection(96)).toBe(
       [
-        "## Review perspectives",
-        "",
-        "Review ended: nothing to review (0 of 1 cycle(s) run)",
-      ].join("\n"),
+        '## Review perspectives',
+        '',
+        'Review ended: nothing to review (0 of 1 cycle(s) run)',
+      ].join('\n'),
     );
   });
 
-  it("reads the review and fix rows as not run when there was nothing to review", () => {
+  it('reads the review and fix rows as not run when there was nothing to review', () => {
     const nothing: StageStatus = { ran: false, reason: notRunReasons.nothingToReview };
     const progress = progressOf({ review: nothing, fix: nothing });
-    expect([rowOf(progress, "review"), rowOf(progress, "fix")]).toEqual([
-      "not run — nothing to review",
-      "not run — nothing to review",
+    expect([rowOf(progress, 'review'), rowOf(progress, 'fix')]).toEqual([
+      'not run — nothing to review',
+      'not run — nothing to review',
     ]);
   });
 
-  it("names a reviewed turn whose fix did not finish", () => {
+  it('names a reviewed turn whose fix did not finish', () => {
     writeFindingsReport();
     writeState({
       end: null,
       turns: [{ ...correctnessWithFindings, applied: 0, rejected: 0, finished: false }],
     });
-    expect(cellOf("Correctness & robustness", 1)).toBe(
-      "2 findings (1 blocking); fix not finished",
+    expect(cellOf('Correctness & robustness', 1)).toBe(
+      '2 findings (1 blocking); fix not finished',
     );
   });
 
-  it("adds the parts line when a turn was reviewed in parts", () => {
-    writeState({ turns: [turn("correctness", 1, { parts: 3 })] });
-    expect(reviewPerspectivesSection(96)?.split("\n").at(-1)).toBe(
-      "Reviewed in 3 parts plus a whole-change pass",
+  it('adds the parts line when a turn was reviewed in parts', () => {
+    writeState({ turns: [turn('correctness', 1, { parts: 3 })] });
+    expect(reviewPerspectivesSection(96)?.split('\n').at(-1)).toBe(
+      'Reviewed in 3 parts plus a whole-change pass',
     );
   });
 
-  it("adds no section without a stored review position", () => {
+  it('adds no section without a stored review position', () => {
     expect(reviewPerspectivesSection(96)).toBeNull();
   });
 
-  it("adds no section when every perspective is switched off and no turn ran", () => {
+  it('adds no section when every perspective is switched off and no turn ran', () => {
     writeState({
-      end: { ending: { kind: "switched off" }, cyclesRun: 0, findingsRaised: false },
+      end: { ending: { kind: 'switched off' }, cyclesRun: 0, findingsRaised: false },
     });
     expect(reviewPerspectivesSection(96)).toBeNull();
   });
@@ -941,14 +941,14 @@ describe("review perspectives section", () => {
   it("shows a fixed line without the file's text for an invalid stored review position", () => {
     writeFileSync(reviewStatePath(96), '{"version": "| forged | row |"}');
     expect(reviewPerspectivesSection(96)).toBe(
-      ["## Review perspectives", "", "unreadable — stored review position malformed"].join("\n"),
+      ['## Review perspectives', '', 'unreadable — stored review position malformed'].join('\n'),
     );
   });
 
-  it("reads the review row as not run when every perspective is switched off", () => {
+  it('reads the review row as not run when every perspective is switched off', () => {
     const off: StageStatus = { ran: false, reason: notRunReasons.switchedOff };
-    expect(rowOf(progressOf({ review: off, fix: off }), "review")).toBe(
-      "not run — every perspective is switched off",
+    expect(rowOf(progressOf({ review: off, fix: off }), 'review')).toBe(
+      'not run — every perspective is switched off',
     );
   });
 });

@@ -1,19 +1,19 @@
-import { realpathSync } from "node:fs";
-import path from "node:path";
+import { realpathSync } from 'node:fs';
+import path from 'node:path';
 import {
   type OutcomeKind,
   type OutcomeMetric,
   appendIssueOutcome,
   metricsDir,
-} from "./metrics.js";
+} from './metrics.js';
 import {
   exitCodeOf,
   gitErrorReason,
   gitPushUnattended,
   gitUnattended,
-} from "../../../lib/yaawn-git.js";
-import { issuePattern, stepPattern } from "../../../lib/yaawn-step-push.js";
-import { mainCopy } from "../../../lib/yaawn-worktrees.js";
+} from '../../../lib/yaawn-git.js';
+import { issuePattern, stepPattern } from '../../../lib/yaawn-step-push.js';
+import { mainCopy } from '../../../lib/yaawn-worktrees.js';
 
 // Commits the pending .yaawn/metrics changes of the copy a workflow step ran
 // in, at the step's end, and pushes its branch to the upstream. The commit
@@ -30,10 +30,10 @@ export interface MetricsPush {
 }
 
 const outcomeNames: Record<OutcomeKind, string> = {
-  pr: "pull request outcome",
-  deploy: "deploy outcome",
-  "value-class": "value class outcome",
-  issue: "issue outcome",
+  pr: 'pull request outcome',
+  deploy: 'deploy outcome',
+  'value-class': 'value class outcome',
+  issue: 'issue outcome',
 };
 
 function stepCommitMessage(step: string, issue?: number): string[] {
@@ -44,7 +44,7 @@ function stepCommitMessage(step: string, issue?: number): string[] {
 // The kind is looked up, never interpolated: an outcome whose append failed
 // validation must not shape the commit message.
 function outcomeCommitMessage(kind: string, issue: number): string[] {
-  const name = Object.hasOwn(outcomeNames, kind) ? outcomeNames[kind as OutcomeKind] : "outcome";
+  const name = Object.hasOwn(outcomeNames, kind) ? outcomeNames[kind as OutcomeKind] : 'outcome';
   return [`chore(yaawn): record ${name} for #${issue}`, `refs #${issue}`];
 }
 
@@ -57,7 +57,7 @@ const realPath = (dir: string): string => realpathSync(path.resolve(dir));
 const onUpstream: MetricsPush = { pushed: true, failure: null };
 const skippedQuietly: MetricsPush = { pushed: false, failure: null };
 
-const failed = (action: "commit" | "push", reason: string): MetricsPush => ({
+const failed = (action: 'commit' | 'push', reason: string): MetricsPush => ({
   pushed: false,
   failure: `auto-${action} skipped (${reason})`,
 });
@@ -71,20 +71,20 @@ const invalidIssue = (issue: number | undefined): boolean =>
   issue !== undefined && !issuePattern.test(String(issue));
 
 function invalidInput(step: string, issue: number | undefined): string | null {
-  if (!stepPattern.test(step)) return "invalid step";
-  if (invalidIssue(issue)) return "invalid issue";
+  if (!stepPattern.test(step)) return 'invalid step';
+  if (invalidIssue(issue)) return 'invalid issue';
   return null;
 }
 
 // A folder inside another repository must never commit to that repository.
 function isWorktreeRoot(worktree: string): boolean {
-  const toplevel = gitUnattended(["-C", worktree, "rev-parse", "--show-toplevel"]).trim();
+  const toplevel = gitUnattended(['-C', worktree, 'rev-parse', '--show-toplevel']).trim();
   return realPath(toplevel) === worktree;
 }
 
 function hasStagedMetrics(worktree: string): boolean {
   try {
-    gitUnattended(["-C", worktree, "diff", "--cached", "--quiet", "--", metricsDir]);
+    gitUnattended(['-C', worktree, 'diff', '--cached', '--quiet', '--', metricsDir]);
     return false;
   } catch (error) {
     if (exitCodeOf(error) === 1) return true;
@@ -96,19 +96,19 @@ function commitPendingMetrics(worktree: string, message: readonly string[]): voi
   // An explicit untracked mode keeps a new metrics log visible when the
   // repository sets status.showUntrackedFiles=no.
   const status = gitUnattended([
-    "-C",
+    '-C',
     worktree,
-    "status",
-    "--porcelain",
-    "--untracked-files=normal",
-    "--",
+    'status',
+    '--porcelain',
+    '--untracked-files=normal',
+    '--',
     metricsDir,
   ]);
-  if (status.trim() === "") return;
-  gitUnattended(["-C", worktree, "add", "--", metricsDir]);
+  if (status.trim() === '') return;
+  gitUnattended(['-C', worktree, 'add', '--', metricsDir]);
   if (!hasStagedMetrics(worktree)) return;
-  const messageArgs = message.flatMap((part) => ["-m", part]);
-  gitUnattended(["-C", worktree, "commit", "-q", ...messageArgs, "--", metricsDir]);
+  const messageArgs = message.flatMap((part) => ['-m', part]);
+  gitUnattended(['-C', worktree, 'commit', '-q', ...messageArgs, '--', metricsDir]);
 }
 
 // The pathspec on every git command keeps the human's other changes, staged
@@ -123,11 +123,11 @@ function committedWorktree(
   try {
     const target = realPath(worktree);
     if (target === realPath(mainCopyOf())) return skippedQuietly;
-    if (!isWorktreeRoot(target)) return failed("commit", "not a worktree root");
+    if (!isWorktreeRoot(target)) return failed('commit', 'not a worktree root');
     commitPendingMetrics(target, message);
     return target;
   } catch (error) {
-    return failed("commit", gitErrorReason(error));
+    return failed('commit', gitErrorReason(error));
   }
 }
 
@@ -138,24 +138,24 @@ interface Upstream {
 
 function currentBranchRef(worktree: string): string {
   try {
-    return gitUnattended(["-C", worktree, "symbolic-ref", "--quiet", "HEAD"]).trim();
+    return gitUnattended(['-C', worktree, 'symbolic-ref', '--quiet', 'HEAD']).trim();
   } catch (error) {
-    if (exitCodeOf(error) === 1) throw new Error("detached HEAD");
+    if (exitCodeOf(error) === 1) throw new Error('detached HEAD');
     throw error;
   }
 }
 
 function upstreamOf(worktree: string): Upstream {
-  const [remote = "", ref = ""] = gitUnattended([
-    "-C",
+  const [remote = '', ref = ''] = gitUnattended([
+    '-C',
     worktree,
-    "for-each-ref",
-    "--format=%(upstream:remotename)%00%(upstream:remoteref)",
+    'for-each-ref',
+    '--format=%(upstream:remotename)%00%(upstream:remoteref)',
     currentBranchRef(worktree),
   ])
     .trim()
-    .split("\0");
-  if (remote === "" || ref === "") throw new Error("no upstream branch");
+    .split('\0');
+  if (remote === '' || ref === '') throw new Error('no upstream branch');
   return { remote, ref };
 }
 
@@ -166,10 +166,10 @@ function upstreamOf(worktree: string): Upstream {
 function pushedToUpstream(worktree: string): MetricsPush {
   try {
     const upstream = upstreamOf(worktree);
-    gitPushUnattended(worktree, ["--quiet", "--", upstream.remote, `HEAD:${upstream.ref}`]);
+    gitPushUnattended(worktree, ['--quiet', '--', upstream.remote, `HEAD:${upstream.ref}`]);
     return onUpstream;
   } catch (error) {
-    return failed("push", gitErrorReason(error));
+    return failed('push', gitErrorReason(error));
   }
 }
 
@@ -179,7 +179,7 @@ function commitAndPush(
   mainCopyOf: () => string,
 ): MetricsPush {
   const target = committedWorktree(worktree, message, mainCopyOf);
-  return typeof target === "string" ? pushedToUpstream(target) : target;
+  return typeof target === 'string' ? pushedToUpstream(target) : target;
 }
 
 // Commits and pushes like commitMetricsChanges, but leaves the one warning
@@ -191,7 +191,7 @@ export function pushMetricsChanges(
   mainCopyOf: () => string = mainCopy,
 ): MetricsPush {
   const invalid = invalidInput(step, issue);
-  if (invalid) return failed("commit", invalid);
+  if (invalid) return failed('commit', invalid);
   return commitAndPush(worktree, stepCommitMessage(step, issue), mainCopyOf);
 }
 
@@ -216,7 +216,7 @@ function commitOutcome(
   kind: string,
   mainCopyOf: () => string,
 ): MetricsPush {
-  if (invalidIssue(issue)) return failed("commit", "invalid issue");
+  if (invalidIssue(issue)) return failed('commit', 'invalid issue');
   return commitAndPush(worktree, outcomeCommitMessage(kind, issue), mainCopyOf);
 }
 
@@ -246,42 +246,42 @@ const touchesMetricsOnly = (paths: readonly string[]): boolean =>
 
 function hasUpstream(worktree: string): boolean {
   const upstream = gitUnattended([
-    "-C",
+    '-C',
     worktree,
-    "for-each-ref",
-    "--format=%(upstream)",
+    'for-each-ref',
+    '--format=%(upstream)',
     currentBranchRef(worktree),
   ]);
-  return upstream.trim() !== "";
+  return upstream.trim() !== '';
 }
 
 function hasUnpushedMerge(worktree: string): boolean {
-  const merges = gitUnattended(["-C", worktree, "rev-list", "--count", "--min-parents=2", "@{u}..HEAD"]);
-  return merges.trim() !== "0";
+  const merges = gitUnattended(['-C', worktree, 'rev-list', '--count', '--min-parents=2', '@{u}..HEAD']);
+  return merges.trim() !== '0';
 }
 
 // One entry per unpushed commit: the paths it touches. A path git quotes
 // never matches the metrics prefix.
 function unpushedCommitPaths(worktree: string): string[][] {
   const log = gitUnattended([
-    "-C",
+    '-C',
     worktree,
-    "log",
-    "--no-show-signature",
-    "--format=%x00",
-    "--name-only",
-    "--no-renames",
-    "@{u}..HEAD",
+    'log',
+    '--no-show-signature',
+    '--format=%x00',
+    '--name-only',
+    '--no-renames',
+    '@{u}..HEAD',
   ]);
   return log
-    .split("\0")
+    .split('\0')
     .slice(1)
-    .map((names) => names.split("\n").filter((name) => name !== ""));
+    .map((names) => names.split('\n').filter((name) => name !== ''));
 }
 
 const keptLocally = failed(
-  "push",
-  "unpushed commits outside the metrics folder; metrics kept locally",
+  'push',
+  'unpushed commits outside the metrics folder; metrics kept locally',
 );
 
 // Why the unpushed commits stay local, or null when they may be pushed.
@@ -304,7 +304,7 @@ function pushedMetricsCommits(worktree: string): MetricsPush {
     const reason = heldBack(worktree);
     if (reason !== null) return reason;
   } catch (error) {
-    return failed("push", gitErrorReason(error));
+    return failed('push', gitErrorReason(error));
   }
   return pushedToUpstream(worktree);
 }
@@ -319,9 +319,9 @@ export function recoverPendingMetrics(
   issue: number,
   mainCopyOf: () => string = mainCopy,
 ): MetricsPush {
-  if (invalidIssue(issue)) return failed("commit", "invalid issue");
+  if (invalidIssue(issue)) return failed('commit', 'invalid issue');
   const target = committedWorktree(worktree, pendingMetricsCommitMessage(issue), mainCopyOf);
-  if (typeof target !== "string") return target;
+  if (typeof target !== 'string') return target;
   const result = pushedMetricsCommits(target);
   return result === keptLocally ? skippedQuietly : result;
 }
@@ -337,7 +337,7 @@ export function commitFailedStepMetrics(
   mainCopyOf: () => string = mainCopy,
 ): boolean {
   const invalid = invalidInput(step, issue);
-  if (invalid) return warnOnFailure(failed("commit", invalid));
+  if (invalid) return warnOnFailure(failed('commit', invalid));
   const target = committedWorktree(worktree, stepCommitMessage(step, issue), mainCopyOf);
-  return warnOnFailure(typeof target === "string" ? pushedMetricsCommits(target) : target);
+  return warnOnFailure(typeof target === 'string' ? pushedMetricsCommits(target) : target);
 }

@@ -1,4 +1,4 @@
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 
 // Shared by the overnight scripts of yaawn-implement.
 
@@ -10,13 +10,13 @@ export interface KeepAwakeTool {
 export type CommandProbe = (command: string) => boolean;
 
 export const noKeepAwakeToolMessage =
-  "no keep-awake tool found: overnight runs need caffeinate or systemd-inhibit to keep the computer awake";
+  'no keep-awake tool found: overnight runs need caffeinate or systemd-inhibit to keep the computer awake';
 
 function spawnCaffeinate(): ChildProcess {
   const caffeinate = spawn(
-    "caffeinate",
-    ["-ims", "-w", String(process.pid)],
-    { stdio: "ignore" },
+    'caffeinate',
+    ['-ims', '-w', String(process.pid)],
+    { stdio: 'ignore' },
   );
   // caffeinate -w waits for this process to exit; a ref'd handle would make
   // this process wait for caffeinate in turn, so the run would never exit.
@@ -25,12 +25,12 @@ function spawnCaffeinate(): ChildProcess {
 }
 
 function releaseInhibitorOnExit(inhibitor: ChildProcess): void {
-  process.once("exit", () => {
+  process.once('exit', () => {
     if (inhibitor.pid === undefined) return;
     try {
       // Detached, so the inhibitor leads its own process group; killing the
       // group also ends its `sleep infinity` child.
-      process.kill(-inhibitor.pid, "SIGTERM");
+      process.kill(-inhibitor.pid, 'SIGTERM');
     } catch {
       // The group is already gone (ESRCH) or not signalable; try the child.
       inhibitor.kill();
@@ -40,15 +40,15 @@ function releaseInhibitorOnExit(inhibitor: ChildProcess): void {
 
 function spawnSystemdInhibit(): ChildProcess {
   const inhibitor = spawn(
-    "systemd-inhibit",
+    'systemd-inhibit',
     [
-      "--what=sleep:idle",
-      "--who=yaawn",
-      "--why=yaawn overnight run in progress",
-      "sleep",
-      "infinity",
+      '--what=sleep:idle',
+      '--who=yaawn',
+      '--why=yaawn overnight run in progress',
+      'sleep',
+      'infinity',
     ],
-    { stdio: "ignore", detached: true },
+    { stdio: 'ignore', detached: true },
   );
   // Unlike caffeinate -w, the inhibitor does not watch this process, so the
   // exit handler ends it; unref keeps it from holding the run open.
@@ -59,12 +59,12 @@ function spawnSystemdInhibit(): ChildProcess {
 
 // Probed in this order; the first one installed keeps the computer awake.
 const keepAwakeTools: readonly KeepAwakeTool[] = [
-  { command: "caffeinate", start: spawnCaffeinate },
-  { command: "systemd-inhibit", start: spawnSystemdInhibit },
+  { command: 'caffeinate', start: spawnCaffeinate },
+  { command: 'systemd-inhibit', start: spawnSystemdInhibit },
 ];
 
 function isInstalled(command: string): boolean {
-  return spawnSync("which", [command], { stdio: "ignore" }).status === 0;
+  return spawnSync('which', [command], { stdio: 'ignore' }).status === 0;
 }
 
 export function detectKeepAwakeTool(
@@ -83,16 +83,16 @@ export function keepAwakeWhileRunning(
   return new Promise((resolve, reject) => {
     tool
       .start()
-      .once("spawn", () => resolve())
-      .once("error", reject);
+      .once('spawn', () => resolve())
+      .once('error', reject);
   });
 }
 
 function shouldUseColor(): boolean {
   const { NO_COLOR, FORCE_COLOR, TERM } = process.env;
   if (NO_COLOR) return false;
-  if (FORCE_COLOR && FORCE_COLOR !== "0") return true;
-  return Boolean(process.stdout.isTTY) && TERM !== "dumb";
+  if (FORCE_COLOR && FORCE_COLOR !== '0') return true;
+  return Boolean(process.stdout.isTTY) && TERM !== 'dumb';
 }
 
 const headerWidth = 39;
@@ -101,23 +101,23 @@ const headerWidth = 39;
 // implement stage's); no agents (verification) keep the overnight label.
 function bannerHeader(agents: readonly string[]): string {
   const working = (names: string): string => `${names} is working ...`;
-  if (agents.length === 0) return "overnight — staying awake";
-  const all = working(agents.join(", "));
+  if (agents.length === 0) return 'overnight — staying awake';
+  const all = working(agents.join(', '));
   return all.length <= headerWidth ? all : working(agents[0]);
 }
 
 export function printWalkAwayBanner(agents: readonly string[] = []): void {
   const useColor = shouldUseColor();
-  const ansi = (code: string): string => (useColor ? `\x1b[${code}m` : "");
-  const red = ansi("31");
-  const yellow = ansi("33");
-  const green = ansi("32");
-  const dim = ansi("2");
-  const reset = ansi("0");
+  const ansi = (code: string): string => (useColor ? `\x1b[${code}m` : '');
+  const red = ansi('31');
+  const yellow = ansi('33');
+  const green = ansi('32');
+  const dim = ansi('2');
+  const reset = ansi('0');
   // Every banner line is 59 chars: " │" + 56 interior chars + "│". The
   // header's 39-char text field names the running agents.
   const header = bannerHeader(agents);
-  const headerPadding = " ".repeat(headerWidth - header.length);
+  const headerPadding = ' '.repeat(headerWidth - header.length);
   console.log(String.raw`
   ╭────────────────────────────────────────────────────────╮
   │ ${red}●${reset} ${yellow}●${reset} ${green}●${reset}           ${dim}${header}${reset}${headerPadding}│

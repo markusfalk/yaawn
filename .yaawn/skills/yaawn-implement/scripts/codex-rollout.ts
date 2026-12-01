@@ -7,15 +7,15 @@ import {
   readdirSync,
   readSync,
   realpathSync,
-} from "node:fs";
-import { homedir } from "node:os";
-import path from "node:path";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
+} from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { errorMessage } from '../../../lib/yaawn-errors.js';
 import {
   type TokenCount,
   sumCodexTokenCounts,
-} from "../../../lib/yaawn-tokens.js";
-import { codexTokenCountMarker, forEachSafeLine, isUuid } from "./peak.js";
+} from '../../../lib/yaawn-tokens.js';
+import { codexTokenCountMarker, forEachSafeLine, isUuid } from './peak.js';
 
 // Codex reports usage only in its own session rollout: one JSONL file per
 // session at $CODEX_HOME/sessions/YYYY/MM/DD/rollout-<time>-<uuid>.jsonl,
@@ -58,11 +58,11 @@ const startSlackMs = 10_000;
 const newestDayFolderCount = 7;
 
 export function codexHome(): string {
-  return process.env.CODEX_HOME || path.join(homedir(), ".codex");
+  return process.env.CODEX_HOME || path.join(homedir(), '.codex');
 }
 
 function fieldsOf(value: unknown): Fields | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as Fields)
     : null;
 }
@@ -86,7 +86,7 @@ function subfoldersNewestFirst(dir: string, pattern: RegExp): string[] {
 
 // The newest date folders under sessions/, newest first.
 export function newestCodexDayFolders(home: string): string[] {
-  const sessionsDir = path.join(home, "sessions");
+  const sessionsDir = path.join(home, 'sessions');
   if (!isRealDirectory(sessionsDir)) return [];
   const days: string[] = [];
   for (const year of subfoldersNewestFirst(sessionsDir, yearPattern)) {
@@ -122,12 +122,12 @@ export function codexRolloutsIn(dayDir: string): CodexRollout[] {
     .filter((rollout): rollout is CodexRollout => rollout !== null);
 }
 
-const pad = (value: number): string => String(value).padStart(2, "0");
+const pad = (value: number): string => String(value).padStart(2, '0');
 
 // The local date's folder, when every folder on the way is a real one.
 function realDayFolder(home: string, at: Date): string | null {
   const segments = [
-    "sessions",
+    'sessions',
     String(at.getFullYear()),
     pad(at.getMonth() + 1),
     pad(at.getDate()),
@@ -165,13 +165,13 @@ function readFirstLine(file: string): string {
       const bytesRead = readSync(descriptor, buffer, length, size, null);
       if (bytesRead === 0) break;
       const end = buffer.subarray(0, length + bytesRead).indexOf(newline, length);
-      if (end !== -1) return buffer.toString("utf-8", 0, end);
+      if (end !== -1) return buffer.toString('utf-8', 0, end);
       length += bytesRead;
     }
     if (length === buffer.length) {
       throw new Error(`${file} has a first line over ${maxMetaLineBytes} bytes`);
     }
-    return buffer.toString("utf-8", 0, length);
+    return buffer.toString('utf-8', 0, length);
   } finally {
     closeSync(descriptor);
   }
@@ -188,11 +188,11 @@ function sessionMetaOf(rolloutPath: string): SessionMeta | null {
   try {
     const line = fieldsOf(JSON.parse(readFirstLine(rolloutPath)));
     const payload = fieldsOf(line?.payload);
-    if (line?.type !== "session_meta" || typeof payload?.cwd !== "string") {
+    if (line?.type !== 'session_meta' || typeof payload?.cwd !== 'string') {
       return null;
     }
     const timestamp = payload.timestamp ?? line.timestamp;
-    const startedAtMs = typeof timestamp === "string" ? Date.parse(timestamp) : NaN;
+    const startedAtMs = typeof timestamp === 'string' ? Date.parse(timestamp) : NaN;
     if (!path.isAbsolute(payload.cwd) || Number.isNaN(startedAtMs)) return null;
     return { cwd: payload.cwd, startedAtMs };
   } catch {
@@ -230,7 +230,7 @@ export function findCodexRollout(session: CodexSessionContext): string {
     .sort((first, second) => second.startedAtMs - first.startedAtMs);
   if (matches.length === 0) {
     throw new Error(
-      `no Codex rollout for ${session.workingDirectory} since ${earliest.toISOString()} under ${path.join(session.codexHome, "sessions")}`,
+      `no Codex rollout for ${session.workingDirectory} since ${earliest.toISOString()} under ${path.join(session.codexHome, 'sessions')}`,
     );
   }
   return matches[0].rolloutPath;

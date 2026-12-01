@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   type BigIntStats,
   constants,
@@ -11,12 +11,12 @@ import {
   readlinkSync,
   rmSync,
   symlinkSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
-import { plansDir } from "../../../lib/yaawn-paths.js";
-import { metricsDir } from "./metrics.js";
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { errorMessage } from '../../../lib/yaawn-errors.js';
+import { plansDir } from '../../../lib/yaawn-paths.js';
+import { metricsDir } from './metrics.js';
 
 // The repair guard sees only files git tracks or does not ignore, minus the
 // plans and metrics directories; the main update's merge check sees no
@@ -32,9 +32,9 @@ import { metricsDir } from "./metrics.js";
 // and never follows a symlink while listing; a symlink is kept as a link.
 
 type KeptEntry =
-  | { file: string; kind: "copy"; size: bigint; mode: number; hash: string; copy: string }
-  | { file: string; kind: "symlink"; target: string }
-  | { file: string; kind: "watched"; stamp: string };
+  | { file: string; kind: 'copy'; size: bigint; mode: number; hash: string; copy: string }
+  | { file: string; kind: 'symlink'; target: string }
+  | { file: string; kind: 'watched'; stamp: string };
 
 export interface UnguardedChanges {
   // Changed, removed, or added files, each put back as it was; sorted.
@@ -58,20 +58,20 @@ const unguardedDirs = [plansDir, metricsDir];
 // plans and metrics directories, ignored or not. A nested repository is
 // listed as its directory, with a trailing slash.
 const listings = [
-  ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", "."],
-  ["ls-files", "-z", "--others", "--", ...unguardedDirs],
+  ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', '.'],
+  ['ls-files', '-z', '--others', '--', ...unguardedDirs],
 ];
 
 const listed = (args: string[]): string[] =>
-  execFileSync("git", args, {
-    encoding: "utf-8",
+  execFileSync('git', args, {
+    encoding: 'utf-8',
     maxBuffer: maxListingBytes,
-    stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
   })
-    .split("\0")
+    .split('\0')
     .filter(Boolean)
-    .map((file) => file.replace(/\/$/, ""));
+    .map((file) => file.replace(/\/$/, ''));
 
 function untrackedFiles(): string[] {
   const files = [...new Set(listings.flatMap(listed))];
@@ -92,7 +92,7 @@ interface CopyRank {
 const copyRankOf = (file: string): CopyRank => ({
   file,
   unguarded: isInUnguardedDir(file),
-  depth: file.split("/").length,
+  depth: file.split('/').length,
 });
 
 const byCopyRank = (a: CopyRank, b: CopyRank): number =>
@@ -125,31 +125,31 @@ class CopyBudget {
 }
 
 const hashOf = (file: string): string =>
-  createHash("sha256").update(readFileSync(file)).digest("hex");
+  createHash('sha256').update(readFileSync(file)).digest('hex');
 
 const modeOf = (stats: BigIntStats): number => Number(stats.mode) & 0o7777;
 
 // Mode carries the file type too, so a type change changes the stamp.
 const stampOf = (stats: BigIntStats): string =>
-  [stats.ino, stats.mode, stats.size, stats.mtimeNs, stats.ctimeNs].join(":");
+  [stats.ino, stats.mode, stats.size, stats.mtimeNs, stats.ctimeNs].join(':');
 
 function lstatOrNull(file: string): BigIntStats | null {
   try {
     return lstatSync(file, { bigint: true });
   } catch (error) {
     const { code } = error as NodeJS.ErrnoException;
-    if (code === "ENOENT" || code === "ENOTDIR") return null;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null;
     throw error;
   }
 }
 
 function keepEntry(file: string, copy: string, budget: CopyBudget): KeptEntry {
   const stats = lstatSync(file, { bigint: true });
-  if (stats.isSymbolicLink()) return { file, kind: "symlink", target: readlinkSync(file) };
+  if (stats.isSymbolicLink()) return { file, kind: 'symlink', target: readlinkSync(file) };
   if (!stats.isFile() || !budget.take(Number(stats.size)))
-    return { file, kind: "watched", stamp: stampOf(stats) };
+    return { file, kind: 'watched', stamp: stampOf(stats) };
   copyFileSync(file, copy, constants.COPYFILE_FICLONE);
-  return { file, kind: "copy", size: stats.size, mode: modeOf(stats), hash: hashOf(copy), copy };
+  return { file, kind: 'copy', size: stats.size, mode: modeOf(stats), hash: hashOf(copy), copy };
 }
 
 // Remembers each directory it checked: every directory above a file must
@@ -160,7 +160,7 @@ class RealDirs {
 
   hasRealParents(file: string): boolean {
     const dir = path.posix.dirname(file);
-    return dir === "." || this.isRealDir(dir);
+    return dir === '.' || this.isRealDir(dir);
   }
 
   private isRealDir(dir: string): boolean {
@@ -173,8 +173,8 @@ class RealDirs {
 }
 
 function matches(entry: KeptEntry, stats: BigIntStats): boolean {
-  if (entry.kind === "watched") return stampOf(stats) === entry.stamp;
-  if (entry.kind === "symlink")
+  if (entry.kind === 'watched') return stampOf(stats) === entry.stamp;
+  if (entry.kind === 'symlink')
     return stats.isSymbolicLink() && readlinkSync(entry.file) === entry.target;
   return (
     stats.isFile() &&
@@ -190,16 +190,16 @@ function isUnchanged(entry: KeptEntry, dirs: RealDirs): boolean {
   return stats !== null && matches(entry, stats);
 }
 
-const isRestorable = (entry: KeptEntry): boolean => entry.kind !== "watched";
+const isRestorable = (entry: KeptEntry): boolean => entry.kind !== 'watched';
 
 const isDirectory = (file: string): boolean => lstatOrNull(file)?.isDirectory() === true;
 
 // The session may have put a symlink in place of a directory: every parent
 // must be a real directory, so nothing is written or removed through one.
 function ensureRealParents(file: string): void {
-  const parts = path.posix.dirname(file).split("/");
+  const parts = path.posix.dirname(file).split('/');
   parts
-    .map((_, index) => parts.slice(0, index + 1).join("/"))
+    .map((_, index) => parts.slice(0, index + 1).join('/'))
     .forEach((dir) => {
       const stats = lstatOrNull(dir);
       if (stats === null) mkdirSync(dir);
@@ -211,8 +211,8 @@ function ensureRealParents(file: string): void {
 function putBackEntry(entry: KeptEntry): void {
   ensureRealParents(entry.file);
   rmSync(entry.file, { recursive: true, force: true });
-  if (entry.kind === "symlink") symlinkSync(entry.target, entry.file);
-  else if (entry.kind === "copy") copyFileSync(entry.copy, entry.file, constants.COPYFILE_EXCL);
+  if (entry.kind === 'symlink') symlinkSync(entry.target, entry.file);
+  else if (entry.kind === 'copy') copyFileSync(entry.copy, entry.file, constants.COPYFILE_EXCL);
 }
 
 // Removes a symlink itself, never what it points to.
@@ -233,7 +233,7 @@ export class UnguardedFiles {
   // <isOwnFile> names the session's own files, which it may write. The
   // copies live in a private temporary directory (mode 700).
   static keep(isOwnFile: (file: string) => boolean): UnguardedFiles {
-    const store = mkdtempSync(path.join(tmpdir(), "yaawn-unguarded-"));
+    const store = mkdtempSync(path.join(tmpdir(), 'yaawn-unguarded-'));
     try {
       const budget = new CopyBudget();
       const entries = inCopyOrder(untrackedFiles().filter((file) => !isOwnFile(file))).map(

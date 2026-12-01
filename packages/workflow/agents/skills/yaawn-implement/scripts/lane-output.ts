@@ -1,6 +1,6 @@
-import { createInterface } from "node:readline";
-import type { Readable } from "node:stream";
-import { type BlockedIssue, issueRefs } from "../../../lib/yaawn-issues.js";
+import { createInterface } from 'node:readline';
+import type { Readable } from 'node:stream';
+import { type BlockedIssue, issueRefs } from '../../../lib/yaawn-issues.js';
 
 // Output helpers shared by the parallel launcher and the single lane: the
 // failure tail of a process, the FAIL lines of a pre-flight, and the blocked
@@ -17,7 +17,7 @@ export function printFailures(failures: string[]): void {
 // later launch picks it up once every blocker is closed.
 export function blockedLine({ issue, openBlockers }: BlockedIssue): string {
   const blockers = issueRefs(openBlockers);
-  const close = openBlockers.length === 1 ? "closes" : "close";
+  const close = openBlockers.length === 1 ? 'closes' : 'close';
   return `#${issue} — blocked by open ${blockers} (picked up once ${blockers} ${close})`;
 }
 
@@ -25,7 +25,7 @@ export function blockedLine({ issue, openBlockers }: BlockedIssue): string {
 export function printBlocked(blocked: BlockedIssue[], chains: string[]): void {
   blocked.forEach((issue) => console.log(blockedLine(issue)));
   if (chains.length === 0) return;
-  console.log("blocking chains:");
+  console.log('blocking chains:');
   chains.forEach((chain) => console.log(`  ${chain}`));
 }
 
@@ -63,7 +63,7 @@ export function keepTail(
   limits: TailLimits = { maxLines: failureTailLines },
 ): void {
   if (!stream) return;
-  createInterface({ input: stream }).on("line", (line) => {
+  createInterface({ input: stream }).on('line', (line) => {
     tail.push(line.slice(0, limits.maxLineLength));
     if (tail.length > limits.maxLines) tail.shift();
   });
@@ -76,12 +76,12 @@ function codeBlock(lines: string[]): string {
       .flatMap((line) => line.match(/`+/g) ?? [])
       .map((run) => run.length),
   );
-  const fence = "`".repeat(Math.max(3, longestBacktickRun + 1));
-  return [fence, ...lines, fence].join("\n");
+  const fence = '`'.repeat(Math.max(3, longestBacktickRun + 1));
+  return [fence, ...lines, fence].join('\n');
 }
 
 export function failureLines(tail: string[]): string {
   return tail.length === 0
-    ? "no output captured"
+    ? 'no output captured'
     : `last ${tail.length} output lines:\n${codeBlock(tail)}`;
 }

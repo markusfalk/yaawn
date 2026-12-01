@@ -1,20 +1,20 @@
-import { existsSync } from "node:fs";
-import { gitErrorReason } from "./yaawn-git.js";
+import { existsSync } from 'node:fs';
+import { gitErrorReason } from './yaawn-git.js';
 import {
   type WorktreeEntry,
   entriesFromPorcelain,
   issueWorktreeFromPorcelain,
   mainCopyFromPorcelain,
-} from "./yaawn-porcelain.js";
+} from './yaawn-porcelain.js';
 import {
   defaultBranches,
   listPorcelain,
   samePath,
-} from "./yaawn-worktrees.js";
+} from './yaawn-worktrees.js';
 
 // Checks that an issue's worktree is where a session may run.
 
-export type WorktreeCheckStatus = "ok" | "warn" | "fail";
+export type WorktreeCheckStatus = 'ok' | 'warn' | 'fail';
 
 // `path` is the worktree to verify in; null only when the check fails.
 export interface WorktreeCheck {
@@ -39,7 +39,7 @@ const includesPath = (paths: Iterable<string> = [], target: string): boolean =>
   [...paths].some((candidate) => samePath(candidate, target));
 
 const failedCheck = (message: string): WorktreeCheck => ({
-  status: "fail",
+  status: 'fail',
   path: null,
   message,
 });
@@ -56,7 +56,7 @@ function checkOwnWorktree(layout: WorktreeLayout, own: string): WorktreeCheck {
       `#${issue}'s worktree ${own} is locked — unlock it with \`git worktree unlock\` first`,
     );
   }
-  return { status: "ok", path: own, message: `verifying in the issue's worktree ${own}` };
+  return { status: 'ok', path: own, message: `verifying in the issue's worktree ${own}` };
 }
 
 function checkMainCopy(layout: WorktreeLayout): WorktreeCheck {
@@ -67,7 +67,7 @@ function checkMainCopy(layout: WorktreeLayout): WorktreeCheck {
     );
   }
   return {
-    status: "warn",
+    status: 'warn',
     path: mainCopy,
     message: `#${issue} has no git worktree of its own — verifying the main copy`,
   };
@@ -108,7 +108,7 @@ function layoutFromGit(
 export function checkWorktree(
   issue: number,
   labels: readonly string[] = [],
-  title = "",
+  title = '',
 ): WorktreeCheck {
   try {
     return classifyWorktree(layoutFromGit(issue, labels, title));

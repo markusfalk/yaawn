@@ -1,11 +1,11 @@
-import { fill, type Messages } from "../config/index.js";
-import type { PerspectiveRow, PerspectiveStats, SessionCost } from "./perspectives.js";
-import { compactCount, formatDuration, type ReportStyle, shorten } from "./render.js";
+import { fill, type Messages } from '../config/index.js';
+import type { PerspectiveRow, PerspectiveStats, SessionCost } from './perspectives.js';
+import { compactCount, formatDuration, type ReportStyle, shorten } from './render.js';
 
-const ROW_INDENT = "  ";
-const DETAIL_INDENT = "    ";
-const PART_SEPARATOR = " · ";
-const NO_TOKENS = "-";
+const ROW_INDENT = '  ';
+const DETAIL_INDENT = '    ';
+const PART_SEPARATOR = ' · ';
+const NO_TOKENS = '-';
 
 /**
  * The review perspectives view: its title, then per perspective in list order its name, the cost of its review and

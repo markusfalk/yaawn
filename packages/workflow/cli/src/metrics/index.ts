@@ -1,7 +1,7 @@
-import path from "node:path";
-import { isPromptCancellation, printError } from "../cli/errors.js";
-import { EXIT_ERROR, EXIT_OK, type ExitCode } from "../cli/exit-codes.js";
-import { resolveProjectRoot } from "../cli/project-root.js";
+import path from 'node:path';
+import { isPromptCancellation, printError } from '../cli/errors.js';
+import { EXIT_ERROR, EXIT_OK, type ExitCode } from '../cli/exit-codes.js';
+import { resolveProjectRoot } from '../cli/project-root.js';
 import {
   fill,
   LoadError,
@@ -10,19 +10,19 @@ import {
   readContextLimitSetting,
   type ReviewPerspective,
   ValidationError,
-} from "../config/index.js";
-import { type ColorTarget, Palette, sanitize } from "../display/index.js";
+} from '../config/index.js';
+import { type ColorTarget, Palette, sanitize } from '../display/index.js';
 import {
   clackPrompts,
   type PromptContext,
   type Prompts,
   type SelectChoice,
-} from "../wizard/index.js";
-import { aggregatesOf } from "./aggregates.js";
-import { renderAggregates } from "./aggregates-render.js";
-import { isFailedLane } from "./failures.js";
-import { renderIssueDetails } from "./issue-details-render.js";
-import { type IssueRuns, issuesOf, pickerLabel } from "./issue-picker.js";
+} from '../wizard/index.js';
+import { aggregatesOf } from './aggregates.js';
+import { renderAggregates } from './aggregates-render.js';
+import { isFailedLane } from './failures.js';
+import { renderIssueDetails } from './issue-details-render.js';
+import { type IssueRuns, issuesOf, pickerLabel } from './issue-picker.js';
 import {
   issueLogsDir,
   type MetricsLog,
@@ -30,10 +30,10 @@ import {
   metricsLogPaths,
   readMetricsLog,
   UnsafeLogError,
-} from "./log-reader.js";
-import { type Enrichment, enrichOutcomes, type GhRunner } from "./outcomes.js";
-import { buildReport, hasTokenData } from "./report.js";
-import { renderReport, type ReportStyle, reportWidth } from "./render.js";
+} from './log-reader.js';
+import { type Enrichment, enrichOutcomes, type GhRunner } from './outcomes.js';
+import { buildReport, hasTokenData } from './report.js';
+import { renderReport, type ReportStyle, reportWidth } from './render.js';
 
 /** The process dependencies of the metrics report. */
 export interface MetricsDeps {
@@ -55,9 +55,9 @@ export interface MetricsDeps {
   readonly gh?: GhRunner;
 }
 
-const QUIT = Symbol("quit");
+const QUIT = Symbol('quit');
 /** Moves the cursor home and clears the screen, so a picked issue's details show without the output before them. */
-export const CLEAR_SCREEN = "\u001b[H\u001b[2J";
+export const CLEAR_SCREEN = '\u001b[H\u001b[2J';
 /** How many picker options show at once. */
 const PICKER_ROWS = 10;
 
@@ -117,10 +117,10 @@ export async function runMetrics(
   };
   const lines = [
     ...renderReport(buildReport(enrichedLog, limit, perspectives), messages, style, perspectives),
-    "",
+    '',
     ...renderAggregates(aggregatesOf(enrichedLog, enrichment?.openIssues), messages, style),
   ];
-  deps.stdout.write(`${[...lines, ...enrichmentNotes(enrichment, messages)].join("\n")}\n`);
+  deps.stdout.write(`${[...lines, ...enrichmentNotes(enrichment, messages)].join('\n')}\n`);
   try {
     await pickIssues(enrichedLog, limit, messages, deps, style, perspectives, now.getTime());
   } catch (error) {
@@ -165,7 +165,7 @@ async function pickIssues(
     }
     cursor = picked;
     deps.stdout.write(
-      `${CLEAR_SCREEN}${renderIssueDetails(picked, limit, messages, style, perspectives, log.outcomes, now).join("\n")}\n`,
+      `${CLEAR_SCREEN}${renderIssueDetails(picked, limit, messages, style, perspectives, log.outcomes, now).join('\n')}\n`,
     );
   }
 }
@@ -256,5 +256,5 @@ function messageOf(error: unknown): string {
 
 /** Keeps a value from the disk on one line and free of terminal escape sequences. */
 function oneLine(text: string): string {
-  return sanitize(text).replace(/\s+/g, " ").trim();
+  return sanitize(text).replace(/\s+/g, ' ').trim();
 }

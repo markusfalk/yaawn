@@ -1,5 +1,5 @@
-import { errorMessage, firstLine } from "../../../lib/yaawn-errors.js";
-import { gh } from "../../../lib/yaawn-gh.js";
+import { errorMessage, firstLine } from '../../../lib/yaawn-errors.js';
+import { gh } from '../../../lib/yaawn-gh.js';
 import {
   type BlockedIssue,
   type BlockingGraph,
@@ -9,11 +9,11 @@ import {
   issueRefs,
   resolveTargets,
   withBlockedBy,
-} from "../../../lib/yaawn-issues.js";
-import { stateLabelFor } from "../../../lib/yaawn-labels.js";
-import { laneWorktreeAndBranch } from "../../../lib/yaawn-worktrees.js";
-import type { Lane } from "./groups.js";
-import { type LaunchRequest, toIssueNumber } from "./launch-request.js";
+} from '../../../lib/yaawn-issues.js';
+import { stateLabelFor } from '../../../lib/yaawn-labels.js';
+import { laneWorktreeAndBranch } from '../../../lib/yaawn-worktrees.js';
+import type { Lane } from './groups.js';
+import { type LaunchRequest, toIssueNumber } from './launch-request.js';
 
 // Resolves the lanes of a launch: one per issue, with its targets and their
 // native blocking links.
@@ -55,47 +55,47 @@ const noBlocking: BlockingLookup = {
   graph: { states: new Map(), blockedBy: new Map() },
 };
 
-export const issueListLimit = "1000";
+export const issueListLimit = '1000';
 
-const toBeImplementedLabel = stateLabelFor("implement");
+const toBeImplementedLabel = stateLabelFor('implement');
 
 const readyIssuesArgs = [
-  "issue",
-  "list",
-  "--label",
+  'issue',
+  'list',
+  '--label',
   toBeImplementedLabel,
-  "--assignee",
-  "@me",
-  "--state",
-  "open",
-  "--json",
-  "number",
-  "--limit",
+  '--assignee',
+  '@me',
+  '--state',
+  'open',
+  '--json',
+  'number',
+  '--limit',
   issueListLimit,
-  "--jq",
-  ".[].number",
+  '--jq',
+  '.[].number',
 ];
 
 // The same ready issues without the assignee filter, keeping only the ones
 // nobody was assigned.
 const unassignedReadyIssuesArgs = [
-  "issue",
-  "list",
-  "--label",
+  'issue',
+  'list',
+  '--label',
   toBeImplementedLabel,
-  "--state",
-  "open",
-  "--json",
-  "number,assignees",
-  "--limit",
+  '--state',
+  'open',
+  '--json',
+  'number,assignees',
+  '--limit',
   issueListLimit,
-  "--jq",
-  ".[] | select((.assignees | length) == 0) | .number",
+  '--jq',
+  '.[] | select((.assignees | length) == 0) | .number',
 ];
 
 function laneIssueNumbersFrom(output: string): number[] {
   const issues = output
-    .split("\n")
+    .split('\n')
     .map(toIssueNumber)
     .filter((issue): issue is number => issue !== null);
   return [...new Set(issues)].sort((a, b) => a - b);
@@ -161,7 +161,7 @@ async function lookedUpLane(
 // The lib's blocking errors carry their own "FAIL:" prefix; the pre-flight
 // adds it again when it prints the failure.
 const withoutFailPrefix = (message: string): string =>
-  message.replace(/^FAIL:\s*/, "");
+  message.replace(/^FAIL:\s*/, '');
 
 // Fails closed: a cycle or a blocker whose state cannot be read stops the
 // launch, naming the cycle or the unresolved issue.

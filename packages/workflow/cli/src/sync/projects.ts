@@ -1,12 +1,12 @@
-import { randomBytes } from "node:crypto";
-import { chmod, lstat, readFile, rename, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { type Config, contain, removeDir } from "../config/index.js";
-import { readSortedDir, toDisplayPath } from "./fs-utils.js";
+import { randomBytes } from 'node:crypto';
+import { chmod, lstat, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { type Config, contain, removeDir } from '../config/index.js';
+import { readSortedDir, toDisplayPath } from './fs-utils.js';
 
-const ISSUE_TEMPLATE_DIR = "ISSUE_TEMPLATE";
-const FRONTMATTER_FENCE = "---";
-const PROJECTS_KEY = "projects:";
+const ISSUE_TEMPLATE_DIR = 'ISSUE_TEMPLATE';
+const FRONTMATTER_FENCE = '---';
+const PROJECTS_KEY = 'projects:';
 
 /**
  * The project names read from the issue templates before the sync
@@ -82,9 +82,9 @@ export async function mergeProjects(
       continue;
     }
     const outcome = await mergeTemplate(template, capture.names.get(template) ?? [], entered);
-    if (outcome === "skipped") {
+    if (outcome === 'skipped') {
       skipped.push(display);
-    } else if (outcome === "updated") {
+    } else if (outcome === 'updated') {
       updated.push(display);
     }
   }
@@ -95,19 +95,19 @@ async function mergeTemplate(
   template: string,
   captured: readonly string[],
   entered: readonly string[],
-): Promise<"updated" | "unchanged" | "skipped"> {
+): Promise<'updated' | 'unchanged' | 'skipped'> {
   const content = await readTemplate(template);
   const line = content === undefined ? undefined : findProjectsLine(content);
   if (content === undefined || line === undefined) {
-    return "skipped";
+    return 'skipped';
   }
   const merged = unionNames(line.names, captured, entered);
   if (merged.length === unionNames(line.names).length) {
-    return "unchanged";
+    return 'unchanged';
   }
   const rewritten = content.slice(0, line.start) + renderProjectsLine(merged) + line.ending + content.slice(line.end);
   await writeTemplate(template, rewritten);
-  return "updated";
+  return 'updated';
 }
 
 /** Lists the prefixed entries of every removeFirst directory named ISSUE_TEMPLATE, in directory order. */
@@ -156,15 +156,15 @@ async function readTemplate(template: string): Promise<string | undefined> {
   if (!info.isFile()) {
     return undefined;
   }
-  return readFile(template, "utf8");
+  return readFile(template, 'utf8');
 }
 
 /** Replaces the template atomically, keeping its file mode, so a failed write never leaves a half-written template. */
 async function writeTemplate(template: string, content: string): Promise<void> {
   const info = await lstat(template);
-  const temp = path.join(path.dirname(template), `.${path.basename(template)}.${randomBytes(6).toString("hex")}`);
+  const temp = path.join(path.dirname(template), `.${path.basename(template)}.${randomBytes(6).toString('hex')}`);
   try {
-    await writeFile(temp, content, { flag: "wx", mode: info.mode & 0o777 });
+    await writeFile(temp, content, { flag: 'wx', mode: info.mode & 0o777 });
     await chmod(temp, info.mode & 0o777);
     await rename(temp, template);
   } finally {
@@ -192,39 +192,39 @@ export function findProjectsLine(content: string): ProjectsLine | undefined {
 
 /** Returns the line starting at start without its ending, the ending ("\n", "\r\n" or "") and the start of the next line. */
 function splitLine(content: string, start: number): { body: string; ending: string; next: number } {
-  const end = content.indexOf("\n", start);
+  const end = content.indexOf('\n', start);
   if (end < 0) {
-    return { body: content.slice(start), ending: "", next: content.length };
+    return { body: content.slice(start), ending: '', next: content.length };
   }
   const body = content.slice(start, end);
-  if (body.endsWith("\r")) {
-    return { body: body.slice(0, -1), ending: "\r\n", next: end + 1 };
+  if (body.endsWith('\r')) {
+    return { body: body.slice(0, -1), ending: '\r\n', next: end + 1 };
   }
-  return { body, ending: "\n", next: end + 1 };
+  return { body, ending: '\n', next: end + 1 };
 }
 
 /** Parses a YAML flow sequence of scalars such as ["A", 'B', C]; undefined for anything else. */
 export function parseFlowList(value: string): string[] | undefined {
-  if (!value.startsWith("[") || !value.endsWith("]") || value.length < 2) {
+  if (!value.startsWith('[') || !value.endsWith(']') || value.length < 2) {
     return undefined;
   }
   const names: string[] = [];
   let rest = value.slice(1, -1).trim();
-  while (rest !== "") {
+  while (rest !== '') {
     const item = parseFlowItem(rest);
     if (item === undefined) {
       return undefined;
     }
     names.push(item.name);
     rest = item.remainder.trim();
-    if (rest === "") {
+    if (rest === '') {
       break;
     }
-    if (!rest.startsWith(",")) {
+    if (!rest.startsWith(',')) {
       return undefined;
     }
     rest = rest.slice(1).trim();
-    if (rest === "") {
+    if (rest === '') {
       return undefined;
     }
   }
@@ -238,10 +238,10 @@ function parseFlowItem(item: string): ParsedItem | undefined {
   if (item.startsWith("'")) {
     return parseSingleQuoted(item);
   }
-  const comma = item.indexOf(",");
+  const comma = item.indexOf(',');
   const end = comma < 0 ? item.length : comma;
   const name = item.slice(0, end).trim();
-  if (name === "" || /["'[\]{}#]/.test(name)) {
+  if (name === '' || /["'[\]{}#]/.test(name)) {
     return undefined;
   }
   return { name, remainder: item.slice(end) };
@@ -249,7 +249,7 @@ function parseFlowItem(item: string): ParsedItem | undefined {
 
 function parseDoubleQuoted(item: string): ParsedItem | undefined {
   for (let index = 1; index < item.length; index++) {
-    if (item[index] === "\\") {
+    if (item[index] === '\\') {
       index++;
     } else if (item[index] === '"') {
       const name = unquoteDouble(item.slice(1, index));
@@ -260,29 +260,29 @@ function parseDoubleQuoted(item: string): ParsedItem | undefined {
 }
 
 const SIMPLE_ESCAPES: Readonly<Record<string, string>> = {
-  a: "\u0007",
-  b: "\b",
-  f: "\f",
-  n: "\n",
-  r: "\r",
-  t: "\t",
-  v: "\v",
-  "\\": "\\",
+  a: '\u0007',
+  b: '\b',
+  f: '\f',
+  n: '\n',
+  r: '\r',
+  t: '\t',
+  v: '\v',
+  '\\': '\\',
   '"': '"',
-  "/": "/",
+  '/': '/',
 };
 
 const HEX_ESCAPE_LENGTHS: Readonly<Record<string, number>> = { x: 2, u: 4, U: 8 };
 
 /** Decodes the body of a double-quoted scalar; undefined for an invalid escape or a raw line break. */
 function unquoteDouble(body: string): string | undefined {
-  let decoded = "";
+  let decoded = '';
   for (let index = 0; index < body.length; index++) {
     const character = body.charAt(index);
-    if (character === "\n" || character === "\r") {
+    if (character === '\n' || character === '\r') {
       return undefined;
     }
-    if (character !== "\\") {
+    if (character !== '\\') {
       decoded += character;
       continue;
     }
@@ -310,7 +310,7 @@ function unquoteDouble(body: string): string | undefined {
 
 /** Reads a YAML single-quoted scalar, where a doubled quote stands for one quote. */
 function parseSingleQuoted(item: string): ParsedItem | undefined {
-  let name = "";
+  let name = '';
   for (let index = 1; index < item.length; index++) {
     if (item[index] !== "'") {
       name += item.charAt(index);
@@ -328,7 +328,7 @@ function parseSingleQuoted(item: string): ParsedItem | undefined {
 
 /** The comparison key of a project name; matches the wizard's duplicate check. */
 function normalizeName(name: string): string {
-  return name.replaceAll("`", "").trim().toLowerCase();
+  return name.replaceAll('`', '').trim().toLowerCase();
 }
 
 /** Merges the lists in order, dropping blanks and case-insensitive duplicates. */
@@ -337,7 +337,7 @@ function unionNames(...lists: (readonly string[])[]): string[] {
   const seen = new Set<string>();
   for (const name of lists.flat().map((entry) => entry.trim())) {
     const key = normalizeName(name);
-    if (key !== "" && !seen.has(key)) {
+    if (key !== '' && !seen.has(key)) {
       seen.add(key);
       names.push(name);
     }
@@ -347,5 +347,5 @@ function unionNames(...lists: (readonly string[])[]): string[] {
 
 /** Double-quotes and escapes every name, so no name can break out of the sequence. */
 function renderProjectsLine(names: readonly string[]): string {
-  return `${PROJECTS_KEY} [${names.map((name) => JSON.stringify(name)).join(", ")}]`;
+  return `${PROJECTS_KEY} [${names.map((name) => JSON.stringify(name)).join(', ')}]`;
 }

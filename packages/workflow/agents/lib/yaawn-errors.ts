@@ -3,4 +3,4 @@
 export const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-export const firstLine = (text: string): string => text.split("\n")[0];
+export const firstLine = (text: string): string => text.split('\n')[0];

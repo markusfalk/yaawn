@@ -1,12 +1,12 @@
-import type { AgentName } from "../../../lib/yaawn-agents.js";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
-import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
-import { readReviewSettings } from "./agent.js";
+import type { AgentName } from '../../../lib/yaawn-agents.js';
+import { errorMessage } from '../../../lib/yaawn-errors.js';
+import { reviewPerspectives } from '../../../lib/yaawn-review-perspectives.js';
+import { readReviewSettings } from './agent.js';
 import {
   type CodexSessionContext,
   codexHome,
   findCodexRollout,
-} from "./codex-rollout.js";
+} from './codex-rollout.js';
 import {
   type LaneFailure,
   type LaneReview,
@@ -17,16 +17,16 @@ import {
   checkedLaneReview,
   laneMetricsPath,
   writeLaneMetric,
-} from "./metrics.js";
-import { type PeakContext, codexPeak, vibeLastTurn } from "./peak.js";
-import { type ReviewState, type StoredTurn, readReviewState } from "./review-state.js";
-import type { SessionHandle, SessionSpec } from "./session-specs.js";
-import type { RunOutcome } from "./target-run.js";
+} from './metrics.js';
+import { type PeakContext, codexPeak, vibeLastTurn } from './peak.js';
+import { type ReviewState, type StoredTurn, readReviewState } from './review-state.js';
+import type { SessionHandle, SessionSpec } from './session-specs.js';
+import type { RunOutcome } from './target-run.js';
 import {
   type SessionUsage,
   readSessionUsage,
   removeUsageReport,
-} from "./usage.js";
+} from './usage.js';
 
 // Token usage, peak context, duration, start and end, and agent of every
 // session, recorded in the lane's metrics file. A Codex session's usage and
@@ -112,16 +112,16 @@ function sessionPeak(
   durationMs: number,
 ): PeakContext | null {
   switch (spec.agent) {
-    case "claude": {
+    case 'claude': {
       const peak = claudePeak();
-      if (!peak) throw new Error("no model call seen on stdout");
+      if (!peak) throw new Error('no model call seen on stdout');
       return peak;
     }
-    case "vibe":
+    case 'vibe':
       return vibeLastTurn(spec.usagePath);
-    case "codex":
+    case 'codex':
       return codexPeak(findCodexRollout(codexSession(durationMs)));
-    case "antigravity":
+    case 'antigravity':
       return null;
     default:
       // The registry is plain JSON, so an agent without a peak reader
@@ -149,7 +149,7 @@ export function readPeakContext(
 type FinishedTurn = StoredTurn & { state: LaneReviewTurnState };
 
 const isFinishedTurn = (turn: StoredTurn): turn is FinishedTurn =>
-  turn.finished && turn.state !== "started";
+  turn.finished && turn.state !== 'started';
 
 const highestOf = (values: number[]): number => Math.max(0, ...values);
 
@@ -203,7 +203,7 @@ export function noteReviewAtLaunch(issue: number): void {
   let earlier = noEarlierReview;
   try {
     const stored = readReviewState(issue);
-    if (stored.kind === "valid") earlier = earlierReviewOf(stored.state);
+    if (stored.kind === 'valid') earlier = earlierReviewOf(stored.state);
   } catch {
     // A metric problem never fails the lane: nothing is left out.
   }
@@ -261,7 +261,7 @@ function laneReviewField(issue: number): { review?: LaneReview } {
   if (run !== undefined && !run.stored) return {};
   try {
     const stored = readReviewState(issue);
-    if (stored.kind !== "valid") return {};
+    if (stored.kind !== 'valid') return {};
     const earlier = run?.earlier ?? noEarlierReview;
     return {
       review: checkedLaneReview(
@@ -291,7 +291,7 @@ export function writeLaneFile(
 // dies mid-run counts as failed.
 export function writeLaneProgress(handle: SessionHandle, tail: string[]): void {
   try {
-    writeLaneFile(handle, "failed");
+    writeLaneFile(handle, 'failed');
   } catch (error) {
     tail.push(
       `could not write the lane metrics file: ${errorMessage(error)}`,
@@ -309,12 +309,12 @@ export function reportLaneMetric(
   agent: AgentName,
   failure: LaneFailure | null,
 ): void {
-  const state = outcome.states.get(parent) === "done" ? "done" : "failed";
+  const state = outcome.states.get(parent) === 'done' ? 'done' : 'failed';
   writeLaneMetric(laneMetricsPath(parent), {
     issue: parent,
     state,
     agent,
-    ...(state === "failed" && failure !== null ? failure : {}),
+    ...(state === 'failed' && failure !== null ? failure : {}),
     ...laneReviewField(parent),
     sessions: outcome.usage.get(parent) ?? [],
   });

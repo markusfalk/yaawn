@@ -1,9 +1,9 @@
-import fs from "node:fs/promises";
-import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AGENT_CLAUDE, AGENT_CODEX, AGENT_VIBE } from "../config/index.js";
-import { MODE_INSTALL, MODE_UNINSTALL } from "../display/index.js";
-import { EXIT_ERROR, EXIT_INTERRUPTED, EXIT_OK } from "./index.js";
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AGENT_CLAUDE, AGENT_CODEX, AGENT_VIBE } from '../config/index.js';
+import { MODE_INSTALL, MODE_UNINSTALL } from '../display/index.js';
+import { EXIT_ERROR, EXIT_INTERRUPTED, EXIT_OK } from './index.js';
 import {
   CANCEL,
   FIXTURE_VERSION,
@@ -15,7 +15,7 @@ import {
   shippedEntries,
   tempDirs,
   writeFile,
-} from "./run.test-harness.js";
+} from './run.test-harness.js';
 
 let harness: Harness;
 
@@ -31,11 +31,11 @@ afterEach(async () => {
   );
 });
 
-describe("run: uninstall", () => {
-  it("removes only the shipped entries after confirmation", async () => {
+describe('run: uninstall', () => {
+  it('removes only the shipped entries after confirmation', async () => {
     await harness.installWithOwnFiles();
 
-    const outcome = await harness.run(["--uninstall"], { confirm: true });
+    const outcome = await harness.run(['--uninstall'], { confirm: true });
 
     expect(outcome.code).toBe(EXIT_OK);
     await harness.expectRemoved(shippedEntries);
@@ -43,35 +43,35 @@ describe("run: uninstall", () => {
     const messages = harness.messages();
     for (const expected of [
       messages.uninstallRemoved,
-      ".yaawn/skills/yaawn-a",
+      '.yaawn/skills/yaawn-a',
       messages.uninstallKeptPlans,
-      "npm uninstall @yaawn/workflow",
+      'npm uninstall @yaawn/workflow',
     ]) {
       expect(outcome.stdout).toContain(expected);
     }
   });
 
-  it("removes nothing when the confirmation is declined", async () => {
+  it('removes nothing when the confirmation is declined', async () => {
     await harness.installWithOwnFiles();
 
-    const outcome = await harness.run(["--uninstall"], { confirm: false });
+    const outcome = await harness.run(['--uninstall'], { confirm: false });
 
     expect(outcome.code).toBe(EXIT_INTERRUPTED);
     expect(outcome.stdout).toContain(harness.messages().uninstallCancelled);
     await harness.expectExists(shippedEntries);
   });
 
-  it("exits 130 and removes nothing when the confirmation is cancelled with Ctrl+C", async () => {
+  it('exits 130 and removes nothing when the confirmation is cancelled with Ctrl+C', async () => {
     await harness.installWithOwnFiles();
 
-    const outcome = await harness.run(["--uninstall"], { confirm: CANCEL });
+    const outcome = await harness.run(['--uninstall'], { confirm: CANCEL });
 
     expect(outcome.code).toBe(EXIT_INTERRUPTED);
     expect(outcome.stderr).toContain(harness.messages().uninstallCancelled);
     await harness.expectExists(shippedEntries);
   });
 
-  it("exits 130 and changes nothing when the mode menu is cancelled with Ctrl+C", async () => {
+  it('exits 130 and changes nothing when the mode menu is cancelled with Ctrl+C', async () => {
     await harness.installWithOwnFiles();
 
     const outcome = await harness.run([], { mode: CANCEL });
@@ -80,7 +80,7 @@ describe("run: uninstall", () => {
     await harness.expectExists([...shippedEntries, ...ownFiles]);
   });
 
-  it("uninstalls when chosen in the mode menu", async () => {
+  it('uninstalls when chosen in the mode menu', async () => {
     await harness.installWithOwnFiles();
 
     const outcome = await harness.run([], {
@@ -93,7 +93,7 @@ describe("run: uninstall", () => {
     await harness.expectExists(ownFiles);
   });
 
-  it("shows the unsure speech bubble when uninstall is chosen in the mode menu", async () => {
+  it('shows the unsure speech bubble when uninstall is chosen in the mode menu', async () => {
     await harness.installWithOwnFiles();
 
     const outcome = await harness.run([], {
@@ -101,85 +101,85 @@ describe("run: uninstall", () => {
       confirm: true,
     });
 
-    expect(outcome.stdout).toContain("Are you really sure?");
+    expect(outcome.stdout).toContain('Are you really sure?');
   });
 
-  it("stops without a terminal and removes nothing", async () => {
+  it('stops without a terminal and removes nothing', async () => {
     await harness.installWithOwnFiles();
 
-    const outcome = await harness.run(["--uninstall"], { terminal: false });
+    const outcome = await harness.run(['--uninstall'], { terminal: false });
 
     expect(outcome.code).toBe(EXIT_ERROR);
     expect(outcome.stderr).toContain(harness.messages().uninstallNoTerminal);
     await harness.expectExists(shippedEntries);
   });
 
-  it("stops without a terminal even on an empty project", async () => {
-    const outcome = await harness.run(["--uninstall"], { terminal: false });
+  it('stops without a terminal even on an empty project', async () => {
+    const outcome = await harness.run(['--uninstall'], { terminal: false });
 
     expect(outcome.code).toBe(EXIT_ERROR);
     expect(outcome.stderr).toContain(harness.messages().uninstallNoTerminal);
   });
 
-  it("reports that there is nothing to remove", async () => {
-    const outcome = await harness.run(["--uninstall"]);
+  it('reports that there is nothing to remove', async () => {
+    const outcome = await harness.run(['--uninstall']);
 
     expect(outcome.code).toBe(EXIT_OK);
     expect(outcome.asked).toEqual([]);
     expect(outcome.stdout).toContain(harness.messages().nothingToRemove);
-    expect(outcome.stdout).toContain("npm uninstall @yaawn/workflow");
+    expect(outcome.stdout).toContain('npm uninstall @yaawn/workflow');
     await harness.expectProjectEmpty();
   });
 
-  it("fails closed without a package name and removes nothing", async () => {
+  it('fails closed without a package name and removes nothing', async () => {
     await harness.installWithOwnFiles();
     await writeFile(
-      path.join(harness.packageRoot, "package.json"),
+      path.join(harness.packageRoot, 'package.json'),
       JSON.stringify({ version: FIXTURE_VERSION }),
     );
 
-    const outcome = await harness.run(["--uninstall"], { confirm: true });
+    const outcome = await harness.run(['--uninstall'], { confirm: true });
 
     expect(outcome.code).toBe(EXIT_ERROR);
-    expect(outcome.stderr).toContain("name");
+    expect(outcome.stderr).toContain('name');
     await harness.expectExists(shippedEntries);
   });
 
   it.each([AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX])(
-    "removes the %s links and the settings file",
+    'removes the %s links and the settings file',
     async (agent) => {
       await harness.installWithOwnFiles();
       expect(
-        (await harness.run(["--agent", agent], { mode: MODE_INSTALL })).code,
+        (await harness.run(['--agent', agent], { mode: MODE_INSTALL })).code,
       ).toBe(EXIT_OK);
 
-      const outcome = await harness.run(["--uninstall"], { confirm: true });
+      const outcome = await harness.run(['--uninstall'], { confirm: true });
 
       expect(outcome.code).toBe(EXIT_OK);
       await harness.expectRemoved([
-        ".claude/rules",
-        ".claude/skills",
-        ".vibe",
-        ".agents/skills/yaawn-a",
+        '.claude/rules',
+        '.claude/skills',
+        '.vibe',
+        '.agents/skills/yaawn-a',
         SETTINGS_PATH,
       ]);
       await harness.expectExists([...ownFiles, ...seededEntries]);
     },
   );
 
-  it("removes the Vibe skills link and leaves a legacy config untouched", async () => {
+  it('removes the Vibe skills link and leaves a legacy config untouched', async () => {
     const legacy = 'model = "x"\nskill_paths = [".yaawn/skills"]\n';
     await harness.installWithOwnFiles();
-    await harness.writeProjectFile(".vibe/config.toml", legacy);
+    await harness.writeProjectFile('.vibe/config.toml', legacy);
     expect(
-      (await harness.run(["--agent", "vibe"], { mode: MODE_INSTALL })).code,
+      (await harness.run(['--agent', 'vibe'], { mode: MODE_INSTALL })).code,
     ).toBe(EXIT_OK);
 
-    const outcome = await harness.run(["--uninstall"], { confirm: true });
+    const outcome = await harness.run(['--uninstall'], { confirm: true });
 
     expect(outcome.code).toBe(EXIT_OK);
-    await harness.expectRemoved([".vibe/skills", SETTINGS_PATH]);
+    await harness.expectRemoved(['.vibe/skills', SETTINGS_PATH]);
     await harness.expectExists(ownFiles);
-    expect(await harness.readProjectFile(".vibe/config.toml")).toBe(legacy);
+    expect(await harness.readProjectFile('.vibe/config.toml')).toBe(legacy);
   });
 });

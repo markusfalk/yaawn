@@ -1,5 +1,5 @@
-export { MissingLinkLayoutError, UnmanagedLinkError } from "./errors.js";
-export { linkAgents } from "./install.js";
+export { MissingLinkLayoutError, UnmanagedLinkError } from './errors.js';
+export { linkAgents } from './install.js';
 export {
   countLinkFailures,
   failureReason,
@@ -25,7 +25,7 @@ export {
   type OwnFileKeptResult,
   type OwnFileResult,
   type OwnFileSupersededResult,
-} from "./types.js";
+} from './types.js';
 export {
   findInstalledLinks,
   linkedAgents,
@@ -33,4 +33,4 @@ export {
   removeLinks,
   type LinkRemovalFailure,
   type LinkRemovalResult,
-} from "./uninstall.js";
+} from './uninstall.js';

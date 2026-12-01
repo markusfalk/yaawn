@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from 'vitest';
 import {
   AGENT_ANTIGRAVITY,
   AGENT_CLAUDE,
@@ -16,7 +16,7 @@ import {
   type ModelsSetting,
   type Section as SectionSpec,
   type SectionKind,
-} from "../config/index.js";
+} from '../config/index.js';
 import {
   ChecklistFormat,
   CommandFormat,
@@ -28,32 +28,32 @@ import {
   type Option,
   Section,
   UnusableRoleNameError,
-} from "./index.js";
+} from './index.js';
 
 function spec(kind: SectionKind): SectionSpec {
   return {
-    id: "test",
-    title: "Test",
-    description: "",
+    id: 'test',
+    title: 'Test',
+    description: '',
     kind,
-    targetFile: "",
-    placeholder: "",
+    targetFile: '',
+    placeholder: '',
     options: [],
-    default: "",
+    default: '',
   };
 }
 
 function textListSection(content: string, format: ListFormat, existing: readonly string[] = []): Section {
   return new Section(spec(KIND_TEXT_LIST), {
     existing,
-    file: { fileName: "file.md", path: "file.md", content, format },
+    file: { fileName: 'file.md', path: 'file.md', content, format },
   });
 }
 
 function rolesSection(existing: readonly string[] = []): Section {
   return new Section(spec(KIND_ROLES_LIST), {
     existing,
-    dir: { name: "roles", path: "/project/.yaawn/roles", filePath: (fileName) => `/project/.yaawn/roles/${fileName}` },
+    dir: { name: 'roles', path: '/project/.yaawn/roles', filePath: (fileName) => `/project/.yaawn/roles/${fileName}` },
   });
 }
 
@@ -61,40 +61,40 @@ function option(value: string): Option {
   return { value, label: value, selected: false };
 }
 
-describe("Section.add", () => {
-  it("accepts new items and rejects blank, duplicate and control-character items", () => {
-    const section = textListSection("", new CommandFormat(), ["npm test"]);
+describe('Section.add', () => {
+  it('accepts new items and rejects blank, duplicate and control-character items', () => {
+    const section = textListSection('', new CommandFormat(), ['npm test']);
 
-    section.add("npm run lint");
+    section.add('npm run lint');
 
-    expect(() => section.add("   ")).toThrow(EmptyItemError);
-    expect(() => section.add("`NPM TEST`")).toThrow(DuplicateItemError);
-    expect(() => section.add(" npm run Lint ")).toThrow(DuplicateItemError);
-    expect(() => section.add("rm\u001b[2J")).toThrow(ControlCharacterError);
-    expect(section.added).toEqual(["npm run lint"]);
+    expect(() => section.add('   ')).toThrow(EmptyItemError);
+    expect(() => section.add('`NPM TEST`')).toThrow(DuplicateItemError);
+    expect(() => section.add(' npm run Lint ')).toThrow(DuplicateItemError);
+    expect(() => section.add('rm\u001b[2J')).toThrow(ControlCharacterError);
+    expect(section.added).toEqual(['npm run lint']);
   });
 });
 
-describe("Section.setSelected", () => {
-  it("selects exactly the given values of a multiselect", () => {
-    const section = new Section(spec(KIND_MULTISELECT), { options: [option("css"), option("ts"), option("go")] });
+describe('Section.setSelected', () => {
+  it('selects exactly the given values of a multiselect', () => {
+    const section = new Section(spec(KIND_MULTISELECT), { options: [option('css'), option('ts'), option('go')] });
 
-    section.setSelected(["ts", "go"]);
-    expect(section.selectedValues()).toEqual(["ts", "go"]);
+    section.setSelected(['ts', 'go']);
+    expect(section.selectedValues()).toEqual(['ts', 'go']);
 
     section.setSelected([]);
     expect(section.selectedValues()).toEqual([]);
   });
 });
 
-describe("Section options-multiselect", () => {
+describe('Section options-multiselect', () => {
   function perspectivesSection(): Section {
     return new Section(spec(KIND_OPTIONS_MULTISELECT), {
       options: [
-        { value: "correctness", label: "Correctness & robustness", hint: "Also the plan check", selected: true },
-        { value: "security", label: "Security & privacy", hint: "", selected: true },
+        { value: 'correctness', label: 'Correctness & robustness', hint: 'Also the plan check', selected: true },
+        { value: 'security', label: 'Security & privacy', hint: '', selected: true },
       ],
-      note: "Read me first.",
+      note: 'Read me first.',
     });
   }
 
@@ -104,11 +104,11 @@ describe("Section options-multiselect", () => {
     expect(section.isOptionsMultiselect()).toBe(true);
     expect(section.hasOptions()).toBe(true);
     expect(section.isNumber()).toBe(false);
-    expect(section.options.map((choice) => choice.hint)).toEqual(["Also the plan check", ""]);
-    expect(section.note).toBe("Read me first.");
+    expect(section.options.map((choice) => choice.hint)).toEqual(['Also the plan check', '']);
+    expect(section.note).toBe('Read me first.');
   });
 
-  it("switches every option off when none is selected", () => {
+  it('switches every option off when none is selected', () => {
     const section = perspectivesSection();
 
     section.setSelected([]);
@@ -116,180 +116,180 @@ describe("Section options-multiselect", () => {
     expect(section.switches()).toEqual({ correctness: false, security: false });
   });
 
-  it("switches on exactly the selected options", () => {
+  it('switches on exactly the selected options', () => {
     const section = perspectivesSection();
 
-    section.setSelected(["security"]);
+    section.setSelected(['security']);
 
     expect(section.switches()).toEqual({ correctness: false, security: true });
   });
 });
 
-describe("Section number", () => {
+describe('Section number', () => {
   function cyclesSection(preset = 1): Section {
     return new Section(spec(KIND_NUMBER), { preset });
   }
 
-  it("is typed, not chosen from options, and shows its preset as current", () => {
+  it('is typed, not chosen from options, and shows its preset as current', () => {
     const section = cyclesSection();
 
     expect(section.isNumber()).toBe(true);
     expect(section.hasOptions()).toBe(false);
     expect(section.currentNumber()).toBe(1);
-    expect(section.note).toBe("");
+    expect(section.note).toBe('');
   });
 
-  it.each(["0", "-2", "1.5", "three", "1e3", "0x3", "+3", "9007199254740993"])(
-    "refuses %j as it is no whole number from 1",
+  it.each(['0', '-2', '1.5', 'three', '1e3', '0x3', '+3', '9007199254740993'])(
+    'refuses %j as it is no whole number from 1',
     (typed) => {
-      expect(cyclesSection().checkNumber(typed)).toEqual({ status: "invalid" });
+      expect(cyclesSection().checkNumber(typed)).toEqual({ status: 'invalid' });
     },
   );
 
   it.each([
-    ["3", 3],
-    [" 12 ", 12],
-    ["1", 1],
-  ])("accepts %j as %d", (typed, expected) => {
-    expect(cyclesSection().checkNumber(typed)).toEqual({ status: "accepted", value: expected });
+    ['3', 3],
+    [' 12 ', 12],
+    ['1', 1],
+  ])('accepts %j as %d', (typed, expected) => {
+    expect(cyclesSection().checkNumber(typed)).toEqual({ status: 'accepted', value: expected });
   });
 
-  it("takes a typed whole number and keeps the current one on an empty answer", () => {
+  it('takes a typed whole number and keeps the current one on an empty answer', () => {
     const section = cyclesSection(2);
 
-    section.setNumber("  ");
+    section.setNumber('  ');
     expect(section.currentNumber()).toBe(2);
-    section.setNumber("3");
+    section.setNumber('3');
     expect(section.currentNumber()).toBe(3);
   });
 
-  it("refuses an invalid number without changing the current one", () => {
+  it('refuses an invalid number without changing the current one', () => {
     const section = cyclesSection(2);
 
-    expect(() => section.setNumber("0")).toThrow(InvalidNumberError);
+    expect(() => section.setNumber('0')).toThrow(InvalidNumberError);
     expect(section.currentNumber()).toBe(2);
   });
 });
 
-describe("Section.updatedContent", () => {
-  it("appends the added items to the file content", () => {
-    const section = textListSection("# DoD\n", new ChecklistFormat());
+describe('Section.updatedContent', () => {
+  it('appends the added items to the file content', () => {
+    const section = textListSection('# DoD\n', new ChecklistFormat());
 
-    section.add("Docs updated");
+    section.add('Docs updated');
 
-    expect(section.updatedContent()).toBe("# DoD\n- [ ] Docs updated\n");
+    expect(section.updatedContent()).toBe('# DoD\n- [ ] Docs updated\n');
   });
 });
 
-describe("Section.checkRoleName", () => {
+describe('Section.checkRoleName', () => {
   it.each([
-    ["blank", "   ", { status: "empty" }],
-    ["escape sequence", "Owner\u001b[2J", { status: "control-character" }],
-    ["line break", "Product\nOwner", { status: "control-character" }],
-    ["no letter or digit", "???", { status: "unusable" }],
-    ["Windows device name", "CON", { status: "unusable" }],
-    ["existing role file", "Product Owner", { status: "duplicate", fileName: "product-owner.role.md" }],
-    ["existing role file by slug", "product_owner", { status: "duplicate", fileName: "product-owner.role.md" }],
+    ['blank', '   ', { status: 'empty' }],
+    ['escape sequence', 'Owner\u001b[2J', { status: 'control-character' }],
+    ['line break', 'Product\nOwner', { status: 'control-character' }],
+    ['no letter or digit', '???', { status: 'unusable' }],
+    ['Windows device name', 'CON', { status: 'unusable' }],
+    ['existing role file', 'Product Owner', { status: 'duplicate', fileName: 'product-owner.role.md' }],
+    ['existing role file by slug', 'product_owner', { status: 'duplicate', fileName: 'product-owner.role.md' }],
     [
-      "new role with a dash",
-      "  Product Owner - Lead ",
-      { status: "accepted", name: "Product Owner - Lead", fileName: "product-owner-lead.role.md" },
+      'new role with a dash',
+      '  Product Owner - Lead ',
+      { status: 'accepted', name: 'Product Owner - Lead', fileName: 'product-owner-lead.role.md' },
     ],
-  ])("checks a %s", (_name, name, expected) => {
-    expect(rolesSection(["product-owner.role.md"]).checkRoleName(name)).toEqual(expected);
+  ])('checks a %s', (_name, name, expected) => {
+    expect(rolesSection(['product-owner.role.md']).checkRoleName(name)).toEqual(expected);
   });
 
-  it("rejects a name whose file was added in this session", () => {
+  it('rejects a name whose file was added in this session', () => {
     const section = rolesSection();
 
-    section.addRole({ name: "Developer", description: "Writes code", goals: "" });
+    section.addRole({ name: 'Developer', description: 'Writes code', goals: '' });
 
-    expect(section.checkRoleName(" DEVELOPER ")).toEqual({ status: "duplicate", fileName: "developer.role.md" });
+    expect(section.checkRoleName(' DEVELOPER ')).toEqual({ status: 'duplicate', fileName: 'developer.role.md' });
   });
 });
 
-describe("Section.checkRoleText", () => {
+describe('Section.checkRoleText', () => {
   it.each([
-    ["empty", "", { status: "accepted", text: "" }],
-    ["dash", "  ship - fast ", { status: "accepted", text: "ship - fast" }],
-    ["control character", "ship\u0007fast", { status: "control-character" }],
-  ])("checks %s goals text", (_name, text, expected) => {
+    ['empty', '', { status: 'accepted', text: '' }],
+    ['dash', '  ship - fast ', { status: 'accepted', text: 'ship - fast' }],
+    ['control character', 'ship\u0007fast', { status: 'control-character' }],
+  ])('checks %s goals text', (_name, text, expected) => {
     expect(rolesSection().checkRoleText(text)).toEqual(expected);
   });
 });
 
-describe("Section.checkRoleDescription", () => {
+describe('Section.checkRoleDescription', () => {
   it.each([
-    ["empty", "", { status: "empty" }],
-    ["blank", "   ", { status: "empty" }],
-    ["dash", "  ships - fast ", { status: "accepted", text: "ships - fast" }],
-    ["control character", "ships\u0007fast", { status: "control-character" }],
-  ])("checks a %s description", (_name, text, expected) => {
+    ['empty', '', { status: 'empty' }],
+    ['blank', '   ', { status: 'empty' }],
+    ['dash', '  ships - fast ', { status: 'accepted', text: 'ships - fast' }],
+    ['control character', 'ships\u0007fast', { status: 'control-character' }],
+  ])('checks a %s description', (_name, text, expected) => {
     expect(rolesSection().checkRoleDescription(text)).toEqual(expected);
   });
 });
 
-describe("Section.addRole", () => {
-  it("keeps the trimmed role with dashes intact", () => {
+describe('Section.addRole', () => {
+  it('keeps the trimmed role with dashes intact', () => {
     const section = rolesSection();
 
-    section.addRole({ name: " Product Owner - Lead ", description: " Owns - the backlog ", goals: "" });
+    section.addRole({ name: ' Product Owner - Lead ', description: ' Owns - the backlog ', goals: '' });
 
-    expect(section.roles).toEqual([{ name: "Product Owner - Lead", description: "Owns - the backlog", goals: "" }]);
+    expect(section.roles).toEqual([{ name: 'Product Owner - Lead', description: 'Owns - the backlog', goals: '' }]);
   });
 
-  it("accepts empty goals", () => {
+  it('accepts empty goals', () => {
     const section = rolesSection();
 
-    section.addRole({ name: "Developer", description: "Writes code", goals: "   " });
+    section.addRole({ name: 'Developer', description: 'Writes code', goals: '   ' });
 
-    expect(section.roles).toEqual([{ name: "Developer", description: "Writes code", goals: "" }]);
+    expect(section.roles).toEqual([{ name: 'Developer', description: 'Writes code', goals: '' }]);
   });
 
   it.each([
-    ["an empty name", { name: " ", description: "Writes code", goals: "" }, EmptyItemError],
-    ["an empty description", { name: "Dev", description: "   ", goals: "" }, EmptyItemError],
-    ["an unusable name", { name: "---", description: "Writes code", goals: "" }, UnusableRoleNameError],
-    ["a device name", { name: "nul", description: "Writes code", goals: "" }, UnusableRoleNameError],
-    ["an existing role file", { name: "Product Owner", description: "Writes code", goals: "" }, DuplicateItemError],
-    ["a control character in the name", { name: "Dev\u0000", description: "Writes code", goals: "" }, ControlCharacterError],
-    ["a control character in the description", { name: "Dev", description: "a\u001bb", goals: "" }, ControlCharacterError],
-    ["a control character in the goals", { name: "Dev", description: "Writes code", goals: "a\u009bb" }, ControlCharacterError],
-  ])("rejects %s", (_name, role, expected) => {
-    const section = rolesSection(["product-owner.role.md"]);
+    ['an empty name', { name: ' ', description: 'Writes code', goals: '' }, EmptyItemError],
+    ['an empty description', { name: 'Dev', description: '   ', goals: '' }, EmptyItemError],
+    ['an unusable name', { name: '---', description: 'Writes code', goals: '' }, UnusableRoleNameError],
+    ['a device name', { name: 'nul', description: 'Writes code', goals: '' }, UnusableRoleNameError],
+    ['an existing role file', { name: 'Product Owner', description: 'Writes code', goals: '' }, DuplicateItemError],
+    ['a control character in the name', { name: 'Dev\u0000', description: 'Writes code', goals: '' }, ControlCharacterError],
+    ['a control character in the description', { name: 'Dev', description: 'a\u001bb', goals: '' }, ControlCharacterError],
+    ['a control character in the goals', { name: 'Dev', description: 'Writes code', goals: 'a\u009bb' }, ControlCharacterError],
+  ])('rejects %s', (_name, role, expected) => {
+    const section = rolesSection(['product-owner.role.md']);
 
     expect(() => section.addRole(role)).toThrow(expected);
     expect(section.roles).toEqual([]);
   });
 
-  it("names the clashing role file", () => {
-    const section = rolesSection(["product-owner.role.md"]);
+  it('names the clashing role file', () => {
+    const section = rolesSection(['product-owner.role.md']);
 
     let error: unknown;
     try {
-      section.addRole({ name: "Product-Owner", description: "Writes code", goals: "" });
+      section.addRole({ name: 'Product-Owner', description: 'Writes code', goals: '' });
     } catch (caught) {
       error = caught;
     }
 
     expect(error).toBeInstanceOf(DuplicateItemError);
-    expect((error as DuplicateItemError).item).toBe("product-owner.role.md");
+    expect((error as DuplicateItemError).item).toBe('product-owner.role.md');
   });
 
-  it("rejects a second role with the same file name", () => {
+  it('rejects a second role with the same file name', () => {
     const section = rolesSection();
-    section.addRole({ name: "Développeur", description: "Écrit du code", goals: "" });
+    section.addRole({ name: 'Développeur', description: 'Écrit du code', goals: '' });
 
-    expect(() => section.addRole({ name: "developpeur", description: "", goals: "" })).toThrow(DuplicateItemError);
+    expect(() => section.addRole({ name: 'developpeur', description: '', goals: '' })).toThrow(DuplicateItemError);
     expect(section.roles).toHaveLength(1);
   });
 });
 
 const MODEL_DEFAULTS: ModelDefaults = {
-  claude: { implement: "opus", summarize: "opus", review: "sonnet", fix: "opus", verify: "opus" },
-  vibe: { implement: "v-model", summarize: "v-model", review: "v-model", fix: "v-model", verify: "v-model" },
-  codex: { implement: "c-implement", summarize: "c-summarize", review: "c-review", fix: "c-fix", verify: "c-verify" },
-  antigravity: { implement: "a-model", summarize: "a-model", review: "a-model", fix: "a-model", verify: "a-model" },
+  claude: { implement: 'opus', summarize: 'opus', review: 'sonnet', fix: 'opus', verify: 'opus' },
+  vibe: { implement: 'v-model', summarize: 'v-model', review: 'v-model', fix: 'v-model', verify: 'v-model' },
+  codex: { implement: 'c-implement', summarize: 'c-summarize', review: 'c-review', fix: 'c-fix', verify: 'c-verify' },
+  antigravity: { implement: 'a-model', summarize: 'a-model', review: 'a-model', fix: 'a-model', verify: 'a-model' },
 };
 
 const STAGE_AGENT_OPTIONS = [AGENT_CLAUDE, AGENT_VIBE, AGENT_CODEX, AGENT_ANTIGRAVITY].map(option);
@@ -310,36 +310,36 @@ function modelsSection(previous?: ModelsSetting): Section {
   });
 }
 
-describe("Section stage agents", () => {
-  it("is a stage-choices section", () => {
+describe('Section stage agents', () => {
+  it('is a stage-choices section', () => {
     expect(modelsSection().isStageChoices()).toBe(true);
   });
 
-  it("preselects only a saved agent that is still an option", () => {
+  it('preselects only a saved agent that is still an option', () => {
     const section = new Section(spec(KIND_STAGE_CHOICES), {
       options: [option(AGENT_CLAUDE)],
       previousAgents: { implement: AGENT_CLAUDE, review: AGENT_CODEX },
     });
 
-    expect(section.preselectedAgent("implement")).toBe(AGENT_CLAUDE);
-    expect(section.preselectedAgent("review")).toBeUndefined();
-    expect(section.preselectedAgent("fix")).toBeUndefined();
+    expect(section.preselectedAgent('implement')).toBe(AGENT_CLAUDE);
+    expect(section.preselectedAgent('review')).toBeUndefined();
+    expect(section.preselectedAgent('fix')).toBeUndefined();
   });
 
-  it("takes only an offered agent per stage and chooses the agent of every stage that has one", () => {
+  it('takes only an offered agent per stage and chooses the agent of every stage that has one', () => {
     const section = new Section(spec(KIND_STAGE_CHOICES), {
       options: [option(AGENT_CLAUDE), option(AGENT_VIBE)],
       previousAgents: { fix: AGENT_VIBE },
     });
 
-    section.setStageAgent("implement", AGENT_CLAUDE);
-    section.setStageAgent("review", AGENT_CODEX);
-    section.setStageAgent("summarize", "nope");
+    section.setStageAgent('implement', AGENT_CLAUDE);
+    section.setStageAgent('review', AGENT_CODEX);
+    section.setStageAgent('summarize', 'nope');
 
     expect(section.chosenAgents()).toEqual({ implement: AGENT_CLAUDE, fix: AGENT_VIBE });
   });
 
-  it("brings back an option an earlier narrowing dropped", () => {
+  it('brings back an option an earlier narrowing dropped', () => {
     const section = new Section(spec(KIND_STAGE_CHOICES), { options: STAGE_AGENT_OPTIONS });
 
     section.keepOptions([AGENT_CODEX]);
@@ -348,70 +348,70 @@ describe("Section stage agents", () => {
     expect(section.options.map((offered) => offered.value)).toEqual([AGENT_CLAUDE, AGENT_CODEX]);
   });
 
-  it("falls back to the saved agent once the agent chosen in this run is no longer an option", () => {
+  it('falls back to the saved agent once the agent chosen in this run is no longer an option', () => {
     const section = new Section(spec(KIND_STAGE_CHOICES), {
       options: STAGE_AGENT_OPTIONS,
       previousAgents: { implement: AGENT_CODEX },
     });
-    section.setStageAgent("implement", AGENT_CLAUDE);
+    section.setStageAgent('implement', AGENT_CLAUDE);
 
     section.keepOptions([AGENT_CODEX]);
 
-    expect(section.stageAgent("implement")).toBe(AGENT_CODEX);
+    expect(section.stageAgent('implement')).toBe(AGENT_CODEX);
   });
 });
 
-describe("Section models", () => {
-  it("asks the models with default models", () => {
+describe('Section models', () => {
+  it('asks the models with default models', () => {
     expect(modelsSection().asksModels()).toBe(true);
   });
 
-  it("does not ask the models without default models", () => {
+  it('does not ask the models without default models', () => {
     expect(new Section(spec(KIND_STAGE_CHOICES), { options: STAGE_AGENT_OPTIONS }).asksModels()).toBe(false);
   });
 
   it("shows the stage agent's default model as current", () => {
     const section = modelsSection();
 
-    expect(section.currentModel("review")).toBe("c-review");
+    expect(section.currentModel('review')).toBe('c-review');
 
-    section.setStageAgent("review", AGENT_CLAUDE);
+    section.setStageAgent('review', AGENT_CLAUDE);
 
-    expect(section.defaultModel("review")).toBe("sonnet");
-    expect(section.currentModel("review")).toBe("sonnet");
+    expect(section.defaultModel('review')).toBe('sonnet');
+    expect(section.currentModel('review')).toBe('sonnet');
   });
 
-  it("shows a previously saved model as current", () => {
-    const section = modelsSection({ review: "saved-review" });
+  it('shows a previously saved model as current', () => {
+    const section = modelsSection({ review: 'saved-review' });
 
-    expect(section.currentModel("review")).toBe("saved-review");
-    expect(section.currentModel("fix")).toBe("c-fix");
+    expect(section.currentModel('review')).toBe('saved-review');
+    expect(section.currentModel('fix')).toBe('c-fix');
   });
 
-  it("keeps the current model on an empty answer and takes any other name unchecked", () => {
-    const section = modelsSection({ review: "saved-review" });
+  it('keeps the current model on an empty answer and takes any other name unchecked', () => {
+    const section = modelsSection({ review: 'saved-review' });
 
-    section.setModel("review", "   ");
-    section.setModel("fix", " no-such-model ");
+    section.setModel('review', '   ');
+    section.setModel('fix', ' no-such-model ');
 
-    expect(section.currentModel("review")).toBe("saved-review");
-    expect(section.currentModel("fix")).toBe("no-such-model");
+    expect(section.currentModel('review')).toBe('saved-review');
+    expect(section.currentModel('fix')).toBe('no-such-model');
   });
 
   it("chooses only the models that differ from the stage agent's defaults", () => {
-    const section = modelsSection({ review: "saved-review", fix: "c-fix" });
+    const section = modelsSection({ review: 'saved-review', fix: 'c-fix' });
 
-    section.setModel("implement", "my-model");
-    section.setModel("verify", "c-verify");
+    section.setModel('implement', 'my-model');
+    section.setModel('verify', 'c-verify');
 
-    expect(section.chosenModels()).toEqual({ implement: "my-model", review: "saved-review" });
+    expect(section.chosenModels()).toEqual({ implement: 'my-model', review: 'saved-review' });
   });
 });
 
 const EFFORT_DEFAULTS: EffortDefaults = {
-  claude: { implement: "high", summarize: "high", review: "high", fix: "high", verify: "high" },
-  codex: { implement: "high", summarize: "medium", review: "medium", fix: "high", verify: "medium" },
-  antigravity: { implement: "high", summarize: "medium", review: "low", fix: "high", verify: "high" },
+  claude: { implement: 'high', summarize: 'high', review: 'high', fix: 'high', verify: 'high' },
+  codex: { implement: 'high', summarize: 'medium', review: 'medium', fix: 'high', verify: 'medium' },
+  antigravity: { implement: 'high', summarize: 'medium', review: 'low', fix: 'high', verify: 'high' },
 };
 
 function effortSection(previous?: EffortSetting): Section {
@@ -423,95 +423,95 @@ function effortSection(previous?: EffortSetting): Section {
   });
 }
 
-describe("Section effort", () => {
-  it("asks the effort of a stage whose agent takes one", () => {
-    expect(effortSection().asksEffort("review")).toBe(true);
+describe('Section effort', () => {
+  it('asks the effort of a stage whose agent takes one', () => {
+    expect(effortSection().asksEffort('review')).toBe(true);
   });
 
-  it("asks the effort of a stage run by antigravity", () => {
+  it('asks the effort of a stage run by antigravity', () => {
     const section = effortSection();
-    section.setStageAgent("review", AGENT_ANTIGRAVITY);
+    section.setStageAgent('review', AGENT_ANTIGRAVITY);
 
-    expect(section.asksEffort("review")).toBe(true);
+    expect(section.asksEffort('review')).toBe(true);
   });
 
   it("shows antigravity's default effort for its stage", () => {
     const section = effortSection();
-    section.setStageAgent("review", AGENT_ANTIGRAVITY);
+    section.setStageAgent('review', AGENT_ANTIGRAVITY);
 
-    expect(section.currentEffort("review")).toBe("low");
+    expect(section.currentEffort('review')).toBe('low');
   });
 
-  it("does not ask the effort of a stage whose agent takes none", () => {
+  it('does not ask the effort of a stage whose agent takes none', () => {
     const section = effortSection();
-    section.setStageAgent("fix", AGENT_VIBE);
+    section.setStageAgent('fix', AGENT_VIBE);
 
-    expect(section.asksEffort("fix")).toBe(false);
+    expect(section.asksEffort('fix')).toBe(false);
   });
 
   it("shows the stage agent's default effort", () => {
     const section = effortSection();
 
-    expect(section.currentEffort("review")).toBe("medium");
-    section.setStageAgent("review", AGENT_CLAUDE);
-    expect(section.currentEffort("review")).toBe("high");
-    section.setStageAgent("review", AGENT_VIBE);
-    expect(section.defaultEffort("review")).toBe("");
+    expect(section.currentEffort('review')).toBe('medium');
+    section.setStageAgent('review', AGENT_CLAUDE);
+    expect(section.currentEffort('review')).toBe('high');
+    section.setStageAgent('review', AGENT_VIBE);
+    expect(section.defaultEffort('review')).toBe('');
   });
 
-  it("shows the effort a session runs with: saved for the current model, else saved for the stage", () => {
+  it('shows the effort a session runs with: saved for the current model, else saved for the stage', () => {
     const section = effortSection({
-      review: { default: "low", models: { "c-review": "xhigh", other: "high" } },
-      fix: { default: "low", models: { other: "high" } },
+      review: { default: 'low', models: { 'c-review': 'xhigh', other: 'high' } },
+      fix: { default: 'low', models: { other: 'high' } },
     });
 
-    expect(section.currentEffort("review")).toBe("xhigh");
-    expect(section.currentEffort("fix")).toBe("low");
-    section.setModel("fix", "other");
-    expect(section.currentEffort("fix")).toBe("high");
+    expect(section.currentEffort('review')).toBe('xhigh');
+    expect(section.currentEffort('fix')).toBe('low');
+    section.setModel('fix', 'other');
+    expect(section.currentEffort('fix')).toBe('high');
   });
 
-  it("ignores a saved model effort for a model named like an Object member", () => {
+  it('ignores a saved model effort for a model named like an Object member', () => {
     const section = effortSection();
-    section.setModel("review", "toString");
+    section.setModel('review', 'toString');
 
-    expect(section.currentEffort("review")).toBe("medium");
+    expect(section.currentEffort('review')).toBe('medium');
   });
 
-  it("keeps the current effort on an empty answer and takes any other level unchecked", () => {
-    const section = effortSection({ review: { default: "low" } });
+  it('keeps the current effort on an empty answer and takes any other level unchecked', () => {
+    const section = effortSection({ review: { default: 'low' } });
 
-    section.setEffort("review", "  ");
-    section.setEffort("fix", " no-such-level ");
+    section.setEffort('review', '  ');
+    section.setEffort('fix', ' no-such-level ');
 
-    expect(section.currentEffort("review")).toBe("low");
-    expect(section.currentEffort("fix")).toBe("no-such-level");
+    expect(section.currentEffort('review')).toBe('low');
+    expect(section.currentEffort('fix')).toBe('no-such-level');
   });
 
   it("saves a kept model effort as the stage's effort, as it stands for the current model", () => {
     const section = effortSection({
-      review: { models: { "c-review": "xhigh" } },
+      review: { models: { 'c-review': 'xhigh' } },
     });
 
     expect(section.chosenEffort()).toEqual({
-      review: { default: "xhigh" },
+      review: { default: 'xhigh' },
     });
   });
 
   it("chooses only the efforts that differ from the defaults and keeps other models' saved efforts", () => {
     const section = effortSection({
-      review: { models: { "c-review": "low", other: "high" } },
-      fix: { default: "low", models: { "c-fix": "xhigh" } },
+      review: { models: { 'c-review': 'low', other: 'high' } },
+      fix: { default: 'low', models: { 'c-fix': 'xhigh' } },
     });
 
-    section.setEffort("implement", "high");
-    section.setEffort("summarize", "xhigh");
-    section.setEffort("review", "medium");
-    section.setEffort("fix", "high");
+    section.setEffort('implement', 'high');
+    section.setEffort('summarize', 'xhigh');
+    section.setEffort('review', 'medium');
+    section.setEffort('fix', 'high');
 
     expect(section.chosenEffort()).toEqual({
-      summarize: { default: "xhigh" },
-      review: { models: { other: "high" } },
+      summarize: { default: 'xhigh' },
+      review: { models: { other: 'high' } },
     });
   });
 });

@@ -1,11 +1,11 @@
-import { issueRefs } from "../../../lib/yaawn-issues.js";
+import { issueRefs } from '../../../lib/yaawn-issues.js';
 import {
   type Lane,
   allCompatibleGroups,
   conflictGraph,
   laneOwners,
   sharedFilePairs,
-} from "./groups.js";
+} from './groups.js';
 
 // Conflicts between the lanes of one launch: shared targets, shared files
 // and dependencies across lanes.
@@ -13,7 +13,7 @@ import {
 function fileConflicts(lanes: Lane[]): string[] {
   return sharedFilePairs(lanes).map(
     ({ first, second, files }) =>
-      `lanes #${first.issue} and #${second.issue} both change: ${files.join(", ")}`,
+      `lanes #${first.issue} and #${second.issue} both change: ${files.join(', ')}`,
   );
 }
 
@@ -63,21 +63,21 @@ export function printCompatibleSuggestion(lanes: Lane[], conflicts: string[]): v
   // Groups of 2+ are the useful "run together" suggestions; singletons are
   // just issues that can run alone (always possible, not informative here).
   const groups = allGroups.filter((group) => group.length >= 2);
-  console.log("");
+  console.log('');
   if (groups.length === 0) {
     console.log(
-      "No two issues can be implemented together (all conflict pairwise).",
+      'No two issues can be implemented together (all conflict pairwise).',
     );
-    console.log("Run them one at a time:");
+    console.log('Run them one at a time:');
     lanes.forEach((lane) =>
       console.log(`  /yaawn-implement ${lane.issue}`),
     );
   } else {
     console.log(
-      "These groups can be implemented together (no shared files within a group):",
+      'These groups can be implemented together (no shared files within a group):',
     );
     groups.forEach((group) =>
-      console.log(`  /yaawn-implement ${group.join(", ")}`),
+      console.log(`  /yaawn-implement ${group.join(', ')}`),
     );
   }
 }

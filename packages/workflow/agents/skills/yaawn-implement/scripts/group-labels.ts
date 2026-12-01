@@ -1,6 +1,6 @@
-import { errorMessage } from "../../../lib/yaawn-errors.js";
-import { gh } from "../../../lib/yaawn-gh.js";
-import { type BlockingGraph, fetchBlocking } from "../../../lib/yaawn-issues.js";
+import { errorMessage } from '../../../lib/yaawn-errors.js';
+import { gh } from '../../../lib/yaawn-gh.js';
+import { type BlockingGraph, fetchBlocking } from '../../../lib/yaawn-issues.js';
 import {
   type LabelAction,
   addLabel,
@@ -9,16 +9,16 @@ import {
   groupLabelRemovals,
   removeGroupLabels,
   removeLabel,
-} from "../../../lib/yaawn-labels.js";
+} from '../../../lib/yaawn-labels.js';
 import {
   type ImplementationGroup,
   type Lane,
   assignGroups,
   groupsOf,
   labelActions,
-} from "./groups.js";
-import { issueListLimit, readyLaneIssues, resolvedLane } from "./lanes.js";
-import type { LaunchRequest } from "./launch-request.js";
+} from './groups.js';
+import { issueListLimit, readyLaneIssues, resolvedLane } from './lanes.js';
+import type { LaunchRequest } from './launch-request.js';
 
 // Labels the implementation groups on GitHub at the start of a --ready or
 // multi-issue run.
@@ -38,13 +38,13 @@ const isIssueNumber = (value: unknown): value is number =>
 async function openIssues(): Promise<OpenIssue[]> {
   const raw = JSON.parse(
     await gh([
-      "issue",
-      "list",
-      "--state",
-      "open",
-      "--json",
-      "number,labels",
-      "--limit",
+      'issue',
+      'list',
+      '--state',
+      'open',
+      '--json',
+      'number,labels',
+      '--limit',
       issueListLimit,
     ]),
   ) as unknown;
@@ -87,10 +87,10 @@ async function readyLanes(
 async function applyLabelActions(actions: LabelAction[]): Promise<void> {
   for (const { issue, label, kind } of actions) {
     try {
-      if (kind === "add") await addLabel(issue, label);
+      if (kind === 'add') await addLabel(issue, label);
       else await removeLabel(issue, label);
       console.log(
-        `${kind === "add" ? "added" : "removed"} label "${label}" on #${issue}`,
+        `${kind === 'add' ? 'added' : 'removed'} label "${label}" on #${issue}`,
       );
     } catch (error) {
       console.log(

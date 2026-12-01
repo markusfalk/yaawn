@@ -1,5 +1,5 @@
-import { errorMessage } from "../../../lib/yaawn-errors.js";
-import type { Issue } from "../../../lib/yaawn-issues.js";
+import { errorMessage } from '../../../lib/yaawn-errors.js';
+import type { Issue } from '../../../lib/yaawn-issues.js';
 import {
   type MainMergeConflict,
   type MainMergeLane,
@@ -12,31 +12,31 @@ import {
   filesInOneLine,
   isBehindMain,
   mergeMain,
-} from "../../../lib/yaawn-main-merge.js";
-import { plansDir, progressPath } from "../../../lib/yaawn-paths.js";
-import { reviewBase } from "./review-diff.js";
-import { withoutControlCharacters } from "../../../lib/yaawn-step-push.js";
-import { filesToChange } from "./groups.js";
-import { putBack, readSavedFile } from "./guarded-repair.js";
+} from '../../../lib/yaawn-main-merge.js';
+import { plansDir, progressPath } from '../../../lib/yaawn-paths.js';
+import { reviewBase } from './review-diff.js';
+import { withoutControlCharacters } from '../../../lib/yaawn-step-push.js';
+import { filesToChange } from './groups.js';
+import { putBack, readSavedFile } from './guarded-repair.js';
 import {
   type RepairSnapshot,
   checkRepair,
   restoreRepairSnapshot,
   takeRepairSnapshot,
-} from "./repair-guard.js";
-import type { MainSyncOutcome } from "./repair-loop.js";
+} from './repair-guard.js';
+import type { MainSyncOutcome } from './repair-loop.js';
 import {
   type ConflictStage,
   reviewReportPath,
   reviewStatePath,
-} from "./session-files.js";
+} from './session-files.js';
 import {
   type SessionHandle,
   type SessionSpec,
   conflictSession,
-} from "./session-specs.js";
-import { recordExitCode, runSession } from "./sessions.js";
-import { recordBlocker } from "./unblock.js";
+} from './session-specs.js';
+import { recordExitCode, runSession } from './sessions.js';
+import { recordBlocker } from './unblock.js';
 
 // Brings the remote default branch into the issue branch after a failed try
 // of the implement, fix, or verify stage, before a repair session: a fetch
@@ -61,7 +61,7 @@ export function reviewBaseOf(handle: SessionHandle): string {
   return reviewBase(fetched.ref ?? null);
 }
 
-export type MainSyncEnd = "skipped" | "merged" | "resolved" | "failed";
+export type MainSyncEnd = 'skipped' | 'merged' | 'resolved' | 'failed';
 
 // Why a lane's merge ran, as its conflict session reads it (#164).
 export const laneConflictReason =
@@ -75,20 +75,20 @@ interface SavedStageFile {
 
 // What the run itself writes while a conflict session runs (transcripts,
 // usage, the lane metrics, the guard's diff) — never the session's change.
-const runFileDirs = [`${plansDir}/`, ".yaawn/metrics/"];
+const runFileDirs = [`${plansDir}/`, '.yaawn/metrics/'];
 
 // Why the run could not commit the merge, as part of one tail line.
 function resolutionProblem(commit: ResolvedMergeCommit): string | null {
   switch (commit.kind) {
-    case "committed":
+    case 'committed':
       return null;
-    case "markers-remain":
+    case 'markers-remain':
       return `conflict markers remain in ${filesInOneLine(commit.files)}`;
-    case "other-files-changed":
+    case 'other-files-changed':
       return `the conflict session changed other files: ${filesInOneLine(commit.files)}`;
-    case "unreadable":
+    case 'unreadable':
       return `the run could not read ${filesInOneLine(commit.files)}`;
-    case "failed":
+    case 'failed':
       return `the merge commit failed: ${commit.reason}`;
   }
 }
@@ -127,7 +127,7 @@ export class BehindMainCheck {
     stop: StopReason,
   ): Promise<MainSyncOutcome<StopReason>> {
     const end = await this.bringInMain(conflictSession, true);
-    return end === "failed" ? { end: "stopped", reason: stop } : { end };
+    return end === 'failed' ? { end: 'stopped', reason: stop } : { end };
   }
 
   // Brings main in before the stage's first try, so the stage — and the
@@ -155,24 +155,24 @@ export class BehindMainCheck {
   ): Promise<MainSyncEnd> {
     const lane = this.lane();
     const fetched = fetchMain(lane);
-    if (fetched.kind === "skip") {
-      if (fetched.reason !== "no remote")
+    if (fetched.kind === 'skip') {
+      if (fetched.reason !== 'no remote')
         this.note(`main not checked: ${fetched.reason}`);
-      return "skipped";
+      return 'skipped';
     }
-    if (!this.isBehind(lane, fetched.ref)) return "skipped";
+    if (!this.isBehind(lane, fetched.ref)) return 'skipped';
     const work = commitLaneWork(lane);
-    if (work.kind === "failed") {
+    if (work.kind === 'failed') {
       this.note(`main not merged: committing the lane's work failed: ${work.reason}`);
-      return "skipped";
+      return 'skipped';
     }
     const merge = mergeMain(lane, fetched.ref);
-    if (merge.kind === "up-to-date") return "skipped";
-    if (merge.kind === "merged") {
-      this.note("merged main into the branch; the stage runs again");
-      return "merged";
+    if (merge.kind === 'up-to-date') return 'skipped';
+    if (merge.kind === 'merged') {
+      this.note('merged main into the branch; the stage runs again');
+      return 'merged';
     }
-    if (merge.kind === "failed") return this.mergeFailed(lane, merge.reason);
+    if (merge.kind === 'failed') return this.mergeFailed(lane, merge.reason);
     return this.resolve(lane, merge, conflictSession, required);
   }
 
@@ -189,14 +189,14 @@ export class BehindMainCheck {
   // in progress must not stay under the next repair session.
   private mergeFailed(lane: MainMergeLane, reason: string): MainSyncEnd {
     const leftover = abortLeftoverMerge(lane);
-    if (leftover.kind !== "failed") {
+    if (leftover.kind !== 'failed') {
       this.note(`main not merged: ${reason}`);
-      return "skipped";
+      return 'skipped';
     }
     this.tail.push(
       `${this.stage} failed: merging main failed: ${reason}; the merge could not be aborted: ${leftover.reason}`,
     );
-    return "failed";
+    return 'failed';
   }
 
   // One conflict session, numbered <session> among the stage's repair
@@ -209,7 +209,7 @@ export class BehindMainCheck {
   ): Promise<MainSyncEnd> {
     const files = filesInOneLine(conflict.files);
     if (session === null)
-      return this.abandon(lane, conflict, "no repair session left to resolve them", required);
+      return this.abandon(lane, conflict, 'no repair session left to resolve them', required);
     this.conflicts += 1;
     const spec = conflictSession(
       this.target,
@@ -226,7 +226,7 @@ export class BehindMainCheck {
     }
     if (problem !== null) return this.abandon(lane, conflict, problem, required);
     this.note(`${spec.label} resolved the conflicts with main in ${files}; the run committed the merge`);
-    return "resolved";
+    return 'resolved';
   }
 
   // Null once the run committed the merge; else why it could not, with the
@@ -270,8 +270,8 @@ export class BehindMainCheck {
       allowedFiles: filesToChange(this.target).files,
     });
     if (guard.undone)
-      return `the conflict session was undone: it ${guard.violations.join("; ")}`;
-    if (code === null) return "the conflict session did not complete";
+      return `the conflict session was undone: it ${guard.violations.join('; ')}`;
+    if (code === null) return 'the conflict session did not complete';
     return resolutionProblem(
       commitResolvedMerge(lane, conflict, this.isRunFile),
     );
@@ -285,7 +285,7 @@ export class BehindMainCheck {
     try {
       restoreRepairSnapshot(snapshot);
       saved.forEach(({ file, content }) => putBack(file, content));
-      return "";
+      return '';
     } catch (error) {
       return `; the session's changes could not be undone: ${this.oneLine(errorMessage(error))}`;
     }
@@ -299,25 +299,25 @@ export class BehindMainCheck {
   ): MainSyncEnd {
     const aborted = abortMerge(lane);
     const merge =
-      aborted.kind === "aborted"
-        ? "the merge was aborted"
+      aborted.kind === 'aborted'
+        ? 'the merge was aborted'
         : `the merge could not be aborted: ${aborted.reason}`;
-    if (!required && aborted.kind === "aborted") {
+    if (!required && aborted.kind === 'aborted') {
       this.note(
         `main not merged: conflicts in ${filesInOneLine(conflict.files)} — ${why}; ${merge}; /yaawn-verify resolves them`,
       );
-      return "skipped";
+      return 'skipped';
     }
     this.tail.push(
       `${this.stage} failed: merging main conflicts in ${filesInOneLine(conflict.files)} — ${why}; ${merge}`,
     );
     recordBlocker(this.handle, this.target.number, {
-      kind: "conflict",
+      kind: 'conflict',
       files: conflict.files,
       ref: conflict.ref,
-      aborted: aborted.kind === "aborted",
+      aborted: aborted.kind === 'aborted',
     });
-    return "failed";
+    return 'failed';
   }
 
   private note(line: string): void {

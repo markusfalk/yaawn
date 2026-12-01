@@ -1,8 +1,8 @@
-import fs from "node:fs";
-import { LoadError, ValidationError } from "./errors.js";
+import fs from 'node:fs';
+import { LoadError, ValidationError } from './errors.js';
 
 /** Field name used for problems with the document as a whole. */
-export const DOCUMENT_FIELD = "document";
+export const DOCUMENT_FIELD = 'document';
 
 export type JsonObject = Readonly<Record<string, unknown>>;
 export type JsonReader<T> = (value: unknown, at: JsonLocation) => T;
@@ -11,11 +11,11 @@ export type JsonReader<T> = (value: unknown, at: JsonLocation) => T;
 export class JsonLocation {
   constructor(
     readonly file: string,
-    readonly field = "",
+    readonly field = '',
   ) {}
 
   key(name: string): JsonLocation {
-    return new JsonLocation(this.file, this.field === "" ? name : `${this.field}.${name}`);
+    return new JsonLocation(this.file, this.field === '' ? name : `${this.field}.${name}`);
   }
 
   index(position: number): JsonLocation {
@@ -23,7 +23,7 @@ export class JsonLocation {
   }
 
   error(problem: string): ValidationError {
-    return new ValidationError(this.file, this.field === "" ? DOCUMENT_FIELD : this.field, problem);
+    return new ValidationError(this.file, this.field === '' ? DOCUMENT_FIELD : this.field, problem);
   }
 }
 
@@ -33,13 +33,13 @@ export function readJsonDocument(filePath: string, file: string): unknown {
   try {
     return JSON.parse(text) as unknown;
   } catch {
-    throw new ValidationError(file, DOCUMENT_FIELD, "must contain exactly one valid JSON value");
+    throw new ValidationError(file, DOCUMENT_FIELD, 'must contain exactly one valid JSON value');
   }
 }
 
 function readText(filePath: string, file: string): string {
   try {
-    return fs.readFileSync(filePath, "utf8");
+    return fs.readFileSync(filePath, 'utf8');
   } catch (error) {
     throw new LoadError(file, error);
   }
@@ -50,29 +50,29 @@ export function readStrictObject(value: unknown, at: JsonLocation, allowedKeys: 
   const object = readObject(value, at);
   const unknownKey = Object.keys(object).find((key) => !allowedKeys.includes(key));
   if (unknownKey !== undefined) {
-    throw at.key(unknownKey).error("is not an allowed key");
+    throw at.key(unknownKey).error('is not an allowed key');
   }
   return object;
 }
 
 /** Reads an object with arbitrary keys. */
 export function readObject(value: unknown, at: JsonLocation): JsonObject {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw at.error(typeProblem("an object", value));
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw at.error(typeProblem('an object', value));
   }
   return value as JsonObject;
 }
 
 export function readString(value: unknown, at: JsonLocation): string {
-  if (typeof value !== "string") {
-    throw at.error(typeProblem("a string", value));
+  if (typeof value !== 'string') {
+    throw at.error(typeProblem('a string', value));
   }
   return value;
 }
 
 export function readArray<T>(value: unknown, at: JsonLocation, readItem: JsonReader<T>): readonly T[] {
   if (!Array.isArray(value)) {
-    throw at.error(typeProblem("an array", value));
+    throw at.error(typeProblem('an array', value));
   }
   return value.map((item: unknown, position) => readItem(item, at.index(position)));
 }
@@ -97,7 +97,7 @@ function readRecord<T>(value: unknown, at: JsonLocation, readEntry: JsonReader<T
 /** Reads a key that must be present. */
 export function required<T>(object: JsonObject, key: string, at: JsonLocation, read: JsonReader<T>): T {
   if (!Object.hasOwn(object, key)) {
-    throw at.key(key).error("is required");
+    throw at.key(key).error('is required');
   }
   return read(object[key], at.key(key));
 }
@@ -130,10 +130,10 @@ function typeProblem(expected: string, value: unknown): string {
 
 function describeKind(value: unknown): string {
   if (value === null) {
-    return "null";
+    return 'null';
   }
   if (Array.isArray(value)) {
-    return "an array";
+    return 'an array';
   }
-  return typeof value === "object" ? "an object" : `a ${typeof value}`;
+  return typeof value === 'object' ? 'an object' : `a ${typeof value}`;
 }

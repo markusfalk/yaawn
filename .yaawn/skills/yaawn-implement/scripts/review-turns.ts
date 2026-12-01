@@ -1,9 +1,9 @@
-import type { ReviewPerspective } from "../../../lib/yaawn-review-perspectives.js";
-import type { FixCounts } from "./review-report.js";
-import type { ReviewEnd, ReviewState, StoredTurn } from "./review-state.js";
-import type { ReviewTurn } from "./session-files.js";
-import type { FixTurn, ReviewedTurn } from "./session-specs.js";
-import { notRunReasons } from "./stage-progress.js";
+import type { ReviewPerspective } from '../../../lib/yaawn-review-perspectives.js';
+import type { FixCounts } from './review-report.js';
+import type { ReviewEnd, ReviewState, StoredTurn } from './review-state.js';
+import type { ReviewTurn } from './session-files.js';
+import type { FixTurn, ReviewedTurn } from './session-specs.js';
+import { notRunReasons } from './stage-progress.js';
 
 // The review's cycles: per cycle every switched-on perspective takes its
 // turn in list order — its review, then the fix of what it raised — until a
@@ -12,7 +12,7 @@ import { notRunReasons } from "./stage-progress.js";
 // stored after every step, so a relaunch continues at the first turn that
 // is not finished (Design Decision 48).
 
-export type ChangeFound = "change" | "no change" | "failed";
+export type ChangeFound = 'change' | 'no change' | 'failed';
 
 // What a turn needs from the lane; null, false, or "failed" means the lane
 // stopped and recorded why.
@@ -32,36 +32,36 @@ export interface ReviewSettings {
 }
 
 export type ReviewEnding =
-  | { kind: "clean" }
-  | { kind: "configured" }
-  | { kind: "unchanged"; rejected: number }
-  | { kind: "nothing to review" }
-  | { kind: "switched off" };
+  | { kind: 'clean' }
+  | { kind: 'configured' }
+  | { kind: 'unchanged'; rejected: number }
+  | { kind: 'nothing to review' }
+  | { kind: 'switched off' };
 
-export type ReviewRun = { kind: "failed" } | ({ kind: "ended" } & ReviewEnd);
+export type ReviewRun = { kind: 'failed' } | ({ kind: 'ended' } & ReviewEnd);
 
 interface TurnOutcome {
   raised: boolean;
   rejected: number;
 }
 
-const failed: ReviewRun = { kind: "failed" };
+const failed: ReviewRun = { kind: 'failed' };
 
-const ended = (end: ReviewEnd): ReviewRun => ({ kind: "ended", ...end });
+const ended = (end: ReviewEnd): ReviewRun => ({ kind: 'ended', ...end });
 
 // Run-written only: the rejected count is the run's own number, so no
 // session text reaches the ending.
 export function endingText(ending: ReviewEnding): string {
   switch (ending.kind) {
-    case "clean":
-      return "clean";
-    case "configured":
-      return "at the configured number";
-    case "unchanged":
+    case 'clean':
+      return 'clean';
+    case 'configured':
+      return 'at the configured number';
+    case 'unchanged':
       return `nothing changed since the last review, ${ending.rejected} findings rejected`;
-    case "nothing to review":
+    case 'nothing to review':
       return notRunReasons.nothingToReview;
-    case "switched off":
+    case 'switched off':
       return notRunReasons.switchedOff;
   }
 }
@@ -102,7 +102,7 @@ const withTurn = (turns: StoredTurn[], turn: StoredTurn): StoredTurn[] =>
 const emptyTurn = (
   { perspective, cycle }: ReviewTurn,
   snapshot: string,
-): Omit<StoredTurn, "state" | "finished"> => ({
+): Omit<StoredTurn, 'state' | 'finished'> => ({
   perspective: perspective.id,
   cycle,
   parts: 0,
@@ -118,13 +118,13 @@ const emptyTurn = (
 
 const startedTurn = (turn: ReviewTurn, snapshot: string): StoredTurn => ({
   ...emptyTurn(turn, snapshot),
-  state: "started",
+  state: 'started',
   finished: false,
 });
 
 const satOutTurn = (turn: ReviewTurn, snapshot: string): StoredTurn => ({
   ...emptyTurn(turn, snapshot),
-  state: "sat out",
+  state: 'sat out',
   finished: true,
 });
 
@@ -132,7 +132,7 @@ const satOutTurn = (turn: ReviewTurn, snapshot: string): StoredTurn => ({
 // for its fix.
 const reviewedTurn = (reviewed: ReviewedTurn, snapshot: string): StoredTurn => ({
   ...emptyTurn(reviewed, snapshot),
-  state: reviewed.nothingToJudge ? "nothing to judge" : "reviewed",
+  state: reviewed.nothingToJudge ? 'nothing to judge' : 'reviewed',
   parts: reviewed.parts,
   blocking: reviewed.raised.blocking,
   nonBlocking: reviewed.raised.nonBlocking,
@@ -143,7 +143,7 @@ const reviewedTurn = (reviewed: ReviewedTurn, snapshot: string): StoredTurn => (
 });
 
 const lookedAtFiles = ({ state }: StoredTurn): boolean =>
-  state === "reviewed" || state === "nothing to judge";
+  state === 'reviewed' || state === 'nothing to judge';
 
 // Stores the review's end with its turns; failed when it cannot be stored.
 function endWith(
@@ -181,7 +181,7 @@ class ReviewCycles {
   // a stopped review stores the run's own position once more.
   async run(): Promise<ReviewRun> {
     const run = await this.runCycles();
-    if (run.kind === "failed") this.steps.save(this.state);
+    if (run.kind === 'failed') this.steps.save(this.state);
     return run;
   }
 
@@ -190,8 +190,8 @@ class ReviewCycles {
       this.state = { ...this.state, cycle };
       if (!(await this.runCycle(cycle))) return failed;
       const ending = this.cycleEnding(cycle);
-      if (ending === "failed") return failed;
-      if (ending !== "next cycle") return endWith(this.state, this.steps, ending, cycle);
+      if (ending === 'failed') return failed;
+      if (ending !== 'next cycle') return endWith(this.state, this.steps, ending, cycle);
     }
   }
 
@@ -209,7 +209,7 @@ class ReviewCycles {
   // A turn stored as reviewed but not finished goes on at its fix with its
   // stored findings; a started one reviews again.
   private async runTurn(turn: ReviewTurn, stored: StoredTurn | undefined): Promise<boolean> {
-    if (stored?.state === "reviewed") return this.fixTurn(turn, stored);
+    if (stored?.state === 'reviewed') return this.fixTurn(turn, stored);
     const snapshot = this.steps.snapshot();
     if (snapshot === null) return false;
     if (this.unchangedSinceReview(turn.perspective, snapshot))
@@ -250,16 +250,16 @@ class ReviewCycles {
   // A cycle that raised findings, but whose fixes changed nothing any
   // perspective reviewed, ends the review rather than starting a cycle in
   // which every perspective would sit out (Design Decision 45).
-  private cycleEnding(cycle: number): ReviewEnding | "next cycle" | "failed" {
+  private cycleEnding(cycle: number): ReviewEnding | 'next cycle' | 'failed' {
     const outcome = this.cycleOutcome(cycle);
-    if (!outcome.raised) return { kind: "clean" };
-    if (cycle >= this.cycles) return { kind: "configured" };
+    if (!outcome.raised) return { kind: 'clean' };
+    if (cycle >= this.cycles) return { kind: 'configured' };
     const snapshot = this.steps.snapshot();
-    if (snapshot === null) return "failed";
+    if (snapshot === null) return 'failed';
     const everyoneSitsOut = this.perspectives.every((perspective) =>
       this.unchangedSinceReview(perspective, snapshot),
     );
-    return everyoneSitsOut ? { kind: "unchanged", rejected: outcome.rejected } : "next cycle";
+    return everyoneSitsOut ? { kind: 'unchanged', rejected: outcome.rejected } : 'next cycle';
   }
 
   private unchangedSinceReview({ id }: ReviewPerspective, snapshot: string): boolean {
@@ -280,13 +280,13 @@ export async function runReviewCycles(
   const state =
     stored === null ? freshState(settings.cycles) : { ...stored, cycles: settings.cycles };
   if (settings.perspectives.length === 0)
-    return endWith(state, steps, { kind: "switched off" }, finishedCycles(state));
+    return endWith(state, steps, { kind: 'switched off' }, finishedCycles(state));
   if (state.cycle > settings.cycles)
-    return endWith(state, steps, { kind: "configured" }, finishedCycles(state));
+    return endWith(state, steps, { kind: 'configured' }, finishedCycles(state));
   const change = await steps.findChange();
-  if (change === "failed") return failed;
-  if (change === "no change")
-    return endWith(state, steps, { kind: "nothing to review" }, finishedCycles(state));
+  if (change === 'failed') return failed;
+  if (change === 'no change')
+    return endWith(state, steps, { kind: 'nothing to review' }, finishedCycles(state));
   if (!steps.save(state)) return failed;
   return new ReviewCycles(settings, steps, state).run();
 }

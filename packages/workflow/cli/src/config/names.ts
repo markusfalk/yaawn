@@ -1,12 +1,12 @@
-import path from "node:path";
+import path from 'node:path';
 
 const FORBIDDEN_NAME_CHARACTERS = /[/\\*]/;
-const NUL = "\u0000";
+const NUL = '\u0000';
 const WINDOWS_DRIVE = /^[A-Za-z]:/;
 
 /** Reports whether name is a single plain path segment. */
 export function isFileName(name: string): boolean {
-  return name !== "" && name !== "." && name !== ".." && !FORBIDDEN_NAME_CHARACTERS.test(name) && !name.includes(NUL);
+  return name !== '' && name !== '.' && name !== '..' && !FORBIDDEN_NAME_CHARACTERS.test(name) && !name.includes(NUL);
 }
 
 /** Reports whether candidate is absolute on any platform, including a Windows drive. */
@@ -19,10 +19,10 @@ export function isAbsolutePath(candidate: string): boolean {
  * without empty, "." or ".." segments, so it can only point inside its root.
  */
 export function isRelativePath(candidate: string): boolean {
-  if (candidate === "" || isAbsolutePath(candidate)) {
+  if (candidate === '' || isAbsolutePath(candidate)) {
     return false;
   }
-  return candidate.split("/").every(isFileName);
+  return candidate.split('/').every(isFileName);
 }
 
 /**
@@ -39,13 +39,13 @@ export function isRelativeDir(dir: string): boolean {
  * entries the project owns.
  */
 export function isRemovePattern(pattern: string, ownedPrefix: string): boolean {
-  const separator = pattern.lastIndexOf("/");
+  const separator = pattern.lastIndexOf('/');
   const dir = pattern.slice(0, separator + 1);
   const last = pattern.slice(separator + 1);
   if (last !== `${ownedPrefix}*`) {
     return false;
   }
-  return dir === "" || isRelativeDir(dir.slice(0, -1));
+  return dir === '' || isRelativeDir(dir.slice(0, -1));
 }
 
 /** Returns the directory part of a removeFirst pattern, relative to the sync target ("." for the target itself). */

@@ -7,9 +7,9 @@ import {
   readFileSync,
   rmSync,
   writeFileSync,
-} from "node:fs";
-import path from "node:path";
-import { gitErrorReason, gitUnattended } from "../../../lib/yaawn-git.js";
+} from 'node:fs';
+import path from 'node:path';
+import { gitErrorReason, gitUnattended } from '../../../lib/yaawn-git.js';
 import {
   type MainMergeConflict,
   type MainMergeLane,
@@ -20,15 +20,15 @@ import {
   fetchMain,
   isBehindMain,
   mergeMain,
-} from "../../../lib/yaawn-main-merge.js";
+} from '../../../lib/yaawn-main-merge.js';
 import {
   ensureNoOperationInProgress,
   withoutControlCharacters,
-} from "../../../lib/yaawn-step-push.js";
+} from '../../../lib/yaawn-step-push.js';
 import {
   type MetricsPush,
   pushMetricsChanges,
-} from "../../yaawn-implement/scripts/metrics-commit.js";
+} from '../../yaawn-implement/scripts/metrics-commit.js';
 
 // Brings the issue's branch up to date with the remote default branch, so
 // /yaawn-verify verifies — and opens the pull request for — the code the
@@ -41,38 +41,38 @@ import {
 
 // What happens to a merge that stops with conflicts: kept in progress for
 // the session to resolve, or aborted at once.
-export type ConflictHandling = "keep" | "abort";
+export type ConflictHandling = 'keep' | 'abort';
 
 // `main` names the remote default branch as `<remote>/<branch>`. A conflict's
 // merge waits in the worktree for its resolution, or was aborted.
 export type MainUpdate =
-  | { kind: "up-to-date" }
-  | { kind: "merged"; main: string; push: MetricsPush }
+  | { kind: 'up-to-date' }
+  | { kind: 'merged'; main: string; push: MetricsPush }
   | {
-      kind: "conflict";
+      kind: 'conflict';
       main: string;
       files: string[];
-      merge: "waiting" | MergeAbort;
+      merge: 'waiting' | MergeAbort;
     }
-  | { kind: "not-checked"; reason: string }
-  | { kind: "not-merged"; main: string; reason: string; inProgress: boolean };
+  | { kind: 'not-checked'; reason: string }
+  | { kind: 'not-merged'; main: string; reason: string; inProgress: boolean };
 
 export type MainResolution =
-  | { kind: "resolved"; main: string; files: string[]; push: MetricsPush }
-  | { kind: "none" }
+  | { kind: 'resolved'; main: string; files: string[]; push: MetricsPush }
+  | { kind: 'none' }
   | ResolutionProblem
-  | { kind: "failed"; reason: string };
+  | { kind: 'failed'; reason: string };
 
-export type MainAbort = MergeAbort | { kind: "none" };
+export type MainAbort = MergeAbort | { kind: 'none' };
 
 interface SavedConflict extends MainMergeConflict {
   issue: number;
 }
 
-const remoteRefPrefix = "refs/remotes/";
+const remoteRefPrefix = 'refs/remotes/';
 const remoteRefPattern = /^refs\/remotes\/[\w.][\w./-]*$/;
 const commitPattern = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
-const conflictFileName = "yaawn-main-conflict.json";
+const conflictFileName = 'yaawn-main-conflict.json';
 const maxConflictBytes = 10 * 1024 * 1024;
 
 const runnerOf = (lane: MainMergeLane) => lane.run ?? gitUnattended;
@@ -91,7 +91,7 @@ const mergeMessageOf = (ref: string, issue: number): string =>
 // never a rebase that would replay main's commits. It commits nothing but
 // pending metrics, so no file the developer left untracked is published.
 const pushToUpstream = (lane: MainMergeLane): MetricsPush =>
-  pushMetricsChanges(lane.worktree, "verify", lane.issue, lane.mainCopyOf);
+  pushMetricsChanges(lane.worktree, 'verify', lane.issue, lane.mainCopyOf);
 
 // --- the conflict kept for resolution
 
@@ -101,22 +101,22 @@ const conflictPath = (lane: MainMergeLane): string =>
   path.resolve(
     lane.worktree,
     runnerOf(lane)([
-      "-C",
+      '-C',
       lane.worktree,
-      "rev-parse",
-      "--git-path",
+      'rev-parse',
+      '--git-path',
       conflictFileName,
     ]).trim(),
   );
 
 const isStringArray = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === "string");
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
 
 function isSnapshot(value: unknown): boolean {
-  if (typeof value !== "object" || value === null) return false;
+  if (typeof value !== 'object' || value === null) return false;
   const { head, index, untracked } = value as Record<string, unknown>;
   return (
-    typeof head === "string" &&
+    typeof head === 'string' &&
     commitPattern.test(head) &&
     isStringArray(index) &&
     isStringArray(untracked)
@@ -124,15 +124,15 @@ function isSnapshot(value: unknown): boolean {
 }
 
 function isSavedConflict(value: unknown, issue: number): value is SavedConflict {
-  if (typeof value !== "object" || value === null) return false;
+  if (typeof value !== 'object' || value === null) return false;
   const saved = value as Record<string, unknown>;
   const { ref, files } = saved;
   return (
-    saved.kind === "conflict" &&
+    saved.kind === 'conflict' &&
     saved.issue === issue &&
-    typeof ref === "string" &&
+    typeof ref === 'string' &&
     remoteRefPattern.test(ref) &&
-    !ref.includes("..") &&
+    !ref.includes('..') &&
     saved.message === mergeMessageOf(ref, issue) &&
     isStringArray(files) &&
     files.length > 0 &&
@@ -147,7 +147,7 @@ function readSavedConflict(file: string, issue: number): SavedConflict | null {
     const descriptor = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
     try {
       if (fstatSync(descriptor).size > maxConflictBytes) return null;
-      const saved: unknown = JSON.parse(readFileSync(descriptor, "utf-8"));
+      const saved: unknown = JSON.parse(readFileSync(descriptor, 'utf-8'));
       return isSavedConflict(saved, issue) ? saved : null;
     } finally {
       closeSync(descriptor);
@@ -161,9 +161,9 @@ function readSavedConflict(file: string, issue: number): SavedConflict | null {
 function mergeWaits(lane: MainMergeLane, conflict: MainMergeConflict): boolean {
   const run = runnerOf(lane);
   try {
-    run(["-C", lane.worktree, "rev-parse", "-q", "--verify", "MERGE_HEAD"]);
+    run(['-C', lane.worktree, 'rev-parse', '-q', '--verify', 'MERGE_HEAD']);
     return (
-      run(["-C", lane.worktree, "rev-parse", "HEAD"]).trim() ===
+      run(['-C', lane.worktree, 'rev-parse', 'HEAD']).trim() ===
       conflict.snapshot.head
     );
   } catch {
@@ -188,7 +188,7 @@ function savedForResolution(
     const file = conflictPath(lane);
     rmSync(file, { force: true });
     writeFileSync(file, `${JSON.stringify({ ...conflict, issue: lane.issue })}\n`, {
-      flag: "wx",
+      flag: 'wx',
     });
     return true;
   } catch {
@@ -211,7 +211,7 @@ function pendingConflict(lane: MainMergeLane): MainMergeConflict | null {
 
 function abortConflict(lane: MainMergeLane): MergeAbort {
   const aborted = abortMerge(lane);
-  if (aborted.kind === "aborted") forgetConflict(lane);
+  if (aborted.kind === 'aborted') forgetConflict(lane);
   return aborted;
 }
 
@@ -222,9 +222,9 @@ function settleConflict(
 ): MainUpdate {
   const main = shortRef(conflict.ref);
   const { files } = conflict;
-  if (onConflict === "keep" && savedForResolution(lane, conflict))
-    return { kind: "conflict", main, files, merge: "waiting" };
-  return { kind: "conflict", main, files, merge: abortConflict(lane) };
+  if (onConflict === 'keep' && savedForResolution(lane, conflict))
+    return { kind: 'conflict', main, files, merge: 'waiting' };
+  return { kind: 'conflict', main, files, merge: abortConflict(lane) };
 }
 
 // --- bringing main in
@@ -260,23 +260,23 @@ export function updateFromMain(
   const pending = pendingConflict(lane);
   if (pending !== null) return settleConflict(lane, pending, onConflict);
   const fetched = fetchMain(lane);
-  if (fetched.kind === "skip")
-    return { kind: "not-checked", reason: fetched.reason };
+  if (fetched.kind === 'skip')
+    return { kind: 'not-checked', reason: fetched.reason };
   const behind = behindMain(lane, fetched.ref);
-  if (typeof behind === "string") return { kind: "not-checked", reason: behind };
-  if (!behind) return { kind: "up-to-date" };
+  if (typeof behind === 'string') return { kind: 'not-checked', reason: behind };
+  if (!behind) return { kind: 'up-to-date' };
   const main = shortRef(fetched.ref);
   const merge = mergeMain(lane, fetched.ref);
   switch (merge.kind) {
-    case "up-to-date":
-      return { kind: "up-to-date" };
-    case "merged":
-      return { kind: "merged", main, push: pushToUpstream(lane) };
-    case "conflict":
+    case 'up-to-date':
+      return { kind: 'up-to-date' };
+    case 'merged':
+      return { kind: 'merged', main, push: pushToUpstream(lane) };
+    case 'conflict':
       return settleConflict(lane, merge, onConflict);
-    case "failed":
+    case 'failed':
       return {
-        kind: "not-merged",
+        kind: 'not-merged',
         main,
         reason: merge.reason,
         inProgress: operationInProgress(lane),
@@ -290,12 +290,12 @@ export function updateFromMain(
 // refused resolution leaves the merge waiting.
 export function resolveMainConflict(lane: MainMergeLane): MainResolution {
   const conflict = pendingConflict(lane);
-  if (conflict === null) return { kind: "none" };
+  if (conflict === null) return { kind: 'none' };
   const commit = commitResolvedMerge(lane, conflict);
-  if (commit.kind !== "committed") return commit;
+  if (commit.kind !== 'committed') return commit;
   forgetConflict(lane);
   return {
-    kind: "resolved",
+    kind: 'resolved',
     main: shortRef(conflict.ref),
     files: conflict.files,
     push: pushToUpstream(lane),
@@ -304,5 +304,5 @@ export function resolveMainConflict(lane: MainMergeLane): MainResolution {
 
 // Aborts the kept merge — never a merge this module did not keep.
 export function abortMainConflict(lane: MainMergeLane): MainAbort {
-  return pendingConflict(lane) === null ? { kind: "none" } : abortConflict(lane);
+  return pendingConflict(lane) === null ? { kind: 'none' } : abortConflict(lane);
 }

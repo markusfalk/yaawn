@@ -1,7 +1,7 @@
-import { mkdirSync, realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
-import { errorMessage, firstLine } from "../../../lib/yaawn-errors.js";
+import { mkdirSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { errorMessage, firstLine } from '../../../lib/yaawn-errors.js';
 import {
   type BlockedIssue,
   type Issue,
@@ -10,32 +10,32 @@ import {
   fetchBlocking,
   fetchIssue,
   resolveTargets,
-} from "../../../lib/yaawn-issues.js";
-import { unansweredQuestionTexts } from "../../../lib/yaawn-markdown.js";
-import { plansDir } from "../../../lib/yaawn-paths.js";
+} from '../../../lib/yaawn-issues.js';
+import { unansweredQuestionTexts } from '../../../lib/yaawn-markdown.js';
+import { plansDir } from '../../../lib/yaawn-paths.js';
 import {
   currentToplevel,
   runsInOwnWorktree,
   worktreePath,
-} from "../../../lib/yaawn-worktrees.js";
-import { rejectAgentFlag } from "./agent.js";
+} from '../../../lib/yaawn-worktrees.js';
+import { rejectAgentFlag } from './agent.js';
 import {
   type LaunchRequest,
   parseLaunchRequest,
   dropDebugFlag,
-} from "./launch-request.js";
-import { printBlocked } from "./lane-output.js";
-import { readyLaneIssues } from "./lanes.js";
-import { runMany } from "./parallel.js";
-import { preflightMany } from "./preflight.js";
-import { run } from "./target-run.js";
+} from './launch-request.js';
+import { printBlocked } from './lane-output.js';
+import { readyLaneIssues } from './lanes.js';
+import { runMany } from './parallel.js';
+import { preflightMany } from './preflight.js';
+import { run } from './target-run.js';
 
-const scriptPath = ".yaawn/skills/yaawn-implement/scripts/overnight.ts";
+const scriptPath = '.yaawn/skills/yaawn-implement/scripts/overnight.ts';
 
 const usage = [
   `Usage: npx tsx ${scriptPath} <questions|preflight|run> <issue> [<issue>...] [--max-parallel N]`,
   `       npx tsx ${scriptPath} <questions|preflight|run> --ready [--max-parallel N]`,
-].join("\n");
+].join('\n');
 
 // Fail closed when the loaded orchestrator is not this worktree's own copy: a
 // lane that runs another copy's stage logic (e.g. the main copy's, picked by
@@ -83,9 +83,9 @@ async function launch(command: string, args: string[]): Promise<void> {
   const request = launchRequest(args);
   mkdirSync(plansDir, { recursive: true });
 
-  if (command === "preflight")
+  if (command === 'preflight')
     process.exitCode = (await preflightMany(request)) ? 0 : 1;
-  else if (command === "run")
+  else if (command === 'run')
     process.exitCode = (await runMany(request)) ? 0 : 1;
   else throw new Error(usage);
 }
@@ -143,7 +143,7 @@ export async function listQuestions(args: string[]): Promise<void> {
       questions.push(...targetQuestions(target));
     }
   }
-  if (questions.length === 0) console.log("no unanswered questions");
+  if (questions.length === 0) console.log('no unanswered questions');
   else questions.forEach((question) => console.log(question));
 }
 
@@ -151,8 +151,8 @@ export async function listQuestions(args: string[]): Promise<void> {
 export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const [command, ...args] = argv;
   rejectAgentFlag(args);
-  if (command === "lane") await runLaneCommand(args);
-  else if (command === "questions") await listQuestions(args);
+  if (command === 'lane') await runLaneCommand(args);
+  else if (command === 'questions') await listQuestions(args);
   else await launch(command, args);
 }
 

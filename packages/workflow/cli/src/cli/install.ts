@@ -9,14 +9,14 @@ import {
   REVIEW_PERSPECTIVE_IDS,
   REVIEW_PERSPECTIVES_SECTION_ID,
   type ReviewPerspectivesSetting,
-} from "../config/index.js";
-import { ReportCollector } from "../display/index.js";
+} from '../config/index.js';
+import { ReportCollector } from '../display/index.js';
 import {
   countLinkFailures,
   failureReason,
   linkAgents,
   linkedAgents,
-} from "../link/index.js";
+} from '../link/index.js';
 import {
   applyInstall,
   detectLanguages,
@@ -24,7 +24,7 @@ import {
   InstallError,
   type InstallPlan,
   planInstall,
-} from "../sync/index.js";
+} from '../sync/index.js';
 import {
   buildWizard,
   readRoleDirs,
@@ -34,11 +34,11 @@ import {
   type Wizard,
   type WizardFallback,
   type WizardResult,
-} from "../wizard/index.js";
-import { describeError, isPromptCancellation } from "./errors.js";
-import { EXIT_ERROR, EXIT_OK, type ExitCode } from "./exit-codes.js";
-import { InstallReport } from "./install-report.js";
-import type { Session, WizardPrompts } from "./session.js";
+} from '../wizard/index.js';
+import { describeError, isPromptCancellation } from './errors.js';
+import { EXIT_ERROR, EXIT_OK, type ExitCode } from './exit-codes.js';
+import { InstallReport } from './install-report.js';
+import type { Session, WizardPrompts } from './session.js';
 
 /** Everything detected before the wizard runs; reading it writes nothing. */
 interface Preparation {
@@ -49,7 +49,7 @@ interface Preparation {
 
 /** Raised once everything else is done when at least one agent link failed. */
 class LinksFailedError extends Error {
-  override readonly name = "LinksFailedError";
+  override readonly name = 'LinksFailedError';
 }
 
 /**
@@ -74,7 +74,7 @@ export class Installer {
     try {
       return await this.install();
     } catch (error) {
-      await ui.dispose(isPromptCancellation(error) ? undefined : "shocked");
+      await ui.dispose(isPromptCancellation(error) ? undefined : 'shocked');
       throw error;
     }
   }
@@ -228,7 +228,7 @@ export class Installer {
   }
 
   private reportPartial(error: InstallError, report: InstallReport): void {
-    if (error.stage === "sync") {
+    if (error.stage === 'sync') {
       report.sync(error.result.sync, syncFailureReason(error));
       return;
     }

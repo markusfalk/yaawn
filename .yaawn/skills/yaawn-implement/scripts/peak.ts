@@ -6,9 +6,9 @@ import {
   openSync,
   readdirSync,
   readSync,
-} from "node:fs";
-import path from "node:path";
-import type { Readable } from "node:stream";
+} from 'node:fs';
+import path from 'node:path';
+import type { Readable } from 'node:stream';
 
 // Peak context per agent session: the input of its largest single model call,
 // cached tokens included, from the main agent or a subagent (Codex: from its
@@ -18,7 +18,7 @@ import type { Readable } from "node:stream";
 
 export interface PeakContext {
   tokens: number;
-  kind: "peak" | "lastTurn";
+  kind: 'peak' | 'lastTurn';
 }
 
 type Fields = Record<string, unknown>;
@@ -34,13 +34,13 @@ const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function fieldsOf(value: unknown): Fields | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as Fields)
     : null;
 }
 
 function isTokenCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
 function parsedFields(line: string): Fields | null {
@@ -54,7 +54,7 @@ function parsedFields(line: string): Fields | null {
 // True when an event's ISO timestamp lies in [from, to]; a missing or
 // unparsable timestamp is never in the window.
 export function isInWindow(timestamp: unknown, from: Date, to: Date): boolean {
-  const time = typeof timestamp === "string" ? Date.parse(timestamp) : NaN;
+  const time = typeof timestamp === 'string' ? Date.parse(timestamp) : NaN;
   return isTimeInWindow(time, from, to);
 }
 
@@ -84,7 +84,7 @@ function boundedLineSplitter(onLine: (line: string) => void): LineSplitter {
     }
   };
   const endLine = (): void => {
-    if (!skipping) onLine(Buffer.concat(pending).toString("utf-8"));
+    if (!skipping) onLine(Buffer.concat(pending).toString('utf-8'));
     pending = [];
     pendingBytes = 0;
     skipping = false;
@@ -169,7 +169,7 @@ export function readBoundedRegularFile(file: string, maxBytes: number): string {
         throw new Error(`${file} is over the ${maxBytes}-byte limit`);
       }
     }
-    return buffer.toString("utf-8", 0, length);
+    return buffer.toString('utf-8', 0, length);
   } finally {
     closeSync(descriptor);
   }
@@ -192,18 +192,18 @@ function realDirectory(dir: string): boolean {
 }
 
 function subagentMetaPaths(sessionDir: string): string[] {
-  const subagentsDir = path.join(sessionDir, "subagents");
+  const subagentsDir = path.join(sessionDir, 'subagents');
   if (!realDirectory(subagentsDir)) return [];
   return readdirSync(subagentsDir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && subagentIdPattern.test(entry.name))
-    .map((entry) => path.join(subagentsDir, entry.name, "meta.json"));
+    .map((entry) => path.join(subagentsDir, entry.name, 'meta.json'));
 }
 
 // Vibe's session journal is untrusted like every session output: never follow
 // a symlink, read regular files only, bound each read, and let only plain
 // subagent ids become path segments.
 export function vibeLastTurn(outputDir: string): PeakContext {
-  return vibeSessionLastTurn(path.join(outputDir, "session"));
+  return vibeSessionLastTurn(path.join(outputDir, 'session'));
 }
 
 // The same for one session directory, e.g. one under Vibe's session logs.
@@ -211,7 +211,7 @@ export function vibeSessionLastTurn(sessionDir: string): PeakContext {
   if (!realDirectory(sessionDir)) {
     throw new Error(`${sessionDir} is not a directory`);
   }
-  let lastTurn = lastTurnPromptTokens(path.join(sessionDir, "meta.json")) ?? -1;
+  let lastTurn = lastTurnPromptTokens(path.join(sessionDir, 'meta.json')) ?? -1;
   for (const metaPath of subagentMetaPaths(sessionDir)) {
     try {
       lastTurn = Math.max(lastTurn, lastTurnPromptTokens(metaPath) ?? -1);
@@ -220,7 +220,7 @@ export function vibeSessionLastTurn(sessionDir: string): PeakContext {
     }
   }
   if (lastTurn < 0) throw new Error(`${sessionDir} has no last turn`);
-  return { tokens: lastTurn, kind: "lastTurn" };
+  return { tokens: lastTurn, kind: 'lastTurn' };
 }
 
 // One model call of a unified Vibe session: its raw snake_case usage.
@@ -234,20 +234,20 @@ export interface VibeCall {
 function vibeCallInWindow(line: string, from: Date, to: Date): VibeCall | null {
   if (!line.includes(coreInputMarker)) return null;
   const record = parsedFields(line);
-  if (record?.type !== "core_input") return null;
+  if (record?.type !== 'core_input') return null;
   const input = fieldsOf(fieldsOf(record.payload)?.input);
   const timeMs = fieldsOf(input?.determinism)?.time_unix_ms;
   if (!isTokenCount(timeMs) || !isTimeInWindow(timeMs, from, to)) return null;
   const command = fieldsOf(input?.command);
   const usage = fieldsOf(fieldsOf(command?.result)?.usage);
-  if (typeof command?.action_id !== "string" || !usage) return null;
+  if (typeof command?.action_id !== 'string' || !usage) return null;
   return { actionId: command.action_id, usage };
 }
 
 // The session's journal files: plain .jsonl names, regular files only,
 // in a real journal folder — never through a symlink.
 function vibeJournalFiles(sessionDir: string): string[] {
-  const journalDir = path.join(sessionDir, "journal");
+  const journalDir = path.join(sessionDir, 'journal');
   if (!realDirectory(sessionDir) || !realDirectory(journalDir)) {
     throw new Error(`${journalDir} is not a directory`);
   }
@@ -299,18 +299,18 @@ export function vibeWindowPeak(
       seenActionIds,
     );
   }
-  return peak < 0 ? null : { tokens: peak, kind: "peak" };
+  return peak < 0 ? null : { tokens: peak, kind: 'peak' };
 }
 
 const claudeInputFields = [
-  "input_tokens",
-  "cache_read_input_tokens",
-  "cache_creation_input_tokens",
+  'input_tokens',
+  'cache_read_input_tokens',
+  'cache_creation_input_tokens',
 ] as const;
 
 // One call's context: a missing field counts 0, an invalid one drops the event.
 function assistantEventTokens(event: Fields | null): number | null {
-  if (event?.type !== "assistant") return null;
+  if (event?.type !== 'assistant') return null;
   const usage = fieldsOf(fieldsOf(event.message)?.usage);
   if (!usage) return null;
   let tokens = 0;
@@ -344,7 +344,7 @@ export function claudeWindowPeak(
       if (tokens !== null) peak = Math.max(peak, tokens);
     });
   }
-  return peak < 0 ? null : { tokens: peak, kind: "peak" };
+  return peak < 0 ? null : { tokens: peak, kind: 'peak' };
 }
 
 // Keeps a running max over stdout "assistant" events, main agent and
@@ -359,12 +359,12 @@ export function watchClaudePeak(
       const tokens = assistantCallTokens(line);
       if (tokens !== null) peak = Math.max(peak, tokens);
     });
-    stream.on("data", (chunk: Buffer | string) => {
-      splitter.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+    stream.on('data', (chunk: Buffer | string) => {
+      splitter.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
     });
-    stream.on("end", () => splitter.end());
+    stream.on('end', () => splitter.end());
   }
-  return () => (peak < 0 ? null : { tokens: peak, kind: "peak" });
+  return () => (peak < 0 ? null : { tokens: peak, kind: 'peak' });
 }
 
 export const codexTokenCountMarker = '"token_count"';
@@ -374,7 +374,7 @@ export const codexTokenCountMarker = '"token_count"';
 // an event without info, or an invalid count.
 function codexCallTokens(event: Fields | null): number | null {
   const payload = fieldsOf(event?.payload);
-  if (event?.type !== "event_msg" || payload?.type !== "token_count") return null;
+  if (event?.type !== 'event_msg' || payload?.type !== 'token_count') return null;
   const inputTokens = fieldsOf(fieldsOf(payload.info)?.last_token_usage)?.input_tokens;
   return isTokenCount(inputTokens) ? inputTokens : null;
 }
@@ -399,7 +399,7 @@ function codexLargestCall(
 export function codexPeak(rolloutPath: string): PeakContext {
   const peak = codexLargestCall(rolloutPath, () => true);
   if (peak < 0) throw new Error(`${rolloutPath} has no token_count events`);
-  return { tokens: peak, kind: "peak" };
+  return { tokens: peak, kind: 'peak' };
 }
 
 // The largest call in [from, to]; null when the window holds none. Throws
@@ -412,5 +412,5 @@ export function codexWindowPeak(
   const peak = codexLargestCall(rolloutPath, (event) =>
     isInWindow(event?.timestamp, from, to),
   );
-  return peak < 0 ? null : { tokens: peak, kind: "peak" };
+  return peak < 0 ? null : { tokens: peak, kind: 'peak' };
 }

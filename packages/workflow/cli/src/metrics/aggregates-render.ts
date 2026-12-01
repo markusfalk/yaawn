@@ -1,13 +1,13 @@
-import { fill, type Messages } from "../config/index.js";
-import { sanitize } from "../display/index.js";
-import type { Aggregates, PrStanding, ValueClassRow, WorkItemTypeRow } from "./aggregates.js";
-import { compactCount, formatDuration, type ReportStyle, shorten } from "./render.js";
+import { fill, type Messages } from '../config/index.js';
+import { sanitize } from '../display/index.js';
+import type { Aggregates, PrStanding, ValueClassRow, WorkItemTypeRow } from './aggregates.js';
+import { compactCount, formatDuration, type ReportStyle, shorten } from './render.js';
 
 // Two spaces between columns, so a name with single spaces stays one column.
-const COLUMN_GAP = "  ";
-const NO_SHARE = "-";
+const COLUMN_GAP = '  ';
+const NO_SHARE = '-';
 // The pull request columns of a work-item type after merged and deployed; unknown shows only when some issue has it.
-const UNMERGED_STANDINGS: readonly PrStanding[] = ["open", "closed", "none"];
+const UNMERGED_STANDINGS: readonly PrStanding[] = ['open', 'closed', 'none'];
 
 /**
  * The aggregated outcomes: a title saying whether the open backlog came from GitHub or only the logged issues
@@ -21,9 +21,9 @@ export function renderAggregates(aggregates: Aggregates, messages: Messages, sty
     palette.title(aggregates.backlogFromGitHub ? messages.metricsAggregatesTitle : messages.metricsAggregatesTitleLogged),
     palette.muted(messages.metricsAggregatesLegend),
     costPerResolvedText(aggregates, messages),
-    "",
+    '',
     ...valueClassTable(aggregates, messages, style),
-    "",
+    '',
     ...workItemTypeTable(aggregates.workItemTypes, messages, style),
   ];
 }
@@ -87,7 +87,7 @@ function workItemTypeTable(
     return [messages.metricsAggregatesNone];
   }
   const withUnknown = rows.some((row) => row.byStanding.unknown > 0);
-  const standings: readonly PrStanding[] = withUnknown ? [...UNMERGED_STANDINGS, "unknown"] : UNMERGED_STANDINGS;
+  const standings: readonly PrStanding[] = withUnknown ? [...UNMERGED_STANDINGS, 'unknown'] : UNMERGED_STANDINGS;
   const standingTitles: Readonly<Record<PrStanding, string>> = {
     merged: messages.metricsAggregatesMerged,
     open: messages.metricsAggregatesPrOpen,
@@ -120,7 +120,7 @@ function workItemTypeTable(
  */
 function table(header: readonly string[], rows: readonly (readonly string[])[], style: ReportStyle): readonly string[] {
   const all = [header, ...rows];
-  const widths = header.map((_, column) => Math.max(0, ...all.map((row) => Array.from(row[column] ?? "").length)));
+  const widths = header.map((_, column) => Math.max(0, ...all.map((row) => Array.from(row[column] ?? '').length)));
   const numbersWidth = widths.slice(1).reduce((sum, width) => sum + width + COLUMN_GAP.length, 0);
   const nameWidth = Math.max(1, Math.min(widths[0] ?? 0, style.width - numbersWidth));
   const line = (row: readonly string[]): string =>
@@ -134,7 +134,7 @@ function table(header: readonly string[], rows: readonly (readonly string[])[], 
 }
 
 function padEnd(text: string, width: number): string {
-  return text + " ".repeat(Math.max(0, width - Array.from(text).length));
+  return text + ' '.repeat(Math.max(0, width - Array.from(text).length));
 }
 
 /** The part as a whole percent of the total; "-" when the total is zero. */
@@ -144,5 +144,5 @@ function shareOf(part: number, total: number): string {
 
 /** Keeps a value class from the log on one line and free of terminal escape sequences. */
 function oneLine(text: string): string {
-  return sanitize(text).replace(/\s+/g, " ").trim();
+  return sanitize(text).replace(/\s+/g, ' ').trim();
 }

@@ -1,15 +1,15 @@
-import path from "node:path";
-import { type GitRunner, git, gitErrorReason } from "./yaawn-git.js";
-import { commits } from "./yaawn-main-copy-sync.js";
-import { entriesFromPorcelain } from "./yaawn-porcelain.js";
-import { type WorktreeCheck, checkWorktree } from "./yaawn-worktree-check.js";
+import path from 'node:path';
+import { type GitRunner, git, gitErrorReason } from './yaawn-git.js';
+import { commits } from './yaawn-main-copy-sync.js';
+import { entriesFromPorcelain } from './yaawn-porcelain.js';
+import { type WorktreeCheck, checkWorktree } from './yaawn-worktree-check.js';
 import {
   assertIssueNumber,
   branchName,
   issueBranchPrefix,
   prototypeBranchPrefix,
-} from "./yaawn-worktree-names.js";
-import { currentToplevel, mainCopy, normalized, samePath } from "./yaawn-worktrees.js";
+} from './yaawn-worktree-names.js';
+import { currentToplevel, mainCopy, normalized, samePath } from './yaawn-worktrees.js';
 
 // Removes an issue's worktree and branch once nothing would be lost.
 
@@ -39,15 +39,15 @@ export interface RemovableWorktree {
 }
 
 export type RemovalEligibility =
-  | { kind: "removable"; worktree: RemovableWorktree }
-  | { kind: "stays"; reason: string };
+  | { kind: 'removable'; worktree: RemovableWorktree }
+  | { kind: 'stays'; reason: string };
 
 export type WorktreeRemoval =
-  | { kind: "removed"; worktree: string; branch: string }
-  | { kind: "worktree-kept"; worktree: string; branch: string; reason: string }
-  | { kind: "branch-kept"; worktree: string; branch: string; reason: string };
+  | { kind: 'removed'; worktree: string; branch: string }
+  | { kind: 'worktree-kept'; worktree: string; branch: string; reason: string }
+  | { kind: 'branch-kept'; worktree: string; branch: string; reason: string };
 
-const stays = (reason: string): RemovalEligibility => ({ kind: "stays", reason });
+const stays = (reason: string): RemovalEligibility => ({ kind: 'stays', reason });
 
 // The old-style slugless `yaawn/<issue>` still counts, so an old worktree
 // removes cleanly.
@@ -58,7 +58,7 @@ const isIssueBranch = (issue: number, branch: string): boolean =>
 
 const isInside = (child: string, parent: string): boolean => {
   const relative = path.relative(normalized(parent), normalized(child));
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
 };
 
 function stateReason(
@@ -68,10 +68,10 @@ function stateReason(
 ): string | null {
   const { untracked, uncommitted, hasUpstream, unpushed } = state;
   if (untracked.length > 0) {
-    return `worktree ${worktree} stays — untracked files would be lost: ${untracked.join(", ")}`;
+    return `worktree ${worktree} stays — untracked files would be lost: ${untracked.join(', ')}`;
   }
   if (uncommitted.length > 0) {
-    return `worktree ${worktree} stays — it has uncommitted changes: ${uncommitted.join(", ")}`;
+    return `worktree ${worktree} stays — it has uncommitted changes: ${uncommitted.join(', ')}`;
   }
   if (!hasUpstream) {
     return `worktree ${worktree} stays — branch ${branch} has no upstream, so its commits exist only here`;
@@ -86,8 +86,8 @@ function stateReason(
 // worktree stays.
 export function classifyRemoval(facts: RemovalFacts): RemovalEligibility {
   const { issue, check, mainCopy, toplevel, branch, state } = facts;
-  if (check.status === "fail" || check.path === null) return stays(check.message);
-  if (check.status === "warn") {
+  if (check.status === 'fail' || check.path === null) return stays(check.message);
+  if (check.status === 'warn') {
     return stays(`#${issue} has no worktree of its own — the main copy ${check.path} stays`);
   }
   if (branch === null) {
@@ -108,16 +108,16 @@ export function classifyRemoval(facts: RemovalFacts): RemovalEligibility {
   }
   const reason = stateReason(check.path, branch, state);
   return reason === null
-    ? { kind: "removable", worktree: { path: check.path, branch, mainCopy } }
+    ? { kind: 'removable', worktree: { path: check.path, branch, mainCopy } }
     : stays(reason);
 }
 
-const outputLines = (output: string, separator: string | RegExp = "\n"): string[] =>
-  output.split(separator).filter((line) => line.trim() !== "");
+const outputLines = (output: string, separator: string | RegExp = '\n'): string[] =>
+  output.split(separator).filter((line) => line.trim() !== '');
 
 function upstreamIsSet(worktree: string, run: GitRunner): boolean {
   try {
-    run(["-C", worktree, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+    run(['-C', worktree, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
     return true;
   } catch {
     return false;
@@ -131,15 +131,15 @@ export function readWorktreeState(
   run: GitRunner = git,
 ): WorktreeState {
   const untracked = outputLines(
-    run(["-C", worktree, "ls-files", "--others", "--exclude-standard", "-z"]),
-    "\0",
+    run(['-C', worktree, 'ls-files', '--others', '--exclude-standard', '-z']),
+    '\0',
   );
   const uncommitted = outputLines(
-    run(["-C", worktree, "status", "--porcelain", "--untracked-files=no"]),
+    run(['-C', worktree, 'status', '--porcelain', '--untracked-files=no']),
   ).map((line) => line.slice(3));
   const hasUpstream = upstreamIsSet(worktree, run);
   const unpushed = hasUpstream
-    ? Number(run(["-C", worktree, "rev-list", "--count", "@{u}..HEAD"]).trim())
+    ? Number(run(['-C', worktree, 'rev-list', '--count', '@{u}..HEAD']).trim())
     : 0;
   if (!Number.isSafeInteger(unpushed)) {
     throw new Error(`could not count the unpushed commits in ${worktree}`);
@@ -151,7 +151,7 @@ export function readWorktreeState(
 // computed from the issue, which may differ after a rename or for an
 // old-style worktree. Null when the worktree is detached or not listed.
 export function checkedOutBranch(worktree: string, run: GitRunner = git): string | null {
-  const entry = entriesFromPorcelain(run(["worktree", "list", "--porcelain"])).find(
+  const entry = entriesFromPorcelain(run(['worktree', 'list', '--porcelain'])).find(
     (candidate) => !candidate.bare && samePath(candidate.path, worktree),
   );
   return entry?.branch ?? null;
@@ -160,7 +160,7 @@ export function checkedOutBranch(worktree: string, run: GitRunner = git): string
 export function readRemovalFacts(issue: number, run: GitRunner = git): RemovalFacts {
   assertIssueNumber(issue);
   const check = checkWorktree(issue);
-  const own = check.status === "ok" ? check.path : null;
+  const own = check.status === 'ok' ? check.path : null;
   return {
     issue,
     check,
@@ -193,7 +193,7 @@ export function removeIssueWorktree(
   assertIssueNumber(issue);
   const { path: worktree, branch, mainCopy } = target;
   const kept = (reason: string): WorktreeRemoval => ({
-    kind: "worktree-kept",
+    kind: 'worktree-kept',
     worktree,
     branch,
     reason,
@@ -202,20 +202,20 @@ export function removeIssueWorktree(
     return kept(`branch ${branch} is not #${issue}'s`);
   }
   if (!path.isAbsolute(worktree) || !path.isAbsolute(mainCopy)) {
-    return kept("the worktree and the main copy must be absolute paths");
+    return kept('the worktree and the main copy must be absolute paths');
   }
   if (isInside(mainCopy, worktree)) {
     return kept(`${worktree} holds the main copy ${mainCopy}`);
   }
   try {
-    run(["-C", mainCopy, "worktree", "remove", worktree]);
+    run(['-C', mainCopy, 'worktree', 'remove', worktree]);
   } catch (error) {
     return kept(gitErrorReason(error));
   }
   try {
-    run(["-C", mainCopy, "branch", "-d", branch]);
+    run(['-C', mainCopy, 'branch', '-d', branch]);
   } catch (error) {
-    return { kind: "branch-kept", worktree, branch, reason: gitErrorReason(error) };
+    return { kind: 'branch-kept', worktree, branch, reason: gitErrorReason(error) };
   }
-  return { kind: "removed", worktree, branch };
+  return { kind: 'removed', worktree, branch };
 }

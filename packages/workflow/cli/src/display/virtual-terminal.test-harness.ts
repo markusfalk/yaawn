@@ -2,19 +2,19 @@
 // types, and a replay of what a screen wrote on a grid of cells, so a test
 // reads what the terminal shows instead of the raw writes.
 
-import { EventEmitter } from "node:events";
-import { CONTENT_COLUMN } from "./screen.js";
+import { EventEmitter } from 'node:events';
+import { CONTENT_COLUMN } from './screen.js';
 
-export const CTRL_C = "\u0003";
-export const ENTER = "\r";
-export const DOWN = "\u001b[B";
+export const CTRL_C = '\u0003';
+export const ENTER = '\r';
+export const DOWN = '\u001b[B';
 
 /** An 80×24 terminal without colours that records everything written to it. */
 export class FakeTerminal extends EventEmitter {
   readonly isTTY = true;
   rows = 24;
   columns = 80;
-  text = "";
+  text = '';
 
   hasColors(): boolean {
     return false;
@@ -29,7 +29,7 @@ export class FakeTerminal extends EventEmitter {
   resize(columns: number, rows: number): void {
     this.columns = columns;
     this.rows = rows;
-    this.emit("resize");
+    this.emit('resize');
   }
 }
 
@@ -43,8 +43,8 @@ export interface VirtualTerminalSize {
   readonly rows: number;
 }
 
-const ESC = "\u001b";
-const ALTERNATE_SCREEN = "?1049";
+const ESC = '\u001b';
+const ALTERNATE_SCREEN = '?1049';
 /** A control sequence with its private marker, parameters and command; an operating system command; any other escape; or one character. */
 // eslint-disable-next-line no-control-regex -- matches the escape sequences the virtual terminal replays
 const TOKEN = /\u001b\[(\??)([\d;]*)([@-~])|\u001b\][^\u0007]*\u0007|\u001b[\s\S]|[\s\S]/gu;
@@ -77,28 +77,28 @@ class VirtualTerminal {
     }
   }
 
-  private apply([token, privateMarker, parameters = "", command]: RegExpMatchArray): void {
+  private apply([token, privateMarker, parameters = '', command]: RegExpMatchArray): void {
     if (command === undefined) {
       if (!token.startsWith(ESC)) {
         this.print(token);
       }
       return;
     }
-    const sequence = `${privateMarker ?? ""}${parameters}`;
+    const sequence = `${privateMarker ?? ''}${parameters}`;
     switch (command) {
-      case "H":
+      case 'H':
         this.moveTo(parameters);
         return;
-      case "K":
+      case 'K':
         this.eraseInLine(sequence);
         return;
-      case "J":
+      case 'J':
         this.eraseInScreen(sequence);
         return;
-      case "h":
+      case 'h':
         this.switchToAlternateScreen(sequence);
         return;
-      case "l":
+      case 'l':
         this.switchToMainScreen(sequence);
         return;
       default:
@@ -107,24 +107,24 @@ class VirtualTerminal {
   }
 
   private moveTo(parameters: string): void {
-    const [row = 1, column = 1] = parameters.split(";").map((part) => Number(part) || 1);
+    const [row = 1, column = 1] = parameters.split(';').map((part) => Number(part) || 1);
     this.row = Math.min(this.size.rows, row) - 1;
     this.column = Math.min(this.size.columns, column) - 1;
   }
 
   private eraseInLine(sequence: string): void {
     const line = this.grid[this.row] ?? [];
-    if (sequence === "2") {
-      line.fill(" ");
+    if (sequence === '2') {
+      line.fill(' ');
       return;
     }
-    if (sequence === "" || sequence === "0") {
-      line.fill(" ", this.column);
+    if (sequence === '' || sequence === '0') {
+      line.fill(' ', this.column);
     }
   }
 
   private eraseInScreen(sequence: string): void {
-    if (sequence === "2") {
+    if (sequence === '2') {
       this.grid = blankGrid(this.size);
     }
   }
@@ -144,15 +144,15 @@ class VirtualTerminal {
   }
 
   private print(character: string): void {
-    if (character === "\n") {
+    if (character === '\n') {
       this.newLine();
       return;
     }
-    if (character === "\r") {
+    if (character === '\r') {
       this.column = 0;
       return;
     }
-    if (character < " ") {
+    if (character < ' ') {
       return;
     }
     if (this.column >= this.size.columns) {
@@ -180,7 +180,7 @@ function blankGrid({ columns, rows }: VirtualTerminalSize): Grid {
 }
 
 function blankLine(columns: number): string[] {
-  return Array.from({ length: columns }, () => " ");
+  return Array.from({ length: columns }, () => ' ');
 }
 
 function replayed(written: string, size: VirtualTerminalSize): readonly (readonly string[])[] {
@@ -191,7 +191,7 @@ function replayed(written: string, size: VirtualTerminalSize): readonly (readonl
 
 /** The lines a terminal of size shows once written was written to it, trailing spaces trimmed. */
 export function visibleLines(written: string, size: VirtualTerminalSize): string[] {
-  return replayed(written, size).map((cells) => cells.join("").trimEnd());
+  return replayed(written, size).map((cells) => cells.join('').trimEnd());
 }
 
 /**
@@ -206,7 +206,7 @@ export function screenText(written: string, size: VirtualTerminalSize): string {
   const contentArea = panel.map((cells) => cells.slice(CONTENT_COLUMN - 1));
   return [lines.slice(0, 1), owlPanel, contentArea, lines.slice(-1)]
     .flat()
-    .map((cells) => cells.join(""))
-    .join("\n")
-    .replace(/\s+/g, " ");
+    .map((cells) => cells.join(''))
+    .join('\n')
+    .replace(/\s+/g, ' ');
 }

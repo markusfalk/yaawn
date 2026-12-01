@@ -5,8 +5,8 @@ import {
   lstatSync,
   openSync,
   readSync,
-} from "node:fs";
-import { stripVTControlCharacters } from "node:util";
+} from 'node:fs';
+import { stripVTControlCharacters } from 'node:util';
 
 // Counts the problems a failing verification command reports in its log, so
 // the verify stage sees progress when the same command fails with fewer
@@ -36,7 +36,7 @@ const sum = (counts: number[]): number =>
 // tests and errors; a section header like "==== FAILURES ====" counts none.
 const pytestSummary: LineCount = (line) => {
   const trimmed = line.trim();
-  if (!trimmed.startsWith("=") || !trimmed.endsWith("=")) return null;
+  if (!trimmed.startsWith('=') || !trimmed.endsWith('=')) return null;
   const counts = [...trimmed.matchAll(/(\d+) (?:failed|errors?)\b/g)].map(
     ([, count]) => Number(count),
   );
@@ -91,7 +91,7 @@ export function readLogTail(path: string): string {
     const length = Math.min(size, maxLogBytes);
     const buffer = Buffer.alloc(length);
     const read = readSync(descriptor, buffer, 0, length, size - length);
-    return buffer.toString("utf-8", 0, read);
+    return buffer.toString('utf-8', 0, read);
   } finally {
     closeSync(descriptor);
   }

@@ -1,7 +1,7 @@
-import { isAgent, type Agent } from "../config/index.js";
+import { isAgent, type Agent } from '../config/index.js';
 
-export const agentFlag = "--agent";
-export const metricsCommand = "metrics";
+export const agentFlag = '--agent';
+export const metricsCommand = 'metrics';
 
 /** The parsed command-line arguments; unknown arguments are ignored. */
 export interface Options {
@@ -33,7 +33,7 @@ export function parseArgs(args: readonly string[]): Options {
     invalidAgent: false,
   };
   for (let index = 0; index < args.length; index++) {
-    const consumesValue = applyArg(options, args[index] ?? "", args[index + 1]);
+    const consumesValue = applyArg(options, args[index] ?? '', args[index + 1]);
     if (consumesValue) {
       index++;
     }
@@ -48,19 +48,19 @@ function applyArg(
   next: string | undefined,
 ): boolean {
   switch (arg) {
-    case "-h":
-    case "--help":
+    case '-h':
+    case '--help':
       options.help = true;
       return false;
-    case "-v":
-    case "--version":
+    case '-v':
+    case '--version':
       options.version = true;
       return false;
-    case "--uninstall":
+    case '--uninstall':
       options.uninstall = true;
       return false;
     case agentFlag:
-      setAgent(options, next ?? "");
+      setAgent(options, next ?? '');
       return next !== undefined;
     default:
       applyInlineValue(options, arg);

@@ -1,21 +1,21 @@
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { type Issue, fetchIssue } from "../../../lib/yaawn-issues.js";
-import { abortLeftoverMerge, filesInOneLine } from "../../../lib/yaawn-main-merge.js";
-import { withoutControlCharacters } from "../../../lib/yaawn-step-push.js";
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { type Issue, fetchIssue } from '../../../lib/yaawn-issues.js';
+import { abortLeftoverMerge, filesInOneLine } from '../../../lib/yaawn-main-merge.js';
+import { withoutControlCharacters } from '../../../lib/yaawn-step-push.js';
 import {
   type WorktreeUpdate,
   mainUpdateLine,
   removeMainUpdateNote,
   updateWorktreeFromMain,
-} from "../../../lib/yaawn-worktree-update.js";
+} from '../../../lib/yaawn-worktree-update.js';
 import {
   ensureWorktree,
   laneWorktreeAndBranch,
   mainCopy,
-} from "../../../lib/yaawn-worktrees.js";
-import { type ActiveRun, activeRunFailures, otherActiveRuns } from "./active-runs.js";
-import { type MainUpdateConflict, mainUpdateConflict } from "./main-update-conflict.js";
+} from '../../../lib/yaawn-worktrees.js';
+import { type ActiveRun, activeRunFailures, otherActiveRuns } from './active-runs.js';
+import { type MainUpdateConflict, mainUpdateConflict } from './main-update-conflict.js';
 
 // Everything a yaawn pipeline step writes for an issue — plans, decision log,
 // body snapshots, results, metrics — lands in the issue's own worktree, never
@@ -52,7 +52,7 @@ export function parseIssueArgument(argument: string | undefined): number | null 
 
 export async function readIssueFacts(issue: number): Promise<IssueFacts> {
   const { title, labels } = await fetchIssue(issue);
-  return { title: typeof title === "string" ? title : "", labels };
+  return { title: typeof title === 'string' ? title : '', labels };
 }
 
 // Git runs in the main copy, so a new branch starts from the main copy's
@@ -84,30 +84,30 @@ function isEntryPoint(): boolean {
 }
 
 // The step lands in the work commit's message, so only a known step name may.
-const updateSteps = ["design", "document", "implement"] as const;
+const updateSteps = ['design', 'document', 'implement'] as const;
 
 type UpdateStep = (typeof updateSteps)[number];
 
 const isUpdateStep = (value: string | undefined): value is UpdateStep =>
   updateSteps.some((step) => step === value);
 
-const usage = `usage: issue-worktree.ts <issue> [--update --step <${updateSteps.join("|")}> [--unattended]]`;
+const usage = `usage: issue-worktree.ts <issue> [--update --step <${updateSteps.join('|')}> [--unattended]]`;
 
-type Mode = "path" | "attended" | "unattended";
+type Mode = 'path' | 'attended' | 'unattended';
 
 type Invocation =
-  | { mode: "path" }
-  | { mode: "attended" | "unattended"; step: UpdateStep };
+  | { mode: 'path' }
+  | { mode: 'attended' | 'unattended'; step: UpdateStep };
 
 // The flags in any order; a duplicate or unknown flag matches no mode.
 const modes = new Map<string, Mode>([
-  ["", "path"],
-  ["--update", "attended"],
-  ["--unattended --update", "unattended"],
+  ['', 'path'],
+  ['--update', 'attended'],
+  ['--unattended --update', 'unattended'],
 ]);
 
 const modeOf = (flags: string[]): Mode | null =>
-  modes.get([...flags].sort().join(" ")) ?? null;
+  modes.get([...flags].sort().join(' ')) ?? null;
 
 const withoutStepOption = (flags: string[], at: number): string[] =>
   flags.filter((_, index) => index !== at && index !== at + 1);
@@ -115,11 +115,11 @@ const withoutStepOption = (flags: string[], at: number): string[] =>
 // `--step <step>` goes with `--update` only, and `--update` needs it; a
 // second `--step` is left among the flags and matches no mode.
 function invocationOf(flags: string[]): Invocation | null {
-  const at = flags.indexOf("--step");
-  if (at === -1) return modeOf(flags) === "path" ? { mode: "path" } : null;
+  const at = flags.indexOf('--step');
+  if (at === -1) return modeOf(flags) === 'path' ? { mode: 'path' } : null;
   const step = flags[at + 1];
   const mode = modeOf(withoutStepOption(flags, at));
-  return mode !== null && mode !== "path" && isUpdateStep(step) ? { mode, step } : null;
+  return mode !== null && mode !== 'path' && isUpdateStep(step) ? { mode, step } : null;
 }
 
 const oneLine = (text: string): string => withoutControlCharacters(text).trim();
@@ -132,10 +132,10 @@ const unsettledWhy = ({ files, why }: { files: string[]; why: string }): string 
 
 type NotMerged = Extract<WorktreeUpdate, { why: string }>;
 
-const isNotMerged = (update: WorktreeUpdate): update is NotMerged => "why" in update;
+const isNotMerged = (update: WorktreeUpdate): update is NotMerged => 'why' in update;
 
 const whyOf = (update: NotMerged): string =>
-  update.kind === "unsettled" ? unsettledWhy(update) : update.why;
+  update.kind === 'unsettled' ? unsettledWhy(update) : update.why;
 
 // Said whenever the update's undo did not verifiably succeed; <place>
 // names where to look.
@@ -143,7 +143,7 @@ const notRestoredState = (place: string): string =>
   `worktree NOT restored — check ${place} (merge or partial edits may remain)`;
 
 const worktreeStateOf = (update: NotMerged, worktree: string): string =>
-  update.restored === false ? notRestoredState(oneLine(worktree)) : "worktree left as it was";
+  update.restored === false ? notRestoredState(oneLine(worktree)) : 'worktree left as it was';
 
 // The unattended lines join a lane's posted result, so they name no local path.
 const unattendedPlace = "the issue's worktree";
@@ -155,7 +155,7 @@ const notMergedLine = (update: WorktreeUpdate, worktree: string): string | null 
 
 // The main is unknown when the update stopped before the fetch.
 export const stillBehindLine = (main: string | undefined, why: string): string =>
-  `main: still behind ${main ?? "main"} — ${why}; the run brings main in again before verification`;
+  `main: still behind ${main ?? 'main'} — ${why}; the run brings main in again before verification`;
 
 export const unsettledExitCode = 2;
 
@@ -179,19 +179,19 @@ const stillBehindOutcome = (update: NotMerged, exitCode: number): UnattendedOutc
 // unreachable main is brought in again before verification anyway.
 const unattendedOutcomeOf = (update: WorktreeUpdate): UnattendedOutcome => {
   switch (update.kind) {
-    case "up-to-date":
-    case "updated":
+    case 'up-to-date':
+    case 'updated':
       return { lines: [], exitCode: 0 };
-    case "settled":
+    case 'settled':
       return {
         lines: update.lines.map(mainUpdateLine),
         exitCode: 0,
       };
-    case "unreachable":
+    case 'unreachable':
       return stillBehindOutcome(update, 0);
-    case "unsettled":
+    case 'unsettled':
       return stillBehindOutcome(update, unsettledExitCode);
-    case "failed":
+    case 'failed':
       return stillBehindOutcome(update, 1);
   }
 };
@@ -207,7 +207,7 @@ export type ConflictSettler = (
 const targetOf = (issue: number, { title, labels }: IssueFacts): Issue => ({
   number: issue,
   title,
-  body: "",
+  body: '',
   labels,
   blockedBy: [],
 });
@@ -231,7 +231,7 @@ interface IssueUpdate {
   step: UpdateStep;
 }
 
-const shutdownSignals: NodeJS.Signals[] = ["SIGTERM", "SIGINT", "SIGHUP"];
+const shutdownSignals: NodeJS.Signals[] = ['SIGTERM', 'SIGINT', 'SIGHUP'];
 
 // A shutdown signal never ends the process in the middle of the update: it
 // stops the conflict session, and the update undoes its merge as for any
@@ -267,9 +267,9 @@ async function activeRunFailure(
 ): Promise<string | null> {
   try {
     const failures = activeRunFailures([{ issue, targets: [] }], await activeRunsOf());
-    return failures.length > 0 ? oneLine(failures.join("; ")) : null;
+    return failures.length > 0 ? oneLine(failures.join('; ')) : null;
   } catch {
-    return "could not check for active overnight runs";
+    return 'could not check for active overnight runs';
   }
 }
 
@@ -298,7 +298,7 @@ async function unattendedUpdate(
 ): Promise<number> {
   const { worktree, target } = issueUpdate;
   const leftover = abortLeftoverMerge({ worktree, issue: target.number });
-  if (leftover.kind === "failed") {
+  if (leftover.kind === 'failed') {
     const why = `a merge an earlier run left in progress could not be aborted: ${oneLine(leftover.reason)}`;
     console.log(stillBehindLine(undefined, why));
     return unsettledExitCode;
@@ -307,7 +307,7 @@ async function unattendedUpdate(
   const { lines, exitCode } = unattendedOutcomeOf(update);
   lines.forEach((line) => console.log(line));
   // The settled files print now, so a later step's end must not print them again.
-  if (update.kind === "settled") removeMainUpdateNote(worktree);
+  if (update.kind === 'settled') removeMainUpdateNote(worktree);
   return exitCode;
 }
 
@@ -318,11 +318,11 @@ function updateIn(
   deps: IssueWorktreeDeps,
 ): Promise<number> {
   switch (invocation.mode) {
-    case "path":
+    case 'path':
       return Promise.resolve(0);
-    case "attended":
+    case 'attended':
       return attendedUpdate({ worktree, target, step: invocation.step }, deps);
-    case "unattended":
+    case 'unattended':
       return unattendedUpdate({ worktree, target, step: invocation.step }, deps.settlerOf);
   }
 }

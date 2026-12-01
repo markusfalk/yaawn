@@ -1,10 +1,10 @@
-import { type ChildProcess, execFile } from "node:child_process";
-import { realpathSync } from "node:fs";
-import path from "node:path";
-import type { Readable } from "node:stream";
-import { finished } from "node:stream/promises";
-import { setTimeout as delay } from "node:timers/promises";
-import { agentOfBinary } from "./yaawn-agents.js";
+import { type ChildProcess, execFile } from 'node:child_process';
+import { realpathSync } from 'node:fs';
+import path from 'node:path';
+import type { Readable } from 'node:stream';
+import { finished } from 'node:stream/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import { agentOfBinary } from './yaawn-agents.js';
 
 const outputDrainTimeoutMs = 5000;
 
@@ -15,7 +15,7 @@ function processStreams(child: ChildProcess): Readable[] {
 }
 
 function ignoreAbort(error: unknown): void {
-  if (error instanceof Error && error.name === "AbortError") return;
+  if (error instanceof Error && error.name === 'AbortError') return;
   throw error;
 }
 
@@ -51,7 +51,7 @@ export function killProcessGroup(
   try {
     process.kill(-child.pid, signal);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
   }
 }
 
@@ -60,7 +60,7 @@ function signalIgnoringGone(target: number, signal: NodeJS.Signals): boolean {
     process.kill(target, signal);
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
     return false;
   }
 }
@@ -85,7 +85,7 @@ export function isProcessAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH';
   }
 }
 
@@ -126,10 +126,10 @@ export const runCommand: CommandRunner = (command, args) =>
     execFile(
       command,
       args,
-      { encoding: "utf-8", maxBuffer: maxCommandOutputBytes },
+      { encoding: 'utf-8', maxBuffer: maxCommandOutputBytes },
       (error, stdout) => {
         const exitCode = (error as { code?: unknown } | null)?.code;
-        if (error && typeof exitCode !== "number") reject(error);
+        if (error && typeof exitCode !== 'number') reject(error);
         else resolve({ exitCode: error ? (exitCode as number) : 0, stdout });
       },
     );
@@ -154,17 +154,17 @@ function agentProcessFrom(
 // The registry name of the agent a binary belongs to, with Codex's release
 // binaries counted as codex.
 function agentNameOf(binary: string): string | undefined {
-  return codexReleaseBinaryPattern.test(binary) ? "codex" : agentOfBinary(binary);
+  return codexReleaseBinaryPattern.test(binary) ? 'codex' : agentOfBinary(binary);
 }
 
 async function agentProcesses(
   agentNames: readonly string[],
   run: CommandRunner,
 ): Promise<AgentProcess[]> {
-  const { exitCode, stdout } = await run("ps", ["-eo", "pid=,comm="]);
+  const { exitCode, stdout } = await run('ps', ['-eo', 'pid=,comm=']);
   if (exitCode !== 0) throw new Error(`ps exited with code ${exitCode}`);
   return stdout
-    .split("\n")
+    .split('\n')
     .map((line) => agentProcessFrom(line, agentNames))
     .filter((found): found is AgentProcess => found !== null);
 }
@@ -176,16 +176,16 @@ async function workingDirectory(
   pid: number,
   run: CommandRunner,
 ): Promise<string | null> {
-  const { exitCode, stdout } = await run("lsof", [
-    "-a",
-    "-d",
-    "cwd",
-    "-p",
+  const { exitCode, stdout } = await run('lsof', [
+    '-a',
+    '-d',
+    'cwd',
+    '-p',
     String(pid),
-    "-Fn",
+    '-Fn',
   ]);
   if (exitCode !== 0) return null;
-  const nameLine = stdout.split("\n").find((line) => line.startsWith("n/"));
+  const nameLine = stdout.split('\n').find((line) => line.startsWith('n/'));
   return nameLine ? nameLine.slice(1) : null;
 }
 

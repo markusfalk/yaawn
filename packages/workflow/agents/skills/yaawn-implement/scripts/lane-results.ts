@@ -8,17 +8,17 @@ import {
   readFileSync,
   rmSync,
   writeSync,
-} from "node:fs";
-import path from "node:path";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
-import { plansDir } from "../../../lib/yaawn-paths.js";
-import { isPrototype } from "../../../lib/yaawn-worktree-names.js";
-import type { RecordedCause } from "./failure-causes.js";
-import { prototypeNote } from "./lanes.js";
-import { realDirBelow } from "./metrics.js";
-import type { LaneRun } from "./parallel.js";
-import { type StageRow, stageTable } from "./stage-overview.js";
-import { laneFailedIn, notRunReasons } from "./stage-progress.js";
+} from 'node:fs';
+import path from 'node:path';
+import { errorMessage } from '../../../lib/yaawn-errors.js';
+import { plansDir } from '../../../lib/yaawn-paths.js';
+import { isPrototype } from '../../../lib/yaawn-worktree-names.js';
+import type { RecordedCause } from './failure-causes.js';
+import { prototypeNote } from './lanes.js';
+import { realDirBelow } from './metrics.js';
+import type { LaneRun } from './parallel.js';
+import { type StageRow, stageTable } from './stage-overview.js';
+import { laneFailedIn, notRunReasons } from './stage-progress.js';
 import {
   type FailureNote,
   laneStartedLabel,
@@ -27,9 +27,9 @@ import {
   STAGES,
   type Stage,
   type StageLabel,
-} from "./stages.js";
-import { laneResultPath, resultPath } from "./targets.js";
-import { type Blocker, blockerCause, unblockLine, unblockLineNote } from "./unblock.js";
+} from './stages.js';
+import { laneResultPath, resultPath } from './targets.js';
+import { type Blocker, blockerCause, unblockLine, unblockLineNote } from './unblock.js';
 
 // Each lane's result file in its worktree, and the combined summary.
 
@@ -43,7 +43,7 @@ function readBoundedFile(file: string): string {
     const { size } = fstatSync(descriptor);
     if (size > maxResultBytes)
       throw new Error(`${file} is ${size} bytes (limit ${maxResultBytes})`);
-    return readFileSync(descriptor, "utf-8");
+    return readFileSync(descriptor, 'utf-8');
   } finally {
     closeSync(descriptor);
   }
@@ -54,7 +54,7 @@ export function readWorktreeResult(run: LaneRun): string | null {
   try {
     return readBoundedFile(file).trim();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
       console.error(`could not read the lane result file: ${errorMessage(error)}`);
     }
     return null;
@@ -75,10 +75,10 @@ const prototypeNotes = (run: LaneRun): string[] =>
 
 // The lane-start update's `main:` lines, as one block of their own.
 const mainBlock = (run: LaneRun): string[] =>
-  run.mainLines.length > 0 ? [run.mainLines.join("\n")] : [];
+  run.mainLines.length > 0 ? [run.mainLines.join('\n')] : [];
 
 export function laneReport(run: LaneRun, body: string): string {
-  return [body, ...prototypeNotes(run), ...mainBlock(run)].join("\n\n");
+  return [body, ...prototypeNotes(run), ...mainBlock(run)].join('\n\n');
 }
 
 // A lane that wrote no result file still shows its stages from its last
@@ -88,16 +88,16 @@ function failedLaneState(stage: Stage, failedIn: StageLabel): string {
   if (failedIn === laneStartedLabel)
     return `not run — ${notRunReasons.laneFailedBeforeStages}`;
   const position = STAGES.indexOf(stage) - STAGES.indexOf(failedIn);
-  if (position < 0) return "passed";
-  if (position === 0) return "unresolved";
+  if (position < 0) return 'passed';
+  if (position === 0) return 'unresolved';
   return `not run — ${laneFailedIn(failedIn)}`;
 }
 
-const laneEnded = (run: LaneRun): Blocker => ({ kind: "lane-ended", stage: run.stage });
-const failedAfterResult: Blocker = { kind: "lane-failed-after-result" };
+const laneEnded = (run: LaneRun): Blocker => ({ kind: 'lane-ended', stage: run.stage });
+const failedAfterResult: Blocker = { kind: 'lane-failed-after-result' };
 
 const failsAfterAllDone = (run: LaneRun, worktreeResult: string): boolean =>
-  run.state === "failed" && reportsAllDone(worktreeResult);
+  run.state === 'failed' && reportsAllDone(worktreeResult);
 
 // Blank lines keep the table a markdown block of its own. The To-unblock
 // line comes last, after the prototype note. The parent holds no session
@@ -114,7 +114,7 @@ function failedLaneResult(run: LaneRun): string {
     ...prototypeNotes(run),
     ...mainBlock(run),
     unblockLine(laneEnded(run)),
-  ].join("\n\n");
+  ].join('\n\n');
 }
 
 // The lane's own result already carries each target's prototype note. A
@@ -124,8 +124,8 @@ function failedLaneResult(run: LaneRun): string {
 export function laneResult(run: LaneRun, worktreeResult: string | null): string {
   if (worktreeResult === null) return failedLaneResult(run);
   if (failsAfterAllDone(run, worktreeResult))
-    return [worktreeResult, ...mainBlock(run), unblockLine(failedAfterResult)].join("\n\n");
-  return [worktreeResult, ...mainBlock(run)].join("\n\n");
+    return [worktreeResult, ...mainBlock(run), unblockLine(failedAfterResult)].join('\n\n');
+  return [worktreeResult, ...mainBlock(run)].join('\n\n');
 }
 
 // What the To-unblock line laneResult adds names, or null when the lane's own
@@ -199,7 +199,7 @@ export function saveLaneResult(run: LaneRun): void {
   } catch (error) {
     const failure = `could not write the lane result file: ${errorMessage(error)}`;
     console.error(failure);
-    run.state = "failed";
+    run.state = 'failed';
     run.result = `${run.result}\n\n${failure}`;
   }
 }
@@ -216,10 +216,10 @@ function runResultLine(runs: LaneRun[]): string {
 
 export function combinedResult(runs: LaneRun[]): string {
   return [
-    "--- summary",
+    '--- summary',
     ...runs.map((run) => run.result),
     runResultLine(runs),
-  ].join("\n\n");
+  ].join('\n\n');
 }
 
 export function printSummary(runs: LaneRun[]): void {

@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -6,17 +6,17 @@ import {
   rmSync,
   symlinkSync,
   writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   gitIn,
   head,
   initGitRepo,
   initRemote,
-} from "../skills/yaawn-implement/scripts/temp-git.fixture.js";
-import { gitFetchUnattended } from "./yaawn-git.js";
+} from '../skills/yaawn-implement/scripts/temp-git.fixture.js';
+import { gitFetchUnattended } from './yaawn-git.js';
 import {
   type MainMergeConflict,
   type MainMergeLane,
@@ -28,12 +28,12 @@ import {
   fetchMain,
   isBehindMain,
   mergeMain,
-} from "./yaawn-main-merge.js";
+} from './yaawn-main-merge.js';
 
-const branch = "yaawn/164-main-merge";
-const mainRef = "refs/remotes/origin/main";
+const branch = 'yaawn/164-main-merge';
+const mainRef = 'refs/remotes/origin/main';
 const conflicted =
-  "<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> refs/remotes/origin/main\n";
+  '<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> refs/remotes/origin/main\n';
 
 let dir: string;
 let mainCopy: string;
@@ -41,9 +41,9 @@ let worktree: string;
 let lane: MainMergeLane;
 
 beforeEach(() => {
-  dir = mkdtempSync(path.join(tmpdir(), "yaawn-main-merge-"));
-  mainCopy = path.join(dir, "main");
-  worktree = path.join(dir, "yaawn-164-worktree");
+  dir = mkdtempSync(path.join(tmpdir(), 'yaawn-main-merge-'));
+  mainCopy = path.join(dir, 'main');
+  worktree = path.join(dir, 'yaawn-164-worktree');
   lane = { worktree, issue: 164, mainCopyOf: () => mainCopy, wait: () => {} };
 });
 
@@ -54,13 +54,13 @@ afterEach(() => {
 const remote = (): string => `${mainCopy}.git`;
 
 const issueWorktree = (withRemote = true): void => {
-  initGitRepo(mainCopy, { "shared.md": "base\n", "other.md": "other\n" });
-  gitIn(mainCopy, ["branch", "-M", "main"]);
+  initGitRepo(mainCopy, { 'shared.md': 'base\n', 'other.md': 'other\n' });
+  gitIn(mainCopy, ['branch', '-M', 'main']);
   if (withRemote) {
     initRemote(mainCopy);
-    gitIn(remote(), ["symbolic-ref", "HEAD", "refs/heads/main"]);
+    gitIn(remote(), ['symbolic-ref', 'HEAD', 'refs/heads/main']);
   }
-  gitIn(mainCopy, ["worktree", "add", "-q", "-b", branch, worktree]);
+  gitIn(mainCopy, ['worktree', 'add', '-q', '-b', branch, worktree]);
 };
 
 const commitIn = (
@@ -70,49 +70,49 @@ const commitIn = (
   subject: string,
 ): string => {
   writeFileSync(path.join(repo, file), content);
-  gitIn(repo, ["add", "-A"]);
-  gitIn(repo, ["commit", "-q", "-m", subject]);
+  gitIn(repo, ['add', '-A']);
+  gitIn(repo, ['commit', '-q', '-m', subject]);
   return head(repo);
 };
 
 const mainMovesAhead = (file: string, content: string): string => {
-  const other = path.join(dir, "other");
-  execFileSync("git", ["clone", "-q", "-b", "main", remote(), other], {
-    stdio: "ignore",
+  const other = path.join(dir, 'other');
+  execFileSync('git', ['clone', '-q', '-b', 'main', remote(), other], {
+    stdio: 'ignore',
   });
-  gitIn(other, ["config", "user.name", "someone else"]);
-  gitIn(other, ["config", "user.email", "else@example.invalid"]);
-  gitIn(other, ["config", "commit.gpgsign", "false"]);
-  gitIn(other, ["config", "core.hooksPath", path.join(other, ".git", "hooks")]);
-  const sha = commitIn(other, file, content, "fix on main");
-  gitIn(other, ["push", "-q", "origin", "main"]);
+  gitIn(other, ['config', 'user.name', 'someone else']);
+  gitIn(other, ['config', 'user.email', 'else@example.invalid']);
+  gitIn(other, ['config', 'commit.gpgsign', 'false']);
+  gitIn(other, ['config', 'core.hooksPath', path.join(other, '.git', 'hooks')]);
+  const sha = commitIn(other, file, content, 'fix on main');
+  gitIn(other, ['push', '-q', 'origin', 'main']);
   return sha;
 };
 
 const parents = (): string[] =>
-  gitIn(worktree, ["log", "-1", "--format=%P"]).trim().split(" ");
+  gitIn(worktree, ['log', '-1', '--format=%P']).trim().split(' ');
 
 const subjectOf = (revision: string): string =>
-  gitIn(worktree, ["log", "-1", "--format=%s", revision]).trim();
+  gitIn(worktree, ['log', '-1', '--format=%s', revision]).trim();
 
 const mergeInProgress = (): boolean =>
   existsSync(
     path.resolve(
       worktree,
-      gitIn(worktree, ["rev-parse", "--git-path", "MERGE_HEAD"]).trim(),
+      gitIn(worktree, ['rev-parse', '--git-path', 'MERGE_HEAD']).trim(),
     ),
   );
 
 const fetchedRef = (): string => {
   const fetched = fetchMain(lane);
-  return fetched.kind === "fetched" ? fetched.ref : mainRef;
+  return fetched.kind === 'fetched' ? fetched.ref : mainRef;
 };
 
 const behindWithLaneWork = (): { own: string; ref: string } => {
   issueWorktree();
-  const own = commitIn(worktree, "own.md", "own work\n", "own commit");
-  writeFileSync(path.join(worktree, "work.md"), "lane work\n");
-  mainMovesAhead("fix.md", "the fix\n");
+  const own = commitIn(worktree, 'own.md', 'own work\n', 'own commit');
+  writeFileSync(path.join(worktree, 'work.md'), 'lane work\n');
+  mainMovesAhead('fix.md', 'the fix\n');
   return { own, ref: fetchedRef() };
 };
 
@@ -126,76 +126,76 @@ const mergedBehindLane = (): { own: string; laneCommit: string } => {
 
 const conflictWithMain = (): MainMergeConflict => {
   issueWorktree();
-  commitIn(worktree, "shared.md", "ours\n", "own change");
-  mainMovesAhead("shared.md", "theirs\n");
+  commitIn(worktree, 'shared.md', 'ours\n', 'own change');
+  mainMovesAhead('shared.md', 'theirs\n');
   const merge = mergeMain(lane, fetchedRef());
-  expect(merge.kind).toBe("conflict");
+  expect(merge.kind).toBe('conflict');
   return merge as MainMergeConflict;
 };
 
 const resolve = (): void =>
-  writeFileSync(path.join(worktree, "shared.md"), "ours and theirs\n");
+  writeFileSync(path.join(worktree, 'shared.md'), 'ours and theirs\n');
 
 const withAttributes = (attributes: string): void => {
   const file = path.resolve(
     worktree,
-    gitIn(worktree, ["rev-parse", "--git-path", "info/attributes"]).trim(),
+    gitIn(worktree, ['rev-parse', '--git-path', 'info/attributes']).trim(),
   );
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, attributes);
 };
 
-describe("fetchMain", () => {
-  it("fetches the remote default branch into the shared repository", () => {
+describe('fetchMain', () => {
+  it('fetches the remote default branch into the shared repository', () => {
     issueWorktree();
-    const fix = mainMovesAhead("fix.md", "the fix\n");
+    const fix = mainMovesAhead('fix.md', 'the fix\n');
 
     const fetched = fetchMain(lane);
 
-    expect([fetched, gitIn(mainCopy, ["rev-parse", mainRef]).trim()]).toEqual([
-      { kind: "fetched", ref: mainRef },
+    expect([fetched, gitIn(mainCopy, ['rev-parse', mainRef]).trim()]).toEqual([
+      { kind: 'fetched', ref: mainRef },
       fix,
     ]);
   });
 
-  it("fetches the branch the remote advertises, not a stale cached remote HEAD", () => {
+  it('fetches the branch the remote advertises, not a stale cached remote HEAD', () => {
     issueWorktree();
-    gitIn(mainCopy, ["push", "-q", "origin", "main:old"]);
-    gitIn(mainCopy, ["fetch", "-q", "origin"]);
-    gitIn(mainCopy, ["remote", "set-head", "origin", "old"]);
+    gitIn(mainCopy, ['push', '-q', 'origin', 'main:old']);
+    gitIn(mainCopy, ['fetch', '-q', 'origin']);
+    gitIn(mainCopy, ['remote', 'set-head', 'origin', 'old']);
 
-    expect(fetchMain(lane)).toEqual({ kind: "fetched", ref: mainRef });
+    expect(fetchMain(lane)).toEqual({ kind: 'fetched', ref: mainRef });
   });
 
-  it("skips the check without a remote", () => {
+  it('skips the check without a remote', () => {
     issueWorktree(false);
 
-    expect(fetchMain(lane)).toEqual({ kind: "skip", reason: "no remote" });
+    expect(fetchMain(lane)).toEqual({ kind: 'skip', reason: 'no remote' });
   });
 
-  it("skips the check when the fetch fails", () => {
+  it('skips the check when the fetch fails', () => {
     issueWorktree();
     gitIn(mainCopy, [
-      "remote",
-      "set-url",
-      "origin",
-      path.join(dir, "missing.git"),
+      'remote',
+      'set-url',
+      'origin',
+      path.join(dir, 'missing.git'),
     ]);
 
     const fetched = fetchMain(lane);
 
-    expect(fetched.kind === "skip" && fetched.reason).toMatch(
+    expect(fetched.kind === 'skip' && fetched.reason).toMatch(
       /^fetch failed: \S/,
     );
   });
 
-  it("retries a fetch that failed on a ref lock held by a parallel lane", () => {
+  it('retries a fetch that failed on a ref lock held by a parallel lane', () => {
     issueWorktree();
     const calls: string[][] = [];
     const lockedOnce = (folder: string, args: string[]): string => {
       calls.push(args);
       if (calls.length === 1) {
-        throw Object.assign(new Error("fetch failed"), {
+        throw Object.assign(new Error('fetch failed'), {
           status: 1,
           stderr: `error: cannot lock ref '${mainRef}': Unable to create '${remote()}/${mainRef}.lock': File exists.`,
         });
@@ -206,40 +206,40 @@ describe("fetchMain", () => {
     const fetched = fetchMain({ ...lane, fetch: lockedOnce });
 
     expect([fetched, calls.length]).toEqual([
-      { kind: "fetched", ref: mainRef },
+      { kind: 'fetched', ref: mainRef },
       2,
     ]);
   });
 });
 
-describe("isBehindMain", () => {
-  it("tells a branch behind main from one that is not", () => {
+describe('isBehindMain', () => {
+  it('tells a branch behind main from one that is not', () => {
     issueWorktree();
     const before = isBehindMain(lane, fetchedRef());
-    mainMovesAhead("fix.md", "the fix\n");
+    mainMovesAhead('fix.md', 'the fix\n');
 
     expect([before, isBehindMain(lane, fetchedRef())]).toEqual([false, true]);
   });
 });
 
-describe("commitLaneWork", () => {
+describe('commitLaneWork', () => {
   it("commits the lane's work with the before-merge message", () => {
     behindWithLaneWork();
 
     const committed = commitLaneWork(lane);
 
-    expect([committed, subjectOf("HEAD")]).toEqual([
-      { kind: "committed" },
-      "chore(yaawn): implement work before merging main for #164",
+    expect([committed, subjectOf('HEAD')]).toEqual([
+      { kind: 'committed' },
+      'chore(yaawn): implement work before merging main for #164',
     ]);
   });
 
-  it("makes no commit when there is nothing to commit", () => {
+  it('makes no commit when there is nothing to commit', () => {
     issueWorktree();
     const before = head(worktree);
 
     expect([commitLaneWork(lane), head(worktree)]).toEqual([
-      { kind: "nothing" },
+      { kind: 'nothing' },
       before,
     ]);
   });
@@ -247,43 +247,43 @@ describe("commitLaneWork", () => {
   it("refuses a secret file in the lane's work and commits nothing", () => {
     issueWorktree();
     const before = head(worktree);
-    writeFileSync(path.join(worktree, ".env"), "TOKEN=secret\n");
+    writeFileSync(path.join(worktree, '.env'), 'TOKEN=secret\n');
 
     const committed = commitLaneWork(lane);
 
     expect([
       committed.kind,
-      committed.kind === "failed" && committed.reason.includes(".env"),
+      committed.kind === 'failed' && committed.reason.includes('.env'),
       head(worktree),
-    ]).toEqual(["failed", true, before]);
+    ]).toEqual(['failed', true, before]);
   });
 
-  it("refuses the main copy", () => {
+  it('refuses the main copy', () => {
     issueWorktree();
 
     expect(commitLaneWork({ ...lane, worktree: mainCopy })).toEqual({
-      kind: "failed",
-      reason: "refusing the main copy",
+      kind: 'failed',
+      reason: 'refusing the main copy',
     });
   });
 });
 
-describe("mergeMain", () => {
+describe('mergeMain', () => {
   it("merges main with a merge commit on top of the lane's work", () => {
     const { laneCommit } = mergedBehindLane();
 
-    expect([parents().length, parents()[0], subjectOf("HEAD^1")]).toEqual([
+    expect([parents().length, parents()[0], subjectOf('HEAD^1')]).toEqual([
       2,
       laneCommit,
-      "chore(yaawn): implement work before merging main for #164",
+      'chore(yaawn): implement work before merging main for #164',
     ]);
   });
 
   it("keeps the branch's own commits unchanged", () => {
     const { own, laneCommit } = mergedBehindLane();
-    const firstParents = gitIn(worktree, ["rev-list", "--first-parent", "HEAD"])
+    const firstParents = gitIn(worktree, ['rev-list', '--first-parent', 'HEAD'])
       .trim()
-      .split("\n");
+      .split('\n');
 
     expect(firstParents.slice(1, 3)).toEqual([laneCommit, own]);
   });
@@ -291,157 +291,157 @@ describe("mergeMain", () => {
   it("brings main's fix into the worktree", () => {
     mergedBehindLane();
 
-    expect(existsSync(path.join(worktree, "fix.md"))).toBe(true);
+    expect(existsSync(path.join(worktree, 'fix.md'))).toBe(true);
   });
 
-  it("names the merge as made by the run", () => {
+  it('names the merge as made by the run', () => {
     mergedBehindLane();
 
-    expect(subjectOf("HEAD")).toBe("chore(yaawn): merge origin/main for #164");
+    expect(subjectOf('HEAD')).toBe('chore(yaawn): merge origin/main for #164');
   });
 
-  it("reports up to date when the branch is not behind", () => {
+  it('reports up to date when the branch is not behind', () => {
     issueWorktree();
     const before = head(worktree);
 
     expect([mergeMain(lane, fetchedRef()), head(worktree)]).toEqual([
-      { kind: "up-to-date" },
+      { kind: 'up-to-date' },
       before,
     ]);
   });
 
-  it("lists the conflicted files", () => {
-    expect(conflictWithMain().files).toEqual(["shared.md"]);
+  it('lists the conflicted files', () => {
+    expect(conflictWithMain().files).toEqual(['shared.md']);
   });
 
-  it("names the ref it merged", () => {
+  it('names the ref it merged', () => {
     expect(conflictWithMain().ref).toBe(mainRef);
   });
 });
 
-describe("resolving a conflict with main", () => {
-  it("fails the check while conflict markers remain", () => {
+describe('resolving a conflict with main', () => {
+  it('fails the check while conflict markers remain', () => {
     const conflict = conflictWithMain();
-    writeFileSync(path.join(worktree, "shared.md"), conflicted);
+    writeFileSync(path.join(worktree, 'shared.md'), conflicted);
 
     expect(checkResolution(lane, conflict)).toEqual({
-      kind: "markers-remain",
-      files: ["shared.md"],
+      kind: 'markers-remain',
+      files: ['shared.md'],
     });
   });
 
-  it("fails the check while a diff3 base marker remains", () => {
+  it('fails the check while a diff3 base marker remains', () => {
     const conflict = conflictWithMain();
-    writeFileSync(path.join(worktree, "shared.md"), "ours\n||||||| base\nbase\n");
+    writeFileSync(path.join(worktree, 'shared.md'), 'ours\n||||||| base\nbase\n');
 
-    expect(checkResolution(lane, conflict).kind).toBe("markers-remain");
+    expect(checkResolution(lane, conflict).kind).toBe('markers-remain');
   });
 
-  it("fails the check while a longer marker of a nested conflict remains", () => {
+  it('fails the check while a longer marker of a nested conflict remains', () => {
     const conflict = conflictWithMain();
-    writeFileSync(path.join(worktree, "shared.md"), "<<<<<<<<< Temporary merge branch 1\nours\n");
+    writeFileSync(path.join(worktree, 'shared.md'), '<<<<<<<<< Temporary merge branch 1\nours\n');
 
-    expect(checkResolution(lane, conflict).kind).toBe("markers-remain");
+    expect(checkResolution(lane, conflict).kind).toBe('markers-remain');
   });
 
   it("fails the check while a marker of the file's configured smaller size remains", () => {
     const conflict = conflictWithMain();
-    withAttributes("shared.md conflict-marker-size=5\n");
-    writeFileSync(path.join(worktree, "shared.md"), "<<<<< HEAD\nours\n");
+    withAttributes('shared.md conflict-marker-size=5\n');
+    writeFileSync(path.join(worktree, 'shared.md'), '<<<<< HEAD\nours\n');
 
-    expect(checkResolution(lane, conflict).kind).toBe("markers-remain");
+    expect(checkResolution(lane, conflict).kind).toBe('markers-remain');
   });
 
   it("accepts a line shorter than the file's configured marker size", () => {
     const conflict = conflictWithMain();
-    withAttributes("shared.md conflict-marker-size=9\n");
-    writeFileSync(path.join(worktree, "shared.md"), "Title\n=======\n");
+    withAttributes('shared.md conflict-marker-size=9\n');
+    writeFileSync(path.join(worktree, 'shared.md'), 'Title\n=======\n');
 
-    expect(checkResolution(lane, conflict)).toEqual({ kind: "resolved" });
+    expect(checkResolution(lane, conflict)).toEqual({ kind: 'resolved' });
   });
 
-  it("fails the check when the session changed another file", () => {
+  it('fails the check when the session changed another file', () => {
     const conflict = conflictWithMain();
     resolve();
-    writeFileSync(path.join(worktree, "other.md"), "touched\n");
+    writeFileSync(path.join(worktree, 'other.md'), 'touched\n');
 
     expect(checkResolution(lane, conflict)).toEqual({
-      kind: "other-files-changed",
-      files: ["other.md"],
+      kind: 'other-files-changed',
+      files: ['other.md'],
     });
   });
 
-  it("fails the check when the session created a new file", () => {
+  it('fails the check when the session created a new file', () => {
     const conflict = conflictWithMain();
     resolve();
-    writeFileSync(path.join(worktree, "new.md"), "new\n");
+    writeFileSync(path.join(worktree, 'new.md'), 'new\n');
 
     expect(checkResolution(lane, conflict)).toEqual({
-      kind: "other-files-changed",
-      files: ["new.md"],
+      kind: 'other-files-changed',
+      files: ['new.md'],
     });
   });
 
-  it("never follows or accepts a conflicted file replaced by a symlink", () => {
+  it('never follows or accepts a conflicted file replaced by a symlink', () => {
     const conflict = conflictWithMain();
-    const outside = path.join(dir, "outside.md");
+    const outside = path.join(dir, 'outside.md');
     writeFileSync(outside, conflicted);
-    rmSync(path.join(worktree, "shared.md"));
-    symlinkSync(outside, path.join(worktree, "shared.md"));
+    rmSync(path.join(worktree, 'shared.md'));
+    symlinkSync(outside, path.join(worktree, 'shared.md'));
 
-    expect(checkResolution(lane, conflict)).toEqual({ kind: "unreadable", files: ["shared.md"] });
+    expect(checkResolution(lane, conflict)).toEqual({ kind: 'unreadable', files: ['shared.md'] });
   });
 
-  it("commits a resolved merge with a merge commit", () => {
+  it('commits a resolved merge with a merge commit', () => {
     const conflict = conflictWithMain();
     resolve();
 
     const committed = commitResolvedMerge(lane, conflict);
 
     expect([committed, parents().length, mergeInProgress()]).toEqual([
-      { kind: "committed" },
+      { kind: 'committed' },
       2,
       false,
     ]);
   });
 
-  it("commits nothing while markers remain", () => {
+  it('commits nothing while markers remain', () => {
     const conflict = conflictWithMain();
     const before = head(worktree);
 
     expect([commitResolvedMerge(lane, conflict), head(worktree)]).toEqual([
-      { kind: "markers-remain", files: ["shared.md"] },
+      { kind: 'markers-remain', files: ['shared.md'] },
       before,
     ]);
   });
 
-  it("aborts the merge back to the pre-merge HEAD", () => {
+  it('aborts the merge back to the pre-merge HEAD', () => {
     issueWorktree();
-    const own = commitIn(worktree, "shared.md", "ours\n", "own change");
-    mainMovesAhead("shared.md", "theirs\n");
+    const own = commitIn(worktree, 'shared.md', 'ours\n', 'own change');
+    mainMovesAhead('shared.md', 'theirs\n');
     mergeMain(lane, fetchedRef());
 
     expect([abortMerge(lane), head(worktree), mergeInProgress()]).toEqual([
-      { kind: "aborted" },
+      { kind: 'aborted' },
       own,
       false,
     ]);
   });
 });
 
-describe("abortLeftoverMerge", () => {
-  it("aborts a merge a stopped lane left in progress", () => {
+describe('abortLeftoverMerge', () => {
+  it('aborts a merge a stopped lane left in progress', () => {
     conflictWithMain();
 
     expect([abortLeftoverMerge(lane), mergeInProgress()]).toEqual([
-      { kind: "aborted" },
+      { kind: 'aborted' },
       false,
     ]);
   });
 
-  it("does nothing without a merge in progress", () => {
+  it('does nothing without a merge in progress', () => {
     issueWorktree();
 
-    expect(abortLeftoverMerge(lane)).toEqual({ kind: "none" });
+    expect(abortLeftoverMerge(lane)).toEqual({ kind: 'none' });
   });
 });

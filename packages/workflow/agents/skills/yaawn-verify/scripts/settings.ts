@@ -1,13 +1,13 @@
-import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import path from "node:path";
-import { settingsPath } from "../../../lib/yaawn-paths.js";
-import { mainCopy } from "../../../lib/yaawn-worktrees.js";
+import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
+import path from 'node:path';
+import { settingsPath } from '../../../lib/yaawn-paths.js';
+import { mainCopy } from '../../../lib/yaawn-worktrees.js';
 
 // The installer writes the pull request choice into the gitignored settings
 // file of the main copy. Reading it fails closed: only an explicit boolean
 // `true` enables pull request creation.
 
-export const pullRequestSettingKey = "verificationOpensPullRequest";
+export const pullRequestSettingKey = 'verificationOpensPullRequest';
 export const maxSettingsBytes = 64 * 1024;
 
 export const settingsFileIn = (mainCopy: string): string =>
@@ -15,14 +15,14 @@ export const settingsFileIn = (mainCopy: string): string =>
 
 // Undefined when the file is missing, not a regular file, or too large.
 function readBoundedText(file: string): string | undefined {
-  const descriptor = openSync(file, "r");
+  const descriptor = openSync(file, 'r');
   try {
     const stats = fstatSync(descriptor);
     if (!stats.isFile() || stats.size > maxSettingsBytes) return undefined;
     const buffer = Buffer.alloc(maxSettingsBytes + 1);
     const length = readSync(descriptor, buffer, 0, buffer.length, 0);
     if (length > maxSettingsBytes) return undefined;
-    return buffer.toString("utf8", 0, length);
+    return buffer.toString('utf8', 0, length);
   } finally {
     closeSync(descriptor);
   }
@@ -30,7 +30,7 @@ function readBoundedText(file: string): string | undefined {
 
 export function pullRequestEnabledIn(content: string): boolean {
   const settings: unknown = JSON.parse(content);
-  if (typeof settings !== "object" || settings === null || Array.isArray(settings)) {
+  if (typeof settings !== 'object' || settings === null || Array.isArray(settings)) {
     return false;
   }
   return (

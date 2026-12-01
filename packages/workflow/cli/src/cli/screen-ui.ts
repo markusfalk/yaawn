@@ -1,6 +1,6 @@
-import { setTimeout as delay } from "node:timers/promises";
+import { setTimeout as delay } from 'node:timers/promises';
 
-import { fill, type Messages } from "../config/index.js";
+import { fill, type Messages } from '../config/index.js';
 import {
   type BreadcrumbGroup,
   type ContentLine,
@@ -13,15 +13,15 @@ import {
   type OwlFace,
   type Screen,
   type UninstallReport,
-} from "../display/index.js";
-import type { ScreenPrompts } from "../wizard/index.js";
-import type { Ui } from "./session.js";
+} from '../display/index.js';
+import type { ScreenPrompts } from '../wizard/index.js';
+import type { Ui } from './session.js';
 
-const SPINNER_FRAMES = ["◒", "◐", "◓", "◑"] as const;
+const SPINNER_FRAMES = ['◒', '◐', '◓', '◑'] as const;
 const SPINNER_INTERVAL_MS = 80;
 /** The marks the inline renderer's log.warn and log.error put in front, so a warning or the failure is told apart without colour. */
-const WARNING_SYMBOL = "▲";
-const FAILURE_SYMBOL = "■";
+const WARNING_SYMBOL = '▲';
+const FAILURE_SYMBOL = '■';
 
 export interface ScreenUiOptions {
   /** The shell every frame is drawn in. */
@@ -62,14 +62,14 @@ export class ScreenUi implements Ui {
     this.screen.enter();
     const values = { version };
     this.screen.render({
-      breadcrumb: this.breadcrumb("upcoming"),
+      breadcrumb: this.breadcrumb('upcoming'),
       content: [
-        { text: fill(this.messages.introTitle, values), style: "title" },
+        { text: fill(this.messages.introTitle, values), style: 'title' },
         { text: fill(this.messages.introSubtitle, values) },
-        { text: "" },
+        { text: '' },
         { text: fill(this.messages.intro, values) },
       ],
-      help: "",
+      help: '',
     });
   }
 
@@ -81,7 +81,7 @@ export class ScreenUi implements Ui {
     this.screen.enter();
     try {
       return await this.prompts.select<Mode>({
-        message: "",
+        message: '',
         choices: [
           { value: MODE_INSTALL, name: this.messages.modeInstall },
           { value: MODE_UNINSTALL, name: this.messages.modeUninstall },
@@ -99,9 +99,9 @@ export class ScreenUi implements Ui {
     let tick = 0;
     const draw = (): void =>
       this.screen.render({
-        breadcrumb: this.breadcrumb("done"),
+        breadcrumb: this.breadcrumb('done'),
         content: [{ text: `${SPINNER_FRAMES[tick % SPINNER_FRAMES.length]} ${this.messages.installing}` }],
-        help: "",
+        help: '',
       });
     draw();
     const timer = setInterval(() => {
@@ -130,10 +130,10 @@ export class ScreenUi implements Ui {
     try {
       if (this.screen.isEntered && summary.failure !== undefined) {
         this.screen.render({
-          breadcrumb: this.breadcrumb("done"),
+          breadcrumb: this.breadcrumb('done'),
           content: failureLines(summary, summary.failure),
-          help: "",
-          pose: "shocked",
+          help: '',
+          pose: 'shocked',
         });
         await delay(this.pauseMs);
       }
@@ -160,7 +160,7 @@ export class ScreenUi implements Ui {
       return;
     }
     try {
-      this.screen.showPose("shocked");
+      this.screen.showPose('shocked');
       await delay(this.pauseMs);
     } finally {
       this.screen.leave();
@@ -205,10 +205,10 @@ export class ScreenUi implements Ui {
 /** The warnings, then the failure, each marked by a symbol as well as colour. */
 function failureLines(summary: InstallSummary, failure: string): ContentLine[] {
   const warnings = [...summary.warnings, ...summary.lines.filter((line) => line.warning).map((line) => line.text)];
-  const separator: ContentLine[] = warnings.length > 0 ? [{ text: "" }] : [];
-  return [...warnings.map(warningLine), ...separator, { text: `${FAILURE_SYMBOL} ${failure}`, style: "warning" }];
+  const separator: ContentLine[] = warnings.length > 0 ? [{ text: '' }] : [];
+  return [...warnings.map(warningLine), ...separator, { text: `${FAILURE_SYMBOL} ${failure}`, style: 'warning' }];
 }
 
 function warningLine(text: string): ContentLine {
-  return { text: `${WARNING_SYMBOL} ${text}`, style: "warning" };
+  return { text: `${WARNING_SYMBOL} ${text}`, style: 'warning' };
 }

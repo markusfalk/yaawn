@@ -1,4 +1,4 @@
-import agentList from "./yaawn-agents.json" with { type: "json" };
+import agentList from './yaawn-agents.json' with { type: 'json' };
 
 // The coding agents yaawn runs: a fixed allow-list, never free text. The one
 // list lives in yaawn-agents.json, which the installer reads too, so both
@@ -24,9 +24,9 @@ const namePattern = /^[a-z][a-z0-9-]{0,31}$/;
 // names. Throws naming the first invalid entry by position, never its text.
 export function checkedAgentNames(list: unknown): readonly AgentName[] {
   if (!Array.isArray(list) || list.length === 0)
-    throw new Error("yaawn-agents.json must be a non-empty list of agent names");
+    throw new Error('yaawn-agents.json must be a non-empty list of agent names');
   list.forEach((name: unknown, index) => {
-    if (typeof name !== "string" || !namePattern.test(name))
+    if (typeof name !== 'string' || !namePattern.test(name))
       throw new Error(
         `yaawn-agents.json: agent ${index + 1} is not 1 to 32 lower-case letters, digits, or dashes`,
       );
@@ -41,7 +41,7 @@ export const agentNames: readonly AgentName[] = checkedAgentNames(agentList);
 // Agents whose CLI binary is not named after the agent: Antigravity runs as
 // agy. Every other agent's binary is its registry name.
 const renamedBinaries: Readonly<Record<AgentName, string>> = Object.freeze({
-  antigravity: "agy",
+  antigravity: 'agy',
 });
 
 // The binary that runs <agent>; spawned and looked up on the PATH, never

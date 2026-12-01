@@ -54,8 +54,8 @@ export interface UninstallReport {
   readonly failure?: string;
 }
 
-export const MODE_INSTALL = "install";
-export const MODE_UNINSTALL = "uninstall";
+export const MODE_INSTALL = 'install';
+export const MODE_UNINSTALL = 'uninstall';
 
 /** What the user wants to do with an existing yaawn install. */
 export type Mode = typeof MODE_INSTALL | typeof MODE_UNINSTALL;

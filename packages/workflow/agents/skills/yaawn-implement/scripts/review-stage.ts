@@ -1,12 +1,12 @@
-import { errorMessage } from "../../../lib/yaawn-errors.js";
-import type { Issue } from "../../../lib/yaawn-issues.js";
-import { progressPath } from "../../../lib/yaawn-paths.js";
+import { errorMessage } from '../../../lib/yaawn-errors.js';
+import type { Issue } from '../../../lib/yaawn-issues.js';
+import { progressPath } from '../../../lib/yaawn-paths.js';
 import {
   type VerdictStop,
   runGuardedRepair,
   stopOnVerdict,
-} from "./guarded-repair.js";
-import { BehindMainCheck, reviewBaseOf } from "./main-sync.js";
+} from './guarded-repair.js';
+import { BehindMainCheck, reviewBaseOf } from './main-sync.js';
 import {
   type FixStepCounts,
   checkedStepCount,
@@ -17,13 +17,13 @@ import {
   parseUncheckedSteps,
   readProgressLog,
   sanitizeStepText,
-} from "./progress-log.js";
-import { runReadOnlySession } from "./read-only-session.js";
+} from './progress-log.js';
+import { runReadOnlySession } from './read-only-session.js';
 import {
   prepareRepairReview,
   removeStaleFixRepairReviewReports,
   reviewStageRepairs,
-} from "./repair-review.js";
+} from './repair-review.js';
 import {
   type GiveUpReason,
   type MainSyncOutcome,
@@ -33,14 +33,14 @@ import {
   freshRepairBudget,
   repairsGivenUpAfter,
   runRepairLoop,
-} from "./repair-loop.js";
+} from './repair-loop.js';
 import {
   type ReviewChunk,
   changedFiles,
   headBase,
   packDiffChunks,
   toReviewChunks,
-} from "./review-diff.js";
+} from './review-diff.js';
 import {
   chunkReportProblem,
   hasNothingToJudge,
@@ -51,7 +51,7 @@ import {
   turnFixCounts,
   wholeReportProblem,
   writeEmptyReviewReport,
-} from "./review-report.js";
+} from './review-report.js';
 import {
   type FixPass,
   type ReviewPart,
@@ -59,7 +59,7 @@ import {
   reviewPartReportPath,
   reviewReportPath,
   wholeChangePass,
-} from "./session-files.js";
+} from './session-files.js';
 import {
   type FixTurn,
   type ReviewChange,
@@ -72,9 +72,9 @@ import {
   reviewSession,
   reviewWholeRetrySession,
   reviewWholeSession,
-} from "./session-specs.js";
-import { recordExitCode, runSession } from "./sessions.js";
-import { type StuckPoint, recordBlocker, verdictBlocker } from "./unblock.js";
+} from './session-specs.js';
+import { recordExitCode, runSession } from './sessions.js';
+import { type StuckPoint, recordBlocker, verdictBlocker } from './unblock.js';
 
 // The review and fix stages of a target, each in the shared repair loop.
 
@@ -90,7 +90,7 @@ interface UnreadablePart {
 // A cause outside the project no session can remove (an expired login, a
 // full disk), or a review session that changed HEAD (or a tree the run
 // could not restore): the run cannot undo it, so the review fails closed.
-type ReviewStop = "outside cause" | "tree changed";
+type ReviewStop = 'outside cause' | 'tree changed';
 
 // What one perspective's review covers: the target's chunks in one cycle,
 // diffed against <base>.
@@ -162,7 +162,7 @@ class ReviewStage implements RepairStage<UnreadablePart, ReviewStop> {
   }
 
   stopBeforeRepair(): ReviewStop | null {
-    return this.handle.outsideCause ? "outside cause" : null;
+    return this.handle.outsideCause ? 'outside cause' : null;
   }
 
   async repair({ part, reason }: UnreadablePart): Promise<RepairOutcome<ReviewStop>> {
@@ -172,8 +172,8 @@ class ReviewStage implements RepairStage<UnreadablePart, ReviewStop> {
         ? reviewWholeRetrySession(this.target, this.turn, this.change, retry)
         : reviewRetrySession(this.target, this.turn, this.chunk(part), this.change, retry);
     return (await this.runPart(spec, part))
-      ? { end: "repaired" }
-      : { end: "stopped", reason: "tree changed" };
+      ? { end: 'repaired' }
+      : { end: 'stopped', reason: 'tree changed' };
   }
 
   progressed(before: UnreadablePart, after: UnreadablePart): boolean {
@@ -217,13 +217,13 @@ class ReviewStage implements RepairStage<UnreadablePart, ReviewStop> {
   private async runPart(spec: SessionSpec, part: ReviewPart): Promise<boolean> {
     const session = await runReadOnlySession(
       spec,
-      { reportPath: this.reportPath(part), stageName: "review" },
+      { reportPath: this.reportPath(part), stageName: 'review' },
       this.tail,
       this.handle,
     );
     this.sessionProblems.delete(part);
-    if (session.end === "unrecoverable") return false;
-    if (session.end === "untrusted") this.sessionProblems.set(part, session.reason);
+    if (session.end === 'unrecoverable') return false;
+    if (session.end === 'untrusted') this.sessionProblems.set(part, session.reason);
     return true;
   }
 
@@ -238,7 +238,7 @@ class ReviewStage implements RepairStage<UnreadablePart, ReviewStop> {
   // the whole-change pass always judges — it runs only when a part judged.
   private reportProblem(part: ReviewPart): string | null {
     if (part === wholeChangePass) return wholeReportProblem(this.reportPath(part));
-    const digest = this.parts() > 1 ? "digest" : "no digest";
+    const digest = this.parts() > 1 ? 'digest' : 'no digest';
     return chunkReportProblem(
       this.reportPath(part),
       this.turn.perspective.onDemand,
@@ -285,7 +285,7 @@ function reviewGaveUpLine(
 
 function reviewStuckPoint({ turn, change }: ReviewScope, part: ReviewPart): StuckPoint {
   return {
-    kind: "review-chunk",
+    kind: 'review-chunk',
     perspective: turn.perspective.name,
     cycle: turn.cycle,
     part:
@@ -305,10 +305,10 @@ async function reviewTurn(
 ): Promise<TurnReports | null> {
   const stage = new ReviewStage(scope, tail, handle);
   const result = await runRepairLoop(stage, freshRepairBudget());
-  if (result.end === "gave-up") {
+  if (result.end === 'gave-up') {
     tail.push(reviewGaveUpLine(scope, result.failure, result.reason));
     recordBlocker(handle, scope.target.number, {
-      kind: "gave-up",
+      kind: 'gave-up',
       at: reviewStuckPoint(scope, result.failure.part),
     });
   }
@@ -317,7 +317,7 @@ async function reviewTurn(
 
 // Run-written, so no fetch error reaches the line.
 const lostChange =
-  "the change this review saw is gone against HEAD — the review base when the remote default branch cannot be fetched, which leaves committed work out; relaunch once it can be fetched";
+  'the change this review saw is gone against HEAD — the review base when the remote default branch cannot be fetched, which leaves committed work out; relaunch once it can be fetched';
 
 // The base every turn of one review diffs against. Resolved once, so a
 // fetch that fails between turns never shrinks the change, and again only
@@ -388,7 +388,7 @@ export function skipReview(target: Issue, tail: string[]): void {
 
 // Whether a perspective has a change to review: with no changes outside
 // the plans directory, the empty report is written and none reviews.
-export type ReviewStart = "review" | "no changes";
+export type ReviewStart = 'review' | 'no changes';
 
 // At the start of a fresh review, once: the reports of an earlier run go —
 // never between a turn's tries, which keep the readable part reports. Null
@@ -400,10 +400,10 @@ export function startReview(
 ): ReviewStart | null {
   try {
     removeStaleReports(target.number);
-    if (base.change().chunks.length > 0) return "review";
+    if (base.change().chunks.length > 0) return 'review';
     writeEmptyReviewReport(target.number);
-    tail.push("review: no changes to review");
-    return "no changes";
+    tail.push('review: no changes to review');
+    return 'no changes';
   } catch (error) {
     tail.push(`review failed: ${errorMessage(error)}`);
     return null;
@@ -414,9 +414,9 @@ export function startReview(
 // stored turns name, so nothing is removed or rewritten here.
 export function resumeReview(tail: string[], base: ReviewBase): ReviewStart | null {
   try {
-    if (base.change().chunks.length > 0) return "review";
-    tail.push("review: no changes to review");
-    return "no changes";
+    if (base.change().chunks.length > 0) return 'review';
+    tail.push('review: no changes to review');
+    return 'no changes';
   } catch (error) {
     tail.push(`review failed: ${errorMessage(error)}`);
     return null;
@@ -470,7 +470,7 @@ export async function reviewPerspective(
       numbers,
       blockingNumbers,
       // Review sessions are read-only, so the log is as the fix will find it.
-      fixLinesBefore: fixLinesOf(readProgressLog(target.number) ?? "", numbers),
+      fixLinesBefore: fixLinesOf(readProgressLog(target.number) ?? '', numbers),
       raised,
       parts: change.chunks.length,
       nothingToJudge: hasNothingToJudge(reports.parts, perspective.onDemand),
@@ -492,23 +492,23 @@ interface OpenFixSteps {
 
 // A cause outside the project no session can remove, a verdict that ends
 // the stage, or a conflict with main no conflict session resolved.
-type FixStop = "outside cause" | "main conflict" | VerdictStop;
+type FixStop = 'outside cause' | 'main conflict' | VerdictStop;
 
 const fixStepNumberPattern = /^Fix (\d+) —/;
 
-function fixStepNumber({ step }: Pick<OpenFixSteps, "step">): number | null {
+function fixStepNumber({ step }: Pick<OpenFixSteps, 'step'>): number | null {
   const number = fixStepNumberPattern.exec(step)?.[1];
   return number === undefined ? null : Number(number);
 }
 
 const fixStepPoint = (open: OpenFixSteps): StuckPoint => ({
-  kind: "fix-step",
+  kind: 'fix-step',
   step: fixStepNumber(open),
 });
 
-function fixStepLabel(open: Pick<OpenFixSteps, "step">): string {
+function fixStepLabel(open: Pick<OpenFixSteps, 'step'>): string {
   const step = fixStepNumber(open);
-  return step === null ? "the fix steps" : `fix step ${step}`;
+  return step === null ? 'the fix steps' : `fix step ${step}`;
 }
 
 // One perspective's fix turn: the findings its review raised, how many
@@ -553,19 +553,19 @@ class FixStage implements RepairStage<OpenFixSteps, FixStop> {
     this.base = base;
     this.tail = tail;
     this.handle = handle;
-    this.main = new BehindMainCheck("fix", target, tail, handle);
+    this.main = new BehindMainCheck('fix', target, tail, handle);
   }
 
   async attempt(): Promise<StageAttempt<OpenFixSteps>> {
-    await this.runPassOnce("blocking");
-    const afterBlocking = this.outcome("blocking");
+    await this.runPassOnce('blocking');
+    const afterBlocking = this.outcome('blocking');
     if (!afterBlocking.passed) return afterBlocking;
-    await this.runPassOnce("non-blocking");
-    return this.outcome("non-blocking");
+    await this.runPassOnce('non-blocking');
+    return this.outcome('non-blocking');
   }
 
   stopBeforeRepair(): FixStop | null {
-    return this.handle.outsideCause ? "outside cause" : null;
+    return this.handle.outsideCause ? 'outside cause' : null;
   }
 
   async repair(
@@ -583,18 +583,18 @@ class FixStage implements RepairStage<OpenFixSteps, FixStop> {
     const result = await runGuardedRepair(
       {
         spec,
-        stage: "fix",
+        stage: 'fix',
         repair,
         plansFiles: [progressPath(number), reviewReportPath(number)],
       },
       this.tail,
       this.handle,
     );
-    if (result.undone) return { end: "undone", violations: result.violations };
+    if (result.undone) return { end: 'undone', violations: result.violations };
     this.unfinished.delete(failure.pass);
     const stop = stopOnVerdict(
       result.verdict,
-      "fix",
+      'fix',
       fixStepLabel(failure),
       this.tail,
     );
@@ -604,8 +604,8 @@ class FixStage implements RepairStage<OpenFixSteps, FixStop> {
       verdictBlocker(result.verdict, fixStepPoint(failure)),
     );
     return stop === null
-      ? { end: "repaired" }
-      : { end: "stopped", reason: stop };
+      ? { end: 'repaired' }
+      : { end: 'stopped', reason: stop };
   }
 
   progressed(before: OpenFixSteps, after: OpenFixSteps): boolean {
@@ -620,9 +620,9 @@ class FixStage implements RepairStage<OpenFixSteps, FixStop> {
   ): Promise<MainSyncOutcome<FixStop>> {
     const synced = await this.main.sync<FixStop>(
       conflictSession,
-      "main conflict",
+      'main conflict',
     );
-    if (synced.end === "merged" || synced.end === "resolved") {
+    if (synced.end === 'merged' || synced.end === 'resolved') {
       this.passesRun.delete(failure.pass);
       this.base.mainMerged();
     }
@@ -651,7 +651,7 @@ class FixStage implements RepairStage<OpenFixSteps, FixStop> {
   // Passed when <pass>'s session finished, no step is open after it, and
   // the review report it edits still reads.
   private outcome(pass: FixPass): StageAttempt<OpenFixSteps> {
-    const log = readProgressLog(this.target.number) ?? "";
+    const log = readProgressLog(this.target.number) ?? '';
     const step = this.unfinished.has(pass)
       ? this.unfinishedStep(pass)
       : this.failedStep(pass, log);
@@ -702,10 +702,10 @@ class FixStage implements RepairStage<OpenFixSteps, FixStop> {
   // no blocking fix-step of the turn may be open, after the non-blocking
   // pass no step at all.
   private openStep(pass: FixPass, log: string): string | null {
-    const required = pass === "blocking" ? this.passNumbers(pass) : this.sortedNumbers();
+    const required = pass === 'blocking' ? this.passNumbers(pass) : this.sortedNumbers();
     const open = firstOpenFix(log, required, this.before);
     if (open !== null) return open;
-    return pass === "blocking"
+    return pass === 'blocking'
       ? firstUncheckedBlockingFix(log, this.sortedNumbers())
       : (parseUncheckedSteps(log)[0] ?? null);
   }
@@ -720,7 +720,7 @@ class FixStage implements RepairStage<OpenFixSteps, FixStop> {
   private passNumbers(pass: FixPass): number[] {
     const blocking = new Set(this.turn.blockingNumbers);
     return this.sortedNumbers().filter(
-      (number) => blocking.has(number) === (pass === "blocking"),
+      (number) => blocking.has(number) === (pass === 'blocking'),
     );
   }
 
@@ -756,17 +756,17 @@ export async function fixTarget(
       new FixStage({ target, turn, before, base }, tail, handle),
       budget,
     );
-    if (result.end === "gave-up") {
+    if (result.end === 'gave-up') {
       tail.push(
         `fix failed: ${fixStepLabel(result.failure)} is still unchecked after ${repairsGivenUpAfter(result.reason)}`,
       );
       recordBlocker(handle, target.number, {
-        kind: "gave-up",
+        kind: 'gave-up',
         at: fixStepPoint(result.failure),
       });
     }
     return (
-      result.end === "finished" &&
+      result.end === 'finished' &&
       result.passed &&
       (await reviewStageRepairs(target, turn, tail, handle, budget))
     );

@@ -1,6 +1,6 @@
-import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
-import { homedir } from "node:os";
-import path from "node:path";
+import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
 
 // Resuming an interrupted agy session. The earlier session's transcript (its
 // stream-json stdout) names the conversation in its init and result events;
@@ -16,13 +16,13 @@ type Fields = Record<string, unknown>;
 
 // agy's home, read at call time. agy documents no variable that moves it.
 export const antigravityHome = (): string =>
-  path.join(homedir(), ".gemini", "antigravity-cli");
+  path.join(homedir(), '.gemini', 'antigravity-cli');
 
 // The init event is the first line; a result event may carry the session's
 // whole final answer, so the tail window is larger.
 const headBytes = 64 * 1024;
 const tailBytes = 1024 * 1024;
-const newline = "\n";
+const newline = '\n';
 
 // Also checked in agent.ts before it becomes an argument: never a flag.
 export const conversationIdPattern = /^[A-Za-z0-9][A-Za-z0-9-]{0,127}$/;
@@ -30,7 +30,7 @@ export const conversationIdPattern = /^[A-Za-z0-9][A-Za-z0-9-]{0,127}$/;
 function eventOf(line: string): Fields | null {
   try {
     const event: unknown = JSON.parse(line);
-    return typeof event === "object" && event !== null && !Array.isArray(event)
+    return typeof event === 'object' && event !== null && !Array.isArray(event)
       ? (event as Fields)
       : null;
   } catch {
@@ -52,7 +52,7 @@ function readAt(descriptor: number, position: number, length: number): string {
     filled += bytesRead;
     if (bytesRead === 0 || filled === length) break;
   }
-  return buffer.toString("utf-8", 0, filled);
+  return buffer.toString('utf-8', 0, filled);
 }
 
 // Only whole lines: a window that starts or ends inside a line drops it.
@@ -101,12 +101,12 @@ function transcriptEvents(transcriptPath: string): Fields[] {
 // Also how session-retry.ts tells a failed session's result event apart, so
 // the resume reader and the failure classifier agree on "success".
 export const isSuccessResult = (event: Fields): boolean =>
-  event.type === "result" &&
-  typeof event.status === "string" &&
-  event.status.toLowerCase() === "success";
+  event.type === 'result' &&
+  typeof event.status === 'string' &&
+  event.status.toLowerCase() === 'success';
 
 const conversationIdOf = (event: Fields): string | null =>
-  typeof event.conversation_id === "string" &&
+  typeof event.conversation_id === 'string' &&
   conversationIdPattern.test(event.conversation_id)
     ? event.conversation_id
     : null;

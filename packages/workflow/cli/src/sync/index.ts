@@ -1,4 +1,4 @@
-export { applySync, SyncApplyError, type SyncResult, type TargetResult } from "./apply.js";
+export { applySync, SyncApplyError, type SyncResult, type TargetResult } from './apply.js';
 export {
   FileChangeConflictError,
   planFileChanges,
@@ -6,7 +6,7 @@ export {
   type FileChangeInput,
   type FileChangeResult,
   type PlannedFileChange,
-} from "./changes.js";
+} from './changes.js';
 export {
   applyInstall,
   InstallError,
@@ -15,7 +15,7 @@ export {
   type InstallPlan,
   type InstallResult,
   type InstallStage,
-} from "./install.js";
+} from './install.js';
 export {
   allLanguageTags,
   detectLanguages,
@@ -25,8 +25,8 @@ export {
   type Language,
   type LanguageFile,
   type Languages,
-} from "./languages.js";
-export { planSync, type PlannedCopy, type SyncPlan, type TargetPlan } from "./plan.js";
+} from './languages.js';
+export { planSync, type PlannedCopy, type SyncPlan, type TargetPlan } from './plan.js';
 export {
   captureProjects,
   findProjectsLine,
@@ -34,7 +34,7 @@ export {
   parseFlowList,
   type ProjectsCapture,
   type ProjectsResult,
-} from "./projects.js";
+} from './projects.js';
 export {
   applyUninstall,
   isUninstallPlanEmpty,
@@ -47,4 +47,4 @@ export {
   type UninstallPlan,
   type UninstallResult,
   type UninstallTarget,
-} from "./uninstall.js";
+} from './uninstall.js';

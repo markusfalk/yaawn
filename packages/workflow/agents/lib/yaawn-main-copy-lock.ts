@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { Buffer } from "node:buffer";
+import { randomUUID } from 'node:crypto';
+import { Buffer } from 'node:buffer';
 import {
   closeSync,
   constants,
@@ -10,11 +10,11 @@ import {
   unlinkSync,
   writeSync,
   type Stats,
-} from "node:fs";
-import path from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
-import { errorMessage, firstLine } from "./yaawn-errors.js";
-import { git } from "./yaawn-git.js";
+} from 'node:fs';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { errorMessage, firstLine } from './yaawn-errors.js';
+import { git } from './yaawn-git.js';
 
 // Lets only one workflow step update the main copy at a time. The lock is a
 // file in the main copy's git folder, so it is never an uncommitted change.
@@ -42,14 +42,14 @@ interface Holder {
 const threeMinutes = 180_000;
 
 export const lockTimeoutReason =
-  "another step is still updating the main copy — try again";
+  'another step is still updating the main copy — try again';
 
 // Exclusive create never follows a symlink, nor opens an existing file.
 const createFlags =
   constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0);
 const readFlags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
 
-type CreateResult = "created" | "held" | LockFailure;
+type CreateResult = 'created' | 'held' | LockFailure;
 
 const creationFailure = (error: unknown): LockFailure => ({
   ok: false,
@@ -96,12 +96,12 @@ function createLock(lockPath: string, holder: Holder): CreateResult {
   try {
     descriptor = openSync(lockPath, createFlags, 0o600);
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EEXIST" ? "held" : creationFailure(error);
+    return (error as NodeJS.ErrnoException).code === 'EEXIST' ? 'held' : creationFailure(error);
   }
   const created = fileIdentity(descriptor);
   try {
     writeHolder(descriptor, holder);
-    return "created";
+    return 'created';
   } catch (error) {
     removeOwnLock(lockPath, created);
     return creationFailure(error);
@@ -113,7 +113,7 @@ function readLock(lockPath: string): string | null {
   try {
     const descriptor = openSync(lockPath, readFlags);
     try {
-      return readFileSync(descriptor, "utf-8");
+      return readFileSync(descriptor, 'utf-8');
     } finally {
       closeSync(descriptor);
     }
@@ -130,8 +130,8 @@ const validPid = (value: unknown): number | null =>
 function parseHolder(text: string, lockPath: string): Holder | null {
   try {
     const data = JSON.parse(text) as Partial<Record<keyof Holder, unknown>>;
-    if (typeof data.startedAt === "number" && Number.isFinite(data.startedAt)) {
-      const token = typeof data.token === "string" ? data.token : null;
+    if (typeof data.startedAt === 'number' && Number.isFinite(data.startedAt)) {
+      const token = typeof data.token === 'string' ? data.token : null;
       return { pid: validPid(data.pid), startedAt: data.startedAt, token };
     }
   } catch {
@@ -151,7 +151,7 @@ function isAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH';
   }
 }
 
@@ -169,7 +169,7 @@ function takeOverStale(lockPath: string, now: number, staleMs: number): boolean 
     unlinkSync(lockPath);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ENOENT";
+    return (error as NodeJS.ErrnoException).code === 'ENOENT';
   }
 }
 
@@ -193,8 +193,8 @@ async function acquireLock(
   const deadline = now() + waitMs;
   for (;;) {
     const created = createLock(lockPath, { pid: process.pid, startedAt: now(), token });
-    if (created === "created") return null;
-    if (created !== "held") return created;
+    if (created === 'created') return null;
+    if (created !== 'held') return created;
     if (takeOverStale(lockPath, now(), staleMs)) continue;
     if (now() >= deadline) return { ok: false, reason: lockTimeoutReason };
     await sleep(pollMs);
@@ -228,11 +228,11 @@ export async function withFileLock<T>(
 function mainCopyLockPath(mainCopyPath: string): string | LockFailure {
   try {
     const gitPath = git([
-      "-C",
+      '-C',
       mainCopyPath,
-      "rev-parse",
-      "--git-path",
-      "yaawn-main-copy-sync.lock",
+      'rev-parse',
+      '--git-path',
+      'yaawn-main-copy-sync.lock',
     ]).trim();
     return path.resolve(mainCopyPath, gitPath);
   } catch (error) {
@@ -250,7 +250,7 @@ export async function withMainCopyLock<T>(
   options: LockOptions = {},
 ): Promise<T | LockFailure> {
   const lockPath = mainCopyLockPath(mainCopyPath);
-  return typeof lockPath === "string"
+  return typeof lockPath === 'string'
     ? withFileLock(lockPath, run, options)
     : lockPath;
 }

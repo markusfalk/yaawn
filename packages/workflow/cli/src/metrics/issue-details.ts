@@ -1,4 +1,4 @@
-import { type CauseBucket, causeBucketOf, isFailedLane } from "./failures.js";
+import { type CauseBucket, causeBucketOf, isFailedLane } from './failures.js';
 import {
   type LaneStage,
   type LoggedOutcome,
@@ -7,8 +7,8 @@ import {
   type RunState,
   type RunStep,
   RUN_STEPS,
-} from "./log-reader.js";
-import { retriedLabelOf, type SessionName, sessionNameOf } from "./names.js";
+} from './log-reader.js';
+import { retriedLabelOf, type SessionName, sessionNameOf } from './names.js';
 import {
   type PrOutcome,
   type TokenSplit,
@@ -19,10 +19,10 @@ import {
   sessionSplit,
   totalDurationOf,
   workItemTypeOf,
-} from "./report.js";
+} from './report.js';
 
 /** The stages of an issue's details in the order they show. */
-export const STAGE_ORDER = ["implement", "summarize", "review", "fix", "verify", "other"] as const;
+export const STAGE_ORDER = ['implement', 'summarize', 'review', 'fix', 'verify', 'other'] as const;
 
 export type StageKind = (typeof STAGE_ORDER)[number];
 
@@ -79,14 +79,14 @@ export interface StepRunRow {
  */
 export type StepDetails =
   | {
-      readonly kind: "implement";
+      readonly kind: 'implement';
       readonly subtotal: RowTokens | undefined;
       readonly durationMs: number | undefined;
       readonly stages: readonly StageDetails[];
     }
   | {
-      readonly kind: "runs";
-      readonly step: Exclude<RunStep, "implement">;
+      readonly kind: 'runs';
+      readonly step: Exclude<RunStep, 'implement'>;
       readonly subtotal: RowTokens | undefined;
       readonly durationMs: number | undefined;
       readonly runs: readonly StepRunRow[];
@@ -121,16 +121,16 @@ export interface FailedRun {
 }
 
 /** What a missing pull request means for an issue whose type expects that. */
-export type AbsentPr = "noPr" | "notMerged";
+export type AbsentPr = 'noPr' | 'notMerged';
 
 /** One milestone of an issue's lifecycle. */
 export type Milestone =
-  | { readonly kind: "issueCreated" }
-  | { readonly kind: "step"; readonly step: RunStep; readonly state: RunState }
-  | { readonly kind: "prOpened"; readonly number: number }
-  | { readonly kind: "prMerged"; readonly number: number }
-  | { readonly kind: "deployed"; readonly environment: string | undefined }
-  | { readonly kind: "issueClosed" };
+  | { readonly kind: 'issueCreated' }
+  | { readonly kind: 'step'; readonly step: RunStep; readonly state: RunState }
+  | { readonly kind: 'prOpened'; readonly number: number }
+  | { readonly kind: 'prMerged'; readonly number: number }
+  | { readonly kind: 'deployed'; readonly environment: string | undefined }
+  | { readonly kind: 'issueClosed' };
 
 /** A milestone at its time; durationMs is the stage up to it from the milestone before, undefined for the first. */
 export interface TimelineStage {
@@ -151,7 +151,7 @@ export interface Timeline {
 }
 
 /** A milestone at its recorded time, before its stage duration is known. */
-type DatedMilestone = Omit<TimelineStage, "durationMs">;
+type DatedMilestone = Omit<TimelineStage, 'durationMs'>;
 
 /** A session label merged over runs before the shares are known. */
 interface MergedSession {
@@ -178,7 +178,7 @@ export function issueDetailsOf(
   const issueTotal = totalSplit === undefined ? 0 : tokensOf(totalSplit);
   const steps = RUN_STEPS.map((step) => {
     const stepRuns = runs.filter((run) => run.step === step);
-    return step === "implement" ? implementStepOf(stepRuns, issueTotal) : runsStepOf(step, stepRuns, issueTotal);
+    return step === 'implement' ? implementStepOf(stepRuns, issueTotal) : runsStepOf(step, stepRuns, issueTotal);
   });
   const pr = prOutcomeOf(outcomes);
   return {
@@ -203,10 +203,10 @@ function failedRunsOf(runs: readonly LoggedRun[]): readonly FailedRun[] {
 /** A spike's missing pull request is its expected outcome, a prototype's means it was never merged. */
 function absentPrOf(outcomes: readonly LoggedOutcome[]): AbsentPr | undefined {
   switch (workItemTypeOf(issueOutcomeOf(outcomes))) {
-    case "Spike":
-      return "noPr";
-    case "Prototype":
-      return "notMerged";
+    case 'Spike':
+      return 'noPr';
+    case 'Prototype':
+      return 'notMerged';
     default:
       return undefined;
   }
@@ -242,22 +242,22 @@ function recordedMilestonesOf(
   const issue = issueOutcomeOf(outcomes);
   const deploy = firstDeployOf(outcomes);
   const dated: { readonly milestone: Milestone; readonly time: number | undefined }[] = [
-    { milestone: { kind: "issueCreated" }, time: issue.createdAt },
-    ...runs.map((run) => ({ milestone: { kind: "step", step: run.step, state: run.state } as const, time: run.time })),
+    { milestone: { kind: 'issueCreated' }, time: issue.createdAt },
+    ...runs.map((run) => ({ milestone: { kind: 'step', step: run.step, state: run.state } as const, time: run.time })),
     ...(pr === undefined
       ? []
       : [
-          { milestone: { kind: "prOpened", number: pr.number } as const, time: pr.openedAt },
-          { milestone: { kind: "prMerged", number: pr.number } as const, time: pr.mergedAt },
+          { milestone: { kind: 'prOpened', number: pr.number } as const, time: pr.openedAt },
+          { milestone: { kind: 'prMerged', number: pr.number } as const, time: pr.mergedAt },
         ]),
-    { milestone: { kind: "deployed", environment: deploy?.environment }, time: deploy?.deployedAt },
-    { milestone: { kind: "issueClosed" }, time: issue.closedAt ?? undefined },
+    { milestone: { kind: 'deployed', environment: deploy?.environment }, time: deploy?.deployedAt },
+    { milestone: { kind: 'issueClosed' }, time: issue.closedAt ?? undefined },
   ];
   return dated.flatMap(({ milestone, time }) => (time === undefined ? [] : [{ milestone, time }]));
 }
 
 /** Sorts the milestones by time once (stable, so ties keep lifecycle order) and adds each one's gap to the previous. */
-function stagesOf(milestones: readonly DatedMilestone[]): Timeline["stages"] {
+function stagesOf(milestones: readonly DatedMilestone[]): Timeline['stages'] {
   const sorted = [...milestones].sort((a, b) => a.time - b.time);
   return sorted.map((stage, index) => ({
     ...stage,
@@ -266,8 +266,8 @@ function stagesOf(milestones: readonly DatedMilestone[]): Timeline["stages"] {
 }
 
 /** How long a pull request recorded as open and not merged has been waiting since its openedAt; else undefined. */
-function waitingOf(pr: PrOutcome | undefined, now: number): Timeline["waiting"] {
-  if (pr?.state !== "open" || pr.openedAt === undefined || pr.mergedAt !== undefined) {
+function waitingOf(pr: PrOutcome | undefined, now: number): Timeline['waiting'] {
+  if (pr?.state !== 'open' || pr.openedAt === undefined || pr.mergedAt !== undefined) {
     return undefined;
   }
   return { number: pr.number, openedAt: pr.openedAt, durationMs: now - pr.openedAt };
@@ -285,7 +285,7 @@ function usageSplit(sessions: readonly LoggedSession[]): TokenSplit | undefined 
 function implementStepOf(runs: readonly LoggedRun[], issueTotal: number): StepDetails {
   const merged = mergeSessions(runs.flatMap((run) => run.sessions));
   return {
-    kind: "implement",
+    kind: 'implement',
     subtotal: rowTokens(sumSplits(merged.map((session) => session.split)), issueTotal),
     durationMs: totalDurationOf(merged),
     stages: STAGE_ORDER.map((stage) => stageDetails(stage, merged, issueTotal)).filter(
@@ -295,10 +295,10 @@ function implementStepOf(runs: readonly LoggedRun[], issueTotal: number): StepDe
 }
 
 /** A step other than implement with one row per run, oldest first (ties: file order). */
-function runsStepOf(step: Exclude<RunStep, "implement">, runs: readonly LoggedRun[], issueTotal: number): StepDetails {
+function runsStepOf(step: Exclude<RunStep, 'implement'>, runs: readonly LoggedRun[], issueTotal: number): StepDetails {
   const sessions = runs.flatMap((run) => run.sessions);
   return {
-    kind: "runs",
+    kind: 'runs',
     step,
     subtotal: rowTokens(usageSplit(sessions), issueTotal),
     durationMs: totalDurationOf(sessions),
@@ -355,17 +355,17 @@ function highestPeak(sessions: readonly LoggedSession[]): number | undefined {
   return peaks.length === 0 ? undefined : Math.max(...peaks);
 }
 
-const STAGE_OF: Readonly<Record<SessionName["kind"], StageKind>> = {
-  planStep: "implement",
-  summary: "summarize",
-  review: "review",
-  fixBlocking: "fix",
-  fixNonBlocking: "fix",
-  verifyFix: "verify",
-  perspectiveReview: "review",
-  perspectiveFix: "fix",
-  other: "other",
-  unnamed: "other",
+const STAGE_OF: Readonly<Record<SessionName['kind'], StageKind>> = {
+  planStep: 'implement',
+  summary: 'summarize',
+  review: 'review',
+  fixBlocking: 'fix',
+  fixNonBlocking: 'fix',
+  verifyFix: 'verify',
+  perspectiveReview: 'review',
+  perspectiveFix: 'fix',
+  other: 'other',
+  unnamed: 'other',
 };
 
 function stageDetails(stage: StageKind, merged: readonly MergedSession[], issueTotal: number): StageDetails {

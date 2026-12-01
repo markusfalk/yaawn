@@ -1,7 +1,7 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
 
 /*
  * Release checks on the payload as it lands in .yaawn/ of a project:
@@ -10,26 +10,26 @@ import { describe, expect, it } from "vitest";
  * resolve inside .yaawn/, whichever agent folder an agent reads it from.
  */
 
-const packageRoot = fileURLToPath(new URL("../../..", import.meta.url));
-const agentsRoot = path.join(packageRoot, "agents");
-const ALWAYS_ON = ["**", "**/*"];
+const packageRoot = fileURLToPath(new URL('../../..', import.meta.url));
+const agentsRoot = path.join(packageRoot, 'agents');
+const ALWAYS_ON = ['**', '**/*'];
 /** The only .agents/ path the payload may name: the project's own instructions. */
-const PROJECT_INSTRUCTIONS = ".agents/instructions/*.instructions.md";
+const PROJECT_INSTRUCTIONS = '.agents/instructions/*.instructions.md';
 /** Where a project-relative path the payload links to lives in the package. */
 const PACKAGE_DIRS: Readonly<Record<string, string>> = {
-  ".yaawn": "agents",
-  ".github": "github",
+  '.yaawn': 'agents',
+  '.github': 'github',
 };
 
 function filesBelow(dir: string): string[] {
-  return readdirSync(dir, { recursive: true, encoding: "utf8" })
+  return readdirSync(dir, { recursive: true, encoding: 'utf8' })
     .map((relative) => path.join(dir, relative))
     .filter((file) => statSync(file).isFile());
 }
 
 function frontmatter(file: string): string {
-  const match = /^---\n([\s\S]*?)\n---/.exec(readFileSync(file, "utf8"));
-  return match?.[1] ?? "";
+  const match = /^---\n([\s\S]*?)\n---/.exec(readFileSync(file, 'utf8'));
+  return match?.[1] ?? '';
 }
 
 function applyTo(file: string): string | undefined {
@@ -39,21 +39,21 @@ function applyTo(file: string): string | undefined {
 function paths(file: string): string[] | undefined {
   const block = /^paths:\s*\n((?:[ \t]+-.*\n?)+)/m.exec(frontmatter(file))?.[1];
   return block
-    ?.split("\n")
+    ?.split('\n')
     .map((line) => /^\s+-\s*['"]?(.*?)['"]?\s*$/.exec(line)?.[1])
-    .filter((glob): glob is string => glob !== undefined && glob !== "");
+    .filter((glob): glob is string => glob !== undefined && glob !== '');
 }
 
 /** Splits a comma-separated applyTo into its globs, keeping commas inside braces. */
 function globs(value: string): string[] {
   const parts: string[] = [];
   let depth = 0;
-  let current = "";
+  let current = '';
   for (const char of value) {
-    depth += char === "{" ? 1 : char === "}" ? -1 : 0;
-    if (char === "," && depth === 0) {
+    depth += char === '{' ? 1 : char === '}' ? -1 : 0;
+    if (char === ',' && depth === 0) {
       parts.push(current.trim());
-      current = "";
+      current = '';
     } else {
       current += char;
     }
@@ -62,38 +62,38 @@ function globs(value: string): string[] {
 }
 
 const instructionFiles = filesBelow(
-  path.join(agentsRoot, "instructions"),
-).filter((file) => file.endsWith(".instructions.md"));
+  path.join(agentsRoot, 'instructions'),
+).filter((file) => file.endsWith('.instructions.md'));
 
-describe("instruction frontmatter", () => {
-  it("has instruction files", () => {
+describe('instruction frontmatter', () => {
+  it('has instruction files', () => {
     expect(instructionFiles.length).toBeGreaterThan(0);
   });
 
   it.each(instructionFiles.map((file) => [path.basename(file), file]))(
-    "%s carries paths: matching applyTo:",
+    '%s carries paths: matching applyTo:',
     (_name, file) => {
       const scope = applyTo(file);
       expect(scope).toBeDefined();
-      if (ALWAYS_ON.includes(scope ?? "")) {
+      if (ALWAYS_ON.includes(scope ?? '')) {
         expect(paths(file)).toBeUndefined();
       } else {
-        expect(paths(file)).toEqual(globs(scope ?? ""));
+        expect(paths(file)).toEqual(globs(scope ?? ''));
       }
     },
   );
 });
 
 const textFiles = filesBelow(agentsRoot).filter(
-  (file) => /\.(md|ts)$/.test(file) && !file.endsWith(".test.ts"),
+  (file) => /\.(md|ts)$/.test(file) && !file.endsWith('.test.ts'),
 );
 
-describe("payload paths", () => {
+describe('payload paths', () => {
   it.each(textFiles.map((file) => [path.relative(agentsRoot, file), file]))(
     "%s names no .agents/ path but the project's instructions",
     (_name, file) => {
       const named =
-        readFileSync(file, "utf8").match(/\.agents\/[^\s`'")\]]*/g) ?? [];
+        readFileSync(file, 'utf8').match(/\.agents\/[^\s`'")\]]*/g) ?? [];
       expect(
         named.filter((reference) => reference !== PROJECT_INSTRUCTIONS),
       ).toEqual([]);
@@ -102,29 +102,29 @@ describe("payload paths", () => {
 
   it.each(
     textFiles
-      .filter((file) => file.endsWith(".md"))
+      .filter((file) => file.endsWith('.md'))
       .map((file) => [path.relative(agentsRoot, file), file]),
   )(
-    "%s links only to files that exist once installed to .yaawn/",
+    '%s links only to files that exist once installed to .yaawn/',
     (name, file) => {
       const installedDir = path.posix.dirname(
-        `.yaawn/${name.split(path.sep).join("/")}`,
+        `.yaawn/${name.split(path.sep).join('/')}`,
       );
-      const prose = readFileSync(file, "utf8")
-        .replace(/```[\s\S]*?```/g, "")
-        .replace(/`[^`\n]*`/g, "");
+      const prose = readFileSync(file, 'utf8')
+        .replace(/```[\s\S]*?```/g, '')
+        .replace(/`[^`\n]*`/g, '');
       const links = [...prose.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)].map(
-        (match) => match[1] ?? "",
+        (match) => match[1] ?? '',
       );
       for (const link of links.filter((target) => !/^[a-z]+:/i.test(target))) {
         const projectPath = path.posix.normalize(
           path.posix.join(installedDir, link),
         );
-        const [top = "", ...rest] = projectPath.split("/");
+        const [top = '', ...rest] = projectPath.split('/');
         const packageDir = PACKAGE_DIRS[top];
         expect(packageDir, `${link} leaves .yaawn/ and .github/`).toBeDefined();
         expect(
-          () => statSync(path.join(packageRoot, packageDir ?? "", ...rest)),
+          () => statSync(path.join(packageRoot, packageDir ?? '', ...rest)),
           link,
         ).not.toThrow();
       }

@@ -1,21 +1,21 @@
-import process from "node:process";
+import process from 'node:process';
 
 // The frames are copied from owl.md at the repository root, by pose name.
-const SITTING_EYES_OPEN = [",___,", "(◉,◉)", "(   )", '-"-"-'];
-const SITTING_EYES_CLOSED = [",___,", "(‿,‿)", "(   )", '-"-"-'];
-const READING_EYES_LEFT = [",___,", "(.,.)", "(   )", '-"-"-'];
-const READING_EYES_RIGHT = [",___,", "(.⹁.)", "(   )", '-"-"-'];
+const SITTING_EYES_OPEN = [',___,', '(◉,◉)', '(   )', '-"-"-'];
+const SITTING_EYES_CLOSED = [',___,', '(‿,‿)', '(   )', '-"-"-'];
+const READING_EYES_LEFT = [',___,', '(.,.)', '(   )', '-"-"-'];
+const READING_EYES_RIGHT = [',___,', '(.⹁.)', '(   )', '-"-"-'];
 
 /** The lines of one owl drawing, top to bottom. */
 export type Frame = readonly string[];
 
 /** The final face the owl shows when it stops: love on success, shocked on failure. */
-export type OwlFace = "love" | "shocked";
+export type OwlFace = 'love' | 'shocked';
 
 /** The sitting owl of every final face. */
 export const SITTING_POSES: Readonly<Record<OwlFace, Frame>> = {
-  love: [",___,", "(♥,♥)", "(   )", '-"-"-'],
-  shocked: [",___,", "(x,x)", "(   )", '-"-"-'],
+  love: [',___,', '(♥,♥)', '(   )', '-"-"-'],
+  shocked: [',___,', '(x,x)', '(   )', '-"-"-'],
 };
 
 const OWL_HEIGHT = SITTING_EYES_OPEN.length;
@@ -34,7 +34,7 @@ export const READING_TIMEOUT_MS = 1500;
 /** How long the final face stays visible before the region is released. */
 export const FACE_PAUSE_MS = 1500;
 
-const ESC = "\u001b";
+const ESC = '\u001b';
 const SAVE_CURSOR = `${ESC}7`;
 const RESTORE_CURSOR = `${ESC}8`;
 const RESET_MARGINS = `${ESC}[r`;
@@ -43,29 +43,29 @@ const CLEAR_SCREEN = `${ESC}[2J`;
 const CURSOR_HOME = `${ESC}[H`;
 
 /** The welcome speech bubble drawn next to the owl on the welcome screen. */
-const SPEECH_TEXT = "Let me help you setup yaawn.";
+const SPEECH_TEXT = 'Let me help you setup yaawn.';
 const SPEECH_BUBBLE: readonly string[] = [
-  ` ╭${"─".repeat(SPEECH_TEXT.length + 2)}╮`,
+  ` ╭${'─'.repeat(SPEECH_TEXT.length + 2)}╮`,
   `< ${SPEECH_TEXT}  │`,
-  ` ╰${"─".repeat(SPEECH_TEXT.length + 2)}╯`,
+  ` ╰${'─'.repeat(SPEECH_TEXT.length + 2)}╯`,
 ];
 /** The speech bubble drawn next to the owl's love face on success. */
-const LOVE_SPEECH_TEXT = "Start your first story with /yaawn-refine";
+const LOVE_SPEECH_TEXT = 'Start your first story with /yaawn-refine';
 const LOVE_SPEECH_BUBBLE: readonly string[] = [
-  ` ╭${"─".repeat(LOVE_SPEECH_TEXT.length + 2)}╮`,
+  ` ╭${'─'.repeat(LOVE_SPEECH_TEXT.length + 2)}╮`,
   `< ${LOVE_SPEECH_TEXT}  │`,
-  ` ╰${"─".repeat(LOVE_SPEECH_TEXT.length + 2)}╯`,
+  ` ╰${'─'.repeat(LOVE_SPEECH_TEXT.length + 2)}╯`,
 ];
 /** The speech bubble drawn next to the owl's shocked face when the user picks uninstall. */
-const UNSURE_SPEECH_TEXT = "Are you really sure?";
+const UNSURE_SPEECH_TEXT = 'Are you really sure?';
 const UNSURE_SPEECH_BUBBLE: readonly string[] = [
-  ` ╭${"─".repeat(UNSURE_SPEECH_TEXT.length + 2)}╮`,
+  ` ╭${'─'.repeat(UNSURE_SPEECH_TEXT.length + 2)}╮`,
   `< ${UNSURE_SPEECH_TEXT}  │`,
-  ` ╰${"─".repeat(UNSURE_SPEECH_TEXT.length + 2)}╯`,
+  ` ╰${'─'.repeat(UNSURE_SPEECH_TEXT.length + 2)}╯`,
 ];
 /** The column where the speech bubble starts (after the 5-char owl and a gap). */
 const SPEECH_COLUMN = 8;
-const SPEECH_GAP = "   ";
+const SPEECH_GAP = '   ';
 
 /** The terminal the owl draws on; NodeJS.WriteStream satisfies it. */
 export interface OwlOutput {
@@ -73,20 +73,20 @@ export interface OwlOutput {
   readonly rows?: number;
   readonly columns?: number;
   write(chunk: string): unknown;
-  on(event: "resize", listener: () => void): unknown;
-  off(event: "resize", listener: () => void): unknown;
+  on(event: 'resize', listener: () => void): unknown;
+  off(event: 'resize', listener: () => void): unknown;
 }
 
 /** The input the owl watches for keystrokes; it only observes keypress events and never reads. */
 export interface OwlInput {
-  on(event: "keypress", listener: () => void): unknown;
-  off(event: "keypress", listener: () => void): unknown;
+  on(event: 'keypress', listener: () => void): unknown;
+  off(event: 'keypress', listener: () => void): unknown;
 }
 
 /** Where the owl hooks its last-chance teardown when the process exits; process by default. */
 export interface ExitEmitter {
-  on(event: "exit", listener: () => void): unknown;
-  off(event: "exit", listener: () => void): unknown;
+  on(event: 'exit', listener: () => void): unknown;
+  off(event: 'exit', listener: () => void): unknown;
 }
 
 export interface OwlOptions {
@@ -100,7 +100,7 @@ export interface OwlOptions {
   readonly exitEmitter?: ExitEmitter;
 }
 
-type OwlState = "idle" | "blinking" | "reading" | "waiting" | "stopped";
+type OwlState = 'idle' | 'blinking' | 'reading' | 'waiting' | 'stopped';
 
 /**
  * The animated owl mascot at the top of the install terminal. It reserves
@@ -115,7 +115,7 @@ export class Owl {
   private readonly paint: (text: string) => string;
   private readonly random: () => number;
   private readonly exitEmitter: ExitEmitter;
-  private state: OwlState = "idle";
+  private state: OwlState = 'idle';
   private animated = false;
   private frame: Frame = SITTING_EYES_OPEN;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -140,10 +140,10 @@ export class Owl {
 
   /** Shows the owl blinking with a welcome speech bubble until the first keystroke, then reading; static terminals get one frame. */
   start(): void {
-    if (this.state !== "idle") {
+    if (this.state !== 'idle') {
       return;
     }
-    this.state = "blinking";
+    this.state = 'blinking';
     if (this.isStatic) {
       this.printInline(SITTING_EYES_OPEN, SPEECH_BUBBLE);
       return;
@@ -156,21 +156,21 @@ export class Owl {
 
   /** Switches to sitting and blinking while the install runs. */
   wait(): void {
-    if (this.state !== "blinking" && this.state !== "reading") {
+    if (this.state !== 'blinking' && this.state !== 'reading') {
       return;
     }
-    this.enter("waiting");
+    this.enter('waiting');
   }
 
   /** Tears the owl down, showing face when given; safe to call any number of times. When pauseMs is given with a face, the face stays visible for that long before the region is released. The bubble overrides the face's default speech bubble. */
   stop(face?: OwlFace, pauseMs = 0, bubble?: readonly string[]): void {
-    const resolvedBubble = bubble ?? (face === "love" ? LOVE_SPEECH_BUBBLE : undefined);
-    if (this.state === "idle" || this.state === "stopped") {
-      this.state = "stopped";
+    const resolvedBubble = bubble ?? (face === 'love' ? LOVE_SPEECH_BUBBLE : undefined);
+    if (this.state === 'idle' || this.state === 'stopped') {
+      this.state = 'stopped';
       return;
     }
     if (!this.animated) {
-      this.state = "stopped";
+      this.state = 'stopped';
       if (face !== undefined) {
         this.printInline(SITTING_POSES[face], resolvedBubble);
       }
@@ -179,16 +179,16 @@ export class Owl {
     this.clearTimer();
     if (face !== undefined && pauseMs > 0) {
       this.removeKeypressListener();
-      this.output.off("resize", this.handleResize);
+      this.output.off('resize', this.handleResize);
       const frame = SITTING_POSES[face];
       this.draw(frame, resolvedBubble);
-      this.state = "stopped";
+      this.state = 'stopped';
       this.animated = false;
       this.pendingRelease = {
         face: frame,
         timer: setTimeout(() => {
           this.pendingRelease = undefined;
-          this.exitEmitter.off("exit", this.handleExit);
+          this.exitEmitter.off('exit', this.handleExit);
           this.releaseRegion(frame);
         }, pauseMs),
       };
@@ -196,7 +196,7 @@ export class Owl {
       return;
     }
     this.detachListeners();
-    this.state = "stopped";
+    this.state = 'stopped';
     this.animated = false;
     this.releaseRegion(face === undefined ? undefined : SITTING_POSES[face]);
   }
@@ -207,54 +207,54 @@ export class Owl {
    * frame when the owl never started — as after the full-screen setup.
    */
   finish(face: OwlFace, pauseMs = 0): void {
-    if (this.state !== "idle") {
+    if (this.state !== 'idle') {
       this.stop(face, pauseMs);
       return;
     }
-    this.state = "stopped";
-    this.printInline(SITTING_POSES[face], face === "love" ? LOVE_SPEECH_BUBBLE : undefined);
+    this.state = 'stopped';
+    this.printInline(SITTING_POSES[face], face === 'love' ? LOVE_SPEECH_BUBBLE : undefined);
   }
 
   /** Shows the shocked face with an "Are you really sure?" speech bubble and stops animating, but keeps the region so prompts render below. Call stop() to tear down. */
   unsure(): void {
-    if (this.state === "idle" || this.state === "stopped") {
+    if (this.state === 'idle' || this.state === 'stopped') {
       return;
     }
     if (!this.animated) {
-      this.state = "waiting";
+      this.state = 'waiting';
       this.printInline(SITTING_POSES.shocked, UNSURE_SPEECH_BUBBLE);
       return;
     }
     this.clearTimer();
     this.removeKeypressListener();
-    this.output.off("resize", this.handleResize);
-    this.state = "waiting";
+    this.output.off('resize', this.handleResize);
+    this.state = 'waiting';
     this.draw(SITTING_POSES.shocked, UNSURE_SPEECH_BUBBLE);
   }
 
   /** Shows the in-love face with its "Start your first story" speech bubble and stops animating, but keeps the region so the summary renders below. Call stop() to tear down. */
   showLove(): void {
-    if (this.state === "idle" || this.state === "stopped") {
+    if (this.state === 'idle' || this.state === 'stopped') {
       return;
     }
     if (!this.animated) {
-      this.state = "waiting";
+      this.state = 'waiting';
       this.printInline(SITTING_POSES.love, LOVE_SPEECH_BUBBLE);
       return;
     }
     this.clearTimer();
     this.removeKeypressListener();
-    this.output.off("resize", this.handleResize);
-    this.state = "waiting";
+    this.output.off('resize', this.handleResize);
+    this.state = 'waiting';
     this.draw(SITTING_POSES.love, LOVE_SPEECH_BUBBLE);
   }
 
   private readonly handleKeypress = (): void => {
-    if (this.state === "blinking") {
-      this.enter("reading");
+    if (this.state === 'blinking') {
+      this.enter('reading');
       return;
     }
-    if (this.state === "reading") {
+    if (this.state === 'reading') {
       this.resetReadingTimeout();
     }
   };
@@ -269,7 +269,7 @@ export class Owl {
     );
     this.draw(
       this.frame,
-      this.state === "blinking" ? SPEECH_BUBBLE : undefined,
+      this.state === 'blinking' ? SPEECH_BUBBLE : undefined,
     );
   };
 
@@ -284,10 +284,10 @@ export class Owl {
     this.stop();
   };
 
-  private enter(state: "blinking" | "reading" | "waiting"): void {
+  private enter(state: 'blinking' | 'reading' | 'waiting'): void {
     this.state = state;
     this.clearTimer();
-    if (state === "reading") {
+    if (state === 'reading') {
       this.resetReadingTimeout();
     }
     this.animate();
@@ -300,15 +300,15 @@ export class Owl {
     }
     this.readingTimer = setTimeout(() => {
       this.readingTimer = undefined;
-      if (this.state === "reading") {
-        this.enter("blinking");
+      if (this.state === 'reading') {
+        this.enter('blinking');
       }
     }, READING_TIMEOUT_MS);
     this.readingTimer.unref?.();
   }
 
   private animate(): void {
-    if (this.state === "reading") {
+    if (this.state === 'reading') {
       this.readLeft();
       return;
     }
@@ -318,7 +318,7 @@ export class Owl {
   private openEyes(): void {
     this.draw(
       SITTING_EYES_OPEN,
-      this.state === "blinking" ? SPEECH_BUBBLE : undefined,
+      this.state === 'blinking' ? SPEECH_BUBBLE : undefined,
     );
     this.schedule(() => this.closeEyes(), this.blinkInterval());
   }
@@ -326,7 +326,7 @@ export class Owl {
   private closeEyes(): void {
     this.draw(
       SITTING_EYES_CLOSED,
-      this.state === "blinking" ? SPEECH_BUBBLE : undefined,
+      this.state === 'blinking' ? SPEECH_BUBBLE : undefined,
     );
     this.schedule(() => this.openEyes(), BLINK_CLOSED_MS);
   }
@@ -368,19 +368,19 @@ export class Owl {
   }
 
   private attachListeners(): void {
-    this.input?.on("keypress", this.handleKeypress);
-    this.output.on("resize", this.handleResize);
-    this.exitEmitter.on("exit", this.handleExit);
+    this.input?.on('keypress', this.handleKeypress);
+    this.output.on('resize', this.handleResize);
+    this.exitEmitter.on('exit', this.handleExit);
   }
 
   private detachListeners(): void {
     this.removeKeypressListener();
-    this.output.off("resize", this.handleResize);
-    this.exitEmitter.off("exit", this.handleExit);
+    this.output.off('resize', this.handleResize);
+    this.exitEmitter.off('exit', this.handleExit);
   }
 
   private removeKeypressListener(): void {
-    this.input?.off("keypress", this.handleKeypress);
+    this.input?.off('keypress', this.handleKeypress);
   }
 
   /** Clears the screen, then reserves the top rows and places the cursor below them. */
@@ -406,7 +406,7 @@ export class Owl {
   }
 
   private paintedRows(frame: Frame, bubble?: readonly string[]): string {
-    let result = "";
+    let result = '';
     for (let index = 0; index < frame.length; index++) {
       result += moveTo(index + 1) + CLEAR_LINE + this.paint(frame[index]);
       if (bubble !== undefined && index < bubble.length) {
@@ -423,7 +423,7 @@ export class Owl {
       }
       return this.paint(line);
     });
-    this.output.write(`${lines.join("\n")}\n`);
+    this.output.write(`${lines.join('\n')}\n`);
   }
 
   private rows(): number {
@@ -532,7 +532,7 @@ function unrefd(callback: () => void, delay: number): ReturnType<typeof setTimeo
 
 /** Whether the user asks for accessible output or the terminal is dumb, so the owl must not move. */
 export function isMotionless(env: NodeJS.ProcessEnv): boolean {
-  return isTruthy(env["ACCESSIBLE"]) || env["TERM"] === "dumb";
+  return isTruthy(env['ACCESSIBLE']) || env['TERM'] === 'dumb';
 }
 
 /** Static when the user asks for accessible output, the terminal is dumb, or its size is unknown or too small. */
@@ -551,9 +551,9 @@ export function isStaticTerminal(
 function isTruthy(value: string | undefined): boolean {
   return (
     value !== undefined &&
-    value !== "" &&
-    value !== "0" &&
-    value.toLowerCase() !== "false"
+    value !== '' &&
+    value !== '0' &&
+    value.toLowerCase() !== 'false'
   );
 }
 
@@ -573,5 +573,5 @@ function clearedRows(): string {
   return Array.from(
     { length: OWL_HEIGHT },
     (_, index) => moveTo(index + 1) + CLEAR_LINE,
-  ).join("");
+  ).join('');
 }

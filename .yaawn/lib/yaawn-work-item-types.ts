@@ -14,68 +14,68 @@ export interface WorkItemType {
   aliases: readonly string[];
 }
 
-const design = "/yaawn-design";
+const design = '/yaawn-design';
 
 export const workItemTypes: readonly WorkItemType[] = [
   {
-    slug: "story",
-    name: "Story",
-    typeLabel: "Yaawn: Story",
-    template: "yaawn-story.md",
-    writer: "/yaawn-write-user-story",
-    grill: "/yaawn-grill-story",
+    slug: 'story',
+    name: 'Story',
+    typeLabel: 'Yaawn: Story',
+    template: 'yaawn-story.md',
+    writer: '/yaawn-write-user-story',
+    grill: '/yaawn-grill-story',
     nextStep: design,
-    aliases: ["story", "stories", "user story", "user stories"],
+    aliases: ['story', 'stories', 'user story', 'user stories'],
   },
   {
-    slug: "refactor",
-    name: "Refactor",
-    typeLabel: "Yaawn: Refactor",
-    template: "yaawn-refactor.md",
-    writer: "/yaawn-write-refactor",
-    grill: "/yaawn-grill-refactor",
+    slug: 'refactor',
+    name: 'Refactor',
+    typeLabel: 'Yaawn: Refactor',
+    template: 'yaawn-refactor.md',
+    writer: '/yaawn-write-refactor',
+    grill: '/yaawn-grill-refactor',
     nextStep: design,
-    aliases: ["refactor", "refactors"],
+    aliases: ['refactor', 'refactors'],
   },
   {
-    slug: "spike",
-    name: "Spike",
-    typeLabel: "Yaawn: Spike",
-    template: "yaawn-spike.md",
-    writer: "/yaawn-write-spike",
-    grill: "/yaawn-grill-spike",
-    nextStep: "a human answers it",
-    aliases: ["spike", "spikes"],
+    slug: 'spike',
+    name: 'Spike',
+    typeLabel: 'Yaawn: Spike',
+    template: 'yaawn-spike.md',
+    writer: '/yaawn-write-spike',
+    grill: '/yaawn-grill-spike',
+    nextStep: 'a human answers it',
+    aliases: ['spike', 'spikes'],
   },
   {
-    slug: "bug-report",
-    name: "Bug report",
-    typeLabel: "Yaawn: Bug",
-    template: "yaawn-bug-report.md",
-    writer: "/yaawn-write-bug-report",
-    grill: "/yaawn-grill-bug-report",
+    slug: 'bug-report',
+    name: 'Bug report',
+    typeLabel: 'Yaawn: Bug',
+    template: 'yaawn-bug-report.md',
+    writer: '/yaawn-write-bug-report',
+    grill: '/yaawn-grill-bug-report',
     nextStep: design,
-    aliases: ["bug report", "bug reports", "bug", "bugs"],
+    aliases: ['bug report', 'bug reports', 'bug', 'bugs'],
   },
   {
-    slug: "prototype",
-    name: "Prototype",
-    typeLabel: "Yaawn: Prototype",
-    template: "yaawn-prototype.md",
-    writer: "/yaawn-write-prototype",
-    grill: "/yaawn-grill-prototype",
+    slug: 'prototype',
+    name: 'Prototype',
+    typeLabel: 'Yaawn: Prototype',
+    template: 'yaawn-prototype.md',
+    writer: '/yaawn-write-prototype',
+    grill: '/yaawn-grill-prototype',
     nextStep: design,
-    aliases: ["prototype", "prototypes"],
+    aliases: ['prototype', 'prototypes'],
   },
   {
-    slug: "other",
-    name: "Other change",
-    typeLabel: "Yaawn: Other",
-    template: "yaawn-other.md",
-    writer: "/yaawn-write-other",
-    grill: "/yaawn-grill-other",
+    slug: 'other',
+    name: 'Other change',
+    typeLabel: 'Yaawn: Other',
+    template: 'yaawn-other.md',
+    writer: '/yaawn-write-other',
+    grill: '/yaawn-grill-other',
     nextStep: design,
-    aliases: ["other change", "other changes", "other-change"],
+    aliases: ['other change', 'other changes', 'other-change'],
   },
 ];
 
@@ -89,7 +89,7 @@ const labelsLinePattern = /^labels:\s*\[(.*)\]\s*$/m;
 const quotedPattern = /"([^"]*)"|'([^']*)'/g;
 
 export function frontmatterLabels(content: string): string[] {
-  const labelsLine = frontmatterPattern.exec(content)?.[1].match(labelsLinePattern)?.[1] ?? "";
+  const labelsLine = frontmatterPattern.exec(content)?.[1].match(labelsLinePattern)?.[1] ?? '';
   return [...labelsLine.matchAll(quotedPattern)].map((match) => match[1] ?? match[2]);
 }
 
@@ -126,7 +126,7 @@ export function templateDirFailures(
   return [...missing, ...extra, ...wrongLabel];
 }
 
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Longest alias first, so "bug report" wins over "bug" at the same spot.
 const aliasPattern = (types: readonly WorkItemType[]): RegExp => {
@@ -134,7 +134,7 @@ const aliasPattern = (types: readonly WorkItemType[]): RegExp => {
     .flatMap((type) => type.aliases)
     .sort((a, b) => b.length - a.length)
     .map(escapeRegExp);
-  return new RegExp(`\\b(${aliases.join("|")})\\b`, "gi");
+  return new RegExp(`\\b(${aliases.join('|')})\\b`, 'gi');
 };
 
 // The lookarounds keep `/yaawn-grill-other` from matching inside `/yaawn-grill-other-extra`.
@@ -145,7 +145,7 @@ const mentionsSkill = (text: string, skill: string): boolean =>
 // prose mention; only the listed writer and grill skills count, via mentionsSkill.
 const yaawnIdentifierPattern = /(?<![\w-])yaawn-[\w-]+/gi;
 
-const withoutYaawnIdentifiers = (text: string): string => text.replace(yaawnIdentifierPattern, " ");
+const withoutYaawnIdentifiers = (text: string): string => text.replace(yaawnIdentifierPattern, ' ');
 
 // The guides name some types only through their writer or grill skills.
 export function mentionedTypes(
@@ -182,7 +182,7 @@ export function proseFailures(
   return text === undefined ? [unreadableFailure(place)] : missingTypeFailures(place, text, types);
 }
 
-const typeTableHeading = "Work item types";
+const typeTableHeading = 'Work item types';
 
 const headingPattern = /^(#{1,6})\s+(.*?)\s*$/;
 
@@ -204,23 +204,23 @@ const sectionText = (markdown: string, matches: (heading: Heading) => boolean): 
   const start = headings.find(matches);
   if (!start) return undefined;
   const end = headings.find((heading) => heading.index > start.index && heading.level <= start.level);
-  return lines.slice(start.index + 1, end?.index).join("\n");
+  return lines.slice(start.index + 1, end?.index).join('\n');
 };
 
 const githubHeadingAnchor = (text: string): string =>
   text
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s-]/gu, "")
-    .replace(/\s/g, "-");
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .replace(/\s/g, '-');
 
 export type TableRow = Readonly<Record<string, string>>;
 
 const tableCells = (line: string): string[] =>
   line
     .trim()
-    .replace(/^\|/, "")
-    .replace(/\|$/, "")
-    .split("|")
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
     .map((cell) => cell.trim());
 
 const isSeparatorRow = (cells: readonly string[]): boolean =>
@@ -231,17 +231,17 @@ export function typeTableRows(markdown: string): TableRow[] {
     markdown,
     (heading) => heading.level === 2 && heading.text === typeTableHeading,
   );
-  const [header, ...body] = (section ?? "")
-    .split("\n")
-    .filter((line) => line.trim().startsWith("|"))
+  const [header, ...body] = (section ?? '')
+    .split('\n')
+    .filter((line) => line.trim().startsWith('|'))
     .map(tableCells);
   if (!header) return [];
   return body
     .filter((cells) => !isSeparatorRow(cells))
-    .map((cells) => Object.fromEntries(header.map((column, index) => [column, cells[index] ?? ""])));
+    .map((cells) => Object.fromEntries(header.map((column, index) => [column, cells[index] ?? ''])));
 }
 
-const unquoted = (cell: string): string => cell.replace(/^`(.*)`$/, "$1");
+const unquoted = (cell: string): string => cell.replace(/^`(.*)`$/, '$1');
 
 const sectionLinkPattern = /^\[[^\]]*\]\(#([^)]+)\)$/;
 
@@ -253,23 +253,23 @@ const routeLeadsToWriter = (cell: string, writer: string, markdown: string): boo
 };
 
 const columnChecks: readonly { column: string; expected: (type: WorkItemType) => string }[] = [
-  { column: "Type label", expected: (type) => type.typeLabel },
-  { column: "Grill", expected: (type) => type.grill },
-  { column: "After save", expected: (type) => type.nextStep },
+  { column: 'Type label', expected: (type) => type.typeLabel },
+  { column: 'Grill', expected: (type) => type.grill },
+  { column: 'After save', expected: (type) => type.nextStep },
 ];
 
-const typeOfRow = (row: TableRow): string => row["Type"] ?? "";
+const typeOfRow = (row: TableRow): string => row['Type'] ?? '';
 
 const rowFailures = (place: string, row: TableRow, type: WorkItemType, markdown: string): string[] => {
   const cellFailures = columnChecks
-    .filter(({ column, expected }) => unquoted(row[column] ?? "") !== expected(type))
+    .filter(({ column, expected }) => unquoted(row[column] ?? '') !== expected(type))
     .map(
       ({ column, expected }) =>
-        `${place}: row "${type.name}" column "${column}" is "${row[column] ?? ""}", the list says "${expected(type)}"`,
+        `${place}: row "${type.name}" column "${column}" is "${row[column] ?? ''}", the list says "${expected(type)}"`,
     );
-  const routeFailures = routeLeadsToWriter(row["Route"] ?? "", type.writer, markdown)
+  const routeFailures = routeLeadsToWriter(row['Route'] ?? '', type.writer, markdown)
     ? []
-    : [`${place}: row "${type.name}" column "Route" is "${row["Route"] ?? ""}", which does not lead to "${type.writer}"`];
+    : [`${place}: row "${type.name}" column "Route" is "${row['Route'] ?? ''}", which does not lead to "${type.writer}"`];
   return [...cellFailures, ...routeFailures];
 };
 

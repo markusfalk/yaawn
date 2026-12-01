@@ -1,24 +1,24 @@
-import { constants as fsConstants } from "node:fs";
-import fs, { type FileHandle } from "node:fs/promises";
-import path from "node:path";
+import { constants as fsConstants } from 'node:fs';
+import fs, { type FileHandle } from 'node:fs/promises';
+import path from 'node:path';
 
 /** The folder of the per-issue logs, relative to the project root: one `yaawn-<issue>.jsonl` per issue. */
-export const ISSUE_LOGS_SEGMENTS = [".yaawn", "metrics", "runs"] as const;
+export const ISSUE_LOGS_SEGMENTS = ['.yaawn', 'metrics', 'runs'] as const;
 
 /** The file name of an issue's own log; its group is the issue number. */
 export const ISSUE_LOG_NAME = /^yaawn-([1-9]\d{0,8})\.jsonl$/;
 
-const RUN_STATES = ["done", "failed", "stopped"] as const;
+const RUN_STATES = ['done', 'failed', 'stopped'] as const;
 
 export type RunState = (typeof RUN_STATES)[number];
 
 /** The five yaawn pipeline steps that record their usage, in pipeline order. */
-export const RUN_STEPS = ["refine", "design", "document", "implement", "verify"] as const;
+export const RUN_STEPS = ['refine', 'design', 'document', 'implement', 'verify'] as const;
 
 export type RunStep = (typeof RUN_STEPS)[number];
 
 /** The stages of an overnight lane, in run order; a failed or stopped line names the one it ended in. */
-const LANE_STAGES = ["implement", "summarize", "review", "fix", "verify"] as const;
+const LANE_STAGES = ['implement', 'summarize', 'review', 'fix', 'verify'] as const;
 
 export type LaneStage = (typeof LANE_STAGES)[number];
 
@@ -32,7 +32,7 @@ export interface AgentUsage {
 /** The largest context of a session, or only its last turn's context when no true peak was recorded. */
 export interface RecordedPeak {
   readonly tokens: number;
-  readonly kind: "peak" | "lastTurn";
+  readonly kind: 'peak' | 'lastTurn';
 }
 
 /**
@@ -52,7 +52,7 @@ export interface LoggedSession {
 }
 
 /** The states a review turn ends in. */
-export const REVIEW_TURN_STATES = ["reviewed", "nothing to judge", "sat out"] as const;
+export const REVIEW_TURN_STATES = ['reviewed', 'nothing to judge', 'sat out'] as const;
 
 export type ReviewTurnState = (typeof REVIEW_TURN_STATES)[number];
 
@@ -103,11 +103,11 @@ export interface LoggedRun {
  */
 export type UnreadableLine = number | string;
 
-export const PR_STATES = ["open", "merged", "closed"] as const;
+export const PR_STATES = ['open', 'merged', 'closed'] as const;
 
 export type PrState = (typeof PR_STATES)[number];
 
-export const VERIFY_RESULTS = ["passed", "failed", "missing"] as const;
+export const VERIFY_RESULTS = ['passed', 'failed', 'missing'] as const;
 
 export type VerifyResult = (typeof VERIFY_RESULTS)[number];
 
@@ -122,7 +122,7 @@ export interface OutcomeBase {
  * not record it or records it invalid. Times are milliseconds since the epoch.
  */
 export interface PrOutcomeLine extends OutcomeBase {
-  readonly kind: "pr";
+  readonly kind: 'pr';
   readonly number: number;
   readonly branch: string | undefined;
   readonly state: PrState | undefined;
@@ -137,7 +137,7 @@ export interface PrOutcomeLine extends OutcomeBase {
 
 /** A deployment of the issue's merged change. */
 export interface DeployOutcomeLine extends OutcomeBase {
-  readonly kind: "deploy";
+  readonly kind: 'deploy';
   readonly deployedAt: number;
   readonly environment: string | undefined;
   readonly source: string | undefined;
@@ -145,7 +145,7 @@ export interface DeployOutcomeLine extends OutcomeBase {
 
 /** The value class the issue was labelled with. */
 export interface ValueClassOutcomeLine extends OutcomeBase {
-  readonly kind: "value-class";
+  readonly kind: 'value-class';
   readonly label: string;
 }
 
@@ -154,7 +154,7 @@ export interface ValueClassOutcomeLine extends OutcomeBase {
  * closedAt is null when the line records the issue as open, so a reopened issue clears its earlier close.
  */
 export interface IssueOutcomeLine extends OutcomeBase {
-  readonly kind: "issue";
+  readonly kind: 'issue';
   readonly createdAt: number | undefined;
   readonly closedAt: number | null | undefined;
   readonly labels: readonly string[] | undefined;
@@ -187,7 +187,7 @@ export async function metricsLogPaths(projectRoot: string): Promise<string[]> {
     }
     names = await fs.readdir(dir);
   } catch (error) {
-    if (hasCode(error, ["ENOENT"])) {
+    if (hasCode(error, ['ENOENT'])) {
       return [];
     }
     throw error;
@@ -213,8 +213,8 @@ export function mergeMetricsLogs(logs: readonly { readonly path: string; readonl
 /** Thrown when the log is a symbolic link or not a regular file, so it is never read. */
 export class UnsafeLogError extends Error {
   constructor() {
-    super("not a regular file");
-    this.name = "UnsafeLogError";
+    super('not a regular file');
+    this.name = 'UnsafeLogError';
   }
 }
 
@@ -222,7 +222,7 @@ const MAX_LINE_BYTES = 1024 * 1024;
 const CHUNK_BYTES = 64 * 1024;
 const NEWLINE = 0x0a;
 // A symbolic link opened with O_NOFOLLOW fails with ELOOP (EMLINK on FreeBSD); a folder on Windows with EISDIR.
-const UNSAFE_OPEN_CODES = ["ELOOP", "EMLINK", "EISDIR"] as const;
+const UNSAFE_OPEN_CODES = ['ELOOP', 'EMLINK', 'EISDIR'] as const;
 // Windows has no O_NOFOLLOW or O_NONBLOCK.
 const O_NOFOLLOW: number | undefined = fsConstants.O_NOFOLLOW;
 const O_NONBLOCK: number | undefined = fsConstants.O_NONBLOCK;
@@ -254,7 +254,7 @@ async function openLog(logPath: string): Promise<FileHandle | undefined> {
     // O_NONBLOCK keeps a named pipe at the log path from blocking the open.
     return await fs.open(logPath, fsConstants.O_RDONLY | (O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0));
   } catch (error) {
-    if (hasCode(error, ["ENOENT"])) {
+    if (hasCode(error, ['ENOENT'])) {
       return undefined;
     }
     if (hasCode(error, UNSAFE_OPEN_CODES)) {
@@ -271,13 +271,13 @@ async function parseLines(handle: FileHandle): Promise<MetricsLog> {
   let lineNumber = 0;
   const finishLine = (line: string | undefined): void => {
     lineNumber += 1;
-    if (line !== undefined && line.trim() === "") {
+    if (line !== undefined && line.trim() === '') {
       return;
     }
     const entry = line === undefined ? undefined : parseEntry(line);
     if (entry === undefined) {
       unreadableLines.push(lineNumber);
-    } else if ("kind" in entry) {
+    } else if ('kind' in entry) {
       outcomes.push(entry);
     } else {
       runs.push(entry);
@@ -332,7 +332,7 @@ class LineSplitter {
   }
 
   private flush(): void {
-    this.onLine(this.tooLong ? undefined : Buffer.concat(this.parts).toString("utf8"));
+    this.onLine(this.tooLong ? undefined : Buffer.concat(this.parts).toString('utf8'));
     this.parts = [];
     this.length = 0;
     this.tooLong = false;
@@ -341,7 +341,7 @@ class LineSplitter {
 
 /** Whether the error carries one of the system error codes. */
 export function hasCode(error: unknown, codes: readonly string[]): boolean {
-  return isRecord(error) && codes.some((code) => code === error["code"]);
+  return isRecord(error) && codes.some((code) => code === error['code']);
 }
 
 /** A line typed "outcome" is an outcome or unreadable, never a run; every other line is a run or unreadable. */
@@ -350,20 +350,20 @@ function parseEntry(line: string): LoggedRun | LoggedOutcome | undefined {
   if (!isRecord(value)) {
     return undefined;
   }
-  return value["type"] === "outcome" ? parseOutcome(value) : parseRun(value);
+  return value['type'] === 'outcome' ? parseOutcome(value) : parseRun(value);
 }
 
 /** One outcome line of a log; undefined when it is no valid outcome line. */
 export function parseOutcomeLine(line: string): LoggedOutcome | undefined {
   const value = parseJson(line);
-  return isRecord(value) && value["type"] === "outcome" ? parseOutcome(value) : undefined;
+  return isRecord(value) && value['type'] === 'outcome' ? parseOutcome(value) : undefined;
 }
 
 // Bounds on the text fields of an outcome line, so a bogus log cannot flood the report.
 export const MAX_BRANCH_LENGTH = 255;
 export const MAX_NAME_LENGTH = 100;
 // Only the yaawn labels of an issue are recorded, at most MAX_LABELS of them.
-export const YAAWN_LABEL_PREFIX = "Yaawn: ";
+export const YAAWN_LABEL_PREFIX = 'Yaawn: ';
 const MAX_LABELS = 20;
 
 /**
@@ -379,19 +379,19 @@ function parseOutcome(value: Readonly<Record<string, unknown>>): LoggedOutcome |
   }
   const base = { time, issue };
   switch (kind) {
-    case "pr":
+    case 'pr':
       return parsePrOutcome(value, base);
-    case "deploy":
+    case 'deploy':
       return parseDeployOutcome(value, base);
-    case "value-class":
+    case 'value-class':
       return parseValueClassOutcome(value, base);
-    case "issue":
+    case 'issue':
       return {
         ...base,
-        kind: "issue",
-        createdAt: timeOf(value["createdAt"]),
-        closedAt: closeTimeOf(value["closedAt"]),
-        labels: yaawnLabelsOf(value["labels"]),
+        kind: 'issue',
+        createdAt: timeOf(value['createdAt']),
+        closedAt: closeTimeOf(value['closedAt']),
+        labels: yaawnLabelsOf(value['labels']),
       };
     default:
       return undefined;
@@ -405,16 +405,16 @@ function parsePrOutcome(value: Readonly<Record<string, unknown>>, base: OutcomeB
   }
   return {
     ...base,
-    kind: "pr",
+    kind: 'pr',
     number,
-    branch: boundedText(value["branch"], MAX_BRANCH_LENGTH),
+    branch: boundedText(value['branch'], MAX_BRANCH_LENGTH),
     state: PR_STATES.find((known) => known === state),
-    openedAt: timeOf(value["openedAt"]),
-    mergedAt: timeOf(value["mergedAt"]),
-    additions: countOf(value["additions"]),
-    deletions: countOf(value["deletions"]),
-    reviewRounds: countOf(value["reviewRounds"]),
-    comments: countOf(value["comments"]),
+    openedAt: timeOf(value['openedAt']),
+    mergedAt: timeOf(value['mergedAt']),
+    additions: countOf(value['additions']),
+    deletions: countOf(value['deletions']),
+    reviewRounds: countOf(value['reviewRounds']),
+    comments: countOf(value['comments']),
     verifyResult: VERIFY_RESULTS.find((known) => known === verifyResult),
   };
 }
@@ -423,16 +423,16 @@ function parseDeployOutcome(
   value: Readonly<Record<string, unknown>>,
   base: OutcomeBase,
 ): DeployOutcomeLine | undefined {
-  const deployedAt = timeOf(value["deployedAt"]);
+  const deployedAt = timeOf(value['deployedAt']);
   if (deployedAt === undefined) {
     return undefined;
   }
   return {
     ...base,
-    kind: "deploy",
+    kind: 'deploy',
     deployedAt,
-    environment: boundedText(value["environment"], MAX_NAME_LENGTH),
-    source: boundedText(value["source"], MAX_NAME_LENGTH),
+    environment: boundedText(value['environment'], MAX_NAME_LENGTH),
+    source: boundedText(value['source'], MAX_NAME_LENGTH),
   };
 }
 
@@ -440,13 +440,13 @@ function parseValueClassOutcome(
   value: Readonly<Record<string, unknown>>,
   base: OutcomeBase,
 ): ValueClassOutcomeLine | undefined {
-  const label = boundedText(value["label"], MAX_NAME_LENGTH);
-  return label === undefined ? undefined : { ...base, kind: "value-class", label };
+  const label = boundedText(value['label'], MAX_NAME_LENGTH);
+  return label === undefined ? undefined : { ...base, kind: 'value-class', label };
 }
 
 /** A timestamp as milliseconds since the epoch; undefined unless it is text that parses as a date. */
 export function timeOf(value: unknown): number | undefined {
-  if (typeof value !== "string") {
+  if (typeof value !== 'string') {
     return undefined;
   }
   const time = Date.parse(value);
@@ -467,7 +467,7 @@ export function yaawnLabelsOf(value: unknown): readonly string[] | undefined {
 }
 
 function isYaawnLabel(value: unknown): value is string {
-  return typeof value === "string" && value.startsWith(YAAWN_LABEL_PREFIX) && value.length <= MAX_NAME_LENGTH;
+  return typeof value === 'string' && value.startsWith(YAAWN_LABEL_PREFIX) && value.length <= MAX_NAME_LENGTH;
 }
 
 /** A non-negative whole number; undefined otherwise. */
@@ -477,7 +477,7 @@ export function countOf(value: unknown): number | undefined {
 
 /** Non-empty text up to maxLength characters; undefined otherwise. */
 export function boundedText(value: unknown, maxLength: number): string | undefined {
-  return typeof value === "string" && value.length > 0 && value.length <= maxLength ? value : undefined;
+  return typeof value === 'string' && value.length > 0 && value.length <= maxLength ? value : undefined;
 }
 
 /** Whether the value is a positive whole number. */
@@ -488,7 +488,7 @@ export function isIssueNumber(value: unknown): value is number {
 function parseRun(value: Readonly<Record<string, unknown>>): LoggedRun | undefined {
   const { timestamp, issue, step, branch, agent, state, durationMs, sessions } = value;
   // A missing or unknown step makes the line unreadable rather than counting its tokens under another step.
-  if (typeof timestamp !== "string" || !isRunStep(step) || !isRunState(state) || !Array.isArray(sessions)) {
+  if (typeof timestamp !== 'string' || !isRunStep(step) || !isRunState(state) || !Array.isArray(sessions)) {
     return undefined;
   }
   const time = Date.parse(timestamp);
@@ -497,17 +497,17 @@ function parseRun(value: Readonly<Record<string, unknown>>): LoggedRun | undefin
   }
   return {
     time,
-    issue: typeof issue === "number" && Number.isSafeInteger(issue) ? issue : undefined,
+    issue: typeof issue === 'number' && Number.isSafeInteger(issue) ? issue : undefined,
     step,
-    branch: typeof branch === "string" ? branch : undefined,
-    agent: typeof agent === "string" ? agent : undefined,
+    branch: typeof branch === 'string' ? branch : undefined,
+    agent: typeof agent === 'string' ? agent : undefined,
     state,
-    cause: state === "failed" ? causeOf(value) : undefined,
-    stage: state === "done" ? undefined : LANE_STAGES.find((known) => known === value["stage"]),
-    stageAgent: state === "failed" ? boundedText(value["stageAgent"], MAX_NAME_LENGTH) : undefined,
+    cause: state === 'failed' ? causeOf(value) : undefined,
+    stage: state === 'done' ? undefined : LANE_STAGES.find((known) => known === value['stage']),
+    stageAgent: state === 'failed' ? boundedText(value['stageAgent'], MAX_NAME_LENGTH) : undefined,
     durationMs: isCount(durationMs) ? durationMs : undefined,
-    unassigned: value["unassigned"] === true,
-    review: reviewOf(value["review"]),
+    unassigned: value['unassigned'] === true,
+    review: reviewOf(value['review']),
     sessions: sessions.filter(isRecord).map(parseSession),
   };
 }
@@ -541,8 +541,8 @@ function reviewTurnOf(value: unknown): LoggedReviewTurn[] {
     return [];
   }
   const { cycle, perspective, blocking, nonBlocking, applied, rejected } = value;
-  const state = REVIEW_TURN_STATES.find((known) => known === value["state"]);
-  if (!isIssueNumber(cycle) || typeof perspective !== "string" || !PERSPECTIVE_ID.test(perspective)) {
+  const state = REVIEW_TURN_STATES.find((known) => known === value['state']);
+  if (!isIssueNumber(cycle) || typeof perspective !== 'string' || !PERSPECTIVE_ID.test(perspective)) {
     return [];
   }
   if (state === undefined || !isCount(blocking) || !isCount(nonBlocking) || !isCount(applied) || !isCount(rejected)) {
@@ -552,11 +552,11 @@ function reviewTurnOf(value: unknown): LoggedReviewTurn[] {
 }
 
 /** The cause id a failed line uses when the lane could not tell why it failed; a bad cause value reads as it too. */
-export const UNKNOWN_CAUSE = "unknown";
+export const UNKNOWN_CAUSE = 'unknown';
 
 /** A bad cause value never makes the line unreadable; only an absent cause key reads as not recorded. */
 function causeOf(value: Readonly<Record<string, unknown>>): string | undefined {
-  return "cause" in value ? (boundedText(value["cause"], MAX_NAME_LENGTH) ?? UNKNOWN_CAUSE) : undefined;
+  return 'cause' in value ? (boundedText(value['cause'], MAX_NAME_LENGTH) ?? UNKNOWN_CAUSE) : undefined;
 }
 
 function parseJson(line: string): unknown {
@@ -572,15 +572,15 @@ function parseJson(line: string): unknown {
  * The usage counts as missing unless every count in it is valid.
  */
 function parseSession(session: Readonly<Record<string, unknown>>): LoggedSession {
-  const label = session["session"];
-  const durationMs = session["durationMs"];
+  const label = session['session'];
+  const durationMs = session['durationMs'];
   return {
-    label: typeof label === "string" ? label : undefined,
-    usage: parseUsage(session["usage"]),
-    hasPeakContext: "peakContext" in session,
-    peak: parsePeak(session["peakContext"]),
+    label: typeof label === 'string' ? label : undefined,
+    usage: parseUsage(session['usage']),
+    hasPeakContext: 'peakContext' in session,
+    peak: parsePeak(session['peakContext']),
     durationMs: isCount(durationMs) ? durationMs : undefined,
-    agent: boundedText(session["agent"], MAX_NAME_LENGTH),
+    agent: boundedText(session['agent'], MAX_NAME_LENGTH),
   };
 }
 
@@ -589,7 +589,7 @@ function parsePeak(value: unknown): RecordedPeak | undefined {
     return undefined;
   }
   const { tokens, kind } = value;
-  if (!isCount(tokens) || (kind !== "peak" && kind !== "lastTurn")) {
+  if (!isCount(tokens) || (kind !== 'peak' && kind !== 'lastTurn')) {
     return undefined;
   }
   return { tokens, kind };
@@ -599,7 +599,7 @@ function parseUsage(usage: unknown): readonly AgentUsage[] | undefined {
   if (!isRecord(usage)) {
     return undefined;
   }
-  const agents = "allAgents" in usage ? [usage["allAgents"]] : [usage["mainAgent"], usage["subagents"]];
+  const agents = 'allAgents' in usage ? [usage['allAgents']] : [usage['mainAgent'], usage['subagents']];
   const parsed = agents.map(parseAgentUsage);
   return parsed.every((agent): agent is AgentUsage => agent !== undefined) ? parsed : undefined;
 }
@@ -619,7 +619,7 @@ function parseAgentUsage(value: unknown): AgentUsage | undefined {
 }
 
 function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
 function isRunState(value: unknown): value is RunState {
@@ -632,5 +632,5 @@ function isRunStep(value: unknown): value is RunStep {
 
 /** Whether the value is a plain JSON object. */
 export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

@@ -1,17 +1,17 @@
-import process from "node:process";
-import { emitKeypressEvents } from "node:readline";
+import process from 'node:process';
+import { emitKeypressEvents } from 'node:readline';
 
-import { fill, type Messages } from "../config/index.js";
-import { shortened, wrap } from "./layout.js";
-import { type ExitEmitter, type Frame, isMotionless, OwlEyes, type OwlFace, SITTING_POSES } from "./owl.js";
-import { type ColorTarget, Palette } from "./palette.js";
-import { sanitize } from "./sanitize.js";
+import { fill, type Messages } from '../config/index.js';
+import { shortened, wrap } from './layout.js';
+import { type ExitEmitter, type Frame, isMotionless, OwlEyes, type OwlFace, SITTING_POSES } from './owl.js';
+import { type ColorTarget, Palette } from './palette.js';
+import { sanitize } from './sanitize.js';
 
 /** The smallest terminal the full-screen setup draws in. */
 export const MIN_COLUMNS = 80;
 export const MIN_ROWS = 24;
 
-const ESC = "\u001b";
+const ESC = '\u001b';
 const ENTER_ALTERNATE_SCREEN = `${ESC}[?1049h`;
 const LEAVE_ALTERNATE_SCREEN = `${ESC}[?1049l`;
 const HIDE_CURSOR = `${ESC}[?25l`;
@@ -28,16 +28,16 @@ const OWL_COLUMN = 3;
 export const CONTENT_COLUMN = 14;
 /** The breadcrumb, the blank rows around the panels and the help bar. */
 const RESERVED_ROWS = 4;
-const BREADCRUMB_SEPARATOR = "  ›  ";
+const BREADCRUMB_SEPARATOR = '  ›  ';
 const GROUP_SYMBOLS: Readonly<Record<GroupState, string>> = {
-  done: "◇",
-  current: "◆",
-  upcoming: "○",
+  done: '◇',
+  current: '◆',
+  upcoming: '○',
 };
-const EMPTY_FRAME: ScreenFrame = { breadcrumb: [], content: [], help: "" };
+const EMPTY_FRAME: ScreenFrame = { breadcrumb: [], content: [], help: '' };
 
 /** Where a group stands in the breadcrumb: answered, being asked, or still to come. */
-export type GroupState = "done" | "current" | "upcoming";
+export type GroupState = 'done' | 'current' | 'upcoming';
 
 export interface BreadcrumbGroup {
   readonly title: string;
@@ -49,10 +49,10 @@ export interface BreadcrumbGroup {
  * "selected" the focused choice of a list — underlined, or marked with a
  * pointer in its indent on a terminal without colour.
  */
-export type LineStyle = "plain" | "title" | "heading" | "selected" | "muted" | "warning";
+export type LineStyle = 'plain' | 'title' | 'heading' | 'selected' | 'muted' | 'warning';
 
 /** Marks the focused choice in its indent where no underline can show it. */
-const SELECTED_MARKER = "›";
+const SELECTED_MARKER = '›';
 
 /** One paragraph of the content area; it wraps at the area's width. */
 export interface ContentLine {
@@ -105,8 +105,8 @@ export interface ScreenOutput extends ColorTarget {
   readonly rows?: number;
   readonly columns?: number;
   write(chunk: string): unknown;
-  on?(event: "resize", listener: () => void): unknown;
-  off?(event: "resize", listener: () => void): unknown;
+  on?(event: 'resize', listener: () => void): unknown;
+  off?(event: 'resize', listener: () => void): unknown;
 }
 
 /** The terminal the screen reads keys from; raw mode is switched on only for a terminal. */
@@ -142,7 +142,7 @@ interface DrawnSegments {
 
 /** Raised when the terminal is smaller than MIN_COLUMNS × MIN_ROWS, before the screen is entered or once a resize shrank it. */
 export class TerminalTooSmallError extends Error {
-  override readonly name = "TerminalTooSmallError";
+  override readonly name = 'TerminalTooSmallError';
 }
 
 /**
@@ -205,8 +205,8 @@ export class Screen {
       throw tooSmall;
     }
     this.entered = true;
-    this.exitEmitter.on("exit", this.leave);
-    this.output.on?.("resize", this.handleResize);
+    this.exitEmitter.on('exit', this.leave);
+    this.output.on?.('resize', this.handleResize);
     this.output.write(ENTER_ALTERNATE_SCREEN + HIDE_CURSOR + RESET_MARGINS + CLEAR_SCREEN);
     this.drawn = { size: this.size(), segments: [], cursor: undefined };
   }
@@ -224,8 +224,8 @@ export class Screen {
     this.entered = false;
     this.drawn = undefined;
     this.eyes.stop();
-    this.exitEmitter.off("exit", this.leave);
-    this.output.off?.("resize", this.handleResize);
+    this.exitEmitter.off('exit', this.leave);
+    this.output.off?.('resize', this.handleResize);
     this.output.write(SHOW_CURSOR + LEAVE_ALTERNATE_SCREEN);
   };
 
@@ -260,11 +260,11 @@ export class Screen {
     const segments = this.segments(frame, visible, size);
     const cursor = cursorPlacement(visible);
     const changed = segments.filter((segment, index) => segment !== onScreen?.segments[index]);
-    const drawing = (onScreen === undefined ? CLEAR_SCREEN : "") + changed.join("");
+    const drawing = (onScreen === undefined ? CLEAR_SCREEN : '') + changed.join('');
     this.lastFrame = frame;
     this.drawn = { size, segments, cursor };
     const output = drawing + cursorUpdate(cursor, drawing, onScreen);
-    if (output !== "") {
+    if (output !== '') {
       this.output.write(output);
     }
   }
@@ -292,7 +292,7 @@ export class Screen {
       }
     };
     emitKeypressEvents(this.input);
-    this.input.on("keypress", listener);
+    this.input.on('keypress', listener);
     this.setRawMode(true);
     this.input.resume();
     const stop = (): void => {
@@ -301,7 +301,7 @@ export class Screen {
       }
       this.stopReading = undefined;
       this.failReading = undefined;
-      this.input.off("keypress", listener);
+      this.input.off('keypress', listener);
       this.setRawMode(false);
       this.input.pause();
     };
@@ -397,10 +397,10 @@ export class Screen {
   /** The current group is highlighted, the upcoming ones are dim; the symbol tells them apart without colour. */
   private crumb(group: BreadcrumbGroup): string {
     const text = `${GROUP_SYMBOLS[group.state]} ${sanitize(group.title)}`;
-    if (group.state === "current") {
+    if (group.state === 'current') {
       return this.palette.title(text);
     }
-    return group.state === "upcoming" ? this.palette.muted(text) : text;
+    return group.state === 'upcoming' ? this.palette.muted(text) : text;
   }
 
   /** Every owl frame has as many lines of the same width, so each line covers the one of the frame before. */
@@ -431,7 +431,7 @@ export class Screen {
    * the area is cut to its first wrapped row, so it never takes a second row.
    */
   private hiddenTextRow(width: number): ContentRow[] {
-    return this.wrappedLine({ text: this.messages.screenTextHidden, style: "muted" }, width).slice(0, 1);
+    return this.wrappedLine({ text: this.messages.screenTextHidden, style: 'muted' }, width).slice(0, 1);
   }
 
   /**
@@ -440,16 +440,16 @@ export class Screen {
    * line's caret names its column, at most the area's last one.
    */
   private wrappedLine(line: ContentLine, width: number): ContentRow[] {
-    const indent = " ".repeat(line.indent ?? 0);
-    const text = sanitize(line.text).replaceAll("\t", " ");
+    const indent = ' '.repeat(line.indent ?? 0);
+    const text = sanitize(line.text).replaceAll('\t', ' ');
     const parts = wrap(text, Math.max(1, width - indent.length));
     const caret = line.caret === undefined ? undefined : sanitize(line.text.slice(0, line.caret)).length;
     const caretPart = caret === undefined ? undefined : parts.filter((part) => part.start <= caret).at(-1);
-    const style = line.style ?? "plain";
-    const marked = style === "selected" && !this.palette.colors && indent.length > SELECTED_MARKER.length;
+    const style = line.style ?? 'plain';
+    const marked = style === 'selected' && !this.palette.colors && indent.length > SELECTED_MARKER.length;
     const firstIndent = marked ? SELECTED_MARKER.padEnd(indent.length) : indent;
     return parts.map((part, index) => ({
-      text: (index === 0 ? firstIndent : indent) + this.styled(style, part.text) + " ".repeat(Math.max(0, width - indent.length - part.text.length)),
+      text: (index === 0 ? firstIndent : indent) + this.styled(style, part.text) + ' '.repeat(Math.max(0, width - indent.length - part.text.length)),
       collapsible: line.collapsible === true,
       caret:
         caret === undefined || part !== caretPart
@@ -460,15 +460,15 @@ export class Screen {
 
   private styled(style: LineStyle, text: string): string {
     switch (style) {
-      case "title":
+      case 'title':
         return this.palette.title(text);
-      case "heading":
+      case 'heading':
         return this.palette.heading(text);
-      case "selected":
+      case 'selected':
         return this.palette.selected(text);
-      case "muted":
+      case 'muted':
         return this.palette.muted(text);
-      case "warning":
+      case 'warning':
         return this.palette.warning(text);
       default:
         return text;
@@ -477,7 +477,7 @@ export class Screen {
 
   /** Plain, never dim: the help bar is the only place that explains the keys, so it keeps full contrast. */
   private helpRow(help: string, rows: number): string {
-    const text = sanitize(help).replaceAll(/\s+/g, " ");
+    const text = sanitize(help).replaceAll(/\s+/g, ' ');
     return moveTo(rows, OWL_COLUMN) + ERASE_TO_END_OF_LINE + text;
   }
 }
@@ -518,7 +518,7 @@ function cursorPlacement(visible: readonly ContentRow[]): string | undefined {
  */
 function cursorUpdate(cursor: string | undefined, drawing: string, onScreen: DrawnSegments | undefined): string {
   if (cursor === undefined) {
-    return onScreen !== undefined && onScreen.cursor === undefined ? "" : HIDE_CURSOR;
+    return onScreen !== undefined && onScreen.cursor === undefined ? '' : HIDE_CURSOR;
   }
-  return drawing !== "" || cursor !== onScreen?.cursor ? cursor : "";
+  return drawing !== '' || cursor !== onScreen?.cursor ? cursor : '';
 }

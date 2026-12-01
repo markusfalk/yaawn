@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash } from 'node:crypto';
 import {
   type Dirent,
   type Stats,
@@ -11,14 +11,14 @@ import {
   readdirSync,
   rmSync,
   writeFileSync,
-} from "node:fs";
-import { basename } from "node:path";
-import type { AgentName } from "../../../lib/yaawn-agents.js";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
-import type { ReviewPerspective } from "../../../lib/yaawn-review-perspectives.js";
-import { plansDir } from "../../../lib/yaawn-paths.js";
-import { transcriptExtension } from "./agent.js";
-import type { Stage } from "./stages.js";
+} from 'node:fs';
+import { basename } from 'node:path';
+import type { AgentName } from '../../../lib/yaawn-agents.js';
+import { errorMessage } from '../../../lib/yaawn-errors.js';
+import type { ReviewPerspective } from '../../../lib/yaawn-review-perspectives.js';
+import { plansDir } from '../../../lib/yaawn-paths.js';
+import { transcriptExtension } from './agent.js';
+import type { Stage } from './stages.js';
 
 // Where every per-target session file lives, and the safe way to read or
 // write a file a --yolo session may have touched.
@@ -71,7 +71,7 @@ export interface ReviewTurn {
 
 // A change too large for one session is reviewed in parts plus one
 // whole-change pass per perspective, named "whole" where a part has its number.
-export const wholeChangePass = "whole";
+export const wholeChangePass = 'whole';
 
 // A part of a turn by its number, or the turn's whole-change pass.
 export type ReviewPart = number | typeof wholeChangePass;
@@ -116,11 +116,11 @@ export const reviewRetryTranscriptPath = (
 ): string =>
   `${plansDir}/yaawn-${issue}-review-session-${reviewPartName(turn, part)}-retry-${retry}${transcriptExtension(agent)}`;
 
-export type FixPass = "blocking" | "non-blocking";
+export type FixPass = 'blocking' | 'non-blocking';
 
 export const otherFixPass: Record<FixPass, FixPass> = {
-  blocking: "non-blocking",
-  "non-blocking": "blocking",
+  blocking: 'non-blocking',
+  'non-blocking': 'blocking',
 };
 
 // fix-<id>-c<cycle>: names a perspective's fix turn in its labels and files.
@@ -158,7 +158,7 @@ export const verifyFixTranscriptPath = (
 
 // The stages whose failures bring main in, and so may start a conflict
 // session; the review never does.
-export type ConflictStage = Extract<Stage, "implement" | "fix" | "verify">;
+export type ConflictStage = Extract<Stage, 'implement' | 'fix' | 'verify'>;
 
 // Conflict session <index> of <stage>: the index counts that stage's conflict
 // sessions, each of which also counts as one of its repair sessions.
@@ -177,7 +177,7 @@ export const conflictTranscriptPath = (
 
 // The conflict session of a main update outside a lane (design, document,
 // the launcher): one per update, on the fix stage's agent.
-export const mainUpdateConflictLabel = "main-update-conflict";
+export const mainUpdateConflictLabel = 'main-update-conflict';
 
 export const mainUpdateConflictTranscriptPath = (
   issue: number,
@@ -201,17 +201,17 @@ export const repairDiffPath = (
 
 // The stages whose saved repair diffs the repair review reads; implement's
 // repairs are covered by the review stage that follows it.
-export type RepairReviewStage = Extract<Stage, "fix" | "verify">;
+export type RepairReviewStage = Extract<Stage, 'fix' | 'verify'>;
 
 // Whose repairs a repair review checks: the verify stage's, or one fix
 // turn's — each fix turn reviews its own repairs (Design Decision 41).
-export type RepairReviewScope = "verify" | ReviewTurn;
+export type RepairReviewScope = 'verify' | ReviewTurn;
 
 export const repairReviewStage = (scope: RepairReviewScope): RepairReviewStage =>
-  scope === "verify" ? "verify" : "fix";
+  scope === 'verify' ? 'verify' : 'fix';
 
 export const repairReviewSessionLabel = (scope: RepairReviewScope): string =>
-  `${scope === "verify" ? "verify" : fixTurnName(scope)}-repair-review`;
+  `${scope === 'verify' ? 'verify' : fixTurnName(scope)}-repair-review`;
 
 // "-session" like a review session's transcript: an agent whose transcript
 // ends in .md would otherwise write it to the report's own path.
@@ -256,7 +256,7 @@ const maxRepairDiffBytes = 64 * 1024 * 1024;
 const savedDiffDigests = new Map<string, string>();
 
 const sha256 = (content: string): string =>
-  createHash("sha256").update(content).digest("hex");
+  createHash('sha256').update(content).digest('hex');
 
 export function saveRepairDiff(path: string, diff: string): void {
   writeReportFile(path, diff);
@@ -309,7 +309,7 @@ function plansDirEntries(): Dirent[] {
   try {
     return readdirSync(plansDir, { withFileTypes: true });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;
   }
 }
@@ -370,11 +370,11 @@ export function keepEarlierRepairDiffs(
     throw new Error(
       `the saved repair diff ${notFile.path} is no regular file — remove it, then relaunch the lane`,
     );
-  const earlier = entries.map(({ path }) => readRepairDiff(path)).join("");
+  const earlier = entries.map(({ path }) => readRepairDiff(path)).join('');
   const earlierPath = earlierRepairDiffPath(issue, stage);
-  if (earlier !== "") saveRepairDiff(earlierPath, earlier);
+  if (earlier !== '') saveRepairDiff(earlierPath, earlier);
   entries
-    .filter(({ path }) => earlier === "" || path !== earlierPath)
+    .filter(({ path }) => earlier === '' || path !== earlierPath)
     .forEach(({ path }) => rmSync(path, { force: true }));
 }
 
@@ -399,13 +399,13 @@ const fixTurnLabel = /^fix-([a-z]+)-c\d+-(?:blocking|non-blocking|repair-review)
 // The stage each session label above belongs to; a label of no stage
 // matches none.
 const sessionStages: [RegExp, Stage][] = [
-  [/^overnight-session-\d+$/, "implement"],
-  [/^summarize$/, "summarize"],
-  [/^review-\d+$/, "review"],
-  [reviewTurnLabel, "review"],
-  [/^fix-session-(blocking|non-blocking)$/, "fix"],
-  [fixTurnLabel, "fix"],
-  [/^verify-fix-\d+$/, "verify"],
+  [/^overnight-session-\d+$/, 'implement'],
+  [/^summarize$/, 'summarize'],
+  [/^review-\d+$/, 'review'],
+  [reviewTurnLabel, 'review'],
+  [/^fix-session-(blocking|non-blocking)$/, 'fix'],
+  [fixTurnLabel, 'fix'],
+  [/^verify-fix-\d+$/, 'verify'],
 ];
 
 // Labels that name their stage first: a conflict session
@@ -420,7 +420,7 @@ const stagePrefixedSessions: RegExp[] = [
 const retrySuffix = / retry [1-9]\d*$/;
 
 export function stageOfSession(label: string): Stage | undefined {
-  const baseLabel = label.replace(retrySuffix, "");
+  const baseLabel = label.replace(retrySuffix, '');
   const fixedStage = sessionStages.find(([pattern]) => pattern.test(baseLabel))?.[1];
   const prefixedStage = stagePrefixedSessions
     .map((pattern) => pattern.exec(baseLabel)?.[1])
@@ -433,7 +433,7 @@ export function stageOfSession(label: string): Stage | undefined {
 const perspectiveSessions: RegExp[] = [reviewTurnLabel, fixTurnLabel];
 
 export function perspectiveOfSession(label: string): string | undefined {
-  const baseLabel = label.replace(retrySuffix, "");
+  const baseLabel = label.replace(retrySuffix, '');
   return perspectiveSessions
     .map((pattern) => pattern.exec(baseLabel)?.[1])
     .find((id) => id !== undefined);
@@ -456,7 +456,7 @@ export function readSessionFile(path: string, limitBytes: number): string {
     if (size > limitBytes) {
       throw new Error(`${path} is ${size} bytes (limit ${limitBytes})`);
     }
-    return readFileSync(descriptor, "utf-8");
+    return readFileSync(descriptor, 'utf-8');
   } finally {
     closeSync(descriptor);
   }
@@ -467,7 +467,7 @@ export function readSessionFile(path: string, limitBytes: number): string {
 // never written through a symlink a session left behind.
 export function writeReportFile(path: string, report: string): void {
   rmSync(path, { force: true });
-  writeFileSync(path, report, { flag: "wx" });
+  writeFileSync(path, report, { flag: 'wx' });
 }
 
 // A verdict is one status line plus a few out-of-issue lines; anything a
@@ -476,17 +476,17 @@ const maxVerdictBytes = 16 * 1024;
 const maxVerdictTextLength = 200;
 const maxOutOfIssueLines = 20;
 const toolNamePattern = /^[A-Za-z0-9._+@/-]{1,64}$/;
-const outOfIssuePrefix = "out-of-issue:";
-const noVerdict = { status: "none" } as const;
+const outOfIssuePrefix = 'out-of-issue:';
+const noVerdict = { status: 'none' } as const;
 
 // What a repair session says about its own work. The run reads it as data:
 // progress — not the verdict — decides whether the stage goes on.
 export type RepairStatus =
-  | { status: "repaired" }
-  | { status: "outside"; cause: "expired login" | "full disk" }
-  | { status: "outside"; cause: "undeclared tool"; tool: string }
-  | { status: "blocked"; reason: string }
-  | { status: "none" };
+  | { status: 'repaired' }
+  | { status: 'outside'; cause: 'expired login' | 'full disk' }
+  | { status: 'outside'; cause: 'undeclared tool'; tool: string }
+  | { status: 'blocked'; reason: string }
+  | { status: 'none' };
 
 export type RepairVerdict = RepairStatus & { outOfIssue: string[] };
 
@@ -499,10 +499,10 @@ export function isControlCharacter(character: string): boolean {
 // zero-width characters, capped in length.
 function verdictText(text: string): string {
   return [...text]
-    .map((character) => (isControlCharacter(character) ? " " : character))
-    .join("")
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "")
-    .replace(/\s+/g, " ")
+    .map((character) => (isControlCharacter(character) ? ' ' : character))
+    .join('')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
     .trim()
     .slice(0, maxVerdictTextLength);
 }
@@ -511,26 +511,26 @@ const afterPrefix = (line: string, prefix: string): string | null =>
   line.toLowerCase().startsWith(prefix) ? line.slice(prefix.length) : null;
 
 function outsideStatus(cause: string): RepairStatus {
-  const normalized = cause.trim().replace(/\s+/g, " ");
+  const normalized = cause.trim().replace(/\s+/g, ' ');
   const lowerCause = normalized.toLowerCase();
-  if (lowerCause === "expired login" || lowerCause === "full disk")
-    return { status: "outside", cause: lowerCause };
-  const tool = afterPrefix(normalized, "undeclared tool ");
+  if (lowerCause === 'expired login' || lowerCause === 'full disk')
+    return { status: 'outside', cause: lowerCause };
+  const tool = afterPrefix(normalized, 'undeclared tool ');
   return tool !== null && toolNamePattern.test(tool)
-    ? { status: "outside", cause: "undeclared tool", tool }
+    ? { status: 'outside', cause: 'undeclared tool', tool }
     : noVerdict;
 }
 
 function blockedStatus(reason: string): RepairStatus {
   const text = verdictText(reason);
-  return text === "" ? noVerdict : { status: "blocked", reason: text };
+  return text === '' ? noVerdict : { status: 'blocked', reason: text };
 }
 
 function parseStatus(line: string): RepairStatus {
-  if (line.toLowerCase() === "repaired") return { status: "repaired" };
-  const outside = afterPrefix(line, "outside:");
+  if (line.toLowerCase() === 'repaired') return { status: 'repaired' };
+  const outside = afterPrefix(line, 'outside:');
   if (outside !== null) return outsideStatus(outside);
-  const blocked = afterPrefix(line, "blocked:");
+  const blocked = afterPrefix(line, 'blocked:');
   return blocked === null ? noVerdict : blockedStatus(blocked);
 }
 
@@ -539,7 +539,7 @@ function outOfIssueLines(lines: string[]): string[] {
     .map((line) => afterPrefix(line, outOfIssuePrefix))
     .filter((text): text is string => text !== null)
     .map(verdictText)
-    .filter((text) => text !== "")
+    .filter((text) => text !== '')
     .slice(0, maxOutOfIssueLines);
 }
 
@@ -547,9 +547,9 @@ function outOfIssueLines(lines: string[]): string[] {
 function readVerdictLines(path: string): string[] | null {
   try {
     return readSessionFile(path, maxVerdictBytes)
-      .split("\n")
+      .split('\n')
       .map((line) => line.trim())
-      .filter((line) => line !== "");
+      .filter((line) => line !== '');
   } catch {
     return null;
   }
@@ -557,9 +557,9 @@ function readVerdictLines(path: string): string[] | null {
 
 // The outside cause a verdict names, as one line for the tail.
 export function outsideCauseText(
-  status: Extract<RepairStatus, { status: "outside" }>,
+  status: Extract<RepairStatus, { status: 'outside' }>,
 ): string {
-  return status.cause === "undeclared tool"
+  return status.cause === 'undeclared tool'
     ? `${status.cause} ${status.tool}`
     : status.cause;
 }
@@ -568,9 +568,9 @@ export function outsideCauseText(
 // names one repair outside the issue. A file that cannot be read or has an
 // invalid status line yields "none" with no out-of-issue lines — never throws.
 export function readRepairVerdict(path: string): RepairVerdict {
-  const [statusLine = "", ...rest] = readVerdictLines(path) ?? [];
+  const [statusLine = '', ...rest] = readVerdictLines(path) ?? [];
   const status = parseStatus(statusLine);
-  return status.status === "none"
+  return status.status === 'none'
     ? { ...status, outOfIssue: [] }
     : { ...status, outOfIssue: outOfIssueLines(rest) };
 }

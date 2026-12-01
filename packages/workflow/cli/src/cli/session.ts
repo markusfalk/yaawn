@@ -1,20 +1,20 @@
-import type { Config } from "../config/index.js";
-import type { InstallSummary, OwlFace, Renderer } from "../display/index.js";
-import type { PromptContext, Prompts } from "../wizard/index.js";
-import type { ErrorTemplates } from "./errors.js";
+import type { Config } from '../config/index.js';
+import type { InstallSummary, OwlFace, Renderer } from '../display/index.js';
+import type { PromptContext, Prompts } from '../wizard/index.js';
+import type { ErrorTemplates } from './errors.js';
 
 /** The renderer methods the installer uses; Renderer and ScreenUi satisfy it, tests can replace it. */
 export type Ui = Pick<
   Renderer,
-  | "intro"
-  | "installing"
-  | "chooseMode"
-  | "confirmUninstall"
-  | "uninstalling"
-  | "uninstallCancelled"
-  | "nothingToRemove"
-  | "uninstallSummary"
-  | "unsure"
+  | 'intro'
+  | 'installing'
+  | 'chooseMode'
+  | 'confirmUninstall'
+  | 'uninstalling'
+  | 'uninstallCancelled'
+  | 'nothingToRemove'
+  | 'uninstallSummary'
+  | 'unsure'
 > & {
   /** Shows the install summary; the full-screen ui settles once it has held its final frame and left the screen. */
   installSummary(summary: InstallSummary): void | Promise<void>;

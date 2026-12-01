@@ -22,14 +22,14 @@ import {
   type Section as SectionSpec,
   type StageEffort,
   wholeNumberFromOne,
-} from "../config/index.js";
+} from '../config/index.js';
 import {
   appendItems,
   ChecklistFormat,
   type ListFormat,
   normalize,
-} from "./items.js";
-import { type Role, roleFileName } from "./roles.js";
+} from './items.js';
+import { type Role, roleFileName } from './roles.js';
 
 // eslint-disable-next-line no-control-regex -- matches the C0/C1 control characters an item must not contain
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
@@ -37,8 +37,8 @@ const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
 /** Thrown when an item is blank. */
 export class EmptyItemError extends Error {
   constructor() {
-    super("empty item");
-    this.name = "EmptyItemError";
+    super('empty item');
+    this.name = 'EmptyItemError';
   }
 }
 
@@ -46,69 +46,69 @@ export class EmptyItemError extends Error {
 export class DuplicateItemError extends Error {
   constructor(readonly item: string) {
     super(`duplicate item: ${item}`);
-    this.name = "DuplicateItemError";
+    this.name = 'DuplicateItemError';
   }
 }
 
 /** Thrown when an item contains control characters, which could drive the terminal or break the file. */
 export class ControlCharacterError extends Error {
   constructor() {
-    super("item contains control characters");
-    this.name = "ControlCharacterError";
+    super('item contains control characters');
+    this.name = 'ControlCharacterError';
   }
 }
 
 /** Thrown when a typed number is not a whole number from 1. */
 export class InvalidNumberError extends Error {
   constructor() {
-    super("not a whole number from 1");
-    this.name = "InvalidNumberError";
+    super('not a whole number from 1');
+    this.name = 'InvalidNumberError';
   }
 }
 
 /** The outcome of checking a typed number: accepted, empty (keeps the current one) or invalid. */
 export type NumberCheck =
-  | { readonly status: "accepted"; readonly value: number }
-  | { readonly status: "empty" }
-  | { readonly status: "invalid" };
+  | { readonly status: 'accepted'; readonly value: number }
+  | { readonly status: 'empty' }
+  | { readonly status: 'invalid' };
 
 /** The outcome of checking a typed item: accepted (trimmed) or why it is rejected. */
 export type ItemCheck =
-  | { readonly status: "accepted"; readonly item: string }
-  | { readonly status: "empty" }
-  | { readonly status: "duplicate"; readonly item: string }
-  | { readonly status: "control-character" };
+  | { readonly status: 'accepted'; readonly item: string }
+  | { readonly status: 'empty' }
+  | { readonly status: 'duplicate'; readonly item: string }
+  | { readonly status: 'control-character' };
 
 /** Thrown when a role name has no letter or digit left for its file name, or only a reserved device name. */
 export class UnusableRoleNameError extends Error {
   constructor(readonly name: string) {
     super(`unusable role name: ${name}`);
-    this.name = "UnusableRoleNameError";
+    this.name = 'UnusableRoleNameError';
   }
 }
 
 /** The outcome of checking a typed role name: accepted (trimmed, with its file name) or why it is rejected. */
 export type RoleNameCheck =
   | {
-      readonly status: "accepted";
+      readonly status: 'accepted';
       readonly name: string;
       readonly fileName: string;
     }
-  | { readonly status: "empty" }
-  | { readonly status: "duplicate"; readonly fileName: string }
-  | { readonly status: "unusable" }
-  | { readonly status: "control-character" };
+  | { readonly status: 'empty' }
+  | { readonly status: 'duplicate'; readonly fileName: string }
+  | { readonly status: 'unusable' }
+  | { readonly status: 'control-character' };
 
 /** The outcome of checking a role's goals; empty text is accepted. */
 export type RoleTextCheck =
-  | { readonly status: "accepted"; readonly text: string }
-  | { readonly status: "control-character" };
+  | { readonly status: 'accepted'; readonly text: string }
+  | { readonly status: 'control-character' };
 
 /** The outcome of checking a role's description: accepted (trimmed) or why it is rejected; a description may not be empty. */
 export type RoleDescriptionCheck =
-  | { readonly status: "accepted"; readonly text: string }
-  | { readonly status: "empty" }
-  | { readonly status: "control-character" };
+  | { readonly status: 'accepted'; readonly text: string }
+  | { readonly status: 'empty' }
+  | { readonly status: 'control-character' };
 
 /** One choice of a multiselect, agents-multiselect, stage-choices, options-multiselect or single-select section; hint is only shown for an options-multiselect section. */
 export interface Option {
@@ -127,9 +127,9 @@ export interface SectionFile {
 }
 
 const NO_FILE: SectionFile = {
-  fileName: "",
-  path: "",
-  content: "",
+  fileName: '',
+  path: '',
+  content: '',
   format: new ChecklistFormat(),
 };
 
@@ -144,10 +144,10 @@ export interface SectionDir {
 }
 
 const NO_DIR: SectionDir = {
-  name: "",
-  path: "",
+  name: '',
+  path: '',
   filePath: () => {
-    throw new Error("section has no output directory");
+    throw new Error('section has no output directory');
   },
 };
 
@@ -182,7 +182,7 @@ function ownStageValue(
 }
 
 function nonEmpty(value: string | undefined): string | undefined {
-  return value === "" ? undefined : value;
+  return value === '' ? undefined : value;
 }
 
 /** One wizard step with its current state. */
@@ -243,7 +243,7 @@ export class Section {
     this.previousEffort = state.effort?.previous ?? {};
     this.previousAgents = state.previousAgents ?? {};
     this.number = state.preset ?? 1;
-    this.note = state.note ?? "";
+    this.note = state.note ?? '';
   }
 
   /** The output file a text-list section appends to. */
@@ -308,22 +308,22 @@ export class Section {
   /** Checks a typed number without changing the section: plain digits spelling a whole number from 1, trimmed. */
   checkNumber(text: string): NumberCheck {
     const trimmed = text.trim();
-    if (trimmed === "") {
-      return { status: "empty" };
+    if (trimmed === '') {
+      return { status: 'empty' };
     }
     const value = wholeNumberFromOne(trimmed);
     return value === undefined
-      ? { status: "invalid" }
-      : { status: "accepted", value };
+      ? { status: 'invalid' }
+      : { status: 'accepted', value };
   }
 
   /** Takes a typed whole number from 1; an empty answer keeps the current one, anything else throws InvalidNumberError. */
   setNumber(text: string): void {
     const check = this.checkNumber(text);
-    if (check.status === "invalid") {
+    if (check.status === 'invalid') {
       throw new InvalidNumberError();
     }
-    if (check.status === "accepted") {
+    if (check.status === 'accepted') {
       this.number = check.value;
     }
   }
@@ -388,7 +388,7 @@ export class Section {
   defaultModel(stage: ModelStage): string {
     const agent = this.stageAgent(stage);
     if (this.modelDefaults === undefined || agent === undefined) {
-      return "";
+      return '';
     }
     return this.modelDefaults[agent][stage];
   }
@@ -405,7 +405,7 @@ export class Section {
   /** Takes a typed model name for stage unchecked, trimmed; an empty answer keeps the current model. */
   setModel(stage: ModelStage, model: string): void {
     const trimmed = model.trim();
-    if (trimmed !== "") {
+    if (trimmed !== '') {
       this.typedModels[stage] = trimmed;
     }
   }
@@ -426,7 +426,7 @@ export class Section {
   defaultEffort(stage: ModelStage): string {
     const agent = this.stageAgent(stage);
     if (this.effortDefaults === undefined || !isEffortAgent(agent)) {
-      return "";
+      return '';
     }
     return this.effortDefaults[agent][stage];
   }
@@ -453,7 +453,7 @@ export class Section {
   /** Takes a typed effort for stage unchecked, trimmed; an empty answer keeps the current effort. */
   setEffort(stage: ModelStage, effort: string): void {
     const trimmed = effort.trim();
-    if (trimmed !== "") {
+    if (trimmed !== '') {
       this.typedEfforts[stage] = trimmed;
     }
   }
@@ -494,7 +494,7 @@ export class Section {
     for (const [model, effort] of Object.entries(
       this.savedStageEffort(stage)?.models ?? {},
     )) {
-      if (model !== "" && effort !== "") {
+      if (model !== '' && effort !== '') {
         models[model] = effort;
       }
     }
@@ -522,29 +522,29 @@ export class Section {
   /** Checks a typed item without changing the section. */
   checkItem(item: string): ItemCheck {
     const trimmed = item.trim();
-    if (trimmed === "") {
-      return { status: "empty" };
+    if (trimmed === '') {
+      return { status: 'empty' };
     }
     if (CONTROL_CHARACTER.test(trimmed)) {
-      return { status: "control-character" };
+      return { status: 'control-character' };
     }
     if (this.isDuplicate(trimmed)) {
-      return { status: "duplicate", item: trimmed };
+      return { status: 'duplicate', item: trimmed };
     }
-    return { status: "accepted", item: trimmed };
+    return { status: 'accepted', item: trimmed };
   }
 
   /** Trims item and appends it; throws when it is empty, a duplicate or contains control characters. */
   add(item: string): void {
     const check = this.checkItem(item);
     switch (check.status) {
-      case "empty":
+      case 'empty':
         throw new EmptyItemError();
-      case "control-character":
+      case 'control-character':
         throw new ControlCharacterError();
-      case "duplicate":
+      case 'duplicate':
         throw new DuplicateItemError(check.item);
-      case "accepted":
+      case 'accepted':
         this.added.push(check.item);
     }
   }
@@ -569,39 +569,39 @@ export class Section {
    */
   checkRoleName(name: string): RoleNameCheck {
     const trimmed = name.trim();
-    if (trimmed === "") {
-      return { status: "empty" };
+    if (trimmed === '') {
+      return { status: 'empty' };
     }
     if (CONTROL_CHARACTER.test(trimmed)) {
-      return { status: "control-character" };
+      return { status: 'control-character' };
     }
     const fileName = roleFileName(trimmed);
-    if (fileName === "") {
-      return { status: "unusable" };
+    if (fileName === '') {
+      return { status: 'unusable' };
     }
     if (this.hasRoleFile(fileName)) {
-      return { status: "duplicate", fileName };
+      return { status: 'duplicate', fileName };
     }
-    return { status: "accepted", name: trimmed, fileName };
+    return { status: 'accepted', name: trimmed, fileName };
   }
 
   /** Checks a role's goals; empty text is accepted. */
   checkRoleText(text: string): RoleTextCheck {
     const trimmed = text.trim();
     return CONTROL_CHARACTER.test(trimmed)
-      ? { status: "control-character" }
-      : { status: "accepted", text: trimmed };
+      ? { status: 'control-character' }
+      : { status: 'accepted', text: trimmed };
   }
 
   /** Checks a role's description; empty text is rejected because every role file carries a description paragraph. */
   checkRoleDescription(text: string): RoleDescriptionCheck {
     const trimmed = text.trim();
-    if (trimmed === "") {
-      return { status: "empty" };
+    if (trimmed === '') {
+      return { status: 'empty' };
     }
     return CONTROL_CHARACTER.test(trimmed)
-      ? { status: "control-character" }
-      : { status: "accepted", text: trimmed };
+      ? { status: 'control-character' }
+      : { status: 'accepted', text: trimmed };
   }
 
   /** Trims and appends role; throws when its name is empty, unusable or a duplicate, its description is empty, or any field has control characters. */
@@ -617,15 +617,15 @@ export class Section {
   private acceptedRoleName(name: string): string {
     const check = this.checkRoleName(name);
     switch (check.status) {
-      case "empty":
+      case 'empty':
         throw new EmptyItemError();
-      case "control-character":
+      case 'control-character':
         throw new ControlCharacterError();
-      case "unusable":
+      case 'unusable':
         throw new UnusableRoleNameError(name.trim());
-      case "duplicate":
+      case 'duplicate':
         throw new DuplicateItemError(check.fileName);
-      case "accepted":
+      case 'accepted':
         return check.name;
     }
   }
@@ -633,18 +633,18 @@ export class Section {
   private acceptedRoleDescription(text: string): string {
     const check = this.checkRoleDescription(text);
     switch (check.status) {
-      case "empty":
+      case 'empty':
         throw new EmptyItemError();
-      case "control-character":
+      case 'control-character':
         throw new ControlCharacterError();
-      case "accepted":
+      case 'accepted':
         return check.text;
     }
   }
 
   private acceptedRoleText(text: string): string {
     const check = this.checkRoleText(text);
-    if (check.status === "control-character") {
+    if (check.status === 'control-character') {
       throw new ControlCharacterError();
     }
     return check.text;
@@ -706,7 +706,7 @@ export class Section {
 
   /** The first selected option's value, or "". */
   selectedValue(): string {
-    return this.options.find((option) => option.selected)?.value ?? "";
+    return this.options.find((option) => option.selected)?.value ?? '';
   }
 
   /** The values of the selected options in order. */

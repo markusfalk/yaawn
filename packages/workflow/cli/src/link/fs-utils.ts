@@ -1,15 +1,15 @@
-import type { Dirent, Stats } from "node:fs";
-import { chmod, lstat, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import path from "node:path";
-import process from "node:process";
-import { contain } from "../config/index.js";
+import type { Dirent, Stats } from 'node:fs';
+import { chmod, lstat, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import process from 'node:process';
+import { contain } from '../config/index.js';
 
 export const DIR_MODE = 0o755;
 export const FILE_MODE = 0o644;
 const PERMISSION_BITS = 0o777;
 
 export function isMissing(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT';
 }
 
 /** The entry's own stats without following a symlink, or undefined when it does not exist. */
@@ -85,7 +85,7 @@ export function permissionBits(stats: Stats): number {
 export async function writeFileAtomically(filePath: string, content: Buffer, mode: number): Promise<void> {
   const tempPath = `${filePath}.${process.pid}.tmp`;
   try {
-    await writeFile(tempPath, content, { flag: "wx", mode });
+    await writeFile(tempPath, content, { flag: 'wx', mode });
     await chmod(tempPath, mode);
     await rename(tempPath, filePath);
   } catch (error) {

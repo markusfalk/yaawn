@@ -1,6 +1,6 @@
 /** A config value that breaks the schema, named by file and field path. */
 export class ValidationError extends Error {
-  override readonly name = "ValidationError";
+  override readonly name = 'ValidationError';
 
   constructor(
     readonly file: string,
@@ -13,7 +13,7 @@ export class ValidationError extends Error {
 
 /** A config file that could not be read. */
 export class LoadError extends Error {
-  override readonly name = "LoadError";
+  override readonly name = 'LoadError';
 
   constructor(
     readonly file: string,
@@ -25,7 +25,7 @@ export class LoadError extends Error {
 
 /** A path that resolves outside its root, directly or through a symlink. */
 export class PathEscapeError extends Error {
-  override readonly name = "PathEscapeError";
+  override readonly name = 'PathEscapeError';
 
   constructor(
     readonly path: string,
@@ -37,10 +37,10 @@ export class PathEscapeError extends Error {
 
 /** An agent outside the allow-list of coding agents. */
 export class UnknownAgentError extends Error {
-  override readonly name = "UnknownAgentError";
+  override readonly name = 'UnknownAgentError';
 
   constructor(readonly agent: string) {
-    super("unknown coding agent");
+    super('unknown coding agent');
   }
 }
 

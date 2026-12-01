@@ -1,25 +1,25 @@
-import { errorMessage, firstLine } from "./yaawn-errors.js";
-import { gh } from "./yaawn-gh.js";
-import { prototypeLabel } from "./yaawn-worktree-names.js";
+import { errorMessage, firstLine } from './yaawn-errors.js';
+import { gh } from './yaawn-gh.js';
+import { prototypeLabel } from './yaawn-worktree-names.js';
 
 // The GitHub labels the yaawn skills set and reset on issues.
 
 export interface LabelAction {
   issue: number;
   label: string;
-  kind: "add" | "remove";
+  kind: 'add' | 'remove';
 }
 
-const groupLabelPrefix = "Yaawn: implementation-group-";
+const groupLabelPrefix = 'Yaawn: implementation-group-';
 const groupLabelPattern = /^Yaawn: implementation-group-([1-9]\d*)$/;
-const groupLabelColor = "5319E7";
-const groupLabelDescription = "Issues with this label can be implemented together in parallel";
+const groupLabelColor = '5319E7';
+const groupLabelDescription = 'Issues with this label can be implemented together in parallel';
 
-export const yaawnLabelPrefix = "Yaawn: ";
+export const yaawnLabelPrefix = 'Yaawn: ';
 export const valueLabelPrefix = `${yaawnLabelPrefix}Value: `;
-export const valueTypes = ["Commercial", "Efficiency", "Market", "Customer", "Future"] as const;
+export const valueTypes = ['Commercial', 'Efficiency', 'Market', 'Customer', 'Future'] as const;
 export type ValueType = (typeof valueTypes)[number];
-const valueLabelColor = "1D76DB";
+const valueLabelColor = '1D76DB';
 
 const valueLabelDescription = (type: ValueType): string =>
   `${type} value — the value type decided in refinement, set by /yaawn-document`;
@@ -34,7 +34,7 @@ export const isGroupLabel = (label: string): boolean => label.startsWith(groupLa
 export function groupLabelRemovals(issue: number, labels: string[]): LabelAction[] {
   return labels
     .filter((label) => groupLabelPattern.test(label))
-    .map((label): LabelAction => ({ issue, label, kind: "remove" }));
+    .map((label): LabelAction => ({ issue, label, kind: 'remove' }));
 }
 
 // The issue carries one value class: a re-save with another value type swaps
@@ -42,10 +42,10 @@ export function groupLabelRemovals(issue: number, labels: string[]): LabelAction
 // in between never leaves the issue without a class.
 export function valueLabelChanges(issue: number, labels: string[], type: ValueType): LabelAction[] {
   const wanted = valueLabel(type);
-  const additions: LabelAction[] = labels.includes(wanted) ? [] : [{ issue, label: wanted, kind: "add" }];
+  const additions: LabelAction[] = labels.includes(wanted) ? [] : [{ issue, label: wanted, kind: 'add' }];
   const removals = labels
     .filter((label) => label.startsWith(valueLabelPrefix) && label !== wanted)
-    .map((label): LabelAction => ({ issue, label, kind: "remove" }));
+    .map((label): LabelAction => ({ issue, label, kind: 'remove' }));
   return [...additions, ...removals];
 }
 
@@ -54,7 +54,7 @@ export function valueLabelChanges(issue: number, labels: string[], type: ValueTy
 // Every issue carries one state label: it names the pipeline step the issue
 // waits for next. A step moves it forward when it finishes; a send-back
 // moves it back to the step the issue waits for again.
-export const pipelineSteps = ["refine", "design", "document", "implement", "verify", "extract"] as const;
+export const pipelineSteps = ['refine', 'design', 'document', 'implement', 'verify', 'extract'] as const;
 export type PipelineStep = (typeof pipelineSteps)[number];
 
 export const isPipelineStep = (value: string): value is PipelineStep =>
@@ -69,14 +69,14 @@ const stateLabels: Record<PipelineStep, string> = {
   extract: `${yaawnLabelPrefix}To Be Extracted`,
 };
 const stateSkills: Record<PipelineStep, string> = {
-  refine: "/yaawn-refine",
-  design: "/yaawn-design",
-  document: "/yaawn-document",
-  implement: "/yaawn-implement",
-  verify: "/yaawn-verify",
-  extract: "/yaawn-extract-learnings",
+  refine: '/yaawn-refine',
+  design: '/yaawn-design',
+  document: '/yaawn-document',
+  implement: '/yaawn-implement',
+  verify: '/yaawn-verify',
+  extract: '/yaawn-extract-learnings',
 };
-const stateLabelColor = "febc2e";
+const stateLabelColor = 'febc2e';
 const spikeLabel = `${yaawnLabelPrefix}Spike`;
 
 // The label of an issue that waits for the step — the label a send-back sets.
@@ -93,10 +93,10 @@ const stateStepOf = (label: string): PipelineStep | undefined =>
 // implemented prototype waits for /yaawn-extract-learnings, not verification.
 export function nextStateLabel(finishedStep: PipelineStep, labels: string[]): string | null {
   const next: Record<PipelineStep, PipelineStep | null> = {
-    refine: labels.includes(spikeLabel) ? "refine" : "design",
-    design: "document",
-    document: "implement",
-    implement: labels.includes(prototypeLabel) ? "extract" : "verify",
+    refine: labels.includes(spikeLabel) ? 'refine' : 'design',
+    design: 'document',
+    document: 'implement',
+    implement: labels.includes(prototypeLabel) ? 'extract' : 'verify',
     verify: null,
     extract: null,
   };
@@ -109,35 +109,35 @@ export function nextStateLabel(finishedStep: PipelineStep, labels: string[]): st
 // labels in between. Touches no type, value or group label.
 export function stateLabelChanges(issue: number, labels: string[], wanted: string | null): LabelAction[] {
   const additions: LabelAction[] =
-    wanted === null || labels.includes(wanted) ? [] : [{ issue, label: wanted, kind: "add" }];
+    wanted === null || labels.includes(wanted) ? [] : [{ issue, label: wanted, kind: 'add' }];
   const removals = labels
     .filter((label) => isStateLabel(label) && label !== wanted)
-    .map((label): LabelAction => ({ issue, label, kind: "remove" }));
+    .map((label): LabelAction => ({ issue, label, kind: 'remove' }));
   return [...additions, ...removals];
 }
 
 // --- gh
 
 const labelNames = (output: string): string[] =>
-  output.split("\n").map((name) => name.trim()).filter(Boolean);
+  output.split('\n').map((name) => name.trim()).filter(Boolean);
 
 export async function issueLabels(issue: number): Promise<string[]> {
   return labelNames(
-    await gh(["issue", "view", String(issue), "--json", "labels", "--jq", ".labels[].name"]),
+    await gh(['issue', 'view', String(issue), '--json', 'labels', '--jq', '.labels[].name']),
   );
 }
 
 export async function addLabel(issue: number, label: string): Promise<void> {
-  await gh(["issue", "edit", String(issue), "--add-label", label]);
+  await gh(['issue', 'edit', String(issue), '--add-label', label]);
 }
 
 export async function removeLabel(issue: number, label: string): Promise<void> {
-  await gh(["issue", "edit", String(issue), "--remove-label", label]);
+  await gh(['issue', 'edit', String(issue), '--remove-label', label]);
 }
 
 async function labelExists(label: string): Promise<boolean> {
   return labelNames(
-    await gh(["label", "list", "--search", label, "--limit", "100", "--json", "name", "--jq", ".[].name"]),
+    await gh(['label', 'list', '--search', label, '--limit', '100', '--json', 'name', '--jq', '.[].name']),
   ).includes(label);
 }
 
@@ -145,7 +145,7 @@ async function labelExists(label: string): Promise<boolean> {
 export async function ensureLabel(label: string, color: string, description: string): Promise<void> {
   if (await labelExists(label)) return;
   try {
-    await gh(["label", "create", label, "--color", color, "--description", description]);
+    await gh(['label', 'create', label, '--color', color, '--description', description]);
     console.log(`created label "${label}"`);
   } catch (error) {
     // Another run may have created it in the meantime ("already exists").
@@ -168,7 +168,7 @@ export async function applyValueLabel(issue: number, type: ValueType): Promise<L
 
 async function applyLabelChanges(changes: LabelAction[]): Promise<void> {
   for (const { issue, label, kind } of changes) {
-    if (kind === "add") await addLabel(issue, label);
+    if (kind === 'add') await addLabel(issue, label);
     else await removeLabel(issue, label);
   }
 }
@@ -194,7 +194,7 @@ export async function clearStateLabels(issue: number): Promise<LabelAction[]> {
 export type StateMove = { finished: PipelineStep } | { back: PipelineStep };
 
 const stateMoveArguments = (move: StateMove): string =>
-  "finished" in move ? move.finished : `back ${move.back}`;
+  'finished' in move ? move.finished : `back ${move.back}`;
 
 // The command that redoes the move — named in the warning when it fails.
 export const stateLabelCommand = (issue: number, move: StateMove): string =>
@@ -211,10 +211,10 @@ export async function moveStateLabel(issue: number, move: StateMove): Promise<st
   }
   try {
     const wanted =
-      "finished" in move ? nextStateLabel(move.finished, await issueLabels(issue)) : stateLabelFor(move.back);
+      'finished' in move ? nextStateLabel(move.finished, await issueLabels(issue)) : stateLabelFor(move.back);
     if (wanted === null) await clearStateLabels(issue);
     else await setStateLabel(issue, wanted);
-    console.log(`state label: #${issue} → ${wanted ?? "none"}`);
+    console.log(`state label: #${issue} → ${wanted ?? 'none'}`);
     return null;
   } catch (error) {
     return warnStateLabel(

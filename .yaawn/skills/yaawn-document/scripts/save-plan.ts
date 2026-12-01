@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   readFileSync,
@@ -7,39 +7,39 @@ import {
   rmSync,
   unlinkSync,
   writeFileSync,
-} from "node:fs";
-import path from "node:path";
-import { errorMessage, firstLine } from "../../../lib/yaawn-errors.js";
-import { gh } from "../../../lib/yaawn-gh.js";
-import { fetchBlockedBy } from "../../../lib/yaawn-issues.js";
+} from 'node:fs';
+import path from 'node:path';
+import { errorMessage, firstLine } from '../../../lib/yaawn-errors.js';
+import { gh } from '../../../lib/yaawn-gh.js';
+import { fetchBlockedBy } from '../../../lib/yaawn-issues.js';
 import {
   applyValueLabel,
   moveStateLabel,
   removeGroupLabels,
   valueLabel,
   valueTypes,
-} from "../../../lib/yaawn-labels.js";
+} from '../../../lib/yaawn-labels.js';
 import {
   type Section,
   findSection,
   openQuestions,
   toLines,
-} from "../../../lib/yaawn-markdown.js";
-import { plansDir } from "../../../lib/yaawn-paths.js";
+} from '../../../lib/yaawn-markdown.js';
+import { plansDir } from '../../../lib/yaawn-paths.js';
 import {
   anyIssueWorktreeFromPorcelain,
   entriesFromPorcelain,
   mainCopyFromPorcelain,
-} from "../../../lib/yaawn-porcelain.js";
+} from '../../../lib/yaawn-porcelain.js';
 import {
   currentToplevel,
   defaultBranches,
   listPorcelain,
-} from "../../../lib/yaawn-worktrees.js";
+} from '../../../lib/yaawn-worktrees.js';
 import {
   type RecordedOutcome,
   recordIssueOutcome,
-} from "../../yaawn-implement/scripts/metrics-commit.js";
+} from '../../yaawn-implement/scripts/metrics-commit.js';
 import {
   answerOpenQuestions,
   buildBody,
@@ -50,10 +50,10 @@ import {
   ownLlmPlanContent,
   planSubsections,
   savedValueType,
-} from "./plan-body.js";
+} from './plan-body.js';
 
 const usage =
-  "Usage: npx tsx .yaawn/skills/yaawn-document/scripts/save-plan.ts <find [issue]|open-questions <issue>|answer <issue>|preview <issue>|save <issue>>";
+  'Usage: npx tsx .yaawn/skills/yaawn-document/scripts/save-plan.ts <find [issue]|open-questions <issue>|answer <issue>|preview <issue>|save <issue>>';
 
 const issuePattern = /^[1-9]\d*$/;
 const planFilePattern = /^yaawn-([1-9]\d*)-plan\.md$/;
@@ -107,7 +107,7 @@ const answersPath = (files: PlanFiles, issue: number): string =>
 // The issue number ends up in file paths and branch names, so only a
 // positive integer is accepted.
 export function parseIssue(argument: string | undefined): number | null {
-  if (!issuePattern.test(argument ?? "")) return null;
+  if (!issuePattern.test(argument ?? '')) return null;
   const issue = Number(argument);
   return Number.isSafeInteger(issue) ? issue : null;
 }
@@ -136,7 +136,7 @@ export function planCandidates(
 }
 
 const listedWorktrees = (worktrees: string[]): string =>
-  worktrees.map((worktree) => `  - ${worktree}`).join("\n");
+  worktrees.map((worktree) => `  - ${worktree}`).join('\n');
 
 // The first candidate wins; elsewhere exactly one holder is required — a
 // guess between several could save the wrong plan.
@@ -170,7 +170,7 @@ export function resolvePlanDir(
 export function inferenceCandidates(search: WorktreeSearch): string[] {
   const issueWorktrees = entriesFromPorcelain(search.porcelain)
     .filter(
-      (entry) => !entry.bare && issueBranchPattern.test(entry.branch ?? ""),
+      (entry) => !entry.bare && issueBranchPattern.test(entry.branch ?? ''),
     )
     .map((entry) => entry.path);
   return uniquePaths([
@@ -190,7 +190,7 @@ const plansIn = (
     .map((issue) => ({ issue: Number(issue), worktree }));
 
 const listedPlans = (plans: PlanCandidate[]): string =>
-  plans.map(({ issue, worktree }) => `  - #${issue} in ${worktree}`).join("\n");
+  plans.map(({ issue, worktree }) => `  - #${issue} in ${worktree}`).join('\n');
 
 export function inferIssue(
   candidates: string[],
@@ -207,7 +207,7 @@ export function inferIssue(
   }
   return {
     ok: false,
-    reason: "no plan file found — which issue number should be saved?",
+    reason: 'no plan file found — which issue number should be saved?',
   };
 }
 
@@ -260,7 +260,7 @@ function findIssue(search: WorktreeSearch | null): number {
 
 function readRequiredFile(file: string, hint: string): string {
   if (!existsSync(file)) throw new Error(`${file} not found — ${hint}`);
-  const content = readFileSync(file, "utf-8").trim();
+  const content = readFileSync(file, 'utf-8').trim();
   if (!content) throw new Error(`${file} is empty — ${hint}`);
   return content;
 }
@@ -271,18 +271,18 @@ function readAnswers(file: string): Map<string, string> {
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(file, "utf-8"));
+    parsed = JSON.parse(readFileSync(file, 'utf-8'));
   } catch (error) {
     throw new Error(`${file} is not valid JSON — ${errorMessage(error)}`);
   }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new Error(
       `${file} must hold a JSON object mapping question numbers to answers`,
     );
   }
   const answers = new Map<string, string>();
   Object.entries(parsed).forEach(([number, answer]) => {
-    if (typeof answer !== "string" || answer.trim() === "") {
+    if (typeof answer !== 'string' || answer.trim() === '') {
       throw new Error(
         `${file}: the answer for #${number} must be a non-empty string`,
       );
@@ -295,7 +295,7 @@ function readAnswers(file: string): Map<string, string> {
 
 function readPlanSubsections(planFile: string): Map<string, string> {
   const lines = toLines(
-    readRequiredFile(planFile, "run /yaawn-design first"),
+    readRequiredFile(planFile, 'run /yaawn-design first'),
   );
   const sections = planSubsections.map((title) => ({
     title,
@@ -315,7 +315,7 @@ function readPlanSubsections(planFile: string): Map<string, string> {
           (section as Section).contentStart,
           (section as Section).contentEnd,
         )
-        .join("\n")
+        .join('\n')
         .trim(),
     ]),
   );
@@ -327,23 +327,23 @@ function readNewContent(files: PlanFiles): Map<string, string> {
     humanReadableTitle,
     readRequiredFile(
       files.humanReadable,
-      "write the Human Readable summary first",
+      'write the Human Readable summary first',
     ),
   );
   return content;
 }
 
 async function fetchBody(issue: number): Promise<string> {
-  return (await gh(["issue", "view", String(issue), "--json", "body", "--jq", ".body"]))
-    .replace(/\r\n/g, "\n")
+  return (await gh(['issue', 'view', String(issue), '--json', 'body', '--jq', '.body']))
+    .replace(/\r\n/g, '\n')
     .trimEnd();
 }
 
 // diff exits 1 when the files differ; its output is the result, not an error.
 function diffOf(currentPath: string, newPath: string): string {
   try {
-    execFileSync("diff", ["-u", currentPath, newPath], { encoding: "utf-8" });
-    return "no changes";
+    execFileSync('diff', ['-u', currentPath, newPath], { encoding: 'utf-8' });
+    return 'no changes';
   } catch (error) {
     const { stdout } = error as { stdout?: string };
     if (stdout) return stdout;
@@ -359,8 +359,8 @@ async function preview(issue: number, files: PlanFiles): Promise<void> {
   const blockedBy = await readBlockedBy(issue);
   if (blockedBy === null) rmSync(currentBlockedByPath(files, issue), { force: true });
   else writeFileSync(currentBlockedByPath(files, issue), `${JSON.stringify(blockedBy)}\n`);
-  console.log(`existing plan: ${ownLlmPlanContent(body) ? "yes" : "no"}`);
-  console.log("--- diff of the issue body");
+  console.log(`existing plan: ${ownLlmPlanContent(body) ? 'yes' : 'no'}`);
+  console.log('--- diff of the issue body');
   console.log(diffOf(currentBodyPath(files, issue), newBodyPath(files, issue)));
 }
 
@@ -396,7 +396,7 @@ const isIssueNumber = (value: unknown): value is number =>
 function recordedBlockedBy(file: string): number[] | null {
   if (!existsSync(file)) return null;
   try {
-    const recorded = JSON.parse(readFileSync(file, "utf-8")) as unknown;
+    const recorded = JSON.parse(readFileSync(file, 'utf-8')) as unknown;
     return Array.isArray(recorded) && recorded.every(isIssueNumber) ? recorded : null;
   } catch {
     return null;
@@ -426,24 +426,24 @@ export async function recordValueClass(
   const type = savedValueType(bodies.before, bodies.after);
   if (type === null) {
     console.log(
-      `no value class: ### Design Decisions has no "Value type" row naming exactly one of ${valueTypes.join(", ")}`,
+      `no value class: ### Design Decisions has no "Value type" row naming exactly one of ${valueTypes.join(', ')}`,
     );
     return;
   }
   const label = valueLabel(type);
   try {
     for (const change of await applyValueLabel(issue, type)) {
-      console.log(`${change.kind === "add" ? "added" : "removed"} label "${change.label}"`);
+      console.log(`${change.kind === 'add' ? 'added' : 'removed'} label "${change.label}"`);
     }
   } catch (error) {
     console.warn(`warning: could not add label "${label}" — add it manually: ${firstLine(errorMessage(error))}`);
   }
   try {
     const recorded = recordIssueOutcome(worktree, issue, {
-      type: "outcome",
+      type: 'outcome',
       timestamp: now.toISOString(),
       issue,
-      kind: "value-class",
+      kind: 'value-class',
       label,
     });
     console.log(valueClassCommitLine(recorded));
@@ -458,12 +458,12 @@ export async function save(issue: number, files: PlanFiles): Promise<void> {
   const oldBody = await fetchBody(issue);
   const newBody = buildBody(oldBody, content);
   writeFileSync(newBodyPath(files, issue), newBody);
-  await gh(["issue", "edit", String(issue), "--body-file", newBodyPath(files, issue)]);
+  await gh(['issue', 'edit', String(issue), '--body-file', newBodyPath(files, issue)]);
   console.log(`saved the plan to #${issue}`);
   const before = { body: oldBody, blockedBy: recordedBlockedBy(currentBlockedByPath(files, issue)) };
   const after = { body: newBody, blockedBy: await readBlockedBy(issue) };
   if (groupingInputsChanged(before, after)) await removeGroupLabels(issue);
-  await moveStateLabel(issue, { finished: "document" });
+  await moveStateLabel(issue, { finished: 'document' });
   await recordValueClass(issue, { before: oldBody, after: newBody }, files.worktree);
 }
 
@@ -483,13 +483,13 @@ function openQuestionsCommand(issueArgument: string | undefined): void {
   if (issue === null) throw new Error(usage);
   const files = findPlanFiles(issue, worktreeSearch());
   const content = readPlanSubsections(files.plan);
-  const questions = openQuestions(content.get(openQuestionsTitle) ?? "");
+  const questions = openQuestions(content.get(openQuestionsTitle) ?? '');
   console.log(`plan: ${files.plan}`);
   console.log(`answers: ${answersPath(files, issue)}`);
   console.log(`open questions: ${questions.length}`);
   questions.forEach(({ number, question, owner }) => {
     console.log(
-      `#${number} ${question}${owner === "" ? "" : ` (owner: ${owner})`}`,
+      `#${number} ${question}${owner === '' ? '' : ` (owner: ${owner})`}`,
     );
   });
 }
@@ -499,19 +499,19 @@ function answerCommand(issueArgument: string | undefined): void {
   if (issue === null) throw new Error(usage);
   const files = findPlanFiles(issue, worktreeSearch());
   const answers = readAnswers(answersPath(files, issue));
-  const plan = readRequiredFile(files.plan, "run /yaawn-design first");
+  const plan = readRequiredFile(files.plan, 'run /yaawn-design first');
   const lines = toLines(plan);
   const section = findSection(lines, 3, openQuestionsTitle);
   if (!section) {
     throw new Error(`${files.plan} lacks: ### ${openQuestionsTitle}`);
   }
   const result = answerOpenQuestions(
-    lines.slice(section.contentStart, section.contentEnd).join("\n"),
+    lines.slice(section.contentStart, section.contentEnd).join('\n'),
     answers,
   );
   if (result.unknown.length > 0) {
     throw new Error(
-      `no open question(s) ${result.unknown.map((number) => `#${number}`).join(", ")} in ${files.plan} — the plan changed since the questions were listed; run open-questions again`,
+      `no open question(s) ${result.unknown.map((number) => `#${number}`).join(', ')} in ${files.plan} — the plan changed since the questions were listed; run open-questions again`,
     );
   }
   if (result.answered.length === 0) {
@@ -526,12 +526,12 @@ function answerCommand(issueArgument: string | undefined): void {
       ...toLines(result.section),
       ...lines.slice(section.contentEnd),
     ]
-      .join("\n")
+      .join('\n')
       .trimEnd()}\n`,
   );
   unlinkSync(answersPath(files, issue));
   console.log(
-    `answered ${result.answered.length} open question(s) in ${files.plan}: ${result.answered.map((number) => `#${number}`).join(", ")}`,
+    `answered ${result.answered.length} open question(s) in ${files.plan}: ${result.answered.map((number) => `#${number}`).join(', ')}`,
   );
 }
 
@@ -542,16 +542,16 @@ async function saveCommand(
   const issue = parseIssue(issueArgument);
   if (issue === null) throw new Error(usage);
   const files = findPlanFiles(issue, worktreeSearch());
-  if (command === "preview") await preview(issue, files);
+  if (command === 'preview') await preview(issue, files);
   else await save(issue, files);
 }
 
 async function main(): Promise<void> {
   const [command, issueArgument] = process.argv.slice(2);
-  if (command === "find") find(issueArgument);
-  else if (command === "open-questions") openQuestionsCommand(issueArgument);
-  else if (command === "answer") answerCommand(issueArgument);
-  else if (command === "preview" || command === "save")
+  if (command === 'find') find(issueArgument);
+  else if (command === 'open-questions') openQuestionsCommand(issueArgument);
+  else if (command === 'answer') answerCommand(issueArgument);
+  else if (command === 'preview' || command === 'save')
     await saveCommand(command, issueArgument);
   else throw new Error(usage);
 }
@@ -559,7 +559,7 @@ async function main(): Promise<void> {
 const runsAsScript =
   process.argv[1] !== undefined &&
   existsSync(process.argv[1]) &&
-  path.basename(realpathSync(process.argv[1])) === "save-plan.ts";
+  path.basename(realpathSync(process.argv[1])) === 'save-plan.ts';
 
 if (runsAsScript) {
   main().catch((error: unknown) => {

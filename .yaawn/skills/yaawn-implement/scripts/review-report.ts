@@ -1,15 +1,15 @@
-import { readdirSync, rmSync } from "node:fs";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
-import { headingsOf } from "../../../lib/yaawn-markdown.js";
-import { plansDir } from "../../../lib/yaawn-paths.js";
+import { readdirSync, rmSync } from 'node:fs';
+import { errorMessage } from '../../../lib/yaawn-errors.js';
+import { headingsOf } from '../../../lib/yaawn-markdown.js';
+import { plansDir } from '../../../lib/yaawn-paths.js';
 import {
   maxSessionFileBytes,
   readSessionFile,
   reviewReportName,
   reviewReportPath,
   writeReportFile,
-} from "./session-files.js";
-import { type FindingMark, capCodePoints } from "./stages.js";
+} from './session-files.js';
+import { type FindingMark, capCodePoints } from './stages.js';
 
 // Review reports: the part reports review sessions write, and the one
 // report the run grows turn by turn from them. The run writes the numbers
@@ -29,14 +29,14 @@ const runWrittenLines =
   /^[ \t]*- \*\*(?:Perspective|Cycle|Same as|Action|Raised again):\*\*.*$\n?/gm;
 const actionLines = /^[ \t]*- \*\*Action:\*\*.*$\n?/gm;
 const reportLabelLines = /^- \*\*(?:Perspective|Cycle):\*\*.*$\n?/gm;
-const verdictHeading = "## Verdict";
-const findingsHeading = "## Findings";
-const blockingHeading = "## Blocking findings";
-const digestHeading = "## Digest";
+const verdictHeading = '## Verdict';
+const findingsHeading = '## Findings';
+const blockingHeading = '## Blocking findings';
+const digestHeading = '## Digest';
 // Design Decision 13: a part's digest stays short, so the whole-change pass
 // reads every part's digest in one session.
 export const maxDigestLines = 20;
-const nonBlockingHeading = "## Non-blocking findings";
+const nonBlockingHeading = '## Non-blocking findings';
 // The one report's sections: a part finding's line that reads as one of
 // them, even indented or inside a code block, is refused, so no reader of
 // the report can take a quoted heading for a section.
@@ -50,7 +50,7 @@ const reportSectionHeadings = [verdictHeading, blockingHeading, nonBlockingHeadi
 export const maxFindingTitleBytes = 200;
 export const maxFindingBytes = 2048;
 export const maxAssessmentBytes = 400;
-const nameSeparator = ", ";
+const nameSeparator = ', ';
 
 // The merged report and every part report of an earlier run go first, so a
 // stale report can never stand in for one this run failed to write.
@@ -65,7 +65,7 @@ export function readReviewReport(issue: number): string {
   return readSessionFile(reviewReportPath(issue), maxSessionFileBytes);
 }
 
-const reportLines = (report: string): string[] => report.replace(/\r\n/g, "\n").split("\n");
+const reportLines = (report: string): string[] => report.replace(/\r\n/g, '\n').split('\n');
 
 // The lines of <lines> that are headings named <heading>. A heading counts
 // only at column 0 and outside a code fence (headingsOf), so a heading
@@ -85,11 +85,11 @@ function sectionLines(report: string, heading: string): string[] {
 }
 
 function verdictSection(report: string): string {
-  return sectionLines(report, verdictHeading).join("\n");
+  return sectionLines(report, verdictHeading).join('\n');
 }
 
 function verdictCount(report: string, name: string): number {
-  const pattern = new RegExp(`^${name}:[ \\t]*(\\d+)[ \\t]*$`, "gm");
+  const pattern = new RegExp(`^${name}:[ \\t]*(\\d+)[ \\t]*$`, 'gm');
   const matches = [...verdictSection(report).matchAll(pattern)];
   if (matches.length !== 1) {
     throw new Error(
@@ -103,11 +103,11 @@ function verdictCount(report: string, name: string): number {
 }
 
 export function blockingCount(report: string): number {
-  return verdictCount(report, "blocking");
+  return verdictCount(report, 'blocking');
 }
 
 export function findingsCount(report: string): number {
-  return verdictCount(report, "findings");
+  return verdictCount(report, 'findings');
 }
 
 export interface ReviewCounts {
@@ -129,7 +129,7 @@ export function reviewCounts(report: string): ReviewCounts {
 }
 
 const stripLeadingBlankLines = (text: string): string =>
-  text.replace(/^(\s*\n)+/, "");
+  text.replace(/^(\s*\n)+/, '');
 
 // --- Part reports: what one review session wrote -------------------------
 
@@ -142,11 +142,11 @@ interface PartFinding {
 
 // Design Decision 51: "nothing" says the part held nothing within the
 // perspective's subject — only an on-demand perspective may say it.
-type Judged = "yes" | "nothing";
+type Judged = 'yes' | 'nothing';
 
 // Design Decision 51: a part in a review in parts adds a digest for the
 // whole-change pass; a single part and the whole-change report add none.
-export type DigestRule = "digest" | "no digest";
+export type DigestRule = 'digest' | 'no digest';
 
 interface PartReport {
   counts: ReviewCounts;
@@ -179,7 +179,7 @@ function rawFindings(lines: string[]): RawFinding[] {
 }
 
 function findingBody(lines: string[]): string {
-  return stripLeadingBlankLines(lines.join("\n")).trimEnd();
+  return stripLeadingBlankLines(lines.join('\n')).trimEnd();
 }
 
 function checkSize(name: string, text: string, limit: number): void {
@@ -192,19 +192,19 @@ function checkSize(name: string, text: string, limit: number): void {
 // indented, so its Severity line never counts as the finding's and its
 // text never reads as a heading of the report.
 const indentedLines = (text: string): string[] =>
-  text.split("\n").map((line) => (line.trim() === "" ? "" : `  ${line}`));
+  text.split('\n').map((line) => (line.trim() === '' ? '' : `  ${line}`));
 
 // A code fence left open hides every heading after it: a probe heading
 // after the lines still reads as one only when they close every fence.
 const closesItsFences = (lines: string[]): boolean =>
-  headingsOf([...lines, "# probe"]).some(({ line }) => line === lines.length);
+  headingsOf([...lines, '# probe']).some(({ line }) => line === lines.length);
 
 // A part finding's text joins the one report as written, or indented under
 // a Raised again line: a line that reads as a section heading of the
 // report, or a code fence left open in either form, would split the report
 // or hide the findings after it, so the part is unreadable and runs again.
 function checkFindingText(body: string, label: string): void {
-  const lines = body.split("\n");
+  const lines = body.split('\n');
   const heading = lines.find((line) => reportSectionHeadings.includes(line.trim()));
   if (heading !== undefined)
     throw new Error(
@@ -217,7 +217,7 @@ function checkFindingText(body: string, label: string): void {
 function isBlocking(body: string, label: string): boolean {
   const severity = severityPattern.exec(body);
   if (!severity) throw new Error(`${label} has no Severity line`);
-  return severity[1] === "blocking";
+  return severity[1] === 'blocking';
 }
 
 // A mark that is not a safe whole number counts as no mark: the finding
@@ -232,7 +232,7 @@ function sameAsMark(body: string, label: string): number | null {
 function parsePartFinding({ title, lines }: RawFinding, index: number): PartFinding {
   const label = `finding ${index + 1}`;
   const written = findingBody(lines);
-  const body = stripLeadingBlankLines(written.replace(runWrittenLines, "")).trimEnd();
+  const body = stripLeadingBlankLines(written.replace(runWrittenLines, '')).trimEnd();
   checkSize(`${label}'s title`, title, maxFindingTitleBytes);
   checkSize(`${label}'s text`, body, maxFindingBytes);
   checkFindingText(body, label);
@@ -246,12 +246,12 @@ function parsePartFinding({ title, lines }: RawFinding, index: number): PartFind
 
 function assessmentOf(report: string): string {
   const assessment = verdictSection(report)
-    .split("\n")
+    .split('\n')
     .filter((line) => !/^(blocking|findings|judged|reviewed):/.test(line))
-    .join(" ")
-    .replace(/\s+/g, " ")
+    .join(' ')
+    .replace(/\s+/g, ' ')
     .trim();
-  checkSize("the assessment", assessment, maxAssessmentBytes);
+  checkSize('the assessment', assessment, maxAssessmentBytes);
   return assessment;
 }
 
@@ -269,13 +269,13 @@ function judgedVerdict(report: string): Judged {
 // next to findings, would let a session skip its review, so the part is
 // unreadable and runs again.
 function checkJudged(judged: Judged, counts: ReviewCounts, onDemand: boolean): void {
-  if (judged === "yes") return;
+  if (judged === 'yes') return;
   if (!onDemand)
     throw new Error(
-      "judged: nothing is not allowed here — only a part of an on-demand perspective may find nothing to judge; write judged: yes",
+      'judged: nothing is not allowed here — only a part of an on-demand perspective may find nothing to judge; write judged: yes',
     );
   if (counts.findings !== 0)
-    throw new Error("judged: nothing must come with findings: 0");
+    throw new Error('judged: nothing must come with findings: 0');
 }
 
 // A report counts only for a session that covered every file it was given.
@@ -291,9 +291,9 @@ function checkReviewedAll(report: string): void {
       `review verdict needs exactly one "reviewed: all", "reviewed: partial", or "reviewed: none" line, found ${matches.length}`,
     );
   }
-  if (matches[0][1] !== "all")
+  if (matches[0][1] !== 'all')
     throw new Error(
-      `the session reviewed ${matches[0][1] === "none" ? "none" : "only part"} of its files — only a report with "reviewed: all" counts`,
+      `the session reviewed ${matches[0][1] === 'none' ? 'none' : 'only part'} of its files — only a report with "reviewed: all" counts`,
     );
 }
 
@@ -305,7 +305,7 @@ export function partDigest(report: string): string[] {
     throw new Error(
       `a part of a review in parts needs exactly one ${digestHeading} section, found ${headings}`,
     );
-  const lines = sectionLines(report, digestHeading).filter((line) => line.trim() !== "");
+  const lines = sectionLines(report, digestHeading).filter((line) => line.trim() !== '');
   if (lines.length === 0) throw new Error(`the ${digestHeading} section is empty`);
   if (lines.length > maxDigestLines)
     throw new Error(
@@ -319,7 +319,7 @@ export function partDigest(report: string): string[] {
 function parsePartReport(
   report: string,
   onDemand: boolean,
-  digestRule: DigestRule = "no digest",
+  digestRule: DigestRule = 'no digest',
 ): PartReport {
   const counts = reviewCounts(report);
   const findings = rawFindings(sectionLines(report, findingsHeading)).map(
@@ -334,7 +334,7 @@ function parsePartReport(
   const judged = judgedVerdict(report);
   checkJudged(judged, counts, onDemand);
   checkReviewedAll(report);
-  const digest = digestRule === "digest" ? partDigest(report) : null;
+  const digest = digestRule === 'digest' ? partDigest(report) : null;
   return { counts, judged, assessment: assessmentOf(report), findings, digest };
 }
 
@@ -344,7 +344,7 @@ export function readChunkReport(path: string): string {
   try {
     return readSessionFile(path, maxSessionFileBytes);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       throw new Error(`chunk report ${path} is missing`);
     }
     throw error;
@@ -359,7 +359,7 @@ export function readChunkReport(path: string): string {
 export function chunkReportProblem(
   path: string,
   onDemand: boolean,
-  digestRule: DigestRule = "no digest",
+  digestRule: DigestRule = 'no digest',
 ): string | null {
   try {
     parsePartReport(readChunkReport(path), onDemand, digestRule);
@@ -379,7 +379,7 @@ export const wholeReportProblem = (path: string): string | null =>
 // nothing to judge, so it runs no whole-change pass.
 export const hasNothingToJudge = (reports: string[], onDemand: boolean): boolean =>
   onDemand &&
-  reports.every((report) => parsePartReport(report, onDemand).judged === "nothing");
+  reports.every((report) => parsePartReport(report, onDemand).judged === 'nothing');
 
 // --- The one report: every finding of the review -------------------------
 
@@ -424,7 +424,7 @@ function parseReportFinding(
   if (blocking !== blockingSection) {
     const section = blockingSection ? blockingHeading : nonBlockingHeading;
     throw new Error(
-      `${label} is ${blocking ? "blocking" : "non-blocking"} but listed under ${section}`,
+      `${label} is ${blocking ? 'blocking' : 'non-blocking'} but listed under ${section}`,
     );
   }
   return {
@@ -435,7 +435,7 @@ function parseReportFinding(
     ),
     cycles: cycleNumbers(onlyLine(body, cycleLinePattern, `${label} Cycle`), label),
     blocking,
-    details: stripLeadingBlankLines(body.replace(reportLabelLines, "")).trimEnd(),
+    details: stripLeadingBlankLines(body.replace(reportLabelLines, '')).trimEnd(),
   };
 }
 
@@ -443,7 +443,7 @@ function reportTarget(report: string): number {
   const header = /^# Review: #(\d+)[ \t]*$/m.exec(report);
   const target = Number(header?.[1]);
   if (!Number.isSafeInteger(target))
-    throw new Error("review report has no # Review: #<issue> heading");
+    throw new Error('review report has no # Review: #<issue> heading');
   return target;
 }
 
@@ -457,7 +457,7 @@ function sectionFindings(report: string, heading: string): ReportFinding[] {
 function checkNumbers(findings: ReportFinding[]): void {
   const numbers = findings.map((finding) => finding.number);
   if (!numbers.every(Number.isSafeInteger) || new Set(numbers).size !== numbers.length)
-    throw new Error("review report numbers its findings twice or invalidly");
+    throw new Error('review report numbers its findings twice or invalidly');
 }
 
 function checkCounts(report: string, findings: ReportFinding[]): ReviewCounts {
@@ -482,9 +482,9 @@ function parseReviewReport(report: string): ReviewReport {
   checkNumbers(findings);
   checkCounts(report, findings);
   const assessment = verdictSection(report)
-    .split("\n")
+    .split('\n')
     .map((line) => line.trim())
-    .filter((line) => line !== "" && !/^(blocking|findings):/.test(line));
+    .filter((line) => line !== '' && !/^(blocking|findings):/.test(line));
   return { target: reportTarget(report), assessment, findings };
 }
 
@@ -501,11 +501,11 @@ export function checkedReviewCounts(report: string): ReviewCounts {
 function findingLines(finding: ReportFinding): string[] {
   return [
     `### ${finding.number}. ${finding.title}`,
-    "",
+    '',
     `- **Perspective:** ${finding.perspectives.join(nameSeparator)}`,
     `- **Cycle:** ${finding.cycles.join(nameSeparator)}`,
     finding.details,
-    "",
+    '',
   ];
 }
 
@@ -513,8 +513,8 @@ function sectionText(heading: string, findings: ReportFinding[]): string[] {
   const listed = [...findings].sort((a, b) => a.number - b.number);
   return [
     heading,
-    "",
-    ...(listed.length === 0 ? ["No findings.", ""] : listed.flatMap(findingLines)),
+    '',
+    ...(listed.length === 0 ? ['No findings.', ''] : listed.flatMap(findingLines)),
   ];
 }
 
@@ -522,20 +522,20 @@ function renderReport({ target, assessment, findings }: ReviewReport): string {
   const blocking = findings.filter((finding) => finding.blocking);
   const rendered = `${[
     `# Review: #${target}`,
-    "",
-    "## Verdict",
-    "",
+    '',
+    '## Verdict',
+    '',
     `blocking: ${blocking.length}`,
     `findings: ${findings.length}`,
-    "",
-    ...(assessment.length > 0 ? [...assessment, ""] : []),
+    '',
+    ...(assessment.length > 0 ? [...assessment, ''] : []),
     ...sectionText(blockingHeading, blocking),
     ...sectionText(
       nonBlockingHeading,
       findings.filter((finding) => !finding.blocking),
     ),
   ]
-    .join("\n")
+    .join('\n')
     .trimEnd()}\n`;
   const size = Buffer.byteLength(rendered);
   if (size > maxSessionFileBytes) {
@@ -554,7 +554,7 @@ export function startReviewReport(target: number): string {
 export function emptyReviewReport(target: number): string {
   return renderReport({
     target,
-    assessment: ["No changes to review."],
+    assessment: ['No changes to review.'],
     findings: [],
   });
 }
@@ -606,7 +606,7 @@ function turnPartReports({ reports, whole, onDemand }: ReviewTurnReports): TurnP
   }));
   return whole === undefined
     ? parts
-    : [...parts, { name: "whole-change pass", report: whole, onDemand: false }];
+    : [...parts, { name: 'whole-change pass', report: whole, onDemand: false }];
 }
 
 interface NamedPartReport extends PartReport {
@@ -637,7 +637,7 @@ function raisedAgainLines(
   return [
     `- **Raised again:** ${perspective}, cycle ${cycle}`,
     ...indentedLines(finding.body),
-  ].join("\n");
+  ].join('\n');
 }
 
 // Design Decision 36: the same problem again names this perspective too,
@@ -652,7 +652,7 @@ function mergeSameAs(
   turn: ReviewTurnReports,
 ): ReportFinding {
   const blocking = earlier.blocking || finding.blocking;
-  const kept = stripLeadingBlankLines(earlier.details.replace(actionLines, "")).trimEnd();
+  const kept = stripLeadingBlankLines(earlier.details.replace(actionLines, '')).trimEnd();
   const details = `${kept}\n${raisedAgainLines(finding, turn)}`;
   return {
     ...earlier,
@@ -660,7 +660,7 @@ function mergeSameAs(
     cycles: addUnique(earlier.cycles, turn.cycle),
     blocking,
     details: blocking
-      ? details.replace(severityPattern, "- **Severity:** blocking")
+      ? details.replace(severityPattern, '- **Severity:** blocking')
       : details,
   };
 }
@@ -712,7 +712,7 @@ function addFindings(
 function turnAssessment(parts: NamedPartReport[], turn: ReviewTurnReports): string[] {
   return parts.map(
     (part) =>
-      `- ${turn.perspective}, cycle ${turn.cycle}, ${part.name}: ${part.assessment || "no assessment given"}`,
+      `- ${turn.perspective}, cycle ${turn.cycle}, ${part.name}: ${part.assessment || 'no assessment given'}`,
   );
 }
 
@@ -758,7 +758,7 @@ function currentReviewReport(issue: number): string {
   try {
     return readReviewReport(issue);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT")
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
       return startReviewReport(issue);
     throw error;
   }
@@ -786,7 +786,7 @@ export interface FixCounts {
 }
 
 const isFixed = (finding: ReportFinding): boolean =>
-  actionPattern.exec(finding.details)?.[1] === "fixed";
+  actionPattern.exec(finding.details)?.[1] === 'fixed';
 
 // "fixed" counts as applied; "unresolved", no Action line, or a number the
 // report no longer lists counts as rejected.
@@ -805,16 +805,16 @@ const suggestedChangePattern = /^- \*\*Suggested change:\*\*[ \t]*(.*?)[ \t]*$/m
 // A bullet names the change in a few words: its first sentence, capped at
 // <findingChangeMax> code points. The marker's own cap stays the safety bound.
 const findingChangeMax = 100;
-const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
+const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
 
 function shortChange(change: string): string {
   const [first] = sentences.segment(change);
-  return capCodePoints(first?.segment.trim() ?? "", findingChangeMax);
+  return capCodePoints(first?.segment.trim() ?? '', findingChangeMax);
 }
 
 function findingMark({ number, title, details }: ReportFinding): FindingMark {
-  const change = shortChange(suggestedChangePattern.exec(details)?.[1] ?? "");
-  return { finding: number, text: change === "" ? title : `${title} — fix: ${change}` };
+  const change = shortChange(suggestedChangePattern.exec(details)?.[1] ?? '');
+  return { finding: number, text: change === '' ? title : `${title} — fix: ${change}` };
 }
 
 // The turn's findings in number order, each named by its title and what its
@@ -839,9 +839,9 @@ export interface UnresolvedFinding {
 export function unresolvedFindings(report: string): UnresolvedFinding[] {
   return parseReviewReport(report).findings.flatMap((finding) => {
     const action = actionPattern.exec(finding.details);
-    if (action?.[1] === "fixed") return [];
-    const note = action?.[1] === "unresolved" ? (action[2] ?? "").trim() : "";
-    return [{ title: finding.title, note: note === "" ? "not fixed" : note }];
+    if (action?.[1] === 'fixed') return [];
+    const note = action?.[1] === 'unresolved' ? (action[2] ?? '').trim() : '';
+    return [{ title: finding.title, note: note === '' ? 'not fixed' : note }];
   });
 }
 
@@ -855,5 +855,5 @@ export function shortReview(report: string): string {
       ? `review: ${blocking} blocking, ${findings} finding(s) — ${unresolved.length} unresolved`
       : `review: ${blocking} blocking, ${findings} finding(s)`;
   const lines = unresolved.map(({ title, note }) => `- ${title} — ${note}`);
-  return [verdict, ...lines].join("\n");
+  return [verdict, ...lines].join('\n');
 }

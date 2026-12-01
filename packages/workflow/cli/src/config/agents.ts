@@ -1,25 +1,25 @@
-import fs from "node:fs";
-import path from "node:path";
-import process from "node:process";
-import { fileURLToPath } from "node:url";
-import { LoadError, ValidationError } from "./errors.js";
-import { contain } from "./paths.js";
-import { JsonLocation, readArray, readJsonDocument } from "./strict-json.js";
+import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+import { LoadError, ValidationError } from './errors.js';
+import { contain } from './paths.js';
+import { JsonLocation, readArray, readJsonDocument } from './strict-json.js';
 
 /** The folder of the agent payload's shared data files inside the package root. */
-export const AGENT_LIB_DIR = "agents/lib";
+export const AGENT_LIB_DIR = 'agents/lib';
 
 /**
  * Name of the agent registry the agent payload ships in its lib/ folder:
  * the one list of coding agents, read by the installer and the payload.
  */
-export const AGENTS_FILE = "yaawn-agents.json";
+export const AGENTS_FILE = 'yaawn-agents.json';
 
 /** The agents whose links the installer lays out; the registry decides which are allowed. */
-export const AGENT_CLAUDE = "claude";
-export const AGENT_VIBE = "vibe";
-export const AGENT_CODEX = "codex";
-export const AGENT_ANTIGRAVITY = "antigravity";
+export const AGENT_CLAUDE = 'claude';
+export const AGENT_VIBE = 'vibe';
+export const AGENT_CODEX = 'codex';
+export const AGENT_ANTIGRAVITY = 'antigravity';
 
 /**
  * A coding agent of the registry. Only agents of the registry are accepted
@@ -44,21 +44,21 @@ export function decodeAgentNames(document: unknown): readonly Agent[] {
   const at = new JsonLocation(AGENTS_FILE);
   const names = readArray(document, at, readAgentName);
   if (names.length === 0) {
-    throw at.error("must list at least one agent");
+    throw at.error('must list at least one agent');
   }
   const duplicate = names.findIndex(
     (name, position) => names.indexOf(name) !== position,
   );
   if (duplicate !== -1) {
-    throw at.index(duplicate).error("is a duplicate agent");
+    throw at.index(duplicate).error('is a duplicate agent');
   }
   return names;
 }
 
 function readAgentName(value: unknown, at: JsonLocation): Agent {
-  if (typeof value !== "string" || !AGENT_NAME_PATTERN.test(value)) {
+  if (typeof value !== 'string' || !AGENT_NAME_PATTERN.test(value)) {
     throw at.error(
-      "must be 1 to 32 lower-case letters, digits or dashes, starting with a letter",
+      'must be 1 to 32 lower-case letters, digits or dashes, starting with a letter',
     );
   }
   return value;
@@ -78,9 +78,9 @@ function readAgentName(value: unknown, at: JsonLocation): Agent {
 function moduleRelativePackageRoot(): string {
   const moduleDir = path.dirname(fileURLToPath(import.meta.url));
   const parentDir = path.dirname(moduleDir);
-  return path.basename(parentDir) === "dist"
+  return path.basename(parentDir) === 'dist'
     ? path.dirname(parentDir)
-    : path.resolve(parentDir, "..", "..");
+    : path.resolve(parentDir, '..', '..');
 }
 
 /**
@@ -102,7 +102,7 @@ function registeredAgents(): readonly Agent[] {
 }
 
 /** yaawn's runtime directory inside the project; the settings file lives there. */
-export const PROJECT_DIR = ".yaawn";
+export const PROJECT_DIR = '.yaawn';
 
 /** Caps how much of the settings file is read, so a huge file cannot exhaust memory. */
 export const MAX_SETTINGS_SIZE = 64 * 1024;
@@ -116,21 +116,21 @@ export function agents(): Agent[] {
 }
 
 export function isAgent(value: unknown): value is Agent {
-  return typeof value === "string" && registeredAgents().includes(value);
+  return typeof value === 'string' && registeredAgents().includes(value);
 }
 
 /** The keys of the settings file; any other key is dropped on the next write. */
-export const SETTING_AGENTS = "agents";
+export const SETTING_AGENTS = 'agents';
 export const SETTING_VERIFICATION_OPENS_PULL_REQUEST =
-  "verificationOpensPullRequest";
-export const SETTING_CONTEXT_LIMIT_TOKENS = "contextLimitTokens";
+  'verificationOpensPullRequest';
+export const SETTING_CONTEXT_LIMIT_TOKENS = 'contextLimitTokens';
 export const SETTING_VERIFY_COMMAND_TIMEOUT_MINUTES =
-  "verifyCommandTimeoutMinutes";
-export const SETTING_SESSION_TIMEOUT_MINUTES = "sessionTimeoutMinutes";
-export const SETTING_MODELS = "models";
-export const SETTING_EFFORT = "effort";
-export const SETTING_REVIEW_PERSPECTIVES = "reviewPerspectives";
-export const SETTING_REVIEW_CYCLES = "reviewCycles";
+  'verifyCommandTimeoutMinutes';
+export const SETTING_SESSION_TIMEOUT_MINUTES = 'sessionTimeoutMinutes';
+export const SETTING_MODELS = 'models';
+export const SETTING_EFFORT = 'effort';
+export const SETTING_REVIEW_PERSPECTIVES = 'reviewPerspectives';
+export const SETTING_REVIEW_CYCLES = 'reviewCycles';
 
 /**
  * The review perspectives of the overnight review, in review order. They
@@ -138,12 +138,12 @@ export const SETTING_REVIEW_CYCLES = "reviewCycles";
  * contract test keeps the two the same.
  */
 export const REVIEW_PERSPECTIVE_IDS = [
-  "correctness",
-  "security",
-  "api",
-  "performance",
-  "accessibility",
-  "maintainability",
+  'correctness',
+  'security',
+  'api',
+  'performance',
+  'accessibility',
+  'maintainability',
 ] as const;
 
 export type ReviewPerspectiveId = (typeof REVIEW_PERSPECTIVE_IDS)[number];
@@ -155,11 +155,11 @@ export type ReviewPerspectivesSetting = Partial<
 
 /** The overnight stages whose agent model the settings file can override, in display order. */
 export const MODEL_STAGES = [
-  "implement",
-  "summarize",
-  "review",
-  "fix",
-  "verify",
+  'implement',
+  'summarize',
+  'review',
+  'fix',
+  'verify',
 ] as const;
 
 export type ModelStage = (typeof MODEL_STAGES)[number];
@@ -253,7 +253,7 @@ export function readContextLimitSetting(filePath: string): number {
   }
   const document = parseObject(text);
   if (document === undefined) {
-    throw new LoadError(filePath, "not a JSON object");
+    throw new LoadError(filePath, 'not a JSON object');
   }
   if (!Object.hasOwn(document, SETTING_CONTEXT_LIMIT_TOKENS)) {
     return DEFAULT_CONTEXT_LIMIT_TOKENS;
@@ -263,7 +263,7 @@ export function readContextLimitSetting(filePath: string): number {
     throw new ValidationError(
       filePath,
       SETTING_CONTEXT_LIMIT_TOKENS,
-      "must be a positive whole number of tokens",
+      'must be a positive whole number of tokens',
     );
   }
   return limit;
@@ -331,7 +331,7 @@ function allowListed(document: object | undefined): ProjectSettings {
   const reviewCycles = ownValue(document, SETTING_REVIEW_CYCLES);
   return {
     ...(stageAgents === undefined ? {} : { agents: stageAgents }),
-    ...(typeof verificationOpensPullRequest === "boolean"
+    ...(typeof verificationOpensPullRequest === 'boolean'
       ? { verificationOpensPullRequest }
       : {}),
     ...(isPositiveWholeNumber(contextLimitTokens)
@@ -359,7 +359,7 @@ function allowListedReviewPerspectives(
   }
   const switches = REVIEW_PERSPECTIVE_IDS.flatMap((id) => {
     const on = ownValue(value, id);
-    return typeof on === "boolean" ? [[id, on] as const] : [];
+    return typeof on === 'boolean' ? [[id, on] as const] : [];
   });
   return switches.length === 0 ? undefined : Object.fromEntries(switches);
 }
@@ -381,13 +381,13 @@ function allowListedAgents(value: unknown): AgentsSetting | undefined {
 
 /** The known stages of value with a non-empty string model, or undefined when none is left. */
 function allowListedModels(value: unknown): ModelsSetting | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return undefined;
   }
   const models: ModelsSetting = {};
   for (const stage of MODEL_STAGES) {
     const model = ownValue(value, stage);
-    if (typeof model === "string" && model !== "") {
+    if (typeof model === 'string' && model !== '') {
       models[stage] = model;
     }
   }
@@ -413,8 +413,8 @@ function allowListedStageEffort(value: unknown): StageEffort | undefined {
   if (!isRecord(value)) {
     return undefined;
   }
-  const stageDefault = ownValue(value, "default");
-  const models = allowListedModelEfforts(ownValue(value, "models"));
+  const stageDefault = ownValue(value, 'default');
+  const models = allowListedModelEfforts(ownValue(value, 'models'));
   if (!isEffort(stageDefault) && models === undefined) {
     return undefined;
   }
@@ -440,7 +440,7 @@ function allowListedModelEfforts(
     string
   >;
   for (const [model, effort] of Object.entries(value)) {
-    if (model !== "" && isEffort(effort)) {
+    if (model !== '' && isEffort(effort)) {
       models[model] = effort;
     }
   }
@@ -448,11 +448,11 @@ function allowListedModelEfforts(
 }
 
 function isEffort(value: unknown): value is string {
-  return typeof value === "string" && value !== "";
+  return typeof value === 'string' && value !== '';
 }
 
 function isRecord(value: unknown): value is object {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function ownValue(document: object, key: string): unknown {
@@ -469,14 +469,14 @@ function readBoundedText(filePath: string): string | undefined {
     const buffer = readAtMost(filePath, MAX_SETTINGS_SIZE + 1);
     return buffer.length > MAX_SETTINGS_SIZE
       ? undefined
-      : buffer.toString("utf8");
+      : buffer.toString('utf8');
   } catch {
     return undefined;
   }
 }
 
 function readAtMost(filePath: string, limit: number): Buffer {
-  const descriptor = fs.openSync(filePath, "r");
+  const descriptor = fs.openSync(filePath, 'r');
   try {
     return readDescriptorAtMost(descriptor, limit);
   } finally {
@@ -506,12 +506,12 @@ function readStrictText(filePath: string): string | undefined {
   try {
     descriptor = openWithoutFollowing(filePath);
   } catch (error) {
-    if (isErrorCode(error, "ENOENT")) {
+    if (isErrorCode(error, 'ENOENT')) {
       return undefined;
     }
     throw new LoadError(
       filePath,
-      isErrorCode(error, "ELOOP") || isErrorCode(error, "EISDIR")
+      isErrorCode(error, 'ELOOP') || isErrorCode(error, 'EISDIR')
         ? NOT_A_REGULAR_FILE
         : error,
     );
@@ -527,7 +527,7 @@ function readStrictText(filePath: string): string | undefined {
         `larger than ${MAX_SETTINGS_SIZE} bytes`,
       );
     }
-    return buffer.toString("utf8");
+    return buffer.toString('utf8');
   } catch (error) {
     throw error instanceof LoadError ? error : new LoadError(filePath, error);
   } finally {
@@ -535,13 +535,13 @@ function readStrictText(filePath: string): string | undefined {
   }
 }
 
-const NOT_A_REGULAR_FILE = "not a regular file";
+const NOT_A_REGULAR_FILE = 'not a regular file';
 
 function openWithoutFollowing(filePath: string): number {
   const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
   if (O_NOFOLLOW === undefined) {
     if (fs.lstatSync(filePath).isSymbolicLink()) {
-      throw Object.assign(new Error(NOT_A_REGULAR_FILE), { code: "ELOOP" });
+      throw Object.assign(new Error(NOT_A_REGULAR_FILE), { code: 'ELOOP' });
     }
     return fs.openSync(filePath, O_RDONLY);
   }
@@ -555,7 +555,7 @@ function isErrorCode(error: unknown, code: string): boolean {
 function parseObject(text: string): object | undefined {
   try {
     const document = JSON.parse(text) as unknown;
-    return typeof document === "object" &&
+    return typeof document === 'object' &&
       document !== null &&
       !Array.isArray(document)
       ? document
@@ -574,7 +574,7 @@ export function writeVerificationOpensPullRequestSetting(
   filePath: string,
   enabled: boolean,
 ): void {
-  if (typeof enabled !== "boolean") {
+  if (typeof enabled !== 'boolean') {
     throw new TypeError(
       `${SETTING_VERIFICATION_OPENS_PULL_REQUEST} must be a boolean`,
     );
@@ -611,7 +611,7 @@ export function writeModelsSetting(
 ): void {
   for (const stage of MODEL_STAGES) {
     const model = ownValue(models, stage);
-    if (model !== undefined && typeof model !== "string") {
+    if (model !== undefined && typeof model !== 'string') {
       throw new TypeError(`${SETTING_MODELS}.${stage} must be a string`);
     }
   }
@@ -656,11 +656,11 @@ function assertStageEffortShape(stageEffort: unknown, at: string): void {
   if (!isRecord(stageEffort)) {
     throw new TypeError(`${at} must be an object`);
   }
-  const stageDefault = ownValue(stageEffort, "default");
-  if (stageDefault !== undefined && typeof stageDefault !== "string") {
+  const stageDefault = ownValue(stageEffort, 'default');
+  if (stageDefault !== undefined && typeof stageDefault !== 'string') {
     throw new TypeError(`${at}.default must be a string`);
   }
-  const models = ownValue(stageEffort, "models");
+  const models = ownValue(stageEffort, 'models');
   if (models === undefined) {
     return;
   }
@@ -668,7 +668,7 @@ function assertStageEffortShape(stageEffort: unknown, at: string): void {
     throw new TypeError(`${at}.models must be an object`);
   }
   for (const [model, modelEffort] of Object.entries(models)) {
-    if (typeof modelEffort !== "string") {
+    if (typeof modelEffort !== 'string') {
       throw new TypeError(`${at}.models.${model} must be a string`);
     }
   }
@@ -691,7 +691,7 @@ export function writeReviewPerspectivesSetting(
   }
   for (const id of REVIEW_PERSPECTIVE_IDS) {
     const on = ownValue(perspectives, id);
-    if (on !== undefined && typeof on !== "boolean") {
+    if (on !== undefined && typeof on !== 'boolean') {
       throw new TypeError(
         `${SETTING_REVIEW_PERSPECTIVES}.${id} must be a boolean`,
       );
@@ -792,7 +792,7 @@ function writeFileAtomically(filePath: string, content: string): void {
   const tempPath = `${filePath}.${process.pid}.tmp`;
   try {
     fs.writeFileSync(tempPath, content, {
-      flag: "wx",
+      flag: 'wx',
       mode: SETTINGS_FILE_MODE,
     });
     fs.renameSync(tempPath, filePath);

@@ -1,6 +1,6 @@
-import { fill, type Messages } from "../config/index.js";
-import { sanitize } from "../display/index.js";
-import { CAUSE_NOT_RECORDED_KEY, CAUSE_UNKNOWN_KEY, FAILURE_CAUSES } from "./failure-causes.js";
+import { fill, type Messages } from '../config/index.js';
+import { sanitize } from '../display/index.js';
+import { CAUSE_NOT_RECORDED_KEY, CAUSE_UNKNOWN_KEY, FAILURE_CAUSES } from './failure-causes.js';
 import {
   type AgentCount,
   type AgentShare,
@@ -8,17 +8,17 @@ import {
   type CauseBucket,
   type CauseCount,
   type FailureCauses,
-} from "./failures.js";
-import { localDate } from "./names.js";
-import { type ReportStyle, shorten } from "./render.js";
+} from './failures.js';
+import { localDate } from './names.js';
+import { type ReportStyle, shorten } from './render.js';
 
-const ROW_INDENT = "  ";
-const AGENT_INDENT = "    ";
+const ROW_INDENT = '  ';
+const AGENT_INDENT = '    ';
 // Two spaces between columns, so a cause name with single spaces stays one column.
-const COLUMN_GAP = "  ";
-const AGENT_SEPARATOR = " · ";
+const COLUMN_GAP = '  ';
+const AGENT_SEPARATOR = ' · ';
 // The mark of cause unknown and cause not recorded: neither lies inside or outside the project.
-const NO_MARK = "-";
+const NO_MARK = '-';
 
 /** One cause row before layout, plain text only. */
 interface CauseCells {
@@ -149,21 +149,21 @@ function agentCountLines(agents: readonly AgentCount[], width: number): readonly
 /** One agent's entry, "name count", at most room wide by shortening only the name when room allows. */
 function agentCountText({ agent, count }: AgentCount, room: number): string {
   const countText = String(count);
-  const nameRoom = Math.max(1, room - " ".length - countText.length);
+  const nameRoom = Math.max(1, room - ' '.length - countText.length);
   return `${shorten(agentText(agent), nameRoom)} ${countText}`;
 }
 
 /** An agent name comes from the log: kept on one line and free of terminal escape sequences. */
 function agentText(agent: string): string {
-  return sanitize(agent).replace(/\s+/g, " ").trim();
+  return sanitize(agent).replace(/\s+/g, ' ').trim();
 }
 
 /** The name of a cause in the report, from the cause table; never the id from the log. */
 export function causeName(cause: CauseBucket, messages: Messages): string {
   switch (cause) {
-    case "unknown":
+    case 'unknown':
       return messages[CAUSE_UNKNOWN_KEY];
-    case "not-recorded":
+    case 'not-recorded':
       return messages[CAUSE_NOT_RECORDED_KEY];
     default:
       return messages[FAILURE_CAUSES[cause].messageKey];
@@ -171,12 +171,12 @@ export function causeName(cause: CauseBucket, messages: Messages): string {
 }
 
 function causeMark(cause: CauseBucket, messages: Messages): string {
-  if (cause === "unknown" || cause === "not-recorded") {
+  if (cause === 'unknown' || cause === 'not-recorded') {
     return NO_MARK;
   }
-  return FAILURE_CAUSES[cause].side === "inside" ? messages.metricsCauseInside : messages.metricsCauseOutside;
+  return FAILURE_CAUSES[cause].side === 'inside' ? messages.metricsCauseInside : messages.metricsCauseOutside;
 }
 
 function padEnd(text: string, width: number): string {
-  return text + " ".repeat(Math.max(0, width - Array.from(text).length));
+  return text + ' '.repeat(Math.max(0, width - Array.from(text).length));
 }

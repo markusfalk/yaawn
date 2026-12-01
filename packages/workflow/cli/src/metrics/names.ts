@@ -1,6 +1,6 @@
-import { fill, type Messages, type ReviewPerspective } from "../config/index.js";
-import { sanitize } from "../display/index.js";
-import type { RunStep } from "./log-reader.js";
+import { fill, type Messages, type ReviewPerspective } from '../config/index.js';
+import { sanitize } from '../display/index.js';
+import type { RunStep } from './log-reader.js';
 
 /** The issue of a logged run; undefined groups the runs without an issue. */
 export type IssueKey = number | undefined;
@@ -24,7 +24,7 @@ export function localDate(time: number): string {
 
 /** A number as at least two digits, zero-padded. */
 export function two(value: number): string {
-  return String(value).padStart(2, "0");
+  return String(value).padStart(2, '0');
 }
 
 /** The plain-word name of a yaawn pipeline step. */
@@ -53,35 +53,35 @@ export function stepRunName(
 
 /** What a session label names; label is the raw label made safe for one terminal line. */
 export type SessionName =
-  | { readonly kind: "planStep"; readonly step: number }
-  | { readonly kind: "summary" }
-  | { readonly kind: "review"; readonly round: number }
-  | { readonly kind: "fixBlocking" }
-  | { readonly kind: "fixNonBlocking" }
-  | { readonly kind: "verifyFix"; readonly attempt: number }
+  | { readonly kind: 'planStep'; readonly step: number }
+  | { readonly kind: 'summary' }
+  | { readonly kind: 'review'; readonly round: number }
+  | { readonly kind: 'fixBlocking' }
+  | { readonly kind: 'fixNonBlocking' }
+  | { readonly kind: 'verifyFix'; readonly attempt: number }
   | {
-      readonly kind: "perspectiveReview";
+      readonly kind: 'perspectiveReview';
       readonly perspective: string;
       readonly cycle: number;
       /** The part of the change it reviewed; undefined for the whole-change pass. */
       readonly part: number | undefined;
     }
   | {
-      readonly kind: "perspectiveFix";
+      readonly kind: 'perspectiveFix';
       readonly perspective: string;
       readonly cycle: number;
       readonly fix: PerspectiveFix;
     }
-  | { readonly kind: "other"; readonly label: string }
-  | { readonly kind: "unnamed" };
+  | { readonly kind: 'other'; readonly label: string }
+  | { readonly kind: 'unnamed' };
 
 /** What a perspective's fix session fixed, or the repair review that checked its fix. */
-export type PerspectiveFix = "blocking" | "nonBlocking" | "repairReview";
+export type PerspectiveFix = 'blocking' | 'nonBlocking' | 'repairReview';
 
 const PERSPECTIVE_FIXES: Readonly<Record<string, PerspectiveFix>> = {
-  blocking: "blocking",
-  "non-blocking": "nonBlocking",
-  "repair-review": "repairReview",
+  blocking: 'blocking',
+  'non-blocking': 'nonBlocking',
+  'repair-review': 'repairReview',
 };
 
 const RETRY_SUFFIX = / retry [1-9]\d*$/;
@@ -91,9 +91,9 @@ const VERIFY_FIX_LABEL = /^verify-fix-(\d+)$/;
 const PERSPECTIVE_REVIEW_LABEL = /^review-([a-z]{1,32})-c(\d+)-(\d+|whole)$/;
 const PERSPECTIVE_FIX_LABEL = /^fix-([a-z]{1,32})-c(\d+)-(blocking|non-blocking|repair-review)$/;
 const FIXED_LABELS: Readonly<Record<string, SessionName>> = {
-  summarize: { kind: "summary" },
-  "fix-session-blocking": { kind: "fixBlocking" },
-  "fix-session-non-blocking": { kind: "fixNonBlocking" },
+  summarize: { kind: 'summary' },
+  'fix-session-blocking': { kind: 'fixBlocking' },
+  'fix-session-non-blocking': { kind: 'fixNonBlocking' },
 };
 
 /**
@@ -101,7 +101,7 @@ const FIXED_LABELS: Readonly<Record<string, SessionName>> = {
  * "<label> retry <n>", which counts as the session it retried.
  */
 export function retriedLabelOf(label: string | undefined): string | undefined {
-  return label?.replace(RETRY_SUFFIX, "");
+  return label?.replace(RETRY_SUFFIX, '');
 }
 
 /**
@@ -110,7 +110,7 @@ export function retriedLabelOf(label: string | undefined): string | undefined {
  */
 export function sessionNameOf(label: string | undefined): SessionName {
   if (label === undefined) {
-    return { kind: "unnamed" };
+    return { kind: 'unnamed' };
   }
   const fixed = Object.hasOwn(FIXED_LABELS, label)
     ? FIXED_LABELS[label]
@@ -122,33 +122,33 @@ export function sessionNameOf(label: string | undefined): SessionName {
     return fixed;
   }
   if (step !== undefined) {
-    return { kind: "planStep", step };
+    return { kind: 'planStep', step };
   }
   if (round !== undefined) {
-    return { kind: "review", round };
+    return { kind: 'review', round };
   }
   if (attempt !== undefined) {
-    return { kind: "verifyFix", attempt };
+    return { kind: 'verifyFix', attempt };
   }
   const perspectiveSession = perspectiveReviewOf(label) ?? perspectiveFixOf(label);
   if (perspectiveSession !== undefined) {
     return perspectiveSession;
   }
   const safeLabel = oneLine(label);
-  return safeLabel === ""
-    ? { kind: "unnamed" }
-    : { kind: "other", label: safeLabel };
+  return safeLabel === ''
+    ? { kind: 'unnamed' }
+    : { kind: 'other', label: safeLabel };
 }
 
 /** A perspective's review of one part or of the whole change: "review-<id>-c<cycle>-<part|whole>". */
 function perspectiveReviewOf(label: string): SessionName | undefined {
   const [, perspective, cycleDigits, part] = PERSPECTIVE_REVIEW_LABEL.exec(label) ?? [];
   const cycle = safeNumber(cycleDigits);
-  const partNumber = part === "whole" ? undefined : safeNumber(part);
-  if (perspective === undefined || cycle === undefined || (part !== "whole" && partNumber === undefined)) {
+  const partNumber = part === 'whole' ? undefined : safeNumber(part);
+  if (perspective === undefined || cycle === undefined || (part !== 'whole' && partNumber === undefined)) {
     return undefined;
   }
-  return { kind: "perspectiveReview", perspective, cycle, part: partNumber };
+  return { kind: 'perspectiveReview', perspective, cycle, part: partNumber };
 }
 
 /** A perspective's fix or repair review: "fix-<id>-c<cycle>-<blocking|non-blocking|repair-review>". */
@@ -159,7 +159,7 @@ function perspectiveFixOf(label: string): SessionName | undefined {
   if (perspective === undefined || cycle === undefined || fixKind === undefined) {
     return undefined;
   }
-  return { kind: "perspectiveFix", perspective, cycle, fix: fixKind };
+  return { kind: 'perspectiveFix', perspective, cycle, fix: fixKind };
 }
 
 function numberIn(label: string, pattern: RegExp): number | undefined {
@@ -181,30 +181,30 @@ export function sessionNameText(
   perspectives: readonly ReviewPerspective[],
 ): string {
   switch (name.kind) {
-    case "perspectiveReview":
-    case "perspectiveFix":
+    case 'perspectiveReview':
+    case 'perspectiveFix':
       return perspectiveSessionText(name, messages, perspectives);
-    case "planStep":
+    case 'planStep':
       return fill(messages.metricsSessionPlanStep, { step: String(name.step) });
-    case "summary":
+    case 'summary':
       return messages.metricsSessionSummary;
-    case "review":
+    case 'review':
       return fill(messages.metricsSessionReview, { round: String(name.round) });
-    case "fixBlocking":
+    case 'fixBlocking':
       return messages.metricsSessionFixBlocking;
-    case "fixNonBlocking":
+    case 'fixNonBlocking':
       return messages.metricsSessionFixNonBlocking;
-    case "verifyFix":
+    case 'verifyFix':
       return fill(messages.metricsSessionVerifyFix, { attempt: String(name.attempt) });
-    case "other":
+    case 'other':
       return name.label;
-    case "unnamed":
+    case 'unnamed':
       return messages.metricsSessionUnnamed;
   }
 }
 
 function perspectiveSessionText(
-  name: Extract<SessionName, { readonly kind: "perspectiveReview" | "perspectiveFix" }>,
+  name: Extract<SessionName, { readonly kind: 'perspectiveReview' | 'perspectiveFix' }>,
   messages: Messages,
   perspectives: readonly ReviewPerspective[],
 ): string {
@@ -212,7 +212,7 @@ function perspectiveSessionText(
     perspective: perspectives.find(({ id }) => id === name.perspective)?.name ?? name.perspective,
     cycle: String(name.cycle),
   };
-  if (name.kind === "perspectiveReview") {
+  if (name.kind === 'perspectiveReview') {
     return name.part === undefined
       ? fill(messages.metricsSessionPerspectiveWhole, values)
       : fill(messages.metricsSessionPerspectivePart, { ...values, part: String(name.part) });
@@ -227,5 +227,5 @@ function perspectiveSessionText(
 
 /** Keeps a label from the log on one line and free of terminal escape sequences. */
 function oneLine(text: string): string {
-  return sanitize(text).replace(/\s+/g, " ").trim();
+  return sanitize(text).replace(/\s+/g, ' ').trim();
 }

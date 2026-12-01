@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync } from 'node:child_process';
 import {
   closeSync,
   existsSync,
@@ -9,17 +9,17 @@ import {
   renameSync,
   rmSync,
   writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { outsideInstalledPayload, plansDir } from "../../../lib/yaawn-paths.js";
-import { suitesPath } from "../../../lib/yaawn-verification.js";
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { outsideInstalledPayload, plansDir } from '../../../lib/yaawn-paths.js';
+import { suitesPath } from '../../../lib/yaawn-verification.js';
 import {
   removeRepairDiff,
   repairDiffPath,
   saveRepairDiff,
-} from "./session-files.js";
-import type { Stage } from "./stages.js";
+} from './session-files.js';
+import type { Stage } from './stages.js';
 
 // The repair guard: an unattended repair session must never weaken the
 // project's checks. Before the session the worktree's content (tracked and
@@ -79,28 +79,28 @@ type Git = (args: string[], input?: string) => string;
 const maxGitOutput = 256 * 1024 * 1024;
 const maxShownViolations = 10;
 const maxShownPathLength = 120;
-const gitlinkMode = "160000";
+const gitlinkMode = '160000';
 const snapshotArgs = [
-  "ls-files",
-  "-z",
-  "--cached",
-  "--others",
-  "--exclude-standard",
-  "--",
-  ".",
+  'ls-files',
+  '-z',
+  '--cached',
+  '--others',
+  '--exclude-standard',
+  '--',
+  '.',
   `:(exclude)${plansDir}`,
-  ":(exclude).yaawn/metrics",
+  ':(exclude).yaawn/metrics',
 ];
 
 // --- path rules
 
 const testDirectories = new Set([
-  "__tests__",
-  "__snapshots__",
-  "test",
-  "tests",
-  "spec",
-  "e2e",
+  '__tests__',
+  '__snapshots__',
+  'test',
+  'tests',
+  'spec',
+  'e2e',
 ]);
 const testFileNames = [
   /\.(?:test|spec)\./,
@@ -109,65 +109,65 @@ const testFileNames = [
 ];
 
 const ciDirectories = [
-  ".github/workflows/",
-  ".github/actions/",
-  ".circleci/",
-  ".azure-pipelines/",
-  ".buildkite/",
-  ".woodpecker/",
+  '.github/workflows/',
+  '.github/actions/',
+  '.circleci/',
+  '.azure-pipelines/',
+  '.buildkite/',
+  '.woodpecker/',
 ];
 const ciFiles = new Set([
-  ".gitlab-ci.yml",
-  "azure-pipelines.yml",
-  "Jenkinsfile",
-  ".travis.yml",
-  "bitbucket-pipelines.yml",
-  ".drone.yml",
-  ".woodpecker.yml",
-  "appveyor.yml",
-  ".appveyor.yml",
+  '.gitlab-ci.yml',
+  'azure-pipelines.yml',
+  'Jenkinsfile',
+  '.travis.yml',
+  'bitbucket-pipelines.yml',
+  '.drone.yml',
+  '.woodpecker.yml',
+  'appveyor.yml',
+  '.appveyor.yml',
 ]);
 
 const dependencyFiles = new Set([
-  "package.json",
-  "package-lock.json",
-  "npm-shrinkwrap.json",
-  "yarn.lock",
-  "pnpm-lock.yaml",
-  "pnpm-workspace.yaml",
-  "bun.lock",
-  "bun.lockb",
-  "Pipfile",
-  "Pipfile.lock",
-  "pyproject.toml",
-  "poetry.lock",
-  "uv.lock",
-  "setup.py",
-  "setup.cfg",
-  "Cargo.toml",
-  "Cargo.lock",
-  "go.mod",
-  "go.sum",
-  "Gemfile",
-  "Gemfile.lock",
-  "composer.json",
-  "composer.lock",
-  "pom.xml",
-  "build.gradle",
-  "build.gradle.kts",
-  "gradle.lockfile",
-  "packages.lock.json",
-  "Directory.Packages.props",
-  "mix.exs",
-  "mix.lock",
-  "pubspec.yaml",
-  "pubspec.lock",
-  "Package.swift",
-  "Package.resolved",
-  "Podfile",
-  "Podfile.lock",
-  "deno.json",
-  "deno.lock",
+  'package.json',
+  'package-lock.json',
+  'npm-shrinkwrap.json',
+  'yarn.lock',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  'bun.lock',
+  'bun.lockb',
+  'Pipfile',
+  'Pipfile.lock',
+  'pyproject.toml',
+  'poetry.lock',
+  'uv.lock',
+  'setup.py',
+  'setup.cfg',
+  'Cargo.toml',
+  'Cargo.lock',
+  'go.mod',
+  'go.sum',
+  'Gemfile',
+  'Gemfile.lock',
+  'composer.json',
+  'composer.lock',
+  'pom.xml',
+  'build.gradle',
+  'build.gradle.kts',
+  'gradle.lockfile',
+  'packages.lock.json',
+  'Directory.Packages.props',
+  'mix.exs',
+  'mix.lock',
+  'pubspec.yaml',
+  'pubspec.lock',
+  'Package.swift',
+  'Package.resolved',
+  'Podfile',
+  'Podfile.lock',
+  'deno.json',
+  'deno.lock',
 ]);
 const dependencyFileNames = [
   /^requirements.*\.txt$/,
@@ -178,17 +178,17 @@ const dependencyFileNames = [
 
 // Markers in prose skip nothing.
 const docExtensions = new Set([
-  ".md",
-  ".mdx",
-  ".markdown",
-  ".txt",
-  ".rst",
-  ".adoc",
+  '.md',
+  '.mdx',
+  '.markdown',
+  '.txt',
+  '.rst',
+  '.adoc',
 ]);
 
 export function isTestPath(file: string): boolean {
-  const segments = file.split("/");
-  const name = segments.at(-1) ?? "";
+  const segments = file.split('/');
+  const name = segments.at(-1) ?? '';
   return (
     segments.slice(0, -1).some((segment) => testDirectories.has(segment)) ||
     testFileNames.some((pattern) => pattern.test(name))
@@ -214,51 +214,51 @@ const isDocFile = (file: string): boolean =>
 const testCall = String.raw`(?<![\w$])(?:it|test|describe|context|suite|specify|bench)`;
 const modifier = (name: string): [string, RegExp] => [
   `.${name}`,
-  new RegExp(String.raw`${testCall}\.${name}\b`, "g"),
+  new RegExp(String.raw`${testCall}\.${name}\b`, 'g'),
 ];
 
 const markers: [string, RegExp][] = [
-  modifier("skip"),
-  modifier("only"),
-  modifier("todo"),
-  modifier("skipIf"),
-  modifier("runIf"),
+  modifier('skip'),
+  modifier('only'),
+  modifier('todo'),
+  modifier('skipIf'),
+  modifier('runIf'),
   [
-    "xit/xdescribe",
+    'xit/xdescribe',
     /(?<![\w$.])(?:xit|xdescribe|xtest|xcontext|xspecify)\s*\(/g,
   ],
-  ["fit/fdescribe", /(?<![\w$.])(?:fit|fdescribe)\s*\(/g],
-  ["this.skip()", /\bthis\.skip\s*\(/g],
-  ["@Disabled", /@Disabled\b/g],
-  ["@Ignore", /@Ignore\b/g],
-  ["pytest.mark.skip/skipif/xfail", /\bpytest\.mark\.(?:skip|skipif|xfail)\b/g],
-  ["pytest.skip()", /\bpytest\.skip\s*\(/g],
-  ["unittest.skip", /\bunittest\.skip/g],
-  ["t.Skip()", /\bt\.(?:Skip|SkipNow|Skipf)\s*\(/g],
-  ["#[ignore]", /#\[ignore\b/g],
-  ["eslint-disable", /eslint-disable/g],
-  ["stylelint-disable", /stylelint-disable/g],
-  ["@ts-ignore", /@ts-ignore/g],
-  ["@ts-nocheck", /@ts-nocheck/g],
-  ["@ts-expect-error", /@ts-expect-error/g],
-  ["# type: ignore", /#\s*type:\s*ignore/g],
-  ["# noqa", /#\s*noqa\b/g],
-  ["pylint: disable", /pylint:\s*disable/g],
-  ["rubocop:disable", /rubocop:\s*disable/g],
-  ["nolint", /\/\/\s*nolint\b/g],
-  ["istanbul ignore", /istanbul\s+ignore/g],
-  ["c8 ignore", /\bc8\s+ignore/g],
-  ["v8 ignore", /\bv8\s+ignore/g],
-  ["biome-ignore", /biome-ignore/g],
-  ["deno-lint-ignore", /deno-lint-ignore/g],
-  ["prettier-ignore", /prettier-ignore/g],
+  ['fit/fdescribe', /(?<![\w$.])(?:fit|fdescribe)\s*\(/g],
+  ['this.skip()', /\bthis\.skip\s*\(/g],
+  ['@Disabled', /@Disabled\b/g],
+  ['@Ignore', /@Ignore\b/g],
+  ['pytest.mark.skip/skipif/xfail', /\bpytest\.mark\.(?:skip|skipif|xfail)\b/g],
+  ['pytest.skip()', /\bpytest\.skip\s*\(/g],
+  ['unittest.skip', /\bunittest\.skip/g],
+  ['t.Skip()', /\bt\.(?:Skip|SkipNow|Skipf)\s*\(/g],
+  ['#[ignore]', /#\[ignore\b/g],
+  ['eslint-disable', /eslint-disable/g],
+  ['stylelint-disable', /stylelint-disable/g],
+  ['@ts-ignore', /@ts-ignore/g],
+  ['@ts-nocheck', /@ts-nocheck/g],
+  ['@ts-expect-error', /@ts-expect-error/g],
+  ['# type: ignore', /#\s*type:\s*ignore/g],
+  ['# noqa', /#\s*noqa\b/g],
+  ['pylint: disable', /pylint:\s*disable/g],
+  ['rubocop:disable', /rubocop:\s*disable/g],
+  ['nolint', /\/\/\s*nolint\b/g],
+  ['istanbul ignore', /istanbul\s+ignore/g],
+  ['c8 ignore', /\bc8\s+ignore/g],
+  ['v8 ignore', /\bv8\s+ignore/g],
+  ['biome-ignore', /biome-ignore/g],
+  ['deno-lint-ignore', /deno-lint-ignore/g],
+  ['prettier-ignore', /prettier-ignore/g],
 ];
 
 const occurrences = (text: string, marker: RegExp): number =>
   text.match(marker)?.length ?? 0;
 
 const trimmedLines = (text: string): string[] =>
-  text.split("\n").map((line) => line.trim());
+  text.split('\n').map((line) => line.trim());
 
 // Lines of <after> no line of <before> pairs with, counting repeats.
 function unpairedLines(before: string[], after: string[]): string[] {
@@ -298,8 +298,8 @@ const invisibleCharacters =
 
 function shownPath(file: string): string {
   const line = file
-    .replace(invisibleCharacters, " ")
-    .replace(/\s+/g, " ")
+    .replace(invisibleCharacters, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
   return line.length > maxShownPathLength
     ? `${line.slice(0, maxShownPathLength)}…`
@@ -321,7 +321,7 @@ function pathViolations(file: string, allowed: Set<string>): string[] {
 }
 
 function testFileViolations(change: FileChange): string[] {
-  if (change.status === "D" && isTestPath(change.path))
+  if (change.status === 'D' && isTestPath(change.path))
     return [`deleted the test file ${shownPath(change.path)}`];
   if (
     change.from !== undefined &&
@@ -357,42 +357,42 @@ function cappedViolations(violations: string[]): string[] {
 // The note the next repair prompt carries about an undone session.
 export const undoneNote = (violations: string[]): string =>
   violations.length === 0
-    ? ""
-    : ` — the previous repair session was undone because it ${violations.join("; ")}; repair without breaking these guardrails`;
+    ? ''
+    : ` — the previous repair session was undone because it ${violations.join('; ')}; repair without breaking these guardrails`;
 
 // --- git
 
 const gitEnv = (indexFile?: string): NodeJS.ProcessEnv => ({
   ...process.env,
-  GIT_TERMINAL_PROMPT: "0",
+  GIT_TERMINAL_PROMPT: '0',
   ...(indexFile === undefined ? {} : { GIT_INDEX_FILE: indexFile }),
 });
 
 const gitWith =
   (env: NodeJS.ProcessEnv): Git =>
   (args, input) =>
-    execFileSync("git", args, {
+    execFileSync('git', args, {
       env,
       input,
-      encoding: "utf-8",
+      encoding: 'utf-8',
       maxBuffer: maxGitOutput,
-      stdio: ["pipe", "pipe", "pipe"],
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
 
 const git: Git = (args, input) => gitWith(gitEnv())(args, input);
 
 // Runs <work> with a git bound to a fresh, empty temporary index.
 function withTempIndex<T>(work: (tempGit: Git) => T): T {
-  const dir = mkdtempSync(path.join(tmpdir(), "yaawn-repair-guard-"));
+  const dir = mkdtempSync(path.join(tmpdir(), 'yaawn-repair-guard-'));
   try {
-    return work(gitWith(gitEnv(path.join(dir, "index"))));
+    return work(gitWith(gitEnv(path.join(dir, 'index'))));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
 const nulSeparated = (output: string): string[] =>
-  output.split("\0").filter((entry) => entry !== "");
+  output.split('\0').filter((entry) => entry !== '');
 
 function snapshotPaths(): string[] {
   const listed = nulSeparated(git(snapshotArgs));
@@ -404,8 +404,8 @@ function snapshotPaths(): string[] {
 // Paths are relative to the working directory, so the guard runs only at
 // the worktree root (fails closed anywhere else).
 function assertWorktreeRoot(): void {
-  if (git(["rev-parse", "--show-prefix"]).trim() !== "")
-    throw new Error("the repair guard runs only at the worktree root");
+  if (git(['rev-parse', '--show-prefix']).trim() !== '')
+    throw new Error('the repair guard runs only at the worktree root');
 }
 
 function worktreeTree(): string {
@@ -413,17 +413,17 @@ function worktreeTree(): string {
   const paths = snapshotPaths();
   return withTempIndex((tempGit) => {
     tempGit(
-      ["update-index", "--add", "--remove", "-z", "--stdin"],
-      paths.map((file) => `${file}\0`).join(""),
+      ['update-index', '--add', '--remove', '-z', '--stdin'],
+      paths.map((file) => `${file}\0`).join(''),
     );
-    return tempGit(["write-tree"]).trim();
+    return tempGit(['write-tree']).trim();
   });
 }
 
-const indexEntries = (): string => git(["ls-files", "--stage", "-z"]);
+const indexEntries = (): string => git(['ls-files', '--stage', '-z']);
 
 const indexPath = (): string =>
-  git(["rev-parse", "--git-path", "index"]).trim();
+  git(['rev-parse', '--git-path', 'index']).trim();
 
 function takeIndexSnapshot(): IndexSnapshot {
   const file = indexPath();
@@ -439,7 +439,7 @@ export function takeRepairSnapshot(): RepairSnapshot {
 
 // An entry is "<mode> <blob> <stage>\t<path>".
 const entryPath = (entry: string): string =>
-  entry.slice(entry.indexOf("\t") + 1);
+  entry.slice(entry.indexOf('\t') + 1);
 
 // Paths whose real-index entries differ between <before> and <after>.
 export function changedIndexPaths(before: string, after: string): string[] {
@@ -464,16 +464,16 @@ const indexViolations = (before: string, after: string): string[] =>
 // with a second path for a rename or copy.
 function treeChanges(before: string, after: string): TreeChange[] {
   const tokens = nulSeparated(
-    git(["diff-tree", "-r", "-z", "-M", "--raw", before, after]),
+    git(['diff-tree', '-r', '-z', '-M', '--raw', before, after]),
   );
   const changes: TreeChange[] = [];
   let index = 0;
   while (index < tokens.length) {
     const [beforeMode, afterMode, beforeBlob, afterBlob, status] = tokens[index]
       .slice(1)
-      .split(" ");
+      .split(' ');
     const kind = status.charAt(0);
-    const twoPaths = kind === "R" || kind === "C";
+    const twoPaths = kind === 'R' || kind === 'C';
     changes.push({
       status: kind,
       path: tokens[index + (twoPaths ? 2 : 1)],
@@ -489,19 +489,19 @@ function treeChanges(before: string, after: string): TreeChange[] {
 }
 
 function blobText(blob: string): string | null {
-  const content = execFileSync("git", ["cat-file", "blob", blob], {
+  const content = execFileSync('git', ['cat-file', 'blob', blob], {
     env: gitEnv(),
     maxBuffer: maxGitOutput,
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
-  return content.includes(0) ? null : content.toString("utf-8");
+  return content.includes(0) ? null : content.toString('utf-8');
 }
 
 function markerViolations(change: TreeChange): string[] {
-  if (change.status === "D" || isDocFile(change.path)) return [];
+  if (change.status === 'D' || isDocFile(change.path)) return [];
   if ([change.beforeMode, change.afterMode].includes(gitlinkMode)) return [];
   const after = blobText(change.afterBlob);
-  const before = change.status === "A" ? "" : blobText(change.beforeBlob);
+  const before = change.status === 'A' ? '' : blobText(change.beforeBlob);
   if (after === null || before === null) return [];
   return addedMarkers(change.path, before, after).map(
     (label) =>
@@ -512,7 +512,7 @@ function markerViolations(change: TreeChange): string[] {
 // --- restore and save
 
 function removeAddedFile(file: string): void {
-  if (path.isAbsolute(file) || file.split("/").includes(".."))
+  if (path.isAbsolute(file) || file.split('/').includes('..'))
     throw new Error(
       `refusing to remove ${shownPath(file)} outside the worktree`,
     );
@@ -525,11 +525,11 @@ function removeAddedFile(file: string): void {
 function restoreSnapshot(before: string, after: string): void {
   const entries = nulSeparated(
     git([
-      "diff-tree",
-      "-r",
-      "-z",
-      "--no-renames",
-      "--name-status",
+      'diff-tree',
+      '-r',
+      '-z',
+      '--no-renames',
+      '--name-status',
       before,
       after,
     ]),
@@ -538,15 +538,15 @@ function restoreSnapshot(before: string, after: string): void {
     index % 2 === 0 ? [{ status: entry, file: entries[index + 1] }] : [],
   );
   pairs
-    .filter(({ status }) => status === "A")
+    .filter(({ status }) => status === 'A')
     .forEach(({ file }) => removeAddedFile(file));
-  const restored = pairs.filter(({ status }) => status !== "A");
+  const restored = pairs.filter(({ status }) => status !== 'A');
   if (restored.length === 0) return;
   withTempIndex((tempGit) => {
-    tempGit(["read-tree", before]);
+    tempGit(['read-tree', before]);
     tempGit(
-      ["checkout-index", "-f", "-q", "-z", "--stdin"],
-      restored.map(({ file }) => `${file}\0`).join(""),
+      ['checkout-index', '-f', '-q', '-z', '--stdin'],
+      restored.map(({ file }) => `${file}\0`).join(''),
     );
   });
 }
@@ -555,7 +555,7 @@ function restoreSnapshot(before: string, after: string): void {
 // overwritten: a held lock throws (fails closed).
 function replaceIndexFile(file: string, content: Buffer): void {
   const lock = `${file}.lock`;
-  closeSync(openSync(lock, "wx"));
+  closeSync(openSync(lock, 'wx'));
   try {
     writeFileSync(lock, content);
     renameSync(lock, file);
@@ -585,16 +585,16 @@ export function restoreRepairSnapshot(snapshot: RepairSnapshot): void {
 // out of it like out of every review; the guard's own checks still see it.
 function saveDiff(before: string, after: string, diffPath: string): void {
   const diff = git([
-    "diff",
-    "--binary",
-    "--no-color",
-    "--no-ext-diff",
-    "--no-textconv",
-    "-M",
+    'diff',
+    '--binary',
+    '--no-color',
+    '--no-ext-diff',
+    '--no-textconv',
+    '-M',
     before,
     after,
-    "--",
-    ".",
+    '--',
+    '.',
     ...outsideInstalledPayload,
   ]);
   mkdirSync(plansDir, { recursive: true });

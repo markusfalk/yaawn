@@ -1,6 +1,6 @@
-import { agents, isAgent, REVIEW_PERSPECTIVE_IDS } from "./agents.js";
-import { decodeMessages, type Messages } from "./messages.js";
-import { SETTINGS_FILE, type SettingsDocument } from "./settings.js";
+import { agents, isAgent, REVIEW_PERSPECTIVE_IDS } from './agents.js';
+import { decodeMessages, type Messages } from './messages.js';
+import { SETTINGS_FILE, type SettingsDocument } from './settings.js';
 import {
   JsonLocation,
   optional,
@@ -9,33 +9,33 @@ import {
   readString,
   readStringArray,
   required,
-} from "./strict-json.js";
+} from './strict-json.js';
 
 /** Name of the wizard config file. */
-export const WIZARD_FILE = "wizard.json";
+export const WIZARD_FILE = 'wizard.json';
 
-export const KIND_TEXT_LIST = "text-list";
-export const KIND_MULTISELECT = "multiselect";
-export const KIND_SINGLE_SELECT = "single-select";
-export const KIND_PROJECTS_LIST = "projects-list";
-export const KIND_ROLES_LIST = "roles-list";
+export const KIND_TEXT_LIST = 'text-list';
+export const KIND_MULTISELECT = 'multiselect';
+export const KIND_SINGLE_SELECT = 'single-select';
+export const KIND_PROJECTS_LIST = 'projects-list';
+export const KIND_ROLES_LIST = 'roles-list';
 /** Picks every coding agent the project is linked for; its options are agents. */
-export const KIND_AGENTS_MULTISELECT = "agents-multiselect";
+export const KIND_AGENTS_MULTISELECT = 'agents-multiselect';
 /**
  * Asks per overnight stage its agent among the linked ones, then that
  * agent's model, then its thinking effort when the agent takes one; saved
  * as agents, models and effort in the settings file. Its options are agents;
  * it has no default, as a stage without a saved agent preselects none.
  */
-export const KIND_STAGE_CHOICES = "stage-choices";
+export const KIND_STAGE_CHOICES = 'stage-choices';
 /**
  * Checks any of its options, each shown with a hint; none is required. Its
  * options are review perspectives; it has no default, as the caller
  * preselects the saved choice, else every option.
  */
-export const KIND_OPTIONS_MULTISELECT = "options-multiselect";
+export const KIND_OPTIONS_MULTISELECT = 'options-multiselect';
 /** Asks for a whole number from 1, preset with the saved one, else its default. */
-export const KIND_NUMBER = "number";
+export const KIND_NUMBER = 'number';
 const SECTION_KINDS = [
   KIND_TEXT_LIST,
   KIND_MULTISELECT,
@@ -73,13 +73,13 @@ const AGENT_KINDS: readonly SectionKind[] = [
 ];
 
 /** Id of the single-select section that decides whether verification opens a pull request. */
-export const PULL_REQUEST_SECTION_ID = "verification-opens-pull-request";
-export const CHOICE_YES = "yes";
-export const CHOICE_NO = "no";
+export const PULL_REQUEST_SECTION_ID = 'verification-opens-pull-request';
+export const CHOICE_YES = 'yes';
+export const CHOICE_NO = 'no';
 /** Id of the options-multiselect section that switches the overnight review perspectives on and off. */
-export const REVIEW_PERSPECTIVES_SECTION_ID = "review-perspectives";
+export const REVIEW_PERSPECTIVES_SECTION_ID = 'review-perspectives';
 /** Id of the number section that sets how many review cycles the overnight review runs. */
-export const REVIEW_CYCLES_SECTION_ID = "review-cycles";
+export const REVIEW_CYCLES_SECTION_ID = 'review-cycles';
 const YES_NO_CHOICES: readonly string[] = [CHOICE_YES, CHOICE_NO];
 
 export type SectionKind = (typeof SECTION_KINDS)[number];
@@ -136,64 +136,64 @@ export interface Wizard {
   readonly messages: Messages;
 }
 
-const WIZARD_KEYS = ["groups", "sections", "messages"] as const;
-const GROUP_KEYS = ["id", "title", "sharing", "sections"] as const;
-const GROUP_TEXTS = ["id", "title", "sharing"] as const;
-const SECTION_TEXTS = ["id", "title", "description"] as const;
+const WIZARD_KEYS = ['groups', 'sections', 'messages'] as const;
+const GROUP_KEYS = ['id', 'title', 'sharing', 'sections'] as const;
+const GROUP_TEXTS = ['id', 'title', 'sharing'] as const;
+const SECTION_TEXTS = ['id', 'title', 'description'] as const;
 const SECTION_KEYS = [
-  "id",
-  "title",
-  "description",
-  "kind",
-  "targetFile",
-  "placeholder",
-  "options",
-  "default",
+  'id',
+  'title',
+  'description',
+  'kind',
+  'targetFile',
+  'placeholder',
+  'options',
+  'default',
 ] as const;
-const OPTION_KEYS = ["value", "label", "hint"] as const;
+const OPTION_KEYS = ['value', 'label', 'hint'] as const;
 const WHOLE_NUMBER = /^\d+$/;
 
 export function decodeWizard(document: unknown): Wizard {
   const at = new JsonLocation(WIZARD_FILE);
   const object = readStrictObject(document, at, WIZARD_KEYS);
   return {
-    groups: required(object, "groups", at, (value, location) =>
+    groups: required(object, 'groups', at, (value, location) =>
       readArray(value, location, decodeGroup),
     ),
-    sections: required(object, "sections", at, (value, location) =>
+    sections: required(object, 'sections', at, (value, location) =>
       readArray(value, location, decodeSection),
     ),
-    messages: required(object, "messages", at, decodeMessages),
+    messages: required(object, 'messages', at, decodeMessages),
   };
 }
 
 function decodeGroup(value: unknown, at: JsonLocation): SectionGroup {
   const object = readStrictObject(value, at, GROUP_KEYS);
   return {
-    id: required(object, "id", at, readString),
-    title: required(object, "title", at, readString),
-    sharing: required(object, "sharing", at, readString),
-    sections: required(object, "sections", at, readStringArray),
+    id: required(object, 'id', at, readString),
+    title: required(object, 'title', at, readString),
+    sharing: required(object, 'sharing', at, readString),
+    sections: required(object, 'sections', at, readStringArray),
   };
 }
 
 function decodeSection(value: unknown, at: JsonLocation): Section {
   const object = readStrictObject(value, at, SECTION_KEYS);
   return {
-    id: required(object, "id", at, readString),
-    title: required(object, "title", at, readString),
-    description: required(object, "description", at, readString),
-    kind: required(object, "kind", at, readSectionKind),
-    targetFile: optional(object, "targetFile", at, readString, ""),
-    placeholder: optional(object, "placeholder", at, readString, ""),
+    id: required(object, 'id', at, readString),
+    title: required(object, 'title', at, readString),
+    description: required(object, 'description', at, readString),
+    kind: required(object, 'kind', at, readSectionKind),
+    targetFile: optional(object, 'targetFile', at, readString, ''),
+    placeholder: optional(object, 'placeholder', at, readString, ''),
     options: optional(
       object,
-      "options",
+      'options',
       at,
       (options, location) => readArray(options, location, decodeOption),
       [],
     ),
-    default: optional(object, "default", at, readString, ""),
+    default: optional(object, 'default', at, readString, ''),
   };
 }
 
@@ -201,7 +201,7 @@ function readSectionKind(value: unknown, at: JsonLocation): SectionKind {
   const kind = readString(value, at);
   if (!(SECTION_KINDS as readonly string[]).includes(kind)) {
     throw at.error(
-      `must be ${SECTION_KINDS.map((name) => `"${name}"`).join(", ")}`,
+      `must be ${SECTION_KINDS.map((name) => `"${name}"`).join(', ')}`,
     );
   }
   return kind as SectionKind;
@@ -210,9 +210,9 @@ function readSectionKind(value: unknown, at: JsonLocation): SectionKind {
 function decodeOption(value: unknown, at: JsonLocation): SectionOption {
   const object = readStrictObject(value, at, OPTION_KEYS);
   return {
-    value: required(object, "value", at, readString),
-    label: required(object, "label", at, readString),
-    hint: optional(object, "hint", at, readString, ""),
+    value: required(object, 'value', at, readString),
+    label: required(object, 'label', at, readString),
+    hint: optional(object, 'hint', at, readString, ''),
   };
 }
 
@@ -231,16 +231,16 @@ export function validateWizard(
   wizard: Wizard,
   settings: SettingsDocument,
 ): void {
-  const at = new JsonLocation(WIZARD_FILE).key("sections");
+  const at = new JsonLocation(WIZARD_FILE).key('sections');
   if (wizard.sections.length === 0) {
-    throw at.error("must be a non-empty array");
+    throw at.error('must be a non-empty array');
   }
   wizard.sections.forEach((section, position) =>
     validateSection(section, at.index(position), settings),
   );
   validateUniqueIds(wizard.sections, at);
   validateSingletonKinds(wizard.sections, at);
-  validateGroups(wizard, new JsonLocation(WIZARD_FILE).key("groups"));
+  validateGroups(wizard, new JsonLocation(WIZARD_FILE).key('groups'));
   validateEverySectionGrouped(wizard, at);
   validateGroupOrder(wizard, at);
 }
@@ -251,7 +251,7 @@ export function validateWizard(
  */
 function validateGroups(wizard: Wizard, at: JsonLocation): void {
   if (wizard.groups.length === 0) {
-    throw at.error("must be a non-empty array");
+    throw at.error('must be a non-empty array');
   }
   const sectionIds = new Set(wizard.sections.map((section) => section.id));
   wizard.groups.forEach((group, position) => {
@@ -268,13 +268,13 @@ function validateGroupSections(
   at: JsonLocation,
   sectionIds: ReadonlySet<string>,
 ): void {
-  const sectionsAt = at.key("sections");
+  const sectionsAt = at.key('sections');
   if (group.sections.length === 0) {
-    throw sectionsAt.error("must be a non-empty array");
+    throw sectionsAt.error('must be a non-empty array');
   }
   const unknown = group.sections.findIndex((id) => !sectionIds.has(id));
   if (unknown !== -1) {
-    throw sectionsAt.index(unknown).error("must be the id of a section");
+    throw sectionsAt.index(unknown).error('must be the id of a section');
   }
 }
 
@@ -285,10 +285,10 @@ function validateSingleListing(
 ): void {
   const listed = new Set<string>();
   groups.forEach((group, position) => {
-    const sectionsAt = at.index(position).key("sections");
+    const sectionsAt = at.index(position).key('sections');
     group.sections.forEach((id, index) => {
       if (listed.has(id)) {
-        throw sectionsAt.index(index).error("must be listed in only one group");
+        throw sectionsAt.index(index).error('must be listed in only one group');
       }
       listed.add(id);
     });
@@ -302,7 +302,7 @@ function validateEverySectionGrouped(wizard: Wizard, at: JsonLocation): void {
     (section) => !groupedIds.has(section.id),
   );
   if (position !== -1) {
-    throw at.index(position).key("id").error("must be listed in one group");
+    throw at.index(position).key('id').error('must be listed in one group');
   }
 }
 
@@ -319,8 +319,8 @@ function validateGroupOrder(wizard: Wizard, at: JsonLocation): void {
   if (position !== -1) {
     throw at
       .index(position)
-      .key("id")
-      .error("must follow the order of the groups");
+      .key('id')
+      .error('must follow the order of the groups');
   }
 }
 
@@ -331,7 +331,7 @@ function validateUniqueIds(
   const seen = new Set<string>();
   entries.forEach((entry, position) => {
     if (seen.has(entry.id)) {
-      throw at.index(position).key("id").error("must be unique");
+      throw at.index(position).key('id').error('must be unique');
     }
     seen.add(entry.id);
   });
@@ -360,15 +360,15 @@ function validateSection(
   }
   validateTargetFile(section, at, settings);
   const isNumber = section.kind === KIND_NUMBER;
-  if (section.options.length > 0 || (!isNumber && section.default !== "")) {
+  if (section.options.length > 0 || (!isNumber && section.default !== '')) {
     throw at
-      .key("options")
+      .key('options')
       .error(
         `are only allowed on a ${KIND_SINGLE_SELECT}, ${KIND_AGENTS_MULTISELECT}, ${KIND_STAGE_CHOICES} or ${KIND_OPTIONS_MULTISELECT} section`,
       );
   }
   if (isNumber && wholeNumberFromOne(section.default) === undefined) {
-    throw at.key("default").error("must be a whole number from 1");
+    throw at.key('default').error('must be a whole number from 1');
   }
 }
 
@@ -378,9 +378,9 @@ function validateRequiredTexts<Name extends string>(
   names: readonly Name[],
   at: JsonLocation,
 ): void {
-  const missing = names.find((name) => object[name] === "");
+  const missing = names.find((name) => object[name] === '');
   if (missing !== undefined) {
-    throw at.key(missing).error("is required");
+    throw at.key(missing).error('is required');
   }
 }
 
@@ -392,7 +392,7 @@ function validateTargetFile(
   if (section.kind === KIND_TEXT_LIST) {
     if (!Object.hasOwn(settings.outputFileNames, section.targetFile)) {
       throw at
-        .key("targetFile")
+        .key('targetFile')
         .error(`must name a key of outputFileNames in ${SETTINGS_FILE}`);
     }
     return;
@@ -400,14 +400,14 @@ function validateTargetFile(
   if (section.kind === KIND_ROLES_LIST) {
     if (!Object.hasOwn(settings.outputDirNames, section.targetFile)) {
       throw at
-        .key("targetFile")
+        .key('targetFile')
         .error(`must name a key of outputDirNames in ${SETTINGS_FILE}`);
     }
     return;
   }
-  if (section.targetFile !== "") {
+  if (section.targetFile !== '') {
     throw at
-      .key("targetFile")
+      .key('targetFile')
       .error(`must be empty for a ${section.kind} section`);
   }
 }
@@ -420,41 +420,41 @@ function validateTargetFile(
  * perspectives; only the options-multiselect section's choices take a hint.
  */
 function validateChoices(section: Section, at: JsonLocation): void {
-  if (section.targetFile !== "") {
+  if (section.targetFile !== '') {
     throw at
-      .key("targetFile")
+      .key('targetFile')
       .error(`must be empty for a ${section.kind} section`);
   }
   if (section.options.length === 0) {
-    throw at.key("options").error("must be a non-empty array");
+    throw at.key('options').error('must be a non-empty array');
   }
   const seen = new Set<string>();
   section.options.forEach((option, position) => {
-    const optionAt = at.key("options").index(position);
-    validateOptionValue(section, option.value, optionAt.key("value"));
+    const optionAt = at.key('options').index(position);
+    validateOptionValue(section, option.value, optionAt.key('value'));
     if (seen.has(option.value)) {
-      throw optionAt.key("value").error("must be unique");
+      throw optionAt.key('value').error('must be unique');
     }
     seen.add(option.value);
-    if (option.label === "") {
-      throw optionAt.key("label").error("is required");
+    if (option.label === '') {
+      throw optionAt.key('label').error('is required');
     }
-    if ((option.hint ?? "") !== "" && section.kind !== KIND_OPTIONS_MULTISELECT) {
+    if ((option.hint ?? '') !== '' && section.kind !== KIND_OPTIONS_MULTISELECT) {
       throw optionAt
-        .key("hint")
+        .key('hint')
         .error(`is only allowed on an ${KIND_OPTIONS_MULTISELECT} section`);
     }
   });
   if (NO_DEFAULT_KINDS.includes(section.kind)) {
-    if (section.default !== "") {
+    if (section.default !== '') {
       throw at
-        .key("default")
+        .key('default')
         .error(`must be empty for a ${section.kind} section`);
     }
     return;
   }
   if (!seen.has(section.default)) {
-    throw at.key("default").error("must be the value of one of the options");
+    throw at.key('default').error('must be the value of one of the options');
   }
 }
 
@@ -481,13 +481,13 @@ function validateOptionValue(
     }
     return;
   }
-  if (value === "") {
-    throw at.error("is required");
+  if (value === '') {
+    throw at.error('is required');
   }
 }
 
 function quoted(values: readonly string[]): string {
-  return values.map((name) => `"${name}"`).join(", ");
+  return values.map((name) => `"${name}"`).join(', ');
 }
 
 /** Returns the single-select section with id, if configured. */

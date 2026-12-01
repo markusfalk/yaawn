@@ -1,7 +1,7 @@
-import path from "node:path";
-import { agents, isAgent, UnknownAgentError } from "../config/index.js";
-import { Linker } from "./linker.js";
-import type { LinkResult } from "./types.js";
+import path from 'node:path';
+import { agents, isAgent, UnknownAgentError } from '../config/index.js';
+import { Linker } from './linker.js';
+import type { LinkResult } from './types.js';
 
 /**
  * Wires the .yaawn payload for exactly the selected agents. It creates

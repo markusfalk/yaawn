@@ -5,7 +5,7 @@ export interface Role {
   readonly goals: string;
 }
 
-export const ROLE_FILE_SUFFIX = ".role.md";
+export const ROLE_FILE_SUFFIX = '.role.md';
 
 const MAX_SLUG_LENGTH = 64;
 const COMBINING_MARKS = /\p{M}/gu;
@@ -23,20 +23,20 @@ const WINDOWS_RESERVED_NAME = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
  */
 export function slugify(name: string): string {
   const slug = name
-    .normalize("NFKD")
-    .replace(COMBINING_MARKS, "")
+    .normalize('NFKD')
+    .replace(COMBINING_MARKS, '')
     .toLowerCase()
-    .replace(NON_SLUG_RUN, "-")
-    .replace(EDGE_DASHES, "")
+    .replace(NON_SLUG_RUN, '-')
+    .replace(EDGE_DASHES, '')
     .slice(0, MAX_SLUG_LENGTH)
-    .replace(EDGE_DASHES, "");
-  return WINDOWS_RESERVED_NAME.test(slug) ? "" : slug;
+    .replace(EDGE_DASHES, '');
+  return WINDOWS_RESERVED_NAME.test(slug) ? '' : slug;
 }
 
 /** "<slug>.role.md", or "" when the name has no usable slug. */
 export function roleFileName(name: string): string {
   const slug = slugify(name);
-  return slug === "" ? "" : slug + ROLE_FILE_SUFFIX;
+  return slug === '' ? '' : slug + ROLE_FILE_SUFFIX;
 }
 
 /**
@@ -48,14 +48,14 @@ export function roleFileName(name: string): string {
 export function renderRole(role: Role): string {
   const blocks = [`# ${collapseWhitespace(role.name)}`];
   const description = collapseWhitespace(role.description);
-  if (description !== "") {
+  if (description !== '') {
     blocks.push(description);
   }
   const goals = collapseWhitespace(role.goals);
-  blocks.push(goals === "" ? "## Goals" : `## Goals\n\n${goals}`);
-  return `${blocks.join("\n\n")}\n`;
+  blocks.push(goals === '' ? '## Goals' : `## Goals\n\n${goals}`);
+  return `${blocks.join('\n\n')}\n`;
 }
 
 function collapseWhitespace(text: string): string {
-  return text.trim().replace(WHITESPACE_RUN, " ");
+  return text.trim().replace(WHITESPACE_RUN, ' ');
 }

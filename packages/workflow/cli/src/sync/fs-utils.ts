@@ -1,14 +1,14 @@
-import type { Dirent, Stats } from "node:fs";
-import { lstat, readdir } from "node:fs/promises";
-import path from "node:path";
-import { contain } from "../config/index.js";
+import type { Dirent, Stats } from 'node:fs';
+import { lstat, readdir } from 'node:fs/promises';
+import path from 'node:path';
+import { contain } from '../config/index.js';
 
 export const DIR_MODE = 0o755;
 export const FILE_MODE = 0o644;
 export const EXEC_MODE = 0o755;
 
 export function isMissing(error: unknown): boolean {
-  return error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR");
+  return error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR');
 }
 
 /** The entry's own stats without following a symlink, or undefined when it does not exist. */
@@ -65,5 +65,5 @@ export function containEntry(root: string, relative: string): string {
 
 /** Returns target relative to root, slash-separated. */
 export function toDisplayPath(root: string, target: string): string {
-  return path.relative(root, target).split(path.sep).join("/");
+  return path.relative(root, target).split(path.sep).join('/');
 }

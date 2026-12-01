@@ -4,16 +4,16 @@ import {
   AGENT_CODEX,
   MODEL_STAGES,
   type ModelStage,
-} from "./agents.js";
+} from './agents.js';
 import {
   JsonLocation,
   readStrictObject,
   readString,
   required,
-} from "./strict-json.js";
+} from './strict-json.js';
 
 /** Name of the per-agent, per-stage default thinking effort file the agent payload ships in its lib/ folder. */
-export const EFFORT_DEFAULTS_FILE = "yaawn-effort-defaults.json";
+export const EFFORT_DEFAULTS_FILE = 'yaawn-effort-defaults.json';
 
 /** The coding agents that take a thinking effort per session; Vibe has no per-session mechanism yet. */
 export const EFFORT_AGENTS = [
@@ -26,7 +26,7 @@ export type EffortAgent = (typeof EFFORT_AGENTS)[number];
 
 export function isEffortAgent(value: unknown): value is EffortAgent {
   return (
-    typeof value === "string" &&
+    typeof value === 'string' &&
     (EFFORT_AGENTS as readonly string[]).includes(value)
   );
 }
@@ -63,8 +63,8 @@ function decodeStageEfforts(
 
 function readEffort(value: unknown, at: JsonLocation): string {
   const effort = readString(value, at);
-  if (effort === "") {
-    throw at.error("is required");
+  if (effort === '') {
+    throw at.error('is required');
   }
   return effort;
 }

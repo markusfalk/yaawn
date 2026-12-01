@@ -4,17 +4,17 @@ import {
   type UnblockCall,
   unblockNote,
   unblockText,
-} from "./failure-causes.js";
-import { namedFiles, plainText } from "./result-text.js";
+} from './failure-causes.js';
+import { namedFiles, plainText } from './result-text.js';
 import {
   type RepairReviewStage,
   type RepairStatus,
   type RepairVerdict,
   wholeChangePass,
-} from "./session-files.js";
-import { type OutsideCause, outsideUnblockCall } from "./session-retry.js";
-import type { SessionHandle } from "./session-specs.js";
-import type { FailureNote, Stage, StageLabel } from "./stages.js";
+} from './session-files.js';
+import { type OutsideCause, outsideUnblockCall } from './session-retry.js';
+import type { SessionHandle } from './session-specs.js';
+import type { FailureNote, Stage, StageLabel } from './stages.js';
 
 // What stopped a failed target, and the one run-written line that tells the
 // Developer how to unblock it. Every agent- or command-derived part of the
@@ -22,35 +22,35 @@ import type { FailureNote, Stage, StageLabel } from "./stages.js";
 
 // Where a stage stuck.
 export type StuckPoint =
-  | { readonly kind: "plan-step"; readonly step: number }
+  | { readonly kind: 'plan-step'; readonly step: number }
   // null: the fix pass names no step number.
-  | { readonly kind: "fix-step"; readonly step: number | null }
+  | { readonly kind: 'fix-step'; readonly step: number | null }
   | {
-      readonly kind: "verification-command";
+      readonly kind: 'verification-command';
       readonly step: number;
       readonly command: string;
     }
   | {
-      readonly kind: "review-chunk";
+      readonly kind: 'review-chunk';
       // The perspective's name, from the shipped list.
       readonly perspective: string;
       readonly cycle: number;
       readonly part: ReviewStuckPart;
     }
-  | { readonly kind: "repair-review"; readonly stage: RepairReviewStage };
+  | { readonly kind: 'repair-review'; readonly stage: RepairReviewStage };
 
 // A part of a perspective's review, or its whole-change pass.
 export type ReviewStuckPart =
   | { readonly index: number; readonly count: number }
   | typeof wholeChangePass;
 
-type OutsideVerdict = Extract<RepairStatus, { status: "outside" }>;
+type OutsideVerdict = Extract<RepairStatus, { status: 'outside' }>;
 
 export type Blocker =
-  | { readonly kind: "outside"; readonly cause: OutsideCause; readonly subject?: string }
-  | { readonly kind: "outside-verdict"; readonly verdict: OutsideVerdict }
+  | { readonly kind: 'outside'; readonly cause: OutsideCause; readonly subject?: string }
+  | { readonly kind: 'outside-verdict'; readonly verdict: OutsideVerdict }
   | {
-      readonly kind: "conflict";
+      readonly kind: 'conflict';
       readonly files: readonly string[];
       // The remote default branch the run merged.
       readonly ref: string;
@@ -58,18 +58,18 @@ export type Blocker =
       readonly aborted: boolean;
     }
   | {
-      readonly kind: "weakened-test";
+      readonly kind: 'weakened-test';
       readonly stage: RepairReviewStage;
       readonly files: readonly string[];
     }
-  | { readonly kind: "blocked"; readonly at: StuckPoint }
-  | { readonly kind: "gave-up"; readonly at: StuckPoint }
-  | { readonly kind: "agent-not-ready"; readonly stage: Stage; readonly agent: string }
-  | { readonly kind: "stage-failed"; readonly stage: Stage }
-  | { readonly kind: "lane-ended"; readonly stage: StageLabel }
-  | { readonly kind: "lane-failed-after-result" };
+  | { readonly kind: 'blocked'; readonly at: StuckPoint }
+  | { readonly kind: 'gave-up'; readonly at: StuckPoint }
+  | { readonly kind: 'agent-not-ready'; readonly stage: Stage; readonly agent: string }
+  | { readonly kind: 'stage-failed'; readonly stage: Stage }
+  | { readonly kind: 'lane-ended'; readonly stage: StageLabel }
+  | { readonly kind: 'lane-failed-after-result' };
 
-const unblockLead = "**To unblock:** ";
+const unblockLead = '**To unblock:** ';
 const maxFieldLength = 150;
 
 function field(text: string): string {
@@ -83,42 +83,42 @@ const filesField = (files: readonly string[]): string =>
   field(namedFiles(files.map(plainText)));
 
 const reviewPartName = (part: ReviewStuckPart): string =>
-  part === wholeChangePass ? "whole-change pass" : `part ${part.index} of ${part.count}`;
+  part === wholeChangePass ? 'whole-change pass' : `part ${part.index} of ${part.count}`;
 
 // Design Decision 35: "the <perspective> review (cycle <c>, part <i> of <n>)".
 const reviewStuckName = ({
   perspective,
   cycle,
   part,
-}: Extract<StuckPoint, { kind: "review-chunk" }>): string =>
+}: Extract<StuckPoint, { kind: 'review-chunk' }>): string =>
   `the ${field(perspective)} review (cycle ${cycle}, ${reviewPartName(part)})`;
 
 function stuckPointName(at: StuckPoint): string {
   switch (at.kind) {
-    case "plan-step":
+    case 'plan-step':
       return `plan step ${at.step}`;
-    case "fix-step":
-      return at.step === null ? "the fix steps" : `fix step ${at.step}`;
-    case "verification-command":
+    case 'fix-step':
+      return at.step === null ? 'the fix steps' : `fix step ${at.step}`;
+    case 'verification-command':
       return `verification command ${at.step} (${field(at.command)})`;
-    case "review-chunk":
+    case 'review-chunk':
       return reviewStuckName(at);
-    case "repair-review":
+    case 'repair-review':
       return `the ${at.stage} stage's repair review`;
   }
 }
 
 function gaveUpWording(at: StuckPoint): GaveUpWording {
   switch (at.kind) {
-    case "plan-step":
-      return "unchecked";
-    case "fix-step":
-      return at.step === null ? "all-unchecked" : "unchecked";
-    case "verification-command":
-      return "still-fails";
-    case "review-chunk":
-    case "repair-review":
-      return "no-report";
+    case 'plan-step':
+      return 'unchecked';
+    case 'fix-step':
+      return at.step === null ? 'all-unchecked' : 'unchecked';
+    case 'verification-command':
+      return 'still-fails';
+    case 'review-chunk':
+    case 'repair-review':
+      return 'no-report';
   }
 }
 
@@ -126,18 +126,18 @@ function gaveUpWording(at: StuckPoint): GaveUpWording {
 // agent.
 function outsideCall(cause: OutsideCause, subject: string | undefined): UnblockCall {
   const plainCause =
-    cause.kind === "undeclared-tool" ? { ...cause, tool: field(cause.tool) } : cause;
+    cause.kind === 'undeclared-tool' ? { ...cause, tool: field(cause.tool) } : cause;
   return outsideUnblockCall(plainCause, subject === undefined ? undefined : field(subject));
 }
 
 function outsideVerdictCall(verdict: OutsideVerdict): UnblockCall {
   switch (verdict.cause) {
-    case "undeclared tool":
-      return outsideCall({ kind: "undeclared-tool", tool: verdict.tool }, "a repair");
-    case "full disk":
-      return outsideUnblockCall({ kind: "full-disk" });
-    case "expired login":
-      return { cause: "agent-login", params: { agent: null } };
+    case 'undeclared tool':
+      return outsideCall({ kind: 'undeclared-tool', tool: verdict.tool }, 'a repair');
+    case 'full disk':
+      return outsideUnblockCall({ kind: 'full-disk' });
+    case 'expired login':
+      return { cause: 'agent-login', params: { agent: null } };
   }
 }
 
@@ -145,42 +145,42 @@ function outsideVerdictCall(verdict: OutsideVerdict): UnblockCall {
 // a template.
 function blockerCall(blocker: Blocker): UnblockCall {
   switch (blocker.kind) {
-    case "outside":
+    case 'outside':
       return outsideCall(blocker.cause, blocker.subject);
-    case "outside-verdict":
+    case 'outside-verdict':
       return outsideVerdictCall(blocker.verdict);
-    case "conflict":
+    case 'conflict':
       return {
-        cause: "main-conflict",
+        cause: 'main-conflict',
         params: {
           files: filesField(blocker.files),
           ref: field(blocker.ref),
           aborted: blocker.aborted,
         },
       };
-    case "weakened-test":
+    case 'weakened-test':
       return {
-        cause: "weakened-test",
+        cause: 'weakened-test',
         params: { files: filesField(blocker.files), stage: blocker.stage },
       };
-    case "blocked":
-      return { cause: "blocked-step", params: { point: stuckPointName(blocker.at) } };
-    case "gave-up":
+    case 'blocked':
+      return { cause: 'blocked-step', params: { point: stuckPointName(blocker.at) } };
+    case 'gave-up':
       return {
-        cause: "gave-up",
+        cause: 'gave-up',
         params: { point: stuckPointName(blocker.at), wording: gaveUpWording(blocker.at) },
       };
-    case "agent-not-ready":
+    case 'agent-not-ready':
       return {
-        cause: "agent-not-ready",
+        cause: 'agent-not-ready',
         params: { stage: blocker.stage, agent: field(blocker.agent) },
       };
-    case "stage-failed":
-      return { cause: "unknown", params: { where: "stage-failed", stage: blocker.stage } };
-    case "lane-ended":
-      return { cause: "unknown", params: { where: "lane-ended", stage: blocker.stage } };
-    case "lane-failed-after-result":
-      return { cause: "unknown", params: { where: "after-result" } };
+    case 'stage-failed':
+      return { cause: 'unknown', params: { where: 'stage-failed', stage: blocker.stage } };
+    case 'lane-ended':
+      return { cause: 'unknown', params: { where: 'lane-ended', stage: blocker.stage } };
+    case 'lane-failed-after-result':
+      return { cause: 'unknown', params: { where: 'after-result' } };
   }
 }
 
@@ -200,15 +200,15 @@ export const unblockLine = (blocker: Blocker): string =>
 // A cause outside the project: the lane's remaining targets would meet it
 // too, so they are not run.
 export const isOutsideBlocker = (blocker: Blocker): boolean =>
-  blocker.kind === "outside" || blocker.kind === "outside-verdict";
+  blocker.kind === 'outside' || blocker.kind === 'outside-verdict';
 
 // The blocker a repair verdict that ends the stage names, or null.
 export function verdictBlocker(
   verdict: RepairVerdict,
   at: StuckPoint,
 ): Blocker | null {
-  if (verdict.status === "blocked") return { kind: "blocked", at };
-  if (verdict.status === "outside") return { kind: "outside-verdict", verdict };
+  if (verdict.status === 'blocked') return { kind: 'blocked', at };
+  if (verdict.status === 'outside') return { kind: 'outside-verdict', verdict };
   return null;
 }
 

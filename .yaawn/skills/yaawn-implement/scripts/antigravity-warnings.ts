@@ -1,13 +1,13 @@
-import { execFile } from "node:child_process";
-import { agentBinary } from "../../../lib/yaawn-agents.js";
+import { execFile } from 'node:child_process';
+import { agentBinary } from '../../../lib/yaawn-agents.js';
 import {
   type SessionKind,
   agyValue,
   configuredEffort,
   sessionModel,
   slugEffort,
-} from "./agent.js";
-import { firstVersion, isVersionBelow } from "./versions.js";
+} from './agent.js';
+import { firstVersion, isVersionBelow } from './versions.js';
 
 // Advisories for a launch with Antigravity stages: they warn but never block.
 // Google offers no headless quota query, so the quota warning prints on every
@@ -19,14 +19,14 @@ const versionProbeTimeoutMs = 10_000;
 
 // The latest agy release when yaawn's Antigravity support was written.
 const recommendedVersion = [1, 5, 19] as const;
-const recommended = `agy ${recommendedVersion.join(".")}+`;
+const recommended = `agy ${recommendedVersion.join('.')}+`;
 
 // agy documents no --version flag, so its help is the fallback. No npm
 // fallback: agy's package name is undocumented too.
-const versionProbes = [["--version"], ["--help"]] as const;
+const versionProbes = [['--version'], ['--help']] as const;
 
 const quotaWarning =
-  "antigravity quota: Google AI plans cap usage in rolling 5-hour and weekly windows that parallel lanes share — a lane that hits a cap waits until it resets; check /usage in agy before a long run";
+  'antigravity quota: Google AI plans cap usage in rolling 5-hour and weekly windows that parallel lanes share — a lane that hits a cap waits until it resets; check /usage in agy before a long run';
 
 // Spawned without a shell, so the output is the only thing agy controls.
 // stdin is closed at once, so an agy that takes an undocumented flag for an
@@ -35,9 +35,9 @@ const quotaWarning =
 function probeOutput(args: readonly string[]): Promise<string> {
   return new Promise((resolve, reject) => {
     const probe = execFile(
-      agentBinary("antigravity"),
+      agentBinary('antigravity'),
       [...args],
-      { encoding: "utf-8", timeout: versionProbeTimeoutMs, killSignal: "SIGKILL" },
+      { encoding: 'utf-8', timeout: versionProbeTimeoutMs, killSignal: 'SIGKILL' },
       (error, stdout) => (error ? reject(error) : resolve(stdout)),
     );
     probe.stdin?.end();
@@ -65,7 +65,7 @@ async function versionWarning(): Promise<string | null> {
   if (found === null)
     return `antigravity: could not read the agy version — yaawn's experimental Antigravity support is tested with ${recommended}`;
   return isVersionBelow(found, recommendedVersion)
-    ? `antigravity: ${recommended} recommended for yaawn's experimental Antigravity support (found ${found.join(".")})`
+    ? `antigravity: ${recommended} recommended for yaawn's experimental Antigravity support (found ${found.join('.')})`
     : null;
 }
 
@@ -90,11 +90,11 @@ function slugEffortOverride(
 // first, so only plain words reach the terminal.
 function antigravityEffortWarning(kind: SessionKind): string | null {
   try {
-    const model = agyValue("model", sessionModel("antigravity", kind));
+    const model = agyValue('model', sessionModel('antigravity', kind));
     const effort = configuredEffort(model, kind);
     return effort === undefined
       ? null
-      : slugEffortOverride(model, kind, agyValue("effort", effort));
+      : slugEffortOverride(model, kind, agyValue('effort', effort));
   } catch {
     return null;
   }

@@ -1,14 +1,14 @@
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   type Config,
   createConfig,
   loadConfig,
   PathEscapeError,
-} from "../config/index.js";
+} from '../config/index.js';
 import {
   applyInstall,
   applySync,
@@ -28,15 +28,15 @@ import {
   uninstallEntries,
   type UninstallPlan,
   writeFileChanges,
-} from "./index.js";
+} from './index.js';
 
-const packageConfigRoot = fileURLToPath(new URL("../../..", import.meta.url));
+const packageConfigRoot = fileURLToPath(new URL('../../..', import.meta.url));
 
 const tempDirs: string[] = [];
 
 async function makeTempDir(): Promise<string> {
   const dir = await fs.realpath(
-    await fs.mkdtemp(path.join(os.tmpdir(), "yaawn-sync-")),
+    await fs.mkdtemp(path.join(os.tmpdir(), 'yaawn-sync-')),
   );
   tempDirs.push(dir);
   return dir;
@@ -55,7 +55,7 @@ async function writeFiles(
   files: Readonly<Record<string, string>>,
 ): Promise<void> {
   for (const [relative, content] of Object.entries(files)) {
-    const filePath = path.join(root, ...relative.split("/"));
+    const filePath = path.join(root, ...relative.split('/'));
     await fs.mkdir(path.dirname(filePath), { recursive: true });
     await fs.writeFile(filePath, content);
   }
@@ -78,34 +78,34 @@ async function newFixture(
     makeTempDir(),
   ]);
   await writeFiles(packageRoot, {
-    "agents/skills/yaawn-a/SKILL.md": "skill",
-    "agents/instructions/yaawn-x.ts.instructions.md": "ts",
-    "agents/instructions/yaawn-y.css.instructions.md": "css",
-    "agents/instructions/yaawn-z.instructions.md": "untagged",
-    "yaawn/yaawn-definition-of-done.md": "seed dod",
-    "yaawn/yaawn-verification-commands.md": "seed commands",
+    'agents/skills/yaawn-a/SKILL.md': 'skill',
+    'agents/instructions/yaawn-x.ts.instructions.md': 'ts',
+    'agents/instructions/yaawn-y.css.instructions.md': 'css',
+    'agents/instructions/yaawn-z.instructions.md': 'untagged',
+    'yaawn/yaawn-definition-of-done.md': 'seed dod',
+    'yaawn/yaawn-verification-commands.md': 'seed commands',
   });
   if (options.metricsSeed === true) {
     await writeFiles(packageRoot, {
-      "yaawn/metrics/README.md": "seed metrics",
+      'yaawn/metrics/README.md': 'seed metrics',
     });
   }
   await writeFiles(projectRoot, {
-    ".yaawn/skills/yaawn-old/SKILL.md": "old",
-    ".yaawn/skills/my-skill/SKILL.md": "mine",
-    ".yaawn/instructions/yaawn-x.ts.instructions.md": "old ts",
-    ".yaawn/yaawn-definition-of-done.md": "custom dod",
+    '.yaawn/skills/yaawn-old/SKILL.md': 'old',
+    '.yaawn/skills/my-skill/SKILL.md': 'mine',
+    '.yaawn/instructions/yaawn-x.ts.instructions.md': 'old ts',
+    '.yaawn/yaawn-definition-of-done.md': 'custom dod',
   });
   if (options.gitignoreRename === true) {
     await writeFiles(packageRoot, {
-      "yaawn/gitignore": "yaawn-settings.json\n",
+      'yaawn/gitignore': 'yaawn-settings.json\n',
     });
   }
   return {
     config,
     packageRoot,
     projectRoot,
-    project: (relative) => path.join(projectRoot, ...relative.split("/")),
+    project: (relative) => path.join(projectRoot, ...relative.split('/')),
   };
 }
 
@@ -114,18 +114,18 @@ async function newUninstallFixture(
 ): Promise<Fixture> {
   const fixture = await newFixture(options);
   await writeFiles(fixture.packageRoot, {
-    "github/ISSUE_TEMPLATE/yaawn-bug.md": "bug",
+    'github/ISSUE_TEMPLATE/yaawn-bug.md': 'bug',
   });
   await writeFiles(fixture.projectRoot, {
-    ".yaawn/skills/yaawn-a/SKILL.md": "skill",
-    ".yaawn/skills/yaawn-a/references/extra.md": "extra",
-    ".yaawn/instructions/yaawn-y.css.instructions.md": "css",
-    ".yaawn/instructions/my-rules.instructions.md": "my rules",
-    ".yaawn/yaawn-verification-commands.md": "commands",
-    ".yaawn/plans/issue-1.md": "plan",
-    ".github/ISSUE_TEMPLATE/yaawn-bug.md": "bug",
+    '.yaawn/skills/yaawn-a/SKILL.md': 'skill',
+    '.yaawn/skills/yaawn-a/references/extra.md': 'extra',
+    '.yaawn/instructions/yaawn-y.css.instructions.md': 'css',
+    '.yaawn/instructions/my-rules.instructions.md': 'my rules',
+    '.yaawn/yaawn-verification-commands.md': 'commands',
+    '.yaawn/plans/issue-1.md': 'plan',
+    '.github/ISSUE_TEMPLATE/yaawn-bug.md': 'bug',
   });
-  await fs.mkdir(fixture.project(".yaawn/hooks"), { recursive: true });
+  await fs.mkdir(fixture.project('.yaawn/hooks'), { recursive: true });
   return fixture;
 }
 
@@ -142,11 +142,11 @@ function displays(plan: UninstallPlan): string[] {
 }
 
 async function readText(filePath: string): Promise<string> {
-  return fs.readFile(filePath, "utf8");
+  return fs.readFile(filePath, 'utf8');
 }
 
 async function expectMissing(filePath: string): Promise<void> {
-  await expect(fs.lstat(filePath)).rejects.toMatchObject({ code: "ENOENT" });
+  await expect(fs.lstat(filePath)).rejects.toMatchObject({ code: 'ENOENT' });
 }
 
 /** Lists every entry below root with its type, so a test can prove nothing changed. */
@@ -158,22 +158,22 @@ async function snapshot(root: string): Promise<string[]> {
   return entries
     .map(
       (entry) =>
-        `${path.relative(root, path.join(entry.parentPath, entry.name))}:${entry.isDirectory() ? "d" : "f"}`,
+        `${path.relative(root, path.join(entry.parentPath, entry.name))}:${entry.isDirectory() ? 'd' : 'f'}`,
     )
     .sort();
 }
 
-describe("languageLabel", () => {
+describe('languageLabel', () => {
   it.each([
-    ["ts", "TypeScript"],
-    ["go", "Go"],
-    ["rust", "Rust"],
-  ])("labels %s as %s", (tag, expected) => {
-    expect(languageLabel(tag, { ts: "TypeScript" })).toBe(expected);
+    ['ts', 'TypeScript'],
+    ['go', 'Go'],
+    ['rust', 'Rust'],
+  ])('labels %s as %s', (tag, expected) => {
+    expect(languageLabel(tag, { ts: 'TypeScript' })).toBe(expected);
   });
 });
 
-describe("detectLanguages", () => {
+describe('detectLanguages', () => {
   it("lists the package's language tags and marks the installed ones", async () => {
     const fixture = await newFixture();
 
@@ -184,131 +184,131 @@ describe("detectLanguages", () => {
     );
 
     expect(languages.options).toEqual([
-      { tag: "css", label: "CSS", installed: false },
-      { tag: "ts", label: "TypeScript", installed: true },
+      { tag: 'css', label: 'CSS', installed: false },
+      { tag: 'ts', label: 'TypeScript', installed: true },
     ]);
-    expect(installedLanguageTags(languages)).toEqual(["ts"]);
+    expect(installedLanguageTags(languages)).toEqual(['ts']);
   });
 });
 
-describe("expandLanguages", () => {
-  const implications = { ts: ["js", "javascript"] };
+describe('expandLanguages', () => {
+  const implications = { ts: ['js', 'javascript'] };
 
   it.each<[string, string[], string[]]>([
-    ["adds implied tags", ["ts"], ["ts", "js", "javascript"]],
-    ["no reverse implication", ["js"], ["js"]],
-    ["no duplicates", ["js", "ts"], ["js", "ts", "javascript"]],
-    ["empty selection", [], []],
-  ])("%s", (_name, selected, expected) => {
+    ['adds implied tags', ['ts'], ['ts', 'js', 'javascript']],
+    ['no reverse implication', ['js'], ['js']],
+    ['no duplicates', ['js', 'ts'], ['js', 'ts', 'javascript']],
+    ['empty selection', [], []],
+  ])('%s', (_name, selected, expected) => {
     expect(expandLanguages(selected, implications)).toEqual(expected);
   });
 });
 
-describe("planSync", () => {
-  it("plans removals, copies and kept seeds without touching the file system", async () => {
+describe('planSync', () => {
+  it('plans removals, copies and kept seeds without touching the file system', async () => {
     const fixture = await newFixture();
 
     const plan = await planSync(
       fixture.config,
       fixture.packageRoot,
       fixture.projectRoot,
-      ["ts"],
+      ['ts'],
     );
 
     const [agents, yaawn, github] = plan.targets;
     expect(sorted(agents?.removals)).toEqual([
-      ".yaawn/instructions/yaawn-x.ts.instructions.md",
-      ".yaawn/skills/yaawn-old",
+      '.yaawn/instructions/yaawn-x.ts.instructions.md',
+      '.yaawn/skills/yaawn-old',
     ]);
     expect(sorted(copyDestinations(agents))).toEqual([
-      ".yaawn/instructions/yaawn-x.ts.instructions.md",
-      ".yaawn/instructions/yaawn-z.instructions.md",
-      ".yaawn/skills/yaawn-a/SKILL.md",
+      '.yaawn/instructions/yaawn-x.ts.instructions.md',
+      '.yaawn/instructions/yaawn-z.instructions.md',
+      '.yaawn/skills/yaawn-a/SKILL.md',
     ]);
     expect(yaawn?.removals).toEqual([]);
-    expect(yaawn?.seedKept).toEqual([".yaawn/yaawn-definition-of-done.md"]);
+    expect(yaawn?.seedKept).toEqual(['.yaawn/yaawn-definition-of-done.md']);
     expect(copyDestinations(yaawn)).toEqual([
-      ".yaawn/yaawn-verification-commands.md",
+      '.yaawn/yaawn-verification-commands.md',
     ]);
     expect(github?.sourceMissing).toBe(true);
     expect(plan.hasLanguageFiles).toBe(true);
-    expect(plan.languages.map((language) => language.tag)).toEqual(["ts"]);
+    expect(plan.languages.map((language) => language.tag)).toEqual(['ts']);
     expect(
-      (await fs.stat(fixture.project(".yaawn/skills/yaawn-old"))).isDirectory(),
+      (await fs.stat(fixture.project('.yaawn/skills/yaawn-old'))).isDirectory(),
     ).toBe(true);
   });
 
-  it("plans the nested metrics seed as a copy when missing and as kept when present", async () => {
+  it('plans the nested metrics seed as a copy when missing and as kept when present', async () => {
     const fixture = await newFixture({ metricsSeed: true });
 
     const missing = await planSync(
       fixture.config,
       fixture.packageRoot,
       fixture.projectRoot,
-      ["ts"],
+      ['ts'],
     );
     const yaawnMissing = missing.targets[1];
-    expect(yaawnMissing?.dirs).toContain(".yaawn/metrics");
+    expect(yaawnMissing?.dirs).toContain('.yaawn/metrics');
     expect(copyDestinations(yaawnMissing)).toContain(
-      ".yaawn/metrics/README.md",
+      '.yaawn/metrics/README.md',
     );
-    expect(yaawnMissing?.seedKept).toEqual([".yaawn/yaawn-definition-of-done.md"]);
+    expect(yaawnMissing?.seedKept).toEqual(['.yaawn/yaawn-definition-of-done.md']);
 
     await writeFiles(fixture.projectRoot, {
-      ".yaawn/metrics/README.md": "custom metrics",
+      '.yaawn/metrics/README.md': 'custom metrics',
     });
     const present = await planSync(
       fixture.config,
       fixture.packageRoot,
       fixture.projectRoot,
-      ["ts"],
+      ['ts'],
     );
     const yaawnPresent = present.targets[1];
     expect(sorted(yaawnPresent?.seedKept)).toEqual([
-      ".yaawn/metrics/README.md",
-      ".yaawn/yaawn-definition-of-done.md",
+      '.yaawn/metrics/README.md',
+      '.yaawn/yaawn-definition-of-done.md',
     ]);
     expect(copyDestinations(yaawnPresent)).not.toContain(
-      ".yaawn/metrics/README.md",
+      '.yaawn/metrics/README.md',
     );
   });
 
   it.each<[string, string[], string[]]>([
     [
-      "ts implies js and javascript",
-      ["ts"],
-      ["yaawn-j.js", "yaawn-k.javascript", "yaawn-x.ts"],
+      'ts implies js and javascript',
+      ['ts'],
+      ['yaawn-j.js', 'yaawn-k.javascript', 'yaawn-x.ts'],
     ],
     [
-      "typescript implies js and javascript",
-      ["typescript"],
-      ["yaawn-j.js", "yaawn-k.javascript", "yaawn-t.typescript"],
+      'typescript implies js and javascript',
+      ['typescript'],
+      ['yaawn-j.js', 'yaawn-k.javascript', 'yaawn-t.typescript'],
     ],
-    ["js does not imply typescript", ["js"], ["yaawn-j.js"]],
+    ['js does not imply typescript', ['js'], ['yaawn-j.js']],
     [
-      "javascript does not imply typescript",
-      ["javascript"],
-      ["yaawn-k.javascript"],
+      'javascript does not imply typescript',
+      ['javascript'],
+      ['yaawn-k.javascript'],
     ],
     [
-      "every tag selected installs all",
-      ["css", "javascript", "js", "ts", "typescript"],
+      'every tag selected installs all',
+      ['css', 'javascript', 'js', 'ts', 'typescript'],
       [
-        "yaawn-j.js",
-        "yaawn-k.javascript",
-        "yaawn-t.typescript",
-        "yaawn-x.ts",
-        "yaawn-y.css",
+        'yaawn-j.js',
+        'yaawn-k.javascript',
+        'yaawn-t.typescript',
+        'yaawn-x.ts',
+        'yaawn-y.css',
       ],
     ],
   ])(
-    "applies language implications: %s",
+    'applies language implications: %s',
     async (_name, selected, expectedNames) => {
       const fixture = await newFixture();
       await writeFiles(fixture.packageRoot, {
-        "agents/instructions/yaawn-j.js.instructions.md": "js",
-        "agents/instructions/yaawn-k.javascript.instructions.md": "javascript",
-        "agents/instructions/yaawn-t.typescript.instructions.md": "typescript",
+        'agents/instructions/yaawn-j.js.instructions.md': 'js',
+        'agents/instructions/yaawn-k.javascript.instructions.md': 'javascript',
+        'agents/instructions/yaawn-t.typescript.instructions.md': 'typescript',
       });
 
       const plan = await planSync(
@@ -320,8 +320,8 @@ describe("planSync", () => {
 
       expect(sorted(copyDestinations(plan.targets[0]))).toEqual(
         sorted([
-          ".yaawn/instructions/yaawn-z.instructions.md",
-          ".yaawn/skills/yaawn-a/SKILL.md",
+          '.yaawn/instructions/yaawn-z.instructions.md',
+          '.yaawn/skills/yaawn-a/SKILL.md',
           ...expectedNames.map(
             (name) => `.yaawn/instructions/${name}.instructions.md`,
           ),
@@ -330,12 +330,12 @@ describe("planSync", () => {
     },
   );
 
-  it("rejects a target directory symlinked outside the project", async () => {
+  it('rejects a target directory symlinked outside the project', async () => {
     const fixture = await newFixture();
     const outside = await makeTempDir();
-    await fs.symlink(outside, fixture.project(".github"));
+    await fs.symlink(outside, fixture.project('.github'));
     await writeFiles(fixture.packageRoot, {
-      "github/ISSUE_TEMPLATE/yaawn-bug.md": "bug",
+      'github/ISSUE_TEMPLATE/yaawn-bug.md': 'bug',
     });
 
     await expect(
@@ -344,14 +344,14 @@ describe("planSync", () => {
   });
 });
 
-describe("applySync", () => {
-  it("removes stale entries, copies the payload and keeps user files", async () => {
+describe('applySync', () => {
+  it('removes stale entries, copies the payload and keeps user files', async () => {
     const fixture = await newFixture();
     const plan = await planSync(
       fixture.config,
       fixture.packageRoot,
       fixture.projectRoot,
-      ["ts"],
+      ['ts'],
     );
 
     const result = await applySync(plan);
@@ -360,27 +360,27 @@ describe("applySync", () => {
     expect(result.targets[0]?.copied).toBe(3);
     expect(
       await readText(
-        fixture.project(".yaawn/instructions/yaawn-x.ts.instructions.md"),
+        fixture.project('.yaawn/instructions/yaawn-x.ts.instructions.md'),
       ),
-    ).toBe("ts");
+    ).toBe('ts');
     expect(
-      await readText(fixture.project(".yaawn/skills/my-skill/SKILL.md")),
-    ).toBe("mine");
+      await readText(fixture.project('.yaawn/skills/my-skill/SKILL.md')),
+    ).toBe('mine');
     expect(
-      await readText(fixture.project(".yaawn/yaawn-definition-of-done.md")),
-    ).toBe("custom dod");
+      await readText(fixture.project('.yaawn/yaawn-definition-of-done.md')),
+    ).toBe('custom dod');
     expect(
-      await readText(fixture.project(".yaawn/yaawn-verification-commands.md")),
-    ).toBe("seed commands");
-    await expectMissing(fixture.project(".yaawn/skills/yaawn-old"));
+      await readText(fixture.project('.yaawn/yaawn-verification-commands.md')),
+    ).toBe('seed commands');
+    await expectMissing(fixture.project('.yaawn/skills/yaawn-old'));
     await expectMissing(
-      fixture.project(".yaawn/instructions/yaawn-y.css.instructions.md"),
+      fixture.project('.yaawn/instructions/yaawn-y.css.instructions.md'),
     );
   });
 
-  it("installs a renamed file under its new name", async () => {
+  it('installs a renamed file under its new name', async () => {
     const fixture = await newFixture({ gitignoreRename: true });
-    await writeFiles(fixture.projectRoot, { ".yaawn/.gitignore": "stale" });
+    await writeFiles(fixture.projectRoot, { '.yaawn/.gitignore': 'stale' });
 
     await applySync(
       await planSync(
@@ -391,13 +391,13 @@ describe("applySync", () => {
       ),
     );
 
-    expect(await readText(fixture.project(".yaawn/.gitignore"))).toBe(
-      "yaawn-settings.json\n",
+    expect(await readText(fixture.project('.yaawn/.gitignore'))).toBe(
+      'yaawn-settings.json\n',
     );
-    await expectMissing(fixture.project(".yaawn/gitignore"));
+    await expectMissing(fixture.project('.yaawn/gitignore'));
   });
 
-  it("seeds the nested metrics README once and never overwrites it on a later sync", async () => {
+  it('seeds the nested metrics README once and never overwrites it on a later sync', async () => {
     const fixture = await newFixture({ metricsSeed: true });
 
     await applySync(
@@ -405,38 +405,38 @@ describe("applySync", () => {
         fixture.config,
         fixture.packageRoot,
         fixture.projectRoot,
-        ["ts"],
+        ['ts'],
       ),
     );
 
-    expect(await readText(fixture.project(".yaawn/metrics/README.md"))).toBe(
-      "seed metrics",
+    expect(await readText(fixture.project('.yaawn/metrics/README.md'))).toBe(
+      'seed metrics',
     );
 
     await writeFiles(fixture.projectRoot, {
-      ".yaawn/metrics/README.md": "custom metrics",
+      '.yaawn/metrics/README.md': 'custom metrics',
     });
     await applySync(
       await planSync(
         fixture.config,
         fixture.packageRoot,
         fixture.projectRoot,
-        ["ts"],
+        ['ts'],
       ),
     );
 
-    expect(await readText(fixture.project(".yaawn/metrics/README.md"))).toBe(
-      "custom metrics",
+    expect(await readText(fixture.project('.yaawn/metrics/README.md'))).toBe(
+      'custom metrics',
     );
   });
 
-  it("syncs the payload and the seeds into .yaawn without touching the settings file", async () => {
+  it('syncs the payload and the seeds into .yaawn without touching the settings file', async () => {
     const fixture = await newFixture({ gitignoreRename: true });
     await writeFiles(fixture.packageRoot, {
-      "agents/yaawn-grilling.md": "grilling",
+      'agents/yaawn-grilling.md': 'grilling',
     });
     await writeFiles(fixture.projectRoot, {
-      ".yaawn/yaawn-settings.json": '{"agent":"claude"}\n',
+      '.yaawn/yaawn-settings.json': '{"agent":"claude"}\n',
     });
 
     await applySync(
@@ -448,26 +448,26 @@ describe("applySync", () => {
       ),
     );
 
-    expect(await readText(fixture.project(".yaawn/yaawn-grilling.md"))).toBe(
-      "grilling",
+    expect(await readText(fixture.project('.yaawn/yaawn-grilling.md'))).toBe(
+      'grilling',
     );
     expect(
-      await readText(fixture.project(".yaawn/yaawn-definition-of-done.md")),
-    ).toBe("custom dod");
+      await readText(fixture.project('.yaawn/yaawn-definition-of-done.md')),
+    ).toBe('custom dod');
     expect(
-      await readText(fixture.project(".yaawn/yaawn-verification-commands.md")),
-    ).toBe("seed commands");
-    expect(await readText(fixture.project(".yaawn/.gitignore"))).toBe(
-      "yaawn-settings.json\n",
+      await readText(fixture.project('.yaawn/yaawn-verification-commands.md')),
+    ).toBe('seed commands');
+    expect(await readText(fixture.project('.yaawn/.gitignore'))).toBe(
+      'yaawn-settings.json\n',
     );
-    expect(await readText(fixture.project(".yaawn/yaawn-settings.json"))).toBe(
+    expect(await readText(fixture.project('.yaawn/yaawn-settings.json'))).toBe(
       '{"agent":"claude"}\n',
     );
   });
 });
 
-describe("planUninstall", () => {
-  it("lists the shipped entries, but no seed-only file, without changing the file system", async () => {
+describe('planUninstall', () => {
+  it('lists the shipped entries, but no seed-only file, without changing the file system', async () => {
     const fixture = await newUninstallFixture();
     const before = await snapshot(fixture.projectRoot);
 
@@ -479,10 +479,10 @@ describe("planUninstall", () => {
 
     expect(sorted(displays(plan))).toEqual(
       sorted([
-        ".yaawn/instructions/yaawn-x.ts.instructions.md",
-        ".yaawn/instructions/yaawn-y.css.instructions.md",
-        ".yaawn/skills/yaawn-a",
-        ".github/ISSUE_TEMPLATE/yaawn-bug.md",
+        '.yaawn/instructions/yaawn-x.ts.instructions.md',
+        '.yaawn/instructions/yaawn-y.css.instructions.md',
+        '.yaawn/skills/yaawn-a',
+        '.github/ISSUE_TEMPLATE/yaawn-bug.md',
       ]),
     );
     expect(isUninstallPlanEmpty(plan)).toBe(false);
@@ -490,10 +490,10 @@ describe("planUninstall", () => {
     expect(await snapshot(fixture.projectRoot)).toEqual(before);
   });
 
-  it("lists the entries of both .yaawn targets once, with the settings file but without the seeds", async () => {
+  it('lists the entries of both .yaawn targets once, with the settings file but without the seeds', async () => {
     const fixture = await newUninstallFixture({ gitignoreRename: true });
     await writeFiles(fixture.packageRoot, {
-      "agents/yaawn-grilling.md": "grilling",
+      'agents/yaawn-grilling.md': 'grilling',
     });
     await applySync(
       await planSync(
@@ -504,7 +504,7 @@ describe("planUninstall", () => {
       ),
     );
     await writeFiles(fixture.projectRoot, {
-      ".yaawn/yaawn-settings.json": '{"agent":"claude"}\n',
+      '.yaawn/yaawn-settings.json': '{"agent":"claude"}\n',
     });
 
     const plan = await planUninstall(
@@ -515,17 +515,17 @@ describe("planUninstall", () => {
 
     expect(sorted(displays(plan))).toEqual(
       sorted([
-        ".yaawn/yaawn-settings.json",
-        ".yaawn/.gitignore",
-        ".yaawn/yaawn-grilling.md",
-        ".yaawn/instructions/yaawn-z.instructions.md",
-        ".yaawn/skills/yaawn-a",
-        ".github/ISSUE_TEMPLATE/yaawn-bug.md",
+        '.yaawn/yaawn-settings.json',
+        '.yaawn/.gitignore',
+        '.yaawn/yaawn-grilling.md',
+        '.yaawn/instructions/yaawn-z.instructions.md',
+        '.yaawn/skills/yaawn-a',
+        '.github/ISSUE_TEMPLATE/yaawn-bug.md',
       ]),
     );
   });
 
-  it("is empty for a project without yaawn", async () => {
+  it('is empty for a project without yaawn', async () => {
     const fixture = await newFixture();
 
     const plan = await planUninstall(
@@ -541,11 +541,11 @@ describe("planUninstall", () => {
   it("does not list the user's own persona files", async () => {
     const fixture = await newFixture();
     await writeFiles(fixture.packageRoot, {
-      "agents/personas/yaawn-developer.md": "developer",
+      'agents/personas/yaawn-developer.md': 'developer',
     });
     await writeFiles(fixture.projectRoot, {
-      ".yaawn/personas/yaawn-developer.md": "developer",
-      ".yaawn/personas/my-persona.md": "mine",
+      '.yaawn/personas/yaawn-developer.md': 'developer',
+      '.yaawn/personas/my-persona.md': 'mine',
     });
 
     const plan = await planUninstall(
@@ -555,34 +555,34 @@ describe("planUninstall", () => {
     );
     const result = await applyUninstall(plan);
 
-    expect(displays(plan)).not.toContain(".yaawn/personas/my-persona.md");
-    expect(result.removed).toContain(".yaawn/personas/yaawn-developer.md");
-    await expectMissing(fixture.project(".yaawn/personas/yaawn-developer.md"));
+    expect(displays(plan)).not.toContain('.yaawn/personas/my-persona.md');
+    expect(result.removed).toContain('.yaawn/personas/yaawn-developer.md');
+    await expectMissing(fixture.project('.yaawn/personas/yaawn-developer.md'));
     expect(
-      await readText(fixture.project(".yaawn/personas/my-persona.md")),
-    ).toBe("mine");
+      await readText(fixture.project('.yaawn/personas/my-persona.md')),
+    ).toBe('mine');
   });
 
-  it("rejects a target directory symlinked outside the project and leaves it untouched", async () => {
+  it('rejects a target directory symlinked outside the project and leaves it untouched', async () => {
     const fixture = await newFixture();
     const outside = await makeTempDir();
-    await writeFiles(outside, { "ISSUE_TEMPLATE/yaawn-bug.md": "bug" });
-    await fs.symlink(outside, fixture.project(".github"));
+    await writeFiles(outside, { 'ISSUE_TEMPLATE/yaawn-bug.md': 'bug' });
+    await fs.symlink(outside, fixture.project('.github'));
     await writeFiles(fixture.packageRoot, {
-      "github/ISSUE_TEMPLATE/yaawn-bug.md": "bug",
+      'github/ISSUE_TEMPLATE/yaawn-bug.md': 'bug',
     });
 
     await expect(
       planUninstall(fixture.config, fixture.packageRoot, fixture.projectRoot),
     ).rejects.toBeInstanceOf(PathEscapeError);
     expect(
-      await readText(path.join(outside, "ISSUE_TEMPLATE", "yaawn-bug.md")),
-    ).toBe("bug");
+      await readText(path.join(outside, 'ISSUE_TEMPLATE', 'yaawn-bug.md')),
+    ).toBe('bug');
   });
 });
 
-describe("applyUninstall", () => {
-  it("removes the shipped entries, prunes emptied directories and keeps user files", async () => {
+describe('applyUninstall', () => {
+  it('removes the shipped entries, prunes emptied directories and keeps user files', async () => {
     const fixture = await newUninstallFixture();
     const plan = await planUninstall(
       fixture.config,
@@ -594,33 +594,33 @@ describe("applyUninstall", () => {
 
     expect(result.removed).toHaveLength(4);
     expect(result.keptPlans).toBe(true);
-    expect(result.pruned).toEqual([".github/ISSUE_TEMPLATE"]);
+    expect(result.pruned).toEqual(['.github/ISSUE_TEMPLATE']);
     expect(
-      await readText(fixture.project(".yaawn/yaawn-definition-of-done.md")),
-    ).toBe("custom dod");
+      await readText(fixture.project('.yaawn/yaawn-definition-of-done.md')),
+    ).toBe('custom dod');
     expect(
-      await readText(fixture.project(".yaawn/yaawn-verification-commands.md")),
-    ).toBe("commands");
+      await readText(fixture.project('.yaawn/yaawn-verification-commands.md')),
+    ).toBe('commands');
     expect(
-      await readText(fixture.project(".yaawn/skills/my-skill/SKILL.md")),
-    ).toBe("mine");
+      await readText(fixture.project('.yaawn/skills/my-skill/SKILL.md')),
+    ).toBe('mine');
     expect(
-      await readText(fixture.project(".yaawn/skills/yaawn-old/SKILL.md")),
-    ).toBe("old");
+      await readText(fixture.project('.yaawn/skills/yaawn-old/SKILL.md')),
+    ).toBe('old');
     expect(
       await readText(
-        fixture.project(".yaawn/instructions/my-rules.instructions.md"),
+        fixture.project('.yaawn/instructions/my-rules.instructions.md'),
       ),
-    ).toBe("my rules");
-    expect(await readText(fixture.project(".yaawn/plans/issue-1.md"))).toBe(
-      "plan",
+    ).toBe('my rules');
+    expect(await readText(fixture.project('.yaawn/plans/issue-1.md'))).toBe(
+      'plan',
     );
     for (const kept of [
-      ".yaawn",
-      ".yaawn/hooks",
-      ".yaawn/skills",
-      ".yaawn/instructions",
-      ".github",
+      '.yaawn',
+      '.yaawn/hooks',
+      '.yaawn/skills',
+      '.yaawn/instructions',
+      '.github',
     ]) {
       expect((await fs.lstat(fixture.project(kept))).isDirectory()).toBe(true);
     }
@@ -629,10 +629,10 @@ describe("applyUninstall", () => {
     }
   });
 
-  it("removes a renamed file", async () => {
+  it('removes a renamed file', async () => {
     const fixture = await newUninstallFixture({ gitignoreRename: true });
     await writeFiles(fixture.projectRoot, {
-      ".yaawn/.gitignore": "yaawn-settings.json\n",
+      '.yaawn/.gitignore': 'yaawn-settings.json\n',
     });
     const plan = await planUninstall(
       fixture.config,
@@ -640,21 +640,21 @@ describe("applyUninstall", () => {
       fixture.projectRoot,
     );
 
-    expect(displays(plan)).toContain(".yaawn/.gitignore");
+    expect(displays(plan)).toContain('.yaawn/.gitignore');
 
     const result = await applyUninstall(plan);
 
-    expect(result.removed).toContain(".yaawn/.gitignore");
-    await expectMissing(fixture.project(".yaawn/.gitignore"));
-    expect(await readText(fixture.project(".yaawn/plans/issue-1.md"))).toBe(
-      "plan",
+    expect(result.removed).toContain('.yaawn/.gitignore');
+    await expectMissing(fixture.project('.yaawn/.gitignore'));
+    expect(await readText(fixture.project('.yaawn/plans/issue-1.md'))).toBe(
+      'plan',
     );
   });
 
-  it("keeps a directory standing in place of a renamed file", async () => {
+  it('keeps a directory standing in place of a renamed file', async () => {
     const fixture = await newUninstallFixture({ gitignoreRename: true });
     await writeFiles(fixture.projectRoot, {
-      ".yaawn/.gitignore/mine.txt": "mine",
+      '.yaawn/.gitignore/mine.txt': 'mine',
     });
 
     await applyUninstall(
@@ -665,16 +665,16 @@ describe("applyUninstall", () => {
       ),
     );
 
-    expect(await readText(fixture.project(".yaawn/.gitignore/mine.txt"))).toBe(
-      "mine",
+    expect(await readText(fixture.project('.yaawn/.gitignore/mine.txt'))).toBe(
+      'mine',
     );
   });
 
-  it("removes a symlinked entry without following it", async () => {
+  it('removes a symlinked entry without following it', async () => {
     const fixture = await newFixture();
     const outside = await makeTempDir();
-    await writeFiles(outside, { "SKILL.md": "shared" });
-    const link = fixture.project(".yaawn/skills/yaawn-a");
+    await writeFiles(outside, { 'SKILL.md': 'shared' });
+    const link = fixture.project('.yaawn/skills/yaawn-a');
     await fs.symlink(outside, link);
 
     await applyUninstall(
@@ -686,11 +686,11 @@ describe("applyUninstall", () => {
     );
 
     await expectMissing(link);
-    expect(await readText(path.join(outside, "SKILL.md"))).toBe("shared");
+    expect(await readText(path.join(outside, 'SKILL.md'))).toBe('shared');
   });
 });
 
-describe("planFileChanges and writeFileChanges", () => {
+describe('planFileChanges and writeFileChanges', () => {
   function roleChange(
     projectRoot: string,
     fileName: string,
@@ -698,46 +698,46 @@ describe("planFileChanges and writeFileChanges", () => {
   ): FileChangeInput {
     return {
       fileName: `roles/${fileName}`,
-      path: path.join(projectRoot, ".yaawn", "roles", fileName),
+      path: path.join(projectRoot, '.yaawn', 'roles', fileName),
       content,
       added: 1,
       createOnly: true,
     };
   }
 
-  it("creates the roles directory and writes each create-only change", async () => {
+  it('creates the roles directory and writes each create-only change', async () => {
     const projectRoot = await makeTempDir();
 
     const planned = planFileChanges(projectRoot, [
-      roleChange(projectRoot, "developer.role.md"),
+      roleChange(projectRoot, 'developer.role.md'),
     ]);
     const results = await writeFileChanges(projectRoot, planned);
 
     expect(planned).toEqual([
       {
-        fileName: "roles/developer.role.md",
-        destination: ".yaawn/roles/developer.role.md",
-        content: "# developer.role.md\n",
+        fileName: 'roles/developer.role.md',
+        destination: '.yaawn/roles/developer.role.md',
+        content: '# developer.role.md\n',
         added: 1,
         createOnly: true,
       },
     ]);
     expect(results).toEqual([
-      { fileName: "roles/developer.role.md", added: 1 },
+      { fileName: 'roles/developer.role.md', added: 1 },
     ]);
     expect(
       await readText(
-        path.join(projectRoot, ".yaawn", "roles", "developer.role.md"),
+        path.join(projectRoot, '.yaawn', 'roles', 'developer.role.md'),
       ),
-    ).toBe("# developer.role.md\n");
+    ).toBe('# developer.role.md\n');
   });
 
-  it("refuses a create-only change to an existing file before anything is written", async () => {
+  it('refuses a create-only change to an existing file before anything is written', async () => {
     const projectRoot = await makeTempDir();
-    await writeFiles(projectRoot, { ".yaawn/roles/developer.role.md": "mine" });
+    await writeFiles(projectRoot, { '.yaawn/roles/developer.role.md': 'mine' });
     const changes = [
-      roleChange(projectRoot, "tester.role.md"),
-      roleChange(projectRoot, "developer.role.md"),
+      roleChange(projectRoot, 'tester.role.md'),
+      roleChange(projectRoot, 'developer.role.md'),
     ];
 
     expect(() => planFileChanges(projectRoot, changes)).toThrow(
@@ -745,44 +745,44 @@ describe("planFileChanges and writeFileChanges", () => {
     );
     expect(
       await readText(
-        path.join(projectRoot, ".yaawn", "roles", "developer.role.md"),
+        path.join(projectRoot, '.yaawn', 'roles', 'developer.role.md'),
       ),
-    ).toBe("mine");
+    ).toBe('mine');
     await expectMissing(
-      path.join(projectRoot, ".yaawn", "roles", "tester.role.md"),
+      path.join(projectRoot, '.yaawn', 'roles', 'tester.role.md'),
     );
   });
 
-  it("refuses a create-only change to an existing directory", async () => {
+  it('refuses a create-only change to an existing directory', async () => {
     const projectRoot = await makeTempDir();
     await fs.mkdir(
-      path.join(projectRoot, ".yaawn", "roles", "developer.role.md"),
+      path.join(projectRoot, '.yaawn', 'roles', 'developer.role.md'),
       { recursive: true },
     );
 
     expect(() =>
       planFileChanges(projectRoot, [
-        roleChange(projectRoot, "developer.role.md"),
+        roleChange(projectRoot, 'developer.role.md'),
       ]),
     ).toThrow(FileChangeConflictError);
   });
 
-  it("names the clashing destination", async () => {
+  it('names the clashing destination', async () => {
     const projectRoot = await makeTempDir();
-    await writeFiles(projectRoot, { ".yaawn/roles/developer.role.md": "mine" });
+    await writeFiles(projectRoot, { '.yaawn/roles/developer.role.md': 'mine' });
 
     expect(() =>
       planFileChanges(projectRoot, [
-        roleChange(projectRoot, "developer.role.md"),
+        roleChange(projectRoot, 'developer.role.md'),
       ]),
-    ).toThrow("refusing to overwrite .yaawn/roles/developer.role.md");
+    ).toThrow('refusing to overwrite .yaawn/roles/developer.role.md');
   });
 
-  it("refuses two changes to the same destination regardless of case", async () => {
+  it('refuses two changes to the same destination regardless of case', async () => {
     const projectRoot = await makeTempDir();
     const changes = [
-      roleChange(projectRoot, "developer.role.md"),
-      roleChange(projectRoot, "Developer.role.md"),
+      roleChange(projectRoot, 'developer.role.md'),
+      roleChange(projectRoot, 'Developer.role.md'),
     ];
 
     expect(() => planFileChanges(projectRoot, changes)).toThrow(
@@ -790,32 +790,32 @@ describe("planFileChanges and writeFileChanges", () => {
     );
   });
 
-  it("refuses a create-only file that appeared since planning and keeps it", async () => {
+  it('refuses a create-only file that appeared since planning and keeps it', async () => {
     const projectRoot = await makeTempDir();
     const planned = planFileChanges(projectRoot, [
-      roleChange(projectRoot, "developer.role.md", "# Developer\n"),
+      roleChange(projectRoot, 'developer.role.md', '# Developer\n'),
     ]);
-    await writeFiles(projectRoot, { ".yaawn/roles/developer.role.md": "mine" });
+    await writeFiles(projectRoot, { '.yaawn/roles/developer.role.md': 'mine' });
 
     await expect(writeFileChanges(projectRoot, planned)).rejects.toBeInstanceOf(
       FileChangeConflictError,
     );
     expect(
       await readText(
-        path.join(projectRoot, ".yaawn", "roles", "developer.role.md"),
+        path.join(projectRoot, '.yaawn', 'roles', 'developer.role.md'),
       ),
-    ).toBe("mine");
+    ).toBe('mine');
   });
 
-  it("still overwrites a change that is not create-only", async () => {
+  it('still overwrites a change that is not create-only', async () => {
     const projectRoot = await makeTempDir();
     await writeFiles(projectRoot, {
-      ".yaawn/yaawn-definition-of-done.md": "# DoD\n",
+      '.yaawn/yaawn-definition-of-done.md': '# DoD\n',
     });
     const change = {
-      fileName: "yaawn-definition-of-done.md",
-      path: path.join(projectRoot, ".yaawn", "yaawn-definition-of-done.md"),
-      content: "# DoD\n- [ ] Docs\n",
+      fileName: 'yaawn-definition-of-done.md',
+      path: path.join(projectRoot, '.yaawn', 'yaawn-definition-of-done.md'),
+      content: '# DoD\n- [ ] Docs\n',
       added: 1,
     };
 
@@ -823,15 +823,15 @@ describe("planFileChanges and writeFileChanges", () => {
     await writeFileChanges(projectRoot, planned);
 
     expect(planned[0]?.createOnly).toBe(false);
-    expect(await readText(change.path)).toBe("# DoD\n- [ ] Docs\n");
+    expect(await readText(change.path)).toBe('# DoD\n- [ ] Docs\n');
   });
 
-  it("rejects a change outside the project", async () => {
+  it('rejects a change outside the project', async () => {
     const projectRoot = await makeTempDir();
     const outside = await makeTempDir();
     const change = {
-      ...roleChange(projectRoot, "x.role.md"),
-      path: path.join(outside, "x.role.md"),
+      ...roleChange(projectRoot, 'x.role.md'),
+      path: path.join(outside, 'x.role.md'),
     };
 
     expect(() => planFileChanges(projectRoot, [change])).toThrow(
@@ -839,39 +839,39 @@ describe("planFileChanges and writeFileChanges", () => {
     );
   });
 
-  it("rejects a roles directory symlinked outside the project", async () => {
+  it('rejects a roles directory symlinked outside the project', async () => {
     const projectRoot = await makeTempDir();
     const outside = await makeTempDir();
-    await fs.mkdir(path.join(projectRoot, ".yaawn"));
-    await fs.symlink(outside, path.join(projectRoot, ".yaawn", "roles"));
+    await fs.mkdir(path.join(projectRoot, '.yaawn'));
+    await fs.symlink(outside, path.join(projectRoot, '.yaawn', 'roles'));
 
     expect(() =>
       planFileChanges(projectRoot, [
-        roleChange(projectRoot, "developer.role.md"),
+        roleChange(projectRoot, 'developer.role.md'),
       ]),
     ).toThrow(PathEscapeError);
     expect(await fs.readdir(outside)).toEqual([]);
   });
 });
 
-describe("install with role files", () => {
-  it("writes the role files and leaves existing roles untouched", async () => {
+describe('install with role files', () => {
+  it('writes the role files and leaves existing roles untouched', async () => {
     const config = loadConfig(packageConfigRoot);
     const [packageRoot, projectRoot] = await Promise.all([
       makeTempDir(),
       makeTempDir(),
     ]);
     await writeFiles(packageRoot, {
-      "yaawn/yaawn-definition-of-done.md": "seed dod",
+      'yaawn/yaawn-definition-of-done.md': 'seed dod',
     });
     await writeFiles(projectRoot, {
-      ".yaawn/roles/tester.role.md": "# Tester\n",
+      '.yaawn/roles/tester.role.md': '# Tester\n',
     });
     const changes: FileChangeInput[] = [
       {
-        fileName: "roles/developer.role.md",
-        path: path.join(projectRoot, ".yaawn", "roles", "developer.role.md"),
-        content: "# Developer\n\n## Goals\n",
+        fileName: 'roles/developer.role.md',
+        path: path.join(projectRoot, '.yaawn', 'roles', 'developer.role.md'),
+        content: '# Developer\n\n## Goals\n',
         added: 1,
         createOnly: true,
       },
@@ -886,33 +886,33 @@ describe("install with role files", () => {
 
     expect(plan.sync.targets.flatMap((target) => target.removals)).toEqual([]);
     expect(result.changes).toEqual([
-      { fileName: "roles/developer.role.md", added: 1 },
+      { fileName: 'roles/developer.role.md', added: 1 },
     ]);
     expect(
       await readText(
-        path.join(projectRoot, ".yaawn", "roles", "tester.role.md"),
+        path.join(projectRoot, '.yaawn', 'roles', 'tester.role.md'),
       ),
-    ).toBe("# Tester\n");
+    ).toBe('# Tester\n');
     expect(
       await readText(
-        path.join(projectRoot, ".yaawn", "roles", "developer.role.md"),
+        path.join(projectRoot, '.yaawn', 'roles', 'developer.role.md'),
       ),
-    ).toBe("# Developer\n\n## Goals\n");
+    ).toBe('# Developer\n\n## Goals\n');
     expect(
       await readText(
-        path.join(projectRoot, ".yaawn", "yaawn-definition-of-done.md"),
+        path.join(projectRoot, '.yaawn', 'yaawn-definition-of-done.md'),
       ),
-    ).toBe("seed dod");
+    ).toBe('seed dod');
   });
 
-  it("writes no roles directory without role changes", async () => {
+  it('writes no roles directory without role changes', async () => {
     const config = loadConfig(packageConfigRoot);
     const [packageRoot, projectRoot] = await Promise.all([
       makeTempDir(),
       makeTempDir(),
     ]);
     await writeFiles(packageRoot, {
-      "yaawn/yaawn-definition-of-done.md": "seed dod",
+      'yaawn/yaawn-definition-of-done.md': 'seed dod',
     });
 
     await applyInstall(
@@ -924,22 +924,22 @@ describe("install with role files", () => {
       }),
     );
 
-    await expectMissing(path.join(projectRoot, ".yaawn", "roles"));
+    await expectMissing(path.join(projectRoot, '.yaawn', 'roles'));
   });
 
-  it("keeps the roles directory when the sync removes stale yaawn entries", async () => {
+  it('keeps the roles directory when the sync removes stale yaawn entries', async () => {
     const fixture = await newFixture();
     const base = fixture.config;
     const config = createConfig(base.settings, base.wizard, {
       syncTargets: base.tasks.syncTargets.map((target) =>
-        target.source === "yaawn"
-          ? { ...target, removeFirst: ["yaawn-*"] }
+        target.source === 'yaawn'
+          ? { ...target, removeFirst: ['yaawn-*'] }
           : target,
       ),
     });
     await writeFiles(fixture.projectRoot, {
-      ".yaawn/yaawn-stale.md": "stale",
-      ".yaawn/roles/developer.role.md": "# Developer\n",
+      '.yaawn/yaawn-stale.md': 'stale',
+      '.yaawn/roles/developer.role.md': '# Developer\n',
     });
 
     const plan = await planSync(
@@ -950,9 +950,9 @@ describe("install with role files", () => {
     );
     await applySync(plan);
 
-    expect(plan.targets[1]?.removals).toEqual([".yaawn/yaawn-stale.md"]);
+    expect(plan.targets[1]?.removals).toEqual(['.yaawn/yaawn-stale.md']);
     expect(
-      await readText(fixture.project(".yaawn/roles/developer.role.md")),
-    ).toBe("# Developer\n");
+      await readText(fixture.project('.yaawn/roles/developer.role.md')),
+    ).toBe('# Developer\n');
   });
 });

@@ -1,7 +1,7 @@
-import { rmSync } from "node:fs";
-import { filesToChange } from "./groups.js";
-import { checkRepair, takeRepairSnapshot } from "./repair-guard.js";
-import { recordOutOfIssue } from "./run-result.js";
+import { rmSync } from 'node:fs';
+import { filesToChange } from './groups.js';
+import { checkRepair, takeRepairSnapshot } from './repair-guard.js';
+import { recordOutOfIssue } from './run-result.js';
 import {
   type RepairVerdict,
   maxSessionFileBytes,
@@ -10,10 +10,10 @@ import {
   readSessionFile,
   repairVerdictPath,
   writeReportFile,
-} from "./session-files.js";
-import type { SessionHandle, SessionSpec } from "./session-specs.js";
-import { recordExitCode, runSession } from "./sessions.js";
-import type { Stage } from "./stages.js";
+} from './session-files.js';
+import type { SessionHandle, SessionSpec } from './session-specs.js';
+import { recordExitCode, runSession } from './sessions.js';
+import type { Stage } from './stages.js';
 
 // A repair session of the implement or fix stage, run under the repair
 // guard, and what its verdict means for the stage.
@@ -38,7 +38,7 @@ export function readSavedFile(path: string): string | null {
   try {
     return readSessionFile(path, maxSessionFileBytes);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
   }
 }
@@ -79,7 +79,7 @@ export async function runGuardedRepair(
     return { undone: false, verdict };
   }
   saved.forEach(({ path, content }) => putBack(path, content));
-  tail.push(`${spec.label} was undone: it ${guard.violations.join("; ")}`);
+  tail.push(`${spec.label} was undone: it ${guard.violations.join('; ')}`);
   return { undone: true, violations: guard.violations };
 }
 
@@ -87,7 +87,7 @@ export async function runGuardedRepair(
 // outside verdict names a cause beyond the project. Null lets the loop try
 // again: "repaired" and a missing or invalid verdict alike, since progress
 // decides.
-export type VerdictStop = "blocked" | "outside";
+export type VerdictStop = 'blocked' | 'outside';
 
 export function stopOnVerdict(
   verdict: RepairVerdict,
@@ -95,15 +95,15 @@ export function stopOnVerdict(
   subject: string,
   tail: string[],
 ): VerdictStop | null {
-  if (verdict.status === "blocked") {
+  if (verdict.status === 'blocked') {
     tail.push(
       `${stage} failed: ${subject} cannot pass — rework the plan: ${verdict.reason}`,
     );
-    return "blocked";
+    return 'blocked';
   }
-  if (verdict.status !== "outside") return null;
+  if (verdict.status !== 'outside') return null;
   tail.push(
     `${stage} failed: the repair of ${subject} found a cause outside the project: ${outsideCauseText(verdict)}`,
   );
-  return "outside";
+  return 'outside';
 }

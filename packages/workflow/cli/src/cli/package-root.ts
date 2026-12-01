@@ -1,7 +1,7 @@
-import { fileURLToPath } from "node:url";
+import { fileURLToPath } from 'node:url';
 
 /** This file compiles to dist/cli/, two levels below the package root. */
-const compiledDirToPackageRoot = "../../";
+const compiledDirToPackageRoot = '../../';
 
 /**
  * Returns the package root, which holds config/, agents/, yaawn/, github/

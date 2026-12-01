@@ -1,6 +1,6 @@
-import type { Dirent } from "node:fs";
-import { readdir, realpath, rm, rmdir, stat, unlink } from "node:fs/promises";
-import path from "node:path";
+import type { Dirent } from 'node:fs';
+import { readdir, realpath, rm, rmdir, stat, unlink } from 'node:fs/promises';
+import path from 'node:path';
 import {
   type Config,
   contain,
@@ -8,17 +8,17 @@ import {
   isSeedOnly,
   PROJECT_DIR,
   type SyncTarget,
-} from "../config/index.js";
+} from '../config/index.js';
 import {
   containEntry,
   lstatIfExists,
   pathExists,
   readSortedDir,
   toDisplayPath,
-} from "./fs-utils.js";
+} from './fs-utils.js';
 
 /** The project-relative directory holding the user's plans; uninstall never removes it. */
-export const PLANS_DIR = ".yaawn/plans";
+export const PLANS_DIR = '.yaawn/plans';
 
 /** One shipped, prefixed entry present in the project. */
 export interface UninstallEntry {
@@ -59,7 +59,7 @@ export interface UninstallResult {
 
 /** A failed removal; result lists everything removed before the failure. There is no rollback. */
 export class UninstallError extends Error {
-  override readonly name = "UninstallError";
+  override readonly name = 'UninstallError';
 
   constructor(
     readonly display: string,
@@ -188,7 +188,7 @@ class UninstallPlanner {
     if (!(await isDirectory(sourceDir))) {
       return;
     }
-    await this.walkPrefixed(index, target, sourceDir, "");
+    await this.walkPrefixed(index, target, sourceDir, '');
     for (const name of installedRenames(target)) {
       await this.addEntry(index, path.posix.join(target.target, name), true);
     }
@@ -201,9 +201,9 @@ class UninstallPlanner {
     relativeDir: string,
   ): Promise<void> {
     const dir =
-      relativeDir === ""
+      relativeDir === ''
         ? sourceDir
-        : path.join(sourceDir, ...relativeDir.split("/"));
+        : path.join(sourceDir, ...relativeDir.split('/'));
     for (const entry of (await readSortedDir(dir)) ?? []) {
       await this.visit(
         index,
@@ -260,7 +260,7 @@ class UninstallPlanner {
     const realParent = await realpath(path.dirname(destination));
     const key = path.join(realParent, path.posix.basename(relative));
     const viaSymlink =
-      realParent !== path.join(this.realProject, ...parentRelative.split("/"));
+      realParent !== path.join(this.realProject, ...parentRelative.split('/'));
     const entry: UninstallEntry = {
       path: destination,
       display: relative,
@@ -418,8 +418,8 @@ async function pruneEmptyDirs(
 
 function isStrictlyWithin(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate);
-  if (relative === "" || path.isAbsolute(relative)) {
+  if (relative === '' || path.isAbsolute(relative)) {
     return false;
   }
-  return relative !== ".." && !relative.startsWith(`..${path.sep}`);
+  return relative !== '..' && !relative.startsWith(`..${path.sep}`);
 }

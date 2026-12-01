@@ -1,7 +1,7 @@
-import path from "node:path";
-import process from "node:process";
+import path from 'node:path';
+import process from 'node:process';
 
-const PROJECT_ROOT_ENV = "INIT_CWD";
+const PROJECT_ROOT_ENV = 'INIT_CWD';
 
 /**
  * Prefers INIT_CWD, which npm sets to the directory npx was started in,
@@ -12,5 +12,5 @@ export function resolveProjectRoot(
   workingDirectory: string = process.cwd(),
 ): string {
   const initCwd = env[PROJECT_ROOT_ENV];
-  return path.resolve(initCwd !== undefined && initCwd !== "" ? initCwd : workingDirectory);
+  return path.resolve(initCwd !== undefined && initCwd !== '' ? initCwd : workingDirectory);
 }

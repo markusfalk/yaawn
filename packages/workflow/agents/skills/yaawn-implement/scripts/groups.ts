@@ -1,11 +1,11 @@
-import path from "node:path";
-import type { Issue } from "../../../lib/yaawn-issues.js";
+import path from 'node:path';
+import type { Issue } from '../../../lib/yaawn-issues.js';
 import {
   type LabelAction,
   groupLabel,
   isGroupLabel,
-} from "../../../lib/yaawn-labels.js";
-import { sectionContent } from "../../../lib/yaawn-markdown.js";
+} from '../../../lib/yaawn-labels.js';
+import { sectionContent } from '../../../lib/yaawn-markdown.js';
 
 // Lane and conflict planning: which lanes conflict, which can run together,
 // and which Yaawn: implementation-group label each ready lane issue carries. Pure —
@@ -32,7 +32,7 @@ export interface ImplementationGroup {
   issues: number[];
 }
 
-export const filesToChangeHeading = "Files to Change";
+export const filesToChangeHeading = 'Files to Change';
 const bulletPattern = /^[-*+]\s+(.*)$/;
 
 // --- lanes
@@ -42,17 +42,17 @@ export function laneIssueNumbers(lane: Lane): number[] {
 }
 
 function normalizedRepoPath(entry: string): string | null {
-  const raw = entry.replaceAll("`", "").trim();
+  const raw = entry.replaceAll('`', '').trim();
   if (!raw || path.posix.isAbsolute(raw) || path.win32.isAbsolute(raw)) return null;
-  if (raw.split(/[\\/]/).includes("..")) return null;
-  const normalized = path.posix.normalize(raw).replace(/\/+$/, "");
-  return normalized && normalized !== "." ? normalized : null;
+  if (raw.split(/[\\/]/).includes('..')) return null;
+  const normalized = path.posix.normalize(raw).replace(/\/+$/, '');
+  return normalized && normalized !== '.' ? normalized : null;
 }
 
 export function filesToChange(issue: Issue): FilesToChange {
   const result: FilesToChange = { files: [], invalid: [] };
   sectionContent(issue.body, filesToChangeHeading)
-    .split("\n")
+    .split('\n')
     .map((line) => line.trim())
     .filter(Boolean)
     .forEach((line) => {
@@ -220,10 +220,10 @@ export function labelActions(
     const current = groupLabelsOf(issueLabels.get(issue) ?? []);
     const removals = current
       .filter((label) => label !== wanted)
-      .map((label): LabelAction => ({ issue, label, kind: "remove" }));
+      .map((label): LabelAction => ({ issue, label, kind: 'remove' }));
     const additions: LabelAction[] = current.includes(wanted)
       ? []
-      : [{ issue, label: wanted, kind: "add" }];
+      : [{ issue, label: wanted, kind: 'add' }];
     return [...removals, ...additions];
   });
 }

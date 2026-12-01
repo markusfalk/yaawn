@@ -1,6 +1,6 @@
-import { expect } from "vitest";
-import type { Prompts, SelectChoice } from "../wizard/index.js";
-import { acceptingPrompts } from "./run.test-harness.js";
+import { expect } from 'vitest';
+import type { Prompts, SelectChoice } from '../wizard/index.js';
+import { acceptingPrompts } from './run.test-harness.js';
 
 // Shared by the metrics tests: run log lines, report readers and a scripted
 // issue picker.
@@ -11,24 +11,24 @@ export const quittingPicker: Prompts = {
   select: async <Value>(config: { choices: readonly SelectChoice<Value>[] }) => {
     const quit = config.choices.at(-1);
     if (quit === undefined) {
-      throw new Error("select without choices");
+      throw new Error('select without choices');
     }
     return quit.value;
   },
 };
 
-export const METRICS_LOG = ".yaawn/metrics/runs/yaawn-1.jsonl";
+export const METRICS_LOG = '.yaawn/metrics/runs/yaawn-1.jsonl';
 
 /** One logged implement run with the given sessions. */
 export function runLine(fields: Readonly<Record<string, unknown>>): string {
   return JSON.stringify({
-    timestamp: "2026-11-06T08:12:44.123Z",
+    timestamp: '2026-11-06T08:12:44.123Z',
     issue: 106,
-    step: "implement",
-    state: "done",
-    agent: "claude",
-    worktree: "/path/yaawn-106-slug",
-    branch: "yaawn/106-slug",
+    step: 'implement',
+    state: 'done',
+    agent: 'claude',
+    worktree: '/path/yaawn-106-slug',
+    branch: 'yaawn/106-slug',
     sessions: [],
     ...fields,
   });
@@ -40,7 +40,7 @@ export function usageRunLine(issue: number, fields: Readonly<Record<string, unkn
     issue,
     sessions: [
       {
-        session: "overnight-session-1",
+        session: 'overnight-session-1',
         usage: { allAgents: { inputTokens: 2000, cachedTokens: 500, outputTokens: 100 } },
         peakContext: null,
       },
@@ -64,27 +64,27 @@ export function usageSession(
 
 /** The lines of the report from the heading that starts with title up to the next blank line. */
 export function reportSection(stdout: string, title: string): readonly string[] {
-  const lines = stdout.split("\n");
+  const lines = stdout.split('\n');
   const start = lines.findIndex((line) => line.startsWith(title));
   expect(start).toBeGreaterThanOrEqual(0);
-  const end = lines.findIndex((line, index) => index > start && line === "");
+  const end = lines.findIndex((line, index) => index > start && line === '');
   return lines.slice(start, end === -1 ? undefined : end);
 }
 
 /** The lines of the limit check that list a session: after its header, up to the next blank line. */
 export function limitCheckLines(stdout: string): readonly string[] {
-  const lines = stdout.split("\n");
-  const title = lines.findIndex((line) => line.startsWith("Peak context vs. limit"));
-  expect(lines[title + 3]).toBe("");
-  const end = lines.findIndex((line, index) => index > title + 3 && line === "");
+  const lines = stdout.split('\n');
+  const title = lines.findIndex((line) => line.startsWith('Peak context vs. limit'));
+  expect(lines[title + 3]).toBe('');
+  const end = lines.findIndex((line, index) => index > title + 3 && line === '');
   return lines.slice(title + 4, end === -1 ? undefined : end);
 }
 
 /** The only line of stdout that contains text. */
 export function lineWith(stdout: string, text: string): string {
-  const lines = stdout.split("\n").filter((line) => line.includes(text));
+  const lines = stdout.split('\n').filter((line) => line.includes(text));
   expect(lines).toHaveLength(1);
-  return lines[0] ?? "";
+  return lines[0] ?? '';
 }
 
 /** The limit mark and the gap after it in front of every issue option's name. */
@@ -136,6 +136,6 @@ export function scriptedPicker(answers: readonly string[], calls: PickerCall[]):
 /** The local date and time of an ISO timestamp as YYYY-MM-DD HH:MM. */
 export function localMinute(timestamp: string): string {
   const date = new Date(timestamp);
-  const two = (value: number): string => String(value).padStart(2, "0");
+  const two = (value: number): string => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`;
 }

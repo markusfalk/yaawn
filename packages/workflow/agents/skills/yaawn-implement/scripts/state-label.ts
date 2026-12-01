@@ -1,12 +1,12 @@
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
   type PipelineStep,
   type StateMove,
   isPipelineStep,
   moveStateLabel,
   pipelineSteps,
-} from "../../../lib/yaawn-labels.js";
+} from '../../../lib/yaawn-labels.js';
 
 // Moves an issue's state label for a step the model runs from a SKILL.md.
 // Name the step that just finished to move the label forward, or `back <step>`
@@ -18,11 +18,11 @@ import {
 // Usage: state-label.ts <issue> <step>
 //        state-label.ts <issue> back <step>
 
-const stepChoices = pipelineSteps.join("|");
+const stepChoices = pipelineSteps.join('|');
 const usage = [
   `usage: state-label.ts <issue> <${stepChoices}>`,
   `       state-label.ts <issue> back <${stepChoices}>`,
-].join("\n");
+].join('\n');
 
 const issuePattern = /^[1-9]\d*$/;
 
@@ -43,7 +43,7 @@ const parseStep = (value: string | undefined): PipelineStep | null =>
 const parseMove = (args: readonly string[]): StateMove | null => {
   const [first, second, ...extra] = args;
   if (extra.length > 0) return null;
-  if (first === "back") {
+  if (first === 'back') {
     const back = parseStep(second);
     return back === null ? null : { back };
   }

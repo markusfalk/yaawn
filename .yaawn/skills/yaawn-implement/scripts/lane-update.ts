@@ -1,12 +1,12 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import path from "node:path";
-import type { Readable } from "node:stream";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
-import { drainOutput } from "../../../lib/yaawn-processes.js";
-import { withoutControlCharacters } from "../../../lib/yaawn-step-push.js";
-import { mainCopy } from "../../../lib/yaawn-worktrees.js";
-import { stillBehindLine } from "./issue-worktree.js";
-import type { LaneRun } from "./parallel.js";
+import { type ChildProcess, spawn } from 'node:child_process';
+import path from 'node:path';
+import type { Readable } from 'node:stream';
+import { errorMessage } from '../../../lib/yaawn-errors.js';
+import { drainOutput } from '../../../lib/yaawn-processes.js';
+import { withoutControlCharacters } from '../../../lib/yaawn-step-push.js';
+import { mainCopy } from '../../../lib/yaawn-worktrees.js';
+import { stillBehindLine } from './issue-worktree.js';
+import type { LaneRun } from './parallel.js';
 
 // The lane-start update: before a lane is spawned, the main copy's
 // `issue-worktree.ts <issue> --update --step implement --unattended` brings
@@ -24,19 +24,19 @@ export interface LaneUpdate {
   stdoutCut?: true;
 }
 
-const issueWorktreeScript = ".yaawn/skills/yaawn-implement/scripts/issue-worktree.ts";
+const issueWorktreeScript = '.yaawn/skills/yaawn-implement/scripts/issue-worktree.ts';
 
 // The main copy's script, never the worktree's: the worktree's code is what
 // the update is about to change.
 export function laneUpdateArgs(issue: number, mainCopyDir: string): string[] {
   return [
-    "tsx",
+    'tsx',
     path.resolve(mainCopyDir, issueWorktreeScript),
     String(issue),
-    "--update",
-    "--step",
-    "implement",
-    "--unattended",
+    '--update',
+    '--step',
+    'implement',
+    '--unattended',
   ];
 }
 
@@ -55,17 +55,17 @@ const cleaned = (line: string, limit: number): string =>
   withoutControlCharacters(line).trim().slice(0, limit);
 
 const linesOf = (text: string): string[] =>
-  text.split("\n").map((line) => cleaned(line, maxLineLength)).filter(Boolean);
+  text.split('\n').map((line) => cleaned(line, maxLineLength)).filter(Boolean);
 
-const isMainLine = (line: string): boolean => line.startsWith("main: ");
+const isMainLine = (line: string): boolean => line.startsWith('main: ');
 
-export const isStillBehindLine = (line: string): boolean => line.startsWith("main: still behind");
+export const isStillBehindLine = (line: string): boolean => line.startsWith('main: still behind');
 
-const failPrefix = "FAIL ";
+const failPrefix = 'FAIL ';
 
 const exitReason = (code: number | null): string =>
   code === null
-    ? "lane-start update ended without an exit code"
+    ? 'lane-start update ended without an exit code'
     : `lane-start update exited with code ${code}`;
 
 // The most specific reason the update names: why it could not start, its
@@ -80,10 +80,10 @@ function failedUpdateWhy(update: LaneUpdate): string {
   return cleaned(reason, maxReasonLength);
 }
 
-const fileCount = (count: number): string => (count === 1 ? "1 more settled file" : `${count} more settled files`);
+const fileCount = (count: number): string => (count === 1 ? '1 more settled file' : `${count} more settled files`);
 
 const cutCount = (omitted: number): string =>
-  omitted === 0 ? "more settled files" : `at least ${fileCount(omitted)}`;
+  omitted === 0 ? 'more settled files' : `at least ${fileCount(omitted)}`;
 
 // The line that stands for the main lines a cap dropped, or null when none
 // was; every settled file stays listed in the merge commit's message.
@@ -111,20 +111,20 @@ interface BoundedOutput {
 
 // A cut stream keeps only its complete lines: a line cut short could name
 // a file that is not the one settled.
-const completeLines = (text: string): string => text.slice(0, text.lastIndexOf("\n") + 1);
+const completeLines = (text: string): string => text.slice(0, text.lastIndexOf('\n') + 1);
 
 function boundedOutput(stream: Readable | null): () => BoundedOutput {
   const chunks: Buffer[] = [];
   let size = 0;
   let cut = false;
-  stream?.on("data", (chunk: Buffer) => {
+  stream?.on('data', (chunk: Buffer) => {
     const kept = chunk.subarray(0, Math.max(0, maxOutputBytes - size));
     cut ||= kept.length < chunk.length;
     chunks.push(kept);
     size += kept.length;
   });
   return () => {
-    const text = Buffer.concat(chunks).toString("utf-8");
+    const text = Buffer.concat(chunks).toString('utf-8');
     return { text: cut ? completeLines(text) : text, cut };
   };
 }
@@ -145,11 +145,11 @@ export const updatedRunOf = (child: ChildProcess): LaneRun | undefined =>
 // No shell: the arguments go to npx as an array. Detached, so the child
 // leads a process group the launcher can stop as a whole.
 function startUpdate(run: LaneRun, mainCopyDir: string): ChildProcess {
-  const child = spawn("npx", laneUpdateArgs(run.lane.issue, mainCopyDir), {
+  const child = spawn('npx', laneUpdateArgs(run.lane.issue, mainCopyDir), {
     cwd: mainCopyDir,
     detached: true,
-    env: { ...process.env, NO_COLOR: "1" },
-    stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, NO_COLOR: '1' },
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
   groupLeaders.set(child, run);
   return child;
@@ -157,8 +157,8 @@ function startUpdate(run: LaneRun, mainCopyDir: string): ChildProcess {
 
 const notStarted = (error: unknown): LaneUpdate => ({
   code: null,
-  stdout: "",
-  stderr: "",
+  stdout: '',
+  stderr: '',
   failure: errorMessage(error),
 });
 
@@ -193,8 +193,8 @@ export function updateLane(
         ...(out.cut ? { stdoutCut: true as const } : {}),
       });
     };
-    child.on("error", (error) => settle(null, error.message));
-    child.on("exit", (code) => {
+    child.on('error', (error) => settle(null, error.message));
+    child.on('exit', (code) => {
       void drainOutput(child).then(() => settle(code));
     });
   });

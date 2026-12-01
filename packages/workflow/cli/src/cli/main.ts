@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-import process from "node:process";
+import process from 'node:process';
 
-import { runGh } from "../metrics/outcomes.js";
-import { installProcessSafetyNet } from "./errors.js";
-import { run } from "./run.js";
-import { isInteractive } from "./terminal.js";
+import { runGh } from '../metrics/outcomes.js';
+import { installProcessSafetyNet } from './errors.js';
+import { run } from './run.js';
+import { isInteractive } from './terminal.js';
 
 installProcessSafetyNet(process.stderr);
 

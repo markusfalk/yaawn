@@ -1,28 +1,28 @@
-import { existsSync, mkdirSync, realpathSync, rmSync } from "node:fs";
-import path from "node:path";
-import { agentNames } from "../../../lib/yaawn-agents.js";
-import { errorMessage, firstLine } from "../../../lib/yaawn-errors.js";
-import { succeeds } from "../../../lib/yaawn-gh.js";
-import { git, gitErrorReason } from "../../../lib/yaawn-git.js";
+import { existsSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import { agentNames } from '../../../lib/yaawn-agents.js';
+import { errorMessage, firstLine } from '../../../lib/yaawn-errors.js';
+import { succeeds } from '../../../lib/yaawn-gh.js';
+import { git, gitErrorReason } from '../../../lib/yaawn-git.js';
 import {
   type Issue,
   isDone,
   resolveTargets,
-} from "../../../lib/yaawn-issues.js";
-import { moveStateLabel, removeGroupLabels } from "../../../lib/yaawn-labels.js";
+} from '../../../lib/yaawn-issues.js';
+import { moveStateLabel, removeGroupLabels } from '../../../lib/yaawn-labels.js';
 import {
   type MainMergeLane,
   filesInOneLine,
-} from "../../../lib/yaawn-main-merge.js";
-import { plansDir, progressPath } from "../../../lib/yaawn-paths.js";
+} from '../../../lib/yaawn-main-merge.js';
+import { plansDir, progressPath } from '../../../lib/yaawn-paths.js';
 import {
   type LeftoverSession,
   findLeftoverAgentSessions,
-} from "../../../lib/yaawn-processes.js";
+} from '../../../lib/yaawn-processes.js';
 import {
   checkWorktree,
   type WorktreeCheck,
-} from "../../../lib/yaawn-worktree-check.js";
+} from '../../../lib/yaawn-worktree-check.js';
 import {
   classifyRemoval,
   readRemovalFacts,
@@ -31,7 +31,7 @@ import {
   type RemovalFacts,
   removeIssueWorktree,
   type WorktreeRemoval,
-} from "../../../lib/yaawn-worktree-removal.js";
+} from '../../../lib/yaawn-worktree-removal.js';
 import {
   allPassed,
   clearEarlierRun,
@@ -53,12 +53,12 @@ import {
   summaryPath,
   verifyOvernightPath,
   writeSummary,
-} from "../../../lib/yaawn-verification.js";
+} from '../../../lib/yaawn-verification.js';
 import {
   currentToplevel,
   uncommittedChanges,
-} from "../../../lib/yaawn-worktrees.js";
-import { saveCriteriaTicks } from "./criteria-ticks.js";
+} from '../../../lib/yaawn-worktrees.js';
+import { saveCriteriaTicks } from './criteria-ticks.js';
 import {
   assignIfUnassigned,
   createPullRequest,
@@ -70,27 +70,27 @@ import {
   readPushedState,
   readVerifyResult,
   recordPullRequestOutcome,
-} from "./pull-request.js";
-import { issueMetricsLogPath } from "../../yaawn-implement/scripts/metrics.js";
+} from './pull-request.js';
+import { issueMetricsLogPath } from '../../yaawn-implement/scripts/metrics.js';
 import {
   type MetricsPush,
   recoverPendingMetrics,
-} from "../../yaawn-implement/scripts/metrics-commit.js";
+} from '../../yaawn-implement/scripts/metrics-commit.js';
 import {
   type MainResolution,
   type MainUpdate,
   abortMainConflict,
   resolveMainConflict,
   updateFromMain,
-} from "./main-update.js";
-import { verificationOpensPullRequest } from "./settings.js";
+} from './main-update.js';
+import { verificationOpensPullRequest } from './settings.js';
 
 export type {
   StepState,
   Suite,
   SuiteResult,
   SuiteState,
-} from "../../../lib/yaawn-verification.js";
+} from '../../../lib/yaawn-verification.js';
 export {
   parseCommand,
   parseStepStates,
@@ -98,7 +98,7 @@ export {
   stepResultLine,
   stepStatesPath,
   suiteResults,
-} from "../../../lib/yaawn-verification.js";
+} from '../../../lib/yaawn-verification.js';
 
 export interface WorktreeSwitch {
   check: (
@@ -129,10 +129,10 @@ export interface WorktreeRemover extends RemovalProbe {
 
 const suitesSetupHint = `set them up with \`npx @yaawn/workflow\` or edit ${suitesPath}`;
 const usage =
-  "Usage: npx tsx .yaawn/skills/yaawn-verify/scripts/verify.ts <preflight|resolve-main|abort-main|step|summary|finish|clear-criteria|reset-group-labels|remove-worktree> <issue> [<step>]";
-const removalLinePrefix = "worktree removal:";
+  'Usage: npx tsx .yaawn/skills/yaawn-verify/scripts/verify.ts <preflight|resolve-main|abort-main|step|summary|finish|clear-criteria|reset-group-labels|remove-worktree> <issue> [<step>]';
+const removalLinePrefix = 'worktree removal:';
 export const pullRequestNotEnabledNotice =
-  "pull request creation is not enabled — enable it by re-running `npx @yaawn/workflow`";
+  'pull request creation is not enabled — enable it by re-running `npx @yaawn/workflow`';
 const shellSafeArgument = /^[\w@%+=:,./-]+$/;
 const positiveInteger = /^[1-9]\d*$/;
 
@@ -141,7 +141,7 @@ export const runActivePattern = (issue: number): string =>
   `yaawn-verify/scripts/verify.ts step ${issue} `;
 
 function isRunActive(issue: number): Promise<boolean> {
-  return succeeds("pgrep", ["-f", runActivePattern(issue)]);
+  return succeeds('pgrep', ['-f', runActivePattern(issue)]);
 }
 
 const gitWorktreeRemover: WorktreeRemover = {
@@ -155,11 +155,11 @@ const gitWorktreeRemover: WorktreeRemover = {
 
 async function toolFailures(issue: number): Promise<string[]> {
   const [authenticated, runActive] = await Promise.all([
-    succeeds("gh", ["auth", "status"]),
+    succeeds('gh', ['auth', 'status']),
     isRunActive(issue),
   ]);
   const checks: [string, boolean][] = [
-    ["gh not authenticated", authenticated],
+    ['gh not authenticated', authenticated],
     [`verification run already active for #${issue}`, !runActive],
   ];
   return checks.filter(([, ok]) => !ok).map(([failure]) => failure);
@@ -177,7 +177,7 @@ function executionFailures({ number }: Issue): string[] {
 }
 
 function printTargets(targets: Issue[]): void {
-  console.log("targets:");
+  console.log('targets:');
   targets.forEach(({ number, title }) =>
     console.log(`  #${number} ${title} — ${progressPath(number)}`),
   );
@@ -217,11 +217,11 @@ export function worktreeCheckPasses(
     path: target,
     message,
   } = worktreeSwitch.check(number, labels, title);
-  if (status === "fail" || target === null) {
+  if (status === 'fail' || target === null) {
     printFailures([message]);
     return false;
   }
-  console.log(`${status === "warn" ? "WARN" : "worktree:"} ${message}`);
+  console.log(`${status === 'warn' ? 'WARN' : 'worktree:'} ${message}`);
   worktreeSwitch.chdir(target);
   return true;
 }
@@ -240,21 +240,21 @@ const laneOf = (issue: number): MainMergeLane => ({
   issue,
 });
 
-type MainConflict = Extract<MainUpdate, { kind: "conflict" }>;
-type MainNotMerged = Extract<MainUpdate, { kind: "not-merged" }>;
-type MainGate = "go" | "stop";
+type MainConflict = Extract<MainUpdate, { kind: 'conflict' }>;
+type MainNotMerged = Extract<MainUpdate, { kind: 'not-merged' }>;
+type MainGate = 'go' | 'stop';
 
-const checksAgain = "finish checks again before the pull request";
+const checksAgain = 'finish checks again before the pull request';
 
-function mergeNote(merge: MainConflict["merge"]): string {
-  if (merge === "waiting") return "; the merge waits in the issue's worktree";
-  if (merge.kind === "aborted") return "; the merge was aborted";
+function mergeNote(merge: MainConflict['merge']): string {
+  if (merge === 'waiting') return "; the merge waits in the issue's worktree";
+  if (merge.kind === 'aborted') return '; the merge was aborted';
   return `; the merge could not be aborted: ${merge.reason}`;
 }
 
 function pushNote({ pushed, failure }: MetricsPush): string {
-  if (pushed) return "and pushed it";
-  return failure === null ? "but did not push it" : `but did not push it: ${failure}`;
+  if (pushed) return 'and pushed it';
+  return failure === null ? 'but did not push it' : `but did not push it: ${failure}`;
 }
 
 const conflictLine = ({ main, files, merge }: MainConflict, hint: string): string =>
@@ -268,17 +268,17 @@ const notMerged = ({ main, reason }: MainNotMerged): string =>
 // kept for the session to resolve; an operation in progress stops it too;
 // anything else warns, and finish checks again.
 function mainUpdateBeforeVerification(issue: number): MainGate {
-  const update = updateFromMain(laneOf(issue), "keep");
+  const update = updateFromMain(laneOf(issue), 'keep');
   switch (update.kind) {
-    case "up-to-date":
-      return "go";
-    case "merged":
+    case 'up-to-date':
+      return 'go';
+    case 'merged':
       console.log(
         `main: merged ${update.main} into the issue's branch ${pushNote(update.push)} — the verification runs on the merged code`,
       );
-      return "go";
-    case "conflict":
-      if (update.merge === "waiting")
+      return 'go';
+    case 'conflict':
+      if (update.merge === 'waiting')
         console.log(
           `CONFLICT ${conflictLine(update, `resolve the conflicts, then run verify.ts resolve-main ${issue}`)}`,
         );
@@ -289,19 +289,19 @@ function mainUpdateBeforeVerification(issue: number): MainGate {
             `merge ${update.main} into the issue's branch by hand, resolve the conflicts, commit and push, then run /yaawn-verify ${issue} again`,
           ),
         ]);
-      return "stop";
-    case "not-checked":
+      return 'stop';
+    case 'not-checked':
       console.log(`WARN main not checked: ${update.reason} — ${checksAgain}`);
-      return "go";
-    case "not-merged":
+      return 'go';
+    case 'not-merged':
       if (update.inProgress) {
         printFailures([
           `${notMerged(update)} — a merge, rebase, or cherry-pick is in progress in the issue's worktree; finish or abort it, then run again`,
         ]);
-        return "stop";
+        return 'stop';
       }
       console.log(`WARN ${notMerged(update)} — ${checksAgain}`);
-      return "go";
+      return 'go';
   }
 }
 
@@ -311,15 +311,15 @@ function mainUpdateBeforeVerification(issue: number): MainGate {
 // Either way the verification no longer counts and finish stops. Fails
 // closed.
 function mainUpdateBeforePullRequest(issue: number): string[] {
-  const update = updateFromMain(laneOf(issue), "abort");
+  const update = updateFromMain(laneOf(issue), 'abort');
   switch (update.kind) {
-    case "up-to-date":
+    case 'up-to-date':
       return [];
-    case "not-checked":
+    case 'not-checked':
       return [`main not checked: ${update.reason} — fix the cause, then run finish again`];
-    case "not-merged":
+    case 'not-merged':
       return [`${notMerged(update)} — fix the cause, then run finish again`];
-    case "conflict":
+    case 'conflict':
       forgetVerification(issue);
       return [
         conflictLine(
@@ -327,7 +327,7 @@ function mainUpdateBeforePullRequest(issue: number): string[] {
           `run /yaawn-verify ${issue} again: its pre-flight merges ${update.main} again and resolves the conflicts`,
         ),
       ];
-    case "merged":
+    case 'merged':
       forgetVerification(issue);
       return [
         `merged ${update.main} into the issue's branch ${pushNote(update.push)} — the verification ran on the code before the merge; run /yaawn-verify ${issue} again`,
@@ -336,7 +336,7 @@ function mainUpdateBeforePullRequest(issue: number): string[] {
 }
 
 const overnightMismatchNotice =
-  "overnight verification does not match this code — the commands run live";
+  'overnight verification does not match this code — the commands run live';
 
 // What the overnight record of the issue says about this code: skip the
 // commands (passed), stop (failed), or run live (no record, a mismatch, or
@@ -352,7 +352,7 @@ function overnightVerificationFailures(
     console.log(overnightMismatchNotice);
     return [];
   }
-  if (record.outcome === "failed") {
+  if (record.outcome === 'failed') {
     return [
       `overnight verification failed — relaunch /yaawn-implement ${issue}`,
     ];
@@ -366,14 +366,14 @@ function overnightVerificationFailures(
     console.log(
       stepResultLine(
         index + 1,
-        "passed",
+        'passed',
         oneLine(suite.command),
         logPath(issue, suite.name),
       ),
     ),
   );
   console.log(
-    "overnight verification passed on this code — no command runs; go straight to the manual checks",
+    'overnight verification passed on this code — no command runs; go straight to the manual checks',
   );
   return [];
 }
@@ -394,8 +394,8 @@ export async function preflight(
   printTargets(targets);
   const suites = loadSuites();
   printSuites(suites);
-  const main = failures.length === 0 ? mainUpdateBeforeVerification(parent) : "go";
-  if (main === "go") {
+  const main = failures.length === 0 ? mainUpdateBeforeVerification(parent) : 'go';
+  if (main === 'go') {
     const overnightFailures = overnightVerificationFailures(parent, suites);
     const onlyOvernightFailed =
       failures.length === 0 && overnightFailures.length > 0;
@@ -404,7 +404,7 @@ export async function preflight(
   }
   printFailures(failures);
   await printUncommittedChanges();
-  return failures.length === 0 && main === "go";
+  return failures.length === 0 && main === 'go';
 }
 
 export function stepRefusal(
@@ -416,7 +416,7 @@ export function stepRefusal(
     return `step ${step} is out of range — ${suitesPath} configures ${suiteCount} command(s)`;
   }
   const earlier = Array.from({ length: step - 1 }, (_, index) => index + 1);
-  const notPassed = earlier.find((number) => states.get(number) !== "passed");
+  const notPassed = earlier.find((number) => states.get(number) !== 'passed');
   return notPassed === undefined
     ? null
     : `step ${step} refused — ${stepName(notPassed)} has not passed`;
@@ -442,13 +442,13 @@ export async function step(
   const { name, command } = suites[stepNumber - 1];
   const log = logPath(issue, name);
   const outcome = await runCommandToLog(command, log);
-  if (outcome === "interrupted") {
+  if (outcome === 'interrupted') {
     printFailures([`${name} interrupted — nothing recorded`]);
     return false;
   }
   recordStep(issue, stepNumber, outcome);
   console.log(stepResultLine(stepNumber, outcome, command, log));
-  return outcome === "passed";
+  return outcome === 'passed';
 }
 
 function printSummary(issue: number, results: SuiteResult[]): void {
@@ -456,7 +456,7 @@ function printSummary(issue: number, results: SuiteResult[]): void {
     console.log(`${suite.name} ${state} — ${suite.command}`),
   );
   console.log(
-    `Result: ${allPassed(results) ? "passed" : "failed"} — ${summaryPath(issue)}`,
+    `Result: ${allPassed(results) ? 'passed' : 'failed'} — ${summaryPath(issue)}`,
   );
 }
 
@@ -481,19 +481,19 @@ export async function summary(
   const passed = allPassed(results);
   if (!passed) {
     await clearCriteriaOrWarn(issue);
-    await moveStateLabel(issue, { back: "implement" });
+    await moveStateLabel(issue, { back: 'implement' });
   }
   return passed;
 }
 
 export async function clearCriteriaOrWarn(issue: number): Promise<void> {
-  const warning = await saveCriteriaTicks(issue, "clear");
+  const warning = await saveCriteriaTicks(issue, 'clear');
   if (warning !== null) console.log(warning);
 }
 
 function summaryGuardFailures(issue: number): string[] {
   if (loadSuites().length === 0) return [];
-  return readVerifyResult(summaryPath(issue)) === "passed"
+  return readVerifyResult(summaryPath(issue)) === 'passed'
     ? []
     : [
         `no passing verification for #${issue} in ${summaryPath(issue)} — run the verification first`,
@@ -531,7 +531,7 @@ async function openOrFindPullRequest(issue: number): Promise<void> {
   const url =
     existing ?? (await createPullRequest(issue, branch, await defaultBranch()));
   console.log(
-    `${existing ? "pull request already open" : "pull request opened"}: ${url}`,
+    `${existing ? 'pull request already open' : 'pull request opened'}: ${url}`,
   );
   if (existing) await assignOrWarn(existing);
   await recordOutcomeOrWarn(issue, url, branch);
@@ -572,7 +572,7 @@ function printOutcomeCommit(logPath: string, { pushed, failure }: MetricsPush): 
     console.log(`pull request outcome recorded, committed and pushed: ${logPath}`);
     return;
   }
-  const reason = failure === null ? "" : ` — ${failure}`;
+  const reason = failure === null ? '' : ` — ${failure}`;
   console.log(
     `WARN pull request outcome not committed and pushed: ${logPath}${reason} — the worktree removal stays blocked until a finish run pushes it`,
   );
@@ -581,14 +581,14 @@ function printOutcomeCommit(logPath: string, { pushed, failure }: MetricsPush): 
 // Both only warn: the pull request is already open, so a label failure never
 // fails the finish.
 async function removeWorkflowLabels(issue: number): Promise<void> {
-  await moveStateLabel(issue, { finished: "verify" });
+  await moveStateLabel(issue, { finished: 'verify' });
   await removeGroupLabels(issue);
 }
 
 const errorReason = (error: unknown): string => firstLine(errorMessage(error));
 
 const staysBecause = (reason: string): RemovalEligibility => ({
-  kind: "stays",
+  kind: 'stays',
   reason,
 });
 
@@ -622,7 +622,7 @@ export function removalEligibility(
 }
 
 function printRemovalOffer(eligibility: RemovalEligibility): void {
-  if (eligibility.kind === "stays") {
+  if (eligibility.kind === 'stays') {
     console.log(`${removalLinePrefix} stays — ${eligibility.reason}`);
     return;
   }
@@ -653,7 +653,7 @@ export async function finish(
     printFailures(failures);
     return false;
   }
-  const tickWarning = await saveCriteriaTicks(issue, "tick");
+  const tickWarning = await saveCriteriaTicks(issue, 'tick');
   if (tickWarning !== null) console.log(tickWarning);
   if (opensPullRequest()) await openOrFindPullRequest(issue);
   else console.log(pullRequestNotEnabledNotice);
@@ -672,19 +672,19 @@ const untickedCriteriaKeepWorktree = (issue: number): RemovalEligibility =>
   );
 
 function resolutionFailure(
-  resolution: Exclude<MainResolution, { kind: "resolved" }>,
+  resolution: Exclude<MainResolution, { kind: 'resolved' }>,
 ): string {
-  const stillWaits = "the merge still waits";
+  const stillWaits = 'the merge still waits';
   switch (resolution.kind) {
-    case "none":
-      return "no merge with main waits for its conflicts to be resolved — run pre-flight again";
-    case "markers-remain":
+    case 'none':
+      return 'no merge with main waits for its conflicts to be resolved — run pre-flight again';
+    case 'markers-remain':
       return `conflict markers remain in ${filesInOneLine(resolution.files)} — ${stillWaits}`;
-    case "other-files-changed":
+    case 'other-files-changed':
       return `the resolution changed other files: ${filesInOneLine(resolution.files)} — change only the conflicted files; ${stillWaits}`;
-    case "unreadable":
+    case 'unreadable':
       return `could not read ${filesInOneLine(resolution.files)} — ${stillWaits}`;
-    case "failed":
+    case 'failed':
       return `the merge commit failed: ${resolution.reason}`;
   }
 }
@@ -698,7 +698,7 @@ export async function resolveMain(
   if (!worktreeCheckPasses((await resolveTargets(issue))[0], worktreeSwitch))
     return false;
   const resolution = resolveMainConflict(laneOf(issue));
-  if (resolution.kind !== "resolved") {
+  if (resolution.kind !== 'resolved') {
     printFailures([resolutionFailure(resolution)]);
     return false;
   }
@@ -716,13 +716,13 @@ export async function abortMain(
   if (!worktreeCheckPasses((await resolveTargets(issue))[0], worktreeSwitch))
     return false;
   const aborted = abortMainConflict(laneOf(issue));
-  if (aborted.kind === "aborted") {
-    console.log("main: the merge was aborted — the worktree is back as it was");
+  if (aborted.kind === 'aborted') {
+    console.log('main: the merge was aborted — the worktree is back as it was');
     return true;
   }
   printFailures([
-    aborted.kind === "none"
-      ? "no merge with main to abort"
+    aborted.kind === 'none'
+      ? 'no merge with main to abort'
       : `the merge could not be aborted: ${aborted.reason}`,
   ]);
   return false;
@@ -738,7 +738,7 @@ async function agentSessionBlocker(
   try {
     const sessions = await remover.agentSessions(worktree);
     if (sessions.length === 0) return null;
-    return `an agent session still runs in ${worktree} (${sessions.map(describeSession).join(", ")}) — the worktree stays`;
+    return `an agent session still runs in ${worktree} (${sessions.map(describeSession).join(', ')}) — the worktree stays`;
   } catch (error) {
     return `could not check for agent sessions in ${worktree}: ${errorReason(error)} — the worktree stays`;
   }
@@ -755,15 +755,15 @@ async function runActiveBlocker(
 }
 
 const shellArgument = (value: string): string =>
-  shellSafeArgument.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
+  shellSafeArgument.test(value) ? value : `'${value.replaceAll("'", '\'\\\'\'')}'`;
 
 function reportRemoval(removal: WorktreeRemoval): boolean {
   const { worktree, branch } = removal;
-  if (removal.kind === "worktree-kept") {
+  if (removal.kind === 'worktree-kept') {
     printFailures([`the worktree ${worktree} stays — ${removal.reason}`]);
     return false;
   }
-  if (removal.kind === "branch-kept") {
+  if (removal.kind === 'branch-kept') {
     printFailures([
       `the worktree ${worktree} was removed, but the local branch ${branch} stays — ${removal.reason}`,
     ]);
@@ -787,7 +787,7 @@ export async function removeWorktree(
     sessionToplevel(remover),
     remover,
   );
-  if (eligibility.kind === "stays") {
+  if (eligibility.kind === 'stays') {
     printFailures([eligibility.reason]);
     return false;
   }
@@ -816,7 +816,7 @@ const isPositiveInteger = (value: string | undefined): value is string =>
 // Only `step` takes a second number; anything else is a usage error.
 export function parseInvocation(args: string[]): Invocation {
   const [command, issueArg, ...extra] = args;
-  const expectedExtra = command === "step" ? 1 : 0;
+  const expectedExtra = command === 'step' ? 1 : 0;
   if (
     !isPositiveInteger(issueArg) ||
     extra.length !== expectedExtra ||
@@ -834,17 +834,17 @@ export function parseInvocation(args: string[]): Invocation {
 async function main(): Promise<void> {
   const { command, issue, stepNumber } = parseInvocation(process.argv.slice(2));
 
-  if (command === "preflight") process.exitCode = (await preflight(issue)) ? 0 : 1;
-  else if (command === "step" && stepNumber !== null)
+  if (command === 'preflight') process.exitCode = (await preflight(issue)) ? 0 : 1;
+  else if (command === 'step' && stepNumber !== null)
     process.exitCode = (await step(issue, stepNumber)) ? 0 : 1;
-  else if (command === "summary") process.exitCode = (await summary(issue)) ? 0 : 1;
-  else if (command === "resolve-main")
+  else if (command === 'summary') process.exitCode = (await summary(issue)) ? 0 : 1;
+  else if (command === 'resolve-main')
     process.exitCode = (await resolveMain(issue)) ? 0 : 1;
-  else if (command === "abort-main") process.exitCode = (await abortMain(issue)) ? 0 : 1;
-  else if (command === "finish") process.exitCode = (await finish(issue)) ? 0 : 1;
-  else if (command === "clear-criteria") await clearCriteriaOrWarn(issue);
-  else if (command === "reset-group-labels") await removeGroupLabels(issue);
-  else if (command === "remove-worktree")
+  else if (command === 'abort-main') process.exitCode = (await abortMain(issue)) ? 0 : 1;
+  else if (command === 'finish') process.exitCode = (await finish(issue)) ? 0 : 1;
+  else if (command === 'clear-criteria') await clearCriteriaOrWarn(issue);
+  else if (command === 'reset-group-labels') await removeGroupLabels(issue);
+  else if (command === 'remove-worktree')
     process.exitCode = (await removeWorktree(issue)) ? 0 : 1;
   else throw new Error(usage);
 }
@@ -852,7 +852,7 @@ async function main(): Promise<void> {
 const runsAsScript =
   process.argv[1] !== undefined &&
   existsSync(process.argv[1]) &&
-  path.basename(realpathSync(process.argv[1])) === "verify.ts";
+  path.basename(realpathSync(process.argv[1])) === 'verify.ts';
 
 if (runsAsScript) {
   main().catch((error: unknown) => {

@@ -1,7 +1,7 @@
-import fs from "node:fs";
-import path from "node:path";
-import { PathEscapeError } from "./errors.js";
-import { isAbsolutePath } from "./names.js";
+import fs from 'node:fs';
+import path from 'node:path';
+import { PathEscapeError } from './errors.js';
+import { isAbsolutePath } from './names.js';
 
 /**
  * Joins the slash-separated elements onto root and returns the absolute
@@ -14,7 +14,7 @@ export function contain(root: string, ...elements: readonly string[]): string {
     throw new PathEscapeError(relative, root);
   }
   const absoluteRoot = path.resolve(root);
-  const joined = path.join(absoluteRoot, ...relative.split("/"));
+  const joined = path.join(absoluteRoot, ...relative.split('/'));
   if (!isWithin(absoluteRoot, joined)) {
     throw new PathEscapeError(relative, root);
   }
@@ -27,7 +27,7 @@ function isWithin(root: string, candidate: string): boolean {
   if (path.isAbsolute(relative)) {
     return false;
   }
-  return relative !== ".." && !relative.startsWith(`..${path.sep}`);
+  return relative !== '..' && !relative.startsWith(`..${path.sep}`);
 }
 
 /** Resolves the deepest existing part of candidate and verifies it still lies inside the resolved root. */
@@ -74,5 +74,5 @@ function existsWithoutFollowing(target: string): boolean {
 }
 
 function isMissingEntry(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT';
 }

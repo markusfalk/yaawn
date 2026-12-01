@@ -1,9 +1,9 @@
-import path from "node:path";
-import { agents, PathEscapeError, type Agent } from "../config/index.js";
-import { UnmanagedLinkError } from "./errors.js";
-import { Linker, managingAgents } from "./linker.js";
-import { isSafeRelative } from "./names.js";
-import type { LinkEntry } from "./types.js";
+import path from 'node:path';
+import { agents, PathEscapeError, type Agent } from '../config/index.js';
+import { UnmanagedLinkError } from './errors.js';
+import { Linker, managingAgents } from './linker.js';
+import { isSafeRelative } from './names.js';
+import type { LinkEntry } from './types.js';
 
 /** A link that could not be removed. */
 export interface LinkRemovalFailure {

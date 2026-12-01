@@ -1,6 +1,6 @@
-import { type Messages, type ReviewPerspective, fill } from "../config/index.js";
-import { type Palette, sanitize } from "../display/index.js";
-import { causeName } from "./failures-render.js";
+import { type Messages, type ReviewPerspective, fill } from '../config/index.js';
+import { type Palette, sanitize } from '../display/index.js';
+import { causeName } from './failures-render.js';
 import {
   type AbsentPr,
   type FailedRun,
@@ -14,9 +14,9 @@ import {
   type TimelineStage,
   issueDetailsOf,
   tokensOf,
-} from "./issue-details.js";
-import { type IssueRuns, runsByState } from "./issue-picker.js";
-import type { LoggedOutcome, LoggedRun, PrState, RunStep, VerifyResult } from "./log-reader.js";
+} from './issue-details.js';
+import { type IssueRuns, runsByState } from './issue-picker.js';
+import type { LoggedOutcome, LoggedRun, PrState, RunStep, VerifyResult } from './log-reader.js';
 import {
   issueName,
   localDate,
@@ -24,7 +24,7 @@ import {
   sessionNameText,
   stepNameOf,
   stepRunName,
-} from "./names.js";
+} from './names.js';
 import {
   type ReportStyle,
   bar,
@@ -37,19 +37,19 @@ import {
   padPainted,
   shorten,
   stateWord,
-} from "./render.js";
-import type { PrOutcome, TokenSplit } from "./report.js";
+} from './render.js';
+import type { PrOutcome, TokenSplit } from './report.js';
 
 /** Keeps a label from the log on one line and free of terminal escape sequences. */
 function oneLine(text: string): string {
-  return sanitize(text).replace(/\s+/g, " ").trim();
+  return sanitize(text).replace(/\s+/g, ' ').trim();
 }
 
-const COLUMN_GAP = " ";
-const STAGE_INDENT = "  ";
-const SESSION_INDENT = "    ";
-const MARKER_GAP = " ";
-const AGENT_SEPARATOR = ", ";
+const COLUMN_GAP = ' ';
+const STAGE_INDENT = '  ';
+const SESSION_INDENT = '    ';
+const MARKER_GAP = ' ';
+const AGENT_SEPARATOR = ', ';
 
 // The fresh, cached and output columns come first and give way when they would squeeze the name or the bar.
 const SPLIT_COLUMNS = 3;
@@ -146,9 +146,9 @@ export function renderIssueDetails(
     palette.muted(shorten(sanitize(messages.metricsLegend), width)),
     palette.muted(titleRow(nameTitle, titles, layout)),
     ...rows.map((row) => tableRow(row, layout, limit, marker, messages, palette)),
-    ...(timeline.length === 0 ? [] : ["", ...timeline]),
-    ...(details.pr === undefined ? [] : ["", ...prPanel(details.pr, messages, style)]),
-    ...(details.absentPr === undefined ? [] : ["", absentPrLine(details.absentPr, messages, style)]),
+    ...(timeline.length === 0 ? [] : ['', ...timeline]),
+    ...(details.pr === undefined ? [] : ['', ...prPanel(details.pr, messages, style)]),
+    ...(details.absentPr === undefined ? [] : ['', absentPrLine(details.absentPr, messages, style)]),
   ];
 }
 
@@ -161,11 +161,11 @@ function absentPrLine(absentPr: AbsentPr, messages: Messages, style: ReportStyle
   return style.palette.title(shorten(oneLine(texts[absentPr]), style.width));
 }
 
-const NOT_RECORDED = "-";
-const PANEL_INDENT = "  ";
-const TIMELINE_GAP = "  ";
+const NOT_RECORDED = '-';
+const PANEL_INDENT = '  ';
+const TIMELINE_GAP = '  ';
 // Two spaces between columns, so a cause name with single spaces stays one column.
-const FAILURE_GAP = "  ";
+const FAILURE_GAP = '  ';
 
 /**
  * The issue's failed lanes under the runs line: one row per failed run, oldest first, with its local date, the
@@ -180,7 +180,7 @@ function failuresBlock(failedRuns: readonly FailedRun[], messages: Messages, wid
   }));
   const stageWidth = Math.max(0, ...rows.map((row) => Array.from(row.stage).length));
   return rows.map((row) => {
-    const fixed = PANEL_INDENT + [row.date, padText(row.stage, stageWidth), ""].join(FAILURE_GAP);
+    const fixed = PANEL_INDENT + [row.date, padText(row.stage, stageWidth), ''].join(FAILURE_GAP);
     return fixed + shorten(row.cause, Math.max(1, width - Array.from(fixed).length));
   });
 }
@@ -239,16 +239,16 @@ function timelineRows(timeline: Timeline, messages: Messages): TimelineRow[] {
     ...timeline.stages.map((stage) => ({
       time: localMinute(stage.time),
       name: oneLine(milestoneName(stage.milestone, messages)),
-      duration: stage.durationMs === undefined ? "" : formatDuration(stage.durationMs),
+      duration: stage.durationMs === undefined ? '' : formatDuration(stage.durationMs),
     })),
     ...(timeline.totalMs === undefined
       ? []
-      : [{ time: "", name: oneLine(messages.metricsTimelineTotal), duration: formatDuration(timeline.totalMs) }]),
+      : [{ time: '', name: oneLine(messages.metricsTimelineTotal), duration: formatDuration(timeline.totalMs) }]),
   ];
 }
 
 /** How long a still-open pull request has been waiting for review and merge; nothing for any other. */
-function waitingLines(waiting: Timeline["waiting"], messages: Messages, width: number): string[] {
+function waitingLines(waiting: Timeline['waiting'], messages: Messages, width: number): string[] {
   if (waiting === undefined) {
     return [];
   }
@@ -260,26 +260,26 @@ function waitingLines(waiting: Timeline["waiting"], messages: Messages, width: n
   return [PANEL_INDENT + shorten(oneLine(text), width - PANEL_INDENT.length)];
 }
 
-function milestoneName(milestone: TimelineStage["milestone"], messages: Messages): string {
+function milestoneName(milestone: TimelineStage['milestone'], messages: Messages): string {
   switch (milestone.kind) {
-    case "issueCreated":
+    case 'issueCreated':
       return messages.metricsTimelineIssueCreated;
-    case "step":
-      return milestone.state === "done"
+    case 'step':
+      return milestone.state === 'done'
         ? stepNameOf(milestone.step, messages)
         : fill(messages.metricsTimelineStepState, {
             step: stepNameOf(milestone.step, messages),
             state: stateWord(milestone.state, messages),
           });
-    case "prOpened":
+    case 'prOpened':
       return fill(messages.metricsTimelinePrOpened, { number: String(milestone.number) });
-    case "prMerged":
+    case 'prMerged':
       return fill(messages.metricsTimelinePrMerged, { number: String(milestone.number) });
-    case "deployed":
+    case 'deployed':
       return milestone.environment === undefined
         ? messages.metricsTimelineDeployed
         : fill(messages.metricsTimelineDeployedTo, { environment: milestone.environment });
-    case "issueClosed":
+    case 'issueClosed':
       return messages.metricsTimelineIssueClosed;
   }
 }
@@ -347,8 +347,8 @@ function agentsOf(runs: readonly LoggedRun[], messages: Messages): string {
 
 /** An agent from the log on one line; "unknown" when there is none. */
 function agentName(agent: string | undefined, messages: Messages): string {
-  const name = agent === undefined ? "" : oneLine(agent);
-  return name === "" ? oneLine(messages.metricsAgentUnknown) : name;
+  const name = agent === undefined ? '' : oneLine(agent);
+  return name === '' ? oneLine(messages.metricsAgentUnknown) : name;
 }
 
 /** The stage's name with the agents that ran it; the bare name when none of its sessions recorded one. */
@@ -367,15 +367,15 @@ function stageRowName(stage: StageDetails, messages: Messages): string {
  */
 function stepRows(step: StepDetails, messages: Messages, perspectives: readonly ReviewPerspective[]): DetailsRow[] {
   const subtotalRow: DetailsRow = {
-    indent: "",
-    name: oneLine(stepNameOf(step.kind === "implement" ? "implement" : step.step, messages)),
+    indent: '',
+    name: oneLine(stepNameOf(step.kind === 'implement' ? 'implement' : step.step, messages)),
     partial: false,
     cells: tokenCells(step.subtotal, messages),
     duration: formatDuration(step.durationMs),
     barSplit: step.subtotal?.split,
     peak: undefined,
   };
-  if (step.kind === "implement") {
+  if (step.kind === 'implement') {
     return [subtotalRow, ...step.stages.flatMap((stage) => stageRows(stage, messages, perspectives))];
   }
   return [subtotalRow, ...step.runs.map((run) => runRow(step.step, run, messages))];
@@ -422,9 +422,9 @@ function totalRow(details: IssueDetails, messages: Messages): DetailsRow {
   const cells =
     details.total === undefined
       ? undefined
-      : [...splitCells(details.total.split), compactCount(details.total.total), ""];
+      : [...splitCells(details.total.split), compactCount(details.total.total), ''];
   return {
-    indent: "",
+    indent: '',
     name: oneLine(messages.metricsDetailsTotal),
     partial: false,
     cells,
@@ -498,14 +498,14 @@ function numbersWidthOf(columns: readonly number[], numberWidths: readonly numbe
 }
 
 function fullName(row: DetailsRow, marker: string): string {
-  return row.indent + row.name + (row.partial ? MARKER_GAP + marker : "");
+  return row.indent + row.name + (row.partial ? MARKER_GAP + marker : '');
 }
 
 function titleRow(nameTitle: string, titles: readonly string[], layout: DetailsLayout): string {
   return [
     padText(shorten(nameTitle, layout.nameWidth), layout.nameWidth),
-    " ".repeat(layout.barWidth),
-    ...layout.columns.map((column) => (titles[column] ?? "").padStart(layout.numberWidths[column] ?? 0)),
+    ' '.repeat(layout.barWidth),
+    ...layout.columns.map((column) => (titles[column] ?? '').padStart(layout.numberWidths[column] ?? 0)),
   ]
     .join(COLUMN_GAP)
     .trimEnd();
@@ -525,7 +525,7 @@ function tableRow(
   palette: Palette,
 ): string {
   const name = nameCell(row, layout.nameWidth, marker, palette.warning);
-  const barText = row.barSplit === undefined ? "" : bar(row.barSplit, layout.largest, layout.barWidth);
+  const barText = row.barSplit === undefined ? '' : bar(row.barSplit, layout.largest, layout.barWidth);
   const tokenColumns = layout.columns.filter((column) => column !== DURATION_COLUMN);
   const duration = row.duration.padStart(layout.numberWidths[DURATION_COLUMN] ?? 0);
   const { cells } = row;
@@ -554,24 +554,24 @@ function tableRow(
 /** "no data" or "unassigned" padded to the width of the token columns it stands in for. */
 function noDataCell(message: string, width: number, palette: Palette): string {
   const text = oneLine(message);
-  return palette.muted(text) + " ".repeat(Math.max(0, width - Array.from(text).length));
+  return palette.muted(text) + ' '.repeat(Math.max(0, width - Array.from(text).length));
 }
 
 /** The indented name padded to width; a partial marker stays whole and the name before it is cut instead. */
 function nameCell(row: DetailsRow, width: number, marker: string, paintMarker: Paint): string {
   const room = width - row.indent.length;
-  const markerText = row.partial ? MARKER_GAP + marker : "";
+  const markerText = row.partial ? MARKER_GAP + marker : '';
   const nameRoom = room - Array.from(markerText).length;
   if (nameRoom < 1) {
     return padText(shorten(row.indent + row.name + markerText, width), width);
   }
   const plain = row.indent + shorten(row.name, nameRoom);
-  const padding = " ".repeat(Math.max(0, width - Array.from(plain + markerText).length));
-  return plain + (row.partial ? MARKER_GAP + paintMarker(marker) : "") + padding;
+  const padding = ' '.repeat(Math.max(0, width - Array.from(plain + markerText).length));
+  return plain + (row.partial ? MARKER_GAP + paintMarker(marker) : '') + padding;
 }
 
 function padText(text: string, width: number): string {
-  return text + " ".repeat(Math.max(0, width - Array.from(text).length));
+  return text + ' '.repeat(Math.max(0, width - Array.from(text).length));
 }
 
 /** The plain-word name of a stage. */

@@ -1,7 +1,7 @@
-import { rmSync } from "node:fs";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
-import type { Issue } from "../../../lib/yaawn-issues.js";
-import { isPrototype } from "../../../lib/yaawn-worktree-names.js";
+import { rmSync } from 'node:fs';
+import { errorMessage } from '../../../lib/yaawn-errors.js';
+import type { Issue } from '../../../lib/yaawn-issues.js';
+import { isPrototype } from '../../../lib/yaawn-worktree-names.js';
 import {
   type FailureCause,
   type Suite,
@@ -22,14 +22,14 @@ import {
   workingTreeFingerprint,
   writeSummary,
   writeVerifyOvernight,
-} from "../../../lib/yaawn-verification.js";
-import { filesToChange } from "./groups.js";
-import { BehindMainCheck } from "./main-sync.js";
-import { countLogProblems, readLogTail } from "./problem-count.js";
-import { appendVerificationFixFiles } from "./progress-log.js";
-import { checkRepair, takeRepairSnapshot } from "./repair-guard.js";
-import { prepareRepairReview, reviewStageRepairs } from "./repair-review.js";
-import { recordOutOfIssue } from "./run-result.js";
+} from '../../../lib/yaawn-verification.js';
+import { filesToChange } from './groups.js';
+import { BehindMainCheck } from './main-sync.js';
+import { countLogProblems, readLogTail } from './problem-count.js';
+import { appendVerificationFixFiles } from './progress-log.js';
+import { checkRepair, takeRepairSnapshot } from './repair-guard.js';
+import { prepareRepairReview, reviewStageRepairs } from './repair-review.js';
+import { recordOutOfIssue } from './run-result.js';
 import {
   type GiveUpReason,
   type RepairBudget,
@@ -39,23 +39,23 @@ import {
   maxRepairSessions,
   maxRepairsWithoutProgress,
   runRepairLoop,
-} from "./repair-loop.js";
+} from './repair-loop.js';
 import {
   type RepairVerdict,
   outsideCauseText,
   readRepairVerdict,
   repairVerdictPath,
   verifyFixSessionLabel,
-} from "./session-files.js";
-import { classifyCommandFailure, outsideCauseLine } from "./session-retry.js";
-import { type SessionHandle, verifyFixSession } from "./session-specs.js";
-import { announceStep, recordExitCode, runSession } from "./sessions.js";
+} from './session-files.js';
+import { classifyCommandFailure, outsideCauseLine } from './session-retry.js';
+import { type SessionHandle, verifyFixSession } from './session-specs.js';
+import { announceStep, recordExitCode, runSession } from './sessions.js';
 import {
   type Blocker,
   type StuckPoint,
   recordBlocker,
   verdictBlocker,
-} from "./unblock.js";
+} from './unblock.js';
 
 // Runs the configured verification commands in the lane's worktree (the
 // working directory) after the review. Commands come only from the commands
@@ -97,12 +97,12 @@ interface VerifyRun {
 type RecordBlocker = (blocker: Blocker | null) => void;
 
 const commandPoint = ({ step, command }: CommandFailure): StuckPoint => ({
-  kind: "verification-command",
+  kind: 'verification-command',
   step,
   command,
 });
 
-type RecordedFailure = NonNullable<VerifyOvernightRecord["failure"]>;
+type RecordedFailure = NonNullable<VerifyOvernightRecord['failure']>;
 
 interface StageOutcome {
   passed: boolean;
@@ -128,7 +128,7 @@ export function verificationPending(target: Issue): boolean {
   try {
     const record = readVerifyOvernight(target.number);
     return (
-      record?.outcome !== "passed" ||
+      record?.outcome !== 'passed' ||
       !overnightRecordMatches(record, loadSuites())
     );
   } catch {
@@ -157,15 +157,15 @@ async function runSuites(
   for (const [index, suite] of suites.entries()) {
     const step = index + 1;
     const log = logPath(issue, suite.name);
-    announceStep(handle, "verify", step, commandStepText(suite.command, attempt));
+    announceStep(handle, 'verify', step, commandStepText(suite.command, attempt));
     const { outcome, exitCode, cause } = await runCommand(
       suite.command,
       log,
       options,
     );
-    const state = outcome === "passed" ? "passed" : "failed";
+    const state = outcome === 'passed' ? 'passed' : 'failed';
     recordStep(issue, step, state);
-    if (state === "failed") {
+    if (state === 'failed') {
       tail.push(`${stepName(step)} ${state} — ${oneLine(suite.command)}`);
       return {
         step,
@@ -200,8 +200,8 @@ async function runAttempt(
 // fix session. runSession already named the cause in the tail.
 const stoppedByOutsideCause = (
   handle: SessionHandle,
-): RepairOutcome<RecordedFailure["cause"]> | null =>
-  handle.outsideCause ? { end: "stopped", reason: "foreign" } : null;
+): RepairOutcome<RecordedFailure['cause']> | null =>
+  handle.outsideCause ? { end: 'stopped', reason: 'foreign' } : null;
 
 // Runs fix session <fix> on the failure under the repair guard. An undone
 // session's verdict is ignored: the tree is back where it was. The session
@@ -214,18 +214,18 @@ async function runFixSession(
   undone: string[],
   tail: string[],
   handle: SessionHandle,
-): Promise<RepairOutcome<RecordedFailure["cause"]>> {
+): Promise<RepairOutcome<RecordedFailure['cause']>> {
   const label = verifyFixSessionLabel(fix);
-  const verdictPath = repairVerdictPath(target.number, "verify", fix);
+  const verdictPath = repairVerdictPath(target.number, 'verify', fix);
   rmSync(verdictPath, { force: true });
-  announceStep(handle, "verify", failure.step, fixSessionStepText(fix));
+  announceStep(handle, 'verify', failure.step, fixSessionStepText(fix));
   const snapshot = takeRepairSnapshot();
   const spec = verifyFixSession(target, { index: fix, ...failure, undone });
   const code = await runSession(spec, tail, handle);
   recordExitCode(code, `${label} session`, tail);
   const guard = checkRepair(snapshot, {
     issue: target.number,
-    stage: "verify",
+    stage: 'verify',
     repair: fix,
     allowedFiles: filesToChange(target).files,
   });
@@ -235,10 +235,10 @@ async function runFixSession(
     guard.undone ? [] : guard.changed,
   );
   if (guard.undone) {
-    tail.push(`${label} was undone: it ${guard.violations.join("; ")}`);
+    tail.push(`${label} was undone: it ${guard.violations.join('; ')}`);
     return (
       stoppedByOutsideCause(handle) ?? {
-        end: "undone",
+        end: 'undone',
         violations: guard.violations,
       }
     );
@@ -256,13 +256,13 @@ async function runFixSession(
     target.number,
     verdictBlocker(verdict, commandPoint(failure)),
   );
-  return stop === null ? { end: "repaired" } : { end: "stopped", reason: stop };
+  return stop === null ? { end: 'repaired' } : { end: 'stopped', reason: stop };
 }
 
 // Empty when the log cannot be read: the classifier then sees no output.
 function logLines(log: string): string[] {
   try {
-    return readLogTail(log).split("\n");
+    return readLogTail(log).split('\n');
   } catch {
     return [];
   }
@@ -277,7 +277,7 @@ function stopBeforeFix(
   failure: CommandFailure,
   tail: string[],
   record: RecordBlocker,
-): RecordedFailure["cause"] | null {
+): RecordedFailure['cause'] | null {
   const cause = classifyCommandFailure(
     {
       exitCode: failure.exitCode,
@@ -290,8 +290,8 @@ function stopBeforeFix(
   tail.push(
     `verification failed: ${outsideCauseLine(cause, oneLine(failure.command))}`,
   );
-  record({ kind: "outside", cause, subject: failure.command });
-  return "foreign";
+  record({ kind: 'outside', cause, subject: failure.command });
+  return 'foreign';
 }
 
 // Null lets the loop rerun the commands: "repaired" and a missing or
@@ -302,18 +302,18 @@ function stopOnVerdict(
   failure: CommandFailure,
   fix: number,
   tail: string[],
-): RecordedFailure["cause"] | null {
-  if (verdict.status === "blocked") {
+): RecordedFailure['cause'] | null {
+  if (verdict.status === 'blocked') {
     tail.push(
       `verification failed: verification command ${failure.step} (${oneLine(failure.command)}) cannot pass — rework the plan: ${verdict.reason}`,
     );
-    return "own";
+    return 'own';
   }
-  if (verdict.status === "outside") {
+  if (verdict.status === 'outside') {
     tail.push(
       `verification failed: ${verifyFixSessionLabel(fix)} found a cause outside the project: ${outsideCauseText(verdict)}`,
     );
-    return "foreign";
+    return 'foreign';
   }
   return null;
 }
@@ -336,29 +336,29 @@ function verifyProgressed(
 }
 
 function gaveUpLine(command: string, reason: GiveUpReason): string {
-  return reason === "no-progress"
+  return reason === 'no-progress'
     ? `verification failed: ${command} still fails after ${maxRepairsWithoutProgress} fix sessions in a row without progress`
     : `verification failed: ${command} still fails after ${maxRepairSessions} fix sessions`;
 }
 
 function failedWith(
   { step, command, log }: CommandFailure,
-  cause: RecordedFailure["cause"],
+  cause: RecordedFailure['cause'],
 ): StageOutcome {
   return { passed: false, failure: { step, command, log, cause } };
 }
 
 function stageOutcome(
-  result: RepairLoopResult<CommandFailure, RecordedFailure["cause"]>,
+  result: RepairLoopResult<CommandFailure, RecordedFailure['cause']>,
   tail: string[],
   record: RecordBlocker,
 ): StageOutcome {
-  if (result.end === "finished") return { passed: result.passed };
-  if (result.end === "stopped")
+  if (result.end === 'finished') return { passed: result.passed };
+  if (result.end === 'stopped')
     return failedWith(result.failure, result.reason);
   tail.push(gaveUpLine(result.failure.command, result.reason));
-  record({ kind: "gave-up", at: commandPoint(result.failure) });
-  return failedWith(result.failure, "own");
+  record({ kind: 'gave-up', at: commandPoint(result.failure) });
+  return failedWith(result.failure, 'own');
 }
 
 async function verifyWithFixes(
@@ -368,17 +368,17 @@ async function verifyWithFixes(
   handle: SessionHandle,
   budget: RepairBudget,
 ): Promise<StageOutcome> {
-  const main = new BehindMainCheck("verify", target, tail, handle);
+  const main = new BehindMainCheck('verify', target, tail, handle);
   const record: RecordBlocker = (blocker) =>
     recordBlocker(handle, target.number, blocker);
   // Main comes in before the first try, so the record covers the code the
   // pull request will hold; a conflict session counts as a repair session.
   const first = await main.bringInFirst(budget.repairs + 1);
-  if (first === "failed") return { passed: false };
-  if (first === "resolved") budget.repairs += 1;
+  if (first === 'failed') return { passed: false };
+  if (first === 'resolved') budget.repairs += 1;
   const run: VerifyRun = { target, suites, tail, handle };
   let attempts = 0;
-  const result = await runRepairLoop<CommandFailure, RecordedFailure["cause"]>(
+  const result = await runRepairLoop<CommandFailure, RecordedFailure['cause']>(
     {
       attempt: () => {
         attempts += 1;
@@ -390,7 +390,7 @@ async function verifyWithFixes(
       progressed: verifyProgressed,
       // A conflict with main no conflict session resolved is the issue's own.
       syncMain: (_failure, conflictSession) =>
-        main.sync<RecordedFailure["cause"]>(conflictSession, "own"),
+        main.sync<RecordedFailure['cause']>(conflictSession, 'own'),
     },
     budget,
   );
@@ -405,7 +405,7 @@ function recordOutcome(
 ): boolean {
   try {
     writeVerifyOvernight(issue, {
-      outcome: passed ? "passed" : "failed",
+      outcome: passed ? 'passed' : 'failed',
       fingerprint: workingTreeFingerprint(),
       commands: suites.map(({ command }) => command),
       finishedAt: new Date().toISOString(),
@@ -415,7 +415,7 @@ function recordOutcome(
     tail.push(`verification failed: no record written: ${errorMessage(error)}`);
     return false;
   }
-  tail.push(`verification ${passed ? "passed" : "failed"}`);
+  tail.push(`verification ${passed ? 'passed' : 'failed'}`);
   return passed;
 }
 
@@ -428,7 +428,7 @@ export async function verifyTarget(
   let outcome: StageOutcome = { passed: false };
   try {
     rmSync(verifyOvernightPath(target.number), { force: true });
-    prepareRepairReview(target.number, "verify");
+    prepareRepairReview(target.number, 'verify');
     suites = loadSuites();
     const budget = freshRepairBudget();
     const verified = await verifyWithFixes(
@@ -441,7 +441,7 @@ export async function verifyTarget(
     // A repair that weakened a test fails the stage: no command failed.
     outcome =
       verified.passed &&
-      !(await reviewStageRepairs(target, "verify", tail, handle, budget))
+      !(await reviewStageRepairs(target, 'verify', tail, handle, budget))
         ? { passed: false }
         : verified;
   } catch (error) {

@@ -1,4 +1,4 @@
-import { Writable } from "node:stream";
+import { Writable } from 'node:stream';
 
 import {
   agents,
@@ -7,7 +7,7 @@ import {
   loadConfig,
   type Messages,
   readPackageVersion,
-} from "../config/index.js";
+} from '../config/index.js';
 import {
   MODE_UNINSTALL,
   type Output,
@@ -15,11 +15,11 @@ import {
   Renderer,
   Screen,
   TerminalTooSmallError,
-} from "../display/index.js";
-import { type MetricsConfig, runMetrics } from "../metrics/index.js";
-import type { GhRunner } from "../metrics/outcomes.js";
-import { clackPrompts, type Prompts, ScreenPrompts } from "../wizard/index.js";
-import { type Options, parseArgs } from "./args.js";
+} from '../display/index.js';
+import { type MetricsConfig, runMetrics } from '../metrics/index.js';
+import type { GhRunner } from '../metrics/outcomes.js';
+import { clackPrompts, type Prompts, ScreenPrompts } from '../wizard/index.js';
+import { type Options, parseArgs } from './args.js';
 import {
   describeError,
   detailTemplates,
@@ -28,20 +28,20 @@ import {
   printError,
   runWithSafetyNet,
   templatesFrom,
-} from "./errors.js";
+} from './errors.js';
 import {
   EXIT_ERROR,
   EXIT_INTERRUPTED,
   EXIT_OK,
   type ExitCode,
-} from "./exit-codes.js";
-import { Installer } from "./install.js";
-import { resolvePackageRoot } from "./package-root.js";
-import { resolveProjectRoot } from "./project-root.js";
-import { ScreenUi } from "./screen-ui.js";
-import type { Session, Ui, WizardPrompts } from "./session.js";
-import { Uninstaller } from "./uninstall.js";
-import { helpText, versionText } from "./version.js";
+} from './exit-codes.js';
+import { Installer } from './install.js';
+import { resolvePackageRoot } from './package-root.js';
+import { resolveProjectRoot } from './project-root.js';
+import { ScreenUi } from './screen-ui.js';
+import type { Session, Ui, WizardPrompts } from './session.js';
+import { Uninstaller } from './uninstall.js';
+import { helpText, versionText } from './version.js';
 
 /** The process dependencies of run, replaceable in tests. */
 export interface RunDeps {
@@ -136,10 +136,10 @@ interface Shell {
 }
 
 /** Opts into the inline shell, which works at any terminal size; only exactly "1" opts in. */
-const INLINE_ENV = "YAAWN_INLINE";
+const INLINE_ENV = 'YAAWN_INLINE';
 
 function isInlineRequested(env: NodeJS.ProcessEnv): boolean {
-  return env[INLINE_ENV] === "1";
+  return env[INLINE_ENV] === '1';
 }
 
 /** The inline shell: the renderer draws everything and the wizard asks below it, at any terminal size. */
@@ -223,7 +223,7 @@ async function earlyExit(
   if (options.invalidAgent) {
     printError(
       deps.stderr,
-      fill(messages.invalidAgent, { agents: agents().join(", ") }),
+      fill(messages.invalidAgent, { agents: agents().join(', ') }),
     );
     return EXIT_ERROR;
   }

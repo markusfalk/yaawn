@@ -1,9 +1,9 @@
-import { fill, type Messages, type ReviewPerspective } from "../config/index.js";
-import { type Palette, sanitize } from "../display/index.js";
-import { renderLaneFailures } from "./failures-render.js";
-import type { RecordedPeak, UnreadableLine } from "./log-reader.js";
-import { issueName, localMinute, retriedLabelOf, sessionNameOf, sessionNameText, two } from "./names.js";
-import { renderPerspectiveStats } from "./perspectives-render.js";
+import { fill, type Messages, type ReviewPerspective } from '../config/index.js';
+import { type Palette, sanitize } from '../display/index.js';
+import { renderLaneFailures } from './failures-render.js';
+import type { RecordedPeak, UnreadableLine } from './log-reader.js';
+import { issueName, localMinute, retriedLabelOf, sessionNameOf, sessionNameText, two } from './names.js';
+import { renderPerspectiveStats } from './perspectives-render.js';
 import {
   type FlaggedSession,
   type LimitCheck,
@@ -15,16 +15,16 @@ import {
   type TrendLine,
   type TrendRow,
   type Verdict,
-} from "./report.js";
+} from './report.js';
 
-const BAR_FRESH = "█";
-const BAR_CACHED = "▓";
-const BAR_OUTPUT = "░";
-const BAR_PEAK = "█";
-const BAR_EMPTY = " ";
-const LIMIT_TICK = "│";
-const MARKER_SEPARATOR = ", ";
-const COLUMN_GAP = " ";
+const BAR_FRESH = '█';
+const BAR_CACHED = '▓';
+const BAR_OUTPUT = '░';
+const BAR_PEAK = '█';
+const BAR_EMPTY = ' ';
+const LIMIT_TICK = '│';
+const MARKER_SEPARATOR = ', ';
+const COLUMN_GAP = ' ';
 export const MIN_BAR_WIDTH = 1;
 // Below this many cells a bar is too short to read.
 export const MIN_READABLE_BAR_WIDTH = 10;
@@ -33,8 +33,8 @@ const DEFAULT_WIDTH = 80;
 const MIN_WIDTH = 40;
 // Bounds the bar length a bogus terminal width could ask for.
 const MAX_WIDTH = 1_000;
-const ELLIPSIS = "…";
-const NO_DURATION = "-";
+const ELLIPSIS = '…';
+const NO_DURATION = '-';
 const SECOND_MS = 1_000;
 const MINUTE_MS = 60 * SECOND_MS;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -42,8 +42,8 @@ const HOUR_MS = 60 * MINUTE_MS;
 const MAX_DURATION_MS = 10_000 * HOUR_MS - MINUTE_MS;
 const THOUSAND = 1_000;
 const UNITS = [
-  { size: 1_000_000, suffix: "M" },
-  { size: THOUSAND, suffix: "k" },
+  { size: 1_000_000, suffix: 'M' },
+  { size: THOUSAND, suffix: 'k' },
 ] as const;
 
 /** How the report is drawn: its width in columns and the colours, plain where the palette allows none. */
@@ -74,16 +74,16 @@ export function renderReport(
   const { palette } = style;
   return [
     ...renderStatistics(report.statistics, messages, style),
-    "",
+    '',
     ...renderPerspectiveStats(report.perspectives, messages, style),
-    "",
+    '',
     palette.title(messages.metricsTrendTitle),
     palette.muted(messages.metricsLegend),
-    "",
+    '',
     ...renderTrendLine(report.totalPerRun, messages.metricsTotalPerRun, messages, style),
-    "",
+    '',
     ...renderTrendLine(report.totalPerPlanStep, messages.metricsTotalPerPlanStep, messages, style),
-    "",
+    '',
     ...renderLimitCheck(report.limitCheck, messages, style, perspectives),
   ];
 }
@@ -136,7 +136,7 @@ function renderLimitCheck(
   }
   const rows = check.flagged.map((session) => limitCells(session, check.limit, messages, perspectives));
   const layout = limitLayout(rows, check.limit, style.width);
-  return [...header, "", ...rows.map((row) => limitRow(row, layout, palette))];
+  return [...header, '', ...rows.map((row) => limitRow(row, layout, palette))];
 }
 
 function limitCells(
@@ -190,11 +190,11 @@ function limitLayout(rows: readonly LimitCells[], limit: number, width: number):
  */
 export function levelPaint(value: number, limit: number, palette: Palette): (text: string) => string {
   switch (peakLevel(value, limit)) {
-    case "over":
+    case 'over':
       return palette.danger;
-    case "near":
+    case 'near':
       return palette.caution;
-    case "ok":
+    case 'ok':
       return palette.brand;
   }
 }
@@ -229,7 +229,7 @@ export function shorten(text: string, maxWidth: number): string {
   if (characters.length <= maxWidth) {
     return text;
   }
-  return characters.slice(0, Math.max(0, maxWidth - ELLIPSIS.length)).join("") + ELLIPSIS;
+  return characters.slice(0, Math.max(0, maxWidth - ELLIPSIS.length)).join('') + ELLIPSIS;
 }
 
 /** Paints text and pads it to width, measuring the plain text so colours do not shift the columns. */
@@ -249,13 +249,13 @@ function peakBar(tokens: number, limit: number, scale: number, width: number): s
 /** The markers of a session's peak: whether it is only the last turn's context, and over or near the limit. */
 function peakMarkers(peak: RecordedPeak, limit: number, messages: Messages): string {
   const markers: string[] = [];
-  if (peak.kind === "lastTurn") {
+  if (peak.kind === 'lastTurn') {
     markers.push(messages.metricsLastTurn);
   }
   const level = peakLevel(peak.tokens, limit);
-  if (level === "over") {
+  if (level === 'over') {
     markers.push(messages.metricsOverLimit);
-  } else if (level === "near") {
+  } else if (level === 'near') {
     markers.push(messages.metricsNearLimit);
   }
   return markers.join(MARKER_SEPARATOR);
@@ -263,7 +263,7 @@ function peakMarkers(peak: RecordedPeak, limit: number, messages: Messages): str
 
 /** Keeps a string from the log on one line and free of terminal escape sequences. */
 function oneLine(text: string): string {
-  return sanitize(text).replace(/\s+/g, " ").trim();
+  return sanitize(text).replace(/\s+/g, ' ').trim();
 }
 
 function renderStatistics(
@@ -302,11 +302,11 @@ function runRows(runs: readonly RunEntry[], messages: Messages): readonly string
     formatDuration(run.durationMs),
   ]);
   const widthOf = (column: number): number =>
-    Math.max(0, ...cells.map((row) => Array.from(row[column] ?? "").length));
+    Math.max(0, ...cells.map((row) => Array.from(row[column] ?? '').length));
   const [timeWidth, issueWidth, stateWidth, durationWidth] = [0, 1, 2, 3].map(widthOf);
   return [
     messages.metricsStatsRunList,
-    ...cells.map(([time = "", issue = "", state = "", duration = ""]) =>
+    ...cells.map(([time = '', issue = '', state = '', duration = '']) =>
       [
         padText(time, timeWidth ?? 0),
         padText(issue, issueWidth ?? 0),
@@ -318,13 +318,13 @@ function runRows(runs: readonly RunEntry[], messages: Messages): readonly string
 }
 
 /** A run's state word, taken from the run count messages ("{count} done") without the count, on one line. */
-export function stateWord(state: RunEntry["state"], messages: Messages): string {
+export function stateWord(state: RunEntry['state'], messages: Messages): string {
   const templates = {
     done: messages.metricsRunsDone,
     failed: messages.metricsRunsFailed,
     stopped: messages.metricsRunsStopped,
   };
-  return sanitize(fill(templates[state], { count: "" })).replace(/\s+/g, " ").trim();
+  return sanitize(fill(templates[state], { count: '' })).replace(/\s+/g, ' ').trim();
 }
 
 /**
@@ -353,7 +353,7 @@ function unreadableText(lineNumbers: readonly UnreadableLine[], messages: Messag
   if (lineNumbers.length === 0) {
     return messages.metricsStatsNoUnreadable;
   }
-  const listed = lineNumbers.slice(0, MAX_LISTED_LINES).join(", ");
+  const listed = lineNumbers.slice(0, MAX_LISTED_LINES).join(', ');
   const more = lineNumbers.length - MAX_LISTED_LINES;
   return fill(messages.metricsStatsUnreadable, {
     count: String(lineNumbers.length),
@@ -385,11 +385,11 @@ function renderTrendLine(
   const largest = Math.max(0, ...line.rows.map((row) => row.total));
   const rows = line.rows.map((row, index) =>
     [
-      (labels[index] ?? "").padEnd(labelWidth),
+      (labels[index] ?? '').padEnd(labelWidth),
       padPainted(bar(row.split, largest, barWidth), barWidth, palette.brand),
-      (totals[index] ?? "").padStart(totalWidth),
-      (durations[index] ?? "").padStart(durationWidth),
-      palette.warning(markers[index] ?? ""),
+      (totals[index] ?? '').padStart(totalWidth),
+      (durations[index] ?? '').padStart(durationWidth),
+      palette.warning(markers[index] ?? ''),
     ]
       .join(COLUMN_GAP)
       .trimEnd(),
@@ -400,7 +400,7 @@ function renderTrendLine(
 /** Marks a row whose sum misses the sessions that logged no usage. */
 function partialMarker(row: TrendRow, messages: Messages): string {
   if (row.sessionsWithoutUsage === 0) {
-    return "";
+    return '';
   }
   return fill(messages.metricsPartial, {
     missing: String(row.sessionsWithoutUsage),
@@ -409,13 +409,13 @@ function partialMarker(row: TrendRow, messages: Messages): string {
 }
 
 function rowLabel(row: TrendRow, maxWidth: number): string {
-  return shorten(oneLine(`${row.date} #${row.issue ?? "?"}`), maxWidth);
+  return shorten(oneLine(`${row.date} #${row.issue ?? '?'}`), maxWidth);
 }
 
 /** A stacked bar of fresh, cached and output tokens, scaled so largest fills width. */
 export function bar(split: TokenSplit, largest: number, width: number): string {
   if (largest === 0) {
-    return "";
+    return '';
   }
   const columns = (tokens: number): number => Math.round((tokens / largest) * width);
   const freshEnd = columns(split.fresh);
@@ -430,19 +430,19 @@ export function bar(split: TokenSplit, largest: number, width: number): string {
 
 function verdictText(verdict: Verdict, messages: Messages): string {
   switch (verdict.kind) {
-    case "none":
+    case 'none':
       return messages.metricsNothingToCompare;
-    case "up":
+    case 'up':
       return fill(messages.metricsUp, { change: signedPercent(verdict.change) });
-    case "down":
+    case 'down':
       return fill(messages.metricsDown, { change: signedPercent(verdict.change) });
-    case "flat":
+    case 'flat':
       return fill(messages.metricsFlat, { change: signedPercent(verdict.change) });
   }
 }
 
 function signedPercent(change: number): string {
-  return `${change > 0 ? "+" : ""}${change}%`;
+  return `${change > 0 ? '+' : ''}${change}%`;
 }
 
 /** Formats a count without locale: 950, 59.5k, 1.2M; a trailing .0 is dropped. */

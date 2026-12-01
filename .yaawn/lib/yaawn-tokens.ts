@@ -18,14 +18,14 @@ export const noTokens: TokenCount = {
 };
 
 export function fieldsOf(value: unknown, label: string): Fields {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new Error(`usage field ${label} is not an object`);
   }
   return value as Fields;
 }
 
 export function nonNegative(value: unknown, label: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
     throw new Error(`usage field ${label} is not a non-negative number`);
   }
   return value;
@@ -59,35 +59,35 @@ export function subtractTokens(total: TokenCount, part: TokenCount): TokenCount 
 // One Vibe usage object (a session export or one journaled call): its
 // snake_case input_tokens already include cached_input_tokens.
 export function vibeTokens(usage: unknown): TokenCount {
-  const fields = fieldsOf(usage, "usage");
+  const fields = fieldsOf(usage, 'usage');
   return {
-    inputTokens: nonNegative(fields.input_tokens, "input_tokens"),
+    inputTokens: nonNegative(fields.input_tokens, 'input_tokens'),
     cachedTokens: optionalCount(
       fields.cached_input_tokens,
-      "cached_input_tokens",
+      'cached_input_tokens',
     ),
-    outputTokens: nonNegative(fields.output_tokens, "output_tokens"),
+    outputTokens: nonNegative(fields.output_tokens, 'output_tokens'),
   };
 }
 
 // One Claude API usage object: input_tokens count neither cache reads nor
 // cache writes, so both are added; cached counts the reads.
 export function claudeTokens(usage: unknown): TokenCount {
-  const fields = fieldsOf(usage, "usage");
+  const fields = fieldsOf(usage, 'usage');
   const cachedTokens = optionalCount(
     fields.cache_read_input_tokens,
-    "cache_read_input_tokens",
+    'cache_read_input_tokens',
   );
   return {
     inputTokens:
-      nonNegative(fields.input_tokens, "input_tokens") +
+      nonNegative(fields.input_tokens, 'input_tokens') +
       cachedTokens +
       optionalCount(
         fields.cache_creation_input_tokens,
-        "cache_creation_input_tokens",
+        'cache_creation_input_tokens',
       ),
     cachedTokens,
-    outputTokens: nonNegative(fields.output_tokens, "output_tokens"),
+    outputTokens: nonNegative(fields.output_tokens, 'output_tokens'),
   };
 }
 
@@ -103,13 +103,13 @@ export function codexTokens(usage: unknown): TokenCount {
 // thinking_tokens come apart from output_tokens, so they are added to the
 // output like Codex counts its reasoning tokens.
 export function antigravityTokens(usage: unknown): TokenCount {
-  const fields = fieldsOf(usage, "usage");
+  const fields = fieldsOf(usage, 'usage');
   return {
-    inputTokens: nonNegative(fields.input_tokens, "input_tokens"),
-    cachedTokens: optionalCount(fields.cache_read_tokens, "cache_read_tokens"),
+    inputTokens: nonNegative(fields.input_tokens, 'input_tokens'),
+    cachedTokens: optionalCount(fields.cache_read_tokens, 'cache_read_tokens'),
     outputTokens:
-      nonNegative(fields.output_tokens, "output_tokens") +
-      optionalCount(fields.thinking_tokens, "thinking_tokens"),
+      nonNegative(fields.output_tokens, 'output_tokens') +
+      optionalCount(fields.thinking_tokens, 'thinking_tokens'),
   };
 }
 
@@ -123,12 +123,12 @@ export interface CodexTokenCount {
 // null for any other rollout line, and for a token_count event without
 // info (Codex sends one before the first call).
 export function codexTokenCount(event: unknown): CodexTokenCount | null {
-  const fields = fieldsOf(event, "event");
-  if (fields.type !== "event_msg") return null;
-  const payload = fieldsOf(fields.payload, "payload");
-  if (payload.type !== "token_count") return null;
+  const fields = fieldsOf(event, 'event');
+  if (fields.type !== 'event_msg') return null;
+  const payload = fieldsOf(fields.payload, 'payload');
+  if (payload.type !== 'token_count') return null;
   if (payload.info === null || payload.info === undefined) return null;
-  const info = fieldsOf(payload.info, "info");
+  const info = fieldsOf(payload.info, 'info');
   return {
     last: codexTokens(info.last_token_usage),
     total: codexTokens(info.total_token_usage),

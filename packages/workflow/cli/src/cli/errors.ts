@@ -1,8 +1,8 @@
-import process from "node:process";
+import process from 'node:process';
 
-import { fill, LoadError, PathEscapeError, ValidationError, type Messages } from "../config/index.js";
-import { PROMPT_CANCELLED_NAME } from "../display/index.js";
-import { EXIT_ERROR, EXIT_INTERRUPTED, type ExitCode } from "./exit-codes.js";
+import { fill, LoadError, PathEscapeError, ValidationError, type Messages } from '../config/index.js';
+import { PROMPT_CANCELLED_NAME } from '../display/index.js';
+import { EXIT_ERROR, EXIT_INTERRUPTED, type ExitCode } from './exit-codes.js';
 
 /** The message templates used to describe an error. */
 export interface ErrorTemplates {
@@ -14,10 +14,10 @@ export interface ErrorTemplates {
 
 /** Before the config is loaded its messages are unavailable, so these mirror wizard.json. */
 export const fallbackTemplates: ErrorTemplates = {
-  invalidConfig: "Invalid {file}: {field} {problem}",
-  configLoadFailed: "Could not load {file}: {error}",
-  pathOutsideRoot: "Path {path} escapes {root}",
-  failed: "Install failed: {error}",
+  invalidConfig: 'Invalid {file}: {field} {problem}',
+  configLoadFailed: 'Could not load {file}: {error}',
+  pathOutsideRoot: 'Path {path} escapes {root}',
+  failed: 'Install failed: {error}',
 };
 
 export function templatesFrom(messages: Messages): ErrorTemplates {
@@ -31,7 +31,7 @@ export function templatesFrom(messages: Messages): ErrorTemplates {
 
 /** Templates without the install-failed prefix, for messages that add their own prefix such as uninstallFailed. */
 export function detailTemplates(templates: ErrorTemplates): ErrorTemplates {
-  return { ...templates, failed: "{error}" };
+  return { ...templates, failed: '{error}' };
 }
 
 /** Turns error into one short line naming the file and field where possible; never a stack trace. */
@@ -84,9 +84,9 @@ export function installProcessSafetyNet(stderr: NodeJS.WritableStream): void {
   const failClosed = (error: unknown): void => {
     process.exit(reportEscaped(stderr, error));
   };
-  process.on("uncaughtException", failClosed);
-  process.on("unhandledRejection", failClosed);
-  process.on("SIGINT", () => process.exit(EXIT_INTERRUPTED));
+  process.on('uncaughtException', failClosed);
+  process.on('unhandledRejection', failClosed);
+  process.on('SIGINT', () => process.exit(EXIT_INTERRUPTED));
 }
 
 function reportEscaped(stderr: NodeJS.WritableStream, error: unknown): ExitCode {
@@ -124,7 +124,7 @@ function fillSafely(template: string, values: Readonly<Record<string, string>>):
   const sanitized = Object.fromEntries(
     Object.entries(values).map(([name, value]): [string, string] => [
       name,
-      value.replace(controlCharacters, " ").trim(),
+      value.replace(controlCharacters, ' ').trim(),
     ]),
   );
   return fill(template, sanitized);

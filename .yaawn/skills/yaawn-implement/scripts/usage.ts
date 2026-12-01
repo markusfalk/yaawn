@@ -5,17 +5,17 @@ import {
   openSync,
   readFileSync,
   rmSync,
-} from "node:fs";
-import path from "node:path";
-import { createInterface } from "node:readline";
-import type { Readable } from "node:stream";
-import type { AgentName } from "../../../lib/yaawn-agents.js";
+} from 'node:fs';
+import path from 'node:path';
+import { createInterface } from 'node:readline';
+import type { Readable } from 'node:stream';
+import type { AgentName } from '../../../lib/yaawn-agents.js';
 import {
   type CodexSessionContext,
   codexTokenCountEvents,
   findCodexRollout,
   sumRolloutTokens,
-} from "./codex-rollout.js";
+} from './codex-rollout.js';
 import {
   type Fields,
   type TokenCount,
@@ -28,7 +28,7 @@ import {
   subtractTokens,
   sumTokens,
   vibeTokens,
-} from "../../../lib/yaawn-tokens.js";
+} from '../../../lib/yaawn-tokens.js';
 
 // Token usage per agent session. Vibe writes it to export.json in
 // --output-dir, Claude and Antigravity (agy) only to stdout as the last
@@ -51,13 +51,13 @@ export interface NamedSessionUsage {
 }
 
 const maxUsageFileBytes = 1024 * 1024;
-const vibeExportFile = "export.json";
+const vibeExportFile = 'export.json';
 // A cheap check before JSON.parse: the "type" key set to "result", with or
 // without whitespace around the colon (Claude prints none, agy's spacing is
 // undocumented). The parse below still decides.
 const resultMarker = /"type"\s*:\s*"result"/;
-const compactNumber = new Intl.NumberFormat("en", {
-  notation: "compact",
+const compactNumber = new Intl.NumberFormat('en', {
+  notation: 'compact',
   maximumFractionDigits: 1,
 });
 
@@ -78,33 +78,33 @@ function perModel(value: unknown, label: string): Fields[] {
 // The event's usage covers only the main agent loop; modelUsage covers the
 // subagents too. Neither counts cache reads and writes as input tokens.
 function claudeAllAgentsTokens(models: Fields[]): TokenCount {
-  const cachedTokens = sumOf(models, "cacheReadInputTokens", optionalCount);
+  const cachedTokens = sumOf(models, 'cacheReadInputTokens', optionalCount);
   return {
     inputTokens:
-      sumOf(models, "inputTokens") +
+      sumOf(models, 'inputTokens') +
       cachedTokens +
-      sumOf(models, "cacheCreationInputTokens", optionalCount),
+      sumOf(models, 'cacheCreationInputTokens', optionalCount),
     cachedTokens,
-    outputTokens: sumOf(models, "outputTokens"),
+    outputTokens: sumOf(models, 'outputTokens'),
   };
 }
 
 export function claudeUsage(resultEvent: unknown): Usage {
-  const fields = fieldsOf(resultEvent, "result event");
+  const fields = fieldsOf(resultEvent, 'result event');
   const mainAgent = claudeTokens(fields.usage);
   const allAgents = claudeAllAgentsTokens(
-    perModel(fields.modelUsage, "modelUsage"),
+    perModel(fields.modelUsage, 'modelUsage'),
   );
   return { mainAgent, subagents: subtractTokens(allAgents, mainAgent) };
 }
 
 export function antigravityUsage(resultEvent: unknown): Usage {
-  const fields = fieldsOf(resultEvent, "result event");
+  const fields = fieldsOf(resultEvent, 'result event');
   return { allAgents: antigravityTokens(fields.usage) };
 }
 
 export function vibeUsage(exported: unknown): Usage {
-  return { allAgents: vibeTokens(fieldsOf(exported, "export").usage) };
+  return { allAgents: vibeTokens(fieldsOf(exported, 'export').usage) };
 }
 
 export function codexUsage(rolloutPath: string): Usage {
@@ -128,7 +128,7 @@ function readUsageFile(file: string): unknown {
         `${file} is ${stats.size} bytes (limit ${maxUsageFileBytes})`,
       );
     }
-    return JSON.parse(readFileSync(descriptor, "utf-8"));
+    return JSON.parse(readFileSync(descriptor, 'utf-8'));
   } finally {
     closeSync(descriptor);
   }
@@ -143,7 +143,7 @@ function parsedResultEvent(line: string): unknown {
   if (!resultMarker.test(line)) return null;
   try {
     const event: unknown = JSON.parse(line);
-    return fieldsOf(event, "event").type === "result" ? event : null;
+    return fieldsOf(event, 'event').type === 'result' ? event : null;
   } catch {
     return null;
   }
@@ -153,7 +153,7 @@ function parsedResultEvent(line: string): unknown {
 export function watchResultEvent(stream: Readable | null): () => unknown {
   let resultEvent: unknown = null;
   if (stream) {
-    createInterface({ input: stream }).on("line", (line) => {
+    createInterface({ input: stream }).on('line', (line) => {
       resultEvent = parsedResultEvent(line) ?? resultEvent;
     });
   }
@@ -161,7 +161,7 @@ export function watchResultEvent(stream: Readable | null): () => unknown {
 }
 
 function stdoutResultEvent(resultEvent: unknown): unknown {
-  if (resultEvent === null) throw new Error("no result event on stdout");
+  if (resultEvent === null) throw new Error('no result event on stdout');
   return resultEvent;
 }
 
@@ -172,22 +172,22 @@ export function readSessionUsage(
   resultEvent: unknown,
   codexSession?: CodexSessionContext,
 ): Usage {
-  if (agent === "codex") {
-    if (!codexSession) throw new Error("no Codex session to find the rollout of");
+  if (agent === 'codex') {
+    if (!codexSession) throw new Error('no Codex session to find the rollout of');
     return codexUsage(findCodexRollout(codexSession));
   }
-  if (agent === "claude") return claudeUsage(stdoutResultEvent(resultEvent));
-  if (agent === "antigravity") {
+  if (agent === 'claude') return claudeUsage(stdoutResultEvent(resultEvent));
+  if (agent === 'antigravity') {
     return antigravityUsage(stdoutResultEvent(resultEvent));
   }
-  if (agent === "vibe") {
+  if (agent === 'vibe') {
     return vibeUsage(readUsageFile(path.join(usagePath, vibeExportFile)));
   }
   throw new Error(`no usage reader for the ${agent} agent`);
 }
 
 function allAgentsTokens(usage: Usage): TokenCount {
-  return "allAgents" in usage
+  return 'allAgents' in usage
     ? usage.allAgents
     : addTokens(usage.mainAgent, usage.subagents);
 }
@@ -204,6 +204,6 @@ function formatTokens(tokens: TokenCount): string {
 export function usageLine(sessions: SessionUsage[]): string | null {
   if (sessions.length === 0) return null;
   const reported = sessions.filter((usage): usage is Usage => usage !== null);
-  if (reported.length === 0) return "no usage reported";
+  if (reported.length === 0) return 'no usage reported';
   return formatTokens(sumTokens(reported.map(allAgentsTokens)));
 }

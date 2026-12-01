@@ -1,8 +1,8 @@
-import { execFile } from "node:child_process";
-import { constants as fsConstants } from "node:fs";
-import fs, { type FileHandle } from "node:fs/promises";
-import path from "node:path";
-import { promisify } from "node:util";
+import { execFile } from 'node:child_process';
+import { constants as fsConstants } from 'node:fs';
+import fs, { type FileHandle } from 'node:fs/promises';
+import path from 'node:path';
+import { promisify } from 'node:util';
 import {
   boundedText,
   closeTimeOf,
@@ -22,7 +22,7 @@ import {
   timeOf,
   UnsafeLogError,
   yaawnLabelsOf,
-} from "./log-reader.js";
+} from './log-reader.js';
 import {
   type IssueOutcome,
   issueOutcomeOf,
@@ -30,7 +30,7 @@ import {
   prOutcomeOf,
   valueLabelAmong,
   valueLabelOf,
-} from "./report.js";
+} from './report.js';
 
 /** Runs gh with the arguments in the folder and resolves with its stdout; rejects when gh fails or is missing. */
 export type GhRunner = (args: readonly string[], cwd: string) => Promise<string>;
@@ -59,11 +59,11 @@ const execFileAsync = promisify(execFile);
 
 /** Runs the real gh without a shell, bounded in time and output. */
 export const runGh: GhRunner = async (args, cwd) => {
-  const { stdout } = await execFileAsync("gh", [...args], {
+  const { stdout } = await execFileAsync('gh', [...args], {
     cwd,
     timeout: GH_TIMEOUT_MS,
     maxBuffer: GH_MAX_BUFFER_BYTES,
-    encoding: "utf8",
+    encoding: 'utf8',
     windowsHide: true,
   });
   return stdout;
@@ -77,22 +77,22 @@ const MAX_DEPLOYMENTS = 5;
 // GitHub's largest page.
 const DEPLOYMENT_STATUSES_PER_PAGE = 100;
 const MAX_DEPLOYMENT_STATUS_PAGES = 3;
-const PR_FIELDS = "number,state,headRefName,createdAt,mergedAt,additions,deletions,reviews,comments,mergeCommit";
-const DEPLOY_SOURCE = "github-deployments";
+const PR_FIELDS = 'number,state,headRefName,createdAt,mergedAt,additions,deletions,reviews,comments,mergeCommit';
+const DEPLOY_SOURCE = 'github-deployments';
 // A branch passed to gh never starts with "-", so gh can never read it as a flag.
 const SAFE_BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$/;
 const COMMIT_SHA = /^[0-9a-f]{40}$/;
 const GH_PR_STATES = new Map<unknown, PrState>([
-  ["OPEN", "open"],
-  ["MERGED", "merged"],
-  ["CLOSED", "closed"],
+  ['OPEN', 'open'],
+  ['MERGED', 'merged'],
+  ['CLOSED', 'closed'],
 ]);
 
 /** An issue as GitHub knows it; a field is undefined when gh does not report it valid, closedAt null when open. */
 type IssueInfo = IssueOutcome;
 
 /** A pull request as GitHub knows it, with the commit it was merged as. */
-type GhPullRequest = Omit<PrOutcome, "verifyResult"> & { readonly mergeCommit: string | undefined };
+type GhPullRequest = Omit<PrOutcome, 'verifyResult'> & { readonly mergeCommit: string | undefined };
 
 interface GhDeployment {
   readonly id: number;
@@ -182,13 +182,13 @@ class OutcomeEnricher {
    */
   async learnOpenIssues(): Promise<OpenBacklog | undefined> {
     const answer = await this.gh.json([
-      "issue",
-      "list",
-      "--state",
-      "open",
-      "--json",
-      "number,createdAt,labels",
-      "--limit",
+      'issue',
+      'list',
+      '--state',
+      'open',
+      '--json',
+      'number,createdAt,labels',
+      '--limit',
       String(OPEN_ISSUES_LIMIT + 1),
     ]);
     if (!Array.isArray(answer)) {
@@ -209,7 +209,7 @@ class OutcomeEnricher {
       .filter((issue) => !openIssues.includes(issue) && !this.isKnownClosed(issue))
       .slice(0, MAX_ISSUE_POLLS);
     for (const issue of unsettled) {
-      const answer = await this.gh.json(["issue", "view", String(issue), "--json", "createdAt,closedAt,labels"]);
+      const answer = await this.gh.json(['issue', 'view', String(issue), '--json', 'createdAt,closedAt,labels']);
       const info = issueInfoOf(answer);
       if (info !== undefined) {
         this.learnIssue(issue, info);
@@ -234,9 +234,9 @@ class OutcomeEnricher {
       return;
     }
     if (prChanged(cached, pullRequest)) {
-      this.learn(issue, "pr", prFieldsOf(pullRequest));
+      this.learn(issue, 'pr', prFieldsOf(pullRequest));
     }
-    if (pullRequest.state === "merged" && pullRequest.mergeCommit !== undefined) {
+    if (pullRequest.state === 'merged' && pullRequest.mergeCommit !== undefined) {
       await this.learnDeployments(issue, pullRequest.mergeCommit);
     }
   }
@@ -244,37 +244,37 @@ class OutcomeEnricher {
   /** The cached pull request by its number, else the pull request of the issue's latest branch. */
   private async fetchPullRequest(issue: number, cached: PrOutcome | undefined): Promise<GhPullRequest | undefined> {
     if (cached !== undefined) {
-      return pullRequestOf(await this.gh.json(["pr", "view", String(cached.number), "--json", PR_FIELDS]));
+      return pullRequestOf(await this.gh.json(['pr', 'view', String(cached.number), '--json', PR_FIELDS]));
     }
     const branch = this.latestBranchOf(issue);
     if (branch === undefined) {
       return undefined;
     }
     const answer = await this.gh.json([
-      "pr",
-      "list",
-      "--head",
+      'pr',
+      'list',
+      '--head',
       branch,
-      "--state",
-      "all",
-      "--json",
+      '--state',
+      'all',
+      '--json',
       PR_FIELDS,
-      "--limit",
-      "1",
+      '--limit',
+      '1',
     ]);
     return Array.isArray(answer) ? pullRequestOf(answer[0]) : undefined;
   }
 
   private async learnDeployments(issue: number, mergeCommit: string): Promise<void> {
     const answer = await this.gh.json([
-      "api",
+      'api',
       `repos/{owner}/{repo}/deployments?sha=${mergeCommit}&per_page=${String(MAX_DEPLOYMENTS)}`,
     ]);
     const deployments = Array.isArray(answer) ? answer.slice(0, MAX_DEPLOYMENTS).flatMap(deploymentOf) : [];
     for (const { id, environment } of deployments) {
       const deployedAt = await this.firstSuccessOf(id);
       if (deployedAt !== undefined && !this.hasDeploy(issue, deployedAt, environment)) {
-        this.learn(issue, "deploy", { deployedAt: isoOf(deployedAt), environment, source: DEPLOY_SOURCE });
+        this.learn(issue, 'deploy', { deployedAt: isoOf(deployedAt), environment, source: DEPLOY_SOURCE });
       }
     }
   }
@@ -288,7 +288,7 @@ class OutcomeEnricher {
     const successTimes: number[] = [];
     for (let page = 1; page <= MAX_DEPLOYMENT_STATUS_PAGES; page += 1) {
       const statuses = await this.gh.json([
-        "api",
+        'api',
         `repos/{owner}/{repo}/deployments/${String(deployment)}/statuses?per_page=${String(DEPLOYMENT_STATUSES_PER_PAGE)}&page=${String(page)}`,
       ]);
       if (!Array.isArray(statuses)) {
@@ -312,34 +312,34 @@ class OutcomeEnricher {
     const cachedValueLabel = valueLabelOf(outcomes);
     const valueLabel = info.labels === undefined ? cachedValueLabel : valueLabelAmong(info.labels);
     if (issueChanged(issueOutcomeOf(outcomes), info) || valueLabel !== cachedValueLabel) {
-      this.learn(issue, "issue", {
+      this.learn(issue, 'issue', {
         createdAt: isoOf(info.createdAt),
         closedAt: closedAtFieldOf(info.closedAt),
         labels: info.labels,
       });
     }
     if (valueLabel !== undefined && valueLabel !== cachedValueLabel) {
-      this.learn(issue, "value-class", { label: valueLabel });
+      this.learn(issue, 'value-class', { label: valueLabel });
     }
   }
 
   /** Learns one outcome line; a line the logs would not read back the same, or too long a line, is dropped. */
-  private learn(issue: number, kind: LoggedOutcome["kind"], fields: Readonly<Record<string, unknown>>): void {
-    const line = JSON.stringify({ type: "outcome", timestamp: this.timestamp, issue, kind, ...fields });
+  private learn(issue: number, kind: LoggedOutcome['kind'], fields: Readonly<Record<string, unknown>>): void {
+    const line = JSON.stringify({ type: 'outcome', timestamp: this.timestamp, issue, kind, ...fields });
     const outcome = parseOutcomeLine(line);
-    if (outcome !== undefined && Buffer.byteLength(line, "utf8") < MAX_LINE_BYTES) {
+    if (outcome !== undefined && Buffer.byteLength(line, 'utf8') < MAX_LINE_BYTES) {
       this.learned.push({ line, outcome });
     }
   }
 
   private isKnownClosed(issue: number): boolean {
-    return typeof issueOutcomeOf(this.outcomesOf(issue)).closedAt === "number";
+    return typeof issueOutcomeOf(this.outcomesOf(issue)).closedAt === 'number';
   }
 
   private hasDeploy(issue: number, deployedAt: number, environment: string | undefined): boolean {
     return this.outcomesOf(issue).some(
       (outcome) =>
-        outcome.kind === "deploy" && outcome.deployedAt === deployedAt && outcome.environment === environment,
+        outcome.kind === 'deploy' && outcome.deployedAt === deployedAt && outcome.environment === environment,
     );
   }
 
@@ -353,7 +353,7 @@ class OutcomeEnricher {
   /** The worked issues whose pull request is asked for: those without a merged one first, at most MAX_PR_POLLS. */
   private pullRequestPolls(): readonly number[] {
     const worked = this.workedIssues();
-    const merged = worked.filter((issue) => prOutcomeOf(this.outcomesOf(issue))?.state === "merged");
+    const merged = worked.filter((issue) => prOutcomeOf(this.outcomesOf(issue))?.state === 'merged');
     return [...worked.filter((issue) => !merged.includes(issue)), ...merged].slice(0, MAX_PR_POLLS);
   }
 
@@ -364,7 +364,7 @@ class OutcomeEnricher {
 
   /** The issues worked on: those with a logged run or a logged pull request. */
   private workedIssues(): readonly number[] {
-    const prIssues = this.log.outcomes.filter((outcome) => outcome.kind === "pr").map((outcome) => outcome.issue);
+    const prIssues = this.log.outcomes.filter((outcome) => outcome.kind === 'pr').map((outcome) => outcome.issue);
     return distinct([...this.runIssues(), ...prIssues]);
   }
 
@@ -399,15 +399,15 @@ function sameLabels(labels: readonly string[], cached: readonly string[] | undef
 }
 
 const PR_COMPARED_FIELDS = [
-  "number",
-  "branch",
-  "state",
-  "openedAt",
-  "mergedAt",
-  "additions",
-  "deletions",
-  "reviewRounds",
-  "comments",
+  'number',
+  'branch',
+  'state',
+  'openedAt',
+  'mergedAt',
+  'additions',
+  'deletions',
+  'reviewRounds',
+  'comments',
 ] as const;
 
 /** Whether GitHub reports a field of the pull request the cache does not hold. */
@@ -438,7 +438,7 @@ function openIssueOf(value: unknown): { issue: number; info: IssueInfo }[] {
   if (!isRecord(value)) {
     return [];
   }
-  const issue = value["number"];
+  const issue = value['number'];
   return isIssueNumber(issue) ? [{ issue, info: { ...issueInfoOrEmpty(value), closedAt: null } }] : [];
 }
 
@@ -448,16 +448,16 @@ function issueInfoOf(value: unknown): IssueInfo | undefined {
 
 function issueInfoOrEmpty(value: Readonly<Record<string, unknown>>): IssueInfo {
   return {
-    createdAt: timeOf(value["createdAt"]),
-    closedAt: closeTimeOf(value["closedAt"]),
-    labels: labelNamesOf(value["labels"]),
+    createdAt: timeOf(value['createdAt']),
+    closedAt: closeTimeOf(value['closedAt']),
+    labels: labelNamesOf(value['labels']),
   };
 }
 
 /** The yaawn labels among gh's label objects; undefined unless gh gave a list. */
 function labelNamesOf(value: unknown): readonly string[] | undefined {
   return Array.isArray(value)
-    ? yaawnLabelsOf(value.map((label: unknown) => (isRecord(label) ? label["name"] : undefined)))
+    ? yaawnLabelsOf(value.map((label: unknown) => (isRecord(label) ? label['name'] : undefined)))
     : undefined;
 }
 
@@ -472,29 +472,29 @@ function pullRequestOf(value: unknown): GhPullRequest | undefined {
   }
   return {
     number,
-    branch: boundedText(value["headRefName"], MAX_BRANCH_LENGTH),
-    state: GH_PR_STATES.get(value["state"]),
-    openedAt: timeOf(value["createdAt"]),
-    mergedAt: timeOf(value["mergedAt"]),
-    additions: countOf(value["additions"]),
-    deletions: countOf(value["deletions"]),
+    branch: boundedText(value['headRefName'], MAX_BRANCH_LENGTH),
+    state: GH_PR_STATES.get(value['state']),
+    openedAt: timeOf(value['createdAt']),
+    mergedAt: timeOf(value['mergedAt']),
+    additions: countOf(value['additions']),
+    deletions: countOf(value['deletions']),
     reviewRounds: Array.isArray(reviews) ? reviews.filter(isSubmittedReview).length : undefined,
     comments: Array.isArray(comments) ? comments.length : undefined,
-    mergeCommit: mergeCommitOf(value["mergeCommit"]),
+    mergeCommit: mergeCommitOf(value['mergeCommit']),
   };
 }
 
 /** A review that was submitted, so it counts as a round; a pending one is a draft. */
 function isSubmittedReview(review: unknown): boolean {
-  return isRecord(review) && typeof review["state"] === "string" && review["state"] !== "PENDING";
+  return isRecord(review) && typeof review['state'] === 'string' && review['state'] !== 'PENDING';
 }
 
 function mergeCommitOf(value: unknown): string | undefined {
   if (!isRecord(value)) {
     return undefined;
   }
-  const oid = value["oid"];
-  return typeof oid === "string" && COMMIT_SHA.test(oid) ? oid : undefined;
+  const oid = value['oid'];
+  return typeof oid === 'string' && COMMIT_SHA.test(oid) ? oid : undefined;
 }
 
 /** A deployment of gh's answer; none unless its id is valid. */
@@ -502,16 +502,16 @@ function deploymentOf(value: unknown): GhDeployment[] {
   if (!isRecord(value)) {
     return [];
   }
-  const id = value["id"];
-  return isIssueNumber(id) ? [{ id, environment: boundedText(value["environment"], MAX_NAME_LENGTH) }] : [];
+  const id = value['id'];
+  return isIssueNumber(id) ? [{ id, environment: boundedText(value['environment'], MAX_NAME_LENGTH) }] : [];
 }
 
 /** The time of a status that is a success; none unless its time is valid. */
 function successTimeOf(status: unknown): number[] {
-  if (!isRecord(status) || status["state"] !== "success") {
+  if (!isRecord(status) || status['state'] !== 'success') {
     return [];
   }
-  const time = timeOf(status["created_at"]);
+  const time = timeOf(status['created_at']);
   return time === undefined ? [] : [time];
 }
 
@@ -549,7 +549,7 @@ const MAX_LINE_BYTES = 64 * 1024;
 const LOG_FILE_MODE = 0o644;
 const NEWLINE = 0x0a;
 // A symbolic link opened with O_NOFOLLOW fails with ELOOP (EMLINK on FreeBSD); a folder on Windows with EISDIR.
-const UNSAFE_OPEN_CODES = ["ELOOP", "EMLINK", "EISDIR"] as const;
+const UNSAFE_OPEN_CODES = ['ELOOP', 'EMLINK', 'EISDIR'] as const;
 // Windows has no O_NOFOLLOW or O_NONBLOCK.
 const O_NOFOLLOW: number | undefined = fsConstants.O_NOFOLLOW;
 const O_NONBLOCK: number | undefined = fsConstants.O_NONBLOCK;
@@ -560,7 +560,7 @@ const O_NONBLOCK: number | undefined = fsConstants.O_NONBLOCK;
  */
 async function appendLines(logPath: string, lines: readonly string[]): Promise<void> {
   if (!ISSUE_LOG_NAME.test(path.basename(logPath))) {
-    throw new Error("not an issue log name");
+    throw new Error('not an issue log name');
   }
   const handle = await openForAppend(logPath);
   try {
@@ -568,11 +568,11 @@ async function appendLines(logPath: string, lines: readonly string[]): Promise<v
     if (!stats.isFile()) {
       throw new UnsafeLogError();
     }
-    const separator = (await endsWithNewline(handle, stats.size)) ? "" : "\n";
-    const bytes = Buffer.from(`${separator}${lines.map((line) => `${line}\n`).join("")}`, "utf8");
+    const separator = (await endsWithNewline(handle, stats.size)) ? '' : '\n';
+    const bytes = Buffer.from(`${separator}${lines.map((line) => `${line}\n`).join('')}`, 'utf8');
     const { bytesWritten } = await handle.write(bytes, 0, bytes.length);
     if (bytesWritten !== bytes.length) {
-      throw new Error("the log was written only in part");
+      throw new Error('the log was written only in part');
     }
   } finally {
     await handle.close();
@@ -592,7 +592,7 @@ async function ensureLogsFolder(projectRoot: string): Promise<void> {
     await ensureRealFolder(folder);
   }
   if ((await fs.realpath(issueLogsDir(projectRoot))) !== folder) {
-    throw new Error("the logs folder resolves outside the project");
+    throw new Error('the logs folder resolves outside the project');
   }
 }
 
@@ -601,7 +601,7 @@ async function ensureRealFolder(folder: string): Promise<void> {
   try {
     await fs.mkdir(folder);
   } catch (error) {
-    if (!hasCode(error, ["EEXIST"])) {
+    if (!hasCode(error, ['EEXIST'])) {
       throw error;
     }
   }
@@ -631,7 +631,7 @@ async function isSymbolicLink(logPath: string): Promise<boolean> {
   try {
     return (await fs.lstat(logPath)).isSymbolicLink();
   } catch (error) {
-    if (hasCode(error, ["ENOENT"])) {
+    if (hasCode(error, ['ENOENT'])) {
       return false;
     }
     throw error;

@@ -1,9 +1,9 @@
-import { readdirSync, rmSync } from "node:fs";
-import { plansDir } from "../../../lib/yaawn-paths.js";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
-import type { Issue } from "../../../lib/yaawn-issues.js";
-import { sectionWithHeading, toLines } from "../../../lib/yaawn-markdown.js";
-import { runReadOnlySession } from "./read-only-session.js";
+import { readdirSync, rmSync } from 'node:fs';
+import { plansDir } from '../../../lib/yaawn-paths.js';
+import { errorMessage } from '../../../lib/yaawn-errors.js';
+import type { Issue } from '../../../lib/yaawn-issues.js';
+import { sectionWithHeading, toLines } from '../../../lib/yaawn-markdown.js';
+import { runReadOnlySession } from './read-only-session.js';
 import {
   type GiveUpReason,
   type RepairBudget,
@@ -12,7 +12,7 @@ import {
   type StageAttempt,
   repairsGivenUpAfter,
   runRepairLoop,
-} from "./repair-loop.js";
+} from './repair-loop.js';
 import {
   type RepairReviewScope,
   type RepairReviewStage,
@@ -25,14 +25,14 @@ import {
   repairReviewReportPath,
   repairReviewStage,
   savedRepairDiffs,
-} from "./session-files.js";
+} from './session-files.js';
 import {
   type SessionHandle,
   type SessionSpec,
   repairReviewRetrySession,
   repairReviewSession,
-} from "./session-specs.js";
-import { recordBlocker } from "./unblock.js";
+} from './session-specs.js';
+import { recordBlocker } from './unblock.js';
 
 // The repair review: after a fix turn or a verify stage that ran repair or
 // conflict sessions, one read-only session checks only their saved diffs
@@ -58,10 +58,10 @@ const maxNamedTestFiles = 10;
 function testFileName(text: string): string {
   const cleaned = [...text]
     .filter((character) => !isControlCharacter(character))
-    .join("")
-    .replace(invisibleCharacterPattern, "")
-    .replaceAll("`", "")
-    .replace(/\s+/g, " ")
+    .join('')
+    .replace(invisibleCharacterPattern, '')
+    .replaceAll('`', '')
+    .replace(/\s+/g, ' ')
     .trim();
   return cleaned.length > maxTestFileNameLength
     ? `${cleaned.slice(0, maxTestFileNameLength - 1)}…`
@@ -79,11 +79,11 @@ const namedTestFiles = (files: string[]): string[] =>
 // Null when the report has no "## <title>" heading.
 function sectionLines(report: string, title: string): string[] | null {
   const section = sectionWithHeading(report, 2, title);
-  return section === "" ? null : toLines(section).slice(1);
+  return section === '' ? null : toLines(section).slice(1);
 }
 
 function weakenedCounts(report: string): number[] {
-  return (sectionLines(report, "Verdict") ?? [])
+  return (sectionLines(report, 'Verdict') ?? [])
     .map((line) => weakenedLinePattern.exec(line.trim())?.[1])
     .filter((count): count is string => count !== undefined)
     .map(Number);
@@ -106,7 +106,7 @@ function findingTestFile(lines: string[]): string {
   const value = lines
     .map((line) => testFileLinePattern.exec(line)?.[1])
     .find((match) => match !== undefined);
-  return value === undefined ? "" : testFileName(value);
+  return value === undefined ? '' : testFileName(value);
 }
 
 const statesNoFindings = (findingsLines: string[]): boolean =>
@@ -119,20 +119,20 @@ const statesNoFindings = (findingsLines: string[]): boolean =>
 export function parseRepairReviewReport(report: string): RepairReviewReport {
   const counts = weakenedCounts(report);
   if (counts.length === 0)
-    return { reason: "no weakened: N line under ## Verdict" };
+    return { reason: 'no weakened: N line under ## Verdict' };
   if (counts.length > 1)
-    return { reason: "more than one weakened: N line under ## Verdict" };
+    return { reason: 'more than one weakened: N line under ## Verdict' };
   const [weakened] = counts;
-  const findingsLines = sectionLines(report, "Findings");
-  if (findingsLines === null) return { reason: "no ## Findings section" };
+  const findingsLines = sectionLines(report, 'Findings');
+  if (findingsLines === null) return { reason: 'no ## Findings section' };
   if (weakened === 0 && !statesNoFindings(findingsLines))
-    return { reason: "weakened: 0 but no No findings. line under ## Findings" };
+    return { reason: 'weakened: 0 but no No findings. line under ## Findings' };
   const testFiles = findingBodies(findingsLines).map(findingTestFile);
   if (testFiles.length !== weakened)
     return {
       reason: `weakened: ${weakened} but ${testFiles.length} finding(s) listed`,
     };
-  const missing = testFiles.findIndex((file) => file === "");
+  const missing = testFiles.findIndex((file) => file === '');
   return missing === -1
     ? { weakened: namedTestFiles(testFiles) }
     : { reason: `finding ${missing + 1} has no Test file line` };
@@ -144,8 +144,8 @@ export function readRepairReviewReport(path: string): RepairReviewReport {
   try {
     return parseRepairReviewReport(readSessionFile(path, maxSessionFileBytes));
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT")
-      return { reason: "the session wrote no report" };
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+      return { reason: 'the session wrote no report' };
     return { reason: `the report could not be read: ${errorMessage(error)}` };
   }
 }
@@ -156,11 +156,11 @@ interface UnreadableReport {
 
 // A cause outside the project no session can remove, or a session that
 // changed HEAD (or a tree the run could not restore).
-type RepairReviewStop = "outside cause" | "tree changed";
+type RepairReviewStop = 'outside cause' | 'tree changed';
 
 const stageNames: Record<RepairReviewStage, string> = {
-  fix: "fix",
-  verify: "verification",
+  fix: 'fix',
+  verify: 'verification',
 };
 
 // One session over the stage's saved repair diffs, under the read-only
@@ -208,7 +208,7 @@ class RepairReviewRun
         return { passed: false, failure: null };
     }
     const report = this.readReport();
-    if ("weakened" in report) {
+    if ('weakened' in report) {
       this.weakened = report.weakened;
       return { passed: true, failure: null };
     }
@@ -219,7 +219,7 @@ class RepairReviewRun
   }
 
   stopBeforeRepair(): RepairReviewStop | null {
-    return this.handle.outsideCause ? "outside cause" : null;
+    return this.handle.outsideCause ? 'outside cause' : null;
   }
 
   async repair({
@@ -233,8 +233,8 @@ class RepairReviewRun
       { retry: this.reruns, reason },
     );
     return (await this.runSession(spec))
-      ? { end: "repaired" }
-      : { end: "stopped", reason: "tree changed" };
+      ? { end: 'repaired' }
+      : { end: 'stopped', reason: 'tree changed' };
   }
 
   // Called only when the rerun's report is still unreadable.
@@ -253,8 +253,8 @@ class RepairReviewRun
       this.tail,
       this.handle,
     );
-    this.sessionProblem = session.end === "untrusted" ? session.reason : null;
-    return session.end !== "unrecoverable";
+    this.sessionProblem = session.end === 'untrusted' ? session.reason : null;
+    return session.end !== 'unrecoverable';
   }
 
   private readReport(): RepairReviewReport {
@@ -293,12 +293,12 @@ function unreadableLine(
   failure: UnreadableReport,
   givenUp: GiveUpReason | null,
 ): string {
-  const after = givenUp === null ? "" : ` after ${repairsGivenUpAfter(givenUp)}`;
+  const after = givenUp === null ? '' : ` after ${repairsGivenUpAfter(givenUp)}`;
   return `${stageNames[stage]} failed: the repair review has no readable report${after}: ${failure.reason}`;
 }
 
 const weakenedLine = (stage: RepairReviewStage, files: string[]): string =>
-  `${stageNames[stage]} failed: a repair weakened a test in ${files.join(", ")} — restore its checks by hand, delete the ${stage} stage's saved repair diffs in .yaawn/plans/, then relaunch the lane`;
+  `${stageNames[stage]} failed: a repair weakened a test in ${files.join(', ')} — restore its checks by hand, delete the ${stage} stage's saved repair diffs in .yaawn/plans/, then relaunch the lane`;
 
 async function reviewDiffs(
   target: Issue,
@@ -311,21 +311,21 @@ async function reviewDiffs(
   const stage = repairReviewStage(scope);
   const review = new RepairReviewRun(target, scope, diffs, tail, handle);
   const result = await runRepairLoop(review, budget);
-  if (result.end === "gave-up")
+  if (result.end === 'gave-up')
     tail.push(unreadableLine(stage, result.failure, result.reason));
-  if (result.end === "stopped")
+  if (result.end === 'stopped')
     tail.push(unreadableLine(stage, result.failure, null));
   if (review.weakened === null) {
     recordBlocker(handle, target.number, {
-      kind: "gave-up",
-      at: { kind: "repair-review", stage },
+      kind: 'gave-up',
+      at: { kind: 'repair-review', stage },
     });
     return false;
   }
   if (review.weakened.length > 0) {
     tail.push(weakenedLine(stage, review.weakened));
     recordBlocker(handle, target.number, {
-      kind: "weakened-test",
+      kind: 'weakened-test',
       stage,
       files: review.weakened,
     });

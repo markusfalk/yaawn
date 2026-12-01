@@ -1,13 +1,13 @@
-import { type Agent, agents, MODEL_STAGES, type ModelStage } from "./agents.js";
+import { type Agent, agents, MODEL_STAGES, type ModelStage } from './agents.js';
 import {
   JsonLocation,
   readStrictObject,
   readString,
   required,
-} from "./strict-json.js";
+} from './strict-json.js';
 
 /** Name of the per-agent, per-stage default models file the agent payload ships in its lib/ folder. */
-export const MODEL_DEFAULTS_FILE = "yaawn-model-defaults.json";
+export const MODEL_DEFAULTS_FILE = 'yaawn-model-defaults.json';
 
 /** The default model of every overnight stage, per coding agent. */
 export type ModelDefaults = Readonly<
@@ -40,8 +40,8 @@ function decodeStageModels(
 
 function readModel(value: unknown, at: JsonLocation): string {
   const model = readString(value, at);
-  if (model === "") {
-    throw at.error("is required");
+  if (model === '') {
+    throw at.error('is required');
   }
   return model;
 }

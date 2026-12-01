@@ -1,8 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
-import { errorMessage, firstLine } from "./yaawn-errors.js";
-import { gh, ghGraphql, ghRepositoryGraphql } from "./yaawn-gh.js";
-import { progressPath } from "./yaawn-paths.js";
-import { allStepsChecked } from "./yaawn-progress.js";
+import { existsSync, readFileSync } from 'node:fs';
+import { errorMessage, firstLine } from './yaawn-errors.js';
+import { gh, ghGraphql, ghRepositoryGraphql } from './yaawn-gh.js';
+import { progressPath } from './yaawn-paths.js';
+import { allStepsChecked } from './yaawn-progress.js';
 
 // The issues a skill works on: fetched with gh, with their native GitHub
 // blocking links.
@@ -22,29 +22,29 @@ interface RawIssue {
   labels?: { name?: unknown }[] | null;
 }
 
-export const issueRefs = (issues: (number | string)[], prefix = "#"): string =>
-  issues.map((issue) => `${prefix}${issue}`).join(", ");
+export const issueRefs = (issues: (number | string)[], prefix = '#'): string =>
+  issues.map((issue) => `${prefix}${issue}`).join(', ');
 
 // Only string label names count; anything else gh might return is dropped.
-function rawLabelNames(labels: RawIssue["labels"]): string[] {
+function rawLabelNames(labels: RawIssue['labels']): string[] {
   if (!Array.isArray(labels)) return [];
   return labels
     .map((label) => label?.name)
-    .filter((name): name is string => typeof name === "string");
+    .filter((name): name is string => typeof name === 'string');
 }
 
 function toIssue({ number, title, body, labels }: RawIssue): Issue {
   return {
     number,
     title,
-    body: body ?? "",
+    body: body ?? '',
     labels: rawLabelNames(labels),
     blockedBy: [],
   };
 }
 
 export async function fetchIssue(issue: number): Promise<Issue> {
-  const output = await gh(["issue", "view", String(issue), "--json", "number,title,body,labels"]);
+  const output = await gh(['issue', 'view', String(issue), '--json', 'number,title,body,labels']);
   return toIssue(JSON.parse(output) as RawIssue);
 }
 
@@ -54,10 +54,10 @@ export async function resolveTargets(parent: number): Promise<Issue[]> {
 
 export function isDone(issue: number): boolean {
   if (!existsSync(progressPath(issue))) return false;
-  return allStepsChecked(readFileSync(progressPath(issue), "utf-8"));
+  return allStepsChecked(readFileSync(progressPath(issue), 'utf-8'));
 }
 
-type IssueState = "OPEN" | "CLOSED";
+type IssueState = 'OPEN' | 'CLOSED';
 
 // The native blocking links of the fetched issues: every issue's state, and
 // for each expanded issue the numbers of the issues blocking it.
@@ -106,7 +106,7 @@ interface RawBlockingIssue {
 
 const BLOCKERS_PER_PAGE = 100;
 
-const issueChain = (issues: number[]): string => issueRefs(issues).replaceAll(", ", " → ");
+const issueChain = (issues: number[]): string => issueRefs(issues).replaceAll(', ', ' → ');
 
 const unresolvedFailure = (issue: number, reason: string): Error =>
   new Error(`FAIL: cannot determine the blocking state of #${issue} — ${reason}`);
@@ -116,10 +116,10 @@ function blockingQuery(requests: BlockingRequest[]): string {
     after === undefined ? [`$n${index}: Int!`] : [`$n${index}: Int!`, `$c${index}: String!`],
   );
   const fields = requests.map(({ after }, index) => {
-    const cursor = after === undefined ? "" : `, after: $c${index}`;
+    const cursor = after === undefined ? '' : `, after: $c${index}`;
     return `i${index}: issue(number: $n${index}) { number state blockedBy(first: ${BLOCKERS_PER_PAGE}${cursor}) { pageInfo { hasNextPage endCursor } nodes { __typename number state repository { nameWithOwner } } } }`;
   });
-  return `query($owner: String!, $name: String!, ${declarations.join(", ")}) { repository(owner: $owner, name: $name) { nameWithOwner ${fields.join(" ")} } }`;
+  return `query($owner: String!, $name: String!, ${declarations.join(', ')}) { repository(owner: $owner, name: $name) { nameWithOwner ${fields.join(' ')} } }`;
 }
 
 function blockingVariables(requests: BlockingRequest[]): Record<string, number | string> {
@@ -131,19 +131,19 @@ function blockingVariables(requests: BlockingRequest[]): Record<string, number |
 }
 
 function issueState(state: unknown, issue: number): IssueState {
-  if (state === "OPEN" || state === "CLOSED") return state;
-  throw unresolvedFailure(issue, "GitHub returned no state");
+  if (state === 'OPEN' || state === 'CLOSED') return state;
+  throw unresolvedFailure(issue, 'GitHub returned no state');
 }
 
 // Only Issue nodes block: a node GitHub names as another type (a pull
 // request) is ignored. A node without a type is read as an Issue, so an
 // unexpected response fails closed instead of dropping a blocker.
 const isNonIssueNode = (node: RawBlocker | null): boolean =>
-  typeof node?.__typename === "string" && node.__typename !== "Issue";
+  typeof node?.__typename === 'string' && node.__typename !== 'Issue';
 
 function parseBlocker(node: RawBlocker | null, blocked: number, repository: string): Blocker {
-  if (typeof node?.number !== "number") {
-    throw unresolvedFailure(blocked, "GitHub returned a blocker it cannot show");
+  if (typeof node?.number !== 'number') {
+    throw unresolvedFailure(blocked, 'GitHub returned a blocker it cannot show');
   }
   const blockerRepository = node.repository?.nameWithOwner;
   if (blockerRepository !== repository) {
@@ -156,13 +156,13 @@ function parseBlocker(node: RawBlocker | null, blocked: number, repository: stri
 
 function parseBlockingPage(raw: unknown, request: BlockingRequest, repository: string): BlockingPage {
   const issue = raw as RawBlockingIssue | null | undefined;
-  if (issue?.number !== request.issue) throw unresolvedFailure(request.issue, "GitHub returned no such issue");
+  if (issue?.number !== request.issue) throw unresolvedFailure(request.issue, 'GitHub returned no such issue');
   const connection = issue.blockedBy;
-  if (!Array.isArray(connection?.nodes)) throw unresolvedFailure(request.issue, "GitHub returned no blocking links");
+  if (!Array.isArray(connection?.nodes)) throw unresolvedFailure(request.issue, 'GitHub returned no blocking links');
   const hasNextPage = connection.pageInfo?.hasNextPage === true;
   const cursor = connection.pageInfo?.endCursor;
-  if (hasNextPage && typeof cursor !== "string") {
-    throw unresolvedFailure(request.issue, "GitHub returned no cursor for the next page of blockers");
+  if (hasNextPage && typeof cursor !== 'string') {
+    throw unresolvedFailure(request.issue, 'GitHub returned no cursor for the next page of blockers');
   }
   return {
     issue: request.issue,
@@ -191,8 +191,8 @@ async function fetchBlockingPages(requests: BlockingRequest[]): Promise<Blocking
   } | null;
   const repository = response?.data?.repository;
   const nameWithOwner = repository?.nameWithOwner;
-  if (!repository || typeof nameWithOwner !== "string") {
-    throw unresolvedFailure(requests[0].issue, "GitHub returned no repository");
+  if (!repository || typeof nameWithOwner !== 'string') {
+    throw unresolvedFailure(requests[0].issue, 'GitHub returned no repository');
   }
   return requests.map((request, index) => parseBlockingPage(repository[`i${index}`], request, nameWithOwner));
 }
@@ -213,7 +213,7 @@ function nextBlockingRequests(graph: BlockingGraph, pages: BlockingPage[]): Bloc
     .map(({ issue, nextCursor }) => ({ issue, after: nextCursor }));
   const unexpandedOpenBlockers = pages
     .flatMap(({ blockers }) => blockers)
-    .filter(({ number, state }) => state === "OPEN" && !graph.blockedBy.has(number))
+    .filter(({ number, state }) => state === 'OPEN' && !graph.blockedBy.has(number))
     .map(({ number }) => number);
   return [...furtherPages, ...[...new Set(unexpandedOpenBlockers)].map((issue) => ({ issue }))];
 }
@@ -245,10 +245,10 @@ export async function fetchBlockedBy(issue: number): Promise<number[]> {
 }
 
 const addBlockedByMutation =
-  "mutation($issueId: ID!, $blockingIssueId: ID!) { addBlockedBy(input: { issueId: $issueId, blockingIssueId: $blockingIssueId }) { issue { number } } }";
+  'mutation($issueId: ID!, $blockingIssueId: ID!) { addBlockedBy(input: { issueId: $issueId, blockingIssueId: $blockingIssueId }) { issue { number } } }';
 
 async function issueNodeId(issue: number): Promise<string> {
-  const id = (await gh(["issue", "view", String(issue), "--json", "id", "--jq", ".id"])).trim();
+  const id = (await gh(['issue', 'view', String(issue), '--json', 'id', '--jq', '.id'])).trim();
   if (!id) throw new Error(`GitHub returned no node ID for #${issue}`);
   return id;
 }
@@ -269,11 +269,11 @@ export const withBlockedBy = (issues: Issue[], graph: BlockingGraph): Issue[] =>
 
 function openBlockers(issue: number, graph: BlockingGraph): number[] {
   const blockers = graph.blockedBy.get(issue);
-  if (!blockers) throw unresolvedFailure(issue, "its blocking links were never read");
+  if (!blockers) throw unresolvedFailure(issue, 'its blocking links were never read');
   return blockers.filter((blocker) => {
     const state = graph.states.get(blocker);
     if (!state) throw unresolvedFailure(blocker, `blocker of #${issue}`);
-    return state === "OPEN";
+    return state === 'OPEN';
   });
 }
 

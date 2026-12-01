@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes } from 'node:crypto';
 import {
   closeSync,
   constants,
@@ -7,11 +7,11 @@ import {
   openSync,
   readdirSync,
   readSync,
-} from "node:fs";
-import path from "node:path";
-import { type AgentName } from "../../../lib/yaawn-agents.js";
-import { type CodexRollout, codexRolloutsIn, newestCodexDayFolders } from "./codex-rollout.js";
-import { isUuid } from "./peak.js";
+} from 'node:fs';
+import path from 'node:path';
+import { type AgentName } from '../../../lib/yaawn-agents.js';
+import { type CodexRollout, codexRolloutsIn, newestCodexDayFolders } from './codex-rollout.js';
+import { isUuid } from './peak.js';
 
 // Tells which agent session ran a step. Other agent sessions may be active on
 // the machine at the same time — an overnight run, a session in another
@@ -41,27 +41,27 @@ export interface SessionIdentity {
 }
 
 export interface ClaudeSession {
-  agent: "claude";
+  agent: 'claude';
   sessionId: string;
   transcriptPath: string;
 }
 
 export interface VibeSession {
-  agent: "vibe";
+  agent: 'vibe';
   // "unified": logs/session/unified/<uuid>/ with a per-call journal;
   // "legacy": a direct child of logs/session/ with only session totals.
-  format: "unified" | "legacy";
+  format: 'unified' | 'legacy';
   // The session folder's name: a UUID (unified) or a plain name (legacy).
   sessionId: string;
   sessionDir: string;
 }
 
 export interface CodexSession extends CodexRollout {
-  agent: "codex";
+  agent: 'codex';
 }
 
 export interface AntigravitySession {
-  agent: "antigravity";
+  agent: 'antigravity';
   // The brain folder's name: the conversation's UUID.
   sessionId: string;
   sessionDir: string;
@@ -87,14 +87,14 @@ export interface StepStart {
 // the session's transcript, Codex its rollout. Vibe and agy document none,
 // so the start id alone picks their session.
 const sessionIdVariables: readonly (readonly [AgentName, string])[] = [
-  ["claude", "CLAUDE_CODE_SESSION_ID"],
-  ["codex", "CODEX_THREAD_ID"],
+  ['claude', 'CLAUDE_CODE_SESSION_ID'],
+  ['codex', 'CODEX_THREAD_ID'],
 ];
 
 // Plain names only: no leading dot, so never "." or ".."; a leading "-" is
 // a Claude project dir name (the absolute path with "/" replaced by "-").
 export const plainNamePattern = /^-?[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const jsonlExtension = ".jsonl";
+const jsonlExtension = '.jsonl';
 const startIdPattern = /^[0-9a-f]{32}$/;
 const chunkBytes = 64 * 1024;
 // A unified Vibe session keeps its records up to two folders deep, e.g.
@@ -107,10 +107,10 @@ const antigravityDepth = 1;
 // Coarse file times must not hide the log line written right after a start.
 const writeTimeSlackMs = 60_000;
 
-export const newStartId = (): string => randomBytes(16).toString("hex");
+export const newStartId = (): string => randomBytes(16).toString('hex');
 
 export const isStartId = (value: unknown): value is string =>
-  typeof value === "string" && startIdPattern.test(value);
+  typeof value === 'string' && startIdPattern.test(value);
 
 // The sessions the environment names, one per agent that set its variable
 // to a UUID; an empty list for Vibe or a plain terminal.
@@ -185,7 +185,7 @@ function regularFilesBelow(dir: string, depth: number): string[] {
 // Claude keeps one transcript per session at projects/<project>/<uuid>.jsonl.
 // Only a UUID file name is a session, and only a regular file counts.
 export function claudeSessions(claudeHome: string): ClaudeSession[] {
-  const projectsDir = path.join(claudeHome, "projects");
+  const projectsDir = path.join(claudeHome, 'projects');
   return realSubfolders(projectsDir, (name) => plainNamePattern.test(name)).flatMap((project) => {
     const projectDir = path.join(projectsDir, project);
     return readdirSync(projectDir).flatMap((name): ClaudeSession[] => {
@@ -193,7 +193,7 @@ export function claudeSessions(claudeHome: string): ClaudeSession[] {
       if (!name.endsWith(jsonlExtension) || !isUuid(sessionId)) return [];
       const transcriptPath = path.join(projectDir, name);
       return realEntry(transcriptPath)?.isFile
-        ? [{ agent: "claude", sessionId, transcriptPath }]
+        ? [{ agent: 'claude', sessionId, transcriptPath }]
         : [];
     });
   });
@@ -205,7 +205,7 @@ export function claudeTranscripts(session: ClaudeSession): string[] {
   const subagentsDir = path.join(
     path.dirname(session.transcriptPath),
     session.sessionId,
-    "subagents",
+    'subagents',
   );
   const transcripts = [session.transcriptPath];
   if (!realEntry(path.dirname(subagentsDir))?.isDirectory) return transcripts;
@@ -223,11 +223,11 @@ export function claudeTranscripts(session: ClaudeSession): string[] {
 function vibeSessionIn(
   parentDir: string,
   sessionId: string,
-  format: VibeSession["format"],
+  format: VibeSession['format'],
 ): VibeSession | null {
   const sessionDir = path.join(parentDir, sessionId);
-  return realEntry(path.join(sessionDir, "meta.json"))?.isFile
-    ? { agent: "vibe", format, sessionId, sessionDir }
+  return realEntry(path.join(sessionDir, 'meta.json'))?.isFile
+    ? { agent: 'vibe', format, sessionId, sessionDir }
     : null;
 }
 
@@ -235,17 +235,17 @@ function vibeSessionIn(
 // live one level deeper, at logs/session/unified/<uuid>/; legacy sessions
 // are plain-named direct children.
 export function vibeSessions(vibeHome: string): VibeSession[] {
-  const sessionsDir = path.join(vibeHome, "logs", "session");
-  const unifiedName = "unified";
+  const sessionsDir = path.join(vibeHome, 'logs', 'session');
+  const unifiedName = 'unified';
   const unifiedDir = path.join(sessionsDir, unifiedName);
   const legacyIds = realSubfolders(
     sessionsDir,
     (entry) => entry !== unifiedName && plainNamePattern.test(entry),
   );
   return [
-    ...legacyIds.map((sessionId) => vibeSessionIn(sessionsDir, sessionId, "legacy")),
+    ...legacyIds.map((sessionId) => vibeSessionIn(sessionsDir, sessionId, 'legacy')),
     ...realSubfolders(unifiedDir, isUuid).map((sessionId) =>
-      vibeSessionIn(unifiedDir, sessionId, "unified"),
+      vibeSessionIn(unifiedDir, sessionId, 'unified'),
     ),
   ].filter((session): session is VibeSession => session !== null);
 }
@@ -255,16 +255,16 @@ export function vibeSessions(vibeHome: string): VibeSession[] {
 export function codexSessions(home: string): CodexSession[] {
   return newestCodexDayFolders(home)
     .flatMap(codexRolloutsIn)
-    .map((rollout): CodexSession => ({ agent: "codex", ...rollout }));
+    .map((rollout): CodexSession => ({ agent: 'codex', ...rollout }));
 }
 
 // agy keeps each conversation in a folder at brain/<uuid>/; only a real
 // folder with a UUID name is a session.
 export function antigravitySessions(antigravityHome: string): AntigravitySession[] {
-  const brainDir = path.join(antigravityHome, "brain");
+  const brainDir = path.join(antigravityHome, 'brain');
   return realSubfolders(brainDir, isUuid).map(
     (sessionId): AntigravitySession => ({
-      agent: "antigravity",
+      agent: 'antigravity',
       sessionId,
       sessionDir: path.join(brainDir, sessionId),
     }),
@@ -274,16 +274,16 @@ export function antigravitySessions(antigravityHome: string): AntigravitySession
 // Every file the session writes its commands' output to.
 function sessionLogFiles(session: AgentSession): string[] {
   switch (session.agent) {
-    case "claude":
+    case 'claude':
       return claudeTranscripts(session);
-    case "codex":
+    case 'codex':
       return [session.rolloutPath];
-    case "vibe":
+    case 'vibe':
       return regularFilesBelow(
         session.sessionDir,
-        session.format === "unified" ? unifiedVibeDepth : 0,
+        session.format === 'unified' ? unifiedVibeDepth : 0,
       );
-    case "antigravity":
+    case 'antigravity':
       return regularFilesBelow(session.sessionDir, antigravityDepth);
   }
 }
@@ -293,7 +293,7 @@ function messageOf(error: unknown): string {
 }
 
 function isMissingFile(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | null)?.code === "ENOENT";
+  return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT';
 }
 
 // Whether the regular file holds the text, read chunk by chunk so a match
@@ -340,10 +340,10 @@ function orWarn<T>(what: string, find: () => T[]): T[] {
 
 function allSessions(homes: SessionHomes): AgentSession[] {
   return [
-    ...orWarn("the Claude sessions", () => claudeSessions(homes.claudeHome)),
-    ...orWarn("the Vibe sessions", () => vibeSessions(homes.vibeHome)),
-    ...orWarn("the Codex sessions", () => codexSessions(homes.codexHome)),
-    ...orWarn("the Antigravity sessions", () => antigravitySessions(homes.antigravityHome)),
+    ...orWarn('the Claude sessions', () => claudeSessions(homes.claudeHome)),
+    ...orWarn('the Vibe sessions', () => vibeSessions(homes.vibeHome)),
+    ...orWarn('the Codex sessions', () => codexSessions(homes.codexHome)),
+    ...orWarn('the Antigravity sessions', () => antigravitySessions(homes.antigravityHome)),
   ];
 }
 

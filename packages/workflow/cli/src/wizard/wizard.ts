@@ -11,10 +11,10 @@ import {
   REVIEW_PERSPECTIVE_IDS,
   REVIEW_PERSPECTIVES_SECTION_ID,
   type ReviewPerspectivesSetting,
-} from "../config/index.js";
-import { normalize } from "./items.js";
-import { renderRole, roleFileName } from "./roles.js";
-import type { Section } from "./section.js";
+} from '../config/index.js';
+import { normalize } from './items.js';
+import { renderRole, roleFileName } from './roles.js';
+import type { Section } from './section.js';
 
 /** The new content of a text-list section's output file, or of one role file of a roles-list section. */
 export interface FileChange {
@@ -211,7 +211,7 @@ export class Wizard {
         entry.trim(),
       )) {
         const key = normalize(name);
-        if (name !== "" && !seen.has(key)) {
+        if (name !== '' && !seen.has(key)) {
           seen.add(key);
           names.push(name);
         }

@@ -1,14 +1,14 @@
-import { progressPath } from "../../../lib/yaawn-paths.js";
+import { progressPath } from '../../../lib/yaawn-paths.js';
 import {
   checkedStepCount,
   parseUncheckedSteps,
   progressLines,
-} from "../../../lib/yaawn-progress.js";
+} from '../../../lib/yaawn-progress.js';
 import {
   maxSessionFileBytes,
   readSessionFile,
   writeReportFile,
-} from "./session-files.js";
+} from './session-files.js';
 
 // Reads the progress log a session writes: which steps are checked, and
 // which step the next implement chunk works. What counts as a step is
@@ -17,11 +17,11 @@ export { checkedStepCount, parseUncheckedSteps };
 
 const maxChunkStepLength = 500;
 const firstChunkStep =
-  "No progress log exists yet: create it, then work its first unchecked step.";
+  'No progress log exists yet: create it, then work its first unchecked step.';
 const fixStepPattern = /^\s*- \[( |x)\] (Fix (\d+)\b.*)$/;
 const fixStepTextPattern = /^Fix \d+\b/;
 const blockingFixStepPattern = /^Fix \d+ — blocking —/;
-const verificationFixesHeading = "## Verification fixes";
+const verificationFixesHeading = '## Verification fixes';
 const sectionHeadingPattern = /^## /;
 
 function isControlCharacter(character: string): boolean {
@@ -34,11 +34,11 @@ function isControlCharacter(character: string): boolean {
 // backticks that could close the prompt's fence, and capped in length.
 export function sanitizeStepText(step: string): string {
   const cleaned = [...step]
-    .map((character) => (isControlCharacter(character) ? " " : character))
-    .join("")
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "")
-    .replaceAll("`", "'")
-    .replace(/\s+/g, " ")
+    .map((character) => (isControlCharacter(character) ? ' ' : character))
+    .join('')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+    .replaceAll('`', "'")
+    .replace(/\s+/g, ' ')
     .trim();
   return cleaned.length > maxChunkStepLength
     ? `${cleaned.slice(0, maxChunkStepLength)}…`
@@ -49,7 +49,7 @@ export function readProgressLog(issue: number): string | null {
   try {
     return readSessionFile(progressPath(issue), maxSessionFileBytes);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
   }
 }
@@ -84,7 +84,7 @@ export interface ChunkStep {
 }
 
 export function chunkStep(chunk: ImplementChunk): ChunkStep {
-  if (chunk.step === firstChunkStep) return { step: chunk.index, text: "creating the progress log" };
+  if (chunk.step === firstChunkStep) return { step: chunk.index, text: 'creating the progress log' };
   const numbered = numberedStepPattern.exec(chunk.step);
   if (numbered === null) return { step: chunk.index, text: chunk.step };
   return { step: Number(numbered[1]), text: numbered[2] };
@@ -92,7 +92,7 @@ export function chunkStep(chunk: ImplementChunk): ChunkStep {
 
 export function madeProgress(before: string | null, after: string | null): boolean {
   if (after === null) return false;
-  return checkedStepCount(after) > checkedStepCount(before ?? "");
+  return checkedStepCount(after) > checkedStepCount(before ?? '');
 }
 
 // The open steps the implement stage finds when the lane starts: whether it
@@ -125,7 +125,7 @@ function fixSteps(progressLog: string): FixStep[] {
     const match = fixStepPattern.exec(line);
     return match === null
       ? []
-      : [{ number: Number(match[3]), checked: match[1] === "x", step: match[2].trim() }];
+      : [{ number: Number(match[3]), checked: match[1] === 'x', step: match[2].trim() }];
   });
 }
 
@@ -204,21 +204,21 @@ export function firstUncheckedBlockingFix(
 
 function changedFilesNote(fix: number, files: string[]): string {
   const list = files.length
-    ? files.map((file) => `\`${sanitizeStepText(file)}\``).join(", ")
-    : "none";
+    ? files.map((file) => `\`${sanitizeStepText(file)}\``).join(', ')
+    : 'none';
   return `- verify-fix-${fix} — changed files (recorded by the run): ${list}`;
 }
 
 function withVerificationFixesSection(lines: string[]): string[] {
   if (lines.includes(verificationFixesHeading)) return lines;
-  const body = lines.join("\n").trimEnd();
-  const prefix = body === "" ? [] : [...body.split("\n"), ""];
-  return [...prefix, verificationFixesHeading, ""];
+  const body = lines.join('\n').trimEnd();
+  const prefix = body === '' ? [] : [...body.split('\n'), ''];
+  return [...prefix, verificationFixesHeading, ''];
 }
 
 function trimTrailingBlankLines(lines: string[]): string[] {
   let end = lines.length;
-  while (end > 0 && lines[end - 1].trim() === "") end -= 1;
+  while (end > 0 && lines[end - 1].trim() === '') end -= 1;
   return lines.slice(0, end);
 }
 
@@ -233,10 +233,10 @@ function insertAtSectionEnd(lines: string[], note: string): string[] {
   const body = trimTrailingBlankLines(
     lines.slice(start + 1, next === -1 ? lines.length : next),
   );
-  const following = next === -1 ? [] : ["", ...lines.slice(next)];
+  const following = next === -1 ? [] : ['', ...lines.slice(next)];
   return [
     ...lines.slice(0, start + 1),
-    ...(body.length ? body : [""]),
+    ...(body.length ? body : ['']),
     note,
     ...following,
   ];
@@ -249,10 +249,10 @@ export function appendVerificationFixFiles(
   fix: number,
   files: string[],
 ): void {
-  const lines = progressLines(readProgressLog(issue) ?? "");
+  const lines = progressLines(readProgressLog(issue) ?? '');
   const updated = insertAtSectionEnd(
     withVerificationFixesSection(lines),
     changedFilesNote(fix, files),
   );
-  writeReportFile(progressPath(issue), `${updated.join("\n").trimEnd()}\n`);
+  writeReportFile(progressPath(issue), `${updated.join('\n').trimEnd()}\n`);
 }

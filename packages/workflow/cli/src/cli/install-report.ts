@@ -1,7 +1,7 @@
-import path from "node:path";
+import path from 'node:path';
 
-import { fill, type Messages } from "../config/index.js";
-import type { Reporter } from "../display/index.js";
+import { fill, type Messages } from '../config/index.js';
+import type { Reporter } from '../display/index.js';
 import {
   failureReason,
   LINK_CREATED,
@@ -13,13 +13,13 @@ import {
   LINK_SUPERSEDED,
   type LinkResult,
   type OwnFileResult,
-} from "../link/index.js";
+} from '../link/index.js';
 import type {
   FileChangeResult,
   ProjectsResult,
   SyncResult,
   TargetResult,
-} from "../sync/index.js";
+} from '../sync/index.js';
 
 /** Turns the install results into progress lines on reporter; every text comes from the config messages. */
 export class InstallReport {
@@ -44,7 +44,7 @@ export class InstallReport {
       const values = { target, count: String(removed) };
       if (target === failed) {
         this.reporter.warn(
-          fill(this.messages.syncFailed, { ...values, error: failure ?? "" }),
+          fill(this.messages.syncFailed, { ...values, error: failure ?? '' }),
         );
       } else {
         if (results.some((entry) => entry.sourceMissing)) {
@@ -79,7 +79,7 @@ export class InstallReport {
     }
     const labels = result.languages
       .map((language) => language.label)
-      .join(", ");
+      .join(', ');
     this.reporter.info(
       fill(this.messages.languagesInstalled, { languages: labels }),
     );
@@ -161,7 +161,7 @@ function linkValues(result: LinkResult): Record<string, string> {
   return {
     path: result.path,
     target: result.target,
-    command: result.manualCommand ?? "",
+    command: result.manualCommand ?? '',
   };
 }
 

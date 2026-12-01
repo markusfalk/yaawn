@@ -1,5 +1,5 @@
-import process from "node:process";
-import { type Readable, type Writable } from "node:stream";
+import process from 'node:process';
+import { type Readable, type Writable } from 'node:stream';
 
 import {
   isCancel,
@@ -8,22 +8,22 @@ import {
   type Option,
   select,
   text,
-} from "@clack/prompts";
+} from '@clack/prompts';
 
 import {
   fill,
   type Messages,
   MODEL_STAGES,
   type ModelStage,
-} from "../config/index.js";
-import { promptCancelled, sanitize } from "../display/index.js";
-import type { Section } from "./section.js";
+} from '../config/index.js';
+import { promptCancelled, sanitize } from '../display/index.js';
+import type { Section } from './section.js';
 import type {
   Wizard,
   WizardFallback,
   WizardGroup,
   WizardResult,
-} from "./wizard.js";
+} from './wizard.js';
 
 /** The section being asked and the groups of its wizard — only those with an asked step; lets a full-screen prompt show where the step stands. */
 export interface PromptStep {
@@ -108,11 +108,11 @@ const COLOUR_CODE = /\u001b\[[\d;]*m/g;
 function labelOf<Value>(choice: SelectChoice<Value>): string {
   const name = sanitize(choice.name);
   const { styled } = choice;
-  return styled !== undefined && styled.replace(COLOUR_CODE, "") === name ? styled : name;
+  return styled !== undefined && styled.replace(COLOUR_CODE, '') === name ? styled : name;
 }
 
 /** The warning for a validator that rejects without a text of its own. */
-export const INVALID_INPUT_MESSAGE = "Invalid input";
+export const INVALID_INPUT_MESSAGE = 'Invalid input';
 
 /** Adapts the wizard's boolean|string validator to clack's string|undefined validator. */
 function adaptValidate(
@@ -131,7 +131,7 @@ function adaptValidate(
     if (verdict === true) {
       return undefined;
     }
-    return typeof verdict === "string" ? verdict : INVALID_INPUT_MESSAGE;
+    return typeof verdict === 'string' ? verdict : INVALID_INPUT_MESSAGE;
   };
 }
 
@@ -223,8 +223,8 @@ export const clackPrompts: Prompts = {
 
 // No wizard.json message exists for this rejection.
 const CONTROL_CHARACTER_MESSAGE =
-  "Remove the control characters from the item.";
-const ITEM_INDENT = "  ";
+  'Remove the control characters from the item.';
+const ITEM_INDENT = '  ';
 
 export interface RunOptions {
   readonly messages: Messages;
@@ -241,7 +241,7 @@ export interface RunOptions {
 export class GroupJump extends Error {
   constructor(readonly target: WizardGroup) {
     super(`Jump to the group ${target.title}`);
-    this.name = "GroupJump";
+    this.name = 'GroupJump';
   }
 }
 
@@ -259,7 +259,7 @@ export const keptAnswers: Prompts = {
       config.choices.find((choice) => choice.value === config.default) ??
       config.choices[0];
     if (kept === undefined) {
-      throw new Error("A select without choices has no answer to keep.");
+      throw new Error('A select without choices has no answer to keep.');
     }
     return kept.value;
   },
@@ -273,7 +273,7 @@ export const keptAnswers: Prompts = {
   },
 
   async input(config: { default?: string }): Promise<string> {
-    return config.default ?? "";
+    return config.default ?? '';
   },
 };
 
@@ -430,7 +430,7 @@ class PromptSession {
     const choices = section.options.map((option) => ({
       value: option.value,
       name: sanitize(option.label),
-      hint: sanitize(option.hint ?? ""),
+      hint: sanitize(option.hint ?? ''),
       checked: option.selected,
     }));
     const selected = await this.prompts.checkbox(
@@ -447,7 +447,7 @@ class PromptSession {
         message: sanitize(section.title),
         default: String(section.currentNumber()),
         validate: (value) =>
-          section.checkNumber(value).status === "invalid"
+          section.checkNumber(value).status === 'invalid'
             ? this.messages.numberInvalid
             : true,
       },
@@ -467,7 +467,7 @@ class PromptSession {
         { message: sanitize(section.title), validate },
         this.withStepLines({ notes: this.itemLines(section), hints }),
       );
-      if (section.checkItem(value).status === "empty") {
+      if (section.checkItem(value).status === 'empty') {
         return;
       }
       section.add(value);
@@ -585,7 +585,7 @@ class PromptSession {
         { message: sanitize(this.messages.roleName), validate: validateName },
         this.withStepLines({ notes: this.itemLines(section), hints }),
       );
-      if (section.checkRoleName(name).status === "empty") {
+      if (section.checkRoleName(name).status === 'empty') {
         return;
       }
       const description = await this.askRoleText(
@@ -620,9 +620,9 @@ class PromptSession {
   ): boolean | string {
     const check = section.checkRoleDescription(value);
     switch (check.status) {
-      case "empty":
+      case 'empty':
         return this.messages.roleDescriptionEmpty;
-      case "control-character":
+      case 'control-character':
         return CONTROL_CHARACTER_MESSAGE;
       default:
         return true;
@@ -631,7 +631,7 @@ class PromptSession {
 
   /** Goals stay optional: only control characters are rejected. */
   private validateRoleGoals(section: Section, value: string): boolean | string {
-    return section.checkRoleText(value).status === "control-character"
+    return section.checkRoleText(value).status === 'control-character'
       ? CONTROL_CHARACTER_MESSAGE
       : true;
   }
@@ -639,13 +639,13 @@ class PromptSession {
   private validateRoleName(section: Section, value: string): boolean | string {
     const check = section.checkRoleName(value);
     switch (check.status) {
-      case "duplicate":
+      case 'duplicate':
         return fill(this.messages.duplicateRole, {
           file: sanitize(`${section.dir.name}/${check.fileName}`),
         });
-      case "unusable":
+      case 'unusable':
         return this.messages.roleNameUnusable;
-      case "control-character":
+      case 'control-character':
         return CONTROL_CHARACTER_MESSAGE;
       default:
         return true;
@@ -655,11 +655,11 @@ class PromptSession {
   private validateItem(section: Section, value: string): boolean | string {
     const check = section.checkItem(value);
     switch (check.status) {
-      case "duplicate":
+      case 'duplicate':
         return fill(this.messages.duplicateItem, {
           item: sanitize(check.item),
         });
-      case "control-character":
+      case 'control-character':
         return CONTROL_CHARACTER_MESSAGE;
       default:
         return true;
@@ -667,7 +667,7 @@ class PromptSession {
   }
 
   private printHeading(section: Section, step: number, total: number): void {
-    log.message("", { output: this.output });
+    log.message('', { output: this.output });
     log.step(`${step}/${total} ${sanitize(section.title)}`, {
       output: this.output,
     });
@@ -676,7 +676,7 @@ class PromptSession {
 
   /** Prints the section's note, if any, right above its question. */
   private printNote(section: Section): void {
-    if (section.note !== "") {
+    if (section.note !== '') {
       log.warn(sanitize(section.note), { output: this.output });
     }
   }

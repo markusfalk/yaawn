@@ -1,31 +1,31 @@
-import type { Agent } from "../config/index.js";
+import type { Agent } from '../config/index.js';
 
 /** The project-relative directory every link points into. */
-export const YAAWN_DIR = ".yaawn";
+export const YAAWN_DIR = '.yaawn';
 
-export const LINK_CREATED = "created";
-export const LINK_EXISTED = "existed";
-export const LINK_SKIPPED = "skipped";
-export const LINK_FAILED = "failed";
-export const LINK_REMOVED = "removed";
+export const LINK_CREATED = 'created';
+export const LINK_EXISTED = 'existed';
+export const LINK_SKIPPED = 'skipped';
+export const LINK_FAILED = 'failed';
+export const LINK_REMOVED = 'removed';
 /** A file link whose path is the project's own file, which already names the link's .yaawn file. */
-export const LINK_REFERENCED = "referenced";
+export const LINK_REFERENCED = 'referenced';
 /** A file link whose path is the project's own file, kept untouched; it does not name the link's .yaawn file yet. */
-export const LINK_KEPT = "kept";
+export const LINK_KEPT = 'kept';
 /**
  * A file link whose path is the project's own file, kept untouched; it
  * names a .yaawn file the link's .yaawn file replaces, such as the Codex
  * instructions while Antigravity is selected, so its agents would load
  * the yaawn instructions twice.
  */
-export const LINK_SUPERSEDED = "superseded";
+export const LINK_SUPERSEDED = 'superseded';
 
-export const KIND_SYMLINK = "symlink";
+export const KIND_SYMLINK = 'symlink';
 
 /** A result of placing a link: created, kept, skipped or failed to create. */
-export const LINK_ACTION_CREATE = "create";
+export const LINK_ACTION_CREATE = 'create';
 /** A result of removing a link: removed or failed to remove. */
-export const LINK_ACTION_REMOVE = "remove";
+export const LINK_ACTION_REMOVE = 'remove';
 
 /** Whether a link result comes from placing or from removing the link. */
 export type LinkAction = typeof LINK_ACTION_CREATE | typeof LINK_ACTION_REMOVE;
@@ -100,7 +100,7 @@ export type OwnFileResult = OwnFileKeptResult | OwnFileSupersededResult;
 export type LinkResult = LinkPlacementResult | OwnFileResult;
 
 /** The outcome of one link. */
-export type LinkStatus = LinkResult["status"];
+export type LinkStatus = LinkResult['status'];
 
 /** One installed yaawn link, found for removal. */
 export interface LinkEntry {
@@ -117,7 +117,7 @@ export function hasLinkFailure(results: readonly LinkResult[]): boolean {
 }
 
 /** The folder link through which the Vibe CLI and desktop app find the yaawn skills. */
-export const VIBE_SKILLS_LINK = ".vibe/skills";
+export const VIBE_SKILLS_LINK = '.vibe/skills';
 
 /**
  * Links whose skipped or failed creation only warns: the report line still
@@ -159,11 +159,11 @@ const NODE_ERROR_CAUSE = /^[A-Z0-9_]+: ([^,]+)(,|$)/;
  */
 export function failureReason(error: unknown): string {
   if (error === undefined) {
-    return "";
+    return '';
   }
   if (!(error instanceof Error)) {
     return String(error);
   }
-  const match = "code" in error ? NODE_ERROR_CAUSE.exec(error.message) : null;
+  const match = 'code' in error ? NODE_ERROR_CAUSE.exec(error.message) : null;
   return match?.[1] ?? error.message;
 }

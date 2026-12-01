@@ -1,18 +1,18 @@
-import { existsSync } from "node:fs";
-import path from "node:path";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
-import { isPrototype } from "../../../lib/yaawn-worktree-names.js";
-import { failedStageFields } from "./agent.js";
-import { type RecordedCause, UNKNOWN_CAUSE } from "./failure-causes.js";
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { errorMessage } from '../../../lib/yaawn-errors.js';
+import { isPrototype } from '../../../lib/yaawn-worktree-names.js';
+import { failedStageFields } from './agent.js';
+import { type RecordedCause, UNKNOWN_CAUSE } from './failure-causes.js';
 import {
   type LaneFailure,
   type RunMetricState,
   appendIssueRunMetric,
   laneMetricsPath,
   readLaneRecord,
-} from "./metrics.js";
-import type { LaneRun } from "./parallel.js";
-import { laneStartedLabel } from "./stages.js";
+} from './metrics.js';
+import type { LaneRun } from './parallel.js';
+import { laneStartedLabel } from './stages.js';
 
 // The run metric each lane appends to its issue's log.
 
@@ -57,11 +57,11 @@ export function recordRunMetric(
   }
   try {
     const state: RunMetricState =
-      run.state === "done"
-        ? "done"
-        : run.state === "stopped"
-          ? "stopped"
-          : "failed";
+      run.state === 'done'
+        ? 'done'
+        : run.state === 'stopped'
+          ? 'stopped'
+          : 'failed';
     const lane = readLaneRecord(
       path.join(run.worktree, laneMetricsPath(run.lane.issue)),
       run.lane.issue,
@@ -69,10 +69,10 @@ export function recordRunMetric(
     appendIssueRunMetric(run.worktree, run.lane.issue, {
       timestamp: new Date().toISOString(),
       issue: run.lane.issue,
-      step: "implement",
+      step: 'implement',
       state,
-      ...(state === "stopped" ? { stage: run.stage } : {}),
-      ...(state === "failed" ? failureOf(run, lane.failure, failedCause) : {}),
+      ...(state === 'stopped' ? { stage: run.stage } : {}),
+      ...(state === 'failed' ? failureOf(run, lane.failure, failedCause) : {}),
       agent: run.agents.implement,
       // The --debug flag is gone; the field stays so older lines keep their meaning.
       debug: false,

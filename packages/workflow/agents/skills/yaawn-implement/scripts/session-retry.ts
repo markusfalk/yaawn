@@ -7,11 +7,11 @@ import {
   readSync,
   readdirSync,
   statfsSync,
-} from "node:fs";
-import path from "node:path";
-import type { AgentName } from "../../../lib/yaawn-agents.js";
-import { isSuccessResult } from "./antigravity-resume.js";
-import { type FailureCause, type UnblockCall, unblockText } from "./failure-causes.js";
+} from 'node:fs';
+import path from 'node:path';
+import type { AgentName } from '../../../lib/yaawn-agents.js';
+import { isSuccessResult } from './antigravity-resume.js';
+import { type FailureCause, type UnblockCall, unblockText } from './failure-causes.js';
 
 // How long the lane waits before it reruns a session (or a gh call) that hit
 // a usage limit or an outage.
@@ -53,43 +53,43 @@ export const outageWaitMs = (wait: number): number | null =>
 // signal: the cause is inside the project, and the run repairs it.
 
 export type OutsideCause =
-  | { readonly kind: "expired-login"; readonly tool: AgentName | "gh" }
-  | { readonly kind: "full-disk" }
-  | { readonly kind: "undeclared-tool"; readonly tool: string }
+  | { readonly kind: 'expired-login'; readonly tool: AgentName | 'gh' }
+  | { readonly kind: 'full-disk' }
+  | { readonly kind: 'undeclared-tool'; readonly tool: string }
   // Set by the run, never by the classifier: an outage outlasted its waits.
-  | { readonly kind: "lasting-outage"; readonly tool: AgentName | "gh" };
+  | { readonly kind: 'lasting-outage'; readonly tool: AgentName | 'gh' };
 
 export type ClassifiedCause =
-  | { readonly kind: "usage-limit"; readonly resetAt: number | null }
-  | { readonly kind: "outage" }
+  | { readonly kind: 'usage-limit'; readonly resetAt: number | null }
+  | { readonly kind: 'outage' }
   | OutsideCause;
 
 export const isOutsideCause = (cause: ClassifiedCause): cause is OutsideCause =>
-  cause.kind === "expired-login" ||
-  cause.kind === "full-disk" ||
-  cause.kind === "undeclared-tool" ||
-  cause.kind === "lasting-outage";
+  cause.kind === 'expired-login' ||
+  cause.kind === 'full-disk' ||
+  cause.kind === 'undeclared-tool' ||
+  cause.kind === 'lasting-outage';
 
 // The id and To-unblock parameters of an outside cause. The tool names come
 // from a fixed set, or passed missingToolName's allow-list. <subject> is
 // what needs the undeclared tool.
 export function outsideUnblockCall(
   cause: OutsideCause,
-  subject = "the run",
+  subject = 'the run',
 ): UnblockCall<FailureCause> {
   switch (cause.kind) {
-    case "expired-login":
-      return cause.tool === "gh"
-        ? { cause: "gh-login", params: {} }
-        : { cause: "agent-login", params: { agent: cause.tool } };
-    case "lasting-outage":
-      return cause.tool === "gh"
-        ? { cause: "github-outage", params: {} }
-        : { cause: "agent-outage", params: { agent: cause.tool } };
-    case "full-disk":
-      return { cause: "disk-full", params: {} };
-    case "undeclared-tool":
-      return { cause: "undeclared-tool", params: { tool: cause.tool, subject } };
+    case 'expired-login':
+      return cause.tool === 'gh'
+        ? { cause: 'gh-login', params: {} }
+        : { cause: 'agent-login', params: { agent: cause.tool } };
+    case 'lasting-outage':
+      return cause.tool === 'gh'
+        ? { cause: 'github-outage', params: {} }
+        : { cause: 'agent-outage', params: { agent: cause.tool } };
+    case 'full-disk':
+      return { cause: 'disk-full', params: {} };
+    case 'undeclared-tool':
+      return { cause: 'undeclared-tool', params: { tool: cause.tool, subject } };
   }
 }
 
@@ -132,7 +132,7 @@ const maxSourceLines = 200;
 export const sessionEvidenceLimits = { maxLines: maxSourceLines, maxLineLength };
 const commandNotFoundExitCode = 127;
 
-type Signal = "expired-login" | "usage-limit" | "outage";
+type Signal = 'expired-login' | 'usage-limit' | 'outage';
 
 interface Evidence {
   readonly lines: readonly string[];
@@ -147,9 +147,9 @@ const usageLimitPattern =
 const outagePattern =
   /overloaded|service unavailable|bad gateway|gateway time-?out|server error|server-side issue|stream disconnected|at capacity|capacity issue|high demand|connection dropped|connection to the api was lost|unable to connect|error connecting to|fetch failed|infrastructure error|transient api error|timed out connecting|timed out waiting for the model|request timed out|E(?:CONNRESET|CONNREFUSED|NOTFOUND|AI_AGAIN|TIMEDOUT|NETUNREACH)|(?:status:? |HTTP |API Error: )5\d\d\b/i;
 const signalPatterns: ReadonlyArray<readonly [Signal, RegExp]> = [
-  ["expired-login", expiredLoginPattern],
-  ["usage-limit", usageLimitPattern],
-  ["outage", outagePattern],
+  ['expired-login', expiredLoginPattern],
+  ['usage-limit', usageLimitPattern],
+  ['outage', outagePattern],
 ];
 // codex exec writes its whole transcript to stderr; only its own fatal
 // errors ("ERROR: …") speak about the session.
@@ -180,7 +180,7 @@ export function classifyGhFailure(
   options: CauseCheckOptions,
 ): ClassifiedCause | null {
   try {
-    return causeOf({ lines: tailOf(lines), signals: [] }, "gh", options);
+    return causeOf({ lines: tailOf(lines), signals: [] }, 'gh', options);
   } catch {
     return null;
   }
@@ -192,15 +192,15 @@ export function classifyGhFailure(
 // search cannot rule out.
 export function classifyCommandFailure(
   command: CommandOutcome,
-  options: Omit<CauseCheckOptions, "now">,
+  options: Omit<CauseCheckOptions, 'now'>,
 ): OutsideCause | null {
   try {
     const lines = tailOf(command.logLines);
-    if (diskIsFull(lines, options.freeBytes)) return { kind: "full-disk" };
+    if (diskIsFull(lines, options.freeBytes)) return { kind: 'full-disk' };
     if (command.exitCode !== commandNotFoundExitCode) return null;
     const tool = missingToolName(lines);
-    if (tool === null || toolDeclaration(tool, command.projectRoot) !== "undeclared") return null;
-    return { kind: "undeclared-tool", tool };
+    if (tool === null || toolDeclaration(tool, command.projectRoot) !== 'undeclared') return null;
+    return { kind: 'undeclared-tool', tool };
   } catch {
     return null;
   }
@@ -208,16 +208,16 @@ export function classifyCommandFailure(
 
 function causeOf(
   evidence: Evidence,
-  tool: AgentName | "gh",
+  tool: AgentName | 'gh',
   options: CauseCheckOptions,
 ): ClassifiedCause | null {
-  if (diskIsFull(evidence.lines, options.freeBytes)) return { kind: "full-disk" };
+  if (diskIsFull(evidence.lines, options.freeBytes)) return { kind: 'full-disk' };
   const signals = new Set([...evidence.signals, ...lineSignals(evidence.lines)]);
-  if (signals.has("expired-login")) return { kind: "expired-login", tool };
-  if (signals.has("usage-limit")) {
-    return { kind: "usage-limit", resetAt: statedReset(evidence.lines, options.now) };
+  if (signals.has('expired-login')) return { kind: 'expired-login', tool };
+  if (signals.has('usage-limit')) {
+    return { kind: 'usage-limit', resetAt: statedReset(evidence.lines, options.now) };
   }
-  if (signals.has("outage")) return { kind: "outage" };
+  if (signals.has('outage')) return { kind: 'outage' };
   return null;
 }
 
@@ -248,17 +248,17 @@ function freeSpace(freeBytes: () => number | null): number | null {
 // boundary to tell its own failure apart, so only its stderr counts.
 function sessionEvidence(agent: AgentName, output: SessionOutput): Evidence {
   const errorLines = tailOf(output.errorLines);
-  if (agent === "claude") {
+  if (agent === 'claude') {
     const resultError = claudeResultError(output.resultEvent);
     return {
-      lines: [...tailOf(resultError?.text.split("\n") ?? []), ...errorLines],
+      lines: [...tailOf(resultError?.text.split('\n') ?? []), ...errorLines],
       signals: resultError?.signals ?? [],
     };
   }
-  if (agent === "codex") {
+  if (agent === 'codex') {
     return { lines: errorLines.filter((line) => codexErrorLinePattern.test(line)), signals: [] };
   }
-  if (agent === "antigravity") {
+  if (agent === 'antigravity') {
     return { lines: [...antigravityResultErrorLines(output.resultEvent), ...errorLines], signals: [] };
   }
   return { lines: errorLines, signals: [] };
@@ -270,12 +270,12 @@ function sessionEvidence(agent: AgentName, output: SessionOutput): Evidence {
 // or one that states no status, is the agent's answer and is never read.
 function antigravityResultErrorLines(event: unknown): string[] {
   if (!isRecord(event)) return [];
-  if (typeof event.status !== "string" || isSuccessResult(event)) return [];
+  if (typeof event.status !== 'string' || isSuccessResult(event)) return [];
   const nestedError = isRecord(event.error) ? event.error.message : undefined;
   return tailOf(
     [event.error, nestedError, event.message, event.result]
-      .filter((text): text is string => typeof text === "string")
-      .flatMap((text) => text.split("\n")),
+      .filter((text): text is string => typeof text === 'string')
+      .flatMap((text) => text.split('\n')),
   );
 }
 
@@ -287,25 +287,25 @@ interface ClaudeResultError {
 // An API error ends claude's turn with is_error true, the error text in
 // `result`, and the HTTP status and error type copied into api_error_*.
 function claudeResultError(event: unknown): ClaudeResultError | null {
-  if (typeof event !== "object" || event === null) return null;
+  if (typeof event !== 'object' || event === null) return null;
   const fields = event as Record<string, unknown>;
   if (fields.is_error !== true) return null;
   return {
-    text: typeof fields.result === "string" ? fields.result : "",
+    text: typeof fields.result === 'string' ? fields.result : '',
     signals: claudeFieldSignals(fields),
   };
 }
 
 function claudeFieldSignals(fields: Record<string, unknown>): Signal[] {
-  const status = typeof fields.api_error_status === "number" ? fields.api_error_status : null;
+  const status = typeof fields.api_error_status === 'number' ? fields.api_error_status : null;
   const type = fields.api_error_type;
   const statedSignals: ReadonlyArray<readonly [Signal, boolean]> = [
-    ["expired-login", status === 401 || type === "authentication_error"],
+    ['expired-login', status === 401 || type === 'authentication_error'],
     [
-      "usage-limit",
-      status === 429 || type === "rate_limit_error" || fields.api_error === "usage_limit_reached",
+      'usage-limit',
+      status === 429 || type === 'rate_limit_error' || fields.api_error === 'usage_limit_reached',
     ],
-    ["outage", (status !== null && status >= 500) || type === "overloaded_error" || type === "api_error"],
+    ['outage', (status !== null && status >= 500) || type === 'overloaded_error' || type === 'api_error'],
   ];
   return statedSignals.filter(([, stated]) => stated).map(([signal]) => signal);
 }
@@ -331,15 +331,15 @@ const statedZonePattern =
 // this machine does not know makes the reset unreadable.
 export function parseResetTime(text: string, now: number): number | null {
   const words = text.slice(0, maxLineLength);
-  const phrase = words.replace(/\([^)]*\)/g, " ").trim();
+  const phrase = words.replace(/\([^)]*\)/g, ' ').trim();
   const duration = /^in\s+(.*)$/i.exec(phrase);
   if (duration) {
-    const wait = waitMs(duration[1] ?? "");
+    const wait = waitMs(duration[1] ?? '');
     return wait === null ? null : now + wait;
   }
   const zone = wallTimeFormat(statedZonePattern.exec(words)?.[1]);
   if (zone === null) return null;
-  const moment = phrase.replace(/^(?:at|on)\s+/i, "");
+  const moment = phrase.replace(/^(?:at|on)\s+/i, '');
   return nextClockTime(moment, now, zone) ?? calendarTime(moment, now, zone);
 }
 
@@ -356,15 +356,15 @@ interface WallTime {
 // null for a zone Intl rejects (a RangeError).
 function wallTimeFormat(zone: string | undefined): Intl.DateTimeFormat | null {
   try {
-    return new Intl.DateTimeFormat("en-US", {
+    return new Intl.DateTimeFormat('en-US', {
       timeZone: zone,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "numeric",
-      day: "numeric",
-      hour: "numeric",
-      minute: "numeric",
-      second: "numeric",
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
     });
   } catch {
     return null;
@@ -401,10 +401,10 @@ function instantOf(wall: WallTime, zone: Intl.DateTimeFormat): number {
 }
 
 const durationUnitNames: ReadonlyArray<readonly [number, readonly string[]]> = [
-  [1_000, ["s", "sec", "secs", "second", "seconds"]],
-  [60_000, ["m", "min", "mins", "minute", "minutes"]],
-  [60 * 60_000, ["h", "hr", "hrs", "hour", "hours"]],
-  [dayMs, ["d", "day", "days"]],
+  [1_000, ['s', 'sec', 'secs', 'second', 'seconds']],
+  [60_000, ['m', 'min', 'mins', 'minute', 'minutes']],
+  [60 * 60_000, ['h', 'hr', 'hrs', 'hour', 'hours']],
+  [dayMs, ['d', 'day', 'days']],
 ];
 const durationUnitMs = new Map(
   durationUnitNames.flatMap(([unitMs, names]) => names.map((name) => [name, unitMs] as const)),
@@ -419,7 +419,7 @@ function waitMs(text: string): number | null {
 // first word that is not one.
 function leadingDurationMs(text: string): number | null {
   const part = /^(\d{1,6})\s*([a-z]{1,7})\b[\s,]*/i.exec(text);
-  const unitMs = durationUnitMs.get(part?.[2]?.toLowerCase() ?? "");
+  const unitMs = durationUnitMs.get(part?.[2]?.toLowerCase() ?? '');
   if (!part || unitMs === undefined) return null;
   const rest = leadingDurationMs(text.slice(part[0].length)) ?? 0;
   return Number(part[1]) * unitMs + rest;
@@ -434,7 +434,7 @@ interface ClockTime {
 function readClock(text: string): ClockTime | null {
   const match = /^(\d{1,2})(?::(\d{2}))?\s?([ap]m)?\b/i.exec(text);
   if (!match) return null;
-  const [, hours = "", minutes, meridiem] = match;
+  const [, hours = '', minutes, meridiem] = match;
   if (minutes === undefined && meridiem === undefined) return null;
   const hour = hourOfDay(Number(hours), meridiem);
   const minute = Number(minutes ?? 0);
@@ -444,7 +444,7 @@ function readClock(text: string): ClockTime | null {
 function hourOfDay(hours: number, meridiem: string | undefined): number | null {
   if (meridiem === undefined) return hours <= 23 ? hours : null;
   if (hours < 1 || hours > 12) return null;
-  return (hours % 12) + (meridiem.toLowerCase() === "pm" ? 12 : 0);
+  return (hours % 12) + (meridiem.toLowerCase() === 'pm' ? 12 : 0);
 }
 
 function nextClockTime(text: string, now: number, zone: Intl.DateTimeFormat): number | null {
@@ -458,8 +458,8 @@ function nextClockTime(text: string, now: number, zone: Intl.DateTimeFormat): nu
 }
 
 const monthNames = [
-  "january", "february", "march", "april", "may", "june",
-  "july", "august", "september", "october", "november", "december",
+  'january', 'february', 'march', 'april', 'may', 'june',
+  'july', 'august', 'september', 'october', 'november', 'december',
 ];
 
 const monthIndex = (word: string): number =>
@@ -470,7 +470,7 @@ function calendarTime(text: string, now: number, zone: Intl.DateTimeFormat): num
   const match =
     /^([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(?:(\d{4}),?\s+)?(?:at\s+)?(.*)$/i.exec(text);
   if (!match) return null;
-  const [, monthWord = "", dayText = "", yearText, timeText = ""] = match;
+  const [, monthWord = '', dayText = '', yearText, timeText = ''] = match;
   const month = monthIndex(monthWord);
   const clock = readClock(timeText);
   const day = Number(dayText);
@@ -497,32 +497,32 @@ export function missingToolName(lines: readonly string[]): string | null {
     .map((line) => shellMissingToolPattern.exec(line)?.[1] ?? zshMissingToolPattern.exec(line)?.[1])
     .filter(isPresent)
     .at(-1);
-  const tool = named?.split("/").at(-1);
+  const tool = named?.split('/').at(-1);
   return tool !== undefined && toolNamePattern.test(tool) ? tool : null;
 }
 
 const manifestNames = new Set([
-  "package.json", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock",
-  "pyproject.toml", "requirements.txt", "Pipfile", "poetry.lock", "uv.lock",
-  "Cargo.toml", "Cargo.lock", "go.mod", "Gemfile", "Gemfile.lock",
-  "composer.json", ".tool-versions", "mise.toml",
+  'package.json', 'package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock',
+  'pyproject.toml', 'requirements.txt', 'Pipfile', 'poetry.lock', 'uv.lock',
+  'Cargo.toml', 'Cargo.lock', 'go.mod', 'Gemfile', 'Gemfile.lock',
+  'composer.json', '.tool-versions', 'mise.toml',
 ]);
 // The npm lockfiles list every installed package's commands by name.
-const npmLockfileNames = new Set(["package-lock.json", "npm-shrinkwrap.json"]);
+const npmLockfileNames = new Set(['package-lock.json', 'npm-shrinkwrap.json']);
 const maxDirectories = 5_000;
 const maxManifests = 200;
 const maxManifestBytes = 8 * 1024 ** 2;
-const toolTokenCharacters = "A-Za-z0-9._+-";
+const toolTokenCharacters = 'A-Za-z0-9._+-';
 const packageDependencyFields = [
-  "dependencies", "devDependencies", "optionalDependencies", "peerDependencies",
+  'dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies',
 ];
 
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&');
 
 // "unknown": the search could not finish (a cap, an unreadable directory, a
 // symlinked, unparsable or cut-off manifest) and nothing it read declares
 // the tool — only a finished search proves a tool undeclared.
-export type ToolDeclaration = "declared" | "undeclared" | "unknown";
+export type ToolDeclaration = 'declared' | 'undeclared' | 'unknown';
 
 // Whether a manifest or lockfile anywhere in the project declares the tool.
 // Reading stops at the first manifest that does. A package.json script that
@@ -530,17 +530,17 @@ export type ToolDeclaration = "declared" | "undeclared" | "unknown";
 // or at the root): every other lockfile omits command names, so a package
 // of another name may still provide it ("tsc" from typescript).
 export function toolDeclaration(tool: string, projectRoot: string): ToolDeclaration {
-  if (!toolNamePattern.test(tool)) return "unknown";
+  if (!toolNamePattern.test(tool)) return 'unknown';
   const search = findManifests(projectRoot);
   let ruledOut = search.complete;
   for (const file of search.files) {
     const verdict = manifestVerdict(file, tool);
-    if (verdict === "declares") return "declared";
+    if (verdict === 'declares') return 'declared';
     ruledOut &&=
-      verdict === "silent" ||
-      (verdict === "calls-in-script" && hasNpmLockfile(search.files, [path.dirname(file), projectRoot]));
+      verdict === 'silent' ||
+      (verdict === 'calls-in-script' && hasNpmLockfile(search.files, [path.dirname(file), projectRoot]));
   }
-  return ruledOut ? "undeclared" : "unknown";
+  return ruledOut ? 'undeclared' : 'unknown';
 }
 
 function hasNpmLockfile(files: readonly string[], directories: readonly string[]): boolean {
@@ -593,7 +593,7 @@ function listDirectory(directory: string): DirectoryListing | null {
 }
 
 const isSearchedDirectory = (entry: Dirent): boolean =>
-  entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== "node_modules";
+  entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules';
 
 function directoryEntries(directory: string): Dirent[] | null {
   try {
@@ -606,43 +606,43 @@ function directoryEntries(directory: string): Dirent[] | null {
 // "unreadable": unreadable, or cut off before naming the tool.
 // "calls-in-script": a package.json whose scripts call the tool, which its
 // dependency and bin fields do not name.
-type ManifestVerdict = "declares" | "calls-in-script" | "silent" | "unreadable";
+type ManifestVerdict = 'declares' | 'calls-in-script' | 'silent' | 'unreadable';
 
 // A package.json declares only through its dependency and bin fields. Every
 // other manifest and lockfile declares by naming the tool as a whole token.
 function manifestVerdict(file: string, tool: string): ManifestVerdict {
   const manifest = readManifest(file);
-  if (manifest === null) return "unreadable";
+  if (manifest === null) return 'unreadable';
   const token = new RegExp(
     `(?<![${toolTokenCharacters}])${escapeRegExp(tool)}(?![${toolTokenCharacters}])`,
   );
-  if (path.basename(file) === "package.json") return packageVerdict(manifest, tool, token);
-  if (token.test(manifest.text)) return "declares";
-  return manifest.complete ? "silent" : "unreadable";
+  if (path.basename(file) === 'package.json') return packageVerdict(manifest, tool, token);
+  if (token.test(manifest.text)) return 'declares';
+  return manifest.complete ? 'silent' : 'unreadable';
 }
 
 function packageVerdict(manifest: ManifestText, tool: string, token: RegExp): ManifestVerdict {
   const fields = manifest.complete ? jsonObject(manifest.text) : null;
-  if (fields === null) return "unreadable";
+  if (fields === null) return 'unreadable';
   const names = packageCommandNames(fields);
-  if (names.some((name) => name === tool || name.split("/").at(-1) === tool)) return "declares";
+  if (names.some((name) => name === tool || name.split('/').at(-1) === tool)) return 'declares';
   const scripts = isRecord(fields.scripts) ? Object.values(fields.scripts) : [];
-  const callsTool = scripts.some((script) => typeof script === "string" && token.test(script));
-  return callsTool ? "calls-in-script" : "silent";
+  const callsTool = scripts.some((script) => typeof script === 'string' && token.test(script));
+  return callsTool ? 'calls-in-script' : 'silent';
 }
 
 // Each dependency by its package name ("@biomejs/biome" also as biome), and
 // the package's own commands: the keys of `bin`, or its name for a single bin.
 function packageCommandNames(fields: Record<string, unknown>): string[] {
   const dependencies = packageDependencyFields.flatMap((field) => keysOf(fields[field]));
-  const singleBin = typeof fields.bin === "string" && typeof fields.name === "string";
+  const singleBin = typeof fields.bin === 'string' && typeof fields.name === 'string';
   return [...dependencies, ...(singleBin ? [String(fields.name)] : keysOf(fields.bin))];
 }
 
 const keysOf = (value: unknown): string[] => (isRecord(value) ? Object.keys(value) : []);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function jsonObject(text: string): Record<string, unknown> | null {
   try {
@@ -669,7 +669,7 @@ function readManifest(file: string): ManifestText | null {
     if (!stats.isFile()) return null;
     const buffer = Buffer.alloc(Math.min(stats.size, maxManifestBytes));
     const bytesRead = readSync(descriptor, buffer, 0, buffer.length, 0);
-    return { text: buffer.toString("utf8", 0, bytesRead), complete: bytesRead === stats.size };
+    return { text: buffer.toString('utf8', 0, bytesRead), complete: bytesRead === stats.size };
   } catch {
     return null;
   } finally {

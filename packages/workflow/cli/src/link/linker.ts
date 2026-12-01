@@ -8,8 +8,8 @@ import {
   stat,
   symlink,
   unlink,
-} from "node:fs/promises";
-import path from "node:path";
+} from 'node:fs/promises';
+import path from 'node:path';
 import {
   AGENT_ANTIGRAVITY,
   AGENT_CLAUDE,
@@ -17,8 +17,8 @@ import {
   AGENT_VIBE,
   type Agent,
   contain,
-} from "../config/index.js";
-import { MissingLinkLayoutError } from "./errors.js";
+} from '../config/index.js';
+import { MissingLinkLayoutError } from './errors.js';
 import {
   DIR_MODE,
   containEntry,
@@ -26,8 +26,8 @@ import {
   isContainedFile,
   lstatIfExists,
   readSortedDir,
-} from "./fs-utils.js";
-import { isSafeName, isWithin, relativeTarget } from "./names.js";
+} from './fs-utils.js';
+import { isSafeName, isWithin, relativeTarget } from './names.js';
 import {
   KIND_SYMLINK,
   LINK_ACTION_CREATE,
@@ -46,7 +46,7 @@ import {
   type OwnFileResult,
   VIBE_SKILLS_LINK,
   YAAWN_DIR,
-} from "./types.js";
+} from './types.js';
 
 /**
  * How an agent reaches one .yaawn folder or file: "folder" places one
@@ -54,7 +54,7 @@ import {
  * holding one link per yaawn entry; "file" places one link at path to a
  * single file.
  */
-type LinkMode = "folder" | "entries" | "file";
+type LinkMode = 'folder' | 'entries' | 'file';
 
 /** The fields of every .yaawn folder or file as one agent reaches it. */
 interface LinkGroupFields {
@@ -81,12 +81,12 @@ interface LinkGroupFields {
 
 /** A .yaawn folder an agent reaches through one folder link or one link per entry. */
 interface FolderLinkGroup extends LinkGroupFields {
-  readonly mode: Exclude<LinkMode, "file">;
+  readonly mode: Exclude<LinkMode, 'file'>;
 }
 
 /** A single .yaawn file an agent reaches through one file link, such as AGENTS.md. */
 interface FileLinkGroup extends LinkGroupFields {
-  readonly mode: "file";
+  readonly mode: 'file';
   /**
    * The agents its .yaawn file is meant for, as the file words them; a
    * project's own file at path names it this way.
@@ -98,25 +98,25 @@ interface FileLinkGroup extends LinkGroupFields {
 type LinkGroup = FolderLinkGroup | FileLinkGroup;
 
 /** The status of a link the linker placed, kept, skipped, removed or failed on. */
-type PlacementStatus = LinkPlacementResult["status"];
+type PlacementStatus = LinkPlacementResult['status'];
 
 /** The Vibe bridge skill; Vibe reads it through the .vibe/skills link, Claude Code must not list it. */
-const VIBE_BRIDGE_SKILL = "yaawn-instructions";
+const VIBE_BRIDGE_SKILL = 'yaawn-instructions';
 
 /** The ELI5 output style; skills read it by path, Claude Code must not list it. */
-const ELI5_OUTPUT_STYLE = "yaawn-eli5.instructions.md";
+const ELI5_OUTPUT_STYLE = 'yaawn-eli5.instructions.md';
 
 /** The root AGENTS.md Codex and Antigravity read their project instructions from. */
-const ROOT_AGENTS_MD = "AGENTS.md";
+const ROOT_AGENTS_MD = 'AGENTS.md';
 
 /**
  * The skill links Codex and Antigravity share: both read the Agent Skills
  * standard from .agents/skills.
  */
 const AGENTS_SKILLS: LinkGroup = {
-  path: ".agents/skills",
-  source: "skills",
-  mode: "entries",
+  path: '.agents/skills',
+  source: 'skills',
+  mode: 'entries',
   entryIsDir: true,
   exclude: [VIBE_BRIDGE_SKILL],
   pinsTarget: false,
@@ -128,24 +128,24 @@ const AGENTS_SKILLS: LinkGroup = {
  */
 const CODEX_AGENTS_FILE: FileLinkGroup = {
   path: ROOT_AGENTS_MD,
-  source: "instructions/yaawn-codex.instructions.md",
-  mode: "file",
+  source: 'instructions/yaawn-codex.instructions.md',
+  mode: 'file',
   entryIsDir: false,
   exclude: [],
   pinsTarget: false,
   yieldsTo: AGENT_ANTIGRAVITY,
-  readers: "Codex",
+  readers: 'Codex',
 };
 
 /** The root AGENTS.md of Antigravity, worded for Codex too. */
 const ANTIGRAVITY_AGENTS_FILE: FileLinkGroup = {
   path: ROOT_AGENTS_MD,
-  source: "instructions/yaawn-antigravity.instructions.md",
-  mode: "file",
+  source: 'instructions/yaawn-antigravity.instructions.md',
+  mode: 'file',
   entryIsDir: false,
   exclude: [],
   pinsTarget: false,
-  readers: "Codex or Antigravity",
+  readers: 'Codex or Antigravity',
 };
 
 /**
@@ -156,25 +156,25 @@ const ANTIGRAVITY_AGENTS_FILE: FileLinkGroup = {
 const LAYOUT: Readonly<Partial<Record<Agent, readonly LinkGroup[]>>> = {
   [AGENT_CLAUDE]: [
     {
-      path: ".claude/rules/yaawn",
-      source: "instructions",
-      mode: "folder",
+      path: '.claude/rules/yaawn',
+      source: 'instructions',
+      mode: 'folder',
       entryIsDir: true,
       exclude: [],
       pinsTarget: false,
     },
     {
-      path: ".claude/skills",
-      source: "skills",
-      mode: "entries",
+      path: '.claude/skills',
+      source: 'skills',
+      mode: 'entries',
       entryIsDir: true,
       exclude: [VIBE_BRIDGE_SKILL],
       pinsTarget: false,
     },
     {
-      path: ".claude/output-styles",
-      source: "output-styles",
-      mode: "entries",
+      path: '.claude/output-styles',
+      source: 'output-styles',
+      mode: 'entries',
       entryIsDir: false,
       exclude: [ELI5_OUTPUT_STYLE],
       pinsTarget: false,
@@ -183,8 +183,8 @@ const LAYOUT: Readonly<Partial<Record<Agent, readonly LinkGroup[]>>> = {
   [AGENT_VIBE]: [
     {
       path: VIBE_SKILLS_LINK,
-      source: "skills",
-      mode: "folder",
+      source: 'skills',
+      mode: 'folder',
       entryIsDir: true,
       exclude: [],
       pinsTarget: true,
@@ -217,7 +217,7 @@ function groupsOf(agent: Agent): readonly LinkGroup[] {
  * otherwise it places one link at its path.
  */
 function linksEntries(group: LinkGroup): boolean {
-  return group.mode === "entries";
+  return group.mode === 'entries';
 }
 
 /**
@@ -226,7 +226,7 @@ function linksEntries(group: LinkGroup): boolean {
  * foreign: anything else; blocked: a folder on the way is a symlink,
  * which is never looked or written through.
  */
-type LinkState = "missing" | "own" | "realDir" | "foreign" | "blocked";
+type LinkState = 'missing' | 'own' | 'realDir' | 'foreign' | 'blocked';
 
 /** The .yaawn source the link at relative must resolve to exactly, for a group that pins its target. */
 function pinnedSource(relative: string): string | undefined {
@@ -281,7 +281,7 @@ function supersededPointers(group: FileLinkGroup): string[] {
     .flatMap((agent) => groupsOf(agent))
     .filter(
       (other) =>
-        other.mode === "file" &&
+        other.mode === 'file' &&
         other.path === group.path &&
         other.yieldsTo !== undefined &&
         groupsOf(other.yieldsTo).includes(group),
@@ -305,7 +305,7 @@ function servingGroup(group: FileLinkGroup): FileLinkGroup | undefined {
   }
   return groupsOf(group.yieldsTo).find(
     (other): other is FileLinkGroup =>
-      other.mode === "file" && other.path === group.path,
+      other.mode === 'file' && other.path === group.path,
   );
 }
 
@@ -401,7 +401,7 @@ export class Linker {
     const entries: LinkEntry[] = [];
     for (const group of groupsOf(agent)) {
       for (const relative of await this.ownLinks(group)) {
-        if (group.mode !== "file" || (await this.owner(relative)) === agent) {
+        if (group.mode !== 'file' || (await this.owner(relative)) === agent) {
           entries.push({ kind: KIND_SYMLINK, agent, path: relative });
         }
       }
@@ -429,7 +429,7 @@ export class Linker {
   /** Whether a file link of agent, such as AGENTS.md, links agent's own .yaawn file. */
   private async linksOwnFile(agent: Agent): Promise<boolean> {
     for (const group of groupsOf(agent)) {
-      if (group.mode === "file" && (await this.linksSource(group))) {
+      if (group.mode === 'file' && (await this.linksSource(group))) {
         return true;
       }
     }
@@ -441,7 +441,7 @@ export class Linker {
     const resolved = await resolveLinkTarget(
       containEntry(this.root, group.path),
     );
-    return resolved === path.join(this.yaawnDir, ...group.source.split("/"));
+    return resolved === path.join(this.yaawnDir, ...group.source.split('/'));
   }
 
   /**
@@ -450,18 +450,18 @@ export class Linker {
    * link pointed at, or undefined when nothing was removed.
    */
   async removeOwn(relative: string): Promise<string | undefined> {
-    if ((await this.stateOf(relative)) !== "own") {
+    if ((await this.stateOf(relative)) !== 'own') {
       return undefined;
     }
     const linkPath = containEntry(this.root, relative);
     const target = await readlink(linkPath);
     await unlink(linkPath);
     await this.pruneEmpty(path.posix.dirname(relative));
-    return target.split(path.sep).join("/");
+    return target.split(path.sep).join('/');
   }
 
   private async linkGroup(group: LinkGroup): Promise<void> {
-    const isFile = group.mode === "file";
+    const isFile = group.mode === 'file';
     const shipped = isFile
       ? await isContainedFile(this.root, YAAWN_DIR, group.source)
       : await isContainedDirectory(this.root, YAAWN_DIR, group.source);
@@ -469,11 +469,11 @@ export class Linker {
       return;
     }
     const folderTarget = relativeTarget(group.path, pointerOf(group));
-    if (group.mode === "file" && (await this.keepOwnFile(group))) {
+    if (group.mode === 'file' && (await this.keepOwnFile(group))) {
       return;
     }
     if (!linksEntries(group)) {
-      await this.placeLink(group.path, folderTarget, isFile ? "file" : "dir");
+      await this.placeLink(group.path, folderTarget, isFile ? 'file' : 'dir');
       return;
     }
     let state: LinkState;
@@ -483,7 +483,7 @@ export class Linker {
       await this.recordGroup(group, LINK_FAILED, error);
       return;
     }
-    if (state === "missing" || state === "realDir") {
+    if (state === 'missing' || state === 'realDir') {
       await this.placeEntries(group);
     } else {
       await this.recordGroup(group, LINK_SKIPPED);
@@ -499,7 +499,7 @@ export class Linker {
   private async keepOwnFile(group: FileLinkGroup): Promise<boolean> {
     let text: string | undefined;
     try {
-      if ((await this.stateOf(group.path)) !== "foreign") {
+      if ((await this.stateOf(group.path)) !== 'foreign') {
         return false;
       }
       text = await this.ownFileText(group.path);
@@ -553,9 +553,9 @@ export class Linker {
       ) {
         return undefined;
       }
-      return readFile(resolved, "utf8");
+      return readFile(resolved, 'utf8');
     }
-    return stats.isFile() ? readFile(filePath, "utf8") : undefined;
+    return stats.isFile() ? readFile(filePath, 'utf8') : undefined;
   }
 
   /** Records each entry link of an "entries" group with status. */
@@ -578,7 +578,7 @@ export class Linker {
   /** Links each yaawn entry of the group's .yaawn folder into its real folder, then removes the stale ones. */
   private async placeEntries(group: LinkGroup): Promise<void> {
     const names = await this.expectedEntries(group);
-    const type = group.entryIsDir ? "dir" : "file";
+    const type = group.entryIsDir ? 'dir' : 'file';
     for (const name of names) {
       const relative = `${group.path}/${name}`;
       await this.placeLink(
@@ -587,7 +587,7 @@ export class Linker {
         type,
       );
     }
-    if ((await this.stateOf(group.path)) !== "realDir") {
+    if ((await this.stateOf(group.path)) !== 'realDir') {
       return;
     }
     for (const relative of await this.ownLinksIn(group)) {
@@ -628,14 +628,14 @@ export class Linker {
   private async placeLink(
     relative: string,
     target: string,
-    type: "dir" | "file",
+    type: 'dir' | 'file',
   ): Promise<void> {
     try {
       const state = await this.stateOf(relative);
-      if (state === "missing") {
+      if (state === 'missing') {
         await createLink(containEntry(this.root, relative), target, type);
         this.record(LINK_CREATED, relative, target);
-      } else if (state === "own") {
+      } else if (state === 'own') {
         await this.refreshLink(relative, target, type);
       } else {
         this.record(LINK_SKIPPED, relative, target);
@@ -648,7 +648,7 @@ export class Linker {
   private async refreshLink(
     relative: string,
     target: string,
-    type: "dir" | "file",
+    type: 'dir' | 'file',
   ): Promise<void> {
     const linkPath = containEntry(this.root, relative);
     if ((await readlink(linkPath)) === toNative(target)) {
@@ -678,7 +678,7 @@ export class Linker {
         status: LINK_FAILED,
         action: LINK_ACTION_REMOVE,
         path: relative,
-        target: "",
+        target: '',
         manualCommand: `rm ${relative}`,
         error,
       });
@@ -709,10 +709,10 @@ export class Linker {
   /** The own links of group: its folder or file link, or the yaawn links inside its real folder. */
   private async ownLinks(group: LinkGroup): Promise<string[]> {
     const state = await this.stateOf(group.path);
-    if (!linksEntries(group) && state === "own") {
+    if (!linksEntries(group) && state === 'own') {
       return [group.path];
     }
-    return linksEntries(group) && state === "realDir"
+    return linksEntries(group) && state === 'realDir'
       ? this.ownLinksIn(group)
       : [];
   }
@@ -739,23 +739,23 @@ export class Linker {
   /** Inspects relative itself, never following it or a symlinked folder on its way. */
   private async stateOf(relative: string): Promise<LinkState> {
     if (await this.hasSymlinkedParent(relative)) {
-      return "blocked";
+      return 'blocked';
     }
     const linkPath = containEntry(this.root, relative);
     const stats = await lstatIfExists(linkPath);
     if (stats === undefined) {
-      return "missing";
+      return 'missing';
     }
     if (stats.isSymbolicLink()) {
-      return (await this.isOwnLink(relative, linkPath)) ? "own" : "foreign";
+      return (await this.isOwnLink(relative, linkPath)) ? 'own' : 'foreign';
     }
-    return stats.isDirectory() ? "realDir" : "foreign";
+    return stats.isDirectory() ? 'realDir' : 'foreign';
   }
 
   /** Reports whether a folder between the project root and relative is a symlink. */
   private async hasSymlinkedParent(relative: string): Promise<boolean> {
     let current = this.root;
-    for (const part of relative.split("/").slice(0, -1)) {
+    for (const part of relative.split('/').slice(0, -1)) {
       current = path.join(current, part);
       const stats = await lstatIfExists(current);
       if (stats === undefined) {
@@ -781,7 +781,7 @@ export class Linker {
       return this.pointsIntoYaawn(linkPath);
     }
     const resolved = await resolveLinkTarget(linkPath);
-    return resolved === path.join(this.yaawnDir, ...pinned.split("/"));
+    return resolved === path.join(this.yaawnDir, ...pinned.split('/'));
   }
 
   /** Checks that the link's target, resolved without touching it, lies in .yaawn. */
@@ -793,7 +793,7 @@ export class Linker {
   /** Removes relativeDir and its parents while they are empty real folders, stopping at the project root. */
   private async pruneEmpty(relativeDir: string): Promise<void> {
     let current = relativeDir;
-    while (current !== "." && current !== "") {
+    while (current !== '.' && current !== '') {
       const dir = containEntry(this.root, current);
       const stats = await lstatIfExists(dir);
       if (
@@ -824,14 +824,14 @@ async function resolveLinkTarget(
 }
 
 function toNative(target: string): string {
-  return target.split("/").join(path.sep);
+  return target.split('/').join(path.sep);
 }
 
 /** Creates the link; missing parent folders are created as real folders. */
 async function createLink(
   linkPath: string,
   target: string,
-  type: "dir" | "file",
+  type: 'dir' | 'file',
 ): Promise<void> {
   await mkdir(path.dirname(linkPath), { recursive: true, mode: DIR_MODE });
   await symlink(toNative(target), linkPath, type);

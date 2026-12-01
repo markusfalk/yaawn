@@ -6,28 +6,28 @@ import {
   lstatSync,
   openSync,
   readFileSync,
-} from "node:fs";
-import path from "node:path";
-import { gh } from "../../../lib/yaawn-gh.js";
-import { git } from "../../../lib/yaawn-git.js";
-import { branchName } from "../../../lib/yaawn-worktree-names.js";
-import { mainCopy } from "../../../lib/yaawn-worktrees.js";
+} from 'node:fs';
+import path from 'node:path';
+import { gh } from '../../../lib/yaawn-gh.js';
+import { git } from '../../../lib/yaawn-git.js';
+import { branchName } from '../../../lib/yaawn-worktree-names.js';
+import { mainCopy } from '../../../lib/yaawn-worktrees.js';
 import {
   type PrOutcomeMetric,
   issueMetricsLogPath,
   outcomeMetricOf,
-} from "../../yaawn-implement/scripts/metrics.js";
+} from '../../yaawn-implement/scripts/metrics.js';
 import {
   type RecordedOutcome,
   pushMetricsChanges,
   recordIssueOutcome,
-} from "../../yaawn-implement/scripts/metrics-commit.js";
+} from '../../yaawn-implement/scripts/metrics-commit.js';
 
 // Decisions and gh/git wiring for `verify.ts finish <issue>`: it opens a
 // pull request for the issue's branch. It commits and pushes nothing but the
 // metrics folder, once the pull request outcome is recorded.
 
-export type VerifyResult = "passed" | "failed" | "missing";
+export type VerifyResult = 'passed' | 'failed' | 'missing';
 
 export interface PushedState {
   uncommittedChanges: string;
@@ -39,11 +39,11 @@ const resultPattern = /^Result:\s*(passed|failed)\s*$/m;
 
 export function pushedStateFailures(state: PushedState): string[] {
   const failures: string[] = [];
-  if (state.uncommittedChanges.trim() !== "") {
-    failures.push("uncommitted changes outside .yaawn/plans — commit and push them, then run again");
+  if (state.uncommittedChanges.trim() !== '') {
+    failures.push('uncommitted changes outside .yaawn/plans — commit and push them, then run again');
   }
   if (!state.hasUpstream) {
-    failures.push("the branch has no upstream — push it (git push -u), then run again");
+    failures.push('the branch has no upstream — push it (git push -u), then run again');
   } else if (state.aheadCount > 0) {
     failures.push(`${state.aheadCount} commit(s) not pushed — push them, then run again`);
   }
@@ -51,8 +51,8 @@ export function pushedStateFailures(state: PushedState): string[] {
 }
 
 export function defaultBranchFailure(current: string, defaultBranch: string): string | null {
-  if (current === "") {
-    return "HEAD is detached — check out a branch, commit, push, then run again";
+  if (current === '') {
+    return 'HEAD is detached — check out a branch, commit, push, then run again';
   }
   return current === defaultBranch
     ? `on the default branch ${defaultBranch} — create a branch, commit, push, then run again`
@@ -60,25 +60,25 @@ export function defaultBranchFailure(current: string, defaultBranch: string): st
 }
 
 export function parseVerifyResult(summary: string | null): VerifyResult {
-  if (summary === null) return "missing";
+  if (summary === null) return 'missing';
   const match = resultPattern.exec(summary);
-  return match ? (match[1] as VerifyResult) : "missing";
+  return match ? (match[1] as VerifyResult) : 'missing';
 }
 
 export function readVerifyResult(summaryPath: string): VerifyResult {
-  return parseVerifyResult(existsSync(summaryPath) ? readFileSync(summaryPath, "utf-8") : null);
+  return parseVerifyResult(existsSync(summaryPath) ? readFileSync(summaryPath, 'utf-8') : null);
 }
 
 // --- gh/git wiring
 
-export const currentBranch = (): string => git(["branch", "--show-current"]).trim();
+export const currentBranch = (): string => git(['branch', '--show-current']).trim();
 
 export const defaultBranch = async (): Promise<string> =>
-  (await gh(["repo", "view", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name"])).trim();
+  (await gh(['repo', 'view', '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'])).trim();
 
 function hasUpstream(): boolean {
   try {
-    git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+    git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
     return true;
   } catch {
     return false;
@@ -86,8 +86,8 @@ function hasUpstream(): boolean {
 }
 
 function aheadOfUpstream(): number {
-  const count = Number(git(["rev-list", "--count", "@{u}..HEAD"]).trim());
-  if (!Number.isInteger(count)) throw new Error("could not count unpushed commits");
+  const count = Number(git(['rev-list', '--count', '@{u}..HEAD']).trim());
+  if (!Number.isInteger(count)) throw new Error('could not count unpushed commits');
   return count;
 }
 
@@ -102,16 +102,16 @@ export function readPushedState(uncommittedChanges: string): PushedState {
 
 export async function openPullRequestUrl(branch: string): Promise<string | null> {
   const urls = (await gh([
-    "pr", "list", "--head", branch, "--state", "open", "--json", "url", "--jq", ".[].url",
+    'pr', 'list', '--head', branch, '--state', 'open', '--json', 'url', '--jq', '.[].url',
   ]))
-    .split("\n")
+    .split('\n')
     .map((url) => url.trim())
     .filter(Boolean);
   return urls[0] ?? null;
 }
 
 async function issueTitle(issue: number): Promise<string> {
-  return (await gh(["issue", "view", String(issue), "--json", "title", "--jq", ".title"])).trim();
+  return (await gh(['issue', 'view', String(issue), '--json', 'title', '--jq', '.title'])).trim();
 }
 
 // Built with the branch naming from the issue's current title, so it differs
@@ -127,15 +127,15 @@ export async function createPullRequest(
   base: string,
 ): Promise<string> {
   const output = await gh([
-    "pr", "create",
-    "--title", pullRequestTitle(issue, await issueTitle(issue)),
-    "--body", `Closes #${issue}`,
-    "--assignee", "@me",
-    "--base", base,
-    "--head", branch,
+    'pr', 'create',
+    '--title', pullRequestTitle(issue, await issueTitle(issue)),
+    '--body', `Closes #${issue}`,
+    '--assignee', '@me',
+    '--base', base,
+    '--head', branch,
   ]);
-  const url = output.split("\n").map((line) => line.trim()).filter(Boolean).pop();
-  if (!url) throw new Error("gh pr create returned no pull request link");
+  const url = output.split('\n').map((line) => line.trim()).filter(Boolean).pop();
+  if (!url) throw new Error('gh pr create returned no pull request link');
   return url;
 }
 
@@ -144,9 +144,9 @@ export async function createPullRequest(
 // it. Assigns the developer then; a pull request someone already assigned is
 // left as it is. True when it assigned.
 export async function assignIfUnassigned(url: string): Promise<boolean> {
-  const assignees = await gh(["pr", "view", url, "--json", "assignees", "--jq", ".assignees | length"]);
-  if (assignees.trim() !== "0") return false;
-  await gh(["pr", "edit", url, "--add-assignee", "@me"]);
+  const assignees = await gh(['pr', 'view', url, '--json', 'assignees', '--jq', '.assignees | length']);
+  if (assignees.trim() !== '0') return false;
+  await gh(['pr', 'edit', url, '--add-assignee', '@me']);
   return true;
 }
 
@@ -175,20 +175,20 @@ export async function recordPullRequestOutcome({
 }: PullRequestOutcomeInput): Promise<RecordedOutcome> {
   const { number, createdAt } = await pullRequestFacts(url);
   const outcome: PrOutcomeMetric = {
-    type: "outcome",
+    type: 'outcome',
     timestamp: now.toISOString(),
     issue,
-    kind: "pr",
+    kind: 'pr',
     number,
     branch,
-    state: "open",
+    state: 'open',
     openedAt: createdAt,
     verifyResult,
   };
   if (logRecordsPullRequest(readLogLines(worktree, issue), outcome)) {
     return {
       logPath: path.join(worktree, issueMetricsLogPath(issue)),
-      ...pushMetricsChanges(worktree, "verify", issue, mainCopyOf),
+      ...pushMetricsChanges(worktree, 'verify', issue, mainCopyOf),
     };
   }
   return recordIssueOutcome(worktree, issue, outcome, mainCopyOf);
@@ -206,22 +206,22 @@ const maxLogBytes = 5 * 1024 * 1024;
 // Fails closed: a guessed number or open time is never written to the log.
 async function pullRequestFacts(url: string): Promise<PullRequestFacts> {
   if (!pullRequestUrlPattern.test(url)) {
-    throw new Error("the pull request link is not a GitHub pull request URL");
+    throw new Error('the pull request link is not a GitHub pull request URL');
   }
-  const answer: unknown = JSON.parse(await gh(["pr", "view", url, "--json", "number,createdAt"]));
+  const answer: unknown = JSON.parse(await gh(['pr', 'view', url, '--json', 'number,createdAt']));
   if (!isPullRequestFacts(answer)) {
-    throw new Error("gh pr view returned no valid pull request number and open time");
+    throw new Error('gh pr view returned no valid pull request number and open time');
   }
   return { number: answer.number, createdAt: answer.createdAt };
 }
 
 function isPullRequestFacts(value: unknown): value is PullRequestFacts {
-  if (typeof value !== "object" || value === null) return false;
+  if (typeof value !== 'object' || value === null) return false;
   const { number, createdAt } = value as Record<string, unknown>;
   return (
     Number.isSafeInteger(number) &&
     (number as number) > 0 &&
-    typeof createdAt === "string" &&
+    typeof createdAt === 'string' &&
     createdAt.length <= maxTimestampLength &&
     !Number.isNaN(Date.parse(createdAt))
   );
@@ -243,7 +243,7 @@ function readLogLines(worktree: string, issue: number): string[] {
     if (stats.size > maxLogBytes) {
       throw new Error(`${logPath} is ${stats.size} bytes (limit ${maxLogBytes})`);
     }
-    return readFileSync(descriptor, "utf-8").split("\n");
+    return readFileSync(descriptor, 'utf-8').split('\n');
   } finally {
     closeSync(descriptor);
   }
@@ -258,7 +258,7 @@ function openLog(logPath: string): number | undefined {
     }
     return openSync(logPath, constants.O_RDONLY | (O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0));
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw error;
   }
 }
@@ -287,7 +287,7 @@ function logRecordsPullRequest(lines: string[], outcome: PrOutcomeMetric): boole
 function prOutcomeOf(line: string): PrOutcomeMetric | undefined {
   try {
     const outcome = outcomeMetricOf(JSON.parse(line));
-    return outcome.kind === "pr" ? outcome : undefined;
+    return outcome.kind === 'pr' ? outcome : undefined;
   } catch {
     return undefined;
   }

@@ -1,26 +1,26 @@
-import { issueRefs } from "../../../lib/yaawn-issues.js";
-import { agentNames } from "../../../lib/yaawn-agents.js";
+import { issueRefs } from '../../../lib/yaawn-issues.js';
+import { agentNames } from '../../../lib/yaawn-agents.js';
 import {
   type ReviewPerspective,
   reviewPerspectives,
-} from "../../../lib/yaawn-review-perspectives.js";
+} from '../../../lib/yaawn-review-perspectives.js';
 
 export const STAGES = [
-  "implement",
-  "summarize",
-  "review",
-  "fix",
-  "verify",
+  'implement',
+  'summarize',
+  'review',
+  'fix',
+  'verify',
 ] as const;
 
 export type Stage = (typeof STAGES)[number];
 
 // A lane that stops before its first stage marker arrives has no stage yet.
-export const laneStartedLabel = "started";
+export const laneStartedLabel = 'started';
 
 export type StageLabel = Stage | typeof laneStartedLabel;
 
-export type LaneOutcomeState = "started" | "done" | "failed" | "stopped";
+export type LaneOutcomeState = 'started' | 'done' | 'failed' | 'stopped';
 
 export interface LaneOutcome {
   issue: number;
@@ -28,7 +28,7 @@ export interface LaneOutcome {
   stage?: StageLabel;
 }
 
-const stageMarkerPrefix = "yaawn-stage:";
+const stageMarkerPrefix = 'yaawn-stage:';
 
 export function stageMarker(issue: number, stage: Stage): string {
   return `${stageMarkerPrefix} ${issue} ${stage}`;
@@ -46,7 +46,7 @@ export interface ReviewTurnMark {
   cycles: number;
 }
 
-const reviewTurnMarkerPrefix = "yaawn-review-turn:";
+const reviewTurnMarkerPrefix = 'yaawn-review-turn:';
 
 export function reviewTurnMarker(
   issue: number,
@@ -99,7 +99,7 @@ export function withAgentTag(label: string, tag: string | undefined): string {
 }
 
 // Stages whose steps a lane announces as bullets under the stage line.
-export const STEP_STAGES = ["implement", "summarize", "verify"] as const satisfies readonly Stage[];
+export const STEP_STAGES = ['implement', 'summarize', 'verify'] as const satisfies readonly Stage[];
 
 export type StepStage = (typeof STEP_STAGES)[number];
 
@@ -133,7 +133,7 @@ export const findingTextMax = 400;
 // A text the marker pattern matched folds to itself, and an over-cap one caps
 // to a shorter one, so rebuilding a parsed line also rejects an over-cap text.
 function markerText(text: string, max: number): string {
-  return capCodePoints(text.replace(markerTextOutside, " ").trim(), max);
+  return capCodePoints(text.replace(markerTextOutside, ' ').trim(), max);
 }
 
 // The text cut to at most <max> code points, never splitting a surrogate pair:
@@ -141,10 +141,10 @@ function markerText(text: string, max: number): string {
 export function capCodePoints(text: string, max: number): string {
   const characters = [...text];
   if (characters.length <= max) return text;
-  return `${characters.slice(0, max - 1).join("").trimEnd()}…`;
+  return `${characters.slice(0, max - 1).join('').trimEnd()}…`;
 }
 
-const stepMarkerPrefix = "yaawn-step:";
+const stepMarkerPrefix = 'yaawn-step:';
 
 export function stepMarker(issue: number, stage: StepStage, step: number, text: string): string {
   return `${stepMarkerPrefix} ${issue} ${stage} ${step} ${markerText(text, stepTextMax)}`;
@@ -153,7 +153,7 @@ export function stepMarker(issue: number, stage: StepStage, step: number, text: 
 // Bounded fields only; the exact form is checked by rebuilding the line.
 const stepPattern = new RegExp(
   String.raw`^yaawn-step: \d{1,9} ([a-z]{1,16}) (\d{1,9}) (${markerTextPattern})$`,
-  "u",
+  'u',
 );
 
 function isStepStage(stage: string): stage is StepStage {
@@ -173,7 +173,7 @@ export function parseStepMarker(line: string, issue: number): StepMark | undefin
   return { stage, step, text };
 }
 
-const fixMarkerPrefix = "yaawn-fix:";
+const fixMarkerPrefix = 'yaawn-fix:';
 
 export function fixMarker(issue: number, findings: number, blocking: number): string {
   return `${fixMarkerPrefix} ${issue} ${findings} ${blocking}`;
@@ -193,7 +193,7 @@ export function parseFixMarker(line: string, issue: number): FixMark | undefined
   return { findings, blocking };
 }
 
-const findingMarkerPrefix = "yaawn-finding:";
+const findingMarkerPrefix = 'yaawn-finding:';
 
 export function findingMarker(issue: number, finding: number, text: string): string {
   return `${findingMarkerPrefix} ${issue} ${finding} ${markerText(text, findingTextMax)}`;
@@ -201,7 +201,7 @@ export function findingMarker(issue: number, finding: number, text: string): str
 
 const findingPattern = new RegExp(
   String.raw`^yaawn-finding: \d{1,9} (\d{1,9}) (${markerTextPattern})$`,
-  "u",
+  'u',
 );
 
 // Lane output is untrusted: accept only the exact marker of the lane's own issue
@@ -226,7 +226,7 @@ export interface FailureNote {
 // failed line alike, so a part the marker accepts is never cut on screen.
 export const failureNoteTextMax = 240;
 
-const unblockMarkerPrefix = "yaawn-unblock:";
+const unblockMarkerPrefix = 'yaawn-unblock:';
 
 // The cause field never holds an em dash, so the first " — " of the marker
 // always ends the cause; the hint after it may hold any.
@@ -235,7 +235,7 @@ const markerCausePattern = String.raw`[^\p{C}\p{Z}—](?:[^\p{C}\p{Z}—]| )*`;
 // The cause as the marker carries it: every em dash a hyphen, then folded and
 // capped like any marker text.
 const markerCause = (cause: string): string =>
-  markerText(cause.replaceAll("—", "-"), failureNoteTextMax);
+  markerText(cause.replaceAll('—', '-'), failureNoteTextMax);
 
 // The cause and the hint of the run's own To-unblock text of the target that
 // stopped the lane: "yaawn-unblock: <issue> <cause> — <hint>".
@@ -247,7 +247,7 @@ export function unblockMarker(issue: number, note: FailureNote): string {
 // Bounded fields only; the exact form is checked by rebuilding the line.
 const unblockPattern = new RegExp(
   String.raw`^yaawn-unblock: \d{1,9} (${markerCausePattern}) — (${markerTextPattern})$`,
-  "u",
+  'u',
 );
 
 // Lane output is untrusted: accept only the exact marker of the lane's own issue
@@ -264,7 +264,7 @@ export function parseUnblockMarker(line: string, issue: number): FailureNote | u
 // A session (or gh call) that hit a usage limit or an outage waits before it
 // runs again; the lane announces the wait so the terminal shows the pause and
 // when it resumes: "yaawn-wait: <issue> <tool> <kind> <resetAt> <label>".
-export type WaitKind = "usage-limit" | "outage";
+export type WaitKind = 'usage-limit' | 'outage';
 
 export interface WaitMark {
   readonly tool: string;
@@ -276,7 +276,7 @@ export interface WaitMark {
 
 export const waitLabelMax = 120;
 
-const waitMarkerPrefix = "yaawn-wait:";
+const waitMarkerPrefix = 'yaawn-wait:';
 
 // 0 stands for no stated reset, so the field stays digits only.
 export function waitMarker(issue: number, mark: WaitMark): string {
@@ -287,11 +287,11 @@ export function waitMarker(issue: number, mark: WaitMark): string {
 // Bounded fields only; the exact form is checked by rebuilding the line.
 const waitPattern = new RegExp(
   String.raw`^yaawn-wait: \d{1,9} ([a-z]{1,12}) (usage-limit|outage) (\d{1,15}) (${markerTextPattern})$`,
-  "u",
+  'u',
 );
 
 const knownWaitTool = (tool: string): boolean =>
-  tool === "gh" || (agentNames as readonly string[]).includes(tool);
+  tool === 'gh' || (agentNames as readonly string[]).includes(tool);
 
 // Lane output is untrusted: accept only the exact marker of the lane's own
 // issue with a shipped agent (or gh) as the tool, a known kind, a safe reset
@@ -313,11 +313,11 @@ export function parseWaitMarker(line: string, issue: number): WaitMark | undefin
 }
 
 // Nested lines carry no issue prefix: the parent stage or review line names it.
-const stepBulletIndent = "  ";
+const stepBulletIndent = '  ';
 
 // "fix" sits under "review" of the "#<issue> review …" line above it, whatever
 // the issue number's width.
-const fixLineIndent = (issue: number): string => " ".repeat(`#${issue} `.length);
+const fixLineIndent = (issue: number): string => ' '.repeat(`#${issue} `.length);
 
 // One level under the fix line.
 const findingBulletIndent = (issue: number): string => `${fixLineIndent(issue)}  `;
@@ -346,7 +346,7 @@ export function failedLine(issue: number, note: FailureNote | undefined): string
   if (note === undefined) return bare;
   const cause = markerText(note.cause, failureNoteTextMax);
   const hint = markerText(note.hint, failureNoteTextMax);
-  if (cause === "" || hint === "") return bare;
+  if (cause === '' || hint === '') return bare;
   return `${bare} — ${cause} — to unblock: ${hint}`;
 }
 
@@ -366,7 +366,7 @@ function waitDurationText(ms: number): string {
 // resumes — "in <duration>" counted from <now>, so tests pass their own clock.
 export function waitLine(issue: number, mark: WaitMark, now = Date.now()): string {
   const paused = `#${issue} ${mark.label} paused`;
-  if (mark.kind === "outage") {
+  if (mark.kind === 'outage') {
     return `${paused} — hit a ${mark.tool} outage — waiting, then runs again`;
   }
   const resetAt = mark.resetAt;
@@ -396,23 +396,23 @@ function issuesIn(lanes: LaneOutcome[], states: LaneOutcomeState[]): number[] {
 }
 
 function failedPart(failed: number[]): string {
-  const refs = failed.length > 0 ? ` (${issueRefs(failed)})` : "";
+  const refs = failed.length > 0 ? ` (${issueRefs(failed)})` : '';
   return `${failed.length} failed${refs}`;
 }
 
 function stoppedPart(stopped: LaneOutcome[]): string {
   const refs = stopped
     .map((lane) => `#${lane.issue} in ${lane.stage ?? laneStartedLabel}`)
-    .join(", ");
+    .join(', ');
   return `, ${stopped.length} stopped (${refs})`;
 }
 
 export function runResultLine(lanes: LaneOutcome[]): string {
-  const done = issuesIn(lanes, ["done"]);
+  const done = issuesIn(lanes, ['done']);
   if (done.length === lanes.length)
     return `run result: all ${lanes.length} lanes done`;
-  const failed = issuesIn(lanes, ["started", "failed"]);
-  const stopped = lanes.filter((lane) => lane.state === "stopped");
-  const stoppedSuffix = stopped.length > 0 ? stoppedPart(stopped) : "";
+  const failed = issuesIn(lanes, ['started', 'failed']);
+  const stopped = lanes.filter((lane) => lane.state === 'stopped');
+  const stoppedSuffix = stopped.length > 0 ? stoppedPart(stopped) : '';
   return `run result: ${done.length} done, ${failedPart(failed)}${stoppedSuffix}`;
 }

@@ -1,11 +1,11 @@
-import { fill, type Messages } from "../config/index.js";
+import { fill, type Messages } from '../config/index.js';
 import {
   type BreadcrumbGroup,
   type ContentLine,
   type Key,
   promptCancelled,
   type Screen,
-} from "../display/index.js";
+} from '../display/index.js';
 import {
   type CheckboxChoice,
   GroupJump,
@@ -14,18 +14,18 @@ import {
   type Prompts,
   type PromptStep,
   type SelectChoice,
-} from "./prompts.js";
-import type { Section } from "./section.js";
-import type { WizardGroup } from "./wizard.js";
+} from './prompts.js';
+import type { Section } from './section.js';
+import type { WizardGroup } from './wizard.js';
 
-const POINTER = "›";
+const POINTER = '›';
 /** Spaces in front of every choice; a terminal without colour marks the focused one in them. */
 const CHOICE_INDENT = 2;
-const CHECKED = "◼";
-const UNCHECKED = "◻";
+const CHECKED = '◼';
+const UNCHECKED = '◻';
 /** A select's radio buttons: filled in front of the focused choice, the one enter picks; single-width geometric shapes like the boxes. */
-const RADIO_ON = "●";
-const RADIO_OFF = "○";
+const RADIO_ON = '●';
+const RADIO_OFF = '○';
 /** In front of the typed text; the terminal cursor shows where the next key types. */
 const INPUT_PREFIX = `${POINTER} `;
 const LIST_INDENT = 2;
@@ -66,8 +66,8 @@ interface HelpTexts {
 
 /** The keys that leave a wizard step's group, by key name, with the offset of the group they jump to. */
 const GROUP_KEYS: ReadonlyMap<string, number> = new Map([
-  ["left", -1],
-  ["right", 1],
+  ['left', -1],
+  ['right', 1],
 ]);
 
 /**
@@ -132,7 +132,7 @@ export class ScreenPrompts implements Prompts {
     const handle: KeyHandler<Value> = (key) => {
       cursor = moved(cursor, key, choices.length);
       const chosen = choices[cursor];
-      const picked = isSubmit(key) || key.name === "space";
+      const picked = isSubmit(key) || key.name === 'space';
       return picked && chosen !== undefined ? { value: chosen.value } : undefined;
     };
     return this.interact<Value>(context, body, this.choicesHelp, withGroupJumps(context?.step, handle));
@@ -149,7 +149,7 @@ export class ScreenPrompts implements Prompts {
     const { choices } = config;
     const checked = choices.map((choice) => choice.checked);
     let cursor = 0;
-    let warning = "";
+    let warning = '';
     const body = (): ContentLine[] => [
       ...listHeadingLines(config.message),
       ...this.windowLines(choices, cursor, DEFAULT_MAX_ITEMS, (choice, index) =>
@@ -159,7 +159,7 @@ export class ScreenPrompts implements Prompts {
     ];
     const handle: KeyHandler<Value[]> = (key) => {
       cursor = moved(cursor, key, choices.length);
-      if (key.name === "space") {
+      if (key.name === 'space') {
         checked[cursor] = checked[cursor] !== true;
       }
       if (!isSubmit(key)) {
@@ -167,7 +167,7 @@ export class ScreenPrompts implements Prompts {
       }
       const values = choices.filter((_, index) => checked[index] === true).map((choice) => choice.value);
       const missing = (config.required ?? true) && values.length === 0;
-      warning = missing ? this.messages.noneSelected : "";
+      warning = missing ? this.messages.noneSelected : '';
       return missing ? undefined : { value: values };
     };
     return this.interact<Value[]>(context, body, this.choicesHelp, withGroupJumps(context?.step, handle));
@@ -182,18 +182,18 @@ export class ScreenPrompts implements Prompts {
     context?: PromptContext,
   ): Promise<string> {
     let typed: TypedText = { characters: [], caret: 0 };
-    let warning = "";
+    let warning = '';
     const body = (): ContentLine[] => [
-      { text: config.message, style: "heading" },
+      { text: config.message, style: 'heading' },
       typedLine(typed, config.default),
       ...warningLines(warning),
     ];
     /** Validates the typed text; an empty answer submits the default. */
     const submit = async (): Promise<Outcome<string>> => {
-      const answer = typed.characters.join("");
+      const answer = typed.characters.join('');
       const verdict = (await config.validate?.(answer)) ?? true;
-      warning = verdict === true ? "" : typeof verdict === "string" ? verdict : INVALID_INPUT_MESSAGE;
-      return verdict === true ? { value: answer === "" ? (config.default ?? "") : answer } : undefined;
+      warning = verdict === true ? '' : typeof verdict === 'string' ? verdict : INVALID_INPUT_MESSAGE;
+      return verdict === true ? { value: answer === '' ? (config.default ?? '') : answer } : undefined;
     };
     const handle: KeyHandler<string> = (key) => {
       if (isSubmit(key)) {
@@ -239,7 +239,7 @@ export class ScreenPrompts implements Prompts {
   private frameOf(step: PromptStep | undefined, previousSection: Section | undefined): Frame {
     if (step === undefined) {
       return {
-        breadcrumb: this.titles.map((title): BreadcrumbGroup => ({ title, state: "upcoming" })),
+        breadcrumb: this.titles.map((title): BreadcrumbGroup => ({ title, state: 'upcoming' })),
         head: [],
       };
     }
@@ -267,15 +267,15 @@ export class ScreenPrompts implements Prompts {
       position !== undefined && position.stepIndex === 0 && section !== previousSection
         ? this.openingLines(position, step.groups.length)
         : [];
-    const note: ContentLine[] = section.note === "" ? [] : [{ text: section.note, style: "warning" }];
+    const note: ContentLine[] = section.note === '' ? [] : [{ text: section.note, style: 'warning' }];
     return [
       ...opening,
-      { text: this.stepHeading(step, position), style: "title" },
+      { text: this.stepHeading(step, position), style: 'title' },
       { text: section.description, collapsible: true },
       ...note,
       ...(step.notes ?? []).map(noteLine),
       ...(step.hints ?? []).map(hintLine),
-      { text: "" },
+      { text: '' },
     ];
   }
 
@@ -288,10 +288,10 @@ export class ScreenPrompts implements Prompts {
           total: String(total),
           group: group.title,
         }),
-        style: "title",
+        style: 'title',
       },
       { text: group.sharing },
-      { text: "" },
+      { text: '' },
     ];
   }
 
@@ -328,7 +328,7 @@ export class ScreenPrompts implements Prompts {
   /** A muted line that says how many choices are hidden; no line while none is hidden. */
   private hiddenLines(hidden: number): ContentLine[] {
     const text = fill(this.messages.screenMoreChoices, { count: String(hidden) });
-    return hidden > 0 ? [{ text, style: "muted" }] : [];
+    return hidden > 0 ? [{ text, style: 'muted' }] : [];
   }
 }
 
@@ -427,7 +427,7 @@ function withGroupJumps<Value>(
 
 /** The group key's group next to the step's group; undefined for another key, a step in no group or no group there. */
 function jumpTarget(step: PromptStep | undefined, key: Key): WizardGroup | undefined {
-  const offset = GROUP_KEYS.get(key.name ?? "");
+  const offset = GROUP_KEYS.get(key.name ?? '');
   const position = step === undefined ? undefined : positionOf(step);
   if (offset === undefined || position === undefined) {
     return undefined;
@@ -449,29 +449,29 @@ function breadcrumbOf(groups: readonly WizardGroup[], position: Position | undef
   const current = position?.groupIndex ?? -1;
   return groups.map((group, index): BreadcrumbGroup => ({
     title: group.title,
-    state: index < current ? "done" : index === current ? "current" : "upcoming",
+    state: index < current ? 'done' : index === current ? 'current' : 'upcoming',
   }));
 }
 
 /** A muted, collapsible note; its leading spaces become the line's indent, so a listed item stays indented when it wraps. */
 function noteLine(note: string): ContentLine {
   const text = note.trimStart();
-  return { text, style: "muted", indent: note.length - text.length, collapsible: true };
+  return { text, style: 'muted', indent: note.length - text.length, collapsible: true };
 }
 
 /** A muted hint on how to answer; never collapsible, so it stays on screen while the notes above it are shortened. */
 function hintLine(hint: string): ContentLine {
-  return { text: hint, style: "muted" };
+  return { text: hint, style: 'muted' };
 }
 
 /** The question above a choice list and a blank line that sets the list apart; nothing for an empty question. */
 function listHeadingLines(message: string): ContentLine[] {
-  return message === "" ? [] : [{ text: message, style: "heading" }, { text: "" }];
+  return message === '' ? [] : [{ text: message, style: 'heading' }, { text: '' }];
 }
 
 /** The choice, underlined while focused, so moving the focus changes no character of the list. */
 function choiceLine(name: string, focused: boolean): ContentLine {
-  return { text: name, indent: CHOICE_INDENT, style: focused ? "selected" : "plain" };
+  return { text: name, indent: CHOICE_INDENT, style: focused ? 'selected' : 'plain' };
 }
 
 /** The choice of a select with its radio button, filled while focused. */
@@ -482,8 +482,8 @@ function radioLine(name: string, focused: boolean): ContentLine {
 /** The choice with its box, and its hint below it while it is focused. */
 function checkboxLines<Value>(choice: CheckboxChoice<Value>, checked: boolean, focused: boolean): ContentLine[] {
   const line = choiceLine(`${checked ? CHECKED : UNCHECKED} ${choice.name}`, focused);
-  const hint = choice.hint ?? "";
-  return focused && hint !== "" ? [line, { text: hint, style: "muted", indent: CHOICE_INDENT + LIST_INDENT }] : [line];
+  const hint = choice.hint ?? '';
+  return focused && hint !== '' ? [line, { text: hint, style: 'muted', indent: CHOICE_INDENT + LIST_INDENT }] : [line];
 }
 
 /**
@@ -491,15 +491,15 @@ function checkboxLines<Value>(choice: CheckboxChoice<Value>, checked: boolean, f
  * keep, dim, with the cursor on its first character while nothing is typed.
  */
 function typedLine(typed: TypedText, fallback: string | undefined): ContentLine {
-  if (typed.characters.length === 0 && fallback !== undefined && fallback !== "") {
-    return { text: `${INPUT_PREFIX}${fallback}`, style: "muted", caret: INPUT_PREFIX.length };
+  if (typed.characters.length === 0 && fallback !== undefined && fallback !== '') {
+    return { text: `${INPUT_PREFIX}${fallback}`, style: 'muted', caret: INPUT_PREFIX.length };
   }
-  const beforeCaret = typed.characters.slice(0, typed.caret).join("");
-  return { text: `${INPUT_PREFIX}${typed.characters.join("")}`, caret: INPUT_PREFIX.length + beforeCaret.length };
+  const beforeCaret = typed.characters.slice(0, typed.caret).join('');
+  return { text: `${INPUT_PREFIX}${typed.characters.join('')}`, caret: INPUT_PREFIX.length + beforeCaret.length };
 }
 
 function warningLines(warning: string): ContentLine[] {
-  return warning === "" ? [] : [{ text: warning, style: "warning" }];
+  return warning === '' ? [] : [{ text: warning, style: 'warning' }];
 }
 
 /** The cursor after up or down, wrapping around the list; other keys leave it. */
@@ -507,20 +507,20 @@ function moved(cursor: number, key: Key, count: number): number {
   if (count === 0) {
     return cursor;
   }
-  if (key.name === "up") {
+  if (key.name === 'up') {
     return (cursor - 1 + count) % count;
   }
-  return key.name === "down" ? (cursor + 1) % count : cursor;
+  return key.name === 'down' ? (cursor + 1) % count : cursor;
 }
 
 /** The keys that edit the typed text or move its caret, by key name. */
 const EDITING_KEYS: ReadonlyMap<string, (typed: TypedText) => TypedText> = new Map([
-  ["backspace", (typed: TypedText) => withoutCharacterAt(typed, typed.caret - 1)],
-  ["delete", (typed: TypedText) => withoutCharacterAt(typed, typed.caret)],
-  ["left", (typed: TypedText) => withCaretAt(typed, typed.caret - 1)],
-  ["right", (typed: TypedText) => withCaretAt(typed, typed.caret + 1)],
-  ["home", (typed: TypedText) => withCaretAt(typed, 0)],
-  ["end", (typed: TypedText) => withCaretAt(typed, typed.characters.length)],
+  ['backspace', (typed: TypedText) => withoutCharacterAt(typed, typed.caret - 1)],
+  ['delete', (typed: TypedText) => withoutCharacterAt(typed, typed.caret)],
+  ['left', (typed: TypedText) => withCaretAt(typed, typed.caret - 1)],
+  ['right', (typed: TypedText) => withCaretAt(typed, typed.caret + 1)],
+  ['home', (typed: TypedText) => withCaretAt(typed, 0)],
+  ['end', (typed: TypedText) => withCaretAt(typed, typed.characters.length)],
 ]);
 
 /**
@@ -528,11 +528,11 @@ const EDITING_KEYS: ReadonlyMap<string, (typed: TypedText) => TypedText> = new M
  * text at the caret; other control keys and escape sequences type nothing.
  */
 function edited(typed: TypedText, key: Key): TypedText {
-  const edit = EDITING_KEYS.get(key.name ?? "");
+  const edit = EDITING_KEYS.get(key.name ?? '');
   if (edit !== undefined) {
     return edit(typed);
   }
-  const text = key.sequence ?? "";
+  const text = key.sequence ?? '';
   return key.ctrl !== true && key.meta !== true && PRINTABLE.test(text) ? withInserted(typed, text) : typed;
 }
 
@@ -562,9 +562,9 @@ function withCaretAt(typed: TypedText, index: number): TypedText {
 }
 
 function isSubmit(key: Key): boolean {
-  return key.name === "return" || key.name === "enter";
+  return key.name === 'return' || key.name === 'enter';
 }
 
 function isCancel(key: Key): boolean {
-  return key.ctrl === true && key.name === "c";
+  return key.ctrl === true && key.name === 'c';
 }

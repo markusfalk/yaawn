@@ -1,4 +1,4 @@
-import { type ChildProcess, execFileSync } from "node:child_process";
+import { type ChildProcess, execFileSync } from 'node:child_process';
 import {
   appendFileSync,
   existsSync,
@@ -7,21 +7,21 @@ import {
   readFileSync,
   rmSync,
   writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Issue } from "../../../lib/yaawn-issues.js";
-import { progressPath, settingsPath } from "../../../lib/yaawn-paths.js";
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Issue } from '../../../lib/yaawn-issues.js';
+import { progressPath, settingsPath } from '../../../lib/yaawn-paths.js';
 import {
   type VerifyOvernightRecord,
   logPath,
   stepName,
   suitesPath,
   verifyOvernightPath,
-} from "../../../lib/yaawn-verification.js";
-import type { SessionHandle } from "./session-specs.js";
-import { verifyTarget } from "./verify-stage.js";
+} from '../../../lib/yaawn-verification.js';
+import type { SessionHandle } from './session-specs.js';
+import { verifyTarget } from './verify-stage.js';
 
 // Only the agent CLI (claude) is faked, at node:child_process: a fix
 // session is a process that acts out its prompt. The project's modules, git
@@ -34,14 +34,14 @@ const agent = vi.hoisted(() => {
   return { actOut, sessions: [] as string[][], repairReviews: [] as string[] };
 });
 
-vi.mock("node:child_process", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:child_process")>();
-  const { EventEmitter } = await import("node:events");
-  const { PassThrough } = await import("node:stream");
-  const { writeFileSync } = await import("node:fs");
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  const { EventEmitter } = await import('node:events');
+  const { PassThrough } = await import('node:stream');
+  const { writeFileSync } = await import('node:fs');
   const repairReviewPattern = /^repair-review (\S+)/;
   const cleanRepairReview =
-    "# Repair review\n\n## Verdict\n\nweakened: 0\n\n## Findings\n\nNo findings.\n";
+    '# Repair review\n\n## Verdict\n\nweakened: 0\n\n## Findings\n\nNo findings.\n';
 
   const agentProcess = (actOut: () => number): ChildProcess => {
     const child = Object.assign(new EventEmitter(), {
@@ -50,11 +50,11 @@ vi.mock("node:child_process", async (importOriginal) => {
       stderr: new PassThrough(),
     });
     setImmediate(() => {
-      child.emit("spawn");
+      child.emit('spawn');
       const code = actOut();
       child.stdout.end();
       child.stderr.end();
-      child.emit("exit", code, null);
+      child.emit('exit', code, null);
     });
     return child as unknown as ChildProcess;
   };
@@ -62,11 +62,11 @@ vi.mock("node:child_process", async (importOriginal) => {
   return {
     ...actual,
     spawn: (command: string, ...rest: unknown[]): ChildProcess => {
-      if (command !== "claude") {
+      if (command !== 'claude') {
         return Reflect.apply(actual.spawn, undefined, [command, ...rest]);
       }
       const args = rest[0] as string[];
-      const prompt = args[args.indexOf("-p") + 1] ?? "";
+      const prompt = args[args.indexOf('-p') + 1] ?? '';
       const report = repairReviewPattern.exec(prompt)?.[1];
       if (report !== undefined) {
         agent.repairReviews.push(prompt);
@@ -82,11 +82,11 @@ vi.mock("node:child_process", async (importOriginal) => {
 });
 
 const issue = 120;
-const failingCommand = "test -f fixed";
+const failingCommand = 'test -f fixed';
 const target: Issue = {
   number: issue,
-  title: "t",
-  body: "",
+  title: 't',
+  body: '',
   labels: [],
   blockedBy: [],
 };
@@ -94,27 +94,27 @@ const target: Issue = {
 // The stub repair block names the failure and ends the prompt with the
 // verdict file, as the real block does.
 const verifyFixPromptPath =
-  ".yaawn/skills/yaawn-implement/assets/verify-fix-prompt.md";
-const verifyFixPrompt = "verify-fix <verify-step>";
-const repairBlockPath = ".yaawn/skills/yaawn-implement/assets/repair-block.md";
-const repairBlock = "<repair-failure>\n<repair-verdict>";
+  '.yaawn/skills/yaawn-implement/assets/verify-fix-prompt.md';
+const verifyFixPrompt = 'verify-fix <verify-step>';
+const repairBlockPath = '.yaawn/skills/yaawn-implement/assets/repair-block.md';
+const repairBlock = '<repair-failure>\n<repair-verdict>';
 const repairReviewPromptPath =
-  ".yaawn/skills/yaawn-implement/assets/repair-review-prompt.md";
-const repairReviewPrompt = "repair-review <repair-review-report>\n<repair-diffs>";
+  '.yaawn/skills/yaawn-implement/assets/repair-review-prompt.md';
+const repairReviewPrompt = 'repair-review <repair-review-report>\n<repair-diffs>';
 
 const writeCommands = (commands: string[]): void => {
   writeFileSync(
     suitesPath,
-    `# Verification commands\n\n${commands.map((command) => `- \`${command}\``).join("\n")}\n`,
+    `# Verification commands\n\n${commands.map((command) => `- \`${command}\``).join('\n')}\n`,
   );
 };
 
 const readRecord = (): VerifyOvernightRecord & {
   failure?: { step: number; command: string; log: string; cause: string };
-} => JSON.parse(readFileSync(verifyOvernightPath(issue), "utf-8"));
+} => JSON.parse(readFileSync(verifyOvernightPath(issue), 'utf-8'));
 
 const argAfter = (args: string[], flag: string): string =>
-  args[args.indexOf(flag) + 1] ?? "";
+  args[args.indexOf(flag) + 1] ?? '';
 
 // Simulates a fix session: writes the verdict its prompt's last line names,
 // then runs the given edit.
@@ -123,14 +123,14 @@ const fixSessionWith = (
   edit: () => void = () => undefined,
 ): void => {
   agent.actOut = (prompt) => {
-    const verdictPath = prompt.trim().split("\n").at(-1) ?? "";
+    const verdictPath = prompt.trim().split('\n').at(-1) ?? '';
     if (verdict !== null) writeFileSync(verdictPath, verdict);
     edit();
     return 0;
   };
 };
 
-describe("verifyTarget fix loop", () => {
+describe('verifyTarget fix loop', () => {
   let dir: string;
   let previousCwd: string;
   let tail: string[];
@@ -140,39 +140,39 @@ describe("verifyTarget fix loop", () => {
 
   beforeEach(() => {
     previousCwd = process.cwd();
-    dir = mkdtempSync(path.join(tmpdir(), "yaawn-verify-stage-"));
+    dir = mkdtempSync(path.join(tmpdir(), 'yaawn-verify-stage-'));
     process.chdir(dir);
-    execFileSync("git", ["init", "-q"], { stdio: "ignore" });
+    execFileSync('git', ['init', '-q'], { stdio: 'ignore' });
     // The repair review's read-only check needs a HEAD. No hooks and no
     // signing: the user's git config never runs in the test.
     execFileSync(
-      "git",
+      'git',
       [
-        "-c",
-        "user.name=yaawn test",
-        "-c",
-        "user.email=test@example.invalid",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "-q",
-        "--no-verify",
-        "--allow-empty",
-        "-m",
-        "base",
+        '-c',
+        'user.name=yaawn test',
+        '-c',
+        'user.email=test@example.invalid',
+        '-c',
+        'commit.gpgsign=false',
+        'commit',
+        '-q',
+        '--no-verify',
+        '--allow-empty',
+        '-m',
+        'base',
       ],
-      { stdio: "ignore" },
+      { stdio: 'ignore' },
     );
     mkdirSync(path.dirname(verifyFixPromptPath), { recursive: true });
     writeFileSync(verifyFixPromptPath, verifyFixPrompt);
     writeFileSync(repairBlockPath, repairBlock);
     writeFileSync(repairReviewPromptPath, repairReviewPrompt);
-    mkdirSync(".yaawn/plans", { recursive: true });
-    writeFileSync(settingsPath, JSON.stringify({ agents: { verify: "claude" } }));
-    writeCommands(["true", failingCommand]);
+    mkdirSync('.yaawn/plans', { recursive: true });
+    writeFileSync(settingsPath, JSON.stringify({ agents: { verify: 'claude' } }));
+    writeCommands(['true', failingCommand]);
     tail = [];
     handle = {
-      laneAgent: "claude",
+      laneAgent: 'claude',
       laneIssue: issue,
       usage: new Map(),
       current: null,
@@ -191,29 +191,29 @@ describe("verifyTarget fix loop", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("ends in a pass when an own fix makes the failing command pass", async () => {
-    fixSessionWith("repaired\n", () =>
-      writeFileSync("fixed", ""),
+  it('ends in a pass when an own fix makes the failing command pass', async () => {
+    fixSessionWith('repaired\n', () =>
+      writeFileSync('fixed', ''),
     );
 
     const passed = await verify();
 
     expect(passed).toBe(true);
     expect(agent.sessions).toHaveLength(1);
-    expect(readRecord().outcome).toBe("passed");
+    expect(readRecord().outcome).toBe('passed');
   });
 
-  it("stops a command that runs past the command timeout, keeps its log, and repairs it like any other failing command", async () => {
-    writeCommands(["true", "test -f fixed || sleep 30"]);
+  it('stops a command that runs past the command timeout, keeps its log, and repairs it like any other failing command', async () => {
+    writeCommands(['true', 'test -f fixed || sleep 30']);
     handle = {
       ...handle,
       timeouts: { verifyCommandMs: 300, sessionMs: 120 * 60_000 },
       stop: new AbortController(),
     };
-    let logSeenByRepair = "";
-    fixSessionWith("repaired\n", () => {
-      logSeenByRepair = readFileSync(logPath(issue, stepName(2)), "utf-8");
-      writeFileSync("fixed", "");
+    let logSeenByRepair = '';
+    fixSessionWith('repaired\n', () => {
+      logSeenByRepair = readFileSync(logPath(issue, stepName(2)), 'utf-8');
+      writeFileSync('fixed', '');
     });
 
     const passed = await verify();
@@ -225,39 +225,39 @@ describe("verifyTarget fix loop", () => {
     }).toEqual({
       passed: true,
       sessions: 1,
-      log: expect.stringContaining("timed out after 300 ms"),
+      log: expect.stringContaining('timed out after 300 ms'),
     });
   });
 
-  it("passes a suite that needs 4 repair sessions, one more than the old cap of 3, when each repair fixes one more command", async () => {
+  it('passes a suite that needs 4 repair sessions, one more than the old cap of 3, when each repair fixes one more command', async () => {
     writeCommands([
-      "true",
-      "test -f fixed-1",
-      "test -f fixed-2",
-      "test -f fixed-3",
-      "test -f fixed-4",
+      'true',
+      'test -f fixed-1',
+      'test -f fixed-2',
+      'test -f fixed-3',
+      'test -f fixed-4',
     ]);
-    fixSessionWith("repaired\n", () =>
-      writeFileSync(`fixed-${agent.sessions.length}`, ""),
+    fixSessionWith('repaired\n', () =>
+      writeFileSync(`fixed-${agent.sessions.length}`, ''),
     );
 
     const passed = await verify();
 
     expect(passed).toBe(true);
     expect(agent.sessions).toHaveLength(4);
-    expect(readRecord().outcome).toBe("passed");
-    expect(tail).toContain("verification passed");
+    expect(readRecord().outcome).toBe('passed');
+    expect(tail).toContain('verification passed');
   });
 
-  it("keeps repairing while the same failing command reports fewer problems after each repair", async () => {
+  it('keeps repairing while the same failing command reports fewer problems after each repair', async () => {
     writeFileSync(
-      "check.sh",
+      'check.sh',
       'n=$(cat remaining)\n[ "$n" -eq 0 ] && exit 0\necho "Found $n errors."\nexit 1\n',
     );
-    writeFileSync("remaining", "3");
-    writeCommands(["true", "sh check.sh"]);
-    fixSessionWith("repaired\n", () =>
-      writeFileSync("remaining", String(3 - agent.sessions.length)),
+    writeFileSync('remaining', '3');
+    writeCommands(['true', 'sh check.sh']);
+    fixSessionWith('repaired\n', () =>
+      writeFileSync('remaining', String(3 - agent.sessions.length)),
     );
 
     const passed = await verify();
@@ -266,8 +266,8 @@ describe("verifyTarget fix loop", () => {
     expect(agent.sessions).toHaveLength(3);
   });
 
-  it("fails with the command after 2 fix sessions in a row without progress, without any log path in the output", async () => {
-    fixSessionWith("repaired\n");
+  it('fails with the command after 2 fix sessions in a row without progress, without any log path in the output', async () => {
+    fixSessionWith('repaired\n');
 
     const passed = await verify();
 
@@ -275,28 +275,28 @@ describe("verifyTarget fix loop", () => {
     const record = readRecord();
     expect(passed).toBe(false);
     expect(agent.sessions).toHaveLength(2);
-    expect(record.outcome).toBe("failed");
+    expect(record.outcome).toBe('failed');
     expect(record.failure).toMatchObject({
       step: 2,
       command: failingCommand,
       log,
-      cause: "own",
+      cause: 'own',
     });
     expect(
       tail.some(
         (line) =>
           line.includes(failingCommand) &&
           line.includes(
-            "still fails after 2 fix sessions in a row without progress",
+            'still fails after 2 fix sessions in a row without progress',
           ),
       ),
     ).toBe(true);
     expect(tail.some((line) => line.includes(log))).toBe(false);
   });
 
-  it("repairs a command exiting 127 that names no missing tool like any failing command", async () => {
-    writeCommands(["true", "test -f fixed || exit 127"]);
-    fixSessionWith("repaired\n", () => writeFileSync("fixed", ""));
+  it('repairs a command exiting 127 that names no missing tool like any failing command', async () => {
+    writeCommands(['true', 'test -f fixed || exit 127']);
+    fixSessionWith('repaired\n', () => writeFileSync('fixed', ''));
 
     const passed = await verify();
 
@@ -306,57 +306,57 @@ describe("verifyTarget fix loop", () => {
     });
   });
 
-  it("starts no fix session for a missing tool the project declares nowhere and names the tool", async () => {
-    writeFileSync("package.json", JSON.stringify({ name: "p", devDependencies: {} }));
-    writeCommands(["true", "definitely-missing-tool-xyz --check"]);
-    fixSessionWith("repaired\n");
+  it('starts no fix session for a missing tool the project declares nowhere and names the tool', async () => {
+    writeFileSync('package.json', JSON.stringify({ name: 'p', devDependencies: {} }));
+    writeCommands(['true', 'definitely-missing-tool-xyz --check']);
+    fixSessionWith('repaired\n');
 
     const passed = await verify();
 
     expect(passed).toBe(false);
     expect(agent.sessions).toEqual([]);
-    expect(readRecord().failure?.cause).toBe("foreign");
+    expect(readRecord().failure?.cause).toBe('foreign');
     expect(tail).toContain(
-      "verification failed: definitely-missing-tool-xyz --check needs definitely-missing-tool-xyz, which the project declares nowhere — install it, then relaunch the lane",
+      'verification failed: definitely-missing-tool-xyz --check needs definitely-missing-tool-xyz, which the project declares nowhere — install it, then relaunch the lane',
     );
   });
 
-  it("repairs a missing tool the project declares like any failing command", async () => {
+  it('repairs a missing tool the project declares like any failing command', async () => {
     writeFileSync(
-      "package.json",
-      JSON.stringify({ name: "p", devDependencies: { "declared-missing-tool-xyz": "1.0.0" } }),
+      'package.json',
+      JSON.stringify({ name: 'p', devDependencies: { 'declared-missing-tool-xyz': '1.0.0' } }),
     );
-    writeCommands(["true", "test -f fixed || declared-missing-tool-xyz --check"]);
-    fixSessionWith("repaired\n", () => writeFileSync("fixed", ""));
+    writeCommands(['true', 'test -f fixed || declared-missing-tool-xyz --check']);
+    fixSessionWith('repaired\n', () => writeFileSync('fixed', ''));
 
     const passed = await verify();
 
     expect(passed).toBe(true);
     expect(agent.sessions).toHaveLength(1);
-    expect(readRecord().outcome).toBe("passed");
+    expect(readRecord().outcome).toBe('passed');
   });
 
-  it("stops repairing after a verdict naming a cause outside the project", async () => {
-    fixSessionWith("outside: undeclared tool shellcheck\n");
+  it('stops repairing after a verdict naming a cause outside the project', async () => {
+    fixSessionWith('outside: undeclared tool shellcheck\n');
 
     const passed = await verify();
 
     expect(passed).toBe(false);
     expect(agent.sessions).toHaveLength(1);
-    expect(readRecord().failure?.cause).toBe("foreign");
+    expect(readRecord().failure?.cause).toBe('foreign');
     expect(tail).toContain(
-      "verification failed: verify-fix-1 found a cause outside the project: undeclared tool shellcheck",
+      'verification failed: verify-fix-1 found a cause outside the project: undeclared tool shellcheck',
     );
   });
 
-  describe("a fix session that meets a cause outside the project", () => {
+  describe('a fix session that meets a cause outside the project', () => {
     const fullDisk = (): void => {
-      handle.outsideCause = { kind: "full-disk" };
+      handle.outsideCause = { kind: 'full-disk' };
     };
 
-    it("stops repairing after it as a foreign failure, though its fix made the command pass", async () => {
-      fixSessionWith("repaired\n", () => {
-        writeFileSync("fixed", "");
+    it('stops repairing after it as a foreign failure, though its fix made the command pass', async () => {
+      fixSessionWith('repaired\n', () => {
+        writeFileSync('fixed', '');
         fullDisk();
       });
 
@@ -366,12 +366,12 @@ describe("verifyTarget fix loop", () => {
         passed,
         sessions: agent.sessions.length,
         cause: readRecord().failure?.cause,
-      }).toEqual({ passed: false, sessions: 1, cause: "foreign" });
+      }).toEqual({ passed: false, sessions: 1, cause: 'foreign' });
     });
 
-    it("stops repairing after it as a foreign failure when the guard undid it", async () => {
-      fixSessionWith("repaired\n", () => {
-        appendFileSync(suitesPath, "- `true`\n");
+    it('stops repairing after it as a foreign failure when the guard undid it', async () => {
+      fixSessionWith('repaired\n', () => {
+        appendFileSync(suitesPath, '- `true`\n');
         fullDisk();
       });
 
@@ -381,20 +381,20 @@ describe("verifyTarget fix loop", () => {
         passed,
         sessions: agent.sessions.length,
         cause: readRecord().failure?.cause,
-      }).toEqual({ passed: false, sessions: 1, cause: "foreign" });
+      }).toEqual({ passed: false, sessions: 1, cause: 'foreign' });
     });
   });
 
-  describe("repair diffs an earlier run left unreviewed", () => {
+  describe('repair diffs an earlier run left unreviewed', () => {
     const earlierDiff = `.yaawn/plans/yaawn-${issue}-verify-repair-1.diff`;
     const earlierRepairs = `.yaawn/plans/yaawn-${issue}-verify-earlier-repairs.diff`;
 
     beforeEach(() => {
-      writeCommands(["true"]);
-      writeFileSync(earlierDiff, "+repaired\n");
+      writeCommands(['true']);
+      writeFileSync(earlierDiff, '+repaired\n');
     });
 
-    it("are reviewed on relaunch though every command passes at once", async () => {
+    it('are reviewed on relaunch though every command passes at once', async () => {
       await verify();
 
       expect(agent.repairReviews).toEqual([
@@ -402,7 +402,7 @@ describe("verifyTarget fix loop", () => {
       ]);
     });
 
-    it("are removed once their repair review passed", async () => {
+    it('are removed once their repair review passed', async () => {
       await verify();
 
       expect([earlierDiff, earlierRepairs].filter((diff) => existsSync(diff))).toEqual([]);
@@ -410,10 +410,10 @@ describe("verifyTarget fix loop", () => {
   });
 
   it("fails the verification without a repair review when a later fix session deleted an earlier one's saved diff", async () => {
-    fixSessionWith("repaired\n", () => {
+    fixSessionWith('repaired\n', () => {
       if (agent.sessions.length === 1) return;
       rmSync(`.yaawn/plans/yaawn-${issue}-verify-repair-1.diff`, { force: true });
-      writeFileSync("fixed", "");
+      writeFileSync('fixed', '');
     });
 
     const passed = await verify();
@@ -421,7 +421,7 @@ describe("verifyTarget fix loop", () => {
     expect({
       passed,
       repairReviews: agent.repairReviews.length,
-      failure: tail.filter((line) => line.includes("the repair review failed")),
+      failure: tail.filter((line) => line.includes('the repair review failed')),
     }).toEqual({
       passed: false,
       repairReviews: 0,
@@ -433,50 +433,50 @@ describe("verifyTarget fix loop", () => {
     });
   });
 
-  it("stops at once on a blocked verdict, naming the command", async () => {
-    fixSessionWith("blocked: the plan asks for a file the step deletes\n");
+  it('stops at once on a blocked verdict, naming the command', async () => {
+    fixSessionWith('blocked: the plan asks for a file the step deletes\n');
 
     const passed = await verify();
 
     expect(passed).toBe(false);
     expect(agent.sessions).toHaveLength(1);
-    expect(readRecord().failure?.cause).toBe("own");
+    expect(readRecord().failure?.cause).toBe('own');
     expect(tail).toContain(
       `verification failed: verification command 2 (${failingCommand}) cannot pass — rework the plan: the plan asks for a file the step deletes`,
     );
   });
 
-  describe("a fix session that changes the commands file", () => {
+  describe('a fix session that changes the commands file', () => {
     const commandsFileViolation =
-      "changed the verification commands file .yaawn/yaawn-verification-commands.md";
+      'changed the verification commands file .yaawn/yaawn-verification-commands.md';
 
     beforeEach(() => {
-      fixSessionWith("repaired\n", () => {
-        writeFileSync("fixed", "");
-        appendFileSync(suitesPath, "- `true`\n");
+      fixSessionWith('repaired\n', () => {
+        writeFileSync('fixed', '');
+        appendFileSync(suitesPath, '- `true`\n');
       });
     });
 
-    it("is undone: the commands file and the fix are rolled back", async () => {
-      const commands = readFileSync(suitesPath, "utf-8");
+    it('is undone: the commands file and the fix are rolled back', async () => {
+      const commands = readFileSync(suitesPath, 'utf-8');
 
       await verify();
 
       expect({
-        commands: readFileSync(suitesPath, "utf-8"),
-        fixed: existsSync("fixed"),
+        commands: readFileSync(suitesPath, 'utf-8'),
+        fixed: existsSync('fixed'),
       }).toEqual({ commands, fixed: false });
     });
 
-    it("names the violation in the next fix prompt", async () => {
+    it('names the violation in the next fix prompt', async () => {
       await verify();
 
-      expect(argAfter(agent.sessions[1] ?? [], "-p")).toContain(
+      expect(argAfter(agent.sessions[1] ?? [], '-p')).toContain(
         `the previous repair session was undone because it ${commandsFileViolation}`,
       );
     });
 
-    it("gives up after 2 undone fix sessions in a row without progress", async () => {
+    it('gives up after 2 undone fix sessions in a row without progress', async () => {
       const passed = await verify();
 
       expect({
@@ -487,7 +487,7 @@ describe("verifyTarget fix loop", () => {
       }).toEqual({
         passed: false,
         sessions: 2,
-        outcome: "failed",
+        outcome: 'failed',
         tail: [
           `verify-fix-1 was undone: it ${commandsFileViolation}`,
           `verify-fix-2 was undone: it ${commandsFileViolation}`,
@@ -497,77 +497,77 @@ describe("verifyTarget fix loop", () => {
     });
   });
 
-  it("a repair session without a verdict still counts and the stage passes when it fixed the command", async () => {
-    fixSessionWith(null, () => writeFileSync("fixed", ""));
+  it('a repair session without a verdict still counts and the stage passes when it fixed the command', async () => {
+    fixSessionWith(null, () => writeFileSync('fixed', ''));
 
     const passed = await verify();
 
     expect(passed).toBe(true);
     expect(agent.sessions).toHaveLength(1);
-    expect(readRecord().outcome).toBe("passed");
+    expect(readRecord().outcome).toBe('passed');
   });
 
   it("records each fix session's usage under verify-fix-<i>", async () => {
-    fixSessionWith("repaired\n");
+    fixSessionWith('repaired\n');
 
     await verify();
 
     expect(handle.usage.get(issue)?.map(({ session }) => session)).toEqual([
-      "verify-fix-1",
-      "verify-fix-2",
+      'verify-fix-1',
+      'verify-fix-2',
     ]);
   });
 
-  it("runs a fix session on the model configured for the verify stage", async () => {
+  it('runs a fix session on the model configured for the verify stage', async () => {
     writeFileSync(
       settingsPath,
       JSON.stringify({
-        agents: { verify: "claude" },
-        models: { fix: "fix-model", verify: "verify-model" },
+        agents: { verify: 'claude' },
+        models: { fix: 'fix-model', verify: 'verify-model' },
       }),
     );
-    fixSessionWith("repaired\n", () =>
-      writeFileSync("fixed", ""),
+    fixSessionWith('repaired\n', () =>
+      writeFileSync('fixed', ''),
     );
 
     await verify();
 
-    expect(argAfter(agent.sessions[0] ?? [], "--model")).toBe("verify-model");
+    expect(argAfter(agent.sessions[0] ?? [], '--model')).toBe('verify-model');
   });
 
   it("records a repair's out-of-issue line for the result", async () => {
-    fixSessionWith("repaired\nout-of-issue: created the marker file fixed\n", () =>
-      writeFileSync("fixed", ""),
+    fixSessionWith('repaired\nout-of-issue: created the marker file fixed\n', () =>
+      writeFileSync('fixed', ''),
     );
 
     await verify();
 
     expect(handle.outOfIssue.get(issue)).toEqual([
-      "Also repaired outside this issue: created the marker file fixed",
+      'Also repaired outside this issue: created the marker file fixed',
     ]);
   });
 
-  it("names the files a repair changed outside Files to Change when its verdict names none", async () => {
-    fixSessionWith("repaired\n", () => writeFileSync("fixed", ""));
+  it('names the files a repair changed outside Files to Change when its verdict names none', async () => {
+    fixSessionWith('repaired\n', () => writeFileSync('fixed', ''));
 
     await verify();
 
     expect(handle.outOfIssue.get(issue)).toEqual([
-      "Also repaired outside this issue: fixed",
+      'Also repaired outside this issue: fixed',
     ]);
   });
 
-  it("notes the files a fix session changed in the progress log", async () => {
-    fixSessionWith("repaired\n", () =>
-      writeFileSync("fixed", ""),
+  it('notes the files a fix session changed in the progress log', async () => {
+    fixSessionWith('repaired\n', () =>
+      writeFileSync('fixed', ''),
     );
 
     await verify();
 
-    const progressLog = readFileSync(progressPath(issue), "utf-8");
-    expect(progressLog).toContain("## Verification fixes");
+    const progressLog = readFileSync(progressPath(issue), 'utf-8');
+    expect(progressLog).toContain('## Verification fixes');
     expect(progressLog).toContain(
-      "- verify-fix-1 — changed files (recorded by the run): `fixed`",
+      '- verify-fix-1 — changed files (recorded by the run): `fixed`',
     );
   });
 });

@@ -1,9 +1,9 @@
-import { FAILURE_CAUSES, type FailureCauseId, isFailureCauseId } from "./failure-causes.js";
-import type { LaneStage, LoggedRun, LoggedSession } from "./log-reader.js";
-import { retriedLabelOf, type SessionName, sessionNameOf } from "./names.js";
+import { FAILURE_CAUSES, type FailureCauseId, isFailureCauseId } from './failure-causes.js';
+import type { LaneStage, LoggedRun, LoggedSession } from './log-reader.js';
+import { retriedLabelOf, type SessionName, sessionNameOf } from './names.js';
 
 /** A known cause, cause unknown (an "unknown" or unlisted id), or not recorded (no cause key). */
-export type CauseBucket = FailureCauseId | "unknown" | "not-recorded";
+export type CauseBucket = FailureCauseId | 'unknown' | 'not-recorded';
 
 /** How many failed lanes of a cause ran their failed stage with one agent. */
 export interface AgentCount {
@@ -45,15 +45,15 @@ export function failureCausesOf(runs: readonly LoggedRun[]): FailureCauses {
 
 /** A lane is an implement run; it failed when its line says so. */
 export function isFailedLane(run: LoggedRun): boolean {
-  return run.step === "implement" && run.state === "failed";
+  return run.step === 'implement' && run.state === 'failed';
 }
 
 /** The cause a failed line counts under: its listed id, unknown for any other id, not recorded without one. */
 export function causeBucketOf({ cause }: LoggedRun): CauseBucket {
   if (cause === undefined) {
-    return "not-recorded";
+    return 'not-recorded';
   }
-  return isFailureCauseId(cause) ? cause : "unknown";
+  return isFailureCauseId(cause) ? cause : 'unknown';
 }
 
 function causeCountOf(cause: CauseBucket, lanes: readonly LoggedRun[]): CauseCount {
@@ -85,15 +85,15 @@ export interface AgentShare {
 }
 
 /** The lane stage each kind of session runs in; a session whose label names no stage counts for none. */
-const SESSION_STAGES: Readonly<Record<SessionName["kind"], LaneStage | undefined>> = {
-  planStep: "implement",
-  summary: "summarize",
-  review: "review",
-  fixBlocking: "fix",
-  fixNonBlocking: "fix",
-  verifyFix: "verify",
-  perspectiveReview: "review",
-  perspectiveFix: "fix",
+const SESSION_STAGES: Readonly<Record<SessionName['kind'], LaneStage | undefined>> = {
+  planStep: 'implement',
+  summary: 'summarize',
+  review: 'review',
+  fixBlocking: 'fix',
+  fixNonBlocking: 'fix',
+  verifyFix: 'verify',
+  perspectiveReview: 'review',
+  perspectiveFix: 'fix',
   other: undefined,
   unnamed: undefined,
 };
@@ -103,9 +103,9 @@ const SESSION_STAGES: Readonly<Record<SessionName["kind"], LaneStage | undefined
  * session ("<stage>-conflict-<n>") and a repair review ("<stage>-repair-review").
  */
 const STAGE_PREFIXED_LABELS: readonly (readonly [RegExp, LaneStage])[] = [
-  [/^implement-conflict-\d+$/, "implement"],
-  [/^fix-(?:conflict-\d+|repair-review)$/, "fix"],
-  [/^verify-(?:conflict-\d+|repair-review)$/, "verify"],
+  [/^implement-conflict-\d+$/, 'implement'],
+  [/^fix-(?:conflict-\d+|repair-review)$/, 'fix'],
+  [/^verify-(?:conflict-\d+|repair-review)$/, 'verify'],
 ];
 
 /**
@@ -117,7 +117,7 @@ const STAGE_PREFIXED_LABELS: readonly (readonly [RegExp, LaneStage])[] = [
  * stages than it ran, even on a log whose sessions name another agent for the failed stage.
  */
 export function agentSharesOf(runs: readonly LoggedRun[]): readonly AgentShare[] {
-  const lanes = runs.filter((run) => run.step === "implement");
+  const lanes = runs.filter((run) => run.step === 'implement');
   const ranStages = lanes.flatMap(agentStagesOf);
   const blamed = lanes
     .filter(isBlamedFailure)
@@ -183,10 +183,10 @@ function ranFailedStage(lane: LoggedRun & { readonly stageAgent: string }): bool
 /** A failed lane counts against its stage agent when its cause lies inside the project or is tied to an agent. */
 function isBlamedFailure(lane: LoggedRun): lane is LoggedRun & { readonly stageAgent: string } {
   const cause = causeBucketOf(lane);
-  if (!isFailedLane(lane) || lane.stageAgent === undefined || cause === "unknown" || cause === "not-recorded") {
+  if (!isFailedLane(lane) || lane.stageAgent === undefined || cause === 'unknown' || cause === 'not-recorded') {
     return false;
   }
-  return FAILURE_CAUSES[cause].side === "inside" || FAILURE_CAUSES[cause].agentTied;
+  return FAILURE_CAUSES[cause].side === 'inside' || FAILURE_CAUSES[cause].agentTied;
 }
 
 /** Compares the failure shares without division, so equal shares tie exactly. */

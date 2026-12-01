@@ -1,4 +1,4 @@
-import path from "node:path";
+import path from 'node:path';
 import {
   branchName,
   issueBranchPrefix,
@@ -6,7 +6,7 @@ import {
   prototypeBranchPrefix,
   prototypeDir,
   worktreeName,
-} from "./yaawn-worktree-names.js";
+} from './yaawn-worktree-names.js';
 
 // Reads `git worktree list --porcelain` output: the registered worktrees,
 // the project root, the main copy and each issue's worktree.
@@ -19,10 +19,10 @@ export interface WorktreeEntry {
   prunable: boolean;
 }
 
-const worktreePrefix = "worktree ";
-const branchPrefix = "branch refs/heads/";
-const fallbackMainCopyName = "main";
-export const fallbackDefaultBranches = ["main", "master"];
+const worktreePrefix = 'worktree ';
+const branchPrefix = 'branch refs/heads/';
+const fallbackMainCopyName = 'main';
+export const fallbackDefaultBranches = ['main', 'master'];
 
 function entryFromBlock(lines: string[]): WorktreeEntry | null {
   const pathLine = lines.find((line) => line.startsWith(worktreePrefix));
@@ -32,16 +32,16 @@ function entryFromBlock(lines: string[]): WorktreeEntry | null {
     path: pathLine.slice(worktreePrefix.length),
     branch:
       branchLine === undefined ? null : branchLine.slice(branchPrefix.length),
-    bare: lines.includes("bare"),
-    locked: lines.some((line) => line === "locked" || line.startsWith("locked ")),
-    prunable: lines.some((line) => line === "prunable" || line.startsWith("prunable ")),
+    bare: lines.includes('bare'),
+    locked: lines.some((line) => line === 'locked' || line.startsWith('locked ')),
+    prunable: lines.some((line) => line === 'prunable' || line.startsWith('prunable ')),
   };
 }
 
 export function entriesFromPorcelain(porcelain: string): WorktreeEntry[] {
   return porcelain
     .split(/\n\s*\n/)
-    .map((block) => entryFromBlock(block.split("\n")))
+    .map((block) => entryFromBlock(block.split('\n')))
     .filter((entry): entry is WorktreeEntry => entry !== null);
 }
 
@@ -58,8 +58,8 @@ export function isBareLayout(porcelain: string): boolean {
 // stripped defensively.
 export function projectRootFromPorcelain(porcelain: string): string {
   const [first] = worktreesFromPorcelain(porcelain);
-  if (!first) throw new Error("git worktree list returned no worktree");
-  return path.basename(first) === ".git" ? path.dirname(first) : first;
+  if (!first) throw new Error('git worktree list returned no worktree');
+  return path.basename(first) === '.git' ? path.dirname(first) : first;
 }
 
 // The main working copy is the registered worktree on the default branch.
@@ -137,7 +137,7 @@ export function issueWorktreeFromPorcelain(
   porcelain: string,
   issue: number,
   labels: readonly string[] = [],
-  title = "",
+  title = '',
 ): string | null {
   return issueEntryFromPorcelain(porcelain, issue, labels, title)?.path ?? null;
 }
@@ -148,7 +148,7 @@ export function issueWorktreeAndBranchFromPorcelain(
   porcelain: string,
   issue: number,
   labels: readonly string[] = [],
-  title = "",
+  title = '',
 ): { path: string; branch: string } | null {
   const entry = issueEntryFromPorcelain(porcelain, issue, labels, title);
   if (entry === undefined || entry.branch === null) return null;

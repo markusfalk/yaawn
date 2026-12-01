@@ -1,26 +1,26 @@
-import { readPackageName } from "../config/index.js";
-import type { UninstallSummary } from "../display/index.js";
+import { readPackageName } from '../config/index.js';
+import type { UninstallSummary } from '../display/index.js';
 import {
   failureReason,
   findInstalledLinks,
   type LinkEntry,
   removeLinks,
-} from "../link/index.js";
+} from '../link/index.js';
 import {
   applyUninstall,
   planUninstall,
   uninstallEntries,
   UninstallError,
   type UninstallPlan,
-} from "../sync/index.js";
-import { describeError, detailTemplates } from "./errors.js";
+} from '../sync/index.js';
+import { describeError, detailTemplates } from './errors.js';
 import {
   EXIT_ERROR,
   EXIT_INTERRUPTED,
   EXIT_OK,
   type ExitCode,
-} from "./exit-codes.js";
-import type { Session } from "./session.js";
+} from './exit-codes.js';
+import type { Session } from './session.js';
 
 /** Everything yaawn installed in the project: the agent links and the Vibe entry, and the shipped files. */
 export interface UninstallTargets {
@@ -33,7 +33,7 @@ interface RemovalOutcome {
   readonly failure?: string;
 }
 
-const FAILURE_SEPARATOR = "; ";
+const FAILURE_SEPARATOR = '; ';
 
 /**
  * Runs one uninstall: list everything yaawn installed, ask with "No"

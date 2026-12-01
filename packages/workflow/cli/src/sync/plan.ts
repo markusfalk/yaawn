@@ -1,9 +1,9 @@
-import type { Dirent } from "node:fs";
-import { lstat, realpath, stat } from "node:fs/promises";
-import path from "node:path";
-import { type Config, contain, installedName, isSeedOnly, removeDir, type SyncTarget } from "../config/index.js";
-import { EXEC_MODE, FILE_MODE, pathExists, readSortedDir } from "./fs-utils.js";
-import { detectLanguages, expandLanguages, type Language, languageTag, type Languages } from "./languages.js";
+import type { Dirent } from 'node:fs';
+import { lstat, realpath, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { type Config, contain, installedName, isSeedOnly, removeDir, type SyncTarget } from '../config/index.js';
+import { EXEC_MODE, FILE_MODE, pathExists, readSortedDir } from './fs-utils.js';
+import { detectLanguages, expandLanguages, type Language, languageTag, type Languages } from './languages.js';
 
 /** Copies one package file to the project-relative, slash-separated destination. */
 export interface PlannedCopy {
@@ -96,7 +96,7 @@ class SyncPlanner {
       return plan;
     }
     plan.removals = await this.planRemovals(target);
-    await this.planCopies(plan, sourceDir, "");
+    await this.planCopies(plan, sourceDir, '');
     return plan;
   }
 
@@ -136,13 +136,13 @@ class SyncPlanner {
         plan.dirs.push(this.destination(plan.target, relative));
         await this.planCopies(plan, sourceDir, relative);
       } else if (entry.isFile() && !this.isExcludedLanguageFile(plan.target, relative)) {
-        await this.planFile(plan, path.join(sourceDir, ...relative.split("/")), relative);
+        await this.planFile(plan, path.join(sourceDir, ...relative.split('/')), relative);
       }
     }
   }
 
   private async planFile(plan: MutableTargetPlan, source: string, relative: string): Promise<void> {
-    const installed = path.posix.dirname(relative) === "." ? installedName(plan.target, relative) : relative;
+    const installed = path.posix.dirname(relative) === '.' ? installedName(plan.target, relative) : relative;
     const destination = this.destination(plan.target, installed);
     if (isSeedOnly(plan.target, relative) && (await pathExists(contain(this.projectRoot, destination)))) {
       plan.seedKept.push(destination);
@@ -176,7 +176,7 @@ class SyncPlanner {
 }
 
 function splitRelative(relative: string): string[] {
-  return relative === "" ? [] : relative.split("/");
+  return relative === '' ? [] : relative.split('/');
 }
 
 async function isDirectory(target: string): Promise<boolean> {

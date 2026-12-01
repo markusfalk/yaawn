@@ -7,21 +7,21 @@ import {
   openSync,
   readFileSync,
   writeSync,
-} from "node:fs";
-import path from "node:path";
-import { type AgentName, agentNames } from "../../../lib/yaawn-agents.js";
-import { type RecordedCause, UNKNOWN_CAUSE, isFailureCause } from "./failure-causes.js";
-import type { PeakContext } from "./peak.js";
-import { type LaneOutcomeState, STAGES, type Stage, type StageLabel } from "./stages.js";
-import { valueLabelPrefix, yaawnLabelPrefix } from "../../../lib/yaawn-labels.js";
-import { plansDir } from "../../../lib/yaawn-paths.js";
-import { reviewPerspectives } from "../../../lib/yaawn-review-perspectives.js";
-import type { TokenCount } from "../../../lib/yaawn-tokens.js";
+} from 'node:fs';
+import path from 'node:path';
+import { type AgentName, agentNames } from '../../../lib/yaawn-agents.js';
+import { type RecordedCause, UNKNOWN_CAUSE, isFailureCause } from './failure-causes.js';
+import type { PeakContext } from './peak.js';
+import { type LaneOutcomeState, STAGES, type Stage, type StageLabel } from './stages.js';
+import { valueLabelPrefix, yaawnLabelPrefix } from '../../../lib/yaawn-labels.js';
+import { plansDir } from '../../../lib/yaawn-paths.js';
+import { reviewPerspectives } from '../../../lib/yaawn-review-perspectives.js';
+import type { TokenCount } from '../../../lib/yaawn-tokens.js';
 import {
   type NamedSessionUsage,
   type SessionUsage,
   type Usage,
-} from "./usage.js";
+} from './usage.js';
 
 // Long-term storage for run outcomes and token usage. The working files under
 // .yaawn/plans/ may be deleted at any time, so every run and step record is
@@ -29,7 +29,7 @@ import {
 // committed: token usage and failures can then be observed over time. Read
 // the logs with `npx @yaawn/workflow metrics` or any tool, e.g. jq.
 
-export const metricsDir = ".yaawn/metrics";
+export const metricsDir = '.yaawn/metrics';
 export const issueMetricsDir = `${metricsDir}/runs`;
 
 // One log per issue, written in the issue's own worktree and committed on its
@@ -42,10 +42,10 @@ export const issueMetricsLogPath = (issue: number): string =>
 export const laneMetricsPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-overnight-metrics.json`;
 
-export type RunMetricState = Exclude<LaneOutcomeState, "started">;
+export type RunMetricState = Exclude<LaneOutcomeState, 'started'>;
 
 // The yaawn pipeline step a log line belongs to.
-export const runSteps = ["refine", "design", "document", "implement", "verify"] as const;
+export const runSteps = ['refine', 'design', 'document', 'implement', 'verify'] as const;
 export type RunStep = (typeof runSteps)[number];
 
 // One session as logged: its token totals plus its peak context. A null
@@ -84,14 +84,14 @@ export interface LaneFailure {
   stageAgent?: AgentName;
 }
 
-export const laneReviewTurnStates = ["reviewed", "nothing to judge", "sat out"] as const;
+export const laneReviewTurnStates = ['reviewed', 'nothing to judge', 'sat out'] as const;
 export type LaneReviewTurnState = (typeof laneReviewTurnStates)[number];
 export const laneReviewEndings = [
-  "clean",
-  "configured",
-  "unchanged",
-  "nothing to review",
-  "switched off",
+  'clean',
+  'configured',
+  'unchanged',
+  'nothing to review',
+  'switched off',
 ] as const;
 export type LaneReviewEnding = (typeof laneReviewEndings)[number];
 
@@ -137,7 +137,7 @@ export interface RunMetric {
   // Absent for a step that ended without an issue, e.g. a refine that
   // stopped without saving one.
   issue?: number;
-  step: "implement";
+  step: 'implement';
   state: RunMetricState;
   // Only for failed lanes: why the lane failed (see LaneFailure).
   cause?: RecordedCause;
@@ -167,9 +167,9 @@ export interface RunMetric {
 export interface StepMetric {
   timestamp: string;
   issue?: number;
-  step: Exclude<RunStep, "implement">;
-  state: "done";
-  agent: AgentName | "unknown";
+  step: Exclude<RunStep, 'implement'>;
+  state: 'done';
+  agent: AgentName | 'unknown';
   durationMs?: number;
   unassigned?: true;
   sessions: LaneSession[];
@@ -179,21 +179,21 @@ export interface StepMetric {
 // in the same log: the pull request, its deployment, the issue's value class
 // and lifecycle. `npx @yaawn/workflow metrics` folds them per issue in log order, later
 // recorded fields winning, so a line only carries the fields it knows.
-export const outcomeKinds = ["pr", "deploy", "value-class", "issue"] as const;
+export const outcomeKinds = ['pr', 'deploy', 'value-class', 'issue'] as const;
 export type OutcomeKind = (typeof outcomeKinds)[number];
-export const prStates = ["open", "merged", "closed"] as const;
+export const prStates = ['open', 'merged', 'closed'] as const;
 export type PrState = (typeof prStates)[number];
-export const outcomeVerifyResults = ["passed", "failed", "missing"] as const;
+export const outcomeVerifyResults = ['passed', 'failed', 'missing'] as const;
 export type OutcomeVerifyResult = (typeof outcomeVerifyResults)[number];
 
 export interface OutcomeBase {
-  type: "outcome";
+  type: 'outcome';
   timestamp: string;
   issue: number;
 }
 
 export interface PrOutcomeMetric extends OutcomeBase {
-  kind: "pr";
+  kind: 'pr';
   number: number;
   branch?: string;
   state?: PrState;
@@ -207,7 +207,7 @@ export interface PrOutcomeMetric extends OutcomeBase {
 }
 
 export interface DeployOutcomeMetric extends OutcomeBase {
-  kind: "deploy";
+  kind: 'deploy';
   deployedAt: string;
   environment?: string;
   source?: string;
@@ -215,12 +215,12 @@ export interface DeployOutcomeMetric extends OutcomeBase {
 
 // label is the full label, e.g. "Yaawn: Value: Efficiency".
 export interface ValueClassOutcomeMetric extends OutcomeBase {
-  kind: "value-class";
+  kind: 'value-class';
   label: string;
 }
 
 export interface IssueOutcomeMetric extends OutcomeBase {
-  kind: "issue";
+  kind: 'issue';
   createdAt?: string;
   closedAt?: string;
   labels?: string[];
@@ -245,14 +245,14 @@ const maxTimestampLength = 64;
 const controlCharacter = /\p{Cc}/u;
 
 function positiveIntegerOf(value: unknown, label: string): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
     throw new Error(`outcome field ${label} is not a positive whole number`);
   }
   return value;
 }
 
 function countOf(value: unknown, label: string): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
     throw new Error(`outcome field ${label} is not a non-negative whole number`);
   }
   return value;
@@ -260,7 +260,7 @@ function countOf(value: unknown, label: string): number {
 
 function timestampOf(value: unknown, label: string): string {
   const valid =
-    typeof value === "string" &&
+    typeof value === 'string' &&
     value.length <= maxTimestampLength &&
     !Number.isNaN(Date.parse(value));
   if (!valid) throw new Error(`outcome field ${label} is not a timestamp`);
@@ -269,7 +269,7 @@ function timestampOf(value: unknown, label: string): string {
 
 function textOf(value: unknown, label: string, maxLength: number): string {
   const valid =
-    typeof value === "string" &&
+    typeof value === 'string' &&
     value.length > 0 &&
     value.length <= maxLength &&
     !controlCharacter.test(value);
@@ -285,7 +285,7 @@ const branchOf = (value: unknown, label: string): string =>
 
 function oneOf<T extends string>(known: readonly T[], value: unknown, label: string): T {
   const match = known.find((candidate) => candidate === value);
-  if (match === undefined) throw new Error(`outcome field ${label} is not one of ${known.join(", ")}`);
+  if (match === undefined) throw new Error(`outcome field ${label} is not one of ${known.join(', ')}`);
   return match;
 }
 
@@ -317,17 +317,17 @@ function optionalField<K extends string, T>(
 function prOutcomeOf(fields: Fields, base: OutcomeBase): PrOutcomeMetric {
   return {
     ...base,
-    kind: "pr",
-    number: positiveIntegerOf(fields.number, "number"),
-    ...optionalField(fields, "branch", branchOf),
-    ...optionalField(fields, "state", (value, label) => oneOf(prStates, value, label)),
-    ...optionalField(fields, "openedAt", timestampOf),
-    ...optionalField(fields, "mergedAt", timestampOf),
-    ...optionalField(fields, "additions", countOf),
-    ...optionalField(fields, "deletions", countOf),
-    ...optionalField(fields, "reviewRounds", countOf),
-    ...optionalField(fields, "comments", countOf),
-    ...optionalField(fields, "verifyResult", (value, label) =>
+    kind: 'pr',
+    number: positiveIntegerOf(fields.number, 'number'),
+    ...optionalField(fields, 'branch', branchOf),
+    ...optionalField(fields, 'state', (value, label) => oneOf(prStates, value, label)),
+    ...optionalField(fields, 'openedAt', timestampOf),
+    ...optionalField(fields, 'mergedAt', timestampOf),
+    ...optionalField(fields, 'additions', countOf),
+    ...optionalField(fields, 'deletions', countOf),
+    ...optionalField(fields, 'reviewRounds', countOf),
+    ...optionalField(fields, 'comments', countOf),
+    ...optionalField(fields, 'verifyResult', (value, label) =>
       oneOf(outcomeVerifyResults, value, label),
     ),
   };
@@ -336,49 +336,49 @@ function prOutcomeOf(fields: Fields, base: OutcomeBase): PrOutcomeMetric {
 function deployOutcomeOf(fields: Fields, base: OutcomeBase): DeployOutcomeMetric {
   return {
     ...base,
-    kind: "deploy",
-    deployedAt: timestampOf(fields.deployedAt, "deployedAt"),
-    ...optionalField(fields, "environment", nameOf),
-    ...optionalField(fields, "source", nameOf),
+    kind: 'deploy',
+    deployedAt: timestampOf(fields.deployedAt, 'deployedAt'),
+    ...optionalField(fields, 'environment', nameOf),
+    ...optionalField(fields, 'source', nameOf),
   };
 }
 
 function valueClassOutcomeOf(fields: Fields, base: OutcomeBase): ValueClassOutcomeMetric {
   return {
     ...base,
-    kind: "value-class",
-    label: yaawnLabelOf(fields.label, "label", valueLabelPrefix),
+    kind: 'value-class',
+    label: yaawnLabelOf(fields.label, 'label', valueLabelPrefix),
   };
 }
 
 function issueOutcomeOf(fields: Fields, base: OutcomeBase): IssueOutcomeMetric {
   return {
     ...base,
-    kind: "issue",
-    ...optionalField(fields, "createdAt", timestampOf),
-    ...optionalField(fields, "closedAt", timestampOf),
-    ...optionalField(fields, "labels", yaawnLabelsOf),
+    kind: 'issue',
+    ...optionalField(fields, 'createdAt', timestampOf),
+    ...optionalField(fields, 'closedAt', timestampOf),
+    ...optionalField(fields, 'labels', yaawnLabelsOf),
   };
 }
 
 // A copy of the outcome holding only its kind's own fields, each validated;
 // throws on anything else, so no stray field (or secret) reaches the log.
 export function outcomeMetricOf(value: unknown): OutcomeMetric {
-  const fields = fieldsOf(value, "outcome");
-  if (fields.type !== "outcome") throw new Error('outcome field type is not "outcome"');
+  const fields = fieldsOf(value, 'outcome');
+  if (fields.type !== 'outcome') throw new Error('outcome field type is not "outcome"');
   const base: OutcomeBase = {
-    type: "outcome",
-    timestamp: timestampOf(fields.timestamp, "timestamp"),
-    issue: positiveIntegerOf(fields.issue, "issue"),
+    type: 'outcome',
+    timestamp: timestampOf(fields.timestamp, 'timestamp'),
+    issue: positiveIntegerOf(fields.issue, 'issue'),
   };
-  switch (oneOf(outcomeKinds, fields.kind, "kind")) {
-    case "pr":
+  switch (oneOf(outcomeKinds, fields.kind, 'kind')) {
+    case 'pr':
       return prOutcomeOf(fields, base);
-    case "deploy":
+    case 'deploy':
       return deployOutcomeOf(fields, base);
-    case "value-class":
+    case 'value-class':
       return valueClassOutcomeOf(fields, base);
-    case "issue":
+    case 'issue':
       return issueOutcomeOf(fields, base);
   }
 }
@@ -394,14 +394,14 @@ const sessionLabelPattern = /^[A-Za-z0-9._-]{1,100}(?: retry [1-9]\d{0,2})?$/;
 type Fields = Record<string, unknown>;
 
 function fieldsOf(value: unknown, label: string): Fields {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new Error(`metrics field ${label} is not an object`);
   }
   return value as Fields;
 }
 
 function nonNegative(value: unknown, label: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
     throw new Error(`metrics field ${label} is not a non-negative number`);
   }
   return value;
@@ -418,7 +418,7 @@ function tokenCountOf(value: unknown, label: string): TokenCount {
 
 function usageOf(value: unknown, label: string): Usage {
   const fields = fieldsOf(value, label);
-  if ("allAgents" in fields) {
+  if ('allAgents' in fields) {
     return { allAgents: tokenCountOf(fields.allAgents, `${label}.allAgents`) };
   }
   return {
@@ -427,15 +427,15 @@ function usageOf(value: unknown, label: string): Usage {
   };
 }
 
-const peakKinds: readonly PeakContext["kind"][] = ["peak", "lastTurn"];
+const peakKinds: readonly PeakContext['kind'][] = ['peak', 'lastTurn'];
 
 // A malformed or missing peak only loses the peak, never the session's usage.
 function peakContextOf(value: unknown): PeakContext | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return null;
   }
   const { tokens, kind } = value as Fields;
-  if (typeof tokens !== "number" || !Number.isSafeInteger(tokens) || tokens < 0) {
+  if (typeof tokens !== 'number' || !Number.isSafeInteger(tokens) || tokens < 0) {
     return null;
   }
   const knownKind = peakKinds.find((peakKind) => peakKind === kind);
@@ -444,7 +444,7 @@ function peakContextOf(value: unknown): PeakContext | null {
 
 // A malformed duration is dropped, never trusted, and never loses the session.
 function durationOf(value: unknown): { durationMs?: number } {
-  const valid = typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  const valid = typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
   return valid ? { durationMs: value } : {};
 }
 
@@ -453,7 +453,7 @@ function durationOf(value: unknown): { durationMs?: number } {
 const isoTimestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 export function isIsoTimestamp(value: unknown): value is string {
-  if (typeof value !== "string" || !isoTimestampPattern.test(value))
+  if (typeof value !== 'string' || !isoTimestampPattern.test(value))
     return false;
   const time = Date.parse(value);
   return !Number.isNaN(time) && new Date(time).toISOString() === value;
@@ -480,7 +480,7 @@ function sessionAgentOf(value: unknown): { agent?: AgentName } {
 
 function sessionOf(value: unknown, label: string): LaneSession {
   const fields = fieldsOf(value, label);
-  if (typeof fields.session !== "string" || !sessionLabelPattern.test(fields.session)) {
+  if (typeof fields.session !== 'string' || !sessionLabelPattern.test(fields.session)) {
     throw new Error(`metrics field ${label}.session is not a session label`);
   }
   const usage: SessionUsage =
@@ -498,12 +498,12 @@ function sessionOf(value: unknown, label: string): LaneSession {
 // The lane's own metrics file, written at its end into its worktree: the
 // sessions that ran, under the names they ran as. Throws on anything else.
 export function parseLaneSessions(value: unknown, issue: number): LaneSession[] {
-  const fields = fieldsOf(value, "lane metric");
+  const fields = fieldsOf(value, 'lane metric');
   if (fields.issue !== issue) {
     throw new Error(`lane metric names #${String(fields.issue)}, expected #${issue}`);
   }
   if (!Array.isArray(fields.sessions)) {
-    throw new Error("lane metric field sessions is not an array");
+    throw new Error('lane metric field sessions is not an array');
   }
   return fields.sessions.map((session, index) =>
     sessionOf(session, `sessions[${index}]`),
@@ -515,10 +515,10 @@ export function parseLaneSessions(value: unknown, issue: number): LaneSession[] 
 // stage or agent is dropped. null when the lane recorded no failure — a
 // done lane, a lane that died before its final write, or a malformed file.
 export function parseLaneFailure(value: unknown, issue: number): LaneFailure | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
   const fields = value as Fields;
-  if (fields.issue !== issue || fields.state !== "failed") return null;
-  if (!Object.hasOwn(fields, "cause")) return null;
+  if (fields.issue !== issue || fields.state !== 'failed') return null;
+  if (!Object.hasOwn(fields, 'cause')) return null;
   const stage = STAGES.find((known) => known === fields.stage);
   const stageAgent = agentNames.find((name) => name === fields.stageAgent);
   return {
@@ -560,8 +560,8 @@ function laneReviewTurnOf(value: unknown, label: string, ids: string[]): LaneRev
   const fields = fieldsOf(value, label);
   return {
     cycle: wholeOf(fields.cycle, `${label}.cycle`, 1),
-    perspective: knownOf(ids, fields.perspective, `${label}.perspective`, "a review perspective"),
-    state: knownOf(laneReviewTurnStates, fields.state, `${label}.state`, "a review turn state"),
+    perspective: knownOf(ids, fields.perspective, `${label}.perspective`, 'a review perspective'),
+    state: knownOf(laneReviewTurnStates, fields.state, `${label}.state`, 'a review turn state'),
     blocking: wholeOf(fields.blocking, `${label}.blocking`, 0),
     nonBlocking: wholeOf(fields.nonBlocking, `${label}.nonBlocking`, 0),
     applied: wholeOf(fields.applied, `${label}.applied`, 0),
@@ -576,20 +576,20 @@ function laneReviewTurnsOf(value: unknown): unknown[] {
   return value;
 }
 
-function laneReviewCountsOf(fields: Fields): Pick<LaneReview, "cycles" | "cyclesRun" | "parts"> {
+function laneReviewCountsOf(fields: Fields): Pick<LaneReview, 'cycles' | 'cyclesRun' | 'parts'> {
   return {
-    cycles: wholeOf(fields.cycles, "review.cycles", 1),
-    cyclesRun: wholeOf(fields.cyclesRun, "review.cyclesRun", 0),
-    parts: wholeOf(fields.parts, "review.parts", 0),
+    cycles: wholeOf(fields.cycles, 'review.cycles', 1),
+    cyclesRun: wholeOf(fields.cyclesRun, 'review.cyclesRun', 0),
+    parts: wholeOf(fields.parts, 'review.parts', 0),
   };
 }
 
 function switchedOffOf(value: unknown, ids: string[]): string[] {
   if (!Array.isArray(value) || new Set(value).size !== value.length) {
-    throw new Error("metrics field review.switchedOff is not a list of distinct ids");
+    throw new Error('metrics field review.switchedOff is not a list of distinct ids');
   }
   value.forEach((id, index) =>
-    knownOf(ids, id, `review.switchedOff[${index}]`, "a review perspective"),
+    knownOf(ids, id, `review.switchedOff[${index}]`, 'a review perspective'),
   );
   return ids.filter((id) => value.includes(id));
 }
@@ -597,12 +597,12 @@ function switchedOffOf(value: unknown, ids: string[]): string[] {
 // A copy of the lane's review holding only its own fields, each validated;
 // throws on anything else, so an invalid review never reaches the file.
 export function checkedLaneReview(value: unknown): LaneReview {
-  const fields = fieldsOf(value, "review");
+  const fields = fieldsOf(value, 'review');
   const ids = reviewPerspectiveIds();
   return {
     ...laneReviewCountsOf(fields),
-    ...optionalField(fields, "ending", (ending) =>
-      knownOf(laneReviewEndings, ending, "review.ending", "a review ending"),
+    ...optionalField(fields, 'ending', (ending) =>
+      knownOf(laneReviewEndings, ending, 'review.ending', 'a review ending'),
     ),
     switchedOff: switchedOffOf(fields.switchedOff, ids),
     turns: laneReviewTurnsOf(fields.turns).map((turn, index) =>
@@ -631,11 +631,11 @@ function knownEndingOf(value: unknown): { ending?: LaneReviewEnding } {
 // no review, names another issue, or the review's own counts or turn list
 // are malformed.
 export function parseLaneReview(value: unknown, issue: number): LaneReview | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
   const record = value as Fields;
   if (record.issue !== issue) return null;
   try {
-    const fields = fieldsOf(record.review, "review");
+    const fields = fieldsOf(record.review, 'review');
     const ids = reviewPerspectiveIds();
     const switchedOff: unknown[] = Array.isArray(fields.switchedOff) ? fields.switchedOff : [];
     return {
@@ -679,7 +679,7 @@ function appendLine(line: MetricLine, logPath: string): void {
 // write out of it.
 export function realDirBelow(root: string, relativeDir: string): string {
   let dir = root;
-  for (const segment of relativeDir.split("/")) {
+  for (const segment of relativeDir.split('/')) {
     dir = path.join(dir, segment);
     mkdirSync(dir, { recursive: true });
     if (!lstatSync(dir).isDirectory()) {
@@ -745,7 +745,7 @@ function readBoundedJson(file: string, maxBytes: number): unknown {
     if (stats.size > maxBytes) {
       throw new Error(`${file} is ${stats.size} bytes (limit ${maxBytes})`);
     }
-    return JSON.parse(readFileSync(descriptor, "utf-8"));
+    return JSON.parse(readFileSync(descriptor, 'utf-8'));
   } finally {
     closeSync(descriptor);
   }

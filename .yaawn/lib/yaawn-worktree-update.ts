@@ -6,9 +6,9 @@ import {
   readFileSync,
   rmSync,
   writeFileSync,
-} from "node:fs";
-import path from "node:path";
-import { type GitRunner, gitErrorReason, gitUnattended } from "./yaawn-git.js";
+} from 'node:fs';
+import path from 'node:path';
+import { type GitRunner, gitErrorReason, gitUnattended } from './yaawn-git.js';
 import {
   type MainFetch,
   type MainMerge,
@@ -26,14 +26,14 @@ import {
   isLaneStep,
   mergeMain,
   remoteRefPrefix,
-} from "./yaawn-main-merge.js";
+} from './yaawn-main-merge.js';
 import {
   StepPushFailure,
   issuePattern,
   safeIssueBranch,
   withoutControlCharacters,
-} from "./yaawn-step-push.js";
-import { mainCopy } from "./yaawn-worktrees.js";
+} from './yaawn-step-push.js';
+import { mainCopy } from './yaawn-worktrees.js';
 
 // Brings an issue worktree up to date with the remote default branch: the
 // shared routine every workflow step runs before any other work. It acts on
@@ -48,12 +48,12 @@ export interface SettledFile {
 // <restored> false: the update could not be undone, so the worktree may
 // still hold the merge or its edits; without it, the worktree is as it was.
 export type WorktreeUpdate =
-  | { kind: "up-to-date" }
-  | { kind: "updated" }
-  | { kind: "settled"; lines: SettledFile[] }
-  | { kind: "unsettled"; files: string[]; why: string; main?: string; restored?: false }
-  | { kind: "unreachable"; why: string; main?: string; restored?: false }
-  | { kind: "failed"; why: string; main?: string; restored?: false };
+  | { kind: 'up-to-date' }
+  | { kind: 'updated' }
+  | { kind: 'settled'; lines: SettledFile[] }
+  | { kind: 'unsettled'; files: string[]; why: string; main?: string; restored?: false }
+  | { kind: 'unreachable'; why: string; main?: string; restored?: false }
+  | { kind: 'failed'; why: string; main?: string; restored?: false };
 
 // Settles the clashing files of a merge in progress in the worktree. It may
 // edit only those files, runs no git write, and writes one
@@ -82,12 +82,12 @@ type ResolvingOptions = WorktreeUpdateOptions & { resolve: ConflictResolver };
 
 // The note in the worktree's git dir that lists the settled files until the
 // step's end prints them.
-export const mainUpdateNoteName = "yaawn-main-update.json";
+export const mainUpdateNoteName = 'yaawn-main-update.json';
 
-const reportName = "yaawn-main-update-report.txt";
+const reportName = 'yaawn-main-update-report.txt';
 const maxReportBytes = 64 * 1024;
 const reasonLength = 200;
-const noNote = "settled, no note";
+const noNote = 'settled, no note';
 const notNoted = "settled, but the settled files could not be noted for the step's end";
 
 const oneLine = (text: string): string =>
@@ -107,59 +107,59 @@ function guardIssueBranch(lane: MainMergeLane): WorktreeUpdate | null {
     );
     return null;
   } catch (error) {
-    return { kind: "failed", why: reasonOf(error) };
+    return { kind: 'failed', why: reasonOf(error) };
   }
 }
 
 // <index> is the index before the update, saved as a tree object.
-type Behind = { kind: "behind"; ref: string; head: string; index: string };
+type Behind = { kind: 'behind'; ref: string; head: string; index: string };
 
 const runnerOf = (lane: MainMergeLane): GitRunner => lane.run ?? gitUnattended;
 
 const headOf = (lane: MainMergeLane): string =>
-  runnerOf(lane)(["-C", lane.worktree, "rev-parse", "HEAD"]).trim();
+  runnerOf(lane)(['-C', lane.worktree, 'rev-parse', 'HEAD']).trim();
 
 // The work commit stages everything, so undoing the update needs the index
 // saved first: staged content that differs from the working file lives only
 // there. Throws, before any change, while the index holds unmerged entries.
 const indexTreeOf = (lane: MainMergeLane): string =>
-  runnerOf(lane)(["-C", lane.worktree, "write-tree"]).trim();
+  runnerOf(lane)(['-C', lane.worktree, 'write-tree']).trim();
 
 // The issue and the step land in a commit message.
 function invalidInput(lane: MainMergeLane, step: string): WorktreeUpdate | null {
-  if (!issuePattern.test(String(lane.issue))) return { kind: "failed", why: "invalid issue" };
-  if (!isLaneStep(step)) return { kind: "failed", why: "invalid step" };
+  if (!issuePattern.test(String(lane.issue))) return { kind: 'failed', why: 'invalid issue' };
+  if (!isLaneStep(step)) return { kind: 'failed', why: 'invalid step' };
   return null;
 }
 
 function positionOf(lane: MainMergeLane, ref: string): Behind | WorktreeUpdate {
   try {
-    if (!isBehindMain(lane, ref)) return { kind: "up-to-date" };
-    return { kind: "behind", ref, head: headOf(lane), index: indexTreeOf(lane) };
+    if (!isBehindMain(lane, ref)) return { kind: 'up-to-date' };
+    return { kind: 'behind', ref, head: headOf(lane), index: indexTreeOf(lane) };
   } catch (error) {
-    return { kind: "failed", why: reasonOf(error) };
+    return { kind: 'failed', why: reasonOf(error) };
   }
 }
 
 const unsettledBy = (conflict: MainMergeConflict, why: string): WorktreeUpdate => ({
-  kind: "unsettled",
+  kind: 'unsettled',
   files: conflict.files,
   why: oneLine(why),
 });
 
 function updateOf(merge: Exclude<MainMerge, MainMergeConflict>): WorktreeUpdate {
   switch (merge.kind) {
-    case "up-to-date":
-      return { kind: "up-to-date" };
-    case "merged":
-      return { kind: "updated" };
-    case "failed":
-      return { kind: "unsettled", files: [], why: merge.reason };
+    case 'up-to-date':
+      return { kind: 'up-to-date' };
+    case 'merged':
+      return { kind: 'updated' };
+    case 'failed':
+      return { kind: 'unsettled', files: [], why: merge.reason };
   }
 }
 
 const gitDirOf = (lane: MainMergeLane): string =>
-  runnerOf(lane)(["-C", lane.worktree, "rev-parse", "--absolute-git-dir"]).trim();
+  runnerOf(lane)(['-C', lane.worktree, 'rev-parse', '--absolute-git-dir']).trim();
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -171,21 +171,21 @@ function readReport(reportPath: string): string {
     const descriptor = openSync(reportPath, constants.O_RDONLY | constants.O_NOFOLLOW);
     try {
       const stats = fstatSync(descriptor);
-      if (!stats.isFile() || stats.size > maxReportBytes) return "";
-      return readFileSync(descriptor, "utf-8");
+      if (!stats.isFile() || stats.size > maxReportBytes) return '';
+      return readFileSync(descriptor, 'utf-8');
     } finally {
       closeSync(descriptor);
     }
   } catch {
-    return "";
+    return '';
   }
 }
 
 const howOf = (file: string, reportLines: string[]): string => {
   const prefix = `${file}: `;
   const line = reportLines.find((reported) => reported.startsWith(prefix));
-  const how = line === undefined ? "" : oneLine(line.slice(prefix.length));
-  return how === "" ? noNote : how;
+  const how = line === undefined ? '' : oneLine(line.slice(prefix.length));
+  return how === '' ? noNote : how;
 };
 
 // One line per clashing file; report lines naming other files are dropped.
@@ -195,17 +195,17 @@ function settledLines(files: string[], report: string): SettledFile[] {
 }
 
 const settledBody = (lines: SettledFile[]): string =>
-  lines.map(({ file, how }) => `${file}: ${how}`).join("\n");
+  lines.map(({ file, how }) => `${file}: ${how}`).join('\n');
 
-function whyNotSettled(commit: Exclude<ResolvedMergeCommit, { kind: "committed" }>): string {
+function whyNotSettled(commit: Exclude<ResolvedMergeCommit, { kind: 'committed' }>): string {
   switch (commit.kind) {
-    case "markers-remain":
+    case 'markers-remain':
       return `conflict markers left in ${filesInOneLine(commit.files)}`;
-    case "other-files-changed":
+    case 'other-files-changed':
       return `other files changed: ${filesInOneLine(commit.files)}`;
-    case "unreadable":
+    case 'unreadable':
       return `clashing files unreadable: ${filesInOneLine(commit.files)}`;
-    case "failed":
+    case 'failed':
       return commit.reason;
   }
 }
@@ -217,7 +217,7 @@ function wroteNote(lane: MainMergeLane, lines: SettledFile[]): boolean {
   if (note === null) return false;
   try {
     rmSync(note, { force: true });
-    writeFileSync(note, `${JSON.stringify({ lines })}\n`, { flag: "wx", mode: 0o600 });
+    writeFileSync(note, `${JSON.stringify({ lines })}\n`, { flag: 'wx', mode: 0o600 });
     return true;
   } catch {
     removeNote(note);
@@ -229,12 +229,12 @@ function wroteNote(lane: MainMergeLane, lines: SettledFile[]): boolean {
 export const mainUpdateLine = ({ file, how }: SettledFile): string => `main: ${file} — ${how}`;
 
 const isSettledFile = (value: unknown): value is SettledFile =>
-  typeof value === "object" &&
+  typeof value === 'object' &&
   value !== null &&
-  typeof (value as SettledFile).file === "string" &&
-  typeof (value as SettledFile).how === "string";
+  typeof (value as SettledFile).file === 'string' &&
+  typeof (value as SettledFile).how === 'string';
 
-const isFilled = ({ file, how }: SettledFile): boolean => file !== "" && how !== "";
+const isFilled = ({ file, how }: SettledFile): boolean => file !== '' && how !== '';
 
 // The note is untrusted: only well-formed lines count, each made one short line.
 function noteLines(note: string): SettledFile[] {
@@ -253,7 +253,7 @@ function noteLines(note: string): SettledFile[] {
 // Null without a git dir to hold the note.
 function mainUpdateNoteOf(worktree: string, run: GitRunner): string | null {
   try {
-    const gitDir = run(["-C", worktree, "rev-parse", "--absolute-git-dir"]).trim();
+    const gitDir = run(['-C', worktree, 'rev-parse', '--absolute-git-dir']).trim();
     return path.join(gitDir, mainUpdateNoteName);
   } catch {
     return null;
@@ -288,9 +288,9 @@ export function takeMainUpdateNote(worktree: string, run: GitRunner = gitUnatten
 // Marks an update whose undo failed, or whose resolver left changes it
 // could not put back; the mark survives every later undo.
 const notRestored = (update: WorktreeUpdate): WorktreeUpdate =>
-  "why" in update
+  'why' in update
     ? { ...update, restored: false }
-    : { kind: "failed", why: "the update could not be undone", restored: false };
+    : { kind: 'failed', why: 'the update could not be undone', restored: false };
 
 // Null once the resolver returned; else the unsettled update.
 async function runResolver(
@@ -321,9 +321,9 @@ async function settleWith(
   const lines = settledLines(conflict.files, readReport(reportPath));
   const message = `${conflict.message}\n\n${settledBody(lines)}`;
   const commit = commitResolvedMerge(lane, { ...conflict, message }, isRunFile);
-  if (commit.kind !== "committed") return unsettledBy(conflict, whyNotSettled(commit));
+  if (commit.kind !== 'committed') return unsettledBy(conflict, whyNotSettled(commit));
   if (!wroteNote(lane, lines)) return unsettledBy(conflict, notNoted);
-  return { kind: "settled", lines };
+  return { kind: 'settled', lines };
 }
 
 // The report sits in the git dir, so it never counts as a changed file.
@@ -343,9 +343,9 @@ async function settledOrNot(
   options: WorktreeUpdateOptions,
 ): Promise<WorktreeUpdate> {
   const { resolve } = options;
-  if (resolve === undefined) return unsettledBy(conflict, "no conflict session");
+  if (resolve === undefined) return unsettledBy(conflict, 'no conflict session');
   const reportPath = freshReportPath(lane);
-  if (reportPath === null) return unsettledBy(conflict, "no place for the conflict report");
+  if (reportPath === null) return unsettledBy(conflict, 'no place for the conflict report');
   try {
     return await settleWith(lane, conflict, { ...options, resolve }, reportPath);
   } catch (error) {
@@ -367,8 +367,8 @@ function removeReport(reportPath: string): void {
 }
 
 const untrackedFiles = (lane: MainMergeLane): string[] =>
-  runnerOf(lane)(["-C", lane.worktree, "ls-files", "--others", "--exclude-standard", "-z"])
-    .split("\0")
+  runnerOf(lane)(['-C', lane.worktree, 'ls-files', '--others', '--exclude-standard', '-z'])
+    .split('\0')
     .filter(Boolean);
 
 // The tracked tree was clean when the merge started, so going back to the
@@ -380,15 +380,15 @@ function discardMergeEdits(
   conflict: MainMergeConflict,
   isRunFile: (file: string) => boolean,
 ): boolean {
-  if (abortLeftoverMerge(lane).kind === "failed") return false;
+  if (abortLeftoverMerge(lane).kind === 'failed') return false;
   try {
     const run = runnerOf(lane);
-    run(["-C", lane.worktree, "reset", "-q", "--hard", conflict.snapshot.head]);
+    run(['-C', lane.worktree, 'reset', '-q', '--hard', conflict.snapshot.head]);
     const created = untrackedFiles(lane).filter(
       (file) => !conflict.snapshot.untracked.includes(file) && !isRunFile(file),
     );
     if (created.length > 0)
-      run(["--literal-pathspecs", "-C", lane.worktree, "clean", "-f", "-q", "--", ...created]);
+      run(['--literal-pathspecs', '-C', lane.worktree, 'clean', '-f', '-q', '--', ...created]);
     return true;
   } catch {
     return false;
@@ -398,11 +398,11 @@ function discardMergeEdits(
 // Back to the HEAD and the index before the update, with the work commit's
 // content left uncommitted in the worktree; read-tree changes the index only.
 function restoreWorktree(lane: MainMergeLane, { head, index }: Behind): boolean {
-  if (abortLeftoverMerge(lane).kind === "failed") return false;
+  if (abortLeftoverMerge(lane).kind === 'failed') return false;
   try {
     const run = runnerOf(lane);
-    run(["-C", lane.worktree, "reset", "-q", "--mixed", head]);
-    run(["-C", lane.worktree, "read-tree", index]);
+    run(['-C', lane.worktree, 'reset', '-q', '--mixed', head]);
+    run(['-C', lane.worktree, 'read-tree', index]);
     return true;
   } catch {
     return false;
@@ -417,7 +417,7 @@ async function settleClash(
   options: WorktreeUpdateOptions,
 ): Promise<WorktreeUpdate> {
   const update = await settledOrNot(lane, conflict, options);
-  if (update.kind === "settled") return update;
+  if (update.kind === 'settled') return update;
   return discardMergeEdits(lane, conflict, options.isRunFile ?? noRunFile)
     ? update
     : notRestored(update);
@@ -429,7 +429,7 @@ function mergeMainInto(lane: MainMergeLane, ref: string): MainMerge {
   try {
     return hasOwnCommits(lane, ref) ? mergeMain(lane, ref) : fastForwardMain(lane, ref);
   } catch (error) {
-    return { kind: "failed", reason: reasonOf(error) };
+    return { kind: 'failed', reason: reasonOf(error) };
   }
 }
 
@@ -439,9 +439,9 @@ async function commitAndMerge(
   ref: string,
 ): Promise<WorktreeUpdate> {
   const work = commitLaneWork(lane, options.step);
-  if (work.kind === "failed") return { kind: "failed", why: oneLine(work.reason) };
+  if (work.kind === 'failed') return { kind: 'failed', why: oneLine(work.reason) };
   const merge = mergeMainInto(lane, ref);
-  return merge.kind === "conflict"
+  return merge.kind === 'conflict'
     ? settleClash(lane, merge, options)
     : updateOf(merge);
 }
@@ -455,12 +455,12 @@ async function commitAndMergeOrFailed(
   try {
     return await commitAndMerge(lane, options, ref);
   } catch (error) {
-    return { kind: "failed", why: reasonOf(error) };
+    return { kind: 'failed', why: reasonOf(error) };
   }
 }
 
 const isMergedIn = (update: WorktreeUpdate): boolean =>
-  update.kind === "updated" || update.kind === "settled";
+  update.kind === 'updated' || update.kind === 'settled';
 
 // Every change is committed before main is merged; when main is not merged,
 // that commit is undone, so the worktree is left as it was.
@@ -480,10 +480,10 @@ const mainNameOf = (ref: string): string => oneLine(ref.slice(remoteRefPrefix.le
 // An update that did not bring main in names the main it stayed behind,
 // when that main is known.
 const namingMain = (update: WorktreeUpdate, ref: string | undefined): WorktreeUpdate =>
-  "why" in update && ref !== undefined ? { ...update, main: mainNameOf(ref) } : update;
+  'why' in update && ref !== undefined ? { ...update, main: mainNameOf(ref) } : update;
 
-const unreachableBy = ({ reason, ref }: Extract<MainFetch, { kind: "skip" }>): WorktreeUpdate =>
-  namingMain({ kind: "unreachable", why: reason }, ref);
+const unreachableBy = ({ reason, ref }: Extract<MainFetch, { kind: 'skip' }>): WorktreeUpdate =>
+  namingMain({ kind: 'unreachable', why: reason }, ref);
 
 export async function updateWorktreeFromMain(
   lane: MainMergeLane,
@@ -492,8 +492,8 @@ export async function updateWorktreeFromMain(
   const refused = invalidInput(lane, options.step) ?? guardIssueBranch(lane);
   if (refused !== null) return refused;
   const fetched = fetchMain(lane);
-  if (fetched.kind === "skip") return unreachableBy(fetched);
+  if (fetched.kind === 'skip') return unreachableBy(fetched);
   const position = positionOf(lane, fetched.ref);
-  if (position.kind !== "behind") return namingMain(position, fetched.ref);
+  if (position.kind !== 'behind') return namingMain(position, fetched.ref);
   return namingMain(await mergeWithWork(lane, options, position), fetched.ref);
 }

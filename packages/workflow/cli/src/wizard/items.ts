@@ -5,10 +5,10 @@ export interface ListFormat {
   format(item: string): string;
 }
 
-const CHECKLIST_MARKER = "- [ ] ";
-const BULLET_MARKER = "- ";
+const CHECKLIST_MARKER = '- [ ] ';
+const BULLET_MARKER = '- ';
 // The outputFileNames key whose items are commands rather than checklist tasks.
-const COMMANDS_FILE_KEY = "verificationCommands";
+const COMMANDS_FILE_KEY = 'verificationCommands';
 
 const BACKTICK_WRAPPED = /^`([^`]+)`$/;
 const WHITESPACE_RUN = /\s+/;
@@ -35,7 +35,7 @@ export class CommandFormat implements ListFormat {
   }
 
   format(command: string): string {
-    return command.includes("`") ? BULLET_MARKER + command : `${BULLET_MARKER}\`${command}\``;
+    return command.includes('`') ? BULLET_MARKER + command : `${BULLET_MARKER}\`${command}\``;
   }
 }
 
@@ -55,14 +55,14 @@ function parseBullet(line: string): string | undefined {
     return undefined;
   }
   const item = line.slice(BULLET_MARKER.length).trim();
-  return item === "" ? undefined : item;
+  return item === '' ? undefined : item;
 }
 
 function collapseWhitespace(text: string): string {
   return text
     .split(WHITESPACE_RUN)
-    .filter((word) => word !== "")
-    .join(" ");
+    .filter((word) => word !== '')
+    .join(' ');
 }
 
 /** The list format of the output file registered under the given outputFileNames key. */
@@ -78,8 +78,8 @@ export function formatFor(targetFile: string): ListFormat {
 /** The list items found in content. */
 export function parseItems(content: string, format: ListFormat): string[] {
   return content
-    .split("\n")
-    .map((line) => format.parse(line.endsWith("\r") ? line.slice(0, -1) : line))
+    .split('\n')
+    .map((line) => format.parse(line.endsWith('\r') ? line.slice(0, -1) : line))
     .filter((item): item is string => item !== undefined);
 }
 
@@ -88,12 +88,12 @@ export function appendItems(content: string, items: readonly string[], format: L
   if (items.length === 0) {
     return content;
   }
-  const separator = content.endsWith("\n") ? "" : "\n";
-  const lines = items.map((item) => `${format.format(item)}\n`).join("");
+  const separator = content.endsWith('\n') ? '' : '\n';
+  const lines = items.map((item) => `${format.format(item)}\n`).join('');
   return content + separator + lines;
 }
 
 /** The comparison key of an item: backticks removed, surrounding whitespace trimmed, lowercased. */
 export function normalize(item: string): string {
-  return item.replaceAll("`", "").trim().toLowerCase();
+  return item.replaceAll('`', '').trim().toLowerCase();
 }

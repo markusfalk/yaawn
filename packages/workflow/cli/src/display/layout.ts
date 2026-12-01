@@ -17,7 +17,7 @@ export interface CollapsibleRow {
 export function wrap(text: string, width: number): WrappedPart[] {
   const parts: WrappedPart[] = [];
   let offset = 0;
-  for (const paragraph of text.split("\n")) {
+  for (const paragraph of text.split('\n')) {
     parts.push(...wrapParagraph(paragraph, width, offset));
     offset += paragraph.length + 1;
   }
@@ -60,17 +60,17 @@ function wrapParagraph(
   offset: number,
 ): WrappedPart[] {
   const parts: WrappedPart[] = [];
-  let line: WrappedPart = { text: "", start: offset };
+  let line: WrappedPart = { text: '', start: offset };
   let wordStart = offset;
-  for (const word of paragraph.split(" ")) {
+  for (const word of paragraph.split(' ')) {
     const joined =
-      line.text === ""
+      line.text === ''
         ? { text: word, start: wordStart }
         : { text: `${line.text} ${word}`, start: line.start };
     if (joined.text.length <= width) {
       line = joined;
     } else {
-      if (line.text !== "") {
+      if (line.text !== '') {
         parts.push(line);
       }
       const { rows, rest } = cutLongWord(word, width, wordStart);

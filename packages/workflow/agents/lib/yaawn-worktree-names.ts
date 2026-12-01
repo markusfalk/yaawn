@@ -2,9 +2,9 @@
 // labels.
 
 const maxSlugLength = 40;
-export const prototypeDir = "prototype";
-const fallbackPrototypeSlug = "prototype";
-export const prototypeLabel = "Yaawn: Prototype";
+export const prototypeDir = 'prototype';
+const fallbackPrototypeSlug = 'prototype';
+export const prototypeLabel = 'Yaawn: Prototype';
 
 export function assertIssueNumber(issue: number): void {
   if (!Number.isSafeInteger(issue) || issue <= 0) {
@@ -16,13 +16,13 @@ export function assertIssueNumber(issue: number): void {
 // whitespace to a path.
 export function titleSlug(title: string): string {
   return title
-    .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
     .slice(0, maxSlugLength)
-    .replace(/-+$/, "");
+    .replace(/-+$/, '');
 }
 
 // Exact label-name match only: a look-alike label never makes a prototype.
@@ -51,7 +51,7 @@ export function issueBranchPrefix(issue: number): string {
 export function branchName(
   issue: number,
   labels: readonly string[] = [],
-  title = "",
+  title = '',
 ): string {
   if (isPrototype(labels)) {
     return `${prototypeBranchPrefix(issue)}${prototypeSlug(title)}`;

@@ -1,5 +1,5 @@
-import { type Config, contain, type SyncTarget } from "../config/index.js";
-import { compareNames, pathExists, readSortedDir } from "./fs-utils.js";
+import { type Config, contain, type SyncTarget } from '../config/index.js';
+import { compareNames, pathExists, readSortedDir } from './fs-utils.js';
 
 /** A language-tagged instruction file in the package. */
 export interface LanguageFile {
@@ -57,7 +57,7 @@ async function targetLanguageFiles(config: Config, target: SyncTarget, packageRo
 }
 
 async function isLanguageFileInstalled(file: LanguageFile, projectRoot: string): Promise<boolean> {
-  const destination = contain(projectRoot, file.target.target, file.target.languageInstructions ?? "", file.name);
+  const destination = contain(projectRoot, file.target.target, file.target.languageInstructions ?? '', file.name);
   return pathExists(destination);
 }
 
@@ -65,7 +65,7 @@ async function isLanguageFileInstalled(file: LanguageFile, projectRoot: string):
 export function languageTag(config: Config, name: string): string | undefined {
   const match = config.settings.languageRegExp.exec(name);
   const tag = match?.[1];
-  return tag === undefined || tag === "" ? undefined : tag;
+  return tag === undefined || tag === '' ? undefined : tag;
 }
 
 function languageOptions(

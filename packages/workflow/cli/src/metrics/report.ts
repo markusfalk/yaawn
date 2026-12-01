@@ -1,4 +1,4 @@
-import type { ReviewPerspective } from "../config/index.js";
+import type { ReviewPerspective } from '../config/index.js';
 import {
   type AgentUsage,
   type DeployOutcomeLine,
@@ -12,12 +12,12 @@ import {
   type RunState,
   type UnreadableLine,
   YAAWN_LABEL_PREFIX,
-} from "./log-reader.js";
-import { type AgentShare, agentSharesOf, type FailureCauses, failureCausesOf } from "./failures.js";
-import { type PerspectiveStats, perspectiveStatsOf } from "./perspectives.js";
+} from './log-reader.js';
+import { type AgentShare, agentSharesOf, type FailureCauses, failureCausesOf } from './failures.js';
+import { type PerspectiveStats, perspectiveStatsOf } from './perspectives.js';
 
 /** A pull request with every field its outcome lines recorded, folded in log order; undefined is not recorded. */
-export type PrOutcome = Omit<PrOutcomeLine, "kind" | "time" | "issue">;
+export type PrOutcome = Omit<PrOutcomeLine, 'kind' | 'time' | 'issue'>;
 
 const EMPTY_PR: PrOutcome = {
   number: 0,
@@ -36,7 +36,7 @@ const EMPTY_PR: PrOutcome = {
  * An issue's lifecycle and labels as its issue outcome lines recorded them; undefined is not recorded, a null
  * closedAt records the issue as open.
  */
-export type IssueOutcome = Omit<IssueOutcomeLine, "kind" | "time" | "issue">;
+export type IssueOutcome = Omit<IssueOutcomeLine, 'kind' | 'time' | 'issue'>;
 
 const EMPTY_ISSUE: IssueOutcome = { createdAt: undefined, closedAt: undefined, labels: undefined };
 
@@ -46,7 +46,7 @@ const EMPTY_ISSUE: IssueOutcome = { createdAt: undefined, closedAt: undefined, l
  */
 export function issueOutcomeOf(outcomes: readonly LoggedOutcome[]): IssueOutcome {
   return outcomes
-    .filter((outcome): outcome is IssueOutcomeLine => outcome.kind === "issue")
+    .filter((outcome): outcome is IssueOutcomeLine => outcome.kind === 'issue')
     .reduce<IssueOutcome>(
       (folded, line) => ({
         createdAt: line.createdAt ?? folded.createdAt,
@@ -71,15 +71,15 @@ export function valueLabelAmong(labels: readonly string[]): string | undefined {
  */
 export function valueLabelOf(outcomes: readonly LoggedOutcome[]): string | undefined {
   return outcomes.reduce<string | undefined>((folded, outcome) => {
-    if (outcome.kind === "value-class") {
+    if (outcome.kind === 'value-class') {
       return outcome.label;
     }
-    return outcome.kind === "issue" && outcome.labels !== undefined ? valueLabelAmong(outcome.labels) : folded;
+    return outcome.kind === 'issue' && outcome.labels !== undefined ? valueLabelAmong(outcome.labels) : folded;
   }, undefined);
 }
 
 /** The work-item types of the yaawn issue templates, each labelled "Yaawn: <type>", in report order. */
-export const WORK_ITEM_TYPES = ["Story", "Bug", "Refactor", "Spike", "Prototype", "Other"] as const;
+export const WORK_ITEM_TYPES = ['Story', 'Bug', 'Refactor', 'Spike', 'Prototype', 'Other'] as const;
 
 export type WorkItemType = (typeof WORK_ITEM_TYPES)[number];
 
@@ -89,12 +89,12 @@ export function workItemTypeOf(issue: IssueOutcome): WorkItemType | undefined {
 }
 
 /** A deployment of the issue's change as its deploy outcome line recorded it. */
-export type DeployOutcome = Omit<DeployOutcomeLine, "kind" | "time" | "issue">;
+export type DeployOutcome = Omit<DeployOutcomeLine, 'kind' | 'time' | 'issue'>;
 
 /** The issue's first deployment, the earliest deployedAt of its deploy lines; undefined when none is recorded. */
 export function firstDeployOf(outcomes: readonly LoggedOutcome[]): DeployOutcome | undefined {
   const first = outcomes
-    .filter((outcome): outcome is DeployOutcomeLine => outcome.kind === "deploy")
+    .filter((outcome): outcome is DeployOutcomeLine => outcome.kind === 'deploy')
     .reduce<DeployOutcomeLine | undefined>(
       (earliest, line) => (earliest === undefined || line.deployedAt < earliest.deployedAt ? line : earliest),
       undefined,
@@ -109,7 +109,7 @@ export function firstDeployOf(outcomes: readonly LoggedOutcome[]): DeployOutcome
  * order, a later recorded field replacing an earlier one; undefined when the outcomes record no pull request.
  */
 export function prOutcomeOf(outcomes: readonly LoggedOutcome[]): PrOutcome | undefined {
-  const prLines = outcomes.filter((outcome): outcome is PrOutcomeLine => outcome.kind === "pr");
+  const prLines = outcomes.filter((outcome): outcome is PrOutcomeLine => outcome.kind === 'pr');
   const latest = prLines.at(-1);
   if (latest === undefined) {
     return undefined;
@@ -156,8 +156,8 @@ export interface TrendRow {
 
 /** How the latest row compares to the average of the earlier ones; change is a signed whole percent. */
 export type Verdict =
-  | { readonly kind: "none" }
-  | { readonly kind: "up" | "down" | "flat"; readonly change: number };
+  | { readonly kind: 'none' }
+  | { readonly kind: 'up' | 'down' | 'flat'; readonly change: number };
 
 /** One trend line, such as the total tokens per issue. */
 export interface TrendLine {
@@ -189,7 +189,7 @@ export interface RunStatistics {
 }
 
 /** How close a peak is to the limit: over it, at or above NEAR_LIMIT_PERCENT of it, or below. */
-export type PeakLevel = "over" | "near" | "ok";
+export type PeakLevel = 'over' | 'near' | 'ok';
 
 /** A session whose recorded peak is near or over the limit, with the issue and time of its run. */
 export interface FlaggedSession {
@@ -224,7 +224,7 @@ const FLAT_PERCENT = 10;
 const NEAR_LIMIT_PERCENT = 90;
 // The implement sessions of an overnight run, one per plan step.
 const PLAN_STEP_SESSION = /^overnight-session-\d+$/;
-const DATE_LENGTH = "YYYY-MM-DD".length;
+const DATE_LENGTH = 'YYYY-MM-DD'.length;
 const EMPTY_SPLIT: TokenSplit = { fresh: 0, cached: 0, output: 0 };
 
 /** The runs of one issue on one branch, oldest first: its first run and every relaunch that resumed it. */
@@ -291,12 +291,12 @@ function branchGroupsOf(issueRuns: readonly LoggedRun[]): readonly (readonly Log
  * failed and stopped runs and its other steps count as well.
  */
 function isTrendIssue({ runs }: IssueRuns): boolean {
-  return runs.some((run) => run.state === "done" && run.step === "implement") && runs.some(hasTokenData);
+  return runs.some((run) => run.state === 'done' && run.step === 'implement') && runs.some(hasTokenData);
 }
 
 /** The issue's implement runs only, keeping its latest run's date. */
 function implementRunsOf(issue: IssueRuns): IssueRuns {
-  return { latest: issue.latest, runs: issue.runs.filter((run) => run.step === "implement") };
+  return { latest: issue.latest, runs: issue.runs.filter((run) => run.step === 'implement') };
 }
 
 function sessionsOf({ runs }: IssueRuns): readonly LoggedSession[] {
@@ -320,7 +320,7 @@ function limitCheckOf(runs: readonly LoggedRun[], limit: number): LimitCheck {
     limit,
     flagged: [...withPeaks].reverse().flatMap((run) =>
       run.sessions.flatMap(({ label, peak }) =>
-        peak === undefined || peakLevel(peak.tokens, limit) === "ok"
+        peak === undefined || peakLevel(peak.tokens, limit) === 'ok'
           ? []
           : [{ issue: run.issue, time: run.time, label, peak }],
       ),
@@ -333,12 +333,12 @@ function limitCheckOf(runs: readonly LoggedRun[], limit: number): LimitCheck {
 /** The one classification of a peak against the limit, shared by the limit check, the bar colours and the picker. */
 export function peakLevel(tokens: number, limit: number): PeakLevel {
   if (tokens > limit) {
-    return "over";
+    return 'over';
   }
   if (tokens * 100 >= limit * NEAR_LIMIT_PERCENT) {
-    return "near";
+    return 'near';
   }
-  return "ok";
+  return 'ok';
 }
 
 function dateOf(run: LoggedRun): string {
@@ -355,7 +355,7 @@ function statisticsOf(log: MetricsLog): RunStatistics {
     log.runs.filter((run) => run.state === state).length;
   return {
     runs: log.runs.length,
-    byState: { done: countState("done"), failed: countState("failed"), stopped: countState("stopped") },
+    byState: { done: countState('done'), failed: countState('failed'), stopped: countState('stopped') },
     withTokenData: log.runs.filter(hasTokenData).length,
     withPeaks: log.runs.filter(hasPeaks).length,
     unreadableLines: log.unreadableLines,
@@ -437,15 +437,15 @@ function verdictOf(values: readonly number[]): Verdict {
   const earlier = values.slice(0, -1);
   const latest = values.at(-1);
   if (latest === undefined || earlier.length === 0) {
-    return { kind: "none" };
+    return { kind: 'none' };
   }
   const average = earlier.reduce((sum, value) => sum + value, 0) / earlier.length;
   if (average === 0) {
-    return { kind: "none" };
+    return { kind: 'none' };
   }
   const change = Math.round(((latest - average) / average) * 100);
   if (Math.abs(change) <= FLAT_PERCENT) {
-    return { kind: "flat", change };
+    return { kind: 'flat', change };
   }
-  return { kind: change > 0 ? "up" : "down", change };
+  return { kind: change > 0 ? 'up' : 'down', change };
 }

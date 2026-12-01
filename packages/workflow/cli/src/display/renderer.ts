@@ -1,25 +1,25 @@
-import process from "node:process";
-import { type Writable } from "node:stream";
+import process from 'node:process';
+import { type Writable } from 'node:stream';
 
-import { confirm, intro, isCancel, log, select, spinner } from "@clack/prompts";
+import { confirm, intro, isCancel, log, select, spinner } from '@clack/prompts';
 
-import { fill, type Messages } from "../config/index.js";
-import { promptCancelled } from "./cancellation.js";
-import { FACE_PAUSE_MS, Owl, type OwlFace, type OwlInput } from "./owl.js";
-import { Palette } from "./palette.js";
+import { fill, type Messages } from '../config/index.js';
+import { promptCancelled } from './cancellation.js';
+import { FACE_PAUSE_MS, Owl, type OwlFace, type OwlInput } from './owl.js';
+import { Palette } from './palette.js';
 import {
   MODE_INSTALL,
   MODE_UNINSTALL,
   type InstallSummary,
   type Mode,
   type UninstallReport,
-} from "./report.js";
-import { sanitize } from "./sanitize.js";
+} from './report.js';
+import { sanitize } from './sanitize.js';
 
 /** The terminal the renderer writes to and prompts on. */
 export type Output = NodeJS.WriteStream;
 
-const LIST_INDENT = "  ";
+const LIST_INDENT = '  ';
 
 /**
  * Writes the installer's output with @clack/prompts: the left-rail guide,
@@ -105,9 +105,9 @@ export class Renderer {
   installSummary(summary: InstallSummary): void {
     const failed = summary.failure !== undefined;
     if (failed) {
-      this.dispose("shocked");
+      this.dispose('shocked');
     } else {
-      this.owl?.finish("love", FACE_PAUSE_MS);
+      this.owl?.finish('love', FACE_PAUSE_MS);
     }
     summary.warnings.forEach((warning) => this.warn(warning));
     summary.lines.filter((line) => line.warning).forEach((line) => this.warn(line.text));
@@ -200,16 +200,16 @@ export class Renderer {
       return;
     }
     const lines = paths.map((path) => LIST_INDENT + sanitize(path));
-    log.message([this.palette.title(sanitize(heading)), ...lines].join("\n"), { output: this.output });
+    log.message([this.palette.title(sanitize(heading)), ...lines].join('\n'), { output: this.output });
   }
 
   /** Renders heading and the paths below it, or "" when there are none. */
   private pathList(heading: string, paths: readonly string[]): string {
     if (paths.length === 0) {
-      return "";
+      return '';
     }
     const lines = paths.map((path) => LIST_INDENT + sanitize(path));
-    return [this.palette.title(sanitize(heading)), ...lines].join("\n");
+    return [this.palette.title(sanitize(heading)), ...lines].join('\n');
   }
 
   private npmHint(packageName: string): string {

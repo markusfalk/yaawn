@@ -3,8 +3,8 @@ import {
   codexHome,
   codexRolloutsIn,
   newestCodexDayFolders,
-} from "./codex-rollout.js";
-import { forEachSafeLine } from "./peak.js";
+} from './codex-rollout.js';
+import { forEachSafeLine } from './peak.js';
 
 // Codex exposes its quota only as rate-limit snapshots on the token_count
 // events of its session rollouts: per window (primary, e.g. 5h; secondary,
@@ -32,13 +32,13 @@ const newestRolloutCount = 5;
 const minutesPerWeek = 7 * 24 * 60;
 
 function fieldsOf(value: unknown): Fields | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as Fields)
     : null;
 }
 
 const finiteNumber = (value: unknown): number | null =>
-  typeof value === "number" && Number.isFinite(value) ? value : null;
+  typeof value === 'number' && Number.isFinite(value) ? value : null;
 
 const positiveNumber = (value: unknown): number | null => {
   const number = finiteNumber(value);
@@ -76,8 +76,8 @@ function snapshotOf(line: string): QuotaSnapshot | null {
   }
   const payload = fieldsOf(event?.payload);
   const rateLimits = fieldsOf(payload?.rate_limits);
-  if (payload?.type !== "token_count" || rateLimits === null) return null;
-  const takenAt = typeof event?.timestamp === "string" ? Date.parse(event.timestamp) : NaN;
+  if (payload?.type !== 'token_count' || rateLimits === null) return null;
+  const takenAt = typeof event?.timestamp === 'string' ? Date.parse(event.timestamp) : NaN;
   const takenAtMs = Number.isNaN(takenAt) ? null : takenAt;
   const windows = [rateLimits.primary, rateLimits.secondary]
     .map((window) => quotaWindowOf(window, takenAtMs))
@@ -126,15 +126,15 @@ function effectiveResetMs(window: QuotaWindow, takenAtMs: number | null): number
 }
 
 function windowLabel(minutes: number | null): string {
-  if (minutes === null) return "a";
-  if (minutes === minutesPerWeek) return "the weekly";
+  if (minutes === null) return 'a';
+  if (minutes === minutesPerWeek) return 'the weekly';
   if (minutes % (24 * 60) === 0) return `the ${minutes / (24 * 60)}d`;
   if (minutes % 60 === 0) return `the ${minutes / 60}h`;
   return `the ${minutes}min`;
 }
 
 const shownTime = (atMs: number): string =>
-  new Date(atMs).toISOString().replace(/\.\d{3}Z$/, "Z");
+  new Date(atMs).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
 function warningFor(window: QuotaWindow, resetMs: number): string {
   const used = Math.min(100, Math.round(window.usedPercent));

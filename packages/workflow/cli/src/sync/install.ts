@@ -1,8 +1,8 @@
-import type { Config } from "../config/index.js";
-import { applySync, SyncApplyError, type SyncResult } from "./apply.js";
-import { type FileChangeInput, type FileChangeResult, type PlannedFileChange, planFileChanges, writeFileChanges } from "./changes.js";
-import { planSync, type SyncPlan } from "./plan.js";
-import { captureProjects, mergeProjects, type ProjectsCapture, type ProjectsResult } from "./projects.js";
+import type { Config } from '../config/index.js';
+import { applySync, SyncApplyError, type SyncResult } from './apply.js';
+import { type FileChangeInput, type FileChangeResult, type PlannedFileChange, planFileChanges, writeFileChanges } from './changes.js';
+import { planSync, type SyncPlan } from './plan.js';
+import { captureProjects, mergeProjects, type ProjectsCapture, type ProjectsResult } from './projects.js';
 
 /** What the user chose; the wizard's WizardResult satisfies it structurally. */
 export interface InstallInput {
@@ -28,11 +28,11 @@ export interface InstallResult {
   readonly changes: readonly FileChangeResult[];
 }
 
-export type InstallStage = "sync" | "projects" | "changes";
+export type InstallStage = 'sync' | 'projects' | 'changes';
 
 /** A failed install step; result holds what was done before the failure. */
 export class InstallError extends Error {
-  override readonly name = "InstallError";
+  override readonly name = 'InstallError';
 
   constructor(
     readonly stage: InstallStage,
@@ -73,14 +73,14 @@ export async function planInstall(
  * linking are left to the caller.
  */
 export async function applyInstall(config: Config, plan: InstallPlan): Promise<InstallResult> {
-  const sync = await runStage("sync", () => applySync(plan.sync), (error) => syncSoFar(plan, error));
+  const sync = await runStage('sync', () => applySync(plan.sync), (error) => syncSoFar(plan, error));
   const projects = await runStage(
-    "projects",
+    'projects',
     () => mergeProjects(config, plan.projectRoot, plan.capture, plan.projectNames),
     () => ({ sync, projects: NO_PROJECTS, changes: [] }),
   );
   const changes = await runStage(
-    "changes",
+    'changes',
     () => writeFileChanges(plan.projectRoot, plan.changes),
     () => ({ sync, projects, changes: [] }),
   );

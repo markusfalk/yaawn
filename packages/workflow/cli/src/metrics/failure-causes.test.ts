@@ -1,14 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from 'vitest';
 // The only place the CLI reads the payload: the run-metrics line is the contract between the two,
 // and this test keeps the cause ids on both sides of it in line. Production CLI code never imports from agents/.
 import {
   FAILURE_CAUSES as PAYLOAD_CAUSES,
   UNKNOWN_CAUSE as PAYLOAD_UNKNOWN_CAUSE,
-} from "../../../agents/skills/yaawn-implement/scripts/failure-causes.js";
-import { FAILURE_CAUSES } from "./failure-causes.js";
+} from '../../../agents/skills/yaawn-implement/scripts/failure-causes.js';
+import { FAILURE_CAUSES } from './failure-causes.js';
 
-describe("metrics: failure cause contract", () => {
-  it("holds exactly the cause ids the overnight run records", () => {
+describe('metrics: failure cause contract', () => {
+  it('holds exactly the cause ids the overnight run records', () => {
     expect(Object.keys(FAILURE_CAUSES).sort()).toEqual([...PAYLOAD_CAUSES].sort());
   });
 

@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect } from 'vitest';
 import {
   type Lane,
   allCompatibleGroups,
@@ -7,11 +7,11 @@ import {
   filesToChange,
   groupsOf,
   labelActions,
-} from "./groups.js";
-import type { Issue } from "../../../lib/yaawn-issues.js";
+} from './groups.js';
+import type { Issue } from '../../../lib/yaawn-issues.js';
 
 function planIssue(number: number, files: string[], blockedBy: number[] = []): Issue {
-  const bullets = files.map((file) => `- \`${file}\``).join("\n");
+  const bullets = files.map((file) => `- \`${file}\``).join('\n');
   return {
     number,
     title: `Plan ${number}`,
@@ -28,38 +28,38 @@ function lane(issue: number, files: string[], blockedBy: number[] = []): Lane {
 const isConflictFree = (issues: number[], graph: Map<number, Set<number>>): boolean =>
   issues.every((issue) => issues.every((other) => !graph.get(issue)?.has(other)));
 
-describe("conflictGraph", () => {
-  it("connects lanes that change the same file", () => {
-    const graph = conflictGraph([lane(1, ["src/a.ts"]), lane(2, ["./src/a.ts"])]);
+describe('conflictGraph', () => {
+  it('connects lanes that change the same file', () => {
+    const graph = conflictGraph([lane(1, ['src/a.ts']), lane(2, ['./src/a.ts'])]);
 
     expect(graph.get(1)?.has(2)).toBe(true);
   });
 
-  it("leaves lanes with disjoint files unconnected", () => {
-    const graph = conflictGraph([lane(1, ["src/a.ts"]), lane(2, ["src/b.ts"])]);
+  it('leaves lanes with disjoint files unconnected', () => {
+    const graph = conflictGraph([lane(1, ['src/a.ts']), lane(2, ['src/b.ts'])]);
 
     expect(graph.get(1)?.size).toBe(0);
   });
 
-  it("connects lanes that share a target issue", () => {
-    const shared = planIssue(5, ["src/shared.ts"]);
+  it('connects lanes that share a target issue', () => {
+    const shared = planIssue(5, ['src/shared.ts']);
     const lanes: Lane[] = [
-      { issue: 1, targets: [planIssue(1, ["src/a.ts"]), shared] },
-      { issue: 2, targets: [planIssue(2, ["src/b.ts"]), shared] },
+      { issue: 1, targets: [planIssue(1, ['src/a.ts']), shared] },
+      { issue: 2, targets: [planIssue(2, ['src/b.ts']), shared] },
     ];
 
     expect(conflictGraph(lanes).get(1)?.has(2)).toBe(true);
   });
 
-  it("connects a lane to the lane owning its native blocker", () => {
-    const graph = conflictGraph([lane(1, ["src/a.ts"], [2]), lane(2, ["src/b.ts"])]);
+  it('connects a lane to the lane owning its native blocker', () => {
+    const graph = conflictGraph([lane(1, ['src/a.ts'], [2]), lane(2, ['src/b.ts'])]);
 
     expect(graph.get(2)?.has(1)).toBe(true);
   });
 });
 
-describe("allCompatibleGroups", () => {
-  it("lists every maximal conflict-free set", () => {
+describe('allCompatibleGroups', () => {
+  it('lists every maximal conflict-free set', () => {
     const graph = new Map([
       [1, new Set([2])],
       [2, new Set([1])],
@@ -73,15 +73,15 @@ describe("allCompatibleGroups", () => {
   });
 });
 
-describe("assignGroups", () => {
+describe('assignGroups', () => {
   const lanes = [
-    lane(10, ["src/a.ts"]),
-    lane(20, ["src/a.ts"]),
-    lane(30, ["src/b.ts"]),
-    lane(40, ["src/b.ts", "src/c.ts"]),
+    lane(10, ['src/a.ts']),
+    lane(20, ['src/a.ts']),
+    lane(30, ['src/b.ts']),
+    lane(40, ['src/b.ts', 'src/c.ts']),
   ];
 
-  it("keeps every group free of conflicting lanes", () => {
+  it('keeps every group free of conflicting lanes', () => {
     const graph = conflictGraph(lanes);
 
     const groups = groupsOf(assignGroups(lanes));
@@ -89,24 +89,24 @@ describe("assignGroups", () => {
     expect(groups.every((group) => isConflictFree(group.issues, graph))).toBe(true);
   });
 
-  it("assigns every lane issue exactly one group", () => {
+  it('assigns every lane issue exactly one group', () => {
     const assignment = assignGroups(lanes);
 
     expect([...assignment.keys()].sort((a, b) => a - b)).toEqual([10, 20, 30, 40]);
   });
 
-  it("numbers groups 1..k without gaps", () => {
+  it('numbers groups 1..k without gaps', () => {
     const groupNumbers = new Set(assignGroups(lanes).values());
 
     expect([...groupNumbers].sort((a, b) => a - b)).toEqual([1, 2]);
   });
 
-  it("keeps compatible lanes together when maximal sets overlap", () => {
+  it('keeps compatible lanes together when maximal sets overlap', () => {
     const pathLanes = [
-      lane(1, ["src/a.ts"]),
-      lane(2, ["src/a.ts", "src/b.ts"]),
-      lane(3, ["src/b.ts", "src/c.ts"]),
-      lane(4, ["src/c.ts"]),
+      lane(1, ['src/a.ts']),
+      lane(2, ['src/a.ts', 'src/b.ts']),
+      lane(3, ['src/b.ts', 'src/c.ts']),
+      lane(4, ['src/c.ts']),
     ];
 
     expect(groupsOf(assignGroups(pathLanes))).toEqual([
@@ -115,12 +115,12 @@ describe("assignGroups", () => {
     ]);
   });
 
-  it("numbers the larger group first even when it holds higher issue numbers", () => {
+  it('numbers the larger group first even when it holds higher issue numbers', () => {
     const starLanes = [
-      lane(1, ["src/a.ts", "src/b.ts", "src/c.ts"]),
-      lane(2, ["src/a.ts"]),
-      lane(3, ["src/b.ts"]),
-      lane(4, ["src/c.ts"]),
+      lane(1, ['src/a.ts', 'src/b.ts', 'src/c.ts']),
+      lane(2, ['src/a.ts']),
+      lane(3, ['src/b.ts']),
+      lane(4, ['src/c.ts']),
     ];
 
     expect(groupsOf(assignGroups(starLanes))).toEqual([
@@ -129,8 +129,8 @@ describe("assignGroups", () => {
     ]);
   });
 
-  it("breaks equal-size ties by the smallest member issue", () => {
-    const pairLanes = [lane(3, ["src/a.ts"]), lane(1, ["src/a.ts"]), lane(2, ["src/a.ts"])];
+  it('breaks equal-size ties by the smallest member issue', () => {
+    const pairLanes = [lane(3, ['src/a.ts']), lane(1, ['src/a.ts']), lane(2, ['src/a.ts'])];
 
     expect(groupsOf(assignGroups(pairLanes))).toEqual([
       { number: 1, issues: [1] },
@@ -139,86 +139,86 @@ describe("assignGroups", () => {
     ]);
   });
 
-  it("produces the same assignment regardless of lane order", () => {
+  it('produces the same assignment regardless of lane order', () => {
     const reversed = [...lanes].reverse();
 
     expect(assignGroups(reversed)).toEqual(assignGroups(lanes));
   });
 });
 
-describe("labelActions", () => {
-  it("removes wrong group labels and adds the correct one", () => {
-    const labels = new Map([[1, ["bug", "Yaawn: implementation-group-1", "Yaawn: implementation-group-3"]]]);
+describe('labelActions', () => {
+  it('removes wrong group labels and adds the correct one', () => {
+    const labels = new Map([[1, ['bug', 'Yaawn: implementation-group-1', 'Yaawn: implementation-group-3']]]);
 
     expect(labelActions(new Map([[1, 2]]), labels)).toEqual([
-      { issue: 1, label: "Yaawn: implementation-group-1", kind: "remove" },
-      { issue: 1, label: "Yaawn: implementation-group-3", kind: "remove" },
-      { issue: 1, label: "Yaawn: implementation-group-2", kind: "add" },
+      { issue: 1, label: 'Yaawn: implementation-group-1', kind: 'remove' },
+      { issue: 1, label: 'Yaawn: implementation-group-3', kind: 'remove' },
+      { issue: 1, label: 'Yaawn: implementation-group-2', kind: 'add' },
     ]);
   });
 
-  it("does nothing when the issue already carries only the correct label", () => {
-    const labels = new Map([[1, ["bug", "Yaawn: implementation-group-2"]]]);
+  it('does nothing when the issue already carries only the correct label', () => {
+    const labels = new Map([[1, ['bug', 'Yaawn: implementation-group-2']]]);
 
     expect(labelActions(new Map([[1, 2]]), labels)).toEqual([]);
   });
 
-  it("only removes extra labels when the correct one is present", () => {
-    const labels = new Map([[1, ["Yaawn: implementation-group-2", "Yaawn: implementation-group-5"]]]);
+  it('only removes extra labels when the correct one is present', () => {
+    const labels = new Map([[1, ['Yaawn: implementation-group-2', 'Yaawn: implementation-group-5']]]);
 
     expect(labelActions(new Map([[1, 2]]), labels)).toEqual([
-      { issue: 1, label: "Yaawn: implementation-group-5", kind: "remove" },
+      { issue: 1, label: 'Yaawn: implementation-group-5', kind: 'remove' },
     ]);
   });
 
-  it("adds the label to an issue without any known labels", () => {
+  it('adds the label to an issue without any known labels', () => {
     expect(labelActions(new Map([[7, 1]]), new Map())).toEqual([
-      { issue: 7, label: "Yaawn: implementation-group-1", kind: "add" },
+      { issue: 7, label: 'Yaawn: implementation-group-1', kind: 'add' },
     ]);
   });
 });
 
-describe("filesToChange", () => {
+describe('filesToChange', () => {
   const issueWithBody = (body: string): Issue => ({ ...planIssue(1, []), body });
 
-  it("ignores an inline mention of the heading in prose", () => {
+  it('ignores an inline mention of the heading in prose', () => {
     const body = [
-      "List the paths under the ### Files to Change heading below.",
-      "",
-      "### Files to Change",
-      "",
-      "- `src/real.ts`",
-      "",
-      "### Next",
-    ].join("\n");
+      'List the paths under the ### Files to Change heading below.',
+      '',
+      '### Files to Change',
+      '',
+      '- `src/real.ts`',
+      '',
+      '### Next',
+    ].join('\n');
 
-    expect(filesToChange(issueWithBody(body)).files).toEqual(["src/real.ts"]);
+    expect(filesToChange(issueWithBody(body)).files).toEqual(['src/real.ts']);
   });
 
-  it("ignores the heading inside a code fence", () => {
+  it('ignores the heading inside a code fence', () => {
     const body = [
-      "```markdown",
-      "### Files to Change",
-      "",
-      "- `src/fake.ts`",
-      "```",
-      "",
-      "### Files to Change",
-      "",
-      "- `src/real.ts`",
-    ].join("\n");
+      '```markdown',
+      '### Files to Change',
+      '',
+      '- `src/fake.ts`',
+      '```',
+      '',
+      '### Files to Change',
+      '',
+      '- `src/real.ts`',
+    ].join('\n');
 
-    expect(filesToChange(issueWithBody(body))).toEqual({ files: ["src/real.ts"], invalid: [] });
+    expect(filesToChange(issueWithBody(body))).toEqual({ files: ['src/real.ts'], invalid: [] });
   });
 
-  it("reads the section under a standalone heading", () => {
-    const body = "### Files to Change\n\n- `src/a.ts`\n- `src/b.ts`\n\n## Notes\n\n- `src/not.ts`\n";
+  it('reads the section under a standalone heading', () => {
+    const body = '### Files to Change\n\n- `src/a.ts`\n- `src/b.ts`\n\n## Notes\n\n- `src/not.ts`\n';
 
-    expect(filesToChange(issueWithBody(body))).toEqual({ files: ["src/a.ts", "src/b.ts"], invalid: [] });
+    expect(filesToChange(issueWithBody(body))).toEqual({ files: ['src/a.ts', 'src/b.ts'], invalid: [] });
   });
 
-  it("finds no files when the heading is only mentioned inline", () => {
-    const body = "Fill in ### Files to Change later.\n\n- `src/a.ts`\n";
+  it('finds no files when the heading is only mentioned inline', () => {
+    const body = 'Fill in ### Files to Change later.\n\n- `src/a.ts`\n';
 
     expect(filesToChange(issueWithBody(body)).files).toEqual([]);
   });

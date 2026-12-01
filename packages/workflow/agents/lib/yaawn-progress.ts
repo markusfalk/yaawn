@@ -7,13 +7,13 @@ const uncheckedStepPattern = /^\s*- \[ \] (.*)$/;
 const checkedStepPattern = /^\s*- \[x\]/;
 
 export function progressLines(progressLog: string): string[] {
-  return progressLog.replace(/\r\n/g, "\n").split("\n");
+  return progressLog.replace(/\r\n/g, '\n').split('\n');
 }
 
 export function parseUncheckedSteps(progressLog: string): string[] {
   return progressLines(progressLog)
     .map((line) => uncheckedStepPattern.exec(line)?.[1].trim())
-    .filter((step): step is string => step !== undefined && step !== "");
+    .filter((step): step is string => step !== undefined && step !== '');
 }
 
 export function checkedStepCount(progressLog: string): number {

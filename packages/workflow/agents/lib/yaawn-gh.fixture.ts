@@ -4,8 +4,8 @@ type GhMock = {
 };
 
 const editLabels = (labels: string[], flag: string, value: string): void => {
-  if (flag === "--add-label" && !labels.includes(value)) labels.push(value);
-  if (flag === "--remove-label") labels.splice(labels.indexOf(value), 1);
+  if (flag === '--add-label' && !labels.includes(value)) labels.push(value);
+  if (flag === '--remove-label') labels.splice(labels.indexOf(value), 1);
 };
 
 // A fake GitHub repository where every label exists (label list echoes the
@@ -14,11 +14,11 @@ const editLabels = (labels: string[], flag: string, value: string): void => {
 // an empty line. Returns the issue's live labels.
 export const fakeIssue = (gh: GhMock, labels: string[]): string[] => {
   gh.mockImplementation(async (args) => {
-    const [command, action, , flag = "", value = ""] = args;
-    if (command === "label" && action === "list") return `${args[3]}\n`;
-    if (command === "issue" && action === "view" && value === "labels") return labels.join("\n");
-    if (command === "issue" && action === "edit") editLabels(labels, flag, value);
-    return "";
+    const [command, action, , flag = '', value = ''] = args;
+    if (command === 'label' && action === 'list') return `${args[3]}\n`;
+    if (command === 'issue' && action === 'view' && value === 'labels') return labels.join('\n');
+    if (command === 'issue' && action === 'edit') editLabels(labels, flag, value);
+    return '';
   });
   return labels;
 };

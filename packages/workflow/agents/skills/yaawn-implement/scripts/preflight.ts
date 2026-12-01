@@ -1,52 +1,52 @@
-import { existsSync } from "node:fs";
-import { createInterface as createPrompt } from "node:readline/promises";
-import type { AgentName } from "../../../lib/yaawn-agents.js";
-import { succeeds } from "../../../lib/yaawn-gh.js";
-import { type Issue } from "../../../lib/yaawn-issues.js";
-import { stateLabelFor } from "../../../lib/yaawn-labels.js";
+import { existsSync } from 'node:fs';
+import { createInterface as createPrompt } from 'node:readline/promises';
+import type { AgentName } from '../../../lib/yaawn-agents.js';
+import { succeeds } from '../../../lib/yaawn-gh.js';
+import { type Issue } from '../../../lib/yaawn-issues.js';
+import { stateLabelFor } from '../../../lib/yaawn-labels.js';
 import {
   blockedUpdateReason,
   describeMainCopyState,
   fetchMainCopy,
   type MainCopyCheck,
-} from "../../../lib/yaawn-main-copy-sync.js";
-import { isBareLayout } from "../../../lib/yaawn-porcelain.js";
-import { isPrototype } from "../../../lib/yaawn-worktree-names.js";
+} from '../../../lib/yaawn-main-copy-sync.js';
+import { isBareLayout } from '../../../lib/yaawn-porcelain.js';
+import { isPrototype } from '../../../lib/yaawn-worktree-names.js';
 import {
   bareLayoutRequired,
   registeredWorktrees,
   uncommittedChanges,
-} from "../../../lib/yaawn-worktrees.js";
-import { activeRunFailures, otherActiveRuns, output } from "./active-runs.js";
+} from '../../../lib/yaawn-worktrees.js';
+import { activeRunFailures, otherActiveRuns, output } from './active-runs.js';
 import {
   type SessionKind,
   type StageAgentsRead,
   agentToolFailure,
   readStageAgents,
   stagesByAgent,
-} from "./agent.js";
+} from './agent.js';
 import {
   antigravityEffortWarnings,
   antigravityWarnings,
-} from "./antigravity-warnings.js";
-import { codexQuotaWarnings } from "./codex-quota.js";
-import { implementationGroups } from "./group-labels.js";
-import { filesToChange, filesToChangeHeading } from "./groups.js";
-import { detectKeepAwakeTool, noKeepAwakeToolMessage } from "./keep-awake.js";
+} from './antigravity-warnings.js';
+import { codexQuotaWarnings } from './codex-quota.js';
+import { implementationGroups } from './group-labels.js';
+import { filesToChange, filesToChangeHeading } from './groups.js';
+import { detectKeepAwakeTool, noKeepAwakeToolMessage } from './keep-awake.js';
 import {
   crossLaneConflicts,
   printCompatibleSuggestion,
-} from "./lane-conflicts.js";
-import { printBlocked, printFailures } from "./lane-output.js";
+} from './lane-conflicts.js';
+import { printBlocked, printFailures } from './lane-output.js';
 import {
   type TitledLane,
   laneWorktreeAndBranchFor,
   lookup,
   resolveLanes,
-} from "./lanes.js";
-import type { LaunchRequest } from "./launch-request.js";
-import { leftoverSessionsCleared } from "./leftover-sessions.js";
-import { issueFailures } from "./targets.js";
+} from './lanes.js';
+import type { LaunchRequest } from './launch-request.js';
+import { leftoverSessionsCleared } from './leftover-sessions.js';
+import { issueFailures } from './targets.js';
 
 // The pre-flight: every check a launch must pass before a lane starts.
 
@@ -68,7 +68,7 @@ async function toolFailure(
 const isFailure = (failure: string | null): failure is string => failure !== null;
 
 const stagesLabel = (stages: SessionKind[]): string =>
-  `${stages.join(", ")} stage${stages.length === 1 ? "" : "s"}`;
+  `${stages.join(', ')} stage${stages.length === 1 ? '' : 's'}`;
 
 // One check per distinct agent, with the auth smoke the stage starts skip; a
 // failure names every stage saved for it.
@@ -85,9 +85,9 @@ async function stageAgentFailures(stageAgents: StageAgentsRead): Promise<string[
 
 async function toolFailures(stageAgents: StageAgentsRead): Promise<string[]> {
   const [gh, agents, worktree] = await Promise.all([
-    toolFailure("gh not authenticated", "gh", ["auth", "status"]),
+    toolFailure('gh not authenticated', 'gh', ['auth', 'status']),
     stageAgentFailures(stageAgents),
-    toolFailure("git worktree not available", "git", ["worktree", "list"]),
+    toolFailure('git worktree not available', 'git', ['worktree', 'list']),
   ]);
   const keepAwake = detectKeepAwakeTool() === undefined ? noKeepAwakeToolMessage : null;
   return [gh, ...agents, keepAwake, worktree].filter(isFailure);
@@ -99,8 +99,8 @@ async function printAgentWarnings(stageAgents: StageAgentsRead): Promise<void> {
   const agents = stageAgents.ok
     ? stagesByAgent(stageAgents.agents)
     : new Map<AgentName, SessionKind[]>();
-  const codex = agents.has("codex") ? codexQuotaWarnings() : [];
-  const antigravityStages = agents.get("antigravity");
+  const codex = agents.has('codex') ? codexQuotaWarnings() : [];
+  const antigravityStages = agents.get('antigravity');
   const antigravity =
     antigravityStages === undefined
       ? []
@@ -118,7 +118,7 @@ function filesFailures(issue: Issue): string[] {
   }
   if (invalid.length > 0) {
     failures.push(
-      `#${issue.number} ### ${filesToChangeHeading} entries that are not repo-relative paths: ${invalid.join(", ")}`,
+      `#${issue.number} ### ${filesToChangeHeading} entries that are not repo-relative paths: ${invalid.join(', ')}`,
     );
   }
   return failures;
@@ -128,9 +128,9 @@ function filesFailures(issue: Issue): string[] {
 // that has not adopted it fails before any worktree is created.
 async function bareLayoutFailures(): Promise<string[]> {
   const layout = await lookup(
-    output("git", ["worktree", "list", "--porcelain"]).then(isBareLayout),
+    output('git', ['worktree', 'list', '--porcelain']).then(isBareLayout),
     false,
-    "could not read the git worktree layout",
+    'could not read the git worktree layout',
   );
   if (layout.failures.length > 0) return layout.failures;
   return layout.value
@@ -142,8 +142,8 @@ async function bareLayoutFailures(): Promise<string[]> {
 function mainCopyFailures(check: MainCopyCheck, changes: string): string[] {
   if (!check.ok) return [check.reason];
   const { state } = check;
-  if (state.kind === "diverged") return [describeMainCopyState(state)];
-  return state.kind === "behind" && changes.trim()
+  if (state.kind === 'diverged') return [describeMainCopyState(state)];
+  return state.kind === 'behind' && changes.trim()
     ? [blockedUpdateReason(state.behind)]
     : [];
 }
@@ -168,7 +168,7 @@ function laneFailures(lane: TitledLane): string[] {
 // One line per lane; the worktree path and branch print only when something
 // fails, so a clean launch stays at one short line per lane.
 function laneLine(lane: TitledLane, failed: boolean): string {
-  const prototype = isPrototype(lane.labels) ? " (prototype)" : "";
+  const prototype = isPrototype(lane.labels) ? ' (prototype)' : '';
   if (!failed) return `#${lane.issue} — ${lane.title}${prototype}`;
   const { path: worktree, branch } = laneWorktreeAndBranchFor(lane);
   return `#${lane.issue} — ${lane.title}${prototype} — worktree ${worktree}, branch ${branch}`;
@@ -181,7 +181,7 @@ function printLanes(
   failed: boolean,
 ): void {
   const limit =
-    maxParallel === null ? "all at once" : `at most ${maxParallel} at once`;
+    maxParallel === null ? 'all at once' : `at most ${maxParallel} at once`;
   console.log(`mode: parallel lanes (${limit}, one worktree each)`);
   lanes.forEach((lane) => console.log(laneLine(lane, failed)));
 }
@@ -192,8 +192,8 @@ async function parallelChecks(stageAgents: StageAgentsRead) {
     toolFailures(stageAgents),
     bareLayoutFailures(),
     fetchMainCopy(),
-    lookup(otherActiveRuns(), [], "could not check for active overnight runs"),
-    lookup(uncommittedChanges(), "", "could not list uncommitted changes"),
+    lookup(otherActiveRuns(), [], 'could not check for active overnight runs'),
+    lookup(uncommittedChanges(), '', 'could not list uncommitted changes'),
   ]);
   return { tools, layout, mainCopy, activeRuns, changes };
 }
@@ -224,8 +224,8 @@ async function launchableLanes(
   if (resolved.value.length > 0) return resolved.value;
   printFailures([
     blocked.length > 0
-      ? "nothing to launch: every issue is blocked by an open issue"
-      : `nothing to implement: no open issue is labelled "${stateLabelFor("implement")}" and assigned to you`,
+      ? 'nothing to launch: every issue is blocked by an open issue'
+      : `nothing to implement: no open issue is labelled "${stateLabelFor('implement')}" and assigned to you`,
   ]);
   return null;
 }
@@ -284,13 +284,13 @@ export async function checkedLanes(
 async function confirmedUncommittedChanges(): Promise<boolean> {
   if (!process.stdin.isTTY) {
     console.log(
-      "uncommitted changes in the main copy — no terminal to confirm; not continuing. Confirm with the human (or commit the changes) before launching",
+      'uncommitted changes in the main copy — no terminal to confirm; not continuing. Confirm with the human (or commit the changes) before launching',
     );
     return false;
   }
   const prompt = createPrompt({ input: process.stdin, output: process.stdout });
   try {
-    const answer = await prompt.question("continue anyway? [y/N] ");
+    const answer = await prompt.question('continue anyway? [y/N] ');
     return /^y(es)?$/i.test(answer.trim());
   } finally {
     prompt.close();

@@ -1,15 +1,15 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { TokenCount } from "../../../lib/yaawn-tokens.js";
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TokenCount } from '../../../lib/yaawn-tokens.js';
 import {
   type VerifyOvernightRecord,
   stepStatesPath,
   verifyOvernightPath,
-} from "../../../lib/yaawn-verification.js";
-import { type LaneSession, laneMetricsPath } from "./metrics.js";
+} from '../../../lib/yaawn-verification.js';
+import { type LaneSession, laneMetricsPath } from './metrics.js';
 import {
   laneFailure,
   outOfIssueLines,
@@ -17,16 +17,16 @@ import {
   runLines,
   targetCause,
   targetResult,
-} from "./run-result.js";
-import { writeReviewState } from "./review-state.js";
-import type { StageProgress, StageStatus } from "./stage-progress.js";
-import type { Stage } from "./stages.js";
-import type { RunOutcome } from "./target-run.js";
-import { laneResultPath } from "./targets.js";
-import type { Blocker } from "./unblock.js";
-import { stageAgentsProject } from "./stage-agents.fixture.js";
+} from './run-result.js';
+import { writeReviewState } from './review-state.js';
+import type { StageProgress, StageStatus } from './stage-progress.js';
+import type { Stage } from './stages.js';
+import type { RunOutcome } from './target-run.js';
+import { laneResultPath } from './targets.js';
+import type { Blocker } from './unblock.js';
+import { stageAgentsProject } from './stage-agents.fixture.js';
 
-const passed: StageStatus = { ran: true, outcome: "passed" };
+const passed: StageStatus = { ran: true, outcome: 'passed' };
 
 const progressOf = (
   overrides: Partial<Record<Stage, StageStatus>> = {},
@@ -46,74 +46,74 @@ const progressOf = (
 // is aligned; the padding rules are locked literally in yaawn-markdown.test.ts
 // and stage-overview.test.ts.
 const allPassedTable = [
-  "## Stages",
-  "",
-  "| Stage      | State  | Agent | Time | Tokens |",
-  "| ---------- | ------ | ----- | ---- | ------ |",
-  "| implement  | passed | —     | —    | —      |",
-  "| summarize  | passed | —     | —    | —      |",
-  "| review     | passed | —     | —    | —      |",
-  "| fix        | passed | —     | —    | —      |",
-  "| verify     | passed | —     | —    | —      |",
-  "| lane total | —      | —     | —    | —      |",
+  '## Stages',
+  '',
+  '| Stage      | State  | Agent | Time | Tokens |',
+  '| ---------- | ------ | ----- | ---- | ------ |',
+  '| implement  | passed | —     | —    | —      |',
+  '| summarize  | passed | —     | —    | —      |',
+  '| review     | passed | —     | —    | —      |',
+  '| fix        | passed | —     | —    | —      |',
+  '| verify     | passed | —     | —    | —      |',
+  '| lane total | —      | —     | —    | —      |',
 ];
 
-describe("stage overview in the result", () => {
+describe('stage overview in the result', () => {
   let dir: string;
   let previousCwd: string;
 
   const reviewReport = [
-    "# Review: #96",
-    "",
-    "## Verdict",
-    "",
-    "blocking: 1",
-    "findings: 3",
-    "",
-    "Assessed.",
-    "",
-    "## Blocking findings",
-    "",
-    "### 1. Missing guard",
-    "",
-    "- **Perspective:** Correctness & robustness",
-    "- **Cycle:** 1",
-    "- **Severity:** blocking",
-    "- **Action:** unresolved — not applied — out of scope",
-    "",
-    "## Non-blocking findings",
-    "",
-    "### 2. Naming",
-    "",
-    "- **Perspective:** Maintainability & clean code",
-    "- **Cycle:** 1",
-    "- **Severity:** non-blocking",
-    "- **Action:** fixed — renamed the variable",
-    "",
-    "### 3. Comment",
-    "",
-    "- **Perspective:** Maintainability & clean code",
-    "- **Cycle:** 1",
-    "- **Severity:** non-blocking",
-    "",
-  ].join("\n");
+    '# Review: #96',
+    '',
+    '## Verdict',
+    '',
+    'blocking: 1',
+    'findings: 3',
+    '',
+    'Assessed.',
+    '',
+    '## Blocking findings',
+    '',
+    '### 1. Missing guard',
+    '',
+    '- **Perspective:** Correctness & robustness',
+    '- **Cycle:** 1',
+    '- **Severity:** blocking',
+    '- **Action:** unresolved — not applied — out of scope',
+    '',
+    '## Non-blocking findings',
+    '',
+    '### 2. Naming',
+    '',
+    '- **Perspective:** Maintainability & clean code',
+    '- **Cycle:** 1',
+    '- **Severity:** non-blocking',
+    '- **Action:** fixed — renamed the variable',
+    '',
+    '### 3. Comment',
+    '',
+    '- **Perspective:** Maintainability & clean code',
+    '- **Cycle:** 1',
+    '- **Severity:** non-blocking',
+    '',
+  ].join('\n');
 
   const writeVerify = (steps: string[]): void => {
     const record: VerifyOvernightRecord = {
-      outcome: "passed",
-      fingerprint: "abc123",
-      commands: ["npm test", "npm run lint", "npm run build"],
-      finishedAt: "2026-01-01T00:00:00.000Z",
+      outcome: 'passed',
+      fingerprint: 'abc123',
+      commands: ['npm test', 'npm run lint', 'npm run build'],
+      finishedAt: '2026-01-01T00:00:00.000Z',
     };
     writeFileSync(verifyOvernightPath(96), JSON.stringify(record));
-    writeFileSync(stepStatesPath(96), steps.map((step) => `${step}\n`).join(""));
+    writeFileSync(stepStatesPath(96), steps.map((step) => `${step}\n`).join(''));
   };
 
   beforeEach(() => {
     previousCwd = process.cwd();
-    dir = mkdtempSync(path.join(tmpdir(), "yaawn-result-"));
+    dir = mkdtempSync(path.join(tmpdir(), 'yaawn-result-'));
     process.chdir(dir);
-    mkdirSync(".yaawn/plans", { recursive: true });
+    mkdirSync('.yaawn/plans', { recursive: true });
   });
 
   afterEach(() => {
@@ -121,49 +121,49 @@ describe("stage overview in the result", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("shows the header, the summary verbatim, and one row per stage for a done target", () => {
-    const summary = "# Summary: #96 — t\n\nOne gist line.";
-    writeFileSync(".yaawn/plans/yaawn-96-summary.md", `${summary}\n`);
+  it('shows the header, the summary verbatim, and one row per stage for a done target', () => {
+    const summary = '# Summary: #96 — t\n\nOne gist line.';
+    writeFileSync('.yaawn/plans/yaawn-96-summary.md', `${summary}\n`);
 
-    expect(targetResult(96, "done")).toBe(
-      ["#96 done", summary, "", ...allPassedTable].join("\n"),
+    expect(targetResult(96, 'done')).toBe(
+      ['#96 done', summary, '', ...allPassedTable].join('\n'),
     );
   });
 
-  it("folds the review and verification results into the table instead of one-liners", () => {
-    const summary = "# Summary: #96 — t\n\nOne gist line.";
-    writeFileSync(".yaawn/plans/yaawn-96-summary.md", `${summary}\n`);
-    writeFileSync(".yaawn/plans/yaawn-96-review.md", reviewReport);
-    writeVerify(["step-1 passed", "step-2 passed", "step-3 passed"]);
+  it('folds the review and verification results into the table instead of one-liners', () => {
+    const summary = '# Summary: #96 — t\n\nOne gist line.';
+    writeFileSync('.yaawn/plans/yaawn-96-summary.md', `${summary}\n`);
+    writeFileSync('.yaawn/plans/yaawn-96-review.md', reviewReport);
+    writeVerify(['step-1 passed', 'step-2 passed', 'step-3 passed']);
 
-    const result = targetResult(96, "done", { progress: progressOf() });
+    const result = targetResult(96, 'done', { progress: progressOf() });
 
     expect(result).not.toMatch(/^(review|verification):/m);
     expect(result).toBe(
       [
-        "#96 done",
+        '#96 done',
         summary,
-        "",
-        "## Stages",
-        "",
-        "| Stage      | State                                                                                                          | Agent | Time | Tokens |",
-        "| ---------- | -------------------------------------------------------------------------------------------------------------- | ----- | ---- | ------ |",
-        "| implement  | passed                                                                                                         | —     | —    | —      |",
-        "| summarize  | passed                                                                                                         | —     | —    | —      |",
-        "| review     | failed — 3 finding(s), 1 blocking; unresolved: Missing guard (not applied — out of scope); Comment (not fixed) | —     | —    | —      |",
-        "| fix        | failed — 2 unresolved                                                                                          | —     | —    | —      |",
-        "| verify     | passed — 3/3 commands passed                                                                                   | —     | —    | —      |",
-        "| lane total | —                                                                                                              | —     | —    | —      |",
-      ].join("\n"),
+        '',
+        '## Stages',
+        '',
+        '| Stage      | State                                                                                                          | Agent | Time | Tokens |',
+        '| ---------- | -------------------------------------------------------------------------------------------------------------- | ----- | ---- | ------ |',
+        '| implement  | passed                                                                                                         | —     | —    | —      |',
+        '| summarize  | passed                                                                                                         | —     | —    | —      |',
+        '| review     | failed — 3 finding(s), 1 blocking; unresolved: Missing guard (not applied — out of scope); Comment (not fixed) | —     | —    | —      |',
+        '| fix        | failed — 2 unresolved                                                                                          | —     | —    | —      |',
+        '| verify     | passed — 3/3 commands passed                                                                                   | —     | —    | —      |',
+        '| lane total | —                                                                                                              | —     | —    | —      |',
+      ].join('\n'),
     );
   });
 
-  it("appends the review perspectives section after the stage overview", () => {
+  it('appends the review perspectives section after the stage overview', () => {
     // Only correctness is switched on, so the others took no turn. The
     // settings are read from the main copy on main.
-    execFileSync("git", ["init", "-q", "-b", "main"], { stdio: "ignore" });
+    execFileSync('git', ['init', '-q', '-b', 'main'], { stdio: 'ignore' });
     writeFileSync(
-      ".yaawn/yaawn-settings.json",
+      '.yaawn/yaawn-settings.json',
       JSON.stringify({
         reviewPerspectives: {
           security: false,
@@ -180,9 +180,9 @@ describe("stage overview in the result", () => {
       cycle: 1,
       turns: [
         {
-          perspective: "correctness",
+          perspective: 'correctness',
           cycle: 1,
-          state: "reviewed",
+          state: 'reviewed',
           parts: 1,
           blocking: 0,
           nonBlocking: 0,
@@ -191,36 +191,36 @@ describe("stage overview in the result", () => {
           numbers: [],
           blockingNumbers: [],
           fixLinesBefore: [],
-          snapshot: "a".repeat(64),
+          snapshot: 'a'.repeat(64),
           finished: true,
         },
       ],
-      end: { ending: { kind: "clean" }, cyclesRun: 1, findingsRaised: false },
+      end: { ending: { kind: 'clean' }, cyclesRun: 1, findingsRaised: false },
     });
 
-    expect(targetResult(96, "done").split("\n").slice(1)).toEqual([
-      "",
+    expect(targetResult(96, 'done').split('\n').slice(1)).toEqual([
+      '',
       ...allPassedTable,
-      "",
-      "## Review perspectives",
-      "",
-      "| Perspective                  | Cycle 1      | Agent | Time | Tokens |",
-      "| ---------------------------- | ------------ | ----- | ---- | ------ |",
-      "| Correctness & robustness     | no findings  | —     | —    | —      |",
-      "| Security & privacy           | switched off | —     | —    | —      |",
-      "| API & contract design        | switched off | —     | —    | —      |",
-      "| Performance & scalability    | switched off | —     | —    | —      |",
-      "| Accessibility                | switched off | —     | —    | —      |",
-      "| Maintainability & clean code | switched off | —     | —    | —      |",
-      "",
-      "Review ended: clean (1 of 1 cycle(s) run)",
+      '',
+      '## Review perspectives',
+      '',
+      '| Perspective                  | Cycle 1      | Agent | Time | Tokens |',
+      '| ---------------------------- | ------------ | ----- | ---- | ------ |',
+      '| Correctness & robustness     | no findings  | —     | —    | —      |',
+      '| Security & privacy           | switched off | —     | —    | —      |',
+      '| API & contract design        | switched off | —     | —    | —      |',
+      '| Performance & scalability    | switched off | —     | —    | —      |',
+      '| Accessibility                | switched off | —     | —    | —      |',
+      '| Maintainability & clean code | switched off | —     | —    | —      |',
+      '',
+      'Review ended: clean (1 of 1 cycle(s) run)',
     ]);
   });
 
-  it("still renders every stage row without a summary file", () => {
+  it('still renders every stage row without a summary file', () => {
     const prototype: StageStatus = {
       ran: false,
-      reason: "prototypes skip review, fix, and verify",
+      reason: 'prototypes skip review, fix, and verify',
     };
     const progress = progressOf({
       review: prototype,
@@ -228,58 +228,58 @@ describe("stage overview in the result", () => {
       verify: prototype,
     });
 
-    expect(targetResult(96, "done", { progress })).toBe(
+    expect(targetResult(96, 'done', { progress })).toBe(
       [
-        "#96 done",
-        "",
-        "## Stages",
-        "",
-        "| Stage      | State                                             | Agent | Time | Tokens |",
-        "| ---------- | ------------------------------------------------- | ----- | ---- | ------ |",
-        "| implement  | passed                                            | —     | —    | —      |",
-        "| summarize  | unreadable — summary file missing or malformed    | —     | —    | —      |",
-        "| review     | not run — prototypes skip review, fix, and verify | —     | —    | —      |",
-        "| fix        | not run — prototypes skip review, fix, and verify | —     | —    | —      |",
-        "| verify     | not run — prototypes skip review, fix, and verify | —     | —    | —      |",
-        "| lane total | —                                                 | —     | —    | —      |",
-      ].join("\n"),
+        '#96 done',
+        '',
+        '## Stages',
+        '',
+        '| Stage      | State                                             | Agent | Time | Tokens |',
+        '| ---------- | ------------------------------------------------- | ----- | ---- | ------ |',
+        '| implement  | passed                                            | —     | —    | —      |',
+        '| summarize  | unreadable — summary file missing or malformed    | —     | —    | —      |',
+        '| review     | not run — prototypes skip review, fix, and verify | —     | —    | —      |',
+        '| fix        | not run — prototypes skip review, fix, and verify | —     | —    | —      |',
+        '| verify     | not run — prototypes skip review, fix, and verify | —     | —    | —      |',
+        '| lane total | —                                                 | —     | —    | —      |',
+      ].join('\n'),
     );
   });
 });
 
-describe("result layout", () => {
+describe('result layout', () => {
   let dir: string;
   let previousCwd: string;
 
-  const summary = "# Summary: #96 — t\n\nOne gist line.";
-  const giveUp = "**To unblock:** plan step 3 is still unchecked — finish it by hand, then relaunch the lane";
-  const expiredLogin = "**To unblock:** claude login expired — re-authentication needed: run `claude auth login` on this machine, then relaunch the run";
+  const summary = '# Summary: #96 — t\n\nOne gist line.';
+  const giveUp = '**To unblock:** plan step 3 is still unchecked — finish it by hand, then relaunch the lane';
+  const expiredLogin = '**To unblock:** claude login expired — re-authentication needed: run `claude auth login` on this machine, then relaunch the run';
   const prototypeNote =
-    "prototype: the branch is never merged and no pull request is opened — run /yaawn-extract-learnings 96";
-  const repairLine = "Also repaired outside this issue: fixed a flaky clock test";
+    'prototype: the branch is never merged and no pull request is opened — run /yaawn-extract-learnings 96';
+  const repairLine = 'Also repaired outside this issue: fixed a flaky clock test';
 
   const laneFailed: StageStatus = {
     ran: false,
-    reason: "lane failed in implement",
+    reason: 'lane failed in implement',
   };
   const failedInImplement = progressOf({
-    implement: { ran: true, outcome: "failed" },
+    implement: { ran: true, outcome: 'failed' },
     summarize: laneFailed,
     review: laneFailed,
     fix: laneFailed,
     verify: laneFailed,
   });
   const failedInImplementTable = [
-    "## Stages",
-    "",
-    "| Stage      | State                              | Agent | Time | Tokens |",
-    "| ---------- | ---------------------------------- | ----- | ---- | ------ |",
-    "| implement  | failed                             | —     | —    | —      |",
-    "| summarize  | not run — lane failed in implement | —     | —    | —      |",
-    "| review     | not run — lane failed in implement | —     | —    | —      |",
-    "| fix        | not run — lane failed in implement | —     | —    | —      |",
-    "| verify     | not run — lane failed in implement | —     | —    | —      |",
-    "| lane total | —                                  | —     | —    | —      |",
+    '## Stages',
+    '',
+    '| Stage      | State                              | Agent | Time | Tokens |',
+    '| ---------- | ---------------------------------- | ----- | ---- | ------ |',
+    '| implement  | failed                             | —     | —    | —      |',
+    '| summarize  | not run — lane failed in implement | —     | —    | —      |',
+    '| review     | not run — lane failed in implement | —     | —    | —      |',
+    '| fix        | not run — lane failed in implement | —     | —    | —      |',
+    '| verify     | not run — lane failed in implement | —     | —    | —      |',
+    '| lane total | —                                  | —     | —    | —      |',
   ];
 
   const skippedProgress = (reason: string): StageProgress =>
@@ -293,10 +293,10 @@ describe("result layout", () => {
 
   beforeEach(() => {
     previousCwd = process.cwd();
-    dir = mkdtempSync(path.join(tmpdir(), "yaawn-result-"));
+    dir = mkdtempSync(path.join(tmpdir(), 'yaawn-result-'));
     process.chdir(dir);
-    mkdirSync(".yaawn/plans", { recursive: true });
-    writeFileSync(".yaawn/plans/yaawn-96-summary.md", `${summary}\n`);
+    mkdirSync('.yaawn/plans', { recursive: true });
+    writeFileSync('.yaawn/plans/yaawn-96-summary.md', `${summary}\n`);
   });
 
   afterEach(() => {
@@ -305,77 +305,77 @@ describe("result layout", () => {
   });
 
   it("shows a done target's outcome, summary, table, and out-of-issue lines, with no To-unblock line or repair details", () => {
-    const result = targetResult(96, "done", {
+    const result = targetResult(96, 'done', {
       outOfIssue: [repairLine],
-      blocker: { kind: "gave-up", at: { kind: "plan-step", step: 3 } },
+      blocker: { kind: 'gave-up', at: { kind: 'plan-step', step: 3 } },
     });
 
     expect(result).toBe(
-      ["#96 done", summary, "", ...allPassedTable, "", `- ${repairLine}`].join(
-        "\n",
+      ['#96 done', summary, '', ...allPassedTable, '', `- ${repairLine}`].join(
+        '\n',
       ),
     );
   });
 
-  it("ends a failed target with its To-unblock line and shows no output tail", () => {
-    const result = targetResult(96, "failed", {
+  it('ends a failed target with its To-unblock line and shows no output tail', () => {
+    const result = targetResult(96, 'failed', {
       progress: failedInImplement,
       outOfIssue: [repairLine],
-      blocker: { kind: "gave-up", at: { kind: "plan-step", step: 3 } },
+      blocker: { kind: 'gave-up', at: { kind: 'plan-step', step: 3 } },
     });
 
     expect(result).toBe(
       [
-        "#96 failed",
+        '#96 failed',
         summary,
-        "",
+        '',
         ...failedInImplementTable,
-        "",
+        '',
         `- ${repairLine}`,
-        "",
+        '',
         giveUp,
-      ].join("\n"),
+      ].join('\n'),
     );
   });
 
-  it("ends a failed target without a recorded cause with the stage-failed To-unblock line", () => {
-    const result = targetResult(96, "failed", {
+  it('ends a failed target without a recorded cause with the stage-failed To-unblock line', () => {
+    const result = targetResult(96, 'failed', {
       progress: failedInImplement,
-      blocker: { kind: "stage-failed", stage: "implement" },
+      blocker: { kind: 'stage-failed', stage: 'implement' },
     });
 
-    expect(result.split("\n").at(-1)).toBe(
-      "**To unblock:** the implement stage failed — fix the cause, then relaunch the lane",
+    expect(result.split('\n').at(-1)).toBe(
+      '**To unblock:** the implement stage failed — fix the cause, then relaunch the lane',
     );
   });
 
   it("puts a failed prototype's note directly before its To-unblock line", () => {
-    const result = targetResult(96, "failed", {
+    const result = targetResult(96, 'failed', {
       progress: failedInImplement,
       prototype: true,
-      blocker: { kind: "gave-up", at: { kind: "plan-step", step: 3 } },
+      blocker: { kind: 'gave-up', at: { kind: 'plan-step', step: 3 } },
     });
 
     expect(result).toBe(
       [
-        "#96 failed",
+        '#96 failed',
         summary,
-        "",
+        '',
         ...failedInImplementTable,
-        "",
+        '',
         prototypeNote,
-        "",
+        '',
         giveUp,
-      ].join("\n"),
+      ].join('\n'),
     );
   });
 
-  it("ends a done prototype with its note", () => {
+  it('ends a done prototype with its note', () => {
     const prototypeSkip: StageStatus = {
       ran: false,
-      reason: "prototypes skip review, fix, and verify",
+      reason: 'prototypes skip review, fix, and verify',
     };
-    const result = targetResult(96, "done", {
+    const result = targetResult(96, 'done', {
       progress: progressOf({
         review: prototypeSkip,
         fix: prototypeSkip,
@@ -384,65 +384,65 @@ describe("result layout", () => {
       prototype: true,
     });
 
-    expect(result.split("\n").slice(-2)).toEqual(["", prototypeNote]);
+    expect(result.split('\n').slice(-2)).toEqual(['', prototypeNote]);
   });
 
-  it("ends a target skipped after an outside cause with the same To-unblock line", () => {
-    const result = targetResult(96, "skipped", {
-      progress: skippedProgress("target skipped: run stopped"),
+  it('ends a target skipped after an outside cause with the same To-unblock line', () => {
+    const result = targetResult(96, 'skipped', {
+      progress: skippedProgress('target skipped: run stopped'),
       blocker: {
-        kind: "outside",
-        cause: { kind: "expired-login", tool: "claude" },
+        kind: 'outside',
+        cause: { kind: 'expired-login', tool: 'claude' },
       },
     });
 
-    expect(result.split("\n").slice(-2)).toEqual(["", expiredLogin]);
+    expect(result.split('\n').slice(-2)).toEqual(['', expiredLogin]);
   });
 
   it.each<[string, Blocker, string, string]>([
-    ["a stage that gave up", { kind: "gave-up", at: { kind: "plan-step", step: 3 } }, "gave-up", giveUp],
+    ['a stage that gave up', { kind: 'gave-up', at: { kind: 'plan-step', step: 3 } }, 'gave-up', giveUp],
     [
-      "an expired agent login",
-      { kind: "outside", cause: { kind: "expired-login", tool: "claude" } },
-      "agent-login",
+      'an expired agent login',
+      { kind: 'outside', cause: { kind: 'expired-login', tool: 'claude' } },
+      'agent-login',
       expiredLogin,
     ],
     [
-      "a stage failure without a named cause",
-      { kind: "stage-failed", stage: "implement" },
-      "unknown",
-      "**To unblock:** the implement stage failed — fix the cause, then relaunch the lane",
+      'a stage failure without a named cause',
+      { kind: 'stage-failed', stage: 'implement' },
+      'unknown',
+      '**To unblock:** the implement stage failed — fix the cause, then relaunch the lane',
     ],
   ])("hands on the cause id of %s that the failed target's To-unblock line names", (_name, blocker, id, line) => {
-    const result = targetResult(96, "failed", { progress: failedInImplement, blocker });
+    const result = targetResult(96, 'failed', { progress: failedInImplement, blocker });
 
-    expect({ id: targetCause("failed", blocker), line: result.split("\n").at(-1) }).toEqual({ id, line });
+    expect({ id: targetCause('failed', blocker), line: result.split('\n').at(-1) }).toEqual({ id, line });
   });
 
   it("hands on the outside cause id a skipped target's To-unblock line names", () => {
-    const blocker: Blocker = { kind: "outside", cause: { kind: "expired-login", tool: "claude" } };
+    const blocker: Blocker = { kind: 'outside', cause: { kind: 'expired-login', tool: 'claude' } };
 
-    expect(targetCause("skipped", blocker)).toBe("agent-login");
+    expect(targetCause('skipped', blocker)).toBe('agent-login');
   });
 
-  it("hands on no cause id for a done target", () => {
-    expect(targetCause("done", { kind: "gave-up", at: { kind: "plan-step", step: 3 } })).toBeNull();
+  it('hands on no cause id for a done target', () => {
+    expect(targetCause('done', { kind: 'gave-up', at: { kind: 'plan-step', step: 3 } })).toBeNull();
   });
 
-  it("hands on no cause id for a target skipped because a target it waits for failed", () => {
-    expect(targetCause("skipped", undefined)).toBeNull();
+  it('hands on no cause id for a target skipped because a target it waits for failed', () => {
+    expect(targetCause('skipped', undefined)).toBeNull();
   });
 
-  it("adds no To-unblock line to a target skipped because a target it waits for failed", () => {
-    const result = targetResult(96, "skipped", {
-      progress: skippedProgress("target skipped: blocked by #95"),
+  it('adds no To-unblock line to a target skipped because a target it waits for failed', () => {
+    const result = targetResult(96, 'skipped', {
+      progress: skippedProgress('target skipped: blocked by #95'),
     });
 
-    expect(result).not.toContain("To unblock:");
+    expect(result).not.toContain('To unblock:');
   });
 });
 
-describe("token reporting in the result", () => {
+describe('token reporting in the result', () => {
   let dir: string;
   let previousCwd: string;
 
@@ -454,13 +454,13 @@ describe("token reporting in the result", () => {
 
   const sessions: LaneSession[] = [
     {
-      session: "overnight-session-1",
+      session: 'overnight-session-1',
       usage: {
         mainAgent: tokens(1_000, 500, 100),
         subagents: tokens(58_000, 0, 60),
       },
       peakContext: null,
-      agent: "claude",
+      agent: 'claude',
       // Local wall-clock times, so the expected cells hold in any time zone.
       startedAt: new Date(2026, 0, 1, 2, 14, 5).toISOString(),
       endedAt: new Date(2026, 0, 1, 3, 1, 47).toISOString(),
@@ -469,7 +469,7 @@ describe("token reporting in the result", () => {
   ];
 
   const outcome = (): RunOutcome => ({
-    states: new Map([[96, "done"]]),
+    states: new Map([[96, 'done']]),
     usage: new Map([[96, sessions]]),
     progress: new Map(),
     outOfIssue: new Map(),
@@ -480,7 +480,7 @@ describe("token reporting in the result", () => {
 
   beforeEach(() => {
     previousCwd = process.cwd();
-    dir = mkdtempSync(path.join(tmpdir(), "yaawn-result-"));
+    dir = mkdtempSync(path.join(tmpdir(), 'yaawn-result-'));
     process.chdir(dir);
   });
 
@@ -489,56 +489,56 @@ describe("token reporting in the result", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("always reports the agent, time, and tokens of every stage that ran, with no per-session token list after the table", () => {
-    const result = targetResult(96, "done", { sessions });
+  it('always reports the agent, time, and tokens of every stage that ran, with no per-session token list after the table', () => {
+    const result = targetResult(96, 'done', { sessions });
 
     expect(result).toBe(
       [
-        "#96 done",
-        "",
-        "## Stages",
-        "",
-        "| Stage      | State  | Agent  | Time                                 | Tokens                             |",
-        "| ---------- | ------ | ------ | ------------------------------------ | ---------------------------------- |",
-        "| implement  | passed | claude | 02:14:05 → 03:01:47 (47m 42s summed) | 59K input (500 cached), 160 output |",
-        "| summarize  | passed | —      | —                                    | —                                  |",
-        "| review     | passed | —      | —                                    | —                                  |",
-        "| fix        | passed | —      | —                                    | —                                  |",
-        "| verify     | passed | —      | —                                    | —                                  |",
-        "| lane total | —      | claude | 02:14:05 → 03:01:47 (47m 42s summed) | 59K input (500 cached), 160 output |",
-      ].join("\n"),
+        '#96 done',
+        '',
+        '## Stages',
+        '',
+        '| Stage      | State  | Agent  | Time                                 | Tokens                             |',
+        '| ---------- | ------ | ------ | ------------------------------------ | ---------------------------------- |',
+        '| implement  | passed | claude | 02:14:05 → 03:01:47 (47m 42s summed) | 59K input (500 cached), 160 output |',
+        '| summarize  | passed | —      | —                                    | —                                  |',
+        '| review     | passed | —      | —                                    | —                                  |',
+        '| fix        | passed | —      | —                                    | —                                  |',
+        '| verify     | passed | —      | —                                    | —                                  |',
+        '| lane total | —      | claude | 02:14:05 → 03:01:47 (47m 42s summed) | 59K input (500 cached), 160 output |',
+      ].join('\n'),
     );
-    expect(result).not.toContain("tokens:");
+    expect(result).not.toContain('tokens:');
   });
 
-  it("puts the summary right under the state line and the out-of-issue lines after the tables, with no token list", () => {
-    mkdirSync(".yaawn/plans", { recursive: true });
-    writeFileSync(".yaawn/plans/yaawn-96-summary.md", "# Summary: #96 — t\n\nOne gist line.\n");
-    const result = targetResult(96, "done", {
+  it('puts the summary right under the state line and the out-of-issue lines after the tables, with no token list', () => {
+    mkdirSync('.yaawn/plans', { recursive: true });
+    writeFileSync('.yaawn/plans/yaawn-96-summary.md', '# Summary: #96 — t\n\nOne gist line.\n');
+    const result = targetResult(96, 'done', {
       sessions,
-      outOfIssue: ["Also repaired outside this issue: lib/a.ts"],
+      outOfIssue: ['Also repaired outside this issue: lib/a.ts'],
     });
-    const lines = result.split("\n");
+    const lines = result.split('\n');
 
-    expect(lines.slice(0, 2)).toEqual(["#96 done", "# Summary: #96 — t"]);
-    expect(lines.at(-1)).toBe("- Also repaired outside this issue: lib/a.ts");
-    expect(result).not.toContain("tokens:");
+    expect(lines.slice(0, 2)).toEqual(['#96 done', '# Summary: #96 — t']);
+    expect(lines.at(-1)).toBe('- Also repaired outside this issue: lib/a.ts');
+    expect(result).not.toContain('tokens:');
   });
 
-  it("returns only the run result line, with no run tokens list", () => {
-    expect(runLines(outcome())).toBe("run result: all 1 targets done");
+  it('returns only the run result line, with no run tokens list', () => {
+    expect(runLines(outcome())).toBe('run result: all 1 targets done');
   });
 
-  describe("in a lane that ran two targets", () => {
+  describe('in a lane that ran two targets', () => {
     const secondTargetSessions: LaneSession[] = [
       {
-        session: "overnight-session-1",
+        session: 'overnight-session-1',
         usage: {
           mainAgent: tokens(1_000, 500, 40),
           subagents: tokens(0, 0, 0),
         },
         peakContext: null,
-        agent: "codex",
+        agent: 'codex',
         startedAt: new Date(2026, 0, 1, 3, 5, 0).toISOString(),
         endedAt: new Date(2026, 0, 1, 3, 20, 18).toISOString(),
         durationMs: 918_000,
@@ -548,8 +548,8 @@ describe("token reporting in the result", () => {
     const twoTargetOutcome = (): RunOutcome => ({
       ...outcome(),
       states: new Map([
-        [96, "done"],
-        [97, "done"],
+        [96, 'done'],
+        [97, 'done'],
       ]),
       usage: new Map([
         [96, sessions],
@@ -564,16 +564,16 @@ describe("token reporting in the result", () => {
     // The cells of every table row whose first cell is the stage, padding
     // trimmed, in the order the result shows them.
     const rowCells = (stage: string): string[][] => {
-      reportFinalResult(96, twoTargetOutcome(), "claude");
-      return readFileSync(laneResultPath(96), "utf-8")
-        .split("\n")
-        .map((line) => line.split("|").slice(1, -1).map((cell) => cell.trim()))
+      reportFinalResult(96, twoTargetOutcome(), 'claude');
+      return readFileSync(laneResultPath(96), 'utf-8')
+        .split('\n')
+        .map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()))
         .filter(([first]) => first === stage);
     };
 
     beforeEach(() => {
-      mkdirSync(".yaawn/plans", { recursive: true });
-      vi.spyOn(console, "log").mockImplementation(() => {});
+      mkdirSync('.yaawn/plans', { recursive: true });
+      vi.spyOn(console, 'log').mockImplementation(() => {});
     });
 
     afterEach(() => {
@@ -584,82 +584,82 @@ describe("token reporting in the result", () => {
     // agent 2K input (1K cached), 140 output plus subagents 58K input, 60 output.
     it("fills each target's lane-total row with every session of the lane", () => {
       const laneTotal = [
-        "lane total",
-        "—",
-        "claude, codex",
-        "02:14:05 → 03:20:18 (1h 3m summed)",
-        "60K input (1K cached), 200 output",
+        'lane total',
+        '—',
+        'claude, codex',
+        '02:14:05 → 03:20:18 (1h 3m summed)',
+        '60K input (1K cached), 200 output',
       ];
 
-      expect(rowCells("lane total")).toEqual([laneTotal, laneTotal]);
+      expect(rowCells('lane total')).toEqual([laneTotal, laneTotal]);
     });
 
     it("keeps each target's stage rows to the target's own sessions", () => {
-      expect(rowCells("implement")).toEqual([
+      expect(rowCells('implement')).toEqual([
         [
-          "implement",
-          "passed",
-          "claude",
-          "02:14:05 → 03:01:47 (47m 42s summed)",
-          "59K input (500 cached), 160 output",
+          'implement',
+          'passed',
+          'claude',
+          '02:14:05 → 03:01:47 (47m 42s summed)',
+          '59K input (500 cached), 160 output',
         ],
         [
-          "implement",
-          "passed",
-          "codex",
-          "03:05:00 → 03:20:18 (15m 18s summed)",
-          "1K input (500 cached), 40 output",
+          'implement',
+          'passed',
+          'codex',
+          '03:05:00 → 03:20:18 (15m 18s summed)',
+          '1K input (500 cached), 40 output',
         ],
       ]);
     });
   });
 });
 
-describe("out-of-issue lines", () => {
-  const listed = ["src/feature.ts", "docs"];
+describe('out-of-issue lines', () => {
+  const listed = ['src/feature.ts', 'docs'];
   const lines = (changed: string[], outOfIssue: string[] = []): string[] =>
     outOfIssueLines({ changed, outOfIssue }, listed);
 
-  it("turns each out-of-issue line of the verdict into one result line", () => {
+  it('turns each out-of-issue line of the verdict into one result line', () => {
     expect(
       lines(
-        ["src/clock.test.ts"],
+        ['src/clock.test.ts'],
         [
-          "fixed a test that depended on the system language in src/clock.test.ts",
+          'fixed a test that depended on the system language in src/clock.test.ts',
         ],
       ),
     ).toEqual([
-      "Also repaired outside this issue: fixed a test that depended on the system language in src/clock.test.ts",
+      'Also repaired outside this issue: fixed a test that depended on the system language in src/clock.test.ts',
     ]);
   });
 
-  it("names the files a repair changed outside Files to Change when no verdict line names them", () => {
-    expect(lines(["lib/a.ts", "lib/b.ts", "src/feature.ts"])).toEqual([
-      "Also repaired outside this issue: lib/a.ts, lib/b.ts",
+  it('names the files a repair changed outside Files to Change when no verdict line names them', () => {
+    expect(lines(['lib/a.ts', 'lib/b.ts', 'src/feature.ts'])).toEqual([
+      'Also repaired outside this issue: lib/a.ts, lib/b.ts',
     ]);
   });
 
-  it("adds no line for files Files to Change lists, also inside a listed directory", () => {
-    expect(lines(["src/feature.ts", "docs/guide.md"])).toEqual([]);
+  it('adds no line for files Files to Change lists, also inside a listed directory', () => {
+    expect(lines(['src/feature.ts', 'docs/guide.md'])).toEqual([]);
   });
 
-  it("names only the unlisted files no verdict line names", () => {
-    expect(lines(["lib/a.ts", "lib/b.ts"], ["restored lib/a.ts"])).toEqual([
-      "Also repaired outside this issue: restored lib/a.ts",
-      "Also repaired outside this issue: lib/b.ts",
+  it('names only the unlisted files no verdict line names', () => {
+    expect(lines(['lib/a.ts', 'lib/b.ts'], ['restored lib/a.ts'])).toEqual([
+      'Also repaired outside this issue: restored lib/a.ts',
+      'Also repaired outside this issue: lib/b.ts',
     ]);
   });
 
-  it("names every unlisted file, also six and more", () => {
-    expect(lines(["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"])).toEqual([
-      "Also repaired outside this issue: a1, a2, a3, a4, a5, a6, a7, a8",
+  it('names every unlisted file, also six and more', () => {
+    expect(lines(['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8'])).toEqual([
+      'Also repaired outside this issue: a1, a2, a3, a4, a5, a6, a7, a8',
     ]);
   });
 
-  it("spreads a long file list over lines of at most 200 characters", () => {
+  it('spreads a long file list over lines of at most 200 characters', () => {
     const files = Array.from(
       { length: 20 },
-      (_, index) => `lib/${"x".repeat(20)}-${index}.ts`,
+      (_, index) => `lib/${'x'.repeat(20)}-${index}.ts`,
     );
     const result = lines(files);
 
@@ -670,79 +670,79 @@ describe("out-of-issue lines", () => {
     );
   });
 
-  it("splits a file name longer than one line over lines of its own", () => {
-    const file = `lib/${"y".repeat(300)}.ts`;
-    const result = lines(["lib/a.ts", file]);
+  it('splits a file name longer than one line over lines of its own', () => {
+    const file = `lib/${'y'.repeat(300)}.ts`;
+    const result = lines(['lib/a.ts', file]);
 
-    expect(result[0]).toBe("Also repaired outside this issue: lib/a.ts");
+    expect(result[0]).toBe('Also repaired outside this issue: lib/a.ts');
     expect(
       result
         .slice(1)
-        .map((line) => line.slice("Also repaired outside this issue: ".length))
-        .join(""),
+        .map((line) => line.slice('Also repaired outside this issue: '.length))
+        .join(''),
     ).toBe(file);
     result.forEach((line) => expect(line.length).toBeLessThanOrEqual(200));
   });
 
-  it("names a file the verdict line mentions only past the cut", () => {
+  it('names a file the verdict line mentions only past the cut', () => {
     expect(
-      lines(["lib/a.ts"], [`${"x".repeat(170)} restored lib/a.ts`]),
+      lines(['lib/a.ts'], [`${'x'.repeat(170)} restored lib/a.ts`]),
     ).toEqual([
-      `Also repaired outside this issue: ${"x".repeat(166)}`,
-      "Also repaired outside this issue: lib/a.ts",
+      `Also repaired outside this issue: ${'x'.repeat(166)}`,
+      'Also repaired outside this issue: lib/a.ts',
     ]);
   });
 
-  it("counts only a whole path in a verdict line as naming the file", () => {
-    expect(lines(["lib/a.ts"], ["restored lib/a.ts.backup"])).toEqual([
-      "Also repaired outside this issue: restored lib/a.ts.backup",
-      "Also repaired outside this issue: lib/a.ts",
+  it('counts only a whole path in a verdict line as naming the file', () => {
+    expect(lines(['lib/a.ts'], ['restored lib/a.ts.backup'])).toEqual([
+      'Also repaired outside this issue: restored lib/a.ts.backup',
+      'Also repaired outside this issue: lib/a.ts',
     ]);
-    expect(lines(["lib/a.ts"], ["restored src/lib/a.ts"])).toEqual([
-      "Also repaired outside this issue: restored src/lib/a.ts",
-      "Also repaired outside this issue: lib/a.ts",
-    ]);
-  });
-
-  it("counts a path at the end of a sentence as naming the file", () => {
-    expect(lines(["lib/a.ts"], ["restored lib/a.ts."])).toEqual([
-      "Also repaired outside this issue: restored lib/a.ts.",
+    expect(lines(['lib/a.ts'], ['restored src/lib/a.ts'])).toEqual([
+      'Also repaired outside this issue: restored src/lib/a.ts',
+      'Also repaired outside this issue: lib/a.ts',
     ]);
   });
 
-  it("keeps agent text one plain line without markdown structure", () => {
+  it('counts a path at the end of a sentence as naming the file', () => {
+    expect(lines(['lib/a.ts'], ['restored lib/a.ts.'])).toEqual([
+      'Also repaired outside this issue: restored lib/a.ts.',
+    ]);
+  });
+
+  it('keeps agent text one plain line without markdown structure', () => {
     expect(
       lines(
         [],
-        ["see ![x](https://e.invalid/p.png) <img src=x> `code` | a | **b**"],
+        ['see ![x](https://e.invalid/p.png) <img src=x> `code` | a | **b**'],
       ),
     ).toEqual([
-      "Also repaired outside this issue: see !x(https://e.invalid/p.png) img src=x code a b",
+      'Also repaired outside this issue: see !x(https://e.invalid/p.png) img src=x code a b',
     ]);
   });
 
-  it("strips line breaks and invisible characters from file names", () => {
-    expect(lines(["lib/evil\n## Head\u202eing.ts"])).toEqual([
-      "Also repaired outside this issue: lib/evil ## Heading.ts",
+  it('strips line breaks and invisible characters from file names', () => {
+    expect(lines(['lib/evil\n## Head\u202eing.ts'])).toEqual([
+      'Also repaired outside this issue: lib/evil ## Heading.ts',
     ]);
   });
 
-  it("cuts every line to 200 characters", () => {
-    expect(lines([], ["x".repeat(400)])[0]).toHaveLength(200);
+  it('cuts every line to 200 characters', () => {
+    expect(lines([], ['x'.repeat(400)])[0]).toHaveLength(200);
   });
 
-  it("drops a verdict line that holds nothing but markdown", () => {
-    expect(lines([], ["``**``"])).toEqual([]);
+  it('drops a verdict line that holds nothing but markdown', () => {
+    expect(lines([], ['``**``'])).toEqual([]);
   });
 });
 
-describe("out-of-issue lines in the result", () => {
+describe('out-of-issue lines in the result', () => {
   let dir: string;
   let previousCwd: string;
 
   beforeEach(() => {
     previousCwd = process.cwd();
-    dir = mkdtempSync(path.join(tmpdir(), "yaawn-result-"));
+    dir = mkdtempSync(path.join(tmpdir(), 'yaawn-result-'));
     process.chdir(dir);
   });
 
@@ -751,38 +751,38 @@ describe("out-of-issue lines in the result", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("lists each distinct line once under the stage table", () => {
+  it('lists each distinct line once under the stage table', () => {
     const outOfIssue = [
-      "Also repaired outside this issue: a",
-      "Also repaired outside this issue: b",
-      "Also repaired outside this issue: a",
+      'Also repaired outside this issue: a',
+      'Also repaired outside this issue: b',
+      'Also repaired outside this issue: a',
     ];
 
-    expect(targetResult(96, "done", { outOfIssue })).toBe(
+    expect(targetResult(96, 'done', { outOfIssue })).toBe(
       [
-        "#96 done",
-        "",
+        '#96 done',
+        '',
         ...allPassedTable,
-        "",
-        "- Also repaired outside this issue: a",
-        "- Also repaired outside this issue: b",
-      ].join("\n"),
+        '',
+        '- Also repaired outside this issue: a',
+        '- Also repaired outside this issue: b',
+      ].join('\n'),
     );
   });
 
-  it("names every repair, also more than ten", () => {
+  it('names every repair, also more than ten', () => {
     const outOfIssue = Array.from(
       { length: 12 },
       (_, index) => `Also repaired outside this issue: fix ${index + 1}`,
     );
 
     expect(
-      targetResult(96, "done", { outOfIssue }).split("\n").slice(-12),
+      targetResult(96, 'done', { outOfIssue }).split('\n').slice(-12),
     ).toEqual(outOfIssue.map((line) => `- ${line}`));
   });
 });
 
-describe("the failure the lane records in its metric", () => {
+describe('the failure the lane records in its metric', () => {
   let previousCwd: string;
   let scratch: string;
 
@@ -790,8 +790,8 @@ describe("the failure the lane records in its metric", () => {
   // every stage.
   beforeEach(() => {
     previousCwd = process.cwd();
-    scratch = mkdtempSync(path.join(tmpdir(), "yaawn-lane-failure-"));
-    process.chdir(stageAgentsProject(scratch, "codex").laneWorktree);
+    scratch = mkdtempSync(path.join(tmpdir(), 'yaawn-lane-failure-'));
+    process.chdir(stageAgentsProject(scratch, 'codex').laneWorktree);
   });
 
   afterEach(() => {
@@ -800,7 +800,7 @@ describe("the failure the lane records in its metric", () => {
   });
 
   const outcomeOf = (overrides: Partial<RunOutcome> = {}): RunOutcome => ({
-    states: new Map([[96, "failed"]]),
+    states: new Map([[96, 'failed']]),
     usage: new Map(),
     progress: new Map(),
     outOfIssue: new Map(),
@@ -812,50 +812,50 @@ describe("the failure the lane records in its metric", () => {
 
   it("names the cause the failed target's To-unblock line names, its stage and the stage's agent", () => {
     const outcome = outcomeOf({
-      blockers: new Map([[96, { kind: "gave-up", at: { kind: "plan-step", step: 3 } }]]),
-      lastStages: new Map([[96, "implement"]]),
+      blockers: new Map([[96, { kind: 'gave-up', at: { kind: 'plan-step', step: 3 } }]]),
+      lastStages: new Map([[96, 'implement']]),
     });
 
     expect(laneFailure(96, outcome)).toEqual({
-      cause: "gave-up",
-      stage: "implement",
-      stageAgent: "codex",
+      cause: 'gave-up',
+      stage: 'implement',
+      stageAgent: 'codex',
     });
   });
 
-  it("names unknown for a failed target whose result shows no To-unblock line", () => {
-    const outcome = outcomeOf({ lastStages: new Map([[96, "review"]]) });
+  it('names unknown for a failed target whose result shows no To-unblock line', () => {
+    const outcome = outcomeOf({ lastStages: new Map([[96, 'review']]) });
 
     expect(laneFailure(96, outcome)).toEqual({
-      cause: "unknown",
-      stage: "review",
-      stageAgent: "codex",
+      cause: 'unknown',
+      stage: 'review',
+      stageAgent: 'codex',
     });
   });
 
   it("names the stop's cause and no stage for a target skipped before any stage", () => {
     const outcome = outcomeOf({
-      states: new Map([[96, "skipped"]]),
-      blockers: new Map([[96, { kind: "outside", cause: { kind: "expired-login", tool: "gh" } }]]),
+      states: new Map([[96, 'skipped']]),
+      blockers: new Map([[96, { kind: 'outside', cause: { kind: 'expired-login', tool: 'gh' } }]]),
     });
 
-    expect(laneFailure(96, outcome)).toEqual({ cause: "gh-login" });
+    expect(laneFailure(96, outcome)).toEqual({ cause: 'gh-login' });
   });
 
-  it("records no failure for a done target", () => {
+  it('records no failure for a done target', () => {
     const outcome = outcomeOf({
-      states: new Map([[96, "done"]]),
-      blockers: new Map([[96, { kind: "gave-up", at: { kind: "plan-step", step: 3 } }]]),
-      lastStages: new Map([[96, "verify"]]),
+      states: new Map([[96, 'done']]),
+      blockers: new Map([[96, { kind: 'gave-up', at: { kind: 'plan-step', step: 3 } }]]),
+      lastStages: new Map([[96, 'verify']]),
     });
 
     expect(laneFailure(96, outcome)).toBeNull();
   });
 
-  describe("reportFinalResult", () => {
+  describe('reportFinalResult', () => {
     beforeEach(() => {
-      mkdirSync(".yaawn/plans", { recursive: true });
-      vi.spyOn(console, "log").mockImplementation(() => {});
+      mkdirSync('.yaawn/plans', { recursive: true });
+      vi.spyOn(console, 'log').mockImplementation(() => {});
     });
 
     afterEach(() => {
@@ -863,35 +863,35 @@ describe("the failure the lane records in its metric", () => {
     });
 
     const laneFile = (): Record<string, unknown> =>
-      JSON.parse(readFileSync(laneMetricsPath(96), "utf-8")) as Record<string, unknown>;
+      JSON.parse(readFileSync(laneMetricsPath(96), 'utf-8')) as Record<string, unknown>;
 
     it("writes the cause of the lane's To-unblock line, its stage and stage agent into the lane's metrics file", () => {
-      const blocker: Blocker = { kind: "outside", cause: { kind: "expired-login", tool: "claude" } };
+      const blocker: Blocker = { kind: 'outside', cause: { kind: 'expired-login', tool: 'claude' } };
       reportFinalResult(
         96,
-        outcomeOf({ blockers: new Map([[96, blocker]]), lastStages: new Map([[96, "fix"]]) }),
-        "vibe",
+        outcomeOf({ blockers: new Map([[96, blocker]]), lastStages: new Map([[96, 'fix']]) }),
+        'vibe',
       );
 
       expect(laneFile()).toEqual(
         expect.objectContaining({
-          state: "failed",
-          cause: targetCause("failed", blocker),
-          stage: "fix",
-          stageAgent: "codex",
+          state: 'failed',
+          cause: targetCause('failed', blocker),
+          stage: 'fix',
+          stageAgent: 'codex',
         }),
       );
-      expect(laneFile().cause).toBe("agent-login");
+      expect(laneFile().cause).toBe('agent-login');
     });
 
     it("writes no cause, stage or stage agent into a done lane's metrics file", () => {
       reportFinalResult(
         96,
-        outcomeOf({ states: new Map([[96, "done"]]), lastStages: new Map([[96, "verify"]]) }),
-        "vibe",
+        outcomeOf({ states: new Map([[96, 'done']]), lastStages: new Map([[96, 'verify']]) }),
+        'vibe',
       );
 
-      expect(Object.keys(laneFile()).sort()).toEqual(["agent", "issue", "sessions", "state"]);
+      expect(Object.keys(laneFile()).sort()).toEqual(['agent', 'issue', 'sessions', 'state']);
     });
   });
 });

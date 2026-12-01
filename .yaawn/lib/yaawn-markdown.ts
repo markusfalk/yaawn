@@ -24,7 +24,7 @@ export interface OpenQuestion {
   owner: string;
 }
 
-const questionsTitle = "Questions";
+const questionsTitle = 'Questions';
 // A ### section ends at the next heading down to ####, so a "#### Definition
 // of Done" block under "### LLM Plan" is not part of the plan.
 const sectionContentLevel = 3;
@@ -35,7 +35,7 @@ export function toLines(markdown: string): string[] {
 }
 
 export const withoutHtmlComments = (markdown: string): string =>
-  markdown.replace(/<!--[\s\S]*?-->/g, "");
+  markdown.replace(/<!--[\s\S]*?-->/g, '');
 
 function fenceOpening(line: string): string | null {
   return /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1] ?? null;
@@ -102,10 +102,10 @@ export function sectionWithHeading(
 ): string {
   const lines = toLines(body);
   const section = findSection(lines, level, title);
-  if (!section) return "";
+  if (!section) return '';
   return lines
     .slice(section.headingLine, section.contentEnd)
-    .join("\n")
+    .join('\n')
     .trim();
 }
 
@@ -118,14 +118,14 @@ export function sectionContent(body: string, heading: string): string {
     (candidate) =>
       candidate.level === sectionContentLevel && candidate.title === heading,
   );
-  if (!start) return "";
+  if (!start) return '';
   const end = headings.find(
     (candidate) =>
       candidate.line > start.line &&
       candidate.level <= sectionContentBoundaryLevel,
   );
   return withoutHtmlComments(
-    lines.slice(start.line + 1, end?.line ?? lines.length).join("\n"),
+    lines.slice(start.line + 1, end?.line ?? lines.length).join('\n'),
   ).trim();
 }
 
@@ -133,8 +133,8 @@ export function sectionContent(body: string, heading: string): string {
 export function tableCells(row: string): string[] {
   return row
     .trim()
-    .replace(/^\|/, "")
-    .replace(/\|$/, "")
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
     .split(/(?<!\\)\|/)
     .map((cell) => cell.trim());
 }
@@ -151,14 +151,14 @@ export function alignTable(header: string[], rows: string[][]): string[] {
     Math.max(
       3,
       cell.length,
-      ...rows.map((row) => (row[column] ?? "").length),
+      ...rows.map((row) => (row[column] ?? '').length),
     ),
   );
   const line = (cells: string[]): string =>
     `| ${widths
-      .map((width, column) => (cells[column] ?? "").padEnd(width))
-      .join(" | ")} |`;
-  const separator = widths.map((width) => "-".repeat(width));
+      .map((width, column) => (cells[column] ?? '').padEnd(width))
+      .join(' | ')} |`;
+  const separator = widths.map((width) => '-'.repeat(width));
   return [line(header), line(separator), ...rows.map(line)];
 }
 
@@ -175,26 +175,26 @@ export function columnIndex(
 // /yaawn-design left for the user to answer.
 export function openQuestions(section: string): OpenQuestion[] {
   const rows = toLines(withoutHtmlComments(section)).filter((line) =>
-    line.trim().startsWith("|"),
+    line.trim().startsWith('|'),
   );
   const [header, ...body] = rows.map(tableCells);
   if (!header) return [];
   // Fall back to the template's column layout so an unknown header fails closed.
-  const numberColumn = columnIndex(header, "#", 0);
+  const numberColumn = columnIndex(header, '#', 0);
   const questionColumn = columnIndex(header, questionsTitle, 1);
-  const ownerColumn = columnIndex(header, "Owner", 2);
-  const answerColumn = columnIndex(header, "Answer", 3);
+  const ownerColumn = columnIndex(header, 'Owner', 2);
+  const answerColumn = columnIndex(header, 'Answer', 3);
   return body
     .filter(
       (cells) =>
         !isSeparatorRow(cells) &&
-        (cells[questionColumn] ?? "") !== "" &&
-        (cells[answerColumn] ?? "") === "",
+        (cells[questionColumn] ?? '') !== '' &&
+        (cells[answerColumn] ?? '') === '',
     )
     .map((cells) => ({
-      number: cells[numberColumn] ?? "",
-      question: cells[questionColumn] ?? "",
-      owner: cells[ownerColumn] ?? "",
+      number: cells[numberColumn] ?? '',
+      question: cells[questionColumn] ?? '',
+      owner: cells[ownerColumn] ?? '',
     }));
 }
 

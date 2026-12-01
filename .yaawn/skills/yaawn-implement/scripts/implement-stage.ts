@@ -1,13 +1,13 @@
-import { existsSync, rmSync } from "node:fs";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
-import type { Issue } from "../../../lib/yaawn-issues.js";
-import { progressPath } from "../../../lib/yaawn-paths.js";
+import { existsSync, rmSync } from 'node:fs';
+import { errorMessage } from '../../../lib/yaawn-errors.js';
+import type { Issue } from '../../../lib/yaawn-issues.js';
+import { progressPath } from '../../../lib/yaawn-paths.js';
 import {
   type VerdictStop,
   runGuardedRepair,
   stopOnVerdict,
-} from "./guarded-repair.js";
-import { BehindMainCheck, reviewBaseOf } from "./main-sync.js";
+} from './guarded-repair.js';
+import { BehindMainCheck, reviewBaseOf } from './main-sync.js';
 import {
   type ImplementChunk,
   checkedStepCount,
@@ -15,8 +15,8 @@ import {
   madeProgress,
   nextChunk,
   readProgressLog,
-} from "./progress-log.js";
-import { refreshLlmPlan } from "./prompts.js";
+} from './progress-log.js';
+import { refreshLlmPlan } from './prompts.js';
 import {
   type MainSyncOutcome,
   type RepairLoopResult,
@@ -25,27 +25,27 @@ import {
   type StageAttempt,
   repairsGivenUpAfter,
   runRepairLoop,
-} from "./repair-loop.js";
-import { summaryPath } from "./session-files.js";
+} from './repair-loop.js';
+import { summaryPath } from './session-files.js';
 import {
   classifyGhFailure,
   isOutsideCause,
   outsideCauseLine,
-} from "./session-retry.js";
+} from './session-retry.js';
 import {
   type SessionHandle,
   implementRepairSession,
   implementSession,
   summarizeSession,
-} from "./session-specs.js";
+} from './session-specs.js';
 import {
   CauseWaiter,
   announceStep,
   announceWait,
   recordExitCode,
   runSession,
-} from "./sessions.js";
-import { type StuckPoint, recordBlocker, verdictBlocker } from "./unblock.js";
+} from './sessions.js';
+import { type StuckPoint, recordBlocker, verdictBlocker } from './unblock.js';
 
 // The implement and summarize stages of a target.
 
@@ -64,15 +64,15 @@ interface StuckStep {
 // step cannot pass, an outside verdict names a cause beyond the project, and
 // a conflict with main no conflict session resolved needs a human.
 type ImplementStop =
-  | "outside cause"
-  | "plan unavailable"
-  | "main conflict"
+  | 'outside cause'
+  | 'plan unavailable'
+  | 'main conflict'
   | VerdictStop;
 
 const stepLabel = ({ chunk }: StuckStep): string => `plan step ${chunk.index}`;
 
 const stuckPoint = ({ chunk }: StuckStep): StuckPoint => ({
-  kind: "plan-step",
+  kind: 'plan-step',
   step: chunk.index,
 });
 
@@ -100,7 +100,7 @@ class ImplementStage implements RepairStage<StuckStep, ImplementStop> {
     this.target = target;
     this.tail = tail;
     this.handle = handle;
-    this.main = new BehindMainCheck("implement", target, tail, handle);
+    this.main = new BehindMainCheck('implement', target, tail, handle);
   }
 
   async attempt(): Promise<StageAttempt<StuckStep>> {
@@ -108,14 +108,14 @@ class ImplementStage implements RepairStage<StuckStep, ImplementStop> {
     if (stillStuck !== null) return { passed: false, failure: stillStuck };
     for (;;) {
       const outcome = await this.runChunk();
-      if (outcome === "finished") return { passed: true, failure: null };
-      if (outcome !== "progressed") return { passed: false, failure: outcome };
+      if (outcome === 'finished') return { passed: true, failure: null };
+      if (outcome !== 'progressed') return { passed: false, failure: outcome };
     }
   }
 
   stopBeforeRepair(failure: StuckStep): ImplementStop | null {
-    if (this.handle.outsideCause) return "outside cause";
-    return failure.planUnavailable ? "plan unavailable" : null;
+    if (this.handle.outsideCause) return 'outside cause';
+    return failure.planUnavailable ? 'plan unavailable' : null;
   }
 
   async repair(
@@ -131,18 +131,18 @@ class ImplementStage implements RepairStage<StuckStep, ImplementStop> {
     const result = await runGuardedRepair(
       {
         spec,
-        stage: "implement",
+        stage: 'implement',
         repair,
         plansFiles: [progressPath(this.target.number)],
       },
       this.tail,
       this.handle,
     );
-    if (result.undone) return { end: "undone", violations: result.violations };
+    if (result.undone) return { end: 'undone', violations: result.violations };
     this.repaired = failure;
     const stop = stopOnVerdict(
       result.verdict,
-      "implement",
+      'implement',
       stepLabel(failure),
       this.tail,
     );
@@ -152,8 +152,8 @@ class ImplementStage implements RepairStage<StuckStep, ImplementStop> {
       verdictBlocker(result.verdict, stuckPoint(failure)),
     );
     return stop === null
-      ? { end: "repaired" }
-      : { end: "stopped", reason: stop };
+      ? { end: 'repaired' }
+      : { end: 'stopped', reason: stop };
   }
 
   progressed(before: StuckStep, after: StuckStep): boolean {
@@ -165,7 +165,7 @@ class ImplementStage implements RepairStage<StuckStep, ImplementStop> {
     _failure: StuckStep,
     conflictSession: number | null,
   ): Promise<MainSyncOutcome<ImplementStop>> {
-    return this.main.sync<ImplementStop>(conflictSession, "main conflict");
+    return this.main.sync<ImplementStop>(conflictSession, 'main conflict');
   }
 
   // Fetched fresh before every chunk. A gh usage limit or outage is waited
@@ -177,15 +177,15 @@ class ImplementStage implements RepairStage<StuckStep, ImplementStop> {
     for (;;) {
       const planError = await refreshLlmPlan(this.target.number, this.tail);
       if (planError === null) return null;
-      const cause = classifyGhFailure(planError.split("\n"), { now: Date.now() });
+      const cause = classifyGhFailure(planError.split('\n'), { now: Date.now() });
       if (cause === null) return planError;
       if (isOutsideCause(cause)) {
         this.handle.outsideCause = cause;
         this.tail.push(outsideCauseLine(cause));
         return planError;
       }
-      announceWait(this.handle, "plan fetch", "gh", cause);
-      if (!(await waiter.waitOut(cause, "gh", "plan fetch"))) return planError;
+      announceWait(this.handle, 'plan fetch', 'gh', cause);
+      if (!(await waiter.waitOut(cause, 'gh', 'plan fetch'))) return planError;
     }
   }
 
@@ -203,7 +203,7 @@ class ImplementStage implements RepairStage<StuckStep, ImplementStop> {
     if (repaired === null) return null;
     const log = readProgressLog(this.target.number);
     const chunk = nextChunk(log);
-    if (chunk === null || checkedStepCount(log ?? "") > repaired.checked)
+    if (chunk === null || checkedStepCount(log ?? '') > repaired.checked)
       return null;
     this.tail.push(
       `implement failed: ${stepLabel(repaired)} is still unchecked after its repair session`,
@@ -211,14 +211,14 @@ class ImplementStage implements RepairStage<StuckStep, ImplementStop> {
     return { chunk, checked: repaired.checked, planUnavailable: false };
   }
 
-  private async runChunk(): Promise<"progressed" | "finished" | StuckStep> {
+  private async runChunk(): Promise<'progressed' | 'finished' | StuckStep> {
     const { number } = this.target;
     const before = readProgressLog(number);
     const chunk = nextChunk(before);
-    if (chunk === null) return "finished";
+    if (chunk === null) return 'finished';
     const { step, text } = chunkStep(chunk);
-    announceStep(this.handle, "implement", step, text);
-    const checked = checkedStepCount(before ?? "");
+    announceStep(this.handle, 'implement', step, text);
+    const checked = checkedStepCount(before ?? '');
     if ((await this.fetchPlan()) !== null) {
       return { chunk, checked, planUnavailable: true };
     }
@@ -231,7 +231,7 @@ class ImplementStage implements RepairStage<StuckStep, ImplementStop> {
       );
       return { chunk, checked, planUnavailable: false };
     }
-    if (madeProgress(before, readProgressLog(number))) return "progressed";
+    if (madeProgress(before, readProgressLog(number))) return 'progressed';
     this.tail.push(
       `implement failed: chunk ${chunk.index} checked no new step in the progress log`,
     );
@@ -242,7 +242,7 @@ class ImplementStage implements RepairStage<StuckStep, ImplementStop> {
 function gaveUpLine(
   result: Extract<
     RepairLoopResult<StuckStep, ImplementStop>,
-    { end: "gave-up" }
+    { end: 'gave-up' }
   >,
 ): string {
   return `implement failed: ${stepLabel(result.failure)} is still unchecked after ${repairsGivenUpAfter(result.reason)}`;
@@ -257,14 +257,14 @@ export async function implementTarget(
     const result = await runRepairLoop(
       new ImplementStage(target, tail, handle),
     );
-    if (result.end === "gave-up") {
+    if (result.end === 'gave-up') {
       tail.push(gaveUpLine(result));
       recordBlocker(handle, target.number, {
-        kind: "gave-up",
+        kind: 'gave-up',
         at: stuckPoint(result.failure),
       });
     }
-    return result.end === "finished" && result.passed;
+    return result.end === 'finished' && result.passed;
   } catch (error) {
     tail.push(`implement failed: ${errorMessage(error)}`);
     return false;
@@ -291,8 +291,8 @@ export async function summarizeTarget(
     tail,
     handle,
   );
-  recordExitCode(code, "summarize session", tail);
+  recordExitCode(code, 'summarize session', tail);
   if (!existsSync(summaryPath(target.number))) {
-    tail.push("summarize session wrote no summary file");
+    tail.push('summarize session wrote no summary file');
   }
 }

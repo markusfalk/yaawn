@@ -1,7 +1,7 @@
-import type { ReviewPerspective } from "../config/index.js";
-import type { LoggedReviewTurn, LoggedRun, LoggedSession } from "./log-reader.js";
-import { retriedLabelOf, sessionNameOf } from "./names.js";
-import { addSplits, sessionSplit, type TokenSplit, totalDurationOf } from "./report.js";
+import type { ReviewPerspective } from '../config/index.js';
+import type { LoggedReviewTurn, LoggedRun, LoggedSession } from './log-reader.js';
+import { retriedLabelOf, sessionNameOf } from './names.js';
+import { addSplits, sessionSplit, type TokenSplit, totalDurationOf } from './report.js';
 
 /**
  * The cost of some sessions. tokens sums the sessions that logged usage and is undefined ("no data") when none of
@@ -55,7 +55,7 @@ export interface PerspectiveStats {
 /** A session whose label names a perspective's review or fix, retries included. */
 interface PerspectiveSession {
   readonly session: LoggedSession;
-  readonly kind: "perspectiveReview" | "perspectiveFix";
+  readonly kind: 'perspectiveReview' | 'perspectiveFix';
   readonly perspective: string;
 }
 
@@ -91,7 +91,7 @@ function perspectiveRow(
   sessions: readonly PerspectiveSession[],
 ): PerspectiveRow {
   const own = turns.filter((turn) => turn.perspective === id);
-  const ofKind = (kind: PerspectiveSession["kind"]): readonly LoggedSession[] =>
+  const ofKind = (kind: PerspectiveSession['kind']): readonly LoggedSession[] =>
     sessions
       .filter((named) => named.kind === kind && named.perspective === id)
       .map(({ session }) => session);
@@ -99,21 +99,21 @@ function perspectiveRow(
     id,
     name,
     onDemand,
-    review: costOf(ofKind("perspectiveReview")),
-    fix: costOf(ofKind("perspectiveFix")),
-    blocking: sumOf(own, "blocking"),
-    nonBlocking: sumOf(own, "nonBlocking"),
-    applied: sumOf(own, "applied"),
-    rejected: sumOf(own, "rejected"),
-    nothingToJudge: own.filter((turn) => turn.state === "nothing to judge").length,
-    turnsRun: own.filter((turn) => turn.state !== "sat out").length,
+    review: costOf(ofKind('perspectiveReview')),
+    fix: costOf(ofKind('perspectiveFix')),
+    blocking: sumOf(own, 'blocking'),
+    nonBlocking: sumOf(own, 'nonBlocking'),
+    applied: sumOf(own, 'applied'),
+    rejected: sumOf(own, 'rejected'),
+    nothingToJudge: own.filter((turn) => turn.state === 'nothing to judge').length,
+    turnsRun: own.filter((turn) => turn.state !== 'sat out').length,
   };
 }
 
 /** The session with the perspective its label names; nothing for a session of no perspective. */
 function perspectiveSessionOf(session: LoggedSession): readonly PerspectiveSession[] {
   const name = sessionNameOf(retriedLabelOf(session.label));
-  return name.kind === "perspectiveReview" || name.kind === "perspectiveFix"
+  return name.kind === 'perspectiveReview' || name.kind === 'perspectiveFix'
     ? [{ session, kind: name.kind, perspective: name.perspective }]
     : [];
 }
@@ -123,7 +123,7 @@ function cycleRows(turns: readonly LoggedReviewTurn[]): readonly CycleRow[] {
     .sort((a, b) => a - b)
     .map((cycle) => {
       const inCycle = turns.filter((turn) => turn.cycle === cycle);
-      return { cycle, blocking: sumOf(inCycle, "blocking"), nonBlocking: sumOf(inCycle, "nonBlocking") };
+      return { cycle, blocking: sumOf(inCycle, 'blocking'), nonBlocking: sumOf(inCycle, 'nonBlocking') };
     });
 }
 
@@ -141,7 +141,7 @@ function totalOf({ fresh, cached, output }: TokenSplit): number {
   return fresh + cached + output;
 }
 
-type FindingCount = "blocking" | "nonBlocking" | "applied" | "rejected";
+type FindingCount = 'blocking' | 'nonBlocking' | 'applied' | 'rejected';
 
 function sumOf(turns: readonly LoggedReviewTurn[], count: FindingCount): number {
   return turns.reduce((sum, turn) => sum + turn[count], 0);

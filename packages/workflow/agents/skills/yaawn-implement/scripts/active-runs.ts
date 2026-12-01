@@ -1,7 +1,7 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { type Lane, laneIssueNumbers } from "./groups.js";
-import { toIssueNumber } from "./launch-request.js";
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { type Lane, laneIssueNumbers } from './groups.js';
+import { toIssueNumber } from './launch-request.js';
 
 // Finds other overnight runs that are still active, so a launch never
 // races one over the same lanes.
@@ -15,14 +15,14 @@ const pgrepNoMatch = 1;
 const execFileAsync = promisify(execFile);
 
 export async function output(command: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync(command, args, { encoding: "utf-8" });
+  const { stdout } = await execFileAsync(command, args, { encoding: 'utf-8' });
   return stdout;
 }
 
 async function parentPid(pid: number): Promise<number> {
   try {
     const parent = Number(
-      (await output("ps", ["-o", "ppid=", "-p", String(pid)])).trim(),
+      (await output('ps', ['-o', 'ppid=', '-p', String(pid)])).trim(),
     );
     return Number.isSafeInteger(parent) ? parent : 0;
   } catch {
@@ -46,8 +46,8 @@ async function ownProcessChain(): Promise<Set<number>> {
 
 async function matchingPids(pattern: string): Promise<number[]> {
   try {
-    return (await output("pgrep", ["-f", pattern]))
-      .split("\n")
+    return (await output('pgrep', ['-f', pattern]))
+      .split('\n')
       .filter(Boolean)
       .map(Number);
   } catch (error) {
@@ -56,13 +56,13 @@ async function matchingPids(pattern: string): Promise<number[]> {
   }
 }
 
-const runCommandMarker = "yaawn-implement/scripts/overnight.ts run";
+const runCommandMarker = 'yaawn-implement/scripts/overnight.ts run';
 
 async function commandLine(pid: number): Promise<string> {
   try {
-    return (await output("ps", ["-o", "args=", "-p", String(pid)])).trim();
+    return (await output('ps', ['-o', 'args=', '-p', String(pid)])).trim();
   } catch {
-    return "";
+    return '';
   }
 }
 
@@ -80,7 +80,7 @@ function runIssueArguments(tokens: string[]): number[] {
   return tokens
     .filter(
       (token, index) =>
-        !["--max-parallel", "--agent"].includes(tokens[index - 1]),
+        !['--max-parallel', '--agent'].includes(tokens[index - 1]),
     )
     .map(toIssueNumber)
     .filter((value): value is number => value !== null);
@@ -107,7 +107,7 @@ function otherRunFailures(
   { pid, tokens }: ActiveRun,
   laneIssues: number[],
 ): string[] {
-  if (tokens.includes("--ready"))
+  if (tokens.includes('--ready'))
     return [`overnight --ready run already active (pid ${pid})`];
   const activeIssues = runIssueArguments(tokens);
   return laneIssues

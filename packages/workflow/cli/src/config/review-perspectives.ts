@@ -1,7 +1,7 @@
-import { JsonLocation, readArray, readObject, required } from "./strict-json.js";
+import { JsonLocation, readArray, readObject, required } from './strict-json.js';
 
 /** Name of the review perspectives file the agent payload ships in its lib/ folder. */
-export const REVIEW_PERSPECTIVES_FILE = "yaawn-review-perspectives.json";
+export const REVIEW_PERSPECTIVES_FILE = 'yaawn-review-perspectives.json';
 
 /** One review perspective of an overnight review, as the agent payload lists it. */
 export interface ReviewPerspective {
@@ -11,7 +11,7 @@ export interface ReviewPerspective {
   readonly persona: string;
 }
 
-const PERSPECTIVE_KEYS = ["id", "name", "onDemand", "persona"] as const;
+const PERSPECTIVE_KEYS = ['id', 'name', 'onDemand', 'persona'] as const;
 // The same rules as the payload's own reader (agents/lib/yaawn-review-perspectives.ts).
 const ID_PATTERN = /^[a-z]{1,32}$/;
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 &,.'-]{0,59}$/;
@@ -27,11 +27,11 @@ export function decodeReviewPerspectives(document: unknown): readonly ReviewPers
   const at = new JsonLocation(REVIEW_PERSPECTIVES_FILE);
   const perspectives = readArray(document, at, decodePerspective);
   if (perspectives.length === 0) {
-    throw at.error("must list at least one review perspective");
+    throw at.error('must list at least one review perspective');
   }
   perspectives.forEach(({ id }, index) => {
     if (perspectives.findIndex((other) => other.id === id) !== index) {
-      throw at.index(index).key("id").error("repeats an earlier id");
+      throw at.index(index).key('id').error('repeats an earlier id');
     }
   });
   return perspectives;
@@ -41,34 +41,34 @@ function decodePerspective(value: unknown, at: JsonLocation): ReviewPerspective 
   const object = readObject(value, at);
   const keys = Object.keys(object);
   if (keys.length !== PERSPECTIVE_KEYS.length || !keys.every((key) => PERSPECTIVE_KEYS.some((known) => known === key))) {
-    throw at.error(`must have exactly the keys ${PERSPECTIVE_KEYS.join(", ")}`);
+    throw at.error(`must have exactly the keys ${PERSPECTIVE_KEYS.join(', ')}`);
   }
-  const id = required(object, "id", at, readId);
+  const id = required(object, 'id', at, readId);
   return {
     id,
-    name: required(object, "name", at, readName),
-    onDemand: required(object, "onDemand", at, readBoolean),
-    persona: required(object, "persona", at, (persona, personaAt) => readPersona(persona, personaAt, id)),
+    name: required(object, 'name', at, readName),
+    onDemand: required(object, 'onDemand', at, readBoolean),
+    persona: required(object, 'persona', at, (persona, personaAt) => readPersona(persona, personaAt, id)),
   };
 }
 
 function readId(value: unknown, at: JsonLocation): string {
-  if (typeof value !== "string" || !ID_PATTERN.test(value)) {
-    throw at.error("must be 1 to 32 lower-case letters");
+  if (typeof value !== 'string' || !ID_PATTERN.test(value)) {
+    throw at.error('must be 1 to 32 lower-case letters');
   }
   return value;
 }
 
 function readName(value: unknown, at: JsonLocation): string {
-  if (typeof value !== "string" || !NAME_PATTERN.test(value)) {
-    throw at.error("must be 1 to 60 characters of plain text");
+  if (typeof value !== 'string' || !NAME_PATTERN.test(value)) {
+    throw at.error('must be 1 to 60 characters of plain text');
   }
   return value;
 }
 
 function readBoolean(value: unknown, at: JsonLocation): boolean {
-  if (typeof value !== "boolean") {
-    throw at.error("must be true or false");
+  if (typeof value !== 'boolean') {
+    throw at.error('must be true or false');
   }
   return value;
 }

@@ -1,21 +1,21 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { constants, createWriteStream, openSync } from "node:fs";
-import type { Readable, Writable } from "node:stream";
-import { finished } from "node:stream/promises";
-import { setTimeout as delay } from "node:timers/promises";
-import type { AgentName } from "../../../lib/yaawn-agents.js";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
+import { type ChildProcess, spawn } from 'node:child_process';
+import { constants, createWriteStream, openSync } from 'node:fs';
+import type { Readable, Writable } from 'node:stream';
+import { finished } from 'node:stream/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import type { AgentName } from '../../../lib/yaawn-agents.js';
+import { errorMessage } from '../../../lib/yaawn-errors.js';
 import {
   drainOutput,
   isProcessAlive,
   killProcessGroup,
-} from "../../../lib/yaawn-processes.js";
-import { durationText } from "../../../lib/yaawn-verification.js";
-import { agentCli } from "./agent.js";
-import { interruptedConversation } from "./antigravity-resume.js";
-import { exitCodeTerminated, keepTail } from "./lane-output.js";
-import { watchClaudePeak } from "./peak.js";
-import { buildPrompt } from "./prompts.js";
+} from '../../../lib/yaawn-processes.js';
+import { durationText } from '../../../lib/yaawn-verification.js';
+import { agentCli } from './agent.js';
+import { interruptedConversation } from './antigravity-resume.js';
+import { exitCodeTerminated, keepTail } from './lane-output.js';
+import { watchClaudePeak } from './peak.js';
+import { buildPrompt } from './prompts.js';
 import {
   type ClassifiedCause,
   type OutsideCause,
@@ -26,17 +26,17 @@ import {
   outsideCauseLine,
   sessionEvidenceLimits,
   usageLimitWaitMs,
-} from "./session-retry.js";
-import type { SessionTiming } from "./metrics.js";
-import type { ReviewTurn } from "./session-files.js";
-import type { SessionHandle, SessionSpec } from "./session-specs.js";
+} from './session-retry.js';
+import type { SessionTiming } from './metrics.js';
+import type { ReviewTurn } from './session-files.js';
+import type { SessionHandle, SessionSpec } from './session-specs.js';
 import {
   clearUsageReport,
   readPeakContext,
   recordUsage,
   writeLaneFile,
   writeLaneProgress,
-} from "./session-usage.js";
+} from './session-usage.js';
 import {
   type Stage,
   type StepStage,
@@ -47,9 +47,9 @@ import {
   stepMarker,
   unblockMarker,
   waitMarker,
-} from "./stages.js";
-import { type Blocker, unblockLineNote } from "./unblock.js";
-import { watchResultEvent } from "./usage.js";
+} from './stages.js';
+import { type Blocker, unblockLineNote } from './unblock.js';
+import { watchResultEvent } from './usage.js';
 
 // Session lifecycle: start an agent session, wait for it, and stop it when
 // the lane shuts down.
@@ -79,13 +79,13 @@ function writeTranscript(
     return Promise.resolve();
   }
   const transcript = createWriteStream(transcriptPath, { fd: descriptor });
-  transcript.on("error", (error) => {
+  transcript.on('error', (error) => {
     tail.push(`could not write the session transcript: ${error.message}`);
   });
-  stream.on("data", (chunk: Buffer) => {
+  stream.on('data', (chunk: Buffer) => {
     if (transcript.writable) transcript.write(chunk);
   });
-  stream.on("close", () => {
+  stream.on('close', () => {
     if (transcript.writable) transcript.end();
   });
   return finished(transcript).catch(() => undefined);
@@ -99,7 +99,7 @@ function writePrompt(
   tail: string[],
 ): void {
   if (!stream) return;
-  stream.on("error", (error) => {
+  stream.on('error', (error) => {
     tail.push(`could not pass the prompt to the session: ${error.message}`);
   });
   stream.end(prompt);
@@ -108,7 +108,7 @@ function writePrompt(
 // Read before writeTranscript truncates the earlier session's transcript:
 // a rerun after a wait and a relaunched run use the same path.
 function resumedConversation(spec: SessionSpec, tail: string[]): string | undefined {
-  if (spec.agent !== "antigravity") return undefined;
+  if (spec.agent !== 'antigravity') return undefined;
   const id = interruptedConversation(spec.transcriptPath);
   if (id === null) return undefined;
   tail.push(`${spec.label} resumes the interrupted agy conversation ${id}`);
@@ -131,7 +131,7 @@ function startSession(
     resumeConversation,
   });
   const session = spawn(command.binary, command.args, {
-    stdio: [command.stdin === null ? "ignore" : "pipe", "pipe", "pipe"],
+    stdio: [command.stdin === null ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     detached: true,
     env: { ...process.env, ...command.env },
   });
@@ -163,7 +163,7 @@ export function startSessionClock(): () => SessionTiming {
 // A stated reset can lie beyond what a Date can show: never throw over it.
 function resetTime(resetAt: number): string {
   const at = new Date(resetAt);
-  return Number.isNaN(at.getTime()) ? "an unreadable time" : at.toISOString();
+  return Number.isNaN(at.getTime()) ? 'an unreadable time' : at.toISOString();
 }
 
 // Injected by tests, so a wait never really waits. A wait resolves early,
@@ -187,7 +187,7 @@ async function waitUnlessAborted(ms: number, signal: AbortSignal): Promise<void>
 
 const realClock: RetryClock = { now: () => Date.now(), wait: waitUnlessAborted };
 
-export type WaitableCause = Extract<ClassifiedCause, { kind: "usage-limit" | "outage" }>;
+export type WaitableCause = Extract<ClassifiedCause, { kind: 'usage-limit' | 'outage' }>;
 
 // Waits out a usage limit or an outage before the same session (or gh call)
 // runs again. A usage limit is waited out however long it lasts; an outage
@@ -206,12 +206,12 @@ export class CauseWaiter {
   // true: run it again; false: the lane stops or the outage lasted too long.
   async waitOut(
     cause: WaitableCause,
-    tool: AgentName | "gh",
+    tool: AgentName | 'gh',
     label: string,
   ): Promise<boolean> {
     const ms = this.nextWaitMs(cause);
     if (ms === null) {
-      const lasting: OutsideCause = { kind: "lasting-outage", tool };
+      const lasting: OutsideCause = { kind: 'lasting-outage', tool };
       this.handle.outsideCause = lasting;
       this.tail.push(outsideCauseLine(lasting));
       return false;
@@ -225,7 +225,7 @@ export class CauseWaiter {
   }
 
   private nextWaitMs(cause: WaitableCause): number | null {
-    if (cause.kind === "outage") {
+    if (cause.kind === 'outage') {
       const ms = outageWaitMs(this.outageWaits);
       this.outageWaits += 1;
       return ms;
@@ -312,10 +312,10 @@ export async function runSessionAttempt(
 }
 
 function waitLine(label: string, agent: AgentName, cause: WaitableCause): string {
-  if (cause.kind === "outage") {
+  if (cause.kind === 'outage') {
     return `${label} hit a ${agent} outage — waiting, then running it again`;
   }
-  const until = cause.resetAt === null ? "" : ` until ${resetTime(cause.resetAt)}`;
+  const until = cause.resetAt === null ? '' : ` until ${resetTime(cause.resetAt)}`;
   return `${label} hit ${agent}'s usage limit — waiting${until}, then running it again`;
 }
 
@@ -374,12 +374,12 @@ class SessionTimeout {
 
   private async killGroup(): Promise<void> {
     const stop = this.handle.stop.signal;
-    this.signal("SIGTERM");
+    this.signal('SIGTERM');
     const endsAt = this.clock.now() + sessionKillGraceMs;
     while (this.groupAlive() && this.clock.now() < endsAt && !stop.aborted) {
       await this.clock.wait(groupProbeMs, stop);
     }
-    if (this.groupAlive()) this.signal("SIGKILL");
+    if (this.groupAlive()) this.signal('SIGKILL');
   }
 
   private groupAlive(): boolean {
@@ -397,7 +397,7 @@ class SessionTimeout {
 }
 
 // The agents that print their usage to stdout as a stream-json "result" event.
-const resultEventAgents: readonly AgentName[] = ["claude", "antigravity"];
+const resultEventAgents: readonly AgentName[] = ['claude', 'antigravity'];
 
 function runSessionOnce(
   spec: SessionSpec,
@@ -414,7 +414,7 @@ function runSessionOnce(
       resultEventAgents.includes(spec.agent) ? session.stdout : null,
     );
     const claudePeak = watchClaudePeak(
-      spec.agent === "claude" ? session.stdout : null,
+      spec.agent === 'claude' ? session.stdout : null,
     );
     const timeout = new SessionTimeout(session, spec.label, tail, handle, clock);
     handle.current = session;
@@ -434,11 +434,11 @@ function runSessionOnce(
         timedOut,
       });
     };
-    session.on("error", (error) => {
+    session.on('error', (error) => {
       tail.push(`failed to start: ${error.message}`);
       settle(null);
     });
-    session.on("exit", (code) => {
+    session.on('exit', (code) => {
       const timing = sessionClock();
       timeout.disarm();
       void stopLeftovers(session, timeout, tail)
@@ -470,7 +470,7 @@ function stopLeftovers(
 // (dev servers, watchers) would otherwise keep the lane open.
 function killLeftovers(session: ChildProcess, tail: string[]): void {
   try {
-    killProcessGroup(session, "SIGTERM");
+    killProcessGroup(session, 'SIGTERM');
   } catch (error) {
     tail.push(`could not stop leftover processes: ${errorMessage(error)}`);
   }
@@ -479,7 +479,7 @@ function killLeftovers(session: ChildProcess, tail: string[]): void {
 function stopCurrentSession(handle: SessionHandle): void {
   if (!handle.current) return;
   try {
-    killProcessGroup(handle.current, "SIGTERM");
+    killProcessGroup(handle.current, 'SIGTERM');
   } catch (error) {
     console.error(`could not stop the session: ${errorMessage(error)}`);
   }
@@ -506,7 +506,7 @@ function recordStoppedLane(handle: SessionHandle): void {
       });
       handle.inFlight = null;
     }
-    writeLaneFile(handle, "stopped");
+    writeLaneFile(handle, 'stopped');
   } catch (error) {
     tail.push(
       `could not write the lane metrics file: ${errorMessage(error)}`,
@@ -515,7 +515,7 @@ function recordStoppedLane(handle: SessionHandle): void {
   tail.forEach((line) => console.error(line));
 }
 
-const shutdownSignals: NodeJS.Signals[] = ["SIGTERM", "SIGINT", "SIGHUP"];
+const shutdownSignals: NodeJS.Signals[] = ['SIGTERM', 'SIGINT', 'SIGHUP'];
 
 // The parent holds the write end of stdin: when it closes, the parent is
 // gone and the lane must not keep sessions running unattended. The stop
@@ -532,13 +532,13 @@ export function stopSessionOnShutdown(handle: SessionHandle): () => void {
     process.exit(exitCodeTerminated);
   };
   shutdownSignals.forEach((signal) => process.on(signal, stop));
-  process.stdin.on("end", stop);
-  process.stdin.on("close", stop);
+  process.stdin.on('end', stop);
+  process.stdin.on('close', stop);
   process.stdin.resume();
   return () => {
     shutdownSignals.forEach((signal) => process.off(signal, stop));
-    process.stdin.off("end", stop);
-    process.stdin.off("close", stop);
+    process.stdin.off('end', stop);
+    process.stdin.off('close', stop);
     process.stdin.destroy();
   };
 }
@@ -593,14 +593,14 @@ export function announceUnblock(handle: SessionHandle, blocker: Blocker): void {
 export function announceWait(
   handle: SessionHandle,
   label: string,
-  tool: AgentName | "gh",
+  tool: AgentName | 'gh',
   cause: WaitableCause,
 ): void {
   console.log(
     waitMarker(handle.laneIssue, {
       tool,
       kind: cause.kind,
-      resetAt: cause.kind === "usage-limit" ? cause.resetAt : null,
+      resetAt: cause.kind === 'usage-limit' ? cause.resetAt : null,
       label,
     }),
   );

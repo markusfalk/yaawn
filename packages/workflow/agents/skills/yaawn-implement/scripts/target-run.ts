@@ -1,14 +1,14 @@
-import { rmSync } from "node:fs";
-import type { AgentName } from "../../../lib/yaawn-agents.js";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
+import { rmSync } from 'node:fs';
+import type { AgentName } from '../../../lib/yaawn-agents.js';
+import { errorMessage } from '../../../lib/yaawn-errors.js';
 import {
   type Issue,
   isDone,
   issueRefs,
   resolveTargets,
-} from "../../../lib/yaawn-issues.js";
-import { abortLeftoverMerge } from "../../../lib/yaawn-main-merge.js";
-import { isPrototype } from "../../../lib/yaawn-worktree-names.js";
+} from '../../../lib/yaawn-issues.js';
+import { abortLeftoverMerge } from '../../../lib/yaawn-main-merge.js';
+import { isPrototype } from '../../../lib/yaawn-worktree-names.js';
 import {
   type SessionKind,
   agentToolFailure,
@@ -17,24 +17,24 @@ import {
   readStageAgents,
   sessionAgent,
   stagesByAgent,
-} from "./agent.js";
-import { implementTarget, summarizeTarget } from "./implement-stage.js";
-import { keepAwakeWhileRunning, printWalkAwayBanner } from "./keep-awake.js";
-import { printFailures } from "./lane-output.js";
-import { type LaneSession, laneMetricsPath } from "./metrics.js";
+} from './agent.js';
+import { implementTarget, summarizeTarget } from './implement-stage.js';
+import { keepAwakeWhileRunning, printWalkAwayBanner } from './keep-awake.js';
+import { printFailures } from './lane-output.js';
+import { type LaneSession, laneMetricsPath } from './metrics.js';
 import {
   type OpenWork,
   openWorkOf,
   parseUncheckedSteps,
   readProgressLog,
-} from "./progress-log.js";
-import { snapshotFingerprint, treeSnapshot } from "./review-diff.js";
+} from './progress-log.js';
+import { snapshotFingerprint, treeSnapshot } from './review-diff.js';
 import {
   type FixCounts,
   readReviewReport,
   turnFindingMarks,
   turnFixCounts,
-} from "./review-report.js";
+} from './review-report.js';
 import {
   ReviewBase,
   type ReviewStart,
@@ -43,7 +43,7 @@ import {
   reviewPerspective,
   skipReview,
   startReview,
-} from "./review-stage.js";
+} from './review-stage.js';
 import {
   type ReviewEnd,
   type ReviewState,
@@ -51,7 +51,7 @@ import {
   readReviewState,
   restartWarning,
   writeReviewState,
-} from "./review-state.js";
+} from './review-state.js';
 import {
   type ChangeFound,
   type ReviewEnding,
@@ -60,11 +60,11 @@ import {
   type ReviewTurnSteps,
   endingText,
   runReviewCycles,
-} from "./review-turns.js";
-import { reportFinalResult } from "./run-result.js";
-import type { ReviewTurn } from "./session-files.js";
-import type { FixTurn, ReviewedTurn, SessionHandle } from "./session-specs.js";
-import { noteReviewAtLaunch, noteReviewStored } from "./session-usage.js";
+} from './review-turns.js';
+import { reportFinalResult } from './run-result.js';
+import type { ReviewTurn } from './session-files.js';
+import type { FixTurn, ReviewedTurn, SessionHandle } from './session-specs.js';
+import { noteReviewAtLaunch, noteReviewStored } from './session-usage.js';
 import {
   announceFinding,
   announceFix,
@@ -73,7 +73,7 @@ import {
   announceStep,
   announceUnblock,
   stopSessionOnShutdown,
-} from "./sessions.js";
+} from './sessions.js';
 import {
   type StageProgress,
   StageRecorder,
@@ -81,19 +81,19 @@ import {
   openStepsNote,
   stopNotes,
   targetSkipped,
-} from "./stage-progress.js";
-import { STAGES, type Stage } from "./stages.js";
-import { laneResultPath } from "./targets.js";
-import { type Blocker, isOutsideBlocker, recordBlocker } from "./unblock.js";
+} from './stage-progress.js';
+import { STAGES, type Stage } from './stages.js';
+import { laneResultPath } from './targets.js';
+import { type Blocker, isOutsideBlocker, recordBlocker } from './unblock.js';
 import {
   verificationConfigured,
   verificationPending,
   verifyTarget,
-} from "./verify-stage.js";
+} from './verify-stage.js';
 
 // Runs a lane's targets one at a time through their stages.
 
-export type RunState = "pending" | "running" | "done" | "failed" | "skipped";
+export type RunState = 'pending' | 'running' | 'done' | 'failed' | 'skipped';
 
 export interface RunOutcome {
   states: Map<number, RunState>;
@@ -137,7 +137,7 @@ async function stageAgentFailure(
   } catch (error) {
     return {
       line: `${stage} stage not started: ${errorMessage(error)}`,
-      blocker: { kind: "stage-failed", stage },
+      blocker: { kind: 'stage-failed', stage },
     };
   }
   const failure = await agentToolFailure(agent);
@@ -145,7 +145,7 @@ async function stageAgentFailure(
     ? null
     : {
         line: `${stage} stage not started: agent ${agent} not ready — ${failure}`,
-        blocker: { kind: "agent-not-ready", stage, agent },
+        blocker: { kind: 'agent-not-ready', stage, agent },
       };
 }
 
@@ -187,7 +187,7 @@ function openWorkAtStart(issue: number): OpenWork {
 }
 
 // The summarize stage's one step: the run, not the session, names it.
-const summaryStep = "writing the change summary";
+const summaryStep = 'writing the change summary';
 
 // One bullet per finding of the fix turn, under its fix line.
 function announceFindings(handle: SessionHandle, issue: number, numbers: number[]): void {
@@ -204,32 +204,32 @@ function announceFindings(handle: SessionHandle, issue: number, numbers: number[
 async function runTarget(target: Issue, lane: TargetLane): Promise<boolean> {
   const { tail, handle } = lane;
   const work = openWorkAtStart(target.number);
-  await startStage("implement", lane);
+  await startStage('implement', lane);
   const implemented = await implementTarget(target, tail, handle);
   if (!implemented || !isDone(target.number)) {
     lane.stages.stop(openStepsStopNote(target.number));
     return false;
   }
-  await startStage("summarize", lane);
-  announceStep(handle, "summarize", 1, summaryStep);
+  await startStage('summarize', lane);
+  announceStep(handle, 'summarize', 1, summaryStep);
   await summarizeTarget(target, tail, handle);
   // Prototypes skip the review: throwaway code carries no code-quality
   // requirements, so a review would be wasted effort.
   if (isPrototype(target.labels)) {
-    lane.stages.skip(["review", "fix", "verify"], notRunReasons.prototype);
+    lane.stages.skip(['review', 'fix', 'verify'], notRunReasons.prototype);
     return true;
   }
   if (!(await reviewAndFix(target, lane, work))) return false;
   // A project without verification commands skips the stage and its record.
   if (!verificationConfigured()) {
-    lane.stages.skip(["verify"], notRunReasons.noVerification);
+    lane.stages.skip(['verify'], notRunReasons.noVerification);
     return true;
   }
   return runVerify(target, lane);
 }
 
 async function runVerify(target: Issue, lane: TargetLane): Promise<boolean> {
-  await startStage("verify", lane);
+  await startStage('verify', lane);
   return verifyTarget(target, lane.tail, lane.handle);
 }
 
@@ -261,13 +261,13 @@ class LaneReviewSteps implements ReviewTurnSteps {
   }
 
   async findChange(): Promise<ChangeFound> {
-    await startStage("review", this.lane);
+    await startStage('review', this.lane);
     const start = this.begin();
     if (start === null) {
       this.stop(stopNotes.noReviewReport);
-      return "failed";
+      return 'failed';
     }
-    return start === "review" ? "change" : "no change";
+    return start === 'review' ? 'change' : 'no change';
   }
 
   snapshot(): string | null {
@@ -281,7 +281,7 @@ class LaneReviewSteps implements ReviewTurnSteps {
 
   async review(turn: ReviewTurn): Promise<ReviewedTurn | null> {
     // After a fix turn, the lane is back in the review stage.
-    if (this.lane.stages.stage !== "review") await startStage("review", this.lane);
+    if (this.lane.stages.stage !== 'review') await startStage('review', this.lane);
     const { tail, handle } = this.lane;
     announceReviewTurn(handle, turn, this.cycles);
     const reviewed = await reviewPerspective(this.target, turn, tail, handle, this.base);
@@ -291,7 +291,7 @@ class LaneReviewSteps implements ReviewTurnSteps {
   async fix(turn: FixTurn): Promise<FixCounts | null> {
     const { tail, handle } = this.lane;
     announceFix(handle, turn.numbers.length, turn.blockingNumbers.length);
-    await startStage("fix", this.lane);
+    await startStage('fix', this.lane);
     announceReviewTurn(handle, turn, this.cycles);
     announceFindings(handle, this.target.number, turn.numbers);
     if (!(await fixTarget(this.target, turn, tail, handle, this.base)))
@@ -325,7 +325,7 @@ class LaneReviewSteps implements ReviewTurnSteps {
   }
 }
 
-function reviewEndLine(run: Extract<ReviewRun, { kind: "ended" }>, cycles: number): string {
+function reviewEndLine(run: Extract<ReviewRun, { kind: 'ended' }>, cycles: number): string {
   return `review ended: ${endingText(run.ending)} (${run.cyclesRun} of ${cycles} cycle(s) run)`;
 }
 
@@ -335,7 +335,7 @@ function reviewEndLine(run: Extract<ReviewRun, { kind: "ended" }>, cycles: numbe
 // Decision 48).
 function storedReviewPosition(issue: number): ReviewState | null {
   const stored = readReviewState(issue);
-  if (stored.kind === "valid") return stored.state;
+  if (stored.kind === 'valid') return stored.state;
   const warning = restartWarning(issue, stored);
   if (warning !== null) console.log(`WARN ${warning}`);
   return null;
@@ -349,7 +349,7 @@ const changedSinceReview = ({ end }: ReviewState, work: OpenWork): boolean =>
 // A review that ended with every perspective switched off reviewed
 // nothing: once the settings switch one on, it no longer stands.
 const switchedOnSince = ({ end }: ReviewState, { perspectives }: ReviewSettings): boolean =>
-  end?.ending.kind === "switched off" && perspectives.length > 0;
+  end?.ending.kind === 'switched off' && perspectives.length > 0;
 
 // A stored review covers the code as its turns saw it, with the
 // perspectives switched on then. When the code changed since, the review
@@ -372,9 +372,9 @@ function reviewPositionAfter(
 }
 
 // The endings no perspective session ran in, and the reason their rows give.
-const notRunEndings: Partial<Record<ReviewEnding["kind"], string>> = {
-  "switched off": notRunReasons.switchedOff,
-  "nothing to review": notRunReasons.nothingToReview,
+const notRunEndings: Partial<Record<ReviewEnding['kind'], string>> = {
+  'switched off': notRunReasons.switchedOff,
+  'nothing to review': notRunReasons.nothingToReview,
 };
 
 // The review and fix rows of an ended review. A row this run did not start
@@ -383,12 +383,12 @@ const notRunEndings: Partial<Record<ReviewEnding["kind"], string>> = {
 function recordReviewRows(stages: StageRecorder, { ending, findingsRaised }: ReviewEnd): void {
   const notRun = notRunEndings[ending.kind];
   if (notRun !== undefined) {
-    stages.skip(["review", "fix"], notRun);
+    stages.skip(['review', 'fix'], notRun);
     return;
   }
-  stages.ranInEarlierRun(["review"]);
-  if (findingsRaised) stages.ranInEarlierRun(["fix"]);
-  else stages.skip(["fix"], notRunReasons.noFindings);
+  stages.ranInEarlierRun(['review']);
+  if (findingsRaised) stages.ranInEarlierRun(['fix']);
+  else stages.skip(['fix'], notRunReasons.noFindings);
 }
 
 // The review runs in cycles of perspective turns, each perspective's
@@ -401,10 +401,10 @@ async function reviewAndFix(target: Issue, lane: TargetLane, work: OpenWork): Pr
   const stored = reviewPositionAfter(target.number, work, settings);
   const steps = new LaneReviewSteps(target, lane, stored, settings.cycles);
   const run = await runReviewCycles(settings, steps, stored);
-  if (run.kind === "failed") return false;
+  if (run.kind === 'failed') return false;
   lane.tail.push(reviewEndLine(run, settings.cycles));
   recordReviewRows(lane.stages, run);
-  if (run.ending.kind === "switched off") {
+  if (run.ending.kind === 'switched off') {
     if (stored === null) skipReview(target, lane.tail);
     return true;
   }
@@ -425,7 +425,7 @@ export function alreadyDone(target: Issue): boolean {
   if (isPrototype(target.labels)) return true;
   const stored = readReviewState(target.number);
   return (
-    stored.kind === "valid" &&
+    stored.kind === 'valid' &&
     stored.state.end !== null &&
     !switchedOnSince(stored.state, readReviewSettings())
   );
@@ -450,14 +450,14 @@ class TargetRuns {
     this.states = new Map<number, RunState>(
       ordered.map((issue) => [
         issue.number,
-        alreadyDone(issue) ? "done" : "pending",
+        alreadyDone(issue) ? 'done' : 'pending',
       ]),
     );
     this.recorders = new Map(
       ordered.map((issue) => [issue.number, new StageRecorder()]),
     );
     [...this.states]
-      .filter(([, state]) => state === "done")
+      .filter(([, state]) => state === 'done')
       .forEach(([issue]) =>
         this.stagesOf(issue).skip(STAGES, notRunReasons.alreadyDone),
       );
@@ -465,7 +465,7 @@ class TargetRuns {
 
   // A target skipped because the run stopped carries the stop's blocker.
   skip(issue: number, why: string, blocker?: Blocker): void {
-    this.setState(issue, "skipped");
+    this.setState(issue, 'skipped');
     this.stagesOf(issue).skip(STAGES, targetSkipped(why));
     if (blocker) this.recordBlockerAndAnnounceFirst(issue, blocker);
   }
@@ -473,7 +473,7 @@ class TargetRuns {
   // The blocker that stops the run — an outside cause, or a stage that could
   // not start — or null to go on. Any other error propagates unchanged.
   async track(target: Issue, stages: typeof runTarget): Promise<Blocker | null> {
-    this.setState(target.number, "running");
+    this.setState(target.number, 'running');
     const lane: TargetLane = {
       issue: target.number,
       tail: [],
@@ -489,7 +489,7 @@ class TargetRuns {
       notStarted = true;
     }
     lane.stages.finish(succeeded);
-    this.setState(target.number, succeeded ? "done" : "failed");
+    this.setState(target.number, succeeded ? 'done' : 'failed');
     return this.runStop(target.number, succeeded, notStarted);
   }
 
@@ -525,11 +525,11 @@ class TargetRuns {
   ): Blocker | null {
     const { outsideCause } = this.handle;
     const outside: Blocker | null = outsideCause
-      ? { kind: "outside", cause: outsideCause }
+      ? { kind: 'outside', cause: outsideCause }
       : null;
     if (succeeded) return outside;
     const fallback: Blocker = {
-      kind: "stage-failed",
+      kind: 'stage-failed',
       stage: this.failedStage(issue),
     };
     const blocker = outside ?? this.handle.blockers.get(issue) ?? fallback;
@@ -548,7 +548,7 @@ class TargetRuns {
   }
 
   private failedStage(issue: number): Stage {
-    return this.stagesOf(issue).stage ?? "implement";
+    return this.stagesOf(issue).stage ?? 'implement';
   }
 
   private setState(issue: number, state: RunState): void {
@@ -577,11 +577,11 @@ export async function runInOrder(
   for (const target of ordered) {
     if (stop) {
       const state = states.get(target.number);
-      if (state === "pending" || (state === "done" && verificationPending(target)))
-        runs.skip(target.number, "run stopped", stop);
+      if (state === 'pending' || (state === 'done' && verificationPending(target)))
+        runs.skip(target.number, 'run stopped', stop);
       continue;
     }
-    if (states.get(target.number) === "done") {
+    if (states.get(target.number) === 'done') {
       // Implemented and reviewed already: a failed, interrupted, or stale
       // verification reruns only the verify stage, from command 1 with a
       // fresh fix budget.
@@ -592,7 +592,7 @@ export async function runInOrder(
     // Only a blocker that is a target of this run gates it: pre-flight already
     // dropped every lane an open blocker outside the run holds back.
     const openBlockers = target.blockedBy.filter(
-      (blocker) => states.has(blocker) && states.get(blocker) !== "done",
+      (blocker) => states.has(blocker) && states.get(blocker) !== 'done',
     );
     if (openBlockers.length > 0) {
       runs.skip(target.number, `blocked by ${issueRefs(openBlockers)}`);
@@ -611,14 +611,14 @@ function abortMergeLeftInProgress(parent: number): boolean {
     worktree: process.cwd(),
     issue: parent,
   });
-  if (leftover.kind === "failed") {
+  if (leftover.kind === 'failed') {
     printFailures([
       `lane not started: a merge an earlier run left in progress could not be aborted: ${leftover.reason}`,
     ]);
     return false;
   }
-  if (leftover.kind === "aborted")
-    console.log("WARN aborted a merge an earlier run of this lane left in progress");
+  if (leftover.kind === 'aborted')
+    console.log('WARN aborted a merge an earlier run of this lane left in progress');
   return true;
 }
 
@@ -664,5 +664,5 @@ export async function run(parent: number): Promise<boolean> {
     releaseShutdownWatch();
   }
   reportFinalResult(parent, outcome, agents.implement);
-  return [...outcome.states.values()].every((state) => state === "done");
+  return [...outcome.states.values()].every((state) => state === 'done');
 }

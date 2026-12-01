@@ -1,32 +1,32 @@
-import { STAGES, type Stage } from "./stages.js";
+import { STAGES, type Stage } from './stages.js';
 
 // One target's stage progress, recorded as its stages run: how each stage
 // that ran ended, or why a stage never ran. A stage the run deliberately
 // stopped in keeps a short final note.
 
 export type StageStatus =
-  | { ran: true; outcome: "unresolved" | "passed" | "failed"; note?: string }
+  | { ran: true; outcome: 'unresolved' | 'passed' | 'failed'; note?: string }
   | { ran: false; reason: string };
 
 export type StageProgress = Map<Stage, StageStatus>;
 
 export const notRunReasons = {
-  prototype: "prototypes skip review, fix, and verify",
-  noVerification: "no verification commands configured",
-  noFindings: "no findings",
-  nothingToReview: "nothing to review",
-  switchedOff: "every perspective is switched off",
-  alreadyDone: "already done at launch",
-  agentNotReady: "stage agent not ready",
-  laneFailedBeforeStages: "lane failed before its first stage",
+  prototype: 'prototypes skip review, fix, and verify',
+  noVerification: 'no verification commands configured',
+  noFindings: 'no findings',
+  nothingToReview: 'nothing to review',
+  switchedOff: 'every perspective is switched off',
+  alreadyDone: 'already done at launch',
+  agentNotReady: 'stage agent not ready',
+  laneFailedBeforeStages: 'lane failed before its first stage',
 } as const;
 
 // Run-authored only, so no agent-written text or error message reaches a
 // stage row; the result's To-unblock line names what to do.
 export const stopNotes = {
-  noReviewReport: "stopped: the review wrote no valid report",
-  progressLogUnreadable: "stopped: progress log unreadable",
-  seeUnblockLine: "stopped: see the To-unblock line",
+  noReviewReport: 'stopped: the review wrote no valid report',
+  progressLogUnreadable: 'stopped: progress log unreadable',
+  seeUnblockLine: 'stopped: see the To-unblock line',
 } as const;
 
 export function openStepsNote(open: number): string {
@@ -52,7 +52,7 @@ export class StageRecorder {
 
   start(stage: Stage): void {
     this.current = stage;
-    this.progress.set(stage, { ran: true, outcome: "unresolved" });
+    this.progress.set(stage, { ran: true, outcome: 'unresolved' });
   }
 
   notStarted(stage: Stage): void {
@@ -70,7 +70,7 @@ export class StageRecorder {
   ranInEarlierRun(stages: readonly Stage[]): void {
     stages
       .filter((stage) => !this.progress.has(stage))
-      .forEach((stage) => this.progress.set(stage, { ran: true, outcome: "unresolved" }));
+      .forEach((stage) => this.progress.set(stage, { ran: true, outcome: 'unresolved' }));
   }
 
   // A deliberate stop: the note stays on the stage the target stopped in.
@@ -90,9 +90,9 @@ export class StageRecorder {
           this.progress.set(stage, { ran: false, reason: laneFailedIn(this.current) });
         return;
       }
-      if (status.ran && status.outcome === "unresolved") {
+      if (status.ran && status.outcome === 'unresolved') {
         const failed = !succeeded && stage === this.current;
-        this.progress.set(stage, { ...status, outcome: failed ? "failed" : "passed" });
+        this.progress.set(stage, { ...status, outcome: failed ? 'failed' : 'passed' });
       }
     });
   }

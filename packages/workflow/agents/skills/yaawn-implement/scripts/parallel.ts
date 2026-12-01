@@ -1,23 +1,23 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import path from "node:path";
-import { createInterface } from "node:readline";
-import type { Readable } from "node:stream";
-import { setTimeout as delay } from "node:timers/promises";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
-import { moveStateLabel } from "../../../lib/yaawn-labels.js";
-import { syncMainCopy } from "../../../lib/yaawn-main-copy-sync.js";
+import { type ChildProcess, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { createInterface } from 'node:readline';
+import type { Readable } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
+import { errorMessage } from '../../../lib/yaawn-errors.js';
+import { moveStateLabel } from '../../../lib/yaawn-labels.js';
+import { syncMainCopy } from '../../../lib/yaawn-main-copy-sync.js';
 import {
   drainOutput,
   isProcessAlive,
   killProcessGroup,
-} from "../../../lib/yaawn-processes.js";
-import { commitAndPushStep } from "../../../lib/yaawn-step-push.js";
-import { ensureWorktree, mainCopy } from "../../../lib/yaawn-worktrees.js";
-import { type StageAgents, agentTag, readStageAgents, stagesByAgent } from "./agent.js";
-import { keepAwakeWhileRunning, printWalkAwayBanner } from "./keep-awake.js";
-import { recordRunMetric } from "./lane-metric.js";
-import { commitFailedStepMetrics } from "./metrics-commit.js";
+} from '../../../lib/yaawn-processes.js';
+import { commitAndPushStep } from '../../../lib/yaawn-step-push.js';
+import { ensureWorktree, mainCopy } from '../../../lib/yaawn-worktrees.js';
+import { type StageAgents, agentTag, readStageAgents, stagesByAgent } from './agent.js';
+import { keepAwakeWhileRunning, printWalkAwayBanner } from './keep-awake.js';
+import { recordRunMetric } from './lane-metric.js';
+import { commitFailedStepMetrics } from './metrics-commit.js';
 import {
   type LanePrinter,
   createLanePrinter,
@@ -25,7 +25,7 @@ import {
   failureLines,
   keepTail,
   printFailures,
-} from "./lane-output.js";
+} from './lane-output.js';
 import {
   combinedResult,
   failedLaneCause,
@@ -39,8 +39,8 @@ import {
   saveLaneResult,
   saveRunningResult,
   writeLiveResult,
-} from "./lane-results.js";
-import { unsettledExitCode } from "./issue-worktree.js";
+} from './lane-results.js';
+import { unsettledExitCode } from './issue-worktree.js';
 import {
   type LaneUpdate,
   isStillBehindLine,
@@ -48,10 +48,10 @@ import {
   leadsProcessGroup,
   updateLane,
   updatedRunOf,
-} from "./lane-update.js";
-import { type TitledLane, laneWorktreeAndBranchFor } from "./lanes.js";
-import { type LaunchRequest } from "./launch-request.js";
-import { checkedLanes } from "./preflight.js";
+} from './lane-update.js';
+import { type TitledLane, laneWorktreeAndBranchFor } from './lanes.js';
+import { type LaunchRequest } from './launch-request.js';
+import { checkedLanes } from './preflight.js';
 import {
   type FailureNote,
   type FindingMark,
@@ -78,7 +78,7 @@ import {
   stoppedResult,
   waitLine,
   withAgentTag,
-} from "./stages.js";
+} from './stages.js';
 
 // Every launch: one lane per issue, each in its own git worktree, each
 // running `overnight.ts lane <issue>` there. Every stage of a lane reads its
@@ -131,7 +131,7 @@ interface NestedFix {
 }
 
 const overnightScript =
-  ".yaawn/skills/yaawn-implement/scripts/overnight.ts";
+  '.yaawn/skills/yaawn-implement/scripts/overnight.ts';
 
 // The lane must run the orchestrator code of its own worktree — never the
 // main copy's — so the script is resolved against the worktree and handed to
@@ -162,7 +162,7 @@ function setState(run: LaneRun, state: LaneState): void {
   logState(run, state);
 }
 
-const turnStages: StageLabel[] = ["review", "fix"];
+const turnStages: StageLabel[] = ['review', 'fix'];
 
 // The tag of the current stage's session; the lane's states stay bare.
 function stageTag(run: LaneRun): string | undefined {
@@ -198,7 +198,7 @@ function enterStage(run: LaneRun, stage: Stage): void {
   run.stage = stage;
   run.turn = undefined;
   run.fix =
-    stage === "fix" && run.nextFix !== undefined ? { mark: run.nextFix, bullets: 0 } : undefined;
+    stage === 'fix' && run.nextFix !== undefined ? { mark: run.nextFix, bullets: 0 } : undefined;
   run.nextFix = undefined;
   showStage(run);
 }
@@ -252,8 +252,8 @@ function readFixCounts(run: LaneRun, mark: FixMark): void {
 // never text from the line.
 export function watchStages(run: LaneRun, stream: Readable | null): void {
   if (!stream) return;
-  createInterface({ input: stream }).on("line", (line) => {
-    if (run.state !== "started") return;
+  createInterface({ input: stream }).on('line', (line) => {
+    if (run.state !== 'started') return;
     const { issue } = run.lane;
     const stage = parseStageMarker(line, issue);
     if (stage !== undefined) return enterStage(run, stage);
@@ -275,7 +275,7 @@ export function watchStages(run: LaneRun, stream: Readable | null): void {
 // The pipe stays open for the lane's life: the lane stops itself when its
 // stdin ends, so it never outlives this process.
 function keepStdinOpen(child: ChildProcess, run: LaneRun): void {
-  child.stdin?.on("error", (error) => {
+  child.stdin?.on('error', (error) => {
     run.tail.push(`lane stdin closed: ${error.message}`);
   });
 }
@@ -283,18 +283,18 @@ function keepStdinOpen(child: ChildProcess, run: LaneRun): void {
 // No agent goes along: each stage reads its own from the main copy's settings.
 export function laneProcessArgs(run: LaneRun): string[] {
   return [
-    "tsx",
+    'tsx',
     laneScriptPath(run.worktree),
-    "lane",
+    'lane',
     String(run.lane.issue),
   ];
 }
 
 function startLaneProcess(run: LaneRun): ChildProcess {
-  const child = spawn("npx", laneProcessArgs(run), {
+  const child = spawn('npx', laneProcessArgs(run), {
     cwd: run.worktree,
-    env: { ...process.env, NO_COLOR: "1" },
-    stdio: ["pipe", "pipe", "pipe"],
+    env: { ...process.env, NO_COLOR: '1' },
+    stdio: ['pipe', 'pipe', 'pipe'],
   });
   keepStdinOpen(child, run);
   watchStages(run, child.stdout);
@@ -317,11 +317,11 @@ function runLaneProcess(
       children.delete(child);
       resolve(code);
     };
-    child.on("error", (error) => {
+    child.on('error', (error) => {
       run.tail.push(`failed to start: ${error.message}`);
       settle(null);
     });
-    child.on("exit", (code) => {
+    child.on('exit', (code) => {
       void drainOutput(child).then(() => settle(code));
     });
   });
@@ -331,8 +331,8 @@ function runLaneProcess(
 // nor its conflict session outlives the npx wrapper; a lane gets it itself.
 function terminateChild(child: ChildProcess): void {
   try {
-    if (leadsProcessGroup(child)) killProcessGroup(child, "SIGTERM");
-    else child.kill("SIGTERM");
+    if (leadsProcessGroup(child)) killProcessGroup(child, 'SIGTERM');
+    else child.kill('SIGTERM');
   } catch (error) {
     console.error(`could not stop lane process: ${errorMessage(error)}`);
   }
@@ -340,17 +340,17 @@ function terminateChild(child: ChildProcess): void {
 
 function killUpdateGroup(child: ChildProcess): void {
   try {
-    killProcessGroup(child, "SIGKILL");
+    killProcessGroup(child, 'SIGKILL');
   } catch (error) {
     console.error(`could not kill the main update: ${errorMessage(error)}`);
   }
 }
 
 const isUnfinished = (run: LaneRun): boolean =>
-  run.state !== "done" && run.state !== "failed";
+  run.state !== 'done' && run.state !== 'failed';
 
 function stopLane(run: LaneRun): void {
-  run.state = "stopped";
+  run.state = 'stopped';
   run.result = laneReport(
     run,
     `${stoppedResult(run.lane.issue, run.stage)}\n${failureLines(run.tail)}`,
@@ -379,14 +379,14 @@ const exitWaitMs = (child: ChildProcess): number =>
 const abortedBy = (signal: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
     if (signal.aborted) resolve();
-    else signal.addEventListener("abort", () => resolve(), { once: true });
+    else signal.addEventListener('abort', () => resolve(), { once: true });
   });
 
 function laneExited(child: ChildProcess): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) {
     return Promise.resolve();
   }
-  return new Promise((resolve) => child.once("exit", () => resolve()));
+  return new Promise((resolve) => child.once('exit', () => resolve()));
 }
 
 const groupAlive = (child: ChildProcess): boolean =>
@@ -427,7 +427,7 @@ function killUnstoppedUpdates(children: ChildProcess[]): LaneRun[] {
   return runs;
 }
 
-const isDone = (run: LaneRun): boolean => run.state === "done";
+const isDone = (run: LaneRun): boolean => run.state === 'done';
 
 // Commits the metrics of each lane that did not end done — failed or stopped —
 // on its own issue branch at the implement step's end; its other changes stay
@@ -443,7 +443,7 @@ export function commitLaneMetrics(
   runs
     .filter((run) => !isDone(run) && !run.worktreeNotRestored && existsSync(run.worktree))
     .forEach((run) =>
-      commitFailedStepMetrics(run.worktree, "implement", run.lane.issue, mainCopyOf),
+      commitFailedStepMetrics(run.worktree, 'implement', run.lane.issue, mainCopyOf),
     );
 }
 
@@ -464,12 +464,12 @@ function pushDoneLane(run: LaneRun, mainCopyOf: () => string): void {
   };
   const outcome = commitAndPushStep({
     worktree: run.worktree,
-    step: "implement",
+    step: 'implement',
     issue: run.lane.issue,
     mainCopyOf,
     beforeCommit: recordPushLine,
   });
-  if (outcome.result === "failed") recordPushLine(outcome.line);
+  if (outcome.result === 'failed') recordPushLine(outcome.line);
 }
 
 function pushDoneLanes(runs: LaneRun[], mainCopyOf: () => string): void {
@@ -525,7 +525,7 @@ function waitForLaneExits(lanes: ChildProcess[]): LaneExitWait {
 function finishShutdown(runs: LaneRun[], unrestored: LaneRun[]): void {
   unrestored.forEach((run) => console.log(`#${run.lane.issue} ${updateKilledLine}`));
   if (runs.length === 0) {
-    console.log("\nrun stopped before any lane launched");
+    console.log('\nrun stopped before any lane launched');
   } else {
     stopRun(runs);
     printSummary(runs);
@@ -556,15 +556,15 @@ function stopLanesOnSignal(
     endWait = wait.endEarly;
     void wait.ended.then(() => finishShutdown(runsToStop(), killUnstoppedUpdates(lanes)));
   };
-  process.on("SIGTERM", stop);
-  process.on("SIGINT", stop);
-  process.on("SIGHUP", stop);
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
+  process.on('SIGHUP', stop);
 }
 
 // A failed lane's terminal line names the cause and the unblock hint of its
 // run-authored To-unblock line; a result without one keeps the bare line.
 function showFinish(run: LaneRun, worktreeResult: string | null): void {
-  if (run.state === "failed")
+  if (run.state === 'failed')
     printLaneLine(run, failedLine(run.lane.issue, failureNote(run, worktreeResult)));
   else logState(run, run.state);
 }
@@ -573,7 +573,7 @@ function showFinish(run: LaneRun, worktreeResult: string | null): void {
 // parent added to its result, if any.
 export function finishLane(run: LaneRun, code: number | null): void {
   const worktreeResult = readWorktreeResult(run);
-  run.state = isLaneDone(code, worktreeResult) ? "done" : "failed";
+  run.state = isLaneDone(code, worktreeResult) ? 'done' : 'failed';
   run.result = laneResult(run, worktreeResult);
   saveLaneResult(run);
   showFinish(run, worktreeResult);
@@ -585,8 +585,8 @@ export function finishLane(run: LaneRun, code: number | null): void {
 // warning, with its rerun command, joins the lane's saved result and summary,
 // and the lane stays done.
 export async function moveLaneStateLabel(run: LaneRun): Promise<void> {
-  if (run.state !== "done") return;
-  const warning = await moveStateLabel(run.lane.issue, { finished: "implement" });
+  if (run.state !== 'done') return;
+  const warning = await moveStateLabel(run.lane.issue, { finished: 'implement' });
   if (warning === null) return;
   run.result = `${run.result}\n\n${warning}`;
   writeLiveResult(run);
@@ -606,7 +606,7 @@ const laneStartDeps: LaneStartDeps = { updateLane, startLane: runLaneProcess };
 async function bringMainIn(
   run: LaneRun,
   children: Set<ChildProcess>,
-  updateLaneOf: LaneStartDeps["updateLane"],
+  updateLaneOf: LaneStartDeps['updateLane'],
 ): Promise<void> {
   const update = await updateSafely(run, children, updateLaneOf);
   addMainLines(run, laneUpdateLines(update));
@@ -617,10 +617,10 @@ async function bringMainIn(
 function updateSafely(
   run: LaneRun,
   children: Set<ChildProcess>,
-  updateLaneOf: LaneStartDeps["updateLane"],
+  updateLaneOf: LaneStartDeps['updateLane'],
 ): Promise<LaneUpdate> {
   return updateLaneOf(run, children).catch(
-    (error: unknown): LaneUpdate => ({ code: null, stdout: "", stderr: "", failure: errorMessage(error) }),
+    (error: unknown): LaneUpdate => ({ code: null, stdout: '', stderr: '', failure: errorMessage(error) }),
   );
 }
 
@@ -637,7 +637,7 @@ export interface PreLaunch {
   notLaunched: string[];
 }
 
-const stillBehindSuffix = "; the run brings main in again before verification";
+const stillBehindSuffix = '; the run brings main in again before verification';
 
 // The why of a still-behind line; a line capped before its end keeps all it has.
 function stillBehindWhy(line: string): string | undefined {
@@ -661,7 +661,7 @@ function notLaunchedLine(issue: number, lines: string[]): string {
 async function preLaunchUpdate(
   run: LaneRun,
   children: Set<ChildProcess>,
-  updateLaneOf: LaneStartDeps["updateLane"],
+  updateLaneOf: LaneStartDeps['updateLane'],
 ): Promise<string | null> {
   const update = await updateSafely(run, children, updateLaneOf);
   const lines = laneUpdateLines(update);
@@ -681,7 +681,7 @@ export async function updateBeforeLaunch(
   runs: LaneRun[],
   children: Set<ChildProcess>,
   shutdown: Shutdown,
-  updateLaneOf: LaneStartDeps["updateLane"] = updateLane,
+  updateLaneOf: LaneStartDeps['updateLane'] = updateLane,
 ): Promise<PreLaunch> {
   const notLaunched = new Map<LaneRun, string>();
   for (const run of runs.filter(hasWorktree)) {
@@ -704,7 +704,7 @@ export async function runLane(
 ): Promise<void> {
   if (shutdown.stopping) return;
   run.startedAt = Date.now();
-  setState(run, "started");
+  setState(run, 'started');
   try {
     ensureWorktree(run.worktree, run.branch);
   } catch (error) {
@@ -747,11 +747,11 @@ function newLaneRun(lane: TitledLane, agents: StageAgents, printer: LanePrinter)
     agents,
     worktree,
     branch,
-    state: "started",
+    state: 'started',
     stage: laneStartedLabel,
     printer,
     tail: [],
-    result: "",
+    result: '',
     startedAt: null,
     mainLines: [],
   };

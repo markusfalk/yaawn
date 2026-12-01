@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { listQuestions, main } from "./overnight.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { listQuestions, main } from './overnight.js';
 
 interface FakeIssue {
-  state: "OPEN" | "CLOSED";
+  state: 'OPEN' | 'CLOSED';
   blockedBy: number[];
   question: string | null;
 }
@@ -12,26 +12,26 @@ const fakeRepository = vi.hoisted(() => ({
   issues: new Map<number, FakeIssue>(),
 }));
 
-vi.mock("../../../lib/yaawn-gh.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../../lib/yaawn-gh.js")>();
+vi.mock('../../../lib/yaawn-gh.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../lib/yaawn-gh.js')>();
   const body = (question: string | null): string =>
     question === null
-      ? "### LLM Plan\n\n1. Do it.\n"
+      ? '### LLM Plan\n\n1. Do it.\n'
       : `### Questions\n\n| # | Questions | Owner | Answer |\n| --- | --- | --- | --- |\n| 1 | ${question} | me | |\n`;
 
   const gh = async (args: string[]): Promise<string> => {
-    if (args[0] === "issue" && args[1] === "list") {
+    if (args[0] === 'issue' && args[1] === 'list') {
       return [...fakeRepository.issues]
-        .filter(([, issue]) => issue.state === "OPEN")
+        .filter(([, issue]) => issue.state === 'OPEN')
         .map(([number]) => number)
-        .join("\n");
+        .join('\n');
     }
-    if (args[0] === "issue" && args[1] === "view") {
+    if (args[0] === 'issue' && args[1] === 'view') {
       const number = Number(args[2]);
       const question = fakeRepository.issues.get(number)?.question ?? null;
       return JSON.stringify({ number, title: `Issue ${number}`, body: body(question), labels: [] });
     }
-    throw new Error(`unexpected gh call: gh ${args.join(" ")}`);
+    throw new Error(`unexpected gh call: gh ${args.join(' ')}`);
   };
 
   const aliasedIssue = (number: number) => {
@@ -45,7 +45,7 @@ vi.mock("../../../lib/yaawn-gh.js", async (importOriginal) => {
         nodes: issue.blockedBy.map((blocker) => ({
           number: blocker,
           state: fakeRepository.issues.get(blocker)?.state,
-          repository: { nameWithOwner: "owner/repo" },
+          repository: { nameWithOwner: 'owner/repo' },
         })),
       },
     };
@@ -57,7 +57,7 @@ vi.mock("../../../lib/yaawn-gh.js", async (importOriginal) => {
   ): Promise<unknown> => ({
     data: {
       repository: {
-        nameWithOwner: "owner/repo",
+        nameWithOwner: 'owner/repo',
         ...Object.fromEntries(
           Object.entries(variables)
             .filter(([name]) => /^n\d+$/.test(name))
@@ -74,7 +74,7 @@ let printed: string[] = [];
 
 beforeEach(() => {
   printed = [];
-  vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+  vi.spyOn(console, 'log').mockImplementation((line: unknown) => {
     printed.push(String(line));
   });
 });
@@ -83,26 +83,26 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("questions overview with native blocking links", () => {
-  it("lists blocked ready issues as blocked and skips their questions", async () => {
+describe('questions overview with native blocking links', () => {
+  it('lists blocked ready issues as blocked and skips their questions', async () => {
     fakeRepository.issues = new Map<number, FakeIssue>([
-      [5, { state: "OPEN", blockedBy: [], question: "Which port?" }],
-      [10, { state: "OPEN", blockedBy: [5], question: "Which colour?" }],
+      [5, { state: 'OPEN', blockedBy: [], question: 'Which port?' }],
+      [10, { state: 'OPEN', blockedBy: [5], question: 'Which colour?' }],
     ]);
 
-    await listQuestions(["--ready"]);
+    await listQuestions(['--ready']);
 
-    expect(printed).toContain("#10 — blocked by open #5 (picked up once #5 closes)");
-    expect(printed).toContain("#5 1 Which port?");
-    expect(printed.join("\n")).not.toMatch(/Which colour\?|FAIL/);
+    expect(printed).toContain('#10 — blocked by open #5 (picked up once #5 closes)');
+    expect(printed).toContain('#5 1 Which port?');
+    expect(printed.join('\n')).not.toMatch(/Which colour\?|FAIL/);
   });
 });
 
-describe("the removed --agent flag", () => {
-  it("errors with a hint to re-run the setup instead of choosing a run-wide agent", async () => {
+describe('the removed --agent flag', () => {
+  it('errors with a hint to re-run the setup instead of choosing a run-wide agent', async () => {
     fakeRepository.issues = new Map<number, FakeIssue>();
 
-    await expect(main(["questions", "--ready", "--agent", "claude"])).rejects.toThrow(
+    await expect(main(['questions', '--ready', '--agent', 'claude'])).rejects.toThrow(
       /--agent is no longer supported.*re-run the setup \(npx @yaawn\/workflow\)/,
     );
   });

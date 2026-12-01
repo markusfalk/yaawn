@@ -1,29 +1,29 @@
-import { writeFileSync } from "node:fs";
-import type { AgentName } from "../../../lib/yaawn-agents.js";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
-import { type Issue, issueRefs } from "../../../lib/yaawn-issues.js";
-import { failedStageFields } from "./agent.js";
-import { type RecordedCause, UNKNOWN_CAUSE } from "./failure-causes.js";
-import { filesToChange } from "./groups.js";
-import { prototypeNote } from "./lanes.js";
-import type { LaneFailure } from "./metrics.js";
-import { plainText } from "./result-text.js";
+import { writeFileSync } from 'node:fs';
+import type { AgentName } from '../../../lib/yaawn-agents.js';
+import { errorMessage } from '../../../lib/yaawn-errors.js';
+import { type Issue, issueRefs } from '../../../lib/yaawn-issues.js';
+import { failedStageFields } from './agent.js';
+import { type RecordedCause, UNKNOWN_CAUSE } from './failure-causes.js';
+import { filesToChange } from './groups.js';
+import { prototypeNote } from './lanes.js';
+import type { LaneFailure } from './metrics.js';
+import { plainText } from './result-text.js';
 import {
   maxSessionFileBytes,
   readSessionFile,
   summaryPath,
-} from "./session-files.js";
-import type { SessionHandle } from "./session-specs.js";
-import { reportLaneMetric } from "./session-usage.js";
+} from './session-files.js';
+import type { SessionHandle } from './session-specs.js';
+import { reportLaneMetric } from './session-usage.js';
 import {
   reviewPerspectivesSection,
   type StageSession,
   stageOverview,
-} from "./stage-overview.js";
-import type { StageProgress } from "./stage-progress.js";
-import type { RunOutcome, RunState } from "./target-run.js";
-import { laneResultPath } from "./targets.js";
-import { type Blocker, blockerCause, unblockLine } from "./unblock.js";
+} from './stage-overview.js';
+import type { StageProgress } from './stage-progress.js';
+import type { RunOutcome, RunState } from './target-run.js';
+import { laneResultPath } from './targets.js';
+import { type Blocker, blockerCause, unblockLine } from './unblock.js';
 
 // The lane's final result: one short block per target and the run result line.
 // No yaawn-owned file path appears anywhere in it.
@@ -50,7 +50,7 @@ export interface RepairChanges {
   outOfIssue: string[];
 }
 
-const outOfIssueLead = "Also repaired outside this issue: ";
+const outOfIssueLead = 'Also repaired outside this issue: ';
 const maxOutOfIssueLineLength = 200;
 const maxListLength = maxOutOfIssueLineLength - outOfIssueLead.length;
 
@@ -73,12 +73,12 @@ function namesPath(text: string, name: string): boolean {
   const matchAt = (from: number): boolean => {
     const start = text.indexOf(name, from);
     if (start < 0) return false;
-    const before = text.slice(0, start).at(-1) ?? "";
+    const before = text.slice(0, start).at(-1) ?? '';
     const after = text.slice(start + name.length);
     const whole = !pathCharacter.test(before) && !pathContinuation.test(after);
     return whole || matchAt(start + 1);
   };
-  return name !== "" && matchAt(0);
+  return name !== '' && matchAt(0);
 }
 
 // A name longer than one line goes over several lines of its own.
@@ -109,7 +109,7 @@ export function outOfIssueLines(
   allowedFiles: string[],
 ): string[] {
   const verdictLines = outOfIssue
-    .filter((text) => plainText(text) !== "")
+    .filter((text) => plainText(text) !== '')
     .map(outOfIssueLine);
   const shownTexts = verdictLines.map((line) =>
     line.slice(outOfIssueLead.length),
@@ -119,7 +119,7 @@ export function outOfIssueLines(
     .map(plainText)
     .filter(
       (name) =>
-        name !== "" && !shownTexts.some((text) => namesPath(text, name)),
+        name !== '' && !shownTexts.some((text) => namesPath(text, name)),
     );
   const fileLines = fileLists(unnamed).map(
     (list) => `${outOfIssueLead}${list}`,
@@ -143,12 +143,12 @@ export function recordOutOfIssue(
 function outOfIssueBlock(lines: string[]): string | null {
   const distinct = [...new Set(lines)];
   if (distinct.length === 0) return null;
-  return distinct.map((line) => `- ${line}`).join("\n");
+  return distinct.map((line) => `- ${line}`).join('\n');
 }
 
 // A done target shows no To-unblock line, so it hands on no cause either.
 const shownBlocker = (state: RunState, blocker: Blocker | undefined): Blocker | null =>
-  blocker !== undefined && state !== "done" ? blocker : null;
+  blocker !== undefined && state !== 'done' ? blocker : null;
 
 // The cause id a target hands on: the one its To-unblock line names, or null
 // when the result shows no such line.
@@ -164,8 +164,8 @@ export function targetCause(
 // its To-unblock line names ("unknown" when it shows none), the stage it
 // failed in and that stage's agent. null for a done issue.
 export function laneFailure(parent: number, outcome: RunOutcome): LaneFailure | null {
-  const state = outcome.states.get(parent) ?? "failed";
-  if (state === "done") return null;
+  const state = outcome.states.get(parent) ?? 'failed';
+  if (state === 'done') return null;
   return {
     cause: targetCause(state, outcome.blockers.get(parent)) ?? UNKNOWN_CAUSE,
     ...failedStageFields(outcome.lastStages.get(parent)),
@@ -191,7 +191,7 @@ export function targetResult(
   try {
     parts.push(readSessionFile(summaryPath(issue), maxSessionFileBytes).trim());
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
       parts.push(`could not read the summary: ${errorMessage(error)}`);
     }
   }
@@ -218,7 +218,7 @@ export function targetResult(
   // Last: what the Developer must do. A done target shows no repair details.
   const shown = shownBlocker(state, blocker);
   if (shown) parts.push(`\n${unblockLine(shown)}`);
-  return parts.join("\n");
+  return parts.join('\n');
 }
 
 function targetsIn(states: Map<number, RunState>, state: RunState): number[] {
@@ -228,17 +228,17 @@ function targetsIn(states: Map<number, RunState>, state: RunState): number[] {
 }
 
 function countWithRefs(issues: number[], label: string): string {
-  const refs = issues.length > 0 ? ` (${issueRefs(issues)})` : "";
+  const refs = issues.length > 0 ? ` (${issueRefs(issues)})` : '';
   return `${issues.length} ${label}${refs}`;
 }
 
 function runResultLine(states: Map<number, RunState>): string {
-  const done = targetsIn(states, "done");
+  const done = targetsIn(states, 'done');
   if (done.length === states.size) {
     return `run result: all ${states.size} targets done`;
   }
-  const failed = countWithRefs(targetsIn(states, "failed"), "failed");
-  const skipped = countWithRefs(targetsIn(states, "skipped"), "skipped");
+  const failed = countWithRefs(targetsIn(states, 'failed'), 'failed');
+  const skipped = countWithRefs(targetsIn(states, 'skipped'), 'skipped');
   return `run result: ${done.length} done, ${failed}, ${skipped}`;
 }
 
@@ -265,7 +265,7 @@ function finalResult(outcome: RunOutcome): string {
       blocker: outcome.blockers.get(issue),
     }),
   );
-  return ["--- summary", ...targets, runLines(outcome)].join("\n\n");
+  return ['--- summary', ...targets, runLines(outcome)].join('\n\n');
 }
 
 export function reportFinalResult(

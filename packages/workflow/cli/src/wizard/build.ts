@@ -1,4 +1,4 @@
-import fs from "node:fs";
+import fs from 'node:fs';
 
 import {
   type AgentsSetting,
@@ -16,17 +16,17 @@ import {
   type Section as SectionSpec,
   type SectionGroup,
   wholeNumberFromOne,
-} from "../config/index.js";
-import { formatFor, parseItems } from "./items.js";
-import { ROLE_FILE_SUFFIX } from "./roles.js";
+} from '../config/index.js';
+import { formatFor, parseItems } from './items.js';
+import { ROLE_FILE_SUFFIX } from './roles.js';
 import {
   type Option,
   Section,
   type SectionDir,
   type SectionEffort,
   type SectionModels,
-} from "./section.js";
-import { Wizard, type WizardGroup } from "./wizard.js";
+} from './section.js';
+import { Wizard, type WizardGroup } from './wizard.js';
 
 /** A text-list section's output file; content is undefined when it exists neither in the project nor in the package. */
 export interface SeededFile {
@@ -135,7 +135,7 @@ export function buildWizard(config: Config, input: BuildInput): BuildOutput {
             id: spec.id,
             fileName:
               config.outputDir(spec.targetFile)?.name ?? spec.targetFile,
-            path: "",
+            path: '',
           });
         } else {
           sections.push(new Section(spec, { existing: dir.existing, dir }));
@@ -194,7 +194,7 @@ function previousSelections(
   input: BuildInput,
 ): (string | undefined)[] {
   const previous = previousChoice(spec, input);
-  return [typeof previous === "string" ? previous : undefined];
+  return [typeof previous === 'string' ? previous : undefined];
 }
 
 /** The note given for the section, if any. */
@@ -211,7 +211,7 @@ function newOptionsMultiselect(spec: SectionSpec, input: BuildInput): Section {
     ...noteOf(spec, input),
   });
   section.setSelected(
-    previous === undefined || typeof previous === "string"
+    previous === undefined || typeof previous === 'string'
       ? spec.options.map((option) => option.value)
       : previous,
   );
@@ -221,7 +221,7 @@ function newOptionsMultiselect(spec: SectionSpec, input: BuildInput): Section {
 function newNumber(spec: SectionSpec, input: BuildInput): Section {
   const previous = previousChoice(spec, input);
   const preset =
-    wholeNumberFromOne(typeof previous === "string" ? previous : "") ??
+    wholeNumberFromOne(typeof previous === 'string' ? previous : '') ??
     wholeNumberFromOne(spec.default);
   return new Section(spec, {
     ...(preset === undefined ? {} : { preset }),
@@ -301,7 +301,7 @@ function seededFileFor(
 ): SeededFile {
   const missing = {
     fileName: config.outputFile(spec.targetFile)?.name ?? spec.targetFile,
-    path: "",
+    path: '',
     content: undefined,
   };
   return seededFiles.get(spec.targetFile) ?? missing;
@@ -376,8 +376,8 @@ function readRoleFileNames(dirPath: string): string[] {
   } catch (error) {
     if (
       error instanceof Error &&
-      "code" in error &&
-      (error.code === "ENOENT" || error.code === "ENOTDIR")
+      'code' in error &&
+      (error.code === 'ENOENT' || error.code === 'ENOTDIR')
     ) {
       return [];
     }
@@ -387,9 +387,9 @@ function readRoleFileNames(dirPath: string): string[] {
 
 function readOptional(filePath: string): string | undefined {
   try {
-    return fs.readFileSync(filePath, "utf8");
+    return fs.readFileSync(filePath, 'utf8');
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       return undefined;
     }
     throw error;

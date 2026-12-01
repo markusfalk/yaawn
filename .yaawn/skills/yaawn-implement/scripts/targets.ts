@@ -1,6 +1,6 @@
-import { type Issue, issueRefs } from "../../../lib/yaawn-issues.js";
-import { sectionContent, unansweredQuestions } from "../../../lib/yaawn-markdown.js";
-import { plansDir } from "../../../lib/yaawn-paths.js";
+import { type Issue, issueRefs } from '../../../lib/yaawn-issues.js';
+import { sectionContent, unansweredQuestions } from '../../../lib/yaawn-markdown.js';
+import { plansDir } from '../../../lib/yaawn-paths.js';
 
 // The lane's targets: their run files and readiness checks.
 
@@ -15,7 +15,7 @@ export const laneResultPath = (issue: number): string =>
   `${plansDir}/yaawn-${issue}-lane-result.md`;
 
 function missingPlanFailures(issue: Issue): string[] {
-  return sectionContent(issue.body, "LLM Plan")
+  return sectionContent(issue.body, 'LLM Plan')
     ? []
     : [`#${issue.number} has no saved plan (run yaawn-document)`];
 }
@@ -24,7 +24,7 @@ function unansweredQuestionFailures(issue: Issue): string[] {
   const missing = unansweredQuestions(issue.body);
   return missing.length === 0
     ? []
-    : [`#${issue.number} unanswered questions: ${issueRefs(missing, "Q#")}`];
+    : [`#${issue.number} unanswered questions: ${issueRefs(missing, 'Q#')}`];
 }
 
 // The readiness checks of yaawn-implement's pre-flight.

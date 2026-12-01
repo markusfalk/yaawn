@@ -8,9 +8,9 @@ const STRING_TERMINATOR = 0x9c;
 const BACKSLASH = 0x5c;
 
 /** The characters that open a control sequence after an escape: `ESC [`. */
-const CSI_AFTER_ESCAPE = "[";
+const CSI_AFTER_ESCAPE = '[';
 /** The characters that open a control string after an escape: OSC, DCS, SOS, PM and APC. */
-const CONTROL_STRING_AFTER_ESCAPE = new Set(["]", "P", "X", "^", "_"]);
+const CONTROL_STRING_AFTER_ESCAPE = new Set([']', 'P', 'X', '^', '_']);
 /** The C1 characters that open a control string: DCS, SOS, OSC, PM and APC. */
 const C1_CONTROL_STRING = new Set([0x90, 0x98, 0x9d, 0x9e, 0x9f]);
 
@@ -21,7 +21,7 @@ const C1_CONTROL_STRING = new Set([0x90, 0x98, 0x9d, 0x9e, 0x9f]);
  * is dropped up to the end of the text.
  */
 export function sanitize(text: string): string {
-  let kept = "";
+  let kept = '';
   let index = 0;
   while (index < text.length) {
     const end = controlEnd(text, index);

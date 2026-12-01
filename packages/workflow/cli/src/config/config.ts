@@ -1,4 +1,4 @@
-import path from "node:path";
+import path from 'node:path';
 import {
   AGENT_LIB_DIR,
   type AgentsSetting,
@@ -21,20 +21,20 @@ import {
   writeReviewCyclesSetting,
   writeReviewPerspectivesSetting,
   writeVerificationOpensPullRequestSetting,
-} from "./agents.js";
+} from './agents.js';
 import {
   decodeEffortDefaults,
   EFFORT_DEFAULTS_FILE,
   type EffortDefaults,
-} from "./effort-defaults.js";
-import { PathEscapeError, UnknownAgentError } from "./errors.js";
+} from './effort-defaults.js';
+import { PathEscapeError, UnknownAgentError } from './errors.js';
 import {
   decodeModelDefaults,
   MODEL_DEFAULTS_FILE,
   type ModelDefaults,
-} from "./model-defaults.js";
-import { isFileName } from "./names.js";
-import { contain } from "./paths.js";
+} from './model-defaults.js';
+import { isFileName } from './names.js';
+import { contain } from './paths.js';
 import {
   decodeSettings,
   type Settings,
@@ -42,13 +42,13 @@ import {
   type SettingsDocument,
   settingsError,
   validateSettings,
-} from "./settings.js";
+} from './settings.js';
 import {
   decodeReviewPerspectives,
   REVIEW_PERSPECTIVES_FILE,
   type ReviewPerspective,
-} from "./review-perspectives.js";
-import { readJsonDocument, sortedKeys } from "./strict-json.js";
+} from './review-perspectives.js';
+import { readJsonDocument, sortedKeys } from './strict-json.js';
 import {
   decodeInstallTasks,
   INSTALL_TASKS_FILE,
@@ -56,7 +56,7 @@ import {
   isSeedOnly,
   type SyncTarget,
   validateInstallTasks,
-} from "./tasks.js";
+} from './tasks.js';
 import {
   CHOICE_YES,
   decodeWizard,
@@ -65,10 +65,10 @@ import {
   validateWizard,
   type Wizard,
   WIZARD_FILE,
-} from "./wizard.js";
+} from './wizard.js';
 
 /** The config directory inside the package root. */
-export const CONFIG_DIR = "config";
+export const CONFIG_DIR = 'config';
 
 /** A file the wizard appends to: seeded by a sync target and owned by the user afterwards. */
 export class OutputFile {
@@ -136,7 +136,7 @@ export class Config {
     if (!Object.hasOwn(this.settings.outputFileNames, key)) {
       return undefined;
     }
-    const name = this.settings.outputFileNames[key] ?? "";
+    const name = this.settings.outputFileNames[key] ?? '';
     const target = this.tasks.syncTargets.find((candidate) =>
       isSeedOnly(candidate, name),
     );
@@ -148,7 +148,7 @@ export class Config {
     if (!Object.hasOwn(this.settings.outputDirNames, key)) {
       return undefined;
     }
-    return new OutputDir(key, this.settings.outputDirNames[key] ?? "");
+    return new OutputDir(key, this.settings.outputDirNames[key] ?? '');
   }
 
   /** The output file and directory names; the sync never deletes them even when a removeFirst pattern matches. */

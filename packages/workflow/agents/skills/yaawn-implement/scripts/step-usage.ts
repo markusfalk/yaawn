@@ -10,27 +10,27 @@ import {
   realpathSync,
   rmSync,
   writeSync,
-} from "node:fs";
-import { homedir } from "node:os";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+} from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   type LaneSession,
   type StepMetric,
   appendIssueRunMetric,
   metricsDir,
-} from "./metrics.js";
-import { ensureIssueWorktree } from "./issue-worktree.js";
-import { commitFailedStepMetrics } from "./metrics-commit.js";
-import { commitAndPushStep } from "../../../lib/yaawn-step-push.js";
-import { mainUpdateLine, takeMainUpdateNote } from "../../../lib/yaawn-worktree-update.js";
+} from './metrics.js';
+import { ensureIssueWorktree } from './issue-worktree.js';
+import { commitFailedStepMetrics } from './metrics-commit.js';
+import { commitAndPushStep } from '../../../lib/yaawn-step-push.js';
+import { mainUpdateLine, takeMainUpdateNote } from '../../../lib/yaawn-worktree-update.js';
 import {
   codexHome,
   codexTokenCountEvents,
   sumRolloutTokens,
-} from "./codex-rollout.js";
-import { antigravityHome } from "./antigravity-resume.js";
-import { agentNames } from "../../../lib/yaawn-agents.js";
+} from './codex-rollout.js';
+import { antigravityHome } from './antigravity-resume.js';
+import { agentNames } from '../../../lib/yaawn-agents.js';
 import {
   type PeakContext,
   claudeWindowPeak,
@@ -43,7 +43,7 @@ import {
   readBoundedRegularFile,
   vibeSessionLastTurn,
   vibeWindowPeak,
-} from "./peak.js";
+} from './peak.js';
 import {
   type AgentSession,
   type SessionHomes,
@@ -59,8 +59,8 @@ import {
   plainNamePattern,
   realSubfolders,
   sessionOfStart,
-} from "./step-session.js";
-import { anyIssueWorktreeFromPorcelain } from "../../../lib/yaawn-porcelain.js";
+} from './step-session.js';
+import { anyIssueWorktreeFromPorcelain } from '../../../lib/yaawn-porcelain.js';
 import {
   type TokenCount,
   addTokens,
@@ -69,8 +69,8 @@ import {
   codexTokenCount,
   noTokens,
   vibeTokens,
-} from "../../../lib/yaawn-tokens.js";
-import { listPorcelain, mainCopy } from "../../../lib/yaawn-worktrees.js";
+} from '../../../lib/yaawn-tokens.js';
+import { listPorcelain, mainCopy } from '../../../lib/yaawn-worktrees.js';
 
 // Records the token usage of one refine, design, document, or verify step, run
 // interactively in the developer's own agent session. `start` drops a marker
@@ -88,17 +88,17 @@ import { listPorcelain, mainCopy } from "../../../lib/yaawn-worktrees.js";
 // Usage: step-usage.ts start <step>
 //        step-usage.ts finish <step> [--issue <n>] [--outcome done|failed]
 
-export type RecordedStep = StepMetric["step"];
+export type RecordedStep = StepMetric['step'];
 
-export type StepOutcome = "done" | "failed";
+export type StepOutcome = 'done' | 'failed';
 
-const stepOutcomes: readonly StepOutcome[] = ["done", "failed"];
+const stepOutcomes: readonly StepOutcome[] = ['done', 'failed'];
 
 export const recordedSteps: readonly RecordedStep[] = [
-  "refine",
-  "design",
-  "document",
-  "verify",
+  'refine',
+  'design',
+  'document',
+  'verify',
 ];
 
 export interface StepContext extends SessionHomes {
@@ -117,14 +117,14 @@ interface StepMarker extends StepStart {
 // Which of the step's markers belong to this session.
 type StartClaim =
   // No session started the step: nothing to record.
-  | { kind: "none" }
+  | { kind: 'none' }
   // Only other sessions started the step.
-  | { kind: "others" }
+  | { kind: 'others' }
   // This session started the step, at its newest marker.
-  | { kind: "own"; start: StepMarker; markers: StepMarker[]; session: StepSession }
+  | { kind: 'own'; start: StepMarker; markers: StepMarker[]; session: StepSession }
   // Several sessions without a session id started the step, and this one
   // cannot be told apart from the others.
-  | { kind: "ambiguous"; count: number };
+  | { kind: 'ambiguous'; count: number };
 
 type Fields = Record<string, unknown>;
 
@@ -138,7 +138,7 @@ const markerIdLength = 16;
 const markerIdPattern = `[0-9a-f]{${markerIdLength}}`;
 
 function fieldsOf(value: unknown): Fields | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as Fields)
     : null;
 }
@@ -182,7 +182,7 @@ function isInRealFolder(file: string): boolean {
 function writeMarker(file: string, start: StepStart): void {
   mkdirSync(path.dirname(file), { recursive: true });
   if (!isInRealFolder(file)) {
-    throw new Error("the step-markers folder is not a real directory");
+    throw new Error('the step-markers folder is not a real directory');
   }
   const descriptor = openSync(
     file,
@@ -209,7 +209,7 @@ function identitiesOf(value: unknown): SessionIdentity[] | null {
     const fields = fieldsOf(entry);
     const agent = agentNames.find((name) => name === fields?.agent);
     const sessionId = fields?.sessionId;
-    return agent && typeof sessionId === "string" && isUuid(sessionId)
+    return agent && typeof sessionId === 'string' && isUuid(sessionId)
       ? [{ agent, sessionId: sessionId.toLowerCase() }]
       : [];
   });
@@ -239,7 +239,7 @@ function readMarker(file: string): StepMarker | null {
     if (!fstatSync(descriptor).isFile()) return null;
     const buffer = Buffer.alloc(maxMarkerBytes);
     const length = readSync(descriptor, buffer, 0, maxMarkerBytes, 0);
-    const start = startOf(buffer.toString("utf-8", 0, length));
+    const start = startOf(buffer.toString('utf-8', 0, length));
     return start && { ...start, file };
   } catch {
     return null;
@@ -300,11 +300,11 @@ function claudeMessageInWindow(
 ): ClaudeMessage | null {
   try {
     const event = fieldsOf(JSON.parse(line));
-    if (event?.type !== "assistant") return null;
+    if (event?.type !== 'assistant') return null;
     if (!isInWindow(event.timestamp, from, to)) return null;
     const message = fieldsOf(event.message);
     const usage = fieldsOf(message?.usage);
-    if (typeof message?.id !== "string" || !usage) return null;
+    if (typeof message?.id !== 'string' || !usage) return null;
     return { id: message.id, tokens: claudeTokens(usage) };
   } catch {
     return null;
@@ -345,7 +345,7 @@ export function codexWindowUsage(
   return events.some((event) => codexTokenCount(event) !== null) ? tokens : null;
 }
 
-const antigravityTranscriptName = "transcript.jsonl";
+const antigravityTranscriptName = 'transcript.jsonl';
 
 // The usage of one agy transcript line in the window; null for any other
 // line, and for a malformed usage, so one bad line hides none of the others.
@@ -385,11 +385,11 @@ interface WindowRecord {
 const maxVibeChildDepth = 4;
 
 function vibeChildIdOf(entry: unknown): unknown {
-  return typeof entry === "string" ? entry : fieldsOf(entry)?.session_id;
+  return typeof entry === 'string' ? entry : fieldsOf(entry)?.session_id;
 }
 
 function isMissingFile(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | null)?.code === "ENOENT";
+  return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT';
 }
 
 // The meta.json of every unified session. A folder without one is not a
@@ -399,7 +399,7 @@ function isMissingFile(error: unknown): boolean {
 function unifiedVibeMetas(unifiedDir: string): Map<string, Fields> {
   const metas = new Map<string, Fields>();
   for (const sessionId of realSubfolders(unifiedDir, isUuid)) {
-    const metaPath = path.join(unifiedDir, sessionId, "meta.json");
+    const metaPath = path.join(unifiedDir, sessionId, 'meta.json');
     let text: string;
     try {
       text = readBoundedRegularFile(metaPath, maxVibeMetaBytes);
@@ -424,7 +424,7 @@ export function vibeSessionDirs(sessionDir: string): string[] {
   const childrenOf = new Map<string, unknown[]>();
   for (const [sessionId, meta] of metas) {
     const parentId = meta.parent_session_id;
-    if (typeof parentId !== "string") continue;
+    if (typeof parentId !== 'string') continue;
     childrenOf.set(parentId, [...(childrenOf.get(parentId) ?? []), sessionId]);
   }
   const visited = new Set([path.basename(sessionDir)]);
@@ -438,7 +438,7 @@ export function vibeSessionDirs(sessionDir: string): string[] {
         ...(childrenOf.get(parentId) ?? []),
       ];
       for (const childId of candidates) {
-        if (typeof childId !== "string" || !isUuid(childId) || visited.has(childId)) continue;
+        if (typeof childId !== 'string' || !isUuid(childId) || visited.has(childId)) continue;
         visited.add(childId);
         next.push(childId);
       }
@@ -482,27 +482,27 @@ const noWindow: WindowRecord = { usage: null, peakContext: null };
 
 function windowRecord(session: AgentSession, from: Date, to: Date): WindowRecord {
   // An unreadable log is "no data": recording must never block a step.
-  if (session.agent === "claude") {
+  if (session.agent === 'claude') {
     const claude = session;
-    const transcripts = orWarn("the Claude transcripts", () => claudeTranscripts(claude));
+    const transcripts = orWarn('the Claude transcripts', () => claudeTranscripts(claude));
     if (!transcripts) return noWindow;
     return {
-      usage: orWarn("the Claude usage", () => claudeWindowUsage(transcripts, from, to)),
-      peakContext: orWarn("the Claude peak context", () => claudeWindowPeak(transcripts, from, to)),
+      usage: orWarn('the Claude usage', () => claudeWindowUsage(transcripts, from, to)),
+      peakContext: orWarn('the Claude peak context', () => claudeWindowPeak(transcripts, from, to)),
     };
   }
-  if (session.agent === "codex") {
+  if (session.agent === 'codex') {
     const { rolloutPath } = session;
     return {
-      usage: orWarn("the Codex usage", () => codexWindowUsage(rolloutPath, from, to)),
-      peakContext: orWarn("the Codex peak context", () => codexWindowPeak(rolloutPath, from, to)),
+      usage: orWarn('the Codex usage', () => codexWindowUsage(rolloutPath, from, to)),
+      peakContext: orWarn('the Codex peak context', () => codexWindowPeak(rolloutPath, from, to)),
     };
   }
   // agy names no per-call context size, so its peak stays "no data".
-  if (session.agent === "antigravity") {
+  if (session.agent === 'antigravity') {
     const transcriptPath = path.join(session.sessionDir, antigravityTranscriptName);
     return {
-      usage: orWarn("the Antigravity usage", () =>
+      usage: orWarn('the Antigravity usage', () =>
         antigravityWindowUsage(transcriptPath, from, to),
       ),
       peakContext: null,
@@ -510,13 +510,13 @@ function windowRecord(session: AgentSession, from: Date, to: Date): WindowRecord
   }
   // Unified Vibe sessions journal every call, so they window like the others,
   // subagent (child) sessions included.
-  if (session.format === "unified") {
+  if (session.format === 'unified') {
     const vibe = session;
-    const sessionDirs = orWarn("the Vibe sessions", () => vibeSessionDirs(vibe.sessionDir));
+    const sessionDirs = orWarn('the Vibe sessions', () => vibeSessionDirs(vibe.sessionDir));
     if (!sessionDirs) return noWindow;
     return {
-      usage: orWarn("the Vibe usage", () => vibeWindowUsage(sessionDirs, from, to)),
-      peakContext: orWarn("the Vibe peak context", () => vibeWindowPeak(sessionDirs, from, to)),
+      usage: orWarn('the Vibe usage', () => vibeWindowUsage(sessionDirs, from, to)),
+      peakContext: orWarn('the Vibe peak context', () => vibeWindowPeak(sessionDirs, from, to)),
     };
   }
   // Legacy Vibe exposes no per-call usage, so its usage stays "no data"; its
@@ -524,7 +524,7 @@ function windowRecord(session: AgentSession, from: Date, to: Date): WindowRecord
   const { sessionDir } = session;
   return {
     usage: null,
-    peakContext: orWarn("the Vibe last turn", () => vibeSessionLastTurn(sessionDir)),
+    peakContext: orWarn('the Vibe last turn', () => vibeSessionLastTurn(sessionDir)),
   };
 }
 
@@ -571,22 +571,22 @@ function claimWithoutSessionId(markers: StepMarker[], context: StepContext): Sta
   const isOneSession =
     first?.assigned === true &&
     sessions.every((other) => other.assigned && isSameSession(other.session, first.session));
-  if (!isOneSession) return { kind: "ambiguous", count: markers.length };
-  return { kind: "own", start: newestStart(markers), markers, session: first };
+  if (!isOneSession) return { kind: 'ambiguous', count: markers.length };
+  return { kind: 'own', start: newestStart(markers), markers, session: first };
 }
 
 // A marker is this session's when its start ran with the same session ids
 // in its environment as this finish.
 function claimStart(step: RecordedStep, context: StepContext): StartClaim {
   const markers = liveMarkers(step, context);
-  if (markers.length === 0) return { kind: "none" };
+  if (markers.length === 0) return { kind: 'none' };
   const own = markers.filter((marker) => isSameEnvironment(marker.identities, context.identities));
-  if (own.length === 0) return { kind: "others" };
+  if (own.length === 0) return { kind: 'others' };
   if (context.identities.length === 0 && own.length > 1) {
     return claimWithoutSessionId(own, context);
   }
   const start = newestStart(own);
-  return { kind: "own", start, markers: own, session: sessionOfMarker(start, context) };
+  return { kind: 'own', start, markers: own, session: sessionOfMarker(start, context) };
 }
 
 // The step line. Without a session named with certainty, the usage is not
@@ -595,19 +595,19 @@ function claimStart(step: RecordedStep, context: StepContext): StartClaim {
 function stepRecord(
   step: RecordedStep,
   issue: number | undefined,
-  claim: Extract<StartClaim, { kind: "own" | "ambiguous" }>,
+  claim: Extract<StartClaim, { kind: 'own' | 'ambiguous' }>,
   now: Date,
 ): StepMetric {
-  const start = claim.kind === "own" ? claim.start : null;
-  const session = claim.kind === "own" && claim.session.assigned ? claim.session.session : null;
+  const start = claim.kind === 'own' ? claim.start : null;
+  const session = claim.kind === 'own' && claim.session.assigned ? claim.session.session : null;
   const durationMs = start ? Math.max(0, now.getTime() - start.startedAt.getTime()) : undefined;
   const window = start && session ? windowRecord(session, start.startedAt, now) : noWindow;
   return {
     timestamp: now.toISOString(),
     ...(issue !== undefined && { issue }),
     step,
-    state: "done",
-    agent: session?.agent ?? "unknown",
+    state: 'done',
+    agent: session?.agent ?? 'unknown',
     ...(durationMs !== undefined && { durationMs }),
     ...(session === null && { unassigned: true }),
     sessions: [stepSession(step, window, durationMs)],
@@ -616,9 +616,9 @@ function stepRecord(
 
 function unassignedReason(
   step: RecordedStep,
-  claim: Extract<StartClaim, { kind: "own" | "ambiguous" }>,
+  claim: Extract<StartClaim, { kind: 'own' | 'ambiguous' }>,
 ): string | null {
-  if (claim.kind === "ambiguous") {
+  if (claim.kind === 'ambiguous') {
     return `${claim.count} sessions without a session id started the ${step} step, and this one cannot be told apart`;
   }
   if (claim.session.assigned) return null;
@@ -632,7 +632,7 @@ function unassignedReason(
 // silent surprise.
 function reportUnassigned(
   step: RecordedStep,
-  claim: Extract<StartClaim, { kind: "own" | "ambiguous" }>,
+  claim: Extract<StartClaim, { kind: 'own' | 'ambiguous' }>,
 ): void {
   const reason = unassignedReason(step, claim);
   if (reason !== null) {
@@ -656,8 +656,8 @@ export async function finishStep(
   outcome?: StepOutcome,
 ): Promise<StepMetric | null> {
   const claim = claimStart(step, context);
-  if (claim.kind === "none") return null;
-  if (claim.kind === "others") {
+  if (claim.kind === 'none') return null;
+  if (claim.kind === 'others') {
     console.error(
       `step-usage: not recorded (the ${step} step was started in another session — this session has no start marker for it)`,
     );
@@ -671,7 +671,7 @@ export async function finishStep(
     try {
       reportUnassigned(step, claim);
       appendIssueRunMetric(worktree, issue, record);
-      if (outcome === "done") {
+      if (outcome === 'done') {
         commitAndPushStep({ worktree, step, issue, mainCopyOf: () => context.mainCopy });
       } else {
         commitFailedStepMetrics(worktree, step, issue, () => context.mainCopy);
@@ -681,7 +681,7 @@ export async function finishStep(
     }
   } finally {
     // Ambiguous markers stay: one of them is another session's, still running.
-    if (claim.kind === "own") removeMarkers(claim.markers);
+    if (claim.kind === 'own') removeMarkers(claim.markers);
   }
   return record;
 }
@@ -697,7 +697,7 @@ function reportMainUpdate(worktree: string): void {
 const issuePattern = /^[1-9][0-9]{0,8}$/;
 
 interface StepCommand {
-  command: "start" | "finish";
+  command: 'start' | 'finish';
   step: RecordedStep;
   issue?: number;
   // Missing when the flag or its value is missing or unknown.
@@ -705,9 +705,9 @@ interface StepCommand {
 }
 
 const finishFlagsUsage =
-  "finish takes --issue <positive issue number> and --outcome done|failed, each at most once";
+  'finish takes --issue <positive issue number> and --outcome done|failed, each at most once';
 
-const finishFlagNames = ["--issue", "--outcome"];
+const finishFlagNames = ['--issue', '--outcome'];
 
 // Flag and value pairs; a trailing flag has an undefined value.
 function finishFlags(rest: readonly string[]): Map<string, string | undefined> {
@@ -721,30 +721,30 @@ function finishFlags(rest: readonly string[]): Map<string, string | undefined> {
 }
 
 function parsedIssue(flags: Map<string, string | undefined>): number | undefined {
-  if (!flags.has("--issue")) return undefined;
-  const issueArgument = flags.get("--issue");
+  if (!flags.has('--issue')) return undefined;
+  const issueArgument = flags.get('--issue');
   if (issueArgument === undefined || !issuePattern.test(issueArgument)) {
-    throw new Error("--issue takes one positive issue number, on finish only");
+    throw new Error('--issue takes one positive issue number, on finish only');
   }
   return Number(issueArgument);
 }
 
 const parsedOutcome = (flags: Map<string, string | undefined>): StepOutcome | undefined =>
-  stepOutcomes.find((known) => known === flags.get("--outcome"));
+  stepOutcomes.find((known) => known === flags.get('--outcome'));
 
 export function parseStepCommand(args: readonly string[]): StepCommand {
   const [command, stepArgument, ...rest] = args;
-  if (command !== "start" && command !== "finish") {
+  if (command !== 'start' && command !== 'finish') {
     throw new Error(
-      "usage: step-usage.ts start|finish <step> [--issue <n>] [--outcome done|failed]",
+      'usage: step-usage.ts start|finish <step> [--issue <n>] [--outcome done|failed]',
     );
   }
   const step = recordedSteps.find((known) => known === stepArgument);
   if (!step) {
-    throw new Error(`step must be one of ${recordedSteps.join(", ")}`);
+    throw new Error(`step must be one of ${recordedSteps.join(', ')}`);
   }
   if (rest.length === 0) return { command, step };
-  if (command !== "finish") throw new Error(finishFlagsUsage);
+  if (command !== 'finish') throw new Error(finishFlagsUsage);
   const flags = finishFlags(rest);
   const issue = parsedIssue(flags);
   const outcome = parsedOutcome(flags);
@@ -762,7 +762,7 @@ async function liveIssueWorktree(
   issue: number,
   step: RecordedStep,
 ): Promise<string | null> {
-  if (step !== "verify") return ensureIssueWorktree(issue);
+  if (step !== 'verify') return ensureIssueWorktree(issue);
   return anyIssueWorktreeFromPorcelain(listPorcelain(), issue);
 }
 
@@ -771,10 +771,10 @@ async function liveIssueWorktree(
 export function agentHomes(
   env: NodeJS.ProcessEnv,
   home: string,
-): Pick<StepContext, "claudeHome" | "vibeHome"> {
+): Pick<StepContext, 'claudeHome' | 'vibeHome'> {
   return {
-    claudeHome: env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"),
-    vibeHome: env.VIBE_HOME || path.join(home, ".vibe"),
+    claudeHome: env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'),
+    vibeHome: env.VIBE_HOME || path.join(home, '.vibe'),
   };
 }
 
@@ -799,17 +799,17 @@ export async function runStepUsage(
 ): Promise<void> {
   try {
     const { command, step, issue, outcome } = parseStepCommand(args);
-    if (command === "start") {
+    if (command === 'start') {
       const startId = startStep(step, contextOf());
       console.log(`step-usage: started the ${step} step (start id ${startId})`);
     } else {
       // Fail closed: a forgotten or mistyped outcome never pushes the step's work.
-      if (outcome === undefined) console.error("step-usage: --outcome missing — treated as failed");
+      if (outcome === undefined) console.error('step-usage: --outcome missing — treated as failed');
       await finishStep(step, issue, contextOf(), outcome);
     }
   } catch (error) {
     console.error(
-      `step-usage: not recorded (${error instanceof Error ? error.message : "unknown error"})`,
+      `step-usage: not recorded (${error instanceof Error ? error.message : 'unknown error'})`,
     );
   }
 }

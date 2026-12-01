@@ -1,6 +1,6 @@
-export { PROMPT_CANCELLED_NAME, promptCancelled } from "./cancellation.js";
-export { FACE_PAUSE_MS, type OwlFace, type OwlInput } from "./owl.js";
-export { Renderer, type Output } from "./renderer.js";
+export { PROMPT_CANCELLED_NAME, promptCancelled } from './cancellation.js';
+export { FACE_PAUSE_MS, type OwlFace, type OwlInput } from './owl.js';
+export { Renderer, type Output } from './renderer.js';
 export {
   MODE_INSTALL,
   MODE_UNINSTALL,
@@ -11,8 +11,8 @@ export {
   type Reporter,
   type UninstallReport,
   type UninstallSummary,
-} from "./report.js";
-export { type ColorTarget, Palette } from "./palette.js";
+} from './report.js';
+export { type ColorTarget, Palette } from './palette.js';
 export {
   MIN_COLUMNS,
   MIN_ROWS,
@@ -27,5 +27,5 @@ export {
   type ScreenInput,
   type ScreenOptions,
   type ScreenOutput,
-} from "./screen.js";
-export { sanitize } from "./sanitize.js";
+} from './screen.js';
+export { sanitize } from './sanitize.js';

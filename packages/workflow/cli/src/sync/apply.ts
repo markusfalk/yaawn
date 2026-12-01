@@ -1,9 +1,9 @@
-import { chmod, copyFile, mkdir, rm, unlink } from "node:fs/promises";
-import path from "node:path";
-import { contain } from "../config/index.js";
-import { containEntry, DIR_MODE, lstatIfExists } from "./fs-utils.js";
-import type { Language } from "./languages.js";
-import type { PlannedCopy, SyncPlan, TargetPlan } from "./plan.js";
+import { chmod, copyFile, mkdir, rm, unlink } from 'node:fs/promises';
+import path from 'node:path';
+import { contain } from '../config/index.js';
+import { containEntry, DIR_MODE, lstatIfExists } from './fs-utils.js';
+import type { Language } from './languages.js';
+import type { PlannedCopy, SyncPlan, TargetPlan } from './plan.js';
 
 /** What applySync did for one sync target; paths are project-relative and slash-separated. */
 export interface TargetResult {
@@ -24,7 +24,7 @@ export interface SyncResult {
 
 /** A sync target that failed; result lists every target applied so far, the failed one last. */
 export class SyncApplyError extends Error {
-  override readonly name = "SyncApplyError";
+  override readonly name = 'SyncApplyError';
 
   constructor(
     readonly target: string,

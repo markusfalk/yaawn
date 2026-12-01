@@ -1,36 +1,36 @@
-import type { ChildProcess } from "node:child_process";
-import { mkdirSync } from "node:fs";
-import { setTimeout as delay } from "node:timers/promises";
-import type { AgentName } from "../../../lib/yaawn-agents.js";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
-import type { Issue } from "../../../lib/yaawn-issues.js";
-import { filesInOneLine } from "../../../lib/yaawn-main-merge.js";
-import { plansDir } from "../../../lib/yaawn-paths.js";
-import { isProcessAlive, killProcessGroup } from "../../../lib/yaawn-processes.js";
-import { issuePattern, withoutControlCharacters } from "../../../lib/yaawn-step-push.js";
+import type { ChildProcess } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
+import type { AgentName } from '../../../lib/yaawn-agents.js';
+import { errorMessage } from '../../../lib/yaawn-errors.js';
+import type { Issue } from '../../../lib/yaawn-issues.js';
+import { filesInOneLine } from '../../../lib/yaawn-main-merge.js';
+import { plansDir } from '../../../lib/yaawn-paths.js';
+import { isProcessAlive, killProcessGroup } from '../../../lib/yaawn-processes.js';
+import { issuePattern, withoutControlCharacters } from '../../../lib/yaawn-step-push.js';
 import {
   ChangesNotPutBack,
   type ConflictResolver,
   type WorktreeUpdateOptions,
-} from "../../../lib/yaawn-worktree-update.js";
-import { readLaneTimeouts } from "./agent.js";
-import { putBack, readSavedFile } from "./guarded-repair.js";
-import { laneMetricsPath } from "./metrics.js";
+} from '../../../lib/yaawn-worktree-update.js';
+import { readLaneTimeouts } from './agent.js';
+import { putBack, readSavedFile } from './guarded-repair.js';
+import { laneMetricsPath } from './metrics.js';
 import {
   type RepairSnapshot,
   checkRepair,
   restoreRepairSnapshot,
   takeRepairSnapshot,
-} from "./repair-guard.js";
-import { removeRepairDiff, repairDiffPath } from "./session-files.js";
-import { outsideCauseLine } from "./session-retry.js";
+} from './repair-guard.js';
+import { removeRepairDiff, repairDiffPath } from './session-files.js';
+import { outsideCauseLine } from './session-retry.js';
 import {
   type SessionHandle,
   type SessionSpec,
   mainUpdateConflictSession,
-} from "./session-specs.js";
-import { runSessionAttempt } from "./sessions.js";
-import { type UnguardedChanges, UnguardedFiles } from "./unguarded-files.js";
+} from './session-specs.js';
+import { runSessionAttempt } from './sessions.js';
+import { type UnguardedChanges, UnguardedFiles } from './unguarded-files.js';
 
 // The resolver a main update outside a lane (design, document, the
 // launcher) settles a clash with: one headless conflict session on the fix
@@ -45,20 +45,20 @@ import { type UnguardedChanges, UnguardedFiles } from "./unguarded-files.js";
 // the one it runs, so the update undoes the merge.
 
 export type MainUpdateConflict = Required<
-  Pick<WorktreeUpdateOptions, "resolve" | "isRunFile">
+  Pick<WorktreeUpdateOptions, 'resolve' | 'isRunFile'>
 >;
 
 // The guard files a clean session's diff under this repair number of the
 // fix stage. Real fix repairs count from 1, so it never names one of
 // theirs; the diff is removed at once, since no repair review reads it.
-const guardStage = "fix";
+const guardStage = 'fix';
 const guardRepair = 0;
 const reasonLength = 200;
 // A stopped session's group gets SIGKILL once this passed after its SIGTERM,
 // well inside the launcher's wait for the update (parallel.ts).
 const sessionStopWaitMs = 5000;
 const groupProbeMs = 100;
-const stoppedReason = "the run was stopped";
+const stoppedReason = 'the run was stopped';
 
 const neverStopped = new AbortController().signal;
 
@@ -91,8 +91,8 @@ function standaloneHandle(issue: number, agent: AgentName): SessionHandle {
 
 function sessionFailure(code: number | null, handle: SessionHandle): string | null {
   if (handle.outsideCause)
-    return `the conflict session stopped: ${outsideCauseLine(handle.outsideCause, "the conflict session")}`;
-  if (code === null) return "the conflict session did not complete";
+    return `the conflict session stopped: ${outsideCauseLine(handle.outsideCause, 'the conflict session')}`;
+  if (code === null) return 'the conflict session did not complete';
   return code === 0 ? null : `the conflict session exited with code ${code}`;
 }
 
@@ -129,7 +129,7 @@ function notPutBack(files: string[]): string | null {
 }
 
 const joinedReasons = (reasons: (string | null)[]): string | null =>
-  reasons.filter((reason) => reason !== null).join("; ") || null;
+  reasons.filter((reason) => reason !== null).join('; ') || null;
 
 function otherFilesChanged(changed: string[], files: string[]): string | null {
   const others = changed.filter((file) => !files.includes(file));
@@ -142,7 +142,7 @@ function otherFilesChanged(changed: string[], files: string[]): string | null {
 function undoSession(snapshot: RepairSnapshot): string {
   try {
     restoreRepairSnapshot(snapshot);
-    return "";
+    return '';
   } catch (error) {
     return `; its changes could not be undone: ${errorMessage(error)}`;
   }
@@ -162,12 +162,12 @@ function signalGroup(session: ChildProcess, signal: NodeJS.Signals): void {
 // SIGTERM to the session's whole group, SIGKILL to whatever of it still
 // runs once sessionStopWaitMs passed; resolves once the group got both.
 async function stopSessionGroup(session: ChildProcess): Promise<void> {
-  signalGroup(session, "SIGTERM");
+  signalGroup(session, 'SIGTERM');
   const endsAt = Date.now() + sessionStopWaitMs;
   while (groupAlive(session) && Date.now() < endsAt) {
     await delay(groupProbeMs);
   }
-  if (groupAlive(session)) signalGroup(session, "SIGKILL");
+  if (groupAlive(session)) signalGroup(session, 'SIGKILL');
 }
 
 // A stopped run stops its detached session too and waits until its whole
@@ -185,13 +185,13 @@ async function runWatched(
     if (handle.current) stopped = stopSessionGroup(handle.current);
   };
   if (stop.aborted) handle.stop.abort();
-  stop.addEventListener("abort", onStop, { once: true });
+  stop.addEventListener('abort', onStop, { once: true });
   try {
     const code = await runSessionAttempt(spec, [], handle);
     await stopped;
     return code;
   } finally {
-    stop.removeEventListener("abort", onStop);
+    stop.removeEventListener('abort', onStop);
   }
 }
 
@@ -225,7 +225,7 @@ class MainUpdateConflictSession {
   // put back named first. The files neither the repair guard nor the merge
   // check sees are put back also when the session or its guard throws.
   private async failureOf(files: string[], reportPath: string): Promise<SessionFailure | null> {
-    if (!issuePattern.test(String(this.target.number))) return failureBy("invalid issue");
+    if (!issuePattern.test(String(this.target.number))) return failureBy('invalid issue');
     if (this.stop.aborted) return failureBy(stoppedReason);
     const spec = mainUpdateConflictSession(this.target, files, reportPath);
     const ownFile = ownFilesOf(spec);
@@ -273,7 +273,7 @@ class MainUpdateConflictSession {
     });
     removeRepairDiff(repairDiffPath(number, guardStage, guardRepair));
     if (guard.undone)
-      return `the conflict session was undone: it ${guard.violations.join("; ")}`;
+      return `the conflict session was undone: it ${guard.violations.join('; ')}`;
     const problem =
       (this.stop.aborted ? stoppedReason : null) ??
       sessionFailure(code, handle) ??

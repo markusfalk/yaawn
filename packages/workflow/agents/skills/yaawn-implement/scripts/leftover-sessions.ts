@@ -1,15 +1,15 @@
-import { createInterface as createPrompt } from "node:readline/promises";
-import { setTimeout as delay } from "node:timers/promises";
-import { agentNames } from "../../../lib/yaawn-agents.js";
-import { errorMessage } from "../../../lib/yaawn-errors.js";
+import { createInterface as createPrompt } from 'node:readline/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import { agentNames } from '../../../lib/yaawn-agents.js';
+import { errorMessage } from '../../../lib/yaawn-errors.js';
 import {
   type LeftoverSession,
   findLeftoverAgentSessions,
   isProcessAlive,
   killProcessGroupByPid,
-} from "../../../lib/yaawn-processes.js";
-import { printFailures } from "./lane-output.js";
-import { type TitledLane, laneWorktreeAndBranchFor } from "./lanes.js";
+} from '../../../lib/yaawn-processes.js';
+import { printFailures } from './lane-output.js';
+import { type TitledLane, laneWorktreeAndBranchFor } from './lanes.js';
 
 // Agent sessions a previous run left running in the lane worktrees.
 
@@ -20,17 +20,17 @@ const leftoverPollIntervalMs = 250;
 // a crafted directory name cannot rewrite the terminal.
 const printable = (text: string): string =>
   // eslint-disable-next-line no-control-regex -- matches the C0/C1 control characters a crafted path could use to rewrite the terminal
-  text.replace(/[\u0000-\u001f\u007f-\u009f]/g, "?");
+  text.replace(/[\u0000-\u001f\u007f-\u009f]/g, '?');
 
 function describeLeftover(session: LeftoverSession): string {
-  const cwd = session.cwd === null ? "unreadable" : printable(session.cwd);
-  const worktree = session.worktree ?? "unknown";
+  const cwd = session.cwd === null ? 'unreadable' : printable(session.cwd);
+  const worktree = session.worktree ?? 'unknown';
   return `  pid ${session.pid} — ${session.agent}, cwd ${cwd}, worktree ${worktree}`;
 }
 
 function printLeftovers(sessions: LeftoverSession[]): void {
   console.log(
-    "--- agent sessions from a previous run are still running in the lane worktrees (an unreadable working directory counts, to fail closed)",
+    '--- agent sessions from a previous run are still running in the lane worktrees (an unreadable working directory counts, to fail closed)',
   );
   sessions.map(describeLeftover).forEach((line) => console.log(line));
 }
@@ -51,19 +51,19 @@ async function scannedLeftovers(
 
 // Anything but an explicit "stop" refuses: the orchestrator never kills on
 // its own, and never without a terminal to ask.
-async function leftoverChoice(): Promise<"stop" | "refuse"> {
+async function leftoverChoice(): Promise<'stop' | 'refuse'> {
   if (!process.stdin.isTTY) {
     console.log(
-      "no terminal to choose whether to stop them; refusing to start. Stop the sessions (or ask the human) before launching",
+      'no terminal to choose whether to stop them; refusing to start. Stop the sessions (or ask the human) before launching',
     );
-    return "refuse";
+    return 'refuse';
   }
   const prompt = createPrompt({ input: process.stdin, output: process.stdout });
   try {
     const answer = await prompt.question(
-      "stop them, or refuse to start? [stop/refuse] (default: refuse) ",
+      'stop them, or refuse to start? [stop/refuse] (default: refuse) ',
     );
-    return /^stop( them)?$/i.test(answer.trim()) ? "stop" : "refuse";
+    return /^stop( them)?$/i.test(answer.trim()) ? 'stop' : 'refuse';
   } finally {
     prompt.close();
   }
@@ -82,7 +82,7 @@ async function survivorsAfterStop(pids: number[]): Promise<number[]> {
 function signalLeftovers(pids: number[]): string[] {
   return pids.flatMap((pid) => {
     try {
-      killProcessGroupByPid(pid, "SIGTERM");
+      killProcessGroupByPid(pid, 'SIGTERM');
       return [];
     } catch (error) {
       return [`could not stop pid ${pid}: ${errorMessage(error)}`];
@@ -103,7 +103,7 @@ async function stoppedLeftovers(sessions: LeftoverSession[]): Promise<boolean> {
   ];
   printFailures(failures);
   if (failures.length > 0) return false;
-  console.log("leftover agent sessions stopped");
+  console.log('leftover agent sessions stopped');
   return true;
 }
 
@@ -116,10 +116,10 @@ export async function leftoverSessionsCleared(lanes: TitledLane[]): Promise<bool
   if (sessions.length === 0) return true;
   printLeftovers(sessions);
   const choice = await leftoverChoice();
-  if (choice === "refuse") {
-    console.log("leftover agent sessions: chose to refuse to start");
+  if (choice === 'refuse') {
+    console.log('leftover agent sessions: chose to refuse to start');
     return false;
   }
-  console.log("leftover agent sessions: chose to stop them");
+  console.log('leftover agent sessions: chose to stop them');
   return stoppedLeftovers(sessions);
 }

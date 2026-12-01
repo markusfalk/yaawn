@@ -1,14 +1,14 @@
-import process from "node:process";
+import process from 'node:process';
 
-const RESET_FOREGROUND = "\u001b[39m";
-const BOLD = "\u001b[1m";
-const RESET_BOLD_FAINT = "\u001b[22m";
-const FAINT = "\u001b[2m";
-const UNDERLINE = "\u001b[4m";
-const RESET_UNDERLINE = "\u001b[24m";
-const YELLOW = "\u001b[33m";
-const RED = "\u001b[31m";
-const ORANGE = "#ff8700";
+const RESET_FOREGROUND = '\u001b[39m';
+const BOLD = '\u001b[1m';
+const RESET_BOLD_FAINT = '\u001b[22m';
+const FAINT = '\u001b[2m';
+const UNDERLINE = '\u001b[4m';
+const RESET_UNDERLINE = '\u001b[24m';
+const YELLOW = '\u001b[33m';
+const RED = '\u001b[31m';
+const ORANGE = '#ff8700';
 const TRUE_COLOR_DEPTH = 2 ** 24;
 const ANSI_256_DEPTH = 256;
 const HEX_COLOR = /^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/;
@@ -55,8 +55,8 @@ export class Palette {
 }
 
 function supportsColor(target: ColorTarget, env: NodeJS.ProcessEnv): boolean {
-  const noColor = env["NO_COLOR"];
-  if (noColor !== undefined && noColor !== "") {
+  const noColor = env['NO_COLOR'];
+  if (noColor !== undefined && noColor !== '') {
     return false;
   }
   return target.isTTY === true && target.hasColors?.() === true;
@@ -68,7 +68,7 @@ function foregroundCode(hex: string, target: ColorTarget): string | undefined {
     return undefined;
   }
   if (target.hasColors?.(TRUE_COLOR_DEPTH) === true) {
-    return `\u001b[38;2;${rgb.join(";")}m`;
+    return `\u001b[38;2;${rgb.join(';')}m`;
   }
   if (target.hasColors?.(ANSI_256_DEPTH) === true) {
     return `\u001b[38;5;${toAnsi256(rgb)}m`;
@@ -81,7 +81,7 @@ function parseHex(hex: string): [number, number, number] | undefined {
   if (match === null) {
     return undefined;
   }
-  const [, red = "", green = "", blue = ""] = match;
+  const [, red = '', green = '', blue = ''] = match;
   return [Number.parseInt(red, 16), Number.parseInt(green, 16), Number.parseInt(blue, 16)];
 }
 
@@ -92,5 +92,5 @@ function toAnsi256(rgb: [number, number, number]): number {
 }
 
 function wrap(open: string, close: string): Paint {
-  return (text) => (text === "" ? text : `${open}${text}${close}`);
+  return (text) => (text === '' ? text : `${open}${text}${close}`);
 }
