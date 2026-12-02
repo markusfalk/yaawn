@@ -3,10 +3,15 @@
 // guides, the READMEs and the website — is tested against this list by
 // yaawn-work-item-types.test.ts.
 
+// The conventional-commit type of the pull request a work item opens.
+export type CommitType = 'feat' | 'fix' | 'refactor' | 'chore';
+
 export interface WorkItemType {
   slug: string;
   name: string;
   typeLabel: string;
+  // Null for the types that never open a pull request.
+  commitType: CommitType | null;
   template: string;
   writer: string;
   grill: string;
@@ -21,6 +26,7 @@ export const workItemTypes: readonly WorkItemType[] = [
     slug: 'story',
     name: 'Story',
     typeLabel: 'Yaawn: Story',
+    commitType: 'feat',
     template: 'yaawn-story.md',
     writer: '/yaawn-write-user-story',
     grill: '/yaawn-grill-story',
@@ -31,6 +37,7 @@ export const workItemTypes: readonly WorkItemType[] = [
     slug: 'refactor',
     name: 'Refactor',
     typeLabel: 'Yaawn: Refactor',
+    commitType: 'refactor',
     template: 'yaawn-refactor.md',
     writer: '/yaawn-write-refactor',
     grill: '/yaawn-grill-refactor',
@@ -41,6 +48,7 @@ export const workItemTypes: readonly WorkItemType[] = [
     slug: 'spike',
     name: 'Spike',
     typeLabel: 'Yaawn: Spike',
+    commitType: null,
     template: 'yaawn-spike.md',
     writer: '/yaawn-write-spike',
     grill: '/yaawn-grill-spike',
@@ -51,6 +59,7 @@ export const workItemTypes: readonly WorkItemType[] = [
     slug: 'bug-report',
     name: 'Bug report',
     typeLabel: 'Yaawn: Bug',
+    commitType: 'fix',
     template: 'yaawn-bug-report.md',
     writer: '/yaawn-write-bug-report',
     grill: '/yaawn-grill-bug-report',
@@ -61,6 +70,7 @@ export const workItemTypes: readonly WorkItemType[] = [
     slug: 'prototype',
     name: 'Prototype',
     typeLabel: 'Yaawn: Prototype',
+    commitType: null,
     template: 'yaawn-prototype.md',
     writer: '/yaawn-write-prototype',
     grill: '/yaawn-grill-prototype',
@@ -71,6 +81,7 @@ export const workItemTypes: readonly WorkItemType[] = [
     slug: 'other',
     name: 'Other change',
     typeLabel: 'Yaawn: Other',
+    commitType: 'chore',
     template: 'yaawn-other.md',
     writer: '/yaawn-write-other',
     grill: '/yaawn-grill-other',
