@@ -91,7 +91,7 @@ Out of scope: writing plans (`yaawn-document`), the manual checks and the pull r
 
 Run all commands from the repo root. If the human gave no issue number and no `--ready`, ask for it first. `<args>` below stands for the arguments exactly as the human gave them — the issue number(s), `--ready`, `--max-parallel N` — never anything else.
 
-**Done** = the launch terminal shows the walk-away banner and the first `#<issue> started` line, and you have posted the start message from step 5. Step 6 follows when the run ends or the human asks about it.
+**Done** = the launch terminal shows the walk-away banner and the first `#<issue> started` line. Step 6 follows when the run ends or the human asks about it.
 
 ## 1. Ask open questions first
 
@@ -240,7 +240,9 @@ Stop it with Ctrl+C in the terminal. I will post the final result here when the 
 
 Keep this message minimal — no file paths, no per-lane file listings, no stage explanations. Where the result, progress logs, and transcripts live is documented in "What this produces" above; the human needs only the lanes, how to stop the run, and the promise of the final result.
 
-Then end your turn and wait. Do not poll the terminal or the result file — the harness notifies you when the background process ends.
+This filled-in message itself is the visible reply of the turn that reads the banner: emit it before you wait or end the turn. A narration line such as "the run started" plus a wait call is not the start message — the human must see the message while the run is in progress, not together with the final result. Waiting in the same turn after the message is emitted is fine. Do not poll the terminal or the result file — the harness notifies you when the background process ends.
+
+This step applies only once the walk-away banner and the first `#<issue> started` line have printed. A run that exits before the banner follows step 4 — relay its output and stop — and owes no start message.
 
 ## 6. Final result
 
