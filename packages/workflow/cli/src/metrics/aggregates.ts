@@ -1,3 +1,4 @@
+import { compareStrings } from '../compare-strings.js';
 import { type LoggedSession, type MetricsLog, isIssueNumber } from './log-reader.js';
 import {
   type IssueOutcome,
@@ -156,7 +157,7 @@ function valueClassOf(label: string | undefined): string | undefined {
 function valueClassRowsOf(facts: readonly IssueFacts[]): readonly ValueClassRow[] {
   const recorded = [...new Set(facts.flatMap((fact) => (fact.valueClass === undefined ? [] : [fact.valueClass])))];
   const known: readonly string[] = KNOWN_VALUE_CLASSES;
-  const others = recorded.filter((valueClass) => !known.includes(valueClass)).sort();
+  const others = recorded.filter((valueClass) => !known.includes(valueClass)).sort(compareStrings);
   const classes = [...KNOWN_VALUE_CLASSES.filter((valueClass) => recorded.includes(valueClass)), ...others, undefined];
   return classes
     .map((valueClass) => valueClassRow(valueClass, facts.filter((fact) => fact.valueClass === valueClass)))

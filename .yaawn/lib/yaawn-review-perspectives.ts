@@ -83,7 +83,7 @@ export function reviewPerspectives(): ReviewPerspective[] {
 export function checkedPerspectives(list: unknown): ReviewPerspective[] {
   if (!Array.isArray(list) || list.length === 0)
     throw new Error('the review perspectives are not a non-empty list');
-  const perspectives = list.map(checkedEntry);
+  const perspectives = list.map((entry, index) => checkedEntry(entry, index));
   checkUniqueIds(perspectives);
   return perspectives.map(({ id, name, onDemand, persona }) => ({
     id,

@@ -41,6 +41,20 @@ const UNSHIPPED = /\.(test|fixture)\.ts$/;
 const isShipped = (file) => !UNSHIPPED.test(file);
 
 /**
+ * Orders strings by UTF-16 code unit — the same order a bare `sort()` gives —
+ * so the result is deterministic across locales.
+ * @param {string} a
+ * @param {string} b
+ * @returns {number}
+ */
+const compareStrings = (a, b) => {
+  if (a < b) {
+    return -1;
+  }
+  return a > b ? 1 : 0;
+};
+
+/**
  * The payload's top-level entry names; throws when one would overwrite team state.
  * @param {string} sourceDir
  * @returns {string[]}
@@ -107,7 +121,7 @@ export function findDrift(sourceDir, targetDir) {
       }
     }
   }
-  return drift.sort();
+  return drift.sort(compareStrings);
 }
 
 /**

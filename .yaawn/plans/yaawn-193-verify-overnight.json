@@ -1,0 +1,12 @@
+{
+  "outcome": "passed",
+  "fingerprint": "6c3998c91350d821bdcd85205067b3edfa55dcbc",
+  "commands": [
+    "npm ci",
+    "npm run typecheck",
+    "npm run lint",
+    "npm test",
+    "npm run build:workflow"
+  ],
+  "finishedAt": "2026-12-02T14:27:09.292Z"
+}

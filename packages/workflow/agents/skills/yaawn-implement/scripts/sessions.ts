@@ -264,28 +264,54 @@ export async function runSession(
     tail.push(`${spec.label} skipped: ${outsideCauseLine(handle.outsideCause)}`);
     return 1;
   }
-  const waiter = new CauseWaiter(handle, tail, clock);
+  const retry: SessionRetry = {
+    tail,
+    handle,
+    clock,
+    waiter: new CauseWaiter(handle, tail, clock),
+  };
   for (let rerun = 0; ; rerun += 1) {
     if (handle.stop.signal.aborted) {
       tail.push(`${spec.label} skipped: the lane is stopping`);
       return null;
     }
-    const attempt =
-      rerun === 0 ? spec : { ...spec, label: retryLabel(spec.label, rerun) };
-    const output = await runSessionOnce(attempt, tail, handle, clock);
-    if (output.timedOut) return null;
-    const cause = classifySession(spec.agent, output, { now: clock.now() });
-    if (cause === null) return output.code;
-    if (isOutsideCause(cause)) {
-      handle.outsideCause = cause;
-      tail.push(outsideCauseLine(cause));
-      return output.code;
-    }
-    tail.push(waitLine(attempt.label, spec.agent, cause));
-    announceWait(handle, attempt.label, spec.agent, cause);
-    const runAgain = await waiter.waitOut(cause, spec.agent, spec.label);
-    if (!runAgain) return handle.outsideCause ? output.code : null;
+    const verdict = await attemptVerdict(spec, rerun, retry);
+    if (verdict !== 'rerun') return verdict.code;
   }
+}
+
+interface SessionRetry {
+  readonly tail: string[];
+  readonly handle: SessionHandle;
+  readonly clock: RetryClock;
+  readonly waiter: CauseWaiter;
+}
+
+// What runSession does after one attempt: return its exit code, or run the
+// session again once a usage limit or an outage was waited out.
+type AttemptVerdict = { readonly code: number | null } | 'rerun';
+
+async function attemptVerdict(
+  spec: SessionSpec,
+  rerun: number,
+  { tail, handle, clock, waiter }: SessionRetry,
+): Promise<AttemptVerdict> {
+  const attempt =
+    rerun === 0 ? spec : { ...spec, label: retryLabel(spec.label, rerun) };
+  const output = await runSessionOnce(attempt, tail, handle, clock);
+  if (output.timedOut) return { code: null };
+  const cause = classifySession(spec.agent, output, { now: clock.now() });
+  if (cause === null) return { code: output.code };
+  if (isOutsideCause(cause)) {
+    handle.outsideCause = cause;
+    tail.push(outsideCauseLine(cause));
+    return { code: output.code };
+  }
+  tail.push(waitLine(attempt.label, spec.agent, cause));
+  announceWait(handle, attempt.label, spec.agent, cause);
+  const runAgain = await waiter.waitOut(cause, spec.agent, spec.label);
+  if (runAgain) return 'rerun';
+  return { code: handle.outsideCause ? output.code : null };
 }
 
 // One attempt, never waited out or rerun: a usage limit or an outage fails
@@ -342,8 +368,10 @@ class SessionTimeout {
     private readonly tail: string[],
     private readonly handle: SessionHandle,
     private readonly clock: RetryClock,
-  ) {
-    const timeoutMs = handle.timeouts.sessionMs;
+  ) {}
+
+  start(): void {
+    const timeoutMs = this.handle.timeouts.sessionMs;
     void waitUnlessAborted(timeoutMs, this.deadline.signal).then(() => {
       if (!this.deadline.signal.aborted) this.expire(timeoutMs);
     });
@@ -417,6 +445,7 @@ function runSessionOnce(
       spec.agent === 'claude' ? session.stdout : null,
     );
     const timeout = new SessionTimeout(session, spec.label, tail, handle, clock);
+    timeout.start();
     handle.current = session;
     handle.inFlight = { spec, claudePeak, sessionClock };
     let settled = false;

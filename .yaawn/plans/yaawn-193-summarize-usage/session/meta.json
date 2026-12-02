@@ -1,0 +1,39 @@
+{
+  "session_id": "2a448488-9917-1f09-e9fa-330a9b5ab53b",
+  "parent_session_id": null,
+  "start_time": "2026-12-02T14:06:47.290000+00:00",
+  "end_time": "2026-12-02T14:11:51.603000+00:00",
+  "git_commit": null,
+  "git_branch": null,
+  "environment": {
+    "working_directory": "/Users/markusfalk/projects/yaawn/yaawn-193-refactor-clear-all-open-critical-major-s"
+  },
+  "origin_directory": "/Users/markusfalk/projects/yaawn/yaawn-193-refactor-clear-all-open-critical-major-s",
+  "username": "markusfalk",
+  "child_sessions": [],
+  "loops": [],
+  "title": null,
+  "title_source": "auto",
+  "bumped_at": "2026-12-02T14:06:47.545434+00:00",
+  "pinned_at": null,
+  "archived_at": null,
+  "unseen_at": "2026-12-02T14:11:51.609688+00:00",
+  "seen_at": null,
+  "experiments": null,
+  "config": {
+    "active_model": "mistral-large-4-0",
+    "model_name": "mistral-large-4-0"
+  },
+  "runtime_path": "session_api",
+  "runtime": "local",
+  "import_provenance": null,
+  "created_worktree": null,
+  "project": null,
+  "artifacts": [],
+  "worktrees": [],
+  "owed_replies": [],
+  "pending_context_notes": [],
+  "repository_root": "/Users/markusfalk/projects/yaawn",
+  "checkout_root": "/Users/markusfalk/projects/yaawn/yaawn-193-refactor-clear-all-open-critical-major-s",
+  "skill_pins": []
+}

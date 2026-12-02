@@ -16,6 +16,7 @@ import {
   gitLsRemoteUnattended,
   gitUnattended,
 } from './yaawn-git.js';
+import { compareStrings } from './yaawn-sort.js';
 import { upstreamRemote } from './yaawn-start-point.js';
 import {
   StepPushFailure,
@@ -610,7 +611,7 @@ function otherChangedFiles(
   ];
   return [...new Set(changed)]
     .filter((file) => !files.includes(file) && !isRunFile(file))
-    .sort();
+    .sort(compareStrings);
 }
 
 const filesScannedAs = (

@@ -175,7 +175,8 @@ async function writeTemplate(template: string, content: string): Promise<void> {
 /** Locates the first projects line inside the leading frontmatter block; undefined when there is none or it does not parse. */
 export function findProjectsLine(content: string): ProjectsLine | undefined {
   let lineStart = 0;
-  for (let index = 0; lineStart < content.length; index++) {
+  let index = 0;
+  while (lineStart < content.length) {
     const { body, ending, next } = splitLine(content, lineStart);
     const isFence = body.trim() === FRONTMATTER_FENCE;
     if ((index === 0 && !isFence) || (index > 0 && isFence)) {
@@ -186,6 +187,7 @@ export function findProjectsLine(content: string): ProjectsLine | undefined {
       return names === undefined ? undefined : { start: lineStart, end: next, ending, names };
     }
     lineStart = next;
+    index++;
   }
   return undefined;
 }
@@ -274,38 +276,67 @@ const SIMPLE_ESCAPES: Readonly<Record<string, string>> = {
 
 const HEX_ESCAPE_LENGTHS: Readonly<Record<string, number>> = { x: 2, u: 4, U: 8 };
 
+/** One decoded token of a double-quoted scalar and how many characters of the body it spans. */
+interface DecodedToken {
+  readonly text: string;
+  readonly length: number;
+}
+
 /** Decodes the body of a double-quoted scalar; undefined for an invalid escape or a raw line break. */
 function unquoteDouble(body: string): string | undefined {
   let decoded = '';
-  for (let index = 0; index < body.length; index++) {
-    const character = body.charAt(index);
-    if (character === '\n' || character === '\r') {
+  let index = 0;
+  while (index < body.length) {
+    const token = decodeToken(body, index);
+    if (token === undefined) {
       return undefined;
     }
-    if (character !== '\\') {
-      decoded += character;
-      continue;
-    }
-    const escape = body.charAt(index + 1);
-    const simple = Object.hasOwn(SIMPLE_ESCAPES, escape) ? SIMPLE_ESCAPES[escape] : undefined;
-    if (simple !== undefined) {
-      decoded += simple;
-      index++;
-      continue;
-    }
-    const length = Object.hasOwn(HEX_ESCAPE_LENGTHS, escape) ? (HEX_ESCAPE_LENGTHS[escape] ?? 0) : 0;
-    const hex = body.slice(index + 2, index + 2 + length);
-    if (length === 0 || !/^[0-9a-fA-F]+$/.test(hex) || hex.length !== length) {
-      return undefined;
-    }
-    const codePoint = Number.parseInt(hex, 16);
-    if (codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
-      return undefined;
-    }
-    decoded += String.fromCodePoint(codePoint);
-    index += 1 + length;
+    decoded += token.text;
+    index += token.length;
   }
   return decoded;
+}
+
+/** Decodes the character or escape sequence starting at start; undefined for a raw line break or an invalid escape. */
+function decodeToken(body: string, start: number): DecodedToken | undefined {
+  const character = body.charAt(start);
+  if (character === '\n' || character === '\r') {
+    return undefined;
+  }
+  if (character !== '\\') {
+    return { text: character, length: 1 };
+  }
+  return decodeEscape(body, start);
+}
+
+/** Decodes the escape sequence whose backslash sits at start; undefined when it is not a valid YAML escape. */
+function decodeEscape(body: string, start: number): DecodedToken | undefined {
+  const escape = body.charAt(start + 1);
+  const simple = Object.hasOwn(SIMPLE_ESCAPES, escape) ? SIMPLE_ESCAPES[escape] : undefined;
+  if (simple !== undefined) {
+    return { text: simple, length: 2 };
+  }
+  return decodeHexEscape(body, start);
+}
+
+/** Decodes a \x, \u or \U escape whose backslash sits at start; undefined for bad digits or a non-scalar code point. */
+function decodeHexEscape(body: string, start: number): DecodedToken | undefined {
+  const escape = body.charAt(start + 1);
+  const digits = Object.hasOwn(HEX_ESCAPE_LENGTHS, escape) ? (HEX_ESCAPE_LENGTHS[escape] ?? 0) : 0;
+  const hex = body.slice(start + 2, start + 2 + digits);
+  if (digits === 0 || !/^[0-9a-fA-F]+$/.test(hex) || hex.length !== digits) {
+    return undefined;
+  }
+  const codePoint = Number.parseInt(hex, 16);
+  if (!isUnicodeScalar(codePoint)) {
+    return undefined;
+  }
+  return { text: String.fromCodePoint(codePoint), length: 2 + digits };
+}
+
+/** Whether the code point is a Unicode scalar value: in range and not a surrogate. */
+function isUnicodeScalar(codePoint: number): boolean {
+  return codePoint <= 0x10ffff && (codePoint < 0xd800 || codePoint > 0xdfff);
 }
 
 /** Reads a YAML single-quoted scalar, where a doubled quote stands for one quote. */

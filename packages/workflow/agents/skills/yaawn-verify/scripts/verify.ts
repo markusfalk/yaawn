@@ -831,22 +831,39 @@ export function parseInvocation(args: string[]): Invocation {
   };
 }
 
-async function main(): Promise<void> {
-  const { command, issue, stepNumber } = parseInvocation(process.argv.slice(2));
+type CommandHandler = (invocation: Invocation) => Promise<void>;
 
-  if (command === 'preflight') process.exitCode = (await preflight(issue)) ? 0 : 1;
-  else if (command === 'step' && stepNumber !== null)
-    process.exitCode = (await step(issue, stepNumber)) ? 0 : 1;
-  else if (command === 'summary') process.exitCode = (await summary(issue)) ? 0 : 1;
-  else if (command === 'resolve-main')
-    process.exitCode = (await resolveMain(issue)) ? 0 : 1;
-  else if (command === 'abort-main') process.exitCode = (await abortMain(issue)) ? 0 : 1;
-  else if (command === 'finish') process.exitCode = (await finish(issue)) ? 0 : 1;
-  else if (command === 'clear-criteria') await clearCriteriaOrWarn(issue);
-  else if (command === 'reset-group-labels') await removeGroupLabels(issue);
-  else if (command === 'remove-worktree')
-    process.exitCode = (await removeWorktree(issue)) ? 0 : 1;
-  else throw new Error(usage);
+// A command that passes or fails sets the exit code to 0 or 1.
+const passOrFail =
+  (run: (invocation: Invocation) => Promise<boolean>): CommandHandler =>
+  async (invocation) => {
+    process.exitCode = (await run(invocation)) ? 0 : 1;
+  };
+
+// A Map, so a command such as "constructor" finds no inherited handler.
+const commandHandlers = new Map<string, CommandHandler>([
+  ['preflight', passOrFail(({ issue }) => preflight(issue))],
+  [
+    'step',
+    passOrFail(({ issue, stepNumber }) => {
+      if (stepNumber === null) throw new Error(usage);
+      return step(issue, stepNumber);
+    }),
+  ],
+  ['summary', passOrFail(({ issue }) => summary(issue))],
+  ['resolve-main', passOrFail(({ issue }) => resolveMain(issue))],
+  ['abort-main', passOrFail(({ issue }) => abortMain(issue))],
+  ['finish', passOrFail(({ issue }) => finish(issue))],
+  ['clear-criteria', ({ issue }) => clearCriteriaOrWarn(issue)],
+  ['reset-group-labels', ({ issue }) => removeGroupLabels(issue)],
+  ['remove-worktree', passOrFail(({ issue }) => removeWorktree(issue))],
+]);
+
+async function main(): Promise<void> {
+  const invocation = parseInvocation(process.argv.slice(2));
+  const handler = commandHandlers.get(invocation.command);
+  if (handler === undefined) throw new Error(usage);
+  await handler(invocation);
 }
 
 const runsAsScript =

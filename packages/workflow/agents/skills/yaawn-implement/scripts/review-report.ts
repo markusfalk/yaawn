@@ -323,7 +323,7 @@ function parsePartReport(
 ): PartReport {
   const counts = reviewCounts(report);
   const findings = rawFindings(sectionLines(report, findingsHeading)).map(
-    parsePartFinding,
+    (finding, index) => parsePartFinding(finding, index),
   );
   const blocking = findings.filter((finding) => finding.blocking).length;
   if (findings.length !== counts.findings || blocking !== counts.blocking) {

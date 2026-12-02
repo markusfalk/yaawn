@@ -1,7 +1,7 @@
 import type { ReviewPerspective } from '../config/index.js';
 import type { LoggedReviewTurn, LoggedRun, LoggedSession } from './log-reader.js';
 import { retriedLabelOf, sessionNameOf } from './names.js';
-import { addSplits, sessionSplit, type TokenSplit, totalDurationOf } from './report.js';
+import { sumSessionSplits, type TokenSplit, totalDurationOf } from './report.js';
 
 /**
  * The cost of some sessions. tokens sums the sessions that logged usage and is undefined ("no data") when none of
@@ -131,7 +131,7 @@ function cycleRows(turns: readonly LoggedReviewTurn[]): readonly CycleRow[] {
 function costOf(sessions: readonly LoggedSession[]): SessionCost {
   const withUsage = sessions.filter((session) => session.usage !== undefined);
   return {
-    tokens: withUsage.length === 0 ? undefined : totalOf(withUsage.map(sessionSplit).reduce(addSplits)),
+    tokens: withUsage.length === 0 ? undefined : totalOf(sumSessionSplits(withUsage)),
     partial: withUsage.length > 0 && withUsage.length < sessions.length,
     durationMs: totalDurationOf(sessions),
   };
