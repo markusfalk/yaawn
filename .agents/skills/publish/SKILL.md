@@ -15,6 +15,7 @@ Run all commands from the repository root.
 
 ## 0. Pre-flight
 
+- [ ] Fetch the remote and verify local `main` is current — `git fetch origin main`, then compare `git rev-parse HEAD` with `git rev-parse origin/main` (when they differ, `git rev-list --left-right --count HEAD...origin/main` tells ahead vs behind). If local `main` is behind `origin/main` and the working tree is clean, run `git pull --ff-only origin main` right here, before step 1, so the `tag..HEAD` log in step 1 covers everything on `origin/main`. If the working tree is dirty, or local `main` has unpushed commits or has diverged from `origin/main`, stop and report — never start a release from a stale or dirty `main`. (Step 5 re-checks `HEAD == origin/main` before dispatching.)
 - [ ] On `main` with a clean working tree
 - [ ] `gh` is authenticated (`gh auth status`)
 - [ ] Version bump known — ask if not given: `patch` (default), `minor`, or `major`. The same bump must be passed to the release workflow in step 5, so the changelog entry and the release tag stay in sync.
