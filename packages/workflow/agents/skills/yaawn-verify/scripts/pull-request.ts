@@ -9,8 +9,10 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { gh } from '../../../lib/yaawn-gh.js';
-import { git } from '../../../lib/yaawn-git.js';
-import { branchName } from '../../../lib/yaawn-worktree-names.js';
+import { changedDomains, changedFilesSince } from '../../../lib/yaawn-changed-domains.js';
+import { git, gitErrorReason } from '../../../lib/yaawn-git.js';
+import { fetchIssue } from '../../../lib/yaawn-issues.js';
+import { type CommitType, type WorkItemType, workItemTypes } from '../../../lib/yaawn-work-item-types.js';
 import { mainCopy } from '../../../lib/yaawn-worktrees.js';
 import {
   type PrOutcomeMetric,
@@ -110,27 +112,68 @@ export async function openPullRequestUrl(branch: string): Promise<string | null>
   return urls[0] ?? null;
 }
 
-async function issueTitle(issue: number): Promise<string> {
-  return (await gh(['issue', 'view', String(issue), '--json', 'title', '--jq', '.title'])).trim();
+// A conventional-commit title: `<type>(<domain1>,<domain2>): <issue title>`,
+// the scope left out when no domain changed. The issue title stays verbatim.
+export function pullRequestTitle(
+  commitType: CommitType,
+  domains: readonly string[],
+  title: string,
+): string {
+  const scope = domains.length > 0 ? `(${domains.join(',')})` : '';
+  return `${commitType}${scope}: ${title}`;
 }
 
-// Built with the branch naming from the issue's current title, so it differs
-// from a branch created before a title change; prototypes never open one, so
-// no labels are passed.
-export function pullRequestTitle(issue: number, title: string): string {
-  return branchName(issue, [], title);
+const untypedCommitType: CommitType = 'chore';
+
+type ChangedFilesOf = (base: string) => readonly string[];
+
+// The pipeline only opens pull requests for typed issues; an untyped one
+// still opens, as a chore without a label.
+function workItemTypeOf(issue: number, labels: readonly string[]): WorkItemType | undefined {
+  const type = workItemTypes.find((workItemType) => labels.includes(workItemType.typeLabel));
+  if (!type) {
+    console.log(
+      `WARN #${issue} has no type label — the pull request opens with the ${untypedCommitType} type and no label`,
+    );
+  }
+  return type;
 }
 
+// The scope is metadata: a failed or empty diff warns and leaves it out
+// instead of blocking an already verified pull request.
+function scopeDomains(base: string, changedFilesOf: ChangedFilesOf): string[] {
+  let files: readonly string[];
+  try {
+    files = changedFilesOf(base);
+  } catch (error) {
+    console.log(
+      `WARN could not read the changed files against ${base} — the pull request opens without a scope: ${gitErrorReason(error)}`,
+    );
+    return [];
+  }
+  if (files.length === 0) {
+    console.log(`WARN the diff against ${base} lists no changed files — the pull request opens without a scope`);
+  }
+  return changedDomains(files);
+}
+
+// Title and label travel to gh as separate arguments, never through a shell,
+// so an issue title cannot inject commands.
 export async function createPullRequest(
   issue: number,
   branch: string,
   base: string,
+  changedFilesOf: ChangedFilesOf = changedFilesSince,
 ): Promise<string> {
+  const { title, labels } = await fetchIssue(issue);
+  const type = workItemTypeOf(issue, labels);
+  const commitType = type?.commitType ?? untypedCommitType;
   const output = await gh([
     'pr', 'create',
-    '--title', pullRequestTitle(issue, await issueTitle(issue)),
+    '--title', pullRequestTitle(commitType, scopeDomains(base, changedFilesOf), title),
     '--body', `Closes #${issue}`,
     '--assignee', '@me',
+    ...(type ? ['--label', type.typeLabel] : []),
     '--base', base,
     '--head', branch,
   ]);

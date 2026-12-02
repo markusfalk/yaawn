@@ -6,6 +6,7 @@ import {
   templateDirFailures,
   typeTableFailures,
   workItemTypes,
+  type CommitType,
   type TemplateFile,
 } from './yaawn-work-item-types.js';
 
@@ -57,6 +58,26 @@ describe.each([
 ])('the prose of %s', (place) => {
   it('mentions every type of the work-item type list', () => {
     expect(proseFailures(place, readIfPresent(place))).toEqual([]);
+  });
+});
+
+describe('the conventional-commit type of each work-item type', () => {
+  // Spikes and prototypes never open a pull request, so they carry no commit type.
+  const expectedCommitTypes: Readonly<Record<string, CommitType | null>> = {
+    story: 'feat',
+    'bug-report': 'fix',
+    refactor: 'refactor',
+    other: 'chore',
+    spike: null,
+    prototype: null,
+  };
+
+  it('covers every type of the work-item type list', () => {
+    expect(workItemTypes.map((type) => type.slug).sort()).toEqual(Object.keys(expectedCommitTypes).sort());
+  });
+
+  it.each(Object.entries(expectedCommitTypes))('maps %s to %s', (slug, commitType) => {
+    expect(workItemTypes.find((type) => type.slug === slug)?.commitType).toBe(commitType);
   });
 });
 

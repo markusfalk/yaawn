@@ -1,0 +1,1 @@
+Review complete. The [report](/Users/markusfalk/Projekte/yaawn/yaawn-190-conventional-commit-titles-and-type-labe/.yaawn/plans/yaawn-190-review-correctness-c1-1.md) contains two blocking findings concerning omitted pull request title scopes.
