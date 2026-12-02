@@ -414,6 +414,51 @@ function unifiedVibeMetas(unifiedDir: string): Map<string, Fields> {
   return metas;
 }
 
+// How unified Vibe sessions link their child sessions: a session's own
+// meta.json lists them, and a child names its parent.
+interface VibeLinks {
+  metas: Map<string, Fields>;
+  childrenOf: Map<string, string[]>;
+}
+
+// Every session that names a parent, grouped by that parent's id.
+function vibeChildrenByParent(
+  metas: Map<string, Fields>,
+): Map<string, string[]> {
+  const childrenOf = new Map<string, string[]>();
+  for (const [sessionId, meta] of metas) {
+    const parentId = meta.parent_session_id;
+    if (typeof parentId !== 'string') continue;
+    childrenOf.set(parentId, [...(childrenOf.get(parentId) ?? []), sessionId]);
+  }
+  return childrenOf;
+}
+
+function vibeChildCandidates(parentId: string, links: VibeLinks): unknown[] {
+  const listed = links.metas.get(parentId)?.child_sessions;
+  return [
+    ...(Array.isArray(listed) ? listed.map((entry) => vibeChildIdOf(entry)) : []),
+    ...(links.childrenOf.get(parentId) ?? []),
+  ];
+}
+
+const isVibeChildId = (childId: unknown): childId is string =>
+  typeof childId === 'string' && isUuid(childId);
+
+// The children of <level> not visited yet, each once, in the order found.
+function nextVibeLevel(
+  level: string[],
+  links: VibeLinks,
+  visited: Set<string>,
+): string[] {
+  const candidates = level.flatMap((parentId) =>
+    vibeChildCandidates(parentId, links),
+  );
+  return [...new Set(candidates.filter((childId) => isVibeChildId(childId)))].filter(
+    (childId) => !visited.has(childId),
+  );
+}
+
 // The session's folder followed by its child sessions' (subagents), linked
 // either by the child's parent_session_id or the parent's child_sessions,
 // down to a bounded depth. Only UUIDs become path segments; each session is
@@ -421,29 +466,12 @@ function unifiedVibeMetas(unifiedDir: string): Map<string, Fields> {
 export function vibeSessionDirs(sessionDir: string): string[] {
   const unifiedDir = path.dirname(sessionDir);
   const metas = unifiedVibeMetas(unifiedDir);
-  const childrenOf = new Map<string, unknown[]>();
-  for (const [sessionId, meta] of metas) {
-    const parentId = meta.parent_session_id;
-    if (typeof parentId !== 'string') continue;
-    childrenOf.set(parentId, [...(childrenOf.get(parentId) ?? []), sessionId]);
-  }
+  const links = { metas, childrenOf: vibeChildrenByParent(metas) };
   const visited = new Set([path.basename(sessionDir)]);
   let level = [...visited];
   for (let depth = 0; depth < maxVibeChildDepth && level.length > 0; depth++) {
-    const next: string[] = [];
-    for (const parentId of level) {
-      const listed = metas.get(parentId)?.child_sessions;
-      const candidates = [
-        ...(Array.isArray(listed) ? listed.map(vibeChildIdOf) : []),
-        ...(childrenOf.get(parentId) ?? []),
-      ];
-      for (const childId of candidates) {
-        if (typeof childId !== 'string' || !isUuid(childId) || visited.has(childId)) continue;
-        visited.add(childId);
-        next.push(childId);
-      }
-    }
-    level = next;
+    level = nextVibeLevel(level, links, visited);
+    level.forEach((childId) => visited.add(childId));
   }
   visited.delete(path.basename(sessionDir));
   return [sessionDir, ...[...visited].map((childId) => path.join(unifiedDir, childId))];

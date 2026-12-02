@@ -2,6 +2,7 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { type Issue, fetchIssue } from '../../../lib/yaawn-issues.js';
 import { abortLeftoverMerge, filesInOneLine } from '../../../lib/yaawn-main-merge.js';
+import { compareStrings } from '../../../lib/yaawn-sort.js';
 import { withoutControlCharacters } from '../../../lib/yaawn-step-push.js';
 import {
   type WorktreeUpdate,
@@ -107,7 +108,7 @@ const modes = new Map<string, Mode>([
 ]);
 
 const modeOf = (flags: string[]): Mode | null =>
-  modes.get([...flags].sort().join(' ')) ?? null;
+  modes.get([...flags].sort(compareStrings).join(' ')) ?? null;
 
 const withoutStepOption = (flags: string[], at: number): string[] =>
   flags.filter((_, index) => index !== at && index !== at + 1);

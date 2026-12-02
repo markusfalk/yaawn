@@ -396,7 +396,7 @@ function rowTokens(split: TokenSplit | undefined, issueTotal: number): RowTokens
 /** The sum of the splits with usage; undefined when there is none. */
 function sumSplits(splits: readonly (TokenSplit | undefined)[]): TokenSplit | undefined {
   const known = splits.filter((split): split is TokenSplit => split !== undefined);
-  return known.length === 0 ? undefined : known.reduce(addSplits);
+  return known.length === 0 ? undefined : known.reduce((total, part) => addSplits(total, part));
 }
 
 export function tokensOf(split: TokenSplit): number {
