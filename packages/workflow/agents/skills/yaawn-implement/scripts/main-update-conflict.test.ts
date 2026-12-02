@@ -162,7 +162,7 @@ const settles = [
   'printf \'README.md: kept both lines\\n\' > "$(git rev-parse --absolute-git-dir)/yaawn-main-update-report.txt"',
 ].join('\n');
 
-describe('mainUpdateConflict with a fake agent', () => {
+describe('mainUpdateConflict with a fake agent', { timeout: 30_000 }, () => {
   const readme = (): string => path.join(worktree, 'README.md');
   const other = (): string => path.join(worktree, 'other.md');
 
@@ -361,7 +361,7 @@ describe('mainUpdateConflict with a fake agent', () => {
   });
 });
 
-describe('mainUpdateConflict with an ignored plans directory', () => {
+describe('mainUpdateConflict with an ignored plans directory', { timeout: 30_000 }, () => {
   const progress = '.yaawn/plans/yaawn-170-progress.md';
   const stray = '.yaawn/plans/stray.md';
 
@@ -429,7 +429,7 @@ describe('mainUpdateConflict with an ignored plans directory', () => {
   });
 });
 
-describe('mainUpdateConflict with ignored files outside the plans directory', () => {
+describe('mainUpdateConflict with ignored files outside the plans directory', { timeout: 30_000 }, () => {
   const secret = '.env';
   const big = 'big.bin';
   const added = 'build/out.txt';

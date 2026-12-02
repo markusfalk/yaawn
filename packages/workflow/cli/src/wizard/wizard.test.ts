@@ -1385,10 +1385,14 @@ describe('runWizard', () => {
     const prompts = new ScriptedPrompts({ repoAgents: [AGENT_CODEX] });
 
     const result = await runWizard(
-      wizardWithAllSections({
-        defaults: bundledModelDefaults,
-        previous: { review: 'saved-review' },
-      }),
+      wizardWithAllSections(
+        {
+          defaults: bundledModelDefaults,
+          previous: { review: 'saved-review' },
+        },
+        undefined,
+        { review: AGENT_CODEX },
+      ),
       {
         messages: config.wizard.messages,
         fallback,
@@ -1490,6 +1494,7 @@ describe('runWizard', () => {
           previous: { review: 'saved-review' },
         },
         { defaults: bundledEffortDefaults },
+        { review: AGENT_CODEX },
       ),
       {
         messages: config.wizard.messages,
@@ -1539,6 +1544,7 @@ describe('runWizard', () => {
             fix: { default: 'low' },
           },
         },
+        { review: AGENT_CODEX, fix: AGENT_CODEX },
       ),
       {
         messages: config.wizard.messages,
@@ -1814,7 +1820,7 @@ describe('runWizard', () => {
       wizardWithAllSections(
         {
           defaults: bundledModelDefaults,
-          previous: { review: 'saved-review' },
+          previous: { implement: 'saved-implement', review: 'saved-review' },
         },
         {
           defaults: bundledEffortDefaults,
@@ -1838,9 +1844,13 @@ describe('runWizard', () => {
       undefined,
     ]);
     expect(
+      prompts.inputPrompts.find((prompt) => prompt.message === 'implement model')
+        ?.default,
+    ).toBe('saved-implement');
+    expect(
       prompts.inputPrompts.find((prompt) => prompt.message === 'review model')
         ?.default,
-    ).toBe('saved-review');
+    ).toBe(bundledModelDefaults.codex.review);
     expect(
       prompts.inputPrompts.find(
         (prompt) => prompt.message === 'implement thinking effort',

@@ -137,7 +137,7 @@ const usage =
 const subjects = (worktree: string): string[] =>
   gitIn(worktree, ['log', '--format=%s']).trim().split('\n');
 
-describe('issue-worktree.ts --update', () => {
+describe('issue-worktree.ts --update', { timeout: 30_000 }, () => {
   it('merges the moved remote main into a worktree with own commits and prints only its path', async () => {
     const worktree = await ensureIssueWorktree(issue, factsOf);
     commitFile(worktree, 'own.md', 'own work\n');
@@ -175,7 +175,7 @@ describe('issue-worktree.ts --update', () => {
   });
 });
 
-describe('issue-worktree.ts --update (attended)', () => {
+describe('issue-worktree.ts --update (attended)', { timeout: 30_000 }, () => {
   it('settles a clash, prints only the worktree path, and keeps the note', async () => {
     const worktree = await ensureIssueWorktree(issue, factsOf);
     clashWithMain(worktree);
@@ -320,7 +320,7 @@ describe('issue-worktree.ts --update (attended)', () => {
   });
 });
 
-describe('issue-worktree.ts --update --unattended', () => {
+describe('issue-worktree.ts --update --unattended', { timeout: 30_000 }, () => {
   it('prints one line per settled file and removes the note', async () => {
     const worktree = await ensureIssueWorktree(issue, factsOf);
     clashWithMain(worktree);

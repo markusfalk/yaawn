@@ -393,13 +393,26 @@ export class Section {
     return this.modelDefaults[agent][stage];
   }
 
-  /** The model shown as current for stage: typed in this run, else saved, else the default. */
+  /** The model shown as current for stage: typed in this run, else saved for the stage's agent, else the default. */
   currentModel(stage: ModelStage): string {
     return (
       ownStageValue(this.typedModels, stage) ??
-      ownStageValue(this.previousModels, stage) ??
+      this.savedModel(stage) ??
       this.defaultModel(stage)
     );
+  }
+
+  private savedModel(stage: ModelStage): string | undefined {
+    return this.keepsSavedAgent(stage)
+      ? ownStageValue(this.previousModels, stage)
+      : undefined;
+  }
+
+  private keepsSavedAgent(stage: ModelStage): boolean {
+    const savedAgent = Object.hasOwn(this.previousAgents, stage)
+      ? this.previousAgents[stage]
+      : undefined;
+    return savedAgent !== undefined && savedAgent === this.stageAgent(stage);
   }
 
   /** Takes a typed model name for stage unchecked, trimmed; an empty answer keeps the current model. */
@@ -434,7 +447,7 @@ export class Section {
   /**
    * The effort shown as current for stage: typed in this run, else the one
    * a session of the stage runs with — saved for the stage's current model,
-   * else saved for the stage — else the default.
+   * else saved for the stage and its current agent — else the default.
    */
   currentEffort(stage: ModelStage): string {
     return (
@@ -445,9 +458,15 @@ export class Section {
           this.currentModel(stage),
         ),
       ) ??
-      nonEmpty(this.savedStageEffort(stage)?.default) ??
+      this.savedEffort(stage) ??
       this.defaultEffort(stage)
     );
+  }
+
+  private savedEffort(stage: ModelStage): string | undefined {
+    return this.keepsSavedAgent(stage)
+      ? nonEmpty(this.savedStageEffort(stage)?.default)
+      : undefined;
   }
 
   /** Takes a typed effort for stage unchecked, trimmed; an empty answer keeps the current effort. */
