@@ -173,10 +173,24 @@ export function overnightRecordMatches(
 
 const fingerprintExclusions = ['.yaawn/plans', '.yaawn/metrics'];
 
+const isFingerprinted = (file: string): boolean =>
+  !fingerprintExclusions.some(
+    (dir) => file === dir || file.startsWith(`${dir}/`),
+  );
+
+// ls-files lists a nested repository as "dir/"; update-index stages it as a
+// gitlink only without the trailing slash, as `git add` does.
+const withoutTrailingSlash = (file: string): string => file.replace(/\/$/, '');
+
 // The git tree hash of the working tree's content, staged into a temporary
 // index so the repository's own index stays untouched. It does not depend
 // on HEAD: committing the same content keeps the hash, any edit changes it.
 // The run's own artifacts are excluded so writing them keeps the hash.
+// They are filtered here rather than with `git add` pathspec excludes,
+// because git rejects an exclude that names a gitignored path.
+// Git's output is read and written as latin1, which maps every byte to one
+// character and back: a filename that is not valid UTF-8 reaches
+// update-index byte for byte, where UTF-8 decoding would rewrite it.
 export function workingTreeFingerprint(cwd: string = process.cwd()): string {
   const tempDir = mkdtempSync(path.join(tmpdir(), 'yaawn-fingerprint-'));
   const env = {
@@ -184,21 +198,32 @@ export function workingTreeFingerprint(cwd: string = process.cwd()): string {
     GIT_INDEX_FILE: path.join(tempDir, 'index'),
     GIT_TERMINAL_PROMPT: '0',
   };
-  const runGit = (args: string[]): string =>
+  const runGit = (args: string[], input?: string): string =>
     execFileSync('git', args, {
       cwd,
       env,
-      encoding: 'utf-8',
-      stdio: ['ignore', 'pipe', 'pipe'],
+      encoding: 'latin1',
+      input: input === undefined ? undefined : Buffer.from(input, 'latin1'),
+      stdio: ['pipe', 'pipe', 'pipe'],
+      maxBuffer: 256 * 1024 * 1024,
     });
   try {
-    runGit([
-      'add',
-      '-A',
+    const files = runGit([
+      'ls-files',
+      '-z',
+      '--others',
+      '--exclude-standard',
       '--',
       '.',
-      ...fingerprintExclusions.map((dir) => `:(exclude)${dir}`),
-    ]);
+    ])
+      .split('\0')
+      .filter(Boolean)
+      .map(withoutTrailingSlash)
+      .filter(isFingerprinted);
+    runGit(
+      ['update-index', '--add', '-z', '--stdin'],
+      files.map((file) => `${file}\0`).join(''),
+    );
     return runGit(['write-tree']).trim();
   } finally {
     rmSync(tempDir, { recursive: true, force: true });

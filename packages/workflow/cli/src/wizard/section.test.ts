@@ -4,6 +4,7 @@ import {
   AGENT_CLAUDE,
   AGENT_CODEX,
   AGENT_VIBE,
+  type AgentsSetting,
   type EffortDefaults,
   type EffortSetting,
   KIND_MULTISELECT,
@@ -388,6 +389,26 @@ describe('Section models', () => {
     expect(section.currentModel('fix')).toBe('c-fix');
   });
 
+  describe('after switching away from the agent a model was saved for', () => {
+    function switchedAwaySection(): Section {
+      const section = new Section(spec(KIND_STAGE_CHOICES), {
+        options: STAGE_AGENT_OPTIONS,
+        models: { defaults: MODEL_DEFAULTS, previous: { implement: 'opus' } },
+        previousAgents: { implement: AGENT_CLAUDE },
+      });
+      section.setStageAgent('implement', AGENT_CODEX);
+      return section;
+    }
+
+    it("suggests the new agent's default model instead of the saved one", () => {
+      expect(switchedAwaySection().currentModel('implement')).toBe('c-implement');
+    });
+
+    it('does not save the stale model', () => {
+      expect(switchedAwaySection().chosenModels()).not.toHaveProperty('implement');
+    });
+  });
+
   it('keeps the current model on an empty answer and takes any other name unchecked', () => {
     const section = modelsSection({ review: 'saved-review' });
 
@@ -471,6 +492,27 @@ describe('Section effort', () => {
     expect(section.currentEffort('fix')).toBe('high');
   });
 
+  describe('after switching away from the agent a stage effort was saved for', () => {
+    function switchedAwaySection(): Section {
+      const section = new Section(spec(KIND_STAGE_CHOICES), {
+        options: STAGE_AGENT_OPTIONS,
+        models: { defaults: MODEL_DEFAULTS },
+        effort: { defaults: EFFORT_DEFAULTS, previous: { review: { default: 'low', models: { other: 'high' } } } },
+        previousAgents: { review: AGENT_CLAUDE },
+      });
+      section.setStageAgent('review', AGENT_CODEX);
+      return section;
+    }
+
+    it("suggests the new agent's default effort instead of the saved stage effort", () => {
+      expect(switchedAwaySection().currentEffort('review')).toBe('medium');
+    });
+
+    it("drops the stale stage effort but keeps other models' saved efforts", () => {
+      expect(switchedAwaySection().chosenEffort()).toEqual({ review: { models: { other: 'high' } } });
+    });
+  });
+
   it('ignores a saved model effort for a model named like an Object member', () => {
     const section = effortSection();
     section.setModel('review', 'toString');
@@ -512,6 +554,132 @@ describe('Section effort', () => {
     expect(section.chosenEffort()).toEqual({
       summarize: { default: 'xhigh' },
       review: { models: { other: 'high' } },
+    });
+  });
+});
+
+describe('Section saved model and effort per stage agent', () => {
+  function savedClaudeSection(previousAgents: AgentsSetting = { implement: AGENT_CLAUDE }): Section {
+    return new Section(spec(KIND_STAGE_CHOICES), {
+      options: STAGE_AGENT_OPTIONS,
+      models: { defaults: MODEL_DEFAULTS, previous: { implement: 'my-model' } },
+      effort: { defaults: EFFORT_DEFAULTS, previous: { implement: { default: 'low' } } },
+      previousAgents,
+    });
+  }
+
+  describe('while the agent stays unchanged', () => {
+    function unchangedAgentSection(): Section {
+      const section = savedClaudeSection();
+      section.setStageAgent('implement', AGENT_CLAUDE);
+      return section;
+    }
+
+    it('suggests the saved model', () => {
+      expect(unchangedAgentSection().currentModel('implement')).toBe('my-model');
+    });
+
+    it('suggests the saved effort', () => {
+      expect(unchangedAgentSection().currentEffort('implement')).toBe('low');
+    });
+
+    it('saves the saved model', () => {
+      expect(unchangedAgentSection().chosenModels()).toEqual({ implement: 'my-model' });
+    });
+
+    it('saves the saved effort', () => {
+      expect(unchangedAgentSection().chosenEffort()).toEqual({ implement: { default: 'low' } });
+    });
+  });
+
+  describe('after switching the agent away', () => {
+    function switchedAwaySection(): Section {
+      const section = savedClaudeSection();
+      section.setStageAgent('implement', AGENT_CODEX);
+      return section;
+    }
+
+    it("suggests the new agent's default model", () => {
+      expect(switchedAwaySection().currentModel('implement')).toBe('c-implement');
+    });
+
+    it("suggests the new agent's default effort", () => {
+      expect(switchedAwaySection().currentEffort('implement')).toBe('high');
+    });
+  });
+
+  describe('after switching the agent away and back', () => {
+    function switchedBackSection(): Section {
+      const section = savedClaudeSection();
+      section.setStageAgent('implement', AGENT_CODEX);
+      section.setStageAgent('implement', AGENT_CLAUDE);
+      return section;
+    }
+
+    it('suggests the saved model again', () => {
+      expect(switchedBackSection().currentModel('implement')).toBe('my-model');
+    });
+
+    it('suggests the saved effort again', () => {
+      expect(switchedBackSection().currentEffort('implement')).toBe('low');
+    });
+
+    it('saves the saved model again', () => {
+      expect(switchedBackSection().chosenModels()).toEqual({ implement: 'my-model' });
+    });
+
+    it('saves the saved effort again', () => {
+      expect(switchedBackSection().chosenEffort()).toEqual({ implement: { default: 'low' } });
+    });
+  });
+
+  describe('for a stage with no saved agent', () => {
+    function noSavedAgentSection(): Section {
+      const section = savedClaudeSection({});
+      section.setStageAgent('implement', AGENT_CODEX);
+      return section;
+    }
+
+    it("suggests the chosen agent's default model", () => {
+      expect(noSavedAgentSection().currentModel('implement')).toBe('c-implement');
+    });
+
+    it("suggests the chosen agent's default effort", () => {
+      expect(noSavedAgentSection().currentEffort('implement')).toBe('high');
+    });
+
+    it('saves no model', () => {
+      expect(noSavedAgentSection().chosenModels()).toEqual({});
+    });
+
+    it('saves no effort', () => {
+      expect(noSavedAgentSection().chosenEffort()).toEqual({});
+    });
+  });
+
+  describe('with a model and effort typed after switching the agent', () => {
+    function typedAfterSwitchSection(): Section {
+      const section = savedClaudeSection();
+      section.setStageAgent('implement', AGENT_CODEX);
+      section.setModel('implement', 'opus');
+      section.setEffort('implement', 'no-such-level');
+      return section;
+    }
+
+    it('takes the typed model unchecked', () => {
+      expect(typedAfterSwitchSection().currentModel('implement')).toBe('opus');
+    });
+
+    it('takes the typed effort unchecked', () => {
+      expect(typedAfterSwitchSection().currentEffort('implement')).toBe('no-such-level');
+    });
+
+    it('saves the typed model', () => {
+      expect(typedAfterSwitchSection().chosenModels()).toEqual({ implement: 'opus' });
+    });
+
+    it('saves the typed effort', () => {
+      expect(typedAfterSwitchSection().chosenEffort()).toEqual({ implement: { default: 'no-such-level' } });
     });
   });
 });

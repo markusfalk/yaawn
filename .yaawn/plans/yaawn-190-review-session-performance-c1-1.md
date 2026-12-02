@@ -1,0 +1,1 @@
+Wrote the [performance review report](/Users/markusfalk/Projekte/yaawn/yaawn-190-conventional-commit-titles-and-type-labe/.yaawn/plans/yaawn-190-review-performance-c1-1.md). It contains no findings and is marked partial because repository instructions prohibit reviewing the generated `.yaawn/` copy.

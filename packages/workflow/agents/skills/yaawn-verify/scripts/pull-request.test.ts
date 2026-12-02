@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi, type MockInstance } from 'vitest';
 import type { RecordedOutcome } from '../../yaawn-implement/scripts/metrics-commit.js';
 import {
   head,
@@ -26,11 +26,9 @@ import {
   createPullRequest,
   defaultBranchFailure,
   parseVerifyResult,
-  pullRequestTitle,
   pushedStateFailures,
   recordPullRequestOutcome,
 } from './pull-request.js';
-import { branchName } from '../../../lib/yaawn-worktree-names.js';
 
 const { ghMock } = vi.hoisted(() => ({
   ghMock: vi.fn(),
@@ -103,58 +101,127 @@ describe('parseVerifyResult', () => {
   });
 });
 
-describe('pullRequestTitle', () => {
-  it('names the pull request yaawn/<issue>-<slug>', () => {
-    expect(pullRequestTitle(25, 'Verify: executed plan works!')).toBe(
-      'yaawn/25-verify-executed-plan-works',
-    );
-  });
-
-  it('falls back to yaawn/<issue> when the title has no slug', () => {
-    expect(pullRequestTitle(25, '✨')).toBe('yaawn/25');
-  });
-
-  it("shares one name with the issue's source branch", () => {
-    const title = 'Verify: executed plan works!';
-    const sharedName = 'yaawn/25-verify-executed-plan-works';
-    expect(pullRequestTitle(25, title)).toBe(sharedName);
-    expect(branchName(25, [], title)).toBe(sharedName);
-  });
-
-  it('refuses an issue number that is not a positive integer', () => {
-    expect(() => pullRequestTitle(0, 'Verify executed plan works')).toThrow(
-      'issue must be a positive integer',
-    );
-  });
-});
-
 describe('createPullRequest', () => {
-  it('opens the pull request from the slugged source branch, titled with the same name and assigned to the current GitHub user', async () => {
+  it('opens a story pull request titled as a conventional commit, scoped to the changed domains and labelled with the issue type', async () => {
     ghMock.mockImplementation(async (args: readonly string[]) =>
       args[0] === 'issue'
-        ? 'Verify executed plan works\n'
+        ? JSON.stringify({
+            number: 25,
+            title: 'Verify: executed plan works!',
+            body: '',
+            labels: [{ name: 'Yaawn: Story' }, { name: 'Yaawn: Verify' }],
+          })
         : 'https://github.com/markusfalk/yaawn/pull/25\n',
     );
+    const changedFilesSince = vi.fn(() => [
+      'packages/workflow/agents/lib/yaawn-gh.ts',
+      'packages/workflow/README.md',
+    ]);
 
-    const url = await createPullRequest(25, 'yaawn/25-verify-executed-plan-works', 'main');
+    const url = await createPullRequest(
+      25,
+      'yaawn/25-verify-executed-plan-works',
+      'main',
+      changedFilesSince,
+    );
 
     expect(url).toBe('https://github.com/markusfalk/yaawn/pull/25');
-    expect(ghMock).toHaveBeenCalledWith(
-      [
-        'pr',
-        'create',
-        '--title',
-        'yaawn/25-verify-executed-plan-works',
-        '--body',
-        'Closes #25',
-        '--assignee',
-        '@me',
-        '--base',
-        'main',
-        '--head',
-        'yaawn/25-verify-executed-plan-works',
-      ],
+    expect(changedFilesSince).toHaveBeenCalledWith('main');
+    expect(ghMock).toHaveBeenCalledWith([
+      'pr',
+      'create',
+      '--title',
+      'feat(workflow): Verify: executed plan works!',
+      '--body',
+      'Closes #25',
+      '--assignee',
+      '@me',
+      '--label',
+      'Yaawn: Story',
+      '--base',
+      'main',
+      '--head',
+      'yaawn/25-verify-executed-plan-works',
+    ]);
+  });
+
+  const answerIssue = (labels: readonly string[]): void => {
+    ghMock.mockImplementation(async (args: readonly string[]) =>
+      args[0] === 'issue'
+        ? JSON.stringify({
+            number: 25,
+            title: 'Verify: executed plan works!',
+            body: '',
+            labels: labels.map((name) => ({ name })),
+          })
+        : 'https://github.com/markusfalk/yaawn/pull/25\n',
     );
+  };
+
+  const createArgs = (): readonly string[] =>
+    ghMock.mock.calls.map(([args]) => args as readonly string[]).find((args) => args[0] === 'pr')!;
+
+  const titleOf = (args: readonly string[]): string => args[args.indexOf('--title') + 1];
+
+  const warnings = (log: MockInstance<typeof console.log>): string[] =>
+    log.mock.calls.map(([line]) => String(line)).filter((line) => line.startsWith('WARN '));
+
+  const open = (changedFiles: () => readonly string[]): Promise<string> =>
+    createPullRequest(25, 'yaawn/25-verify-executed-plan-works', 'main', changedFiles);
+
+  it('opens without a scope and without a warning when the change touches only root-level files', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    answerIssue(['Yaawn: Bug']);
+
+    await open(() => ['README.md', 'package.json']);
+
+    expect(titleOf(createArgs())).toBe('fix: Verify: executed plan works!');
+    expect(warnings(log)).toEqual([]);
+    log.mockRestore();
+  });
+
+  it('falls back to the chore type, opens without a label and warns when the issue has no type', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    answerIssue(['Yaawn: Verify']);
+
+    await open(() => ['packages/workflow/agents/lib/yaawn-gh.ts']);
+
+    const args = createArgs();
+    expect(titleOf(args)).toBe('chore(workflow): Verify: executed plan works!');
+    expect(args).not.toContain('--label');
+    expect(warnings(log)).toEqual([
+      'WARN #25 has no type label — the pull request opens with the chore type and no label',
+    ]);
+    log.mockRestore();
+  });
+
+  it('warns and opens without a scope when the diff against the base branch fails', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    answerIssue(['Yaawn: Refactor']);
+
+    const url = await open(() => {
+      throw new Error('fatal: bad revision main...HEAD\nmore detail');
+    });
+
+    expect(url).toBe('https://github.com/markusfalk/yaawn/pull/25');
+    expect(titleOf(createArgs())).toBe('refactor: Verify: executed plan works!');
+    expect(warnings(log)).toEqual([
+      'WARN could not read the changed files against main — the pull request opens without a scope: fatal: bad revision main...HEAD',
+    ]);
+    log.mockRestore();
+  });
+
+  it('warns and opens without a scope when the diff against the base branch lists no files', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    answerIssue(['Yaawn: Other']);
+
+    await open(() => []);
+
+    expect(titleOf(createArgs())).toBe('chore: Verify: executed plan works!');
+    expect(warnings(log)).toEqual([
+      'WARN the diff against main lists no changed files — the pull request opens without a scope',
+    ]);
+    log.mockRestore();
   });
 });
 

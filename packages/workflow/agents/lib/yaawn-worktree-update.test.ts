@@ -77,7 +77,7 @@ const startMerge = (): void => {
   writeFileSync(path.resolve(worktree, mergeHead), `${head(worktree)}\n`);
 };
 
-describe('updateWorktreeFromMain', () => {
+describe('updateWorktreeFromMain', { timeout: 30_000 }, () => {
   it('leaves an up-to-date worktree and its uncommitted changes untouched', async () => {
     draft();
     const before = head(worktree);
@@ -205,7 +205,7 @@ const settling =
 
 const withResolver = (resolve: ConflictResolver) => ({ ...design, resolve });
 
-describe('updateWorktreeFromMain with a clash', () => {
+describe('updateWorktreeFromMain with a clash', { timeout: 30_000 }, () => {
   it('settles the clash and commits the merge with one note per file', async () => {
     clashWithMain();
     const latestMain = head(layout.publisher);

@@ -17,6 +17,25 @@ import {
   workingTreeFingerprint,
 } from './yaawn-verification.js';
 
+// "f\xff.txt": 0xff never occurs in UTF-8.
+const nonUtf8Name = Buffer.from([0x66, 0xff, 0x2e, 0x74, 0x78, 0x74]);
+const nonUtf8Path = (parent: string): Buffer =>
+  Buffer.concat([Buffer.from(`${parent}/`), nonUtf8Name]);
+
+// Linux filesystems store any non-NUL bytes; macOS APFS rejects a name that
+// is not valid UTF-8 (EILSEQ), so tests that need one skip there.
+const acceptsNonUtf8Names = (): boolean => {
+  const probeDir = mkdtempSync(path.join(tmpdir(), 'yaawn-name-probe-'));
+  try {
+    writeFileSync(nonUtf8Path(probeDir), '');
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(probeDir, { recursive: true, force: true });
+  }
+};
+
 describe('workingTreeFingerprint', () => {
   let dir: string;
 
@@ -79,6 +98,50 @@ describe('workingTreeFingerprint', () => {
 
     expect(workingTreeFingerprint(dir)).toBe(before);
   });
+
+  it('ignores files under a gitignored .yaawn/plans without throwing', () => {
+    write('.gitignore', '.yaawn/plans/\n');
+    const before = workingTreeFingerprint(dir);
+    write('.yaawn/plans/yaawn-1-progress.md', '- [x] Step 1\n');
+
+    expect(workingTreeFingerprint(dir)).toBe(before);
+  });
+
+  it('ignores files under a gitignored .yaawn/metrics without throwing', () => {
+    write('.gitignore', '.yaawn/metrics/\n');
+    const before = workingTreeFingerprint(dir);
+    write('.yaawn/metrics/yaawn-1.json', '{}\n');
+
+    expect(workingTreeFingerprint(dir)).toBe(before);
+  });
+
+  it('changes after a source edit while .yaawn/plans is gitignored', () => {
+    write('.gitignore', '.yaawn/plans/\n');
+    write('.yaawn/plans/yaawn-1-progress.md', '- [ ] Step 1\n');
+    const before = workingTreeFingerprint(dir);
+    write('src/app.ts', 'export const app = 2;\n');
+
+    expect(workingTreeFingerprint(dir)).not.toBe(before);
+  });
+
+  it('is unchanged after a plans edit while .yaawn/plans is gitignored', () => {
+    write('.gitignore', '.yaawn/plans/\n');
+    write('.yaawn/plans/yaawn-1-progress.md', '- [ ] Step 1\n');
+    const before = workingTreeFingerprint(dir);
+    write('.yaawn/plans/yaawn-1-progress.md', '- [x] Step 1\n');
+
+    expect(workingTreeFingerprint(dir)).toBe(before);
+  });
+
+  it.skipIf(!acceptsNonUtf8Names())(
+    'changes after a new untracked file whose name is not valid UTF-8',
+    () => {
+      const before = workingTreeFingerprint(dir);
+      writeFileSync(nonUtf8Path(dir), 'added\n');
+
+      expect(workingTreeFingerprint(dir)).not.toBe(before);
+    },
+  );
 
   it("leaves the repository's own index untouched", () => {
     workingTreeFingerprint(dir);

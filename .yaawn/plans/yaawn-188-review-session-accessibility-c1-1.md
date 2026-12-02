@@ -1,0 +1,1 @@
+Accessibility review complete: no findings. The report is at [yaawn-188-review-accessibility-c1-1.md](/Users/markusfalk/Projekte/yaawn/yaawn-188-setup-wizard-suggests-opus-as-the-model/.yaawn/plans/yaawn-188-review-accessibility-c1-1.md).
