@@ -2728,72 +2728,21 @@
           </div>
 
           <div class="changelog-list">
-            <article class="changelog-entry reveal" id="changelog-v1-0-0">
+            <article class="changelog-entry reveal" id="changelog-v1-0-1">
               <header class="changelog-header">
-                <h3 class="changelog-version">v1.0.0</h3>
-                <span class="changelog-date">2026-11-30</span>
+                <h3 class="changelog-version">v1.0.1</h3>
+                <span class="changelog-date">2026-12-02</span>
                 <span class="changelog-package">@yaawn/workflow</span>
               </header>
-              <div class="changelog-group changelog-group-highlights">
-                <h4 class="changelog-group-title">Highlights</h4>
-                <ul class="changelog-items">
-                  <li>
-                    Each workflow step now commits and pushes its changes
-                    automatically.
-                  </li>
-                  <li>
-                    Every step and overnight stage starts from the latest
-                    main, so pull requests are never opened behind it.
-                  </li>
-                  <li>
-                    Google Antigravity (experimental) joins as a fourth coding
-                    agent, for the project and for overnight runs.
-                  </li>
-                  <li>
-                    The overnight review checks every change from six
-                    perspectives you can switch off — correctness, security,
-                    performance, API, maintainability, accessibility — over a
-                    configurable number of review cycles.
-                  </li>
-                </ul>
-              </div>
-              <div class="changelog-group">
-                <h4 class="changelog-group-title">Breaking changes</h4>
-                <ul class="changelog-items">
-                  <li>
-                    GitHub Copilot support is removed; the supported agents are
-                    Mistral Vibe, Claude Code, OpenAI Codex, and Google
-                    Antigravity (experimental).
-                  </li>
-                </ul>
-              </div>
               <div class="changelog-group">
                 <h4 class="changelog-group-title">Features</h4>
                 <ul class="changelog-items">
                   <li>
-                    The setup wizard is organized into coding agents, team
-                    content, and the overnight run, and tells you which answers
-                    stay on your machine.
-                  </li>
-                  <li>
-                    Overnight runs repair the problems they meet — conflicts,
-                    failed fetches — and keep working until every issue is
-                    done.
-                  </li>
-                  <li>
-                    Overnight runs show live progress: a paused session is
-                    announced with its resume time, and the final summaries are
-                    shorter.
-                  </li>
-                  <li>
-                    The run summary always shows agent, timing, and tokens per
-                    stage and review perspective; the debug flag is gone.
-                  </li>
-                  <li>
-                    Refinement now decides whether to split a work item, not
-                    only how; verify confirms the acceptance criteria once they
-                    are proven; and the metrics report shows why an overnight
-                    lane failed.
+                    Pull requests opened by the pipeline are titled like
+                    conventional commits — a type prefix mapped from the
+                    issue's type, a scope naming the changed domains, and the
+                    issue's title as the subject — and carry the issue's type
+                    label, so the pull request list reads like a changelog.
                   </li>
                 </ul>
               </div>
@@ -2801,13 +2750,17 @@
                 <h4 class="changelog-group-title">Bug fixes</h4>
                 <ul class="changelog-items">
                   <li>
-                    Token usage is now attributed to the step that actually ran
-                    it, and finished overnight work no longer leaves
-                    uncommitted changes behind.
+                    The setup wizard now suggests Codex's own default model for
+                    Codex overnight stages instead of a Claude model.
                   </li>
                   <li>
-                    Smaller fixes across the setup wizard, pull request
-                    handling, and the metrics report.
+                    The verify stage no longer fails with "no record written"
+                    when the <code>.yaawn/plans</code> directory is gitignored.
+                  </li>
+                  <li>
+                    <code>/yaawn-implement</code> posts the overnight run's
+                    start message while the run is in progress, not bundled
+                    with the final result after it has ended.
                   </li>
                 </ul>
               </div>
@@ -2815,6 +2768,91 @@
 
             <details class="changelog-older">
               <summary class="changelog-toggle">Show older releases</summary>
+
+              <article class="changelog-entry reveal" id="changelog-v1-0-0">
+                <header class="changelog-header">
+                  <h3 class="changelog-version">v1.0.0</h3>
+                  <span class="changelog-date">2026-11-30</span>
+                  <span class="changelog-package">@yaawn/workflow</span>
+                </header>
+                <div class="changelog-group changelog-group-highlights">
+                  <h4 class="changelog-group-title">Highlights</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      Each workflow step now commits and pushes its changes
+                      automatically.
+                    </li>
+                    <li>
+                      Every step and overnight stage starts from the latest
+                      main, so pull requests are never opened behind it.
+                    </li>
+                    <li>
+                      Google Antigravity (experimental) joins as a fourth coding
+                      agent, for the project and for overnight runs.
+                    </li>
+                    <li>
+                      The overnight review checks every change from six
+                      perspectives you can switch off — correctness, security,
+                      performance, API, maintainability, accessibility — over a
+                      configurable number of review cycles.
+                    </li>
+                  </ul>
+                </div>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Breaking changes</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      GitHub Copilot support is removed; the supported agents are
+                      Mistral Vibe, Claude Code, OpenAI Codex, and Google
+                      Antigravity (experimental).
+                    </li>
+                  </ul>
+                </div>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Features</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      The setup wizard is organized into coding agents, team
+                      content, and the overnight run, and tells you which answers
+                      stay on your machine.
+                    </li>
+                    <li>
+                      Overnight runs repair the problems they meet — conflicts,
+                      failed fetches — and keep working until every issue is
+                      done.
+                    </li>
+                    <li>
+                      Overnight runs show live progress: a paused session is
+                      announced with its resume time, and the final summaries are
+                      shorter.
+                    </li>
+                    <li>
+                      The run summary always shows agent, timing, and tokens per
+                      stage and review perspective; the debug flag is gone.
+                    </li>
+                    <li>
+                      Refinement now decides whether to split a work item, not
+                      only how; verify confirms the acceptance criteria once they
+                      are proven; and the metrics report shows why an overnight
+                      lane failed.
+                    </li>
+                  </ul>
+                </div>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Bug fixes</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      Token usage is now attributed to the step that actually ran
+                      it, and finished overnight work no longer leaves
+                      uncommitted changes behind.
+                    </li>
+                    <li>
+                      Smaller fixes across the setup wizard, pull request
+                      handling, and the metrics report.
+                    </li>
+                  </ul>
+                </div>
+              </article>
 
               <article class="changelog-entry reveal" id="changelog-v0-12-1">
                 <header class="changelog-header">
