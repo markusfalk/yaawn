@@ -252,8 +252,9 @@ export function retryLabel(label: string, rerun: number): string {
 // outage that lasted too long) stops every later session of the lane,
 // because no session can remove it. A session that ran past the session
 // timeout is a failed attempt, never rerun here. Each attempt is its own
-// session in the metrics log ("<label> retry <n>"); the failure lines in the
-// tail reach the lane's result, which is posted to the issue.
+// session in the metrics log ("<label> retry <n>"). The failure lines go to
+// the tail only, which never reaches the lane's result: the result names
+// the reason through the target's recorded blocker and its To-unblock line.
 export async function runSession(
   spec: SessionSpec,
   tail: string[],

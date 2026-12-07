@@ -256,15 +256,15 @@ class LaneReviewSteps implements ReviewTurnSteps {
     this.base = new ReviewBase(handle, stored !== null);
     this.begin =
       stored === null
-        ? () => startReview(target, tail, this.base)
-        : () => resumeReview(tail, this.base);
+        ? () => startReview(target, tail, handle, this.base)
+        : () => resumeReview(target, tail, handle, this.base);
   }
 
   async findChange(): Promise<ChangeFound> {
     await startStage('review', this.lane);
     const start = this.begin();
     if (start === null) {
-      this.stop(stopNotes.noReviewReport);
+      this.stop(this.reviewStopNote());
       return 'failed';
     }
     return start === 'review' ? 'change' : 'no change';
@@ -285,7 +285,7 @@ class LaneReviewSteps implements ReviewTurnSteps {
     const { tail, handle } = this.lane;
     announceReviewTurn(handle, turn, this.cycles);
     const reviewed = await reviewPerspective(this.target, turn, tail, handle, this.base);
-    return reviewed ?? this.stop(stopNotes.noReviewReport);
+    return reviewed ?? this.stop(this.reviewStopNote());
   }
 
   async fix(turn: FixTurn): Promise<FixCounts | null> {
@@ -317,6 +317,15 @@ class LaneReviewSteps implements ReviewTurnSteps {
       this.stop(stopNotes.seeUnblockLine);
       return false;
     }
+  }
+
+  // A listing that failed recorded why as the target's blocker; every other
+  // failed review keeps the run's general note.
+  private reviewStopNote(): string {
+    const blocker = this.lane.handle.blockers.get(this.target.number);
+    if (blocker?.kind === 'unlistable-files') return stopNotes.unlistableFiles;
+    if (blocker?.kind === 'review-listing-failed') return stopNotes.changeNotListed;
+    return stopNotes.noReviewReport;
   }
 
   private stop(note: string): null {

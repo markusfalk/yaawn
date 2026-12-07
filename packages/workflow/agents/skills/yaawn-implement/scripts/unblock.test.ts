@@ -149,6 +149,40 @@ describe('unblockLine for a failure inside the issue', () => {
     );
   });
 
+  it('names the changed files the review cannot list', () => {
+    expect(unblockLine({ kind: 'unlistable-files', files: ['my file.ts', 'src/$x.ts'] })).toBe(
+      '**To unblock:** changed file names outside the reviewable character set: my file.ts, src/$x.ts — rename them, then relaunch the lane',
+    );
+  });
+
+  it('names at most 5 files the review cannot list and counts the rest', () => {
+    const files = ['a b', 'c d', 'e f', 'g h', 'i j', 'k l', 'm n'];
+
+    expect(unblockLine({ kind: 'unlistable-files', files })).toBe(
+      '**To unblock:** changed file names outside the reviewable character set: a b, c d, e f, g h, i j and 2 more files — rename them, then relaunch the lane',
+    );
+  });
+
+  it('keeps a file name the review cannot list one plain line', () => {
+    expect(unblockLine({ kind: 'unlistable-files', files: ['a\nb `<x>`.ts'] })).toBe(
+      '**To unblock:** changed file names outside the reviewable character set: a b x.ts — rename them, then relaunch the lane',
+    );
+  });
+
+  it('names the error of a change listing that failed', () => {
+    expect(
+      unblockLine({ kind: 'review-listing-failed', message: 'git diff exited with code 128' }),
+    ).toBe(
+      '**To unblock:** the review could not list the change: git diff exited with code 128 — fix the cause, then relaunch the lane',
+    );
+  });
+
+  it('cuts a listing error longer than 150 characters', () => {
+    expect(unblockLine({ kind: 'review-listing-failed', message: 'x'.repeat(200) })).toBe(
+      `**To unblock:** the review could not list the change: ${'x'.repeat(150)}… — fix the cause, then relaunch the lane`,
+    );
+  });
+
   it('asks to rework the plan for a blocked plan step', () => {
     expect(
       unblockLine({ kind: 'blocked', at: { kind: 'plan-step', step: 3 } }),
@@ -321,6 +355,8 @@ describe('unblockLineNote', () => {
     ['a full disk', { kind: 'outside', cause: { kind: 'full-disk' } }],
     ['a main conflict', { kind: 'conflict', files: ['a.ts'], ref: 'origin/main', aborted: true }],
     ['a weakened test', { kind: 'weakened-test', stage: 'fix', files: ['a.test.ts'] }],
+    ['changed files the review cannot list', { kind: 'unlistable-files', files: ['a b.ts'] }],
+    ['a change listing that failed', { kind: 'review-listing-failed', message: 'git failed' }],
     ['an agent that is not ready', { kind: 'agent-not-ready', stage: 'review', agent: 'claude' }],
     ['a lane that ended without a result', { kind: 'lane-ended', stage: 'review' }],
     ['a lane that failed after its result', { kind: 'lane-failed-after-result' }],
@@ -348,6 +384,8 @@ describe('blockerCause', () => {
     ],
     ['a main conflict', { kind: 'conflict', files: ['a.ts'], ref: 'origin/main', aborted: true }, 'main-conflict'],
     ['a weakened test', { kind: 'weakened-test', stage: 'fix', files: ['a.test.ts'] }, 'weakened-test'],
+    ['changed files the review cannot list', { kind: 'unlistable-files', files: ['a b.ts'] }, 'unlistable-files'],
+    ['a change listing that failed', { kind: 'review-listing-failed', message: 'git failed' }, 'review-listing-failed'],
     ['a blocked plan step', { kind: 'blocked', at: { kind: 'plan-step', step: 2 } }, 'blocked-step'],
     ['a stage that gave up', { kind: 'gave-up', at: { kind: 'review-chunk', perspective: 'Correctness & robustness', cycle: 1, part: { index: 1, count: 2 } } }, 'gave-up'],
     ['an agent that is not ready', { kind: 'agent-not-ready', stage: 'review', agent: 'claude' }, 'agent-not-ready'],

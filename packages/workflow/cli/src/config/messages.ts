@@ -231,6 +231,8 @@ const MESSAGE_KEYS = [
   'metricsCauseWeakenedTest',
   'metricsCauseBlockedStep',
   'metricsCauseGaveUp',
+  'metricsCauseUnlistableFiles',
+  'metricsCauseReviewListingFailed',
   'metricsCauseUnknown',
   'metricsCauseNotRecorded',
   'metricsCauseInside',
