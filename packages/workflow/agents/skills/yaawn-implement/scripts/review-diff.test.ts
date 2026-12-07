@@ -6,11 +6,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   changedFiles,
   type DiffFile,
+  isSafePath,
   packDiffChunks,
   reviewBase,
   snapshotFingerprint,
   snapshotsMatch,
   treeSnapshot,
+  UnlistableFilesError,
 } from './review-diff.js';
 
 const file = (filePath: string, size: number): DiffFile => ({
@@ -78,6 +80,38 @@ describe('packDiffChunks', () => {
     packDiffChunks(files, 100);
 
     expect(files).toEqual([file('b.ts', 10), file('a.ts', 10)]);
+  });
+});
+
+const thrownBy = (action: () => unknown): unknown => {
+  try {
+    action();
+  } catch (error) {
+    return error;
+  }
+  throw new Error('expected the action to throw');
+};
+
+describe('isSafePath', () => {
+  it.each([
+    'app/(shell)/page.tsx',
+    'app/[locale]/page.tsx',
+    'app/[[...slug]]/page.tsx',
+    'app/(.)photo/page.tsx',
+  ])('accepts the Next.js route path %j', (filePath) => {
+    expect(isSafePath(filePath)).toBe(true);
+  });
+
+  it.each([
+    ['a space', 'src/my file.ts'],
+    ['a dollar sign', 'src/$x.ts'],
+    ['a backtick', 'src/a`b.ts'],
+    ['a newline', 'src/a\nb.ts'],
+    ['an angle-bracket placeholder', 'src/<x>.ts'],
+    ['a leading dash', '-rf.ts'],
+    ['a ".." segment', 'src/../secret.ts'],
+  ])('rejects a path with %s', (_reason, filePath) => {
+    expect(isSafePath(filePath)).toBe(false);
   });
 });
 
@@ -182,6 +216,36 @@ describe('changedFiles', () => {
       '.yaawn/roles/yaawn-team.role.md',
       '.yaawn/yaawn-definition-of-done.md',
     ]);
+  });
+
+  it('lists files in Next.js route folders with parentheses and brackets', () => {
+    write('app/(shell)/page.tsx', 'export default 1;\n');
+    commitAll();
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], {
+      encoding: 'utf-8',
+    }).trim();
+    write('app/(shell)/page.tsx', 'export default 2;\n');
+    commitAll();
+    write('app/[locale]/page.tsx', 'export default 3;\n');
+
+    expect(changedFiles(base)).toEqual([
+      { path: 'app/(shell)/page.tsx', size: 200 },
+      { path: 'app/[locale]/page.tsx', size: 18 },
+    ]);
+  });
+
+  it('names an untracked file outside the reviewable set in the error', () => {
+    write('my file.ts', 'export {};\n');
+
+    expect(thrownBy(() => changedFiles())).toMatchObject({
+      files: ['my file.ts'],
+    });
+  });
+
+  it('throws an UnlistableFilesError for a file outside the reviewable set', () => {
+    write('my file.ts', 'export {};\n');
+
+    expect(() => changedFiles()).toThrow(UnlistableFilesError);
   });
 
   it('still collects other .yaawn files and source files', () => {

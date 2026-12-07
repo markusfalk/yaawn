@@ -34,7 +34,7 @@ Run all commands from the repo root.
 
 - Read each part report listed above: its `## Digest` and its findings.
 - Read only the gist of the summary `.yaawn/plans/yaawn-<target>-summary.md` for the goal of the whole change — it may not exist.
-- Do not read the parts' diffs in full — the part sessions did. Open a single file, or its diff with `git diff <review-base> -- <file>`, only where a finding across parts depends on it.
+- Do not read the parts' diffs in full — the part sessions did. Open a single file, or its diff with `git diff <review-base> -- ':(literal)<file>'`, only where a finding across parts depends on it.
 
 ## 2. Judge what only shows across parts
 

@@ -18,6 +18,8 @@ export const FAILURE_CAUSES = [
   'blocked-step',
   'gave-up',
   'agent-not-ready',
+  'unlistable-files',
+  'review-listing-failed',
 ] as const;
 
 export type FailureCause = (typeof FAILURE_CAUSES)[number];
@@ -62,6 +64,10 @@ export interface UnblockParams {
   readonly 'blocked-step': { readonly point: string };
   readonly 'gave-up': { readonly point: string; readonly wording: GaveUpWording };
   readonly 'agent-not-ready': { readonly stage: Stage; readonly agent: string };
+  // <files> are the changed file names outside the reviewable character set.
+  readonly 'unlistable-files': { readonly files: string };
+  // <message> is the listing error's message, already cut to length.
+  readonly 'review-listing-failed': { readonly message: string };
   readonly unknown: UnknownWhere;
 }
 
@@ -173,6 +179,13 @@ export const unblockTemplates: {
       `the ${stage} stage's agent ${agent} is not ready`,
       `install it or log in to it again, ${relaunchLane}`,
     ),
+  'unlistable-files': ({ files }) =>
+    note(
+      `changed file names outside the reviewable character set: ${files}`,
+      `rename them, ${relaunchLane}`,
+    ),
+  'review-listing-failed': ({ message }) =>
+    note(`the review could not list the change: ${message}`, `fix the cause, ${relaunchLane}`),
   unknown: unknownNote,
 };
 
