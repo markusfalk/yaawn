@@ -3,7 +3,7 @@
 | #   | Questions | Owner | Answer |
 | --- | --------- | ----- | ------ |
 | 1 | Do design, document, verify, and the step recorders also miss the worktree after a rename today? Settle it by trying the steps. | /yaawn-grill-design | Code reading: with a local checkout they find it (prefix match), but first-match-wins, and a checkout under the new title silently wins as the exact name. Without a local checkout they miss the old local or remote branch and start a fresh `yaawn/<n>-<new>` from HEAD, because `lib/yaawn-start-point.ts` looks up only the exact title-derived name. Only the overnight lane child fails hard: `overnight.ts:60` checks the title-derived folder. LLM Plan steps 3 and 5–7 prove each step after a rename with tests. |
-| 2 | Should a separate issue make a lane that dies before its first stage name its reason in the result and metrics? Today the child's stderr reaches only `run.tail`, `failedLaneResult` drops it, and the cause is recorded as `unknown`. | Product owner |  |
+| 2 | Should a separate issue make a lane that dies before its first stage name its reason in the result and metrics? Today the child's stderr reaches only `run.tail`, `failedLaneResult` drops it, and the cause is recorded as `unknown`. | Product owner | Yes — a separate issue makes a lane that dies before its first stage name its reason in the result and metrics |
 
 ### Design Decisions
 
