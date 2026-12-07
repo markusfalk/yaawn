@@ -2,6 +2,8 @@
 
 Date: 2026-12-07
 
+> **Parked.** A later grilling session on the same day chose **WSL2 only** for issue #201, because it means the least change and maintenance in yaawn. Native Windows comes back only if a team member can't use WSL2. The native plan below stays for that case. See [WSL2 instead of native Windows](#wsl2-instead-of-native-windows) for the WSL2 findings and why Git Bash was rejected.
+
 Scope: how yaawn can run on native Windows (PowerShell/cmd, Node installed on Windows),
 including overnight `/yaawn-implement` runs, which today refuse to start without `caffeinate`
 or `systemd-inhibit`. The decisions below were settled in a grilling session; staying awake
@@ -143,6 +145,65 @@ agent to run `mktemp`, `rm -f` or `NO_COLOR=1 …`.
   on Windows.
 - That `git diff --no-index` output fits what the save-plan preview expects.
 - Whether `taskkill /T` reaches grandchildren whose parent has already exited.
+
+## WSL2 instead of native Windows
+
+Decided 2026-12-07 for #201. Goal: Windows support with the least change and maintenance in yaawn, for the maintainer's team first.
+
+**Why WSL2.** Inside WSL2, Node reports `linux`, so 13 of the 15 blockers above disappear. Only keep-awake and docs remain. The team runs agents from the Claude desktop app and VS Code. Both can run the agent inside WSL2: the app's Code tab has a WSL mode, and VS Code has Remote-WSL. The team's projects all build and test on Linux.
+
+**Why not Git Bash.** Node still runs natively on Windows, so about 11 blockers stay:
+
+- Git for Windows ships no `pgrep` (the request was closed as not planned) and no `lsof`.
+- Its `ps` lists MSYS pids, not Windows pids.
+- Only Claude Code uses Git Bash; Codex, Copilot CLI and agy use PowerShell.
+
+**Findings:**
+
+| Topic          | Finding                                                                                                                                                                                                                                                                                                                                                                                  |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Keep-awake     | `systemd-inhibit` inside WSL2 reaches only the VM's logind, so Windows still sleeps. Today yaawn's preflight still passes, because it only runs `which`, and the banner says the computer stays awake. A `powershell.exe`/`pwsh.exe` holder started through WSL interop does keep Windows awake: interop is on by default, and Windows PowerShell 5.1 stays on by default on Windows 11. |
+| Console window | The holder opens no console window when started from an attached WSL shell. A window can appear if `wsl.exe` has already exited.                                                                                                                                                                                                                                                         |
+| Idle shutdown  | WSL can stop a distro about 15 s after its last terminal closes, even with processes running. `instanceIdleTimeout=-1` in `.wslconfig` prevents this (WSL 2.5.4+). Interop processes end when the Windows Terminal tab that started them closes.                                                                                                                                         |
+| Agents         | Claude Code, Codex and Copilot CLI officially support WSL2. Vibe and agy have Linux installers, but their docs don't mention WSL.                                                                                                                                                                                                                                                        |
+| Repos          | Microsoft advises keeping projects in the Linux filesystem (`~/`), not `/mnt/c`.                                                                                                                                                                                                                                                                                                         |
+| Policy         | Intune and group policy can turn WSL off. Admins can block the Claude app's WSL mode on managed devices.                                                                                                                                                                                                                                                                                 |
+| Detection      | Check for `microsoft` in `os.release()` or `/proc/version`, or for the `WSL_INTEROP` env var.                                                                                                                                                                                                                                                                                            |
+
+**Decisions (see #201):**
+
+- Detect WSL2 and skip `systemd-inhibit` there.
+- Hold the wake with `pwsh.exe`, else `powershell.exe`, through interop.
+- Preflight checks the holder with `which` only, as for `caffeinate`.
+- Native Windows gets docs only ("Windows means WSL2") and no refusal checks.
+- The docs cover:
+  - WSL2 setup
+  - Cloning into `~/`
+  - `instanceIdleTimeout=-1`
+  - Installing the agents, Git and `gh` inside WSL2
+  - Running the agent inside WSL2
+  - Keeping the computer plugged in
+- All four agents work as on Linux.
+- No dependency on #152.
+- One real overnight run on WSL2 checks:
+  - That no console window appears
+  - That the distro stays up overnight
+  - That vibe and agy work
+
+**WSL2 sources:**
+
+- systemd-inhibit in WSL2: <https://github.com/github/copilot-cli/issues/5304>, <https://github.com/pingdotgg/t3code/issues/38059>
+- WSL config (`instanceIdleTimeout`, interop, systemd): <https://learn.microsoft.com/en-us/windows/wsl/wsl-config>
+- Distro stops after the last terminal closes: <https://github.com/microsoft/WSL/issues/13416>, <https://github.com/microsoft/WSL/issues/9401>
+- Interop processes end with their terminal tab: <https://github.com/microsoft/WSL/issues/42296>
+- Console window from `wslhost.exe`: <https://github.com/microsoft/WSL/issues/7568>
+- Claude desktop app's WSL mode: <https://code.claude.com/docs/en/desktop-wsl>
+- VS Code Remote-WSL: <https://code.visualstudio.com/docs/remote/wsl>
+- Codex on WSL: <https://learn.chatgpt.com/docs/windows/wsl>
+- Filesystem advice: <https://learn.microsoft.com/en-us/windows/wsl/filesystems>
+- WSL policy: <https://learn.microsoft.com/en-us/windows/wsl/intune>
+- No `pgrep` in Git for Windows: <https://github.com/git-for-windows/git/issues/6548>
+- WSL detection: <https://github.com/sindresorhus/is-wsl/blob/main/index.js>
 
 ## Sources
 
