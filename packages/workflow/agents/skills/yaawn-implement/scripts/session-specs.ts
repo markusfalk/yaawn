@@ -246,7 +246,9 @@ export interface ReviewChange {
 }
 
 // Every changed file with its part, one per line. The file names were
-// checked against safePathPattern, so they cannot break out of the list.
+// checked against safePathPattern — letters, digits and `. _ @ + / ( ) [ ] -`
+// only — so they cannot close a backtick span, start a new line, or read as a
+// <placeholder>, and cannot break out of the list.
 const changedFileLines = (chunks: ReviewChunk[]): string =>
   chunks
     .flatMap(({ index, files }) => files.map((file) => `- \`${file.path}\` — part ${index}`))
@@ -328,7 +330,11 @@ function reviewSpec(
 
 // Arguments are passed as an array (no shell), so prompt text and issue
 // titles can never be interpreted as shell syntax. The file names were
-// checked against safePathPattern, so they cannot break out of the list.
+// checked against safePathPattern — letters, digits and `. _ @ + / ( ) [ ] -`
+// only — so they cannot break out of the list. The reviewer diffs each one as
+// `git diff <review-base> -- ':(literal)<file>'`: the single quotes keep the
+// shell from parsing `( )` or globbing `[ ]`, `:(literal)` keeps git from
+// reading them as a pathspec pattern, and no reviewable character is a quote.
 export function reviewSession(
   target: Issue,
   turn: ReviewTurn,

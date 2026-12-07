@@ -35,7 +35,7 @@ const estimatedBytesPerDiffLine = 100;
 const commitIdPattern = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 // The base without a fetched default branch: it leaves committed work out.
 export const headBase = 'HEAD';
-const safePathPattern = /^[A-Za-z0-9._@+/-]+$/;
+const safePathPattern = /^[A-Za-z0-9._@+/()[\]-]+$/;
 const numstatPattern = /^(-|\d+)\t(-|\d+)\t(.*)$/s;
 const gitOutputMaxBuffer = 512 * 1024 * 1024;
 // Working files and run logs are written by the run itself, never reviewed.
@@ -145,7 +145,11 @@ export function parseNumstat(output: string): Map<string, number | null> {
 }
 
 // File names end up in a prompt: only a strict character set passes, with
-// no option-like leading "-" and no empty, "." or ".." segments.
+// no option-like leading "-" and no empty, "." or ".." segments. "( ) [ ]"
+// are in the set for Next.js route folders such as `(shell)` and `[locale]`:
+// none of them can close a backtick span, start a prompt line, or form a
+// `<placeholder>`, and the prompts quote each name as ':(literal)<file>' so
+// neither the shell nor git's pathspec glob reads them.
 export function isSafePath(path: string): boolean {
   return (
     safePathPattern.test(path) &&
@@ -204,13 +208,24 @@ function trackedFileSize(
   return changedLines * estimatedBytesPerDiffLine;
 }
 
+// Changed files whose names fall outside the reviewable set, so the review
+// stage can stop with a blocker that names them.
+export class UnlistableFilesError extends Error {
+  readonly files: readonly string[];
+
+  constructor(files: readonly string[]) {
+    const names = files.map((path) => JSON.stringify(path)).join(', ');
+    super(
+      `${files.length} changed file name(s) outside the safe character set [A-Za-z0-9._@+/()[]-] cannot be listed for review: ${names}`,
+    );
+    this.name = 'UnlistableFilesError';
+    this.files = files;
+  }
+}
+
 function assertSafePaths(paths: string[]): void {
   const unsafe = paths.filter((path) => !isSafePath(path));
-  if (unsafe.length === 0) return;
-  const names = unsafe.map((path) => JSON.stringify(path)).join(', ');
-  throw new Error(
-    `${unsafe.length} changed file name(s) outside the safe character set [A-Za-z0-9._@+/-] cannot be listed for review: ${names}`,
-  );
+  if (unsafe.length > 0) throw new UnlistableFilesError(unsafe);
 }
 
 // The point the branch split from the fetched remote default branch, so

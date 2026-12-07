@@ -39,9 +39,15 @@ const boundary = vi.hoisted(() => {
   const actOut: (prompt: string) => number = () => 0;
   // How long a session stays up after acting out its prompt; 0 exits at once.
   const exitDelayMs: (prompt: string) => number = () => 0;
+  // The error message the review's <listing>-th change listing (counted
+  // from 1) fails with, or null when it runs as git answers.
+  const listingFailure: (listing: number) => string | null = () => null;
   return {
     actOut,
     exitDelayMs,
+    listingFailure,
+    // The review's change listings so far: its tracked-file `git diff`.
+    listings: 0,
     issueLabels: [] as string[],
     agentPrompts: [] as string[],
     // The agent binaries `which` finds.
@@ -128,6 +134,19 @@ vi.mock('node:child_process', async (importOriginal) => {
     return Reflect.apply(execFileAsync, undefined, [file, args, options]);
   };
 
+  // The review lists the changed tracked files as `git diff <base> --name-only`.
+  const isReviewListing = (file: string, args: readonly string[]): boolean =>
+    file === 'git' && args[0] === 'diff' && args[2] === '--name-only';
+
+  const execFileSync = (file: string, args: readonly string[], ...rest: unknown[]): unknown => {
+    if (isReviewListing(file, args)) {
+      boundary.listings += 1;
+      const failure = boundary.listingFailure(boundary.listings);
+      if (failure !== null) throw new Error(failure);
+    }
+    return Reflect.apply(actual.execFileSync, undefined, [file, args, ...rest]);
+  };
+
   // No real agent CLI ever starts, whichever stage agent is saved.
   const agentBinaries = ['claude', 'vibe', 'codex', 'agy'];
 
@@ -136,6 +155,7 @@ vi.mock('node:child_process', async (importOriginal) => {
     execFile: Object.assign(actual.execFile.bind(undefined), {
       [promisify.custom]: fakeExecFileAsync,
     }),
+    execFileSync,
     spawn: (command: string, ...rest: unknown[]): ChildProcess => {
       if (command === 'caffeinate') return keepAwakeProcess();
       if (!agentBinaries.includes(command)) {
@@ -501,6 +521,8 @@ describe('run', { timeout: 30_000 }, () => {
     boundary.installed = ['vibe'];
     boundary.planFetchError = null;
     boundary.issueViews = 0;
+    boundary.listingFailure = () => null;
+    boundary.listings = 0;
     previousCwd = process.cwd();
     dir = mkdtempSync(path.join(tmpdir(), 'yaawn-run-'));
     process.chdir(dir);
@@ -923,6 +945,18 @@ describe('run', { timeout: 30_000 }, () => {
         succeeded: false,
         end: null,
         reviewLabels: [],
+      });
+    });
+
+    it('hands on the review-listing-failed cause its To-unblock line names when a continued review finds its committed change gone against HEAD', async () => {
+      boundary.actOut = performanceUnreadable;
+      await run(97);
+      commitAll();
+      boundary.actOut = actLikeAgent;
+
+      expect(await handedOnCause()).toEqual({
+        id: 'review-listing-failed',
+        line: '**To unblock:** the review could not list the change: the change this review saw is gone against HEAD because the remote default branch cannot be fetched — fix the cause, then relaunch the lane',
       });
     });
 
@@ -2719,6 +2753,103 @@ describe('run', { timeout: 30_000 }, () => {
       expect(stageRow('review')).toBe(
         'failed — stopped: the review wrote no valid report',
       );
+    });
+
+    describe('a change the review cannot list', () => {
+      const unlistableFile = 'my file.txt';
+      // A raw git error with a local path, which the To-unblock line keeps out.
+      const listingError = 'git diff broke in /Users/someone/worktree';
+      // The correctness review raises one blocking finding; its fix adds a
+      // file whose name the next perspective's listing cannot take.
+      const fixAddsUnlistableFile = (prompt: string): number => {
+        const [kind, file] = prompt.trim().split(/\s+/);
+        if (kind === 'review') reviewOneBlockingFinding(file);
+        else if (kind === 'fix') {
+          writeFileSync(progressPath, '- [x] Step 1\n- [x] Fix 1 — Missing guard — guard added\n');
+          writeFileSync(unlistableFile, 'added by the fix\n');
+        } else return actLikeAgent(prompt);
+        return 0;
+      };
+      // The start and the correctness turn list the change; the security
+      // turn's listing, the third, fails.
+      const failFromSecondTurn = (listing: number): string | null =>
+        listing >= 3 ? listingError : null;
+
+      it('notes on the review row that a changed file name stopped the review at its start', async () => {
+        writeFileSync(unlistableFile, 'untracked\n');
+
+        await run(97);
+
+        expect(stageRow('review')).toBe(
+          'failed — stopped: changed file names the review cannot list',
+        );
+      });
+
+      it('hands on the unlistable-files cause its To-unblock line names when a changed file name stopped the review at its start', async () => {
+        writeFileSync(unlistableFile, 'untracked\n');
+
+        expect(await handedOnCause()).toEqual({
+          id: 'unlistable-files',
+          line: '**To unblock:** changed file names outside the reviewable character set: my file.txt — rename them, then relaunch the lane',
+        });
+      });
+
+      it("notes on the review row that a changed file name stopped a later perspective's turn", async () => {
+        boundary.actOut = fixAddsUnlistableFile;
+
+        await run(97);
+
+        expect(stageRow('review')).toBe(
+          'failed — 1 finding(s), 1 blocking; unresolved: Missing guard (not fixed); stopped: changed file names the review cannot list',
+        );
+      });
+
+      it("hands on the unlistable-files cause its To-unblock line names when a changed file name stopped a later perspective's turn", async () => {
+        boundary.actOut = fixAddsUnlistableFile;
+
+        expect(await handedOnCause()).toEqual({
+          id: 'unlistable-files',
+          line: '**To unblock:** changed file names outside the reviewable character set: my file.txt — rename them, then relaunch the lane',
+        });
+      });
+
+      it('notes on the review row that a failed listing stopped the review at its start', async () => {
+        boundary.listingFailure = () => listingError;
+
+        await run(97);
+
+        expect(stageRow('review')).toBe(
+          'failed — stopped: the review could not list the change',
+        );
+      });
+
+      it('hands on the review-listing-failed cause its To-unblock line names when a failed listing stopped the review at its start', async () => {
+        boundary.listingFailure = () => listingError;
+
+        expect(await handedOnCause()).toEqual({
+          id: 'review-listing-failed',
+          line: '**To unblock:** the review could not list the change: git could not list the changed files — fix the cause, then relaunch the lane',
+        });
+      });
+
+      it("notes on the review row that a failed listing stopped a later perspective's turn", async () => {
+        boundary.listingFailure = failFromSecondTurn;
+
+        await run(97);
+
+        expect(stageRow('review')).toBe(
+          'failed — no findings; stopped: the review could not list the change',
+        );
+      });
+
+      it("hands on the review-listing-failed cause its To-unblock line names when a failed listing stopped a later perspective's turn", async () => {
+        boundary.listingFailure = failFromSecondTurn;
+
+        expect(await handedOnCause()).toEqual({
+          id: 'review-listing-failed',
+          line: '**To unblock:** the review could not list the change: git could not list the changed files — fix the cause, then relaunch the lane',
+        });
+      });
     });
 
     it('records a stage whose agent was not ready as not run', async () => {
