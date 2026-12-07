@@ -13,6 +13,7 @@ import {
   laneScriptPath,
   moveLaneStateLabel,
   runLane,
+  runMany,
   runPool,
   stopRun,
   updateBeforeLaunch,
@@ -27,7 +28,7 @@ import { unblockMarker } from './stages.js';
 import { laneResultPath, resultPath } from './targets.js';
 import * as bare from '../../../lib/yaawn-bare-layout.fixture.js';
 import type { ConflictResolver } from '../../../lib/yaawn-worktree-update.js';
-import { laneWorktreeAndBranch } from '../../../lib/yaawn-worktrees.js';
+import { resolveIssueWorktree } from '../../../lib/yaawn-worktrees.js';
 import {
   committedFiles,
   gitIn,
@@ -43,15 +44,37 @@ import { fakeIssue } from '../../../lib/yaawn-gh.fixture.js';
 import { everyStage, stageAgentsProject } from './stage-agents.fixture.js';
 import type { StageAgents } from './agent.js';
 import { settingsPath } from '../../../lib/yaawn-paths.js';
+import { syncMainCopy } from '../../../lib/yaawn-main-copy-sync.js';
 
-const { ghMock } = vi.hoisted(() => ({
+const { ghMock, ghRepositoryGraphqlMock, kernel } = vi.hoisted(() => ({
   ghMock: vi.fn(),
+  ghRepositoryGraphqlMock: vi.fn(),
+  // The kernel release node:os reports: the real one unless a test fixes it.
+  kernel: { release: null as string | null },
 }));
 
 vi.mock('../../../lib/yaawn-gh.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/yaawn-gh.js')>()),
   gh: ghMock,
+  ghRepositoryGraphql: ghRepositoryGraphqlMock,
 }));
+
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  return { ...actual, release: () => kernel.release ?? actual.release() };
+});
+
+// The launcher never holds a real wake lock in a test.
+vi.mock('./keep-awake.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./keep-awake.js')>()),
+  keepAwakeWhileRunning: async () => {},
+}));
+
+// Real unless a test stubs the launcher's one sync.
+vi.mock('../../../lib/yaawn-main-copy-sync.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../lib/yaawn-main-copy-sync.js')>();
+  return { ...original, syncMainCopy: vi.fn(original.syncMainCopy) };
+});
 
 describe('laneScriptPath', () => {
   afterEach(() => {
@@ -1476,7 +1499,9 @@ describe('lane start', { timeout: 30_000 }, () => {
     };
 
   const startingLane = (issue: number): LaneRun => {
-    const { path: worktree, branch } = laneWorktreeAndBranch(issue, titles[issue] ?? '', []);
+    const found = resolveIssueWorktree(issue, { title: titles[issue] ?? '', labels: [] });
+    if (!('branch' in found)) throw new Error(`#${issue}: ${found.reason}`);
+    const { path: worktree, branch } = found;
     return {
       ...laneRun(issue, worktree, { state: 'started', stage: 'started' }),
       lane: { issue, targets: [], title: titles[issue] ?? '', labels: [] },
@@ -1507,6 +1532,27 @@ describe('lane start', { timeout: 30_000 }, () => {
     };
 
   const unsettledLine = `main: still behind origin/main — clash in README.md: conflict markers left in README.md; ${behind}`;
+
+  it("opens a lane's remote-only branch at the main copy's remote commit, even from a launcher folder without an upstream", async () => {
+    bare.commitFile(layout.publisher, 'work.md', 'work\n');
+    bare.publishBranch(layout.publisher, 'yaawn/170-old-title');
+    const launcher = path.join(layout.project, 'launcher');
+    bare.gitIn(layout.mainCopy, ['worktree', 'add', '-q', '-b', 'launcher', launcher]);
+    const worktree = path.join(layout.project, 'yaawn-170-old-title');
+    const run: LaneRun = {
+      ...laneRun(170, worktree, { state: 'started', stage: 'started' }),
+      branch: 'yaawn/170-old-title',
+      foundBranch: { remote: 'origin' },
+    };
+    process.chdir(launcher);
+
+    await runLane(run, new Set(), { stopping: false }, {
+      updateLane: async () => ({ code: 0, stdout: '', stderr: '' }),
+      startLane: async () => 0,
+    });
+
+    expect(bare.head(worktree)).toBe(bare.head(layout.publisher));
+  });
 
   it("lets a waiting lane's first session see a main that moved after launch", async () => {
     await ensureIssueWorktree(170, factsOf);
@@ -1657,6 +1703,158 @@ describe('lane start', { timeout: 30_000 }, () => {
       await updateBeforeLaunch([startingLane(170)], new Set(), { stopping: true }, update);
 
       expect(update.mock.calls.length).toBe(0);
+    });
+  });
+
+  describe('launch with an issue skipped for its worktree', () => {
+    const signals = ['SIGTERM', 'SIGINT', 'SIGHUP'] as const;
+    const signalListeners = () => signals.map((signal) => process.listeners(signal));
+    let listenersBefore: ReturnType<typeof signalListeners>;
+
+    // The tools the real pre-flight probes, first on the PATH: gh signed in,
+    // the vibe agent and a keep-awake tool installed, and a process table
+    // without another run or a leftover agent session.
+    const fakeTools: Record<string, string> = {
+      gh: 'exit 0',
+      vibe: 'exit 0',
+      caffeinate: 'exit 0',
+      ps: 'exit 0',
+      pgrep: 'exit 1',
+    };
+
+    const installFakeTools = (): void => {
+      const bin = path.join(scratch, 'bin');
+      mkdirSync(bin);
+      Object.entries(fakeTools).forEach(([tool, script]) => {
+        const file = path.join(bin, tool);
+        writeFileSync(file, `#!/bin/sh\n${script}\n`);
+        chmodSync(file, 0o755);
+      });
+      vi.stubEnv('PATH', `${bin}${path.delimiter}${process.env.PATH ?? ''}`);
+    };
+
+    // A plan and one file to change of its own, so the readiness checks pass.
+    const plannedIssue = (issue: number): string =>
+      JSON.stringify({
+        number: issue,
+        title: titles[issue] ?? `Issue ${issue}`,
+        body: `### Files to Change\n\n- \`src/file-${issue}.ts\`\n\n### LLM Plan\n\n1. Do it.\n`,
+        labels: [],
+      });
+
+    // What GitHub answers the pre-flight: each issue planned, and no open
+    // issue in an implementation group. Null for every other call.
+    const preflightAnswer = (args: string[]): string | null => {
+      const [command, action, issue, , fields] = args;
+      if (command === 'issue' && action === 'view' && fields === 'number,title,body,labels') {
+        return plannedIssue(Number(issue));
+      }
+      return command === 'issue' && action === 'list' && args.includes('number,labels') ? '[]' : null;
+    };
+
+    // Every issue the blocking query asks for is open and blocked by none.
+    const unblocked = async (_query: string, variables: Record<string, number>): Promise<unknown> => ({
+      data: {
+        repository: {
+          nameWithOwner: 'owner/repo',
+          ...Object.fromEntries(
+            Object.entries(variables).map(([name, number]) => [
+              name.replace(/^n/, 'i'),
+              { number, state: 'OPEN', blockedBy: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } },
+            ]),
+          ),
+        },
+      },
+    });
+
+    // The label calls keep the fake repository of the outer setup.
+    const plannedIssues = (): void => {
+      const labelCalls = ghMock.getMockImplementation();
+      ghMock.mockImplementation(async (args: string[]) => preflightAnswer(args) ?? labelCalls?.(args));
+      ghRepositoryGraphqlMock.mockImplementation(unblocked);
+    };
+
+    beforeEach(() => {
+      listenersBefore = signalListeners();
+      const settings = path.join(layout.mainCopy, settingsPath);
+      mkdirSync(path.dirname(settings), { recursive: true });
+      writeFileSync(settings, JSON.stringify({ agents: everyStage('vibe') }));
+      installFakeTools();
+      // Signed in through the environment, outside WSL2, so no sign-in or
+      // PowerShell wake probe reaches the system.
+      vi.stubEnv('MISTRAL_API_KEY', 'test-key');
+      kernel.release = '24.1.0';
+      plannedIssues();
+      vi.mocked(syncMainCopy).mockResolvedValueOnce({ ok: true, state: { kind: 'up-to-date' }, updated: false });
+    });
+
+    // The run's stop path stays registered once the launcher returns.
+    afterEach(() => {
+      signals.forEach((signal, index) =>
+        process
+          .listeners(signal)
+          .filter((listener) => !listenersBefore[index].includes(listener))
+          .forEach((listener) => process.removeListener(signal, listener)),
+      );
+      vi.unstubAllEnvs();
+      kernel.release = null;
+      ghRepositoryGraphqlMock.mockReset();
+      vi.mocked(syncMainCopy).mockReset();
+    });
+
+    // Issue 170 has a checkout and a second branch on the remote only.
+    const twoBranches = async (): Promise<string> => {
+      await ensureIssueWorktree(170, factsOf);
+      const { worktree, branch } = startingLane(170);
+      bare.publishBranch(layout.publisher, 'yaawn/170-old-title');
+      return `#170 not launched — #170 has more than one branch — ${branch} (worktree ${worktree}), yaawn/170-old-title (on origin only); keep one`;
+    };
+
+    // The folder of issue 170's new worktree already holds something else.
+    const takenFolder = async (): Promise<string> => {
+      const { worktree } = startingLane(170);
+      mkdirSync(worktree);
+      return `#170 not launched — ${worktree} exists but is not a git worktree of this repository; move the folder away`;
+    };
+
+    // Issue 171 has no worktree yet, so its lane start creates one.
+    const launchBoth = async (): Promise<{ done: boolean; started: number[] }> => {
+      const started: number[] = [];
+      const done = await runMany(
+        { issues: [170, 171], ready: false, maxParallel: null },
+        {
+          updateLane: async () => ({ code: 0, stdout: '', stderr: '' }),
+          startLane: fakeSession((run) => started.push(run.lane.issue)),
+        },
+      );
+      return { done, started };
+    };
+
+    const bannerOrSkipLine = (line: string): string[] => {
+      if (line.startsWith('#170 not launched — ')) return [line];
+      return line.includes('You can walk away now.') ? ['banner'] : [];
+    };
+
+    // Each arranges issue 170's skip and returns its not-launched line.
+    const skippedIssues: Array<[string, () => Promise<string>]> = [
+      ['two branches', twoBranches],
+      ['a folder that is not its worktree', takenFolder],
+    ];
+
+    it.each(skippedIssues)('names an issue with %s before the walk-away banner and again at the run end', async (_, skipped) => {
+      const skipLine = await skipped();
+
+      await launchBoth();
+
+      expect(logged().flatMap(bannerOrSkipLine)).toEqual([skipLine, 'banner', skipLine]);
+    });
+
+    it.each(skippedIssues)('starts the other issue but not one with %s, and reports the run as not done', async (_, skipped) => {
+      await skipped();
+
+      const launch = await launchBoth();
+
+      expect(launch).toEqual({ done: false, started: [171] });
     });
   });
 });

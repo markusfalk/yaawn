@@ -1,12 +1,14 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import {
   type WorktreeSearch,
+  findPlanFiles,
   groupingInputsChanged,
   inferIssue,
   inferenceCandidates,
+  issueWorktreeOf,
   parseIssue,
   planCandidates,
   planPath,
@@ -24,6 +26,13 @@ import {
   warnings,
 } from '../../yaawn-implement/scripts/temp-git.fixture.js';
 import { fakeIssue } from '../../../lib/yaawn-gh.fixture.js';
+import {
+  type BareLayoutProject,
+  bareLayoutProject,
+  gitIn as gitInLayout,
+  publishBranch,
+} from '../../../lib/yaawn-bare-layout.fixture.js';
+import { plansDir } from '../../../lib/yaawn-paths.js';
 
 const { ghMock } = vi.hoisted(() => ({
   ghMock: vi.fn(),
@@ -88,9 +97,33 @@ describe('parseIssue', () => {
   });
 });
 
+describe('issueWorktreeOf', () => {
+  it("searches the issue's checkout", () => {
+    expect(
+      issueWorktreeOf({ kind: 'checkout', path: ownWorktree, branch: 'yaawn/55-save-plan', locked: false }),
+    ).toEqual({ ok: true, value: ownWorktree });
+  });
+
+  it('searches no issue worktree when the branch has no checkout', () => {
+    expect(
+      issueWorktreeOf({ kind: 'open', path: ownWorktree, branch: 'yaawn/55-save-plan', remote: 'origin' }),
+    ).toEqual({ ok: true, value: null });
+  });
+
+  it('searches no issue worktree when the issue has no branch', () => {
+    expect(issueWorktreeOf({ kind: 'none' })).toEqual({ ok: true, value: null });
+  });
+
+  it("stops with the resolver's reason and fix when the lookup fails", () => {
+    expect(
+      issueWorktreeOf({ kind: 'fail', reason: 'remote unreachable', fix: 'check the network' }),
+    ).toEqual({ ok: false, reason: 'remote unreachable; check the network' });
+  });
+});
+
 describe('planCandidates', () => {
   it("orders the issue's own worktree, the current one, then the main copy", () => {
-    expect(planCandidates(55, search(otherWorktree))).toEqual([
+    expect(planCandidates(ownWorktree, search(otherWorktree))).toEqual([
       ownWorktree,
       otherWorktree,
       mainCopy,
@@ -98,27 +131,19 @@ describe('planCandidates', () => {
   });
 
   it("lists the current worktree once when it is the issue's own", () => {
-    expect(planCandidates(55, search(ownWorktree))).toEqual([
+    expect(planCandidates(ownWorktree, search(ownWorktree))).toEqual([
       ownWorktree,
       mainCopy,
     ]);
   });
 
   it("skips the issue's own worktree when the issue has none", () => {
-    expect(planCandidates(99, search(mainCopy))).toEqual([mainCopy]);
-  });
-
-  it("finds a prototype's worktree first", () => {
-    const prototype = `${projectRoot}/prototype/yaawn-31-try-it`;
-    const withPrototype = `${porcelain}\nworktree ${prototype}\nHEAD 4444444444444444444444444444444444444444\nbranch refs/heads/prototype/yaawn-31-try-it\n`;
-    expect(
-      planCandidates(31, { ...search(mainCopy), porcelain: withPrototype }),
-    ).toEqual([prototype, mainCopy]);
+    expect(planCandidates(null, search(mainCopy))).toEqual([mainCopy]);
   });
 });
 
 describe('resolvePlanDir', () => {
-  const candidates = planCandidates(55, search(otherWorktree));
+  const candidates = planCandidates(ownWorktree, search(otherWorktree));
 
   it("uses the issue's own worktree when it holds the plan", () => {
     expect(
@@ -163,6 +188,46 @@ describe('resolvePlanDir', () => {
       ok: true,
       value: '/work',
     });
+  });
+});
+
+describe('findPlanFiles after a rename', () => {
+  let scratch: string;
+  let previousCwd: string;
+  let project: BareLayoutProject;
+
+  const oldBranch = 'yaawn/5-old-title';
+  const oldFolder = (): string => path.join(project.project, 'yaawn-5-old-title');
+
+  const writePlan = (worktree: string): void => {
+    mkdirSync(path.join(worktree, plansDir), { recursive: true });
+    writeFileSync(planPath(worktree, 5), '# plan\n');
+  };
+
+  beforeEach(() => {
+    scratch = realpathSync(mkdtempSync(path.join(tmpdir(), 'yaawn-save-plan-')));
+    previousCwd = process.cwd();
+    project = bareLayoutProject(scratch);
+    process.chdir(project.mainCopy);
+    gitInLayout(project.mainCopy, ['worktree', 'add', '-q', '-b', oldBranch, oldFolder()]);
+  });
+
+  afterEach(() => {
+    process.chdir(previousCwd);
+    rmSync(scratch, { recursive: true, force: true });
+  });
+
+  it("finds the plan in the renamed issue's old checkout", () => {
+    writePlan(oldFolder());
+    expect(findPlanFiles(5).worktree).toBe(oldFolder());
+  });
+
+  it('stops with the two-branch message when the issue has two branches', () => {
+    writePlan(oldFolder());
+    publishBranch(project.publisher, 'yaawn/5-new-title');
+    expect(() => findPlanFiles(5)).toThrow(
+      `#5 has more than one branch — ${oldBranch} (worktree ${oldFolder()}), yaawn/5-new-title (on origin only); keep one, then rerun`,
+    );
   });
 });
 

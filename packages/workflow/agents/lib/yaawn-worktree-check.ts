@@ -1,42 +1,38 @@
 import { existsSync } from 'node:fs';
 import { gitErrorReason } from './yaawn-git.js';
+import { entriesFromPorcelain, mainCopyFromPorcelain } from './yaawn-porcelain.js';
 import {
-  type WorktreeEntry,
-  entriesFromPorcelain,
-  issueWorktreeFromPorcelain,
-  mainCopyFromPorcelain,
-} from './yaawn-porcelain.js';
-import {
+  type FoundBranch,
+  type IssueNumberResolution,
+  type IssueWorktreeResolution,
   defaultBranches,
   listPorcelain,
+  resolveIssueWorktree,
+  resolveIssueWorktreeByNumber,
   samePath,
 } from './yaawn-worktrees.js';
 
 // Checks that an issue's worktree is where a session may run.
 
-export type WorktreeCheckStatus = 'ok' | 'warn' | 'fail';
-
 // `path` is the worktree to verify in; null only when the check fails.
-export interface WorktreeCheck {
-  status: WorktreeCheckStatus;
-  path: string | null;
-  message: string;
-}
+// `open`: the issue's branch has no worktree yet — the caller opens `branch`
+// at `path`, from `remote` when it exists there only, before it verifies
+// there.
+export type WorktreeCheck =
+  | { status: 'ok' | 'warn' | 'fail'; path: string | null; message: string }
+  | ({ status: 'open'; message: string } & FoundBranch);
 
+export type WorktreeCheckStatus = WorktreeCheck['status'];
+
+// What decides where to verify: the resolver's answer for the issue, and
+// the main copy for an issue without a branch.
 export interface WorktreeLayout {
   issue: number;
+  resolution: IssueWorktreeResolution | IssueNumberResolution;
   mainCopy: string;
-  registered: Iterable<string>;
-  // Resolved by branch (yaawn/<issue>-*, or prototype/yaawn-<issue>-*), not
-  // by the title-derived path.
-  ownWorktree?: string | null;
-  locked?: Iterable<string>;
-  // Registered, but git marks them prunable or their directory is gone.
-  stale?: Iterable<string>;
+  // False when the main copy is not a registered worktree, or is stale.
+  mainCopyUsable: boolean;
 }
-
-const includesPath = (paths: Iterable<string> = [], target: string): boolean =>
-  [...paths].some((candidate) => samePath(candidate, target));
 
 const failedCheck = (message: string): WorktreeCheck => ({
   status: 'fail',
@@ -44,24 +40,8 @@ const failedCheck = (message: string): WorktreeCheck => ({
   message,
 });
 
-function checkOwnWorktree(layout: WorktreeLayout, own: string): WorktreeCheck {
-  const { issue, locked, stale } = layout;
-  if (includesPath(stale, own)) {
-    return failedCheck(
-      `#${issue}'s worktree ${own} is stale — its directory is missing; restore it or run \`git worktree prune\``,
-    );
-  }
-  if (includesPath(locked, own)) {
-    return failedCheck(
-      `#${issue}'s worktree ${own} is locked — unlock it with \`git worktree unlock\` first`,
-    );
-  }
-  return { status: 'ok', path: own, message: `verifying in the issue's worktree ${own}` };
-}
-
-function checkMainCopy(layout: WorktreeLayout): WorktreeCheck {
-  const { issue, mainCopy, registered, stale } = layout;
-  if (!includesPath(registered, mainCopy) || includesPath(stale, mainCopy)) {
+function checkMainCopy({ issue, mainCopy, mainCopyUsable }: WorktreeLayout): WorktreeCheck {
+  if (!mainCopyUsable) {
     return failedCheck(
       `#${issue} has no git worktree of its own, and the main copy ${mainCopy} is missing`,
     );
@@ -73,45 +53,73 @@ function checkMainCopy(layout: WorktreeLayout): WorktreeCheck {
   };
 }
 
-// Resolves where to verify, wherever the session runs.
+// Resolves where to verify, wherever the session runs. Only an issue
+// without any branch falls back to the main copy.
 export function classifyWorktree(layout: WorktreeLayout): WorktreeCheck {
-  const { registered, ownWorktree } = layout;
-  return ownWorktree != null && includesPath(registered, ownWorktree)
-    ? checkOwnWorktree(layout, ownWorktree)
-    : checkMainCopy(layout);
+  const { issue, resolution } = layout;
+  switch (resolution.kind) {
+    case 'checkout':
+      return resolution.locked
+        ? failedCheck(
+            `#${issue}'s worktree ${resolution.path} is locked — unlock it with \`git worktree unlock\` first`,
+          )
+        : {
+            status: 'ok',
+            path: resolution.path,
+            message: `verifying in the issue's worktree ${resolution.path}`,
+          };
+    case 'open':
+      return {
+        status: 'open',
+        path: resolution.path,
+        branch: resolution.branch,
+        remote: resolution.remote,
+        message: `verifying in the issue's worktree ${resolution.path}, opened from its branch ${resolution.branch}`,
+      };
+    case 'ambiguous':
+    case 'fail':
+      return failedCheck(`${resolution.reason}; ${resolution.fix}`);
+    case 'none':
+      return checkMainCopy(layout);
+  }
 }
 
-function staleWorktrees(entries: WorktreeEntry[]): string[] {
-  return entries
-    .filter((entry) => entry.prunable || !existsSync(entry.path))
-    .map((entry) => entry.path);
+// The issue's title and labels narrow the lookup to its own prefix; a
+// caller that knows only the number searches both prefixes.
+export interface IssueIdentityHint {
+  labels: readonly string[];
+  title: string;
 }
 
-function layoutFromGit(
-  issue: number,
-  labels: readonly string[],
-  title: string,
-): WorktreeLayout {
+function layoutFromGit(issue: number, identity?: IssueIdentityHint): WorktreeLayout {
+  const resolution =
+    identity === undefined
+      ? resolveIssueWorktreeByNumber(issue)
+      : resolveIssueWorktree(issue, identity);
   const porcelain = listPorcelain();
-  const entries = entriesFromPorcelain(porcelain);
+  const mainCopy = mainCopyFromPorcelain(porcelain, defaultBranches());
+  const entry = entriesFromPorcelain(porcelain).find((candidate) =>
+    samePath(candidate.path, mainCopy),
+  );
   return {
     issue,
-    mainCopy: mainCopyFromPorcelain(porcelain, defaultBranches()),
-    registered: entries.map((entry) => entry.path),
-    ownWorktree: issueWorktreeFromPorcelain(porcelain, issue, labels, title),
-    locked: entries.filter((entry) => entry.locked).map((entry) => entry.path),
-    stale: staleWorktrees(entries),
+    resolution,
+    mainCopy,
+    mainCopyUsable: entry !== undefined && !entry.prunable && existsSync(entry.path),
   };
 }
 
-// Never throws: a git failure becomes a failed check.
+// Never throws: a git failure becomes a failed check. Without a title, the
+// issue's branch is looked up by number alone.
 export function checkWorktree(
   issue: number,
-  labels: readonly string[] = [],
-  title = '',
+  labels?: readonly string[],
+  title?: string,
 ): WorktreeCheck {
   try {
-    return classifyWorktree(layoutFromGit(issue, labels, title));
+    const identity =
+      title === undefined ? undefined : { labels: labels ?? [], title };
+    return classifyWorktree(layoutFromGit(issue, identity));
   } catch (error) {
     return failedCheck(`could not resolve the worktree: ${gitErrorReason(error)}`);
   }

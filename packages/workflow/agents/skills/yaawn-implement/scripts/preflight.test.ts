@@ -1,10 +1,16 @@
 import { type ExecFileOptionsWithStringEncoding, execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StageAgents, StageAgentsRead } from './agent.js';
 import type { LaunchRequest } from './launch-request.js';
+import {
+  type BareLayoutProject,
+  bareLayoutProject,
+  gitIn,
+  publishBranch,
+} from '../../../lib/yaawn-bare-layout.fixture.js';
 import { settingsPath } from '../../../lib/yaawn-paths.js';
 import { checkedLanes, preflightMany } from './preflight.js';
 
@@ -231,14 +237,12 @@ vi.mock('../../../lib/yaawn-main-copy-sync.js', async (importOriginal) => ({
   fetchMainCopy: async () => ({ ok: true, state: { kind: 'up-to-date' } }),
 }));
 
+// The issue-worktree resolver and its remote listing are not replaced: they
+// run real git against the temporary repository.
 vi.mock('../../../lib/yaawn-worktrees.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/yaawn-worktrees.js')>()),
   uncommittedChanges: async () => '',
   registeredWorktrees: () => new Set<string>(),
-  laneWorktreeAndBranch: (issue: number) => ({
-    path: `/nonexistent/yaawn-${issue}`,
-    branch: `yaawn-${issue}`,
-  }),
 }));
 
 const readyLaunch: LaunchRequest = { issues: [], ready: true, maxParallel: null };
@@ -484,6 +488,127 @@ describe('pre-flight with native blocking links', () => {
 
     expect(laneIssues(checked)).toEqual([7]);
     expect(printed.join('\n')).not.toMatch(/FAIL/);
+  });
+});
+
+// A bare-layout project of its own, with a real upstream remote: the
+// launcher runs in its main copy, and each test puts the issue branches
+// where the case needs them.
+describe('pre-flight of the issue worktrees', () => {
+  let scratch: string;
+  let previousCwd: string;
+  let layout: BareLayoutProject;
+
+  const projectFolder = (name: string): string => path.join(layout.project, name);
+  const checkOut = (branch: string, folder: string): void => {
+    gitIn(layout.mainCopy, ['worktree', 'add', '-q', '-b', branch, folder]);
+  };
+  const makeRemoteUnreachable = (): void => {
+    gitIn(layout.mainCopy, ['remote', 'set-url', 'origin', path.join(scratch, 'missing.git')]);
+  };
+
+  // #5 is checked out under its old name and has its title's branch on origin.
+  const giveIssue5TwoBranches = (): void => {
+    checkOut('yaawn/5-old-name', projectFolder('yaawn-5-old-name'));
+    publishBranch(layout.publisher, 'yaawn/5-issue-5');
+  };
+  const twoBranchesLine = (): string =>
+    `#5 not launched — #5 has more than one branch — yaawn/5-old-name (worktree ${projectFolder('yaawn-5-old-name')}), yaawn/5-issue-5 (on origin only); keep one`;
+
+  beforeEach(() => {
+    fakeRepository.issues = new Map<number, FakeIssue>([
+      [5, { ready: true, state: 'OPEN', blockedBy: [], assignee: 'me' }],
+      [6, { ready: true, state: 'OPEN', blockedBy: [], assignee: 'me' }],
+    ]);
+    // git finds the project from the main copy, not from the shared bare repo.
+    vi.stubEnv('GIT_DIR', undefined);
+    scratch = realpathSync(mkdtempSync(path.join(tmpdir(), 'yaawn-preflight-worktrees-')));
+    previousCwd = process.cwd();
+    layout = bareLayoutProject(scratch);
+    process.chdir(layout.mainCopy);
+  });
+
+  afterEach(() => {
+    process.chdir(previousCwd);
+    rmSync(scratch, { recursive: true, force: true });
+  });
+
+  it('skips an issue with two branches with its not-launched line and launches the other issue', async () => {
+    giveIssue5TwoBranches();
+
+    const checked = await checkedLanes(readyLaunch, agent);
+
+    expect({ lanes: laneIssues(checked), notLaunched: checked?.notLaunched }).toEqual({
+      lanes: [6],
+      notLaunched: [twoBranchesLine()],
+    });
+  });
+
+  it('skips only the issue whose worktree folder exists but is not a git worktree', async () => {
+    const takenFolder = projectFolder('yaawn-5-issue-5');
+    mkdirSync(takenFolder);
+
+    const checked = await checkedLanes(readyLaunch, agent);
+
+    expect({ lanes: laneIssues(checked), notLaunched: checked?.notLaunched }).toEqual({
+      lanes: [6],
+      notLaunched: [
+        `#5 not launched — ${takenFolder} exists but is not a git worktree of this repository; move the folder away`,
+      ],
+    });
+  });
+
+  it('runs the lane of a renamed issue in the checkout found under its old name', async () => {
+    checkOut('yaawn/5-old-name', projectFolder('yaawn-5-old-name'));
+
+    const checked = await checkedLanes(readyLaunch, agent);
+
+    expect(checked?.lanes.find((lane) => lane.issue === 5)).toMatchObject({
+      worktree: projectFolder('yaawn-5-old-name'),
+      branch: 'yaawn/5-old-name',
+    });
+  });
+
+  it("keeps the remote a lane's remote-only branch was found on, so the lane start opens it from there", async () => {
+    publishBranch(layout.publisher, 'yaawn/5-old-name');
+
+    const checked = await checkedLanes(readyLaunch, agent);
+
+    expect(checked?.lanes.find((lane) => lane.issue === 5)).toMatchObject({
+      foundBranch: { remote: 'origin' },
+    });
+  });
+
+  it('prints the not-launched lines and launches nothing when every issue is skipped', async () => {
+    giveIssue5TwoBranches();
+    const missingCheckout = projectFolder('yaawn-6-old');
+    checkOut('yaawn/6-old', missingCheckout);
+    rmSync(missingCheckout, { recursive: true, force: true });
+
+    const checked = await checkedLanes(readyLaunch, agent);
+
+    expect({ checked, printed }).toEqual({
+      checked: null,
+      printed: [
+        twoBranchesLine(),
+        `#6 not launched — the worktree ${missingCheckout} of yaawn/6-old is missing; restore it or run \`git worktree prune\``,
+      ],
+    });
+  });
+
+  it('blocks the whole launch when the remote cannot be listed', async () => {
+    makeRemoteUnreachable();
+
+    const checked = await checkedLanes(readyLaunch, agent);
+
+    expect({ checked, printed }).toEqual({
+      checked: null,
+      printed: [
+        expect.stringMatching(
+          /^FAIL could not list the issue branches on origin — remote unreachable: .+; check the network connection and the remote, then rerun$/,
+        ),
+      ],
+    });
   });
 });
 

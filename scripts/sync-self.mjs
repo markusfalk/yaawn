@@ -28,7 +28,9 @@ const TEAM_STATE = new Set([
   'yaawn-settings.json',
   '.gitignore',
 ]);
-const IGNORED = new Set(['.DS_Store']);
+// Local tool output the package never ships either: npm never packs
+// node_modules/, where a vitest run rooted in the payload keeps its cache.
+const IGNORED = new Set(['.DS_Store', 'node_modules']);
 // Tests and fixtures, which the package leaves out too (its "files" list):
 // .yaawn/ holds exactly what ships, so nothing in it is ever tested.
 const UNSHIPPED = /\.(test|fixture)\.ts$/;

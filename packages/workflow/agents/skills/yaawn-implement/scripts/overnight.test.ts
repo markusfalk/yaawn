@@ -1,4 +1,8 @@
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { bareLayoutProject, gitIn } from '../../../lib/yaawn-bare-layout.fixture.js';
 import { listQuestions, main } from './overnight.js';
 
 interface FakeIssue {
@@ -104,6 +108,48 @@ describe('the removed --agent flag', () => {
 
     await expect(main(['questions', '--ready', '--agent', 'claude'])).rejects.toThrow(
       /--agent is no longer supported.*re-run the setup \(npx @yaawn\/workflow\)/,
+    );
+  });
+});
+
+describe('the lane command after the issue was renamed', () => {
+  let scratch: string;
+  let previousCwd: string;
+
+  beforeEach(() => {
+    previousCwd = process.cwd();
+    scratch = realpathSync(mkdtempSync(path.join(tmpdir(), 'yaawn-overnight-lane-')));
+  });
+
+  afterEach(() => {
+    process.chdir(previousCwd);
+    rmSync(scratch, { recursive: true, force: true });
+  });
+
+  // The fake issue's title is `Issue 203`, which slugs to `issue-203`; the
+  // checkout keeps the name it got before the rename.
+  it('runs in the old checkout instead of refusing it as the wrong worktree', async () => {
+    const { project, mainCopy } = bareLayoutProject(scratch);
+    const oldCheckout = path.join(project, 'yaawn-203-old-name');
+    gitIn(mainCopy, ['worktree', 'add', '-q', '-b', 'yaawn/203-old-name', oldCheckout]);
+    process.chdir(oldCheckout);
+
+    const lane = main(['lane', '203']);
+
+    // The next guard — the worktree's own orchestrator copy — is reached.
+    await expect(lane).rejects.toThrow(/must run its own worktree's/);
+    await expect(lane).rejects.not.toThrow(/must run in its worktree/);
+  });
+
+  it('still refuses to run in the main copy', async () => {
+    const { project, mainCopy } = bareLayoutProject(scratch);
+    gitIn(mainCopy, [
+      'worktree', 'add', '-q', '-b', 'yaawn/203-old-name', path.join(project, 'yaawn-203-old-name'),
+    ]);
+    process.chdir(mainCopy);
+
+    await expect(main(['lane', '203'])).rejects.toThrow(
+      /lane #203 must run in its worktree .*yaawn-203-old-name/,
     );
   });
 });

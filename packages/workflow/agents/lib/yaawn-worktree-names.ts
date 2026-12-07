@@ -61,6 +61,79 @@ export function branchName(
   return slug ? `yaawn/${issue}-${slug}` : `yaawn/${issue}`;
 }
 
+const issueSlugPattern = /^[a-z0-9-]+$/;
+const branchNamePattern = /^\w[\w./-]*$/;
+
+// Branch names reach refspecs and git argv, so only the names yaawn creates
+// pass.
+export function assertBranchName(branch: string): void {
+  if (!branchNamePattern.test(branch) || branch.includes('..')) {
+    throw new Error(`refusing the unexpected branch name ${JSON.stringify(branch)}`);
+  }
+}
+
+// Which branch names belong to an issue: any `<prefix><slug>` with a slug
+// of [a-z0-9-], found by number so a renamed issue keeps its branch, plus
+// the title-derived name itself — the only way a slugless `yaawn/<issue>`
+// counts (ADR git-0001). Without a title and labels, both the issue and the
+// prototype prefix are searched.
+export interface IssueBranchQuery {
+  prefixes: readonly string[];
+  titleDerived: string | null;
+}
+
+export interface IssueIdentity {
+  title: string;
+  labels: readonly string[];
+}
+
+export function issueBranchQuery(
+  issue: number,
+  identity?: IssueIdentity,
+): IssueBranchQuery {
+  if (identity === undefined) {
+    return {
+      prefixes: [issueBranchPrefix(issue), prototypeBranchPrefix(issue)],
+      titleDerived: null,
+    };
+  }
+  const { title, labels } = identity;
+  return {
+    prefixes: [isPrototype(labels) ? prototypeBranchPrefix(issue) : issueBranchPrefix(issue)],
+    titleDerived: branchName(issue, labels, title),
+  };
+}
+
+const hasSlugAfter = (branch: string, prefix: string): boolean =>
+  branch.startsWith(prefix) && issueSlugPattern.test(branch.slice(prefix.length));
+
+export const matchesIssueBranch = (
+  query: IssueBranchQuery,
+  branch: string,
+): boolean =>
+  branch === query.titleDerived ||
+  query.prefixes.some((prefix) => hasSlugAfter(branch, prefix));
+
+const anyIssueBranchPattern =
+  /^(?:yaawn\/[1-9]\d*(?:-[a-z0-9-]+)?|prototype\/yaawn-[1-9]\d*-[a-z0-9-]+)$/;
+
+// Any issue's branch, slugless `yaawn/<n>` included, for callers that search
+// every issue at once and know no number.
+export const isIssueBranchName = (branch: string): boolean =>
+  anyIssueBranchPattern.test(branch);
+
+// The ref patterns that list an issue's branches with `for-each-ref` or
+// `ls-remote`; the results still pass `matchesIssueBranch`, since a `*`
+// there also matches `/`.
+export function issueRefPatterns(query: IssueBranchQuery): string[] {
+  const prefixed = query.prefixes.map((prefix) => `refs/heads/${prefix}*`);
+  const { titleDerived } = query;
+  return titleDerived === null ||
+    query.prefixes.some((prefix) => titleDerived.startsWith(prefix))
+    ? prefixed
+    : [...prefixed, `refs/heads/${titleDerived}`];
+}
+
 export function worktreeName(
   issue: number,
   title: string,

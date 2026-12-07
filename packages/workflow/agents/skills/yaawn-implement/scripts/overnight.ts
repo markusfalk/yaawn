@@ -15,8 +15,8 @@ import { unansweredQuestionTexts } from '../../../lib/yaawn-markdown.js';
 import { plansDir } from '../../../lib/yaawn-paths.js';
 import {
   currentToplevel,
-  runsInOwnWorktree,
-  worktreePath,
+  resolveIssueWorktree,
+  samePath,
 } from '../../../lib/yaawn-worktrees.js';
 import { rejectAgentFlag } from './agent.js';
 import {
@@ -57,10 +57,12 @@ async function runLaneCommand(args: string[]): Promise<void> {
   if (rest.length !== 1 || !/^\d+$/.test(rest[0])) throw new Error(usage);
   const parent = Number(rest[0]);
   const { title, labels } = await fetchIssue(parent);
-  if (!runsInOwnWorktree(parent, title, labels)) {
-    throw new Error(
-      `lane #${parent} must run in its worktree ${worktreePath(parent, title, labels)}`,
-    );
+  const found = resolveIssueWorktree(parent, { title, labels });
+  if (found.kind === 'ambiguous' || found.kind === 'fail') {
+    throw new Error(`lane #${parent}: ${found.reason}; ${found.fix}`);
+  }
+  if (found.kind !== 'checkout' || !samePath(found.path, currentToplevel())) {
+    throw new Error(`lane #${parent} must run in its worktree ${found.path}`);
   }
   if (!runsOwnScript()) {
     throw new Error(

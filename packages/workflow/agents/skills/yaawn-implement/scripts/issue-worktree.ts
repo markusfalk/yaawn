@@ -11,9 +11,12 @@ import {
   updateWorktreeFromMain,
 } from '../../../lib/yaawn-worktree-update.js';
 import {
+  type IssueWorktreeResolution,
+  type ResolveOptions,
   ensureWorktree,
-  laneWorktreeAndBranch,
   mainCopy,
+  openIssueBranch,
+  resolveIssueWorktree,
 } from '../../../lib/yaawn-worktrees.js';
 import { type ActiveRun, activeRunFailures, otherActiveRuns } from './active-runs.js';
 import { type MainUpdateConflict, mainUpdateConflict } from './main-update-conflict.js';
@@ -25,7 +28,9 @@ import { type MainUpdateConflict, mainUpdateConflict } from './main-update-confl
 // every later step, /yaawn-implement's lane included.
 //
 // Usage: issue-worktree.ts <issue> [--update --step <step> [--unattended]]
-//   prints the worktree's absolute path. `--update` first brings the
+//   prints the worktree's absolute path, or `FAIL <reason>; <fix>` when the
+//   issue has two branches or its branch lookup fails — the lookup asks the
+//   remote, so an unreachable remote fails here. `--update` first brings the
 //   worktree up to date with the remote default branch; uncommitted work is
 //   committed as the work of <step> (design, document, or implement), the
 //   step that runs the update. Attended (design, document): refused while an overnight run works on the issue; a main
@@ -56,19 +61,41 @@ export async function readIssueFacts(issue: number): Promise<IssueFacts> {
   return { title: typeof title === 'string' ? title : '', labels };
 }
 
+// Opens the resolved worktree and returns its path: a found branch opens
+// exactly as found, from the remote the resolver found it on. Two branches
+// or a failed lookup throw with the reason and the fix, before anything is
+// created.
+function openResolvedWorktree(resolution: IssueWorktreeResolution): string {
+  switch (resolution.kind) {
+    case 'open':
+      openIssueBranch(resolution);
+      return resolution.path;
+    case 'checkout':
+    case 'none':
+      ensureWorktree(resolution.path, resolution.branch);
+      return resolution.path;
+    case 'ambiguous':
+    case 'fail':
+      throw new Error(`${resolution.reason}; ${resolution.fix}`);
+  }
+}
+
 // Git runs in the main copy, so a new branch starts from the main copy's
-// HEAD and tracks its upstream's remote — wherever the session runs.
+// HEAD and tracks its upstream's remote — wherever the session runs. The
+// issue's branch is found by number, so a renamed issue keeps its branch:
+// a checkout is reused, a local branch is checked out, and a remote-only
+// branch is tracked, each under the branch's own name. A caller that has
+// listed the remote already passes its listing in `options`.
 export async function ensureIssueWorktree(
   issue: number,
   factsOf: (issue: number) => Promise<IssueFacts> = readIssueFacts,
+  options: ResolveOptions = {},
 ): Promise<string> {
   const { title, labels } = await factsOf(issue);
   const previous = process.cwd();
   process.chdir(mainCopy());
   try {
-    const { path: worktree, branch } = laneWorktreeAndBranch(issue, title, labels);
-    ensureWorktree(worktree, branch);
-    return worktree;
+    return openResolvedWorktree(resolveIssueWorktree(issue, { title, labels }, options));
   } finally {
     process.chdir(previous);
   }
