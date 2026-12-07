@@ -32,7 +32,7 @@ import {
 import { codexQuotaWarnings } from './codex-quota.js';
 import { implementationGroups } from './group-labels.js';
 import { filesToChange, filesToChangeHeading } from './groups.js';
-import { detectKeepAwakeTool, noKeepAwakeToolMessage } from './keep-awake.js';
+import { keepAwakeToolFailure } from './keep-awake.js';
 import {
   crossLaneConflicts,
   printCompatibleSuggestion,
@@ -84,12 +84,14 @@ async function stageAgentFailures(stageAgents: StageAgentsRead): Promise<string[
 }
 
 async function toolFailures(stageAgents: StageAgentsRead): Promise<string[]> {
-  const [gh, agents, worktree] = await Promise.all([
+  // In WSL2 the keep-awake check starts the holder and waits until Windows
+  // holds the wake request; the launch reuses that holder.
+  const [gh, agents, keepAwake, worktree] = await Promise.all([
     toolFailure('gh not authenticated', 'gh', ['auth', 'status']),
     stageAgentFailures(stageAgents),
+    keepAwakeToolFailure(),
     toolFailure('git worktree not available', 'git', ['worktree', 'list']),
   ]);
-  const keepAwake = detectKeepAwakeTool() === undefined ? noKeepAwakeToolMessage : null;
   return [gh, ...agents, keepAwake, worktree].filter(isFailure);
 }
 

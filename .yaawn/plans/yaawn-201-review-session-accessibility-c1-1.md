@@ -1,0 +1,1 @@
+Accessibility review complete: no findings. The report is at [.yaawn/plans/yaawn-201-review-accessibility-c1-1.md](/Users/markusfalk/Projekte/yaawn/yaawn-201-use-the-whole-yaawn-workflow-on-windows/.yaawn/plans/yaawn-201-review-accessibility-c1-1.md).

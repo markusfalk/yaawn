@@ -32,8 +32,9 @@ import { everyStage } from './stage-agents.fixture.js';
 import { laneResultPath } from './targets.js';
 
 // Only the run's system boundaries are faked, at node:child_process: the
-// agent CLIs, `which`, the gh CLI and the keep-awake tool. The project's
-// modules, git and the verification commands all run for real.
+// agent CLIs, `which`, the gh CLI and the keep-awake tool; and at node:os,
+// the kernel release. The project's modules, git and the verification
+// commands all run for real.
 const boundary = vi.hoisted(() => {
   // Acts out one agent session from its prompt; returns its exit code.
   const actOut: (prompt: string) => number = () => 0;
@@ -172,6 +173,14 @@ vi.mock('node:child_process', async (importOriginal) => {
         : Reflect.apply(actual.spawnSync, undefined, [command, ...rest]),
   };
 });
+
+// Pins the kernel release to macOS's, so the run never sees WSL2: the fake
+// above answers only spawn('caffeinate') and `which` finds every command, so
+// inside WSL2 the run would otherwise start a real pwsh.exe wake holder.
+vi.mock('node:os', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:os')>()),
+  release: () => '24.1.0',
+}));
 
 // The reviewPerspectives setting that switches every perspective off.
 const allPerspectivesOff = (): Record<string, false> =>
