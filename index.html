@@ -3512,7 +3512,7 @@
       (function () {
         document.querySelectorAll(".command").forEach(function (btn) {
           btn.addEventListener("click", function () {
-            var text = btn.getAttribute("data-copy") || btn.textContent.trim();
+            var text = btn.dataset.copy || btn.textContent.trim();
             function done() {
               btn.classList.add("copied");
               clearTimeout(btn._copyTimer);
@@ -3930,41 +3930,39 @@
           return min + Math.random() * (max - min);
         }
 
+        // Show each frame of a sequence after its delay, stop as soon as the
+        // owl starts reading, and call done after the last frame
+        function playFrames(frames, done) {
+          if (frames.length === 0) {
+            done();
+            return;
+          }
+          setTimeout(function () {
+            if (isReading) return;
+            show(frames[0].frame);
+            playFrames(frames.slice(1), done);
+          }, frames[0].delay);
+        }
+
         function scheduleBlink() {
-          setTimeout(
-            function () {
-              if (isReading) return;
-              show("blink");
-              setTimeout(function () {
-                if (isReading) return;
-                show("normal");
-                scheduleBlink();
-              }, 150);
-            },
-            randomDelay(2500, 5000),
+          playFrames(
+            [
+              { frame: "blink", delay: randomDelay(2500, 5000) },
+              { frame: "normal", delay: 150 },
+            ],
+            scheduleBlink,
           );
         }
 
         function scheduleFlap() {
-          setTimeout(
-            function () {
-              if (isReading) return;
-              show("flap");
-              setTimeout(function () {
-                if (isReading) return;
-                show("normal");
-                setTimeout(function () {
-                  if (isReading) return;
-                  show("flap");
-                  setTimeout(function () {
-                    if (isReading) return;
-                    show("normal");
-                    scheduleFlap();
-                  }, 180);
-                }, 180);
-              }, 220);
-            },
-            randomDelay(6000, 11000),
+          playFrames(
+            [
+              { frame: "flap", delay: randomDelay(6000, 11000) },
+              { frame: "normal", delay: 220 },
+              { frame: "flap", delay: 180 },
+              { frame: "normal", delay: 180 },
+            ],
+            scheduleFlap,
           );
         }
 
@@ -3986,9 +3984,7 @@
         var restoreFocus = true;
 
         function open(trigger) {
-          var tpl = document.getElementById(
-            "flow-" + trigger.getAttribute("data-flow"),
-          );
+          var tpl = document.getElementById("flow-" + trigger.dataset.flow);
           if (!tpl) return;
           var card = trigger.closest(".stage-card");
           var number = card ? card.querySelector(".stage-number") : null;

@@ -390,7 +390,7 @@ function trendLine(rows: readonly TrendRow[]): TrendLine {
 
 function totalRow(issue: IssueRuns): TrendRow {
   const sessions = sessionsOf(issue);
-  const split = sessions.map(sessionSplit).reduce(addSplits, EMPTY_SPLIT);
+  const split = sumSessionSplits(sessions);
   return {
     date: dateOf(issue.latest),
     issue: issue.latest.issue,
@@ -413,7 +413,14 @@ export function totalDurationOf(items: readonly { readonly durationMs: number | 
 
 /** The fresh, cached and output tokens of a session, main agent and subagents added; zero without usage. */
 export function sessionSplit(session: LoggedSession): TokenSplit {
-  return (session.usage ?? []).map(agentSplit).reduce(addSplits, EMPTY_SPLIT);
+  return (session.usage ?? []).map((usage) => agentSplit(usage)).reduce((total, part) => addSplits(total, part), EMPTY_SPLIT);
+}
+
+/** The fresh, cached and output tokens of the sessions added up; zero for no sessions. */
+export function sumSessionSplits(sessions: readonly LoggedSession[]): TokenSplit {
+  return sessions
+    .map((session) => sessionSplit(session))
+    .reduce((total, part) => addSplits(total, part), EMPTY_SPLIT);
 }
 
 function agentSplit(usage: AgentUsage): TokenSplit {

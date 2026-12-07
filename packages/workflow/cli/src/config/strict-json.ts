@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { compareStrings } from '../compare-strings.js';
 import { LoadError, ValidationError } from './errors.js';
 
 /** Field name used for problems with the document as a whole. */
@@ -121,7 +122,7 @@ export function toRecord<T>(entries: Iterable<readonly [string, T]>): Readonly<R
 
 /** Returns the keys of record in sorted order, for deterministic validation. */
 export function sortedKeys(record: Readonly<Record<string, unknown>>): string[] {
-  return Object.keys(record).sort();
+  return Object.keys(record).sort(compareStrings);
 }
 
 function typeProblem(expected: string, value: unknown): string {

@@ -5,9 +5,8 @@ import { type IssueKey, issueName, localMinute } from './names.js';
 import { compactCount, formatDuration } from './render.js';
 import {
   type PeakLevel,
-  addSplits,
   peakLevel,
-  sessionSplit,
+  sumSessionSplits,
   totalDurationOf,
 } from './report.js';
 
@@ -109,6 +108,6 @@ function totalOf(runs: readonly LoggedRun[], messages: Messages): string {
   if (sessions.length === 0) {
     return messages.metricsNoTokens;
   }
-  const split = sessions.map(sessionSplit).reduce(addSplits);
+  const split = sumSessionSplits(sessions);
   return compactCount(split.fresh + split.cached + split.output);
 }

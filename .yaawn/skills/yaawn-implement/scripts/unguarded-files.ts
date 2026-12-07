@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { errorMessage } from '../../../lib/yaawn-errors.js';
 import { plansDir } from '../../../lib/yaawn-paths.js';
+import { compareStrings } from '../../../lib/yaawn-sort.js';
 import { metricsDir } from './metrics.js';
 
 // The repair guard sees only files git tracks or does not ignore, minus the
@@ -275,11 +276,11 @@ export class UnguardedFiles {
     restorable.forEach(putBackEntry);
     removable.forEach(removeAdded);
     return {
-      putBack: [...restorable.map(fileOf), ...removable].sort(),
+      putBack: [...restorable.map(fileOf), ...removable].sort(compareStrings),
       notPutBack: [
         ...changed.filter((entry) => !isRestorable(entry)).map(fileOf),
         ...addedDirs,
-      ].sort(),
+      ].sort(compareStrings),
     };
   }
 }

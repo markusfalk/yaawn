@@ -45,7 +45,7 @@ export function addTokens(total: TokenCount, tokens: TokenCount): TokenCount {
 }
 
 export function sumTokens(counts: TokenCount[]): TokenCount {
-  return counts.reduce(addTokens, noTokens);
+  return counts.reduce((total, tokens) => addTokens(total, tokens), noTokens);
 }
 
 export function subtractTokens(total: TokenCount, part: TokenCount): TokenCount {

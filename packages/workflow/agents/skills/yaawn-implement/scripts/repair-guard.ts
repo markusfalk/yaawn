@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { outsideInstalledPayload, plansDir } from '../../../lib/yaawn-paths.js';
+import { compareStrings } from '../../../lib/yaawn-sort.js';
 import { suitesPath } from '../../../lib/yaawn-verification.js';
 import {
   removeRepairDiff,
@@ -451,7 +452,7 @@ export function changedIndexPaths(before: string, after: string): string[] {
     ...beforeEntries.filter((entry) => !afterSet.has(entry)),
     ...afterEntries.filter((entry) => !beforeSet.has(entry)),
   ];
-  return [...new Set(differing.map(entryPath))].sort();
+  return [...new Set(differing.map(entryPath))].sort(compareStrings);
 }
 
 const indexViolations = (before: string, after: string): string[] =>
@@ -609,7 +610,7 @@ export function checkRepair(
 ): RepairGuardResult {
   const after = worktreeTree();
   const changes = treeChanges(snapshot.tree, after);
-  const changed = [...new Set(changes.flatMap(touchedPaths))].sort();
+  const changed = [...new Set(changes.flatMap(touchedPaths))].sort(compareStrings);
   const violations = [
     ...changeViolations(changes, allowedFiles),
     ...changes.flatMap(markerViolations),
