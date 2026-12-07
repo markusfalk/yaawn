@@ -25,6 +25,8 @@ export const notRunReasons = {
 // stage row; the result's To-unblock line names what to do.
 export const stopNotes = {
   noReviewReport: 'stopped: the review wrote no valid report',
+  unlistableFiles: 'stopped: changed file names the review cannot list',
+  changeNotListed: 'stopped: the review could not list the change',
   progressLogUnreadable: 'stopped: progress log unreadable',
   seeUnblockLine: 'stopped: see the To-unblock line',
 } as const;
