@@ -23,11 +23,13 @@ const sampleCalls: readonly UnblockCall[] = [
   { cause: 'blocked-step', params: { point: 'plan step 2' } },
   { cause: 'gave-up', params: { point: 'plan step 3', wording: 'unchecked' } },
   { cause: 'agent-not-ready', params: { stage: 'review', agent: 'claude' } },
+  { cause: 'unlistable-files', params: { files: 'app/my file.ts' } },
+  { cause: 'review-listing-failed', params: { message: 'git diff failed' } },
   { cause: 'unknown', params: { where: 'stage-failed', stage: 'implement' } },
 ];
 
 describe('FAILURE_CAUSES', () => {
-  it('lists the eleven cause ids in their fixed order', () => {
+  it('lists the thirteen cause ids in their fixed order', () => {
     expect(FAILURE_CAUSES).toEqual([
       'agent-login',
       'gh-login',
@@ -40,6 +42,8 @@ describe('FAILURE_CAUSES', () => {
       'blocked-step',
       'gave-up',
       'agent-not-ready',
+      'unlistable-files',
+      'review-listing-failed',
     ]);
   });
 });
@@ -57,6 +61,8 @@ describe('unblockText', () => {
     'blocked-step',
     'gave-up',
     'agent-not-ready',
+    'unlistable-files',
+    'review-listing-failed',
     'unknown',
   ])('gives %s a To-unblock text', (cause) => {
     const call = sampleCalls.find((sample) => sample.cause === cause);
@@ -119,10 +125,40 @@ describe('unblockText for a review without a readable report', () => {
   });
 });
 
+describe('unblockText for changed file names the review cannot list', () => {
+  it('names the files and asks to rename them', () => {
+    expect(
+      unblockText({ cause: 'unlistable-files', params: { files: 'app/my file.ts, docs/a$b.md' } }),
+    ).toBe(
+      'changed file names outside the reviewable character set: app/my file.ts, docs/a$b.md — rename them, then relaunch the lane',
+    );
+  });
+});
+
+describe('unblockText for a change the review could not list', () => {
+  it('names the error message and asks to fix the cause', () => {
+    expect(
+      unblockText({
+        cause: 'review-listing-failed',
+        params: { message: 'git diff exited with code 128' },
+      }),
+    ).toBe(
+      'the review could not list the change: git diff exited with code 128 — fix the cause, then relaunch the lane',
+    );
+  });
+});
+
 describe('isFailureCause', () => {
   it('accepts a listed cause id', () => {
     expect(isFailureCause('main-conflict')).toBe(true);
   });
+
+  it.each(['unlistable-files', 'review-listing-failed'])(
+    'accepts the review listing cause %s',
+    (cause) => {
+      expect(isFailureCause(cause)).toBe(true);
+    },
+  );
 
   it('rejects unknown, which no failure path names', () => {
     expect(isFailureCause('unknown')).toBe(false);

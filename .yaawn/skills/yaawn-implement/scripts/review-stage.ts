@@ -36,6 +36,7 @@ import {
 } from './repair-loop.js';
 import {
   type ReviewChunk,
+  UnlistableFilesError,
   changedFiles,
   headBase,
   packDiffChunks,
@@ -74,7 +75,7 @@ import {
   reviewWholeSession,
 } from './session-specs.js';
 import { recordExitCode, runSession } from './sessions.js';
-import { type StuckPoint, recordBlocker, verdictBlocker } from './unblock.js';
+import { type Blocker, type StuckPoint, recordBlocker, verdictBlocker } from './unblock.js';
 
 // The review and fix stages of a target, each in the shared repair loop.
 
@@ -319,6 +320,20 @@ async function reviewTurn(
 const lostChange =
   'the change this review saw is gone against HEAD — the review base when the remote default branch cannot be fetched, which leaves committed work out; relaunch once it can be fetched';
 
+// The review's own failure when a change it saw is gone against HEAD.
+class LostChangeError extends Error {
+  constructor() {
+    super(lostChange);
+  }
+}
+
+// What the blocker says of a listing failure. Fixed texts on purpose: a
+// git or filesystem message can carry local paths and environment details,
+// and the blocker reaches the issue result (OWASP A10).
+const lostChangeBlocked =
+  'the change this review saw is gone against HEAD because the remote default branch cannot be fetched';
+const listingFailed = 'git could not list the changed files';
+
 // The base every turn of one review diffs against. Resolved once, so a
 // fetch that fails between turns never shrinks the change, and again only
 // after a main merge moved the branch. A change the review saw never turns
@@ -343,7 +358,7 @@ export class ReviewBase {
     const base = this.current();
     const chunks = toReviewChunks(packDiffChunks(changedFiles(base)));
     if (chunks.length === 0 && this.seenChange && base === headBase)
-      throw new Error(lostChange);
+      throw new LostChangeError();
     this.seenChange ||= chunks.length > 0;
     return { chunks, base };
   }
@@ -365,6 +380,31 @@ export class ReviewBase {
   private resolved(earlier: string | null): string {
     const base = reviewBaseOf(this.handle);
     return base === headBase && earlier !== null ? earlier : base;
+  }
+}
+
+// What the issue result says about a failed listing: only run-written
+// text, never the raw error.
+const listingFailureMessage = (error: unknown): string =>
+  error instanceof LostChangeError ? lostChangeBlocked : listingFailed;
+
+// Why the review could not list the change: names outside the reviewable
+// character set, or any other listing failure (git, the review base).
+function listingBlocker(error: unknown): Blocker {
+  return error instanceof UnlistableFilesError
+    ? { kind: 'unlistable-files', files: error.files }
+    : { kind: 'review-listing-failed', message: listingFailureMessage(error) };
+}
+
+// The change as it is now. A listing that fails records why as the
+// target's blocker, so the To-unblock line names the real reason, and
+// fails the stage: no reviewer session starts on a partial change.
+function listedChange(base: ReviewBase, issue: number, handle: SessionHandle): ReviewChange {
+  try {
+    return base.change();
+  } catch (error) {
+    recordBlocker(handle, issue, listingBlocker(error));
+    throw error;
   }
 }
 
@@ -396,11 +436,12 @@ export type ReviewStart = 'review' | 'no changes';
 export function startReview(
   target: Issue,
   tail: string[],
+  handle: SessionHandle,
   base: ReviewBase,
 ): ReviewStart | null {
   try {
     removeStaleReports(target.number);
-    if (base.change().chunks.length > 0) return 'review';
+    if (listedChange(base, target.number, handle).chunks.length > 0) return 'review';
     writeEmptyReviewReport(target.number);
     tail.push('review: no changes to review');
     return 'no changes';
@@ -412,9 +453,14 @@ export function startReview(
 
 // A relaunch that continues a stored review keeps the one report its
 // stored turns name, so nothing is removed or rewritten here.
-export function resumeReview(tail: string[], base: ReviewBase): ReviewStart | null {
+export function resumeReview(
+  target: Issue,
+  tail: string[],
+  handle: SessionHandle,
+  base: ReviewBase,
+): ReviewStart | null {
   try {
-    if (base.change().chunks.length > 0) return 'review';
+    if (listedChange(base, target.number, handle).chunks.length > 0) return 'review';
     tail.push('review: no changes to review');
     return 'no changes';
   } catch (error) {
@@ -450,7 +496,7 @@ export async function reviewPerspective(
   base: ReviewBase,
 ): Promise<ReviewedTurn | null> {
   try {
-    const change = base.change();
+    const change = listedChange(base, target.number, handle);
     if (change.chunks.length === 0) return noChangeTurn(turn);
     const reports = await reviewTurn({ target, turn, change }, tail, handle);
     if (reports === null) return null;

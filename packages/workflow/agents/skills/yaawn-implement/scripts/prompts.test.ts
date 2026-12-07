@@ -440,8 +440,26 @@ describe('review and summarize prompts', () => {
   it('diffs each review chunk file against the review base', () => {
     const prompt = asset('review-prompt.md');
 
-    expect(prompt).toContain('git diff <review-base> -- <file>');
+    expect(prompt).toContain("git diff <review-base> -- ':(literal)<file>'");
     expect(prompt).not.toContain('git diff HEAD -- <file>');
+  });
+
+  it.each([
+    ['review-prompt.md', (parts: ReviewChunk[], base: string) =>
+      reviewPlaceholders(96, { perspective: reviewPerspectives()[0], cycle: 1 }, parts[0], { chunks: parts, base })],
+    ['review-whole-prompt.md', (parts: ReviewChunk[], base: string) =>
+      reviewWholePlaceholders(96, { perspective: reviewPerspectives()[0], cycle: 1 }, { chunks: parts, base })],
+  ])('quotes the file as a literal pathspec in the reviewer\'s git diff of the filled %s', (name, placeholders) => {
+    const base = '0123456789abcdef0123456789abcdef01234567';
+    const parts: ReviewChunk[] = [
+      { index: 1, count: 2, files: [file('app/(shell)/page.tsx', 10)] },
+      { index: 2, count: 2, files: [file('app/[locale]/page.tsx', 10)] },
+    ];
+
+    const filled = fillPlaceholders(asset(name), 96, placeholders(parts, base));
+
+    expect(filled).toContain(`git diff ${base} -- ':(literal)<file>'`);
+    expect(filled).not.toContain(`git diff ${base} -- <file>`);
   });
 
   it('fills every placeholder of the review prompt', () => {

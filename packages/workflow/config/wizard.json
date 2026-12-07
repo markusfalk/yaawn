@@ -411,6 +411,8 @@
     "metricsCauseWeakenedTest": "weakened test",
     "metricsCauseBlockedStep": "blocked step",
     "metricsCauseGaveUp": "gave up",
+    "metricsCauseUnlistableFiles": "changed file names the review cannot list",
+    "metricsCauseReviewListingFailed": "review could not list the change",
     "metricsCauseUnknown": "cause unknown",
     "metricsCauseNotRecorded": "cause not recorded",
     "metricsCauseInside": "inside",

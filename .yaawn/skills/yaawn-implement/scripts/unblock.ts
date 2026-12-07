@@ -62,6 +62,10 @@ export type Blocker =
       readonly stage: RepairReviewStage;
       readonly files: readonly string[];
     }
+  // Changed files whose names fall outside the review's character set.
+  | { readonly kind: 'unlistable-files'; readonly files: readonly string[] }
+  // Any other failure of the review's change listing, by its error message.
+  | { readonly kind: 'review-listing-failed'; readonly message: string }
   | { readonly kind: 'blocked'; readonly at: StuckPoint }
   | { readonly kind: 'gave-up'; readonly at: StuckPoint }
   | { readonly kind: 'agent-not-ready'; readonly stage: Stage; readonly agent: string }
@@ -163,6 +167,10 @@ function blockerCall(blocker: Blocker): UnblockCall {
         cause: 'weakened-test',
         params: { files: filesField(blocker.files), stage: blocker.stage },
       };
+    case 'unlistable-files':
+      return { cause: 'unlistable-files', params: { files: filesField(blocker.files) } };
+    case 'review-listing-failed':
+      return { cause: 'review-listing-failed', params: { message: field(blocker.message) } };
     case 'blocked':
       return { cause: 'blocked-step', params: { point: stuckPointName(blocker.at) } };
     case 'gave-up':

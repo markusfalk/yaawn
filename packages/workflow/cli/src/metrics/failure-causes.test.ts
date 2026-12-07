@@ -15,4 +15,12 @@ describe('metrics: failure cause contract', () => {
   it("lists no cause for the run's unknown cause, so it reads as cause unknown", () => {
     expect(Object.hasOwn(FAILURE_CAUSES, PAYLOAD_UNKNOWN_CAUSE)).toBe(false);
   });
+
+  it.each([
+    ['unlistable-files', 'metricsCauseUnlistableFiles'],
+    ['review-listing-failed', 'metricsCauseReviewListingFailed'],
+  ])('counts the review listing cause %s as inside the run and tied to no agent', (id, messageKey) => {
+    expect(Object.hasOwn(FAILURE_CAUSES, id)).toBe(true);
+    expect(FAILURE_CAUSES[id as keyof typeof FAILURE_CAUSES]).toEqual({ messageKey, side: 'inside', agentTied: false });
+  });
 });

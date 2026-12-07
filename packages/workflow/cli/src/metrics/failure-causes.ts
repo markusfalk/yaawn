@@ -23,6 +23,8 @@ export const FAILURE_CAUSES = {
   'weakened-test': { messageKey: 'metricsCauseWeakenedTest', side: 'inside', agentTied: false },
   'blocked-step': { messageKey: 'metricsCauseBlockedStep', side: 'inside', agentTied: false },
   'gave-up': { messageKey: 'metricsCauseGaveUp', side: 'inside', agentTied: false },
+  'unlistable-files': { messageKey: 'metricsCauseUnlistableFiles', side: 'inside', agentTied: false },
+  'review-listing-failed': { messageKey: 'metricsCauseReviewListingFailed', side: 'inside', agentTied: false },
 } as const satisfies Readonly<Record<string, FailureCause>>;
 
 export type FailureCauseId = keyof typeof FAILURE_CAUSES;
