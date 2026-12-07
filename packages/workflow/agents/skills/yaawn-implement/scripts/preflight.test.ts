@@ -43,9 +43,20 @@ const fakeAgy = vi.hoisted(() => ({
   modelsExitCode: 0,
 }));
 
+// The keep-awake check's boundaries: the kernel release node:os reports (a
+// WSL2 release makes the check ask Windows through PowerShell), the commands
+// `which` finds, and what a PowerShell wake holder prints on stderr before it
+// exits with code 1 unconfirmed. No real keep-awake tool or PowerShell runs.
+const keepAwake = vi.hoisted(() => ({
+  kernelRelease: '',
+  installed: [] as string[],
+  holderStderr: '',
+}));
+
 // git runs for real against the temporary repository; ps and lsof read the
-// fake process table; agy is the fake above; any other command fails, so no
-// test reaches the system.
+// fake process table; agy is the fake above; `which` and the PowerShell wake
+// holders are the keep-awake fakes above; any other command fails, so no test
+// reaches the system.
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();
   const { promisify } = await import('node:util');
@@ -92,19 +103,45 @@ vi.mock('node:child_process', async (importOriginal) => {
       );
     });
 
+  const wakeHolderExitingUnconfirmed = () => {
+    const holder = Object.assign(new EventEmitter(), {
+      stdin: { end: () => undefined },
+      stdout: new EventEmitter(),
+      stderr: new EventEmitter(),
+      kill: () => true,
+    });
+    queueMicrotask(() => {
+      holder.stderr.emit('data', keepAwake.holderStderr);
+      holder.emit('close', 1, null);
+    });
+    return holder;
+  };
+
   const spawn = ((command: string, ...rest: unknown[]) => {
+    if (command === 'pwsh.exe' || command === 'powershell.exe') return wakeHolderExitingUnconfirmed();
     if (command !== 'agy') return (actual.spawn as (...all: unknown[]) => unknown)(command, ...rest);
     const smoke = new EventEmitter();
     queueMicrotask(() => smoke.emit('close', fakeAgy.modelsExitCode));
     return smoke;
   }) as typeof actual.spawn;
 
+  const spawnSync = ((command: string, args: readonly string[]) => {
+    if (command !== 'which') throw new Error(`unexpected command: ${command} ${args.join(' ')}`);
+    return { status: keepAwake.installed.includes(String(args[0])) ? 0 : 1 };
+  }) as unknown as typeof actual.spawnSync;
+
   return {
     ...actual,
     execFile: Object.assign(execFile, { [promisify.custom]: execFileAsync }),
     spawn,
+    spawnSync,
   };
 });
+
+vi.mock('node:os', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:os')>()),
+  release: () => keepAwake.kernelRelease,
+}));
 
 vi.mock('../../../lib/yaawn-gh.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../lib/yaawn-gh.js')>();
@@ -182,11 +219,6 @@ vi.mock('../../../lib/yaawn-gh.js', async (importOriginal) => {
   return { ...actual, gh, ghRepositoryGraphql, succeeds: async () => true };
 });
 
-vi.mock('./keep-awake.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./keep-awake.js')>()),
-  detectKeepAwakeTool: () => ({ command: 'caffeinate', args: [] }),
-}));
-
 // The real output() runs git, so the layout check reads the temporary repository.
 vi.mock('./active-runs.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./active-runs.js')>()),
@@ -216,6 +248,8 @@ const stagesOn = (agents: Partial<StageAgents>): Extract<StageAgentsRead, { ok: 
   agents: { implement: 'vibe', summarize: 'vibe', review: 'vibe', fix: 'vibe', verify: 'vibe', ...agents },
 });
 const agent = stagesOn({});
+const macosRelease = '24.1.0';
+const wsl2Release = '5.15.153.1-microsoft-standard-WSL2';
 
 // The bare-repo layout: the project root holds the bare .git.
 let projectRoot: string;
@@ -235,6 +269,9 @@ afterAll(() => {
 
 beforeEach(() => {
   printed = [];
+  keepAwake.kernelRelease = macosRelease;
+  keepAwake.installed = ['caffeinate'];
+  keepAwake.holderStderr = '';
   fakeRepository.labels = new Set<string>();
   // An agent session of another project: running, but outside every lane worktree.
   processTable.processes = [
@@ -282,6 +319,44 @@ describe('pre-flight of the stage agents', () => {
 
     expect(checked).toBeNull();
     expect(printed).toEqual(['FAIL summarize, fix stages: agent claude — unreadable claude version']);
+  });
+});
+
+describe('pre-flight of the keep-awake tool', () => {
+  beforeEach(() => {
+    fakeRepository.issues = new Map<number, FakeIssue>([
+      [5, { ready: true, state: 'OPEN', blockedBy: [], assignee: 'me' }],
+    ]);
+  });
+
+  it('launches when a keep-awake tool is installed', async () => {
+    const checked = await checkedLanes(readyLaunch, agent);
+
+    expect(laneIssues(checked)).toEqual([5]);
+  });
+
+  it('blocks the launch with the keep-awake refusal naming the cause', async () => {
+    keepAwake.kernelRelease = wsl2Release;
+    keepAwake.installed = [];
+
+    const checked = await checkedLanes(readyLaunch, agent);
+
+    expect(checked).toBeNull();
+    expect(printed).toEqual([
+      expect.stringMatching(/^FAIL no keep-awake tool found: overnight runs in WSL2 need pwsh\.exe or powershell\.exe/),
+    ]);
+  });
+
+  it('blocks the launch when the installed PowerShell cannot hold the wake request', async () => {
+    keepAwake.kernelRelease = wsl2Release;
+    keepAwake.installed = ['pwsh.exe'];
+    keepAwake.holderStderr = 'SetThreadExecutionState refused the wake request\r\n';
+
+    await checkedLanes(readyLaunch, agent);
+
+    expect(printed).toEqual([
+      'FAIL keep-awake check failed: pwsh.exe could not keep Windows awake (exited with code 1: SetThreadExecutionState refused the wake request)',
+    ]);
   });
 });
 

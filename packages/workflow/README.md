@@ -172,7 +172,7 @@ Two more keys in `.yaawn/yaawn-settings.json` stop the overnight run from hangin
 
 ## Known limitations
 
-- **Windows without symlink support** checks out every link as a text file. Claude Code, Vibe, Codex and Antigravity (experimental) lose the yaawn files — Vibe relies on the `.vibe/skills` link like the other agents, with no `skill_paths` fallback. A `.vibe/skills` link that cannot be created only warns, with the manual `ln -s ../.yaawn/skills .vibe/skills` command.
+- **Native Windows is not supported — run yaawn inside WSL2.** Outside WSL2, Windows without symlink support checks out every link as a text file, and Claude Code, Vibe, Codex and Antigravity (experimental) lose the yaawn files. Inside WSL2's Linux file system the links work — see the [Windows (WSL2) setup guide](https://markusfalk.github.io/yaawn/#windows).
 - **Vibe scoping is advisory.** The bridge skill relies on the model reading it and matching the `applyTo` globs itself.
 
 ## What's included
@@ -189,7 +189,7 @@ Two more keys in `.yaawn/yaawn-settings.json` stop the overnight run from hangin
 
 ## Supported platforms
 
-Any platform with Node.js — one package runs everywhere, with no platform-specific binaries. The required Node.js version is listed under `engines` in `package.json`.
+macOS and Linux with Node.js — one package runs everywhere, with no platform-specific binaries. On Windows, yaawn runs only inside WSL2 on Windows 11: install Node.js, Git, `gh` and your coding agents inside WSL2 and follow the [Windows (WSL2) setup guide](https://markusfalk.github.io/yaawn/#windows). The required Node.js version is listed under `engines` in `package.json`.
 
 ## Configuration
 
