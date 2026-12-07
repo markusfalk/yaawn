@@ -960,7 +960,9 @@
               bare repository at the root, the main copy at
               <code>main/</code>, one worktree per issue inside the project
               folder. Keeps the machine awake with <code>caffeinate</code> or
-              <code>systemd-inhibit</code>.
+              <code>systemd-inhibit</code> — inside WSL2 with a
+              <code>pwsh.exe</code> or <code>powershell.exe</code> holder that
+              keeps Windows awake.
             </p>
           </li>
           <li class="flow-step">
@@ -2144,8 +2146,59 @@
                 <code>/yaawn-implement</code> keeps your computer awake with
                 whichever is installed — <code>caffeinate</code> first, then
                 <code>systemd-inhibit</code>. Preflight refuses to launch when
-                neither is found.
+                neither is found. Inside WSL2 it keeps Windows awake instead,
+                with <code>pwsh.exe</code>, else <code>powershell.exe</code>,
+                and preflight refuses when neither is found.
               </p>
+            </article>
+
+            <article class="prereq-card reveal" id="windows">
+              <h3 class="prereq-title">Windows (WSL2)</h3>
+              <p class="prereq-desc">
+                yaawn runs on Windows only inside WSL2 — the Linux system that
+                runs inside Windows. Native Windows is not supported. Set it up
+                in this order:
+              </p>
+              <ol class="stage-list">
+                <li>Use <strong>Windows 11</strong>.</li>
+                <li>
+                  Install WSL2 with a Linux distribution, for example with
+                  <code>wsl --install</code>.
+                </li>
+                <li>
+                  Clone your projects into the WSL home folder
+                  (<code>~</code>), not under <code>/mnt/c</code>.
+                </li>
+                <li>
+                  Keep WSL running overnight: set
+                  <code>instanceIdleTimeout=-1</code> under
+                  <code>[general]</code> in
+                  <code>%UserProfile%\.wslconfig</code> (WSL 2.5.4 or later).
+                  Otherwise WSL can stop about 15 seconds after its last
+                  terminal closes.
+                </li>
+                <li>
+                  Leave <code>enabled</code> and
+                  <code>appendWindowsPath</code> under <code>[interop]</code>
+                  in <code>/etc/wsl.conf</code> on — the defaults — so the
+                  overnight run finds <code>pwsh.exe</code> or
+                  <code>powershell.exe</code>.
+                </li>
+                <li>
+                  Install Node.js, Git, the GitHub CLI and your agents — Claude
+                  Code, OpenAI Codex, Mistral Vibe or Google Antigravity
+                  (experimental) — inside WSL2, as on Linux. A Windows install
+                  found on the PATH does not count.
+                </li>
+                <li>
+                  Run your agent inside WSL2: from the Claude desktop app's WSL
+                  mode or from VS Code with the Remote - WSL extension.
+                </li>
+                <li>
+                  Keep the computer plugged in during an overnight run. Closing
+                  the lid or choosing Sleep still puts it to sleep.
+                </li>
+              </ol>
             </article>
 
             <article class="prereq-card reveal">
