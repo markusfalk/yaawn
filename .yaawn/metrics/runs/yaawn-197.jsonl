@@ -1,2 +1,3 @@
 {"timestamp":"2026-12-07T13:03:51.471Z","issue":197,"step":"refine","state":"done","agent":"claude","durationMs":10890385,"sessions":[{"session":"refine","usage":{"allAgents":{"inputTokens":8646062,"cachedTokens":8427905,"outputTokens":39119}},"peakContext":{"tokens":213267,"kind":"peak"},"durationMs":10890385}]}
 {"timestamp":"2026-12-08T10:08:06.626Z","issue":197,"step":"design","state":"done","agent":"claude","durationMs":2545344,"sessions":[{"session":"design","usage":{"allAgents":{"inputTokens":12868023,"cachedTokens":12580075,"outputTokens":65554}},"peakContext":{"tokens":205986,"kind":"peak"},"durationMs":2545344}]}
+{"type":"outcome","timestamp":"2026-12-08T10:10:12.236Z","issue":197,"kind":"value-class","label":"Yaawn: Value: Customer"}
