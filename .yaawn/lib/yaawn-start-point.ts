@@ -5,6 +5,7 @@ import {
   gitErrorReason,
   gitUnattended,
 } from './yaawn-git.js';
+import { assertBranchName } from './yaawn-worktree-names.js';
 
 // Where a new lane worktree starts: a local branch, the remote branch, or
 // the main copy's HEAD.
@@ -29,14 +30,6 @@ const lsRemoteNoMatch = 2;
 const showRefMissing = 1;
 const configKeyMissing = 1;
 const remoteNamePattern = /^[\w.][\w./-]*$/;
-const branchNamePattern = /^\w[\w./-]*$/;
-
-// Branch names reach refspecs, so only the names yaawn creates pass.
-function assertBranchName(branch: string): void {
-  if (!branchNamePattern.test(branch) || branch.includes('..')) {
-    throw new Error(`refusing the unexpected branch name ${JSON.stringify(branch)}`);
-  }
-}
 
 // Fails closed: an unreachable remote never silently starts the branch over.
 export function decideStartPoint(facts: StartPointFacts): StartPoint {
@@ -72,7 +65,7 @@ export function worktreeAddArgs(
   }
 }
 
-function localBranchExists(branch: string, run: GitRunner): boolean {
+export function localBranchExists(branch: string, run: GitRunner): boolean {
   try {
     run(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`]);
     return true;

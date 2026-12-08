@@ -9,7 +9,7 @@ import {
   killProcessGroupByPid,
 } from '../../../lib/yaawn-processes.js';
 import { printFailures } from './lane-output.js';
-import { type TitledLane, laneWorktreeAndBranchFor } from './lanes.js';
+import type { ResolvedLane } from './lanes.js';
 
 // Agent sessions a previous run left running in the lane worktrees.
 
@@ -36,9 +36,9 @@ function printLeftovers(sessions: LeftoverSession[]): void {
 }
 
 async function scannedLeftovers(
-  lanes: TitledLane[],
+  lanes: ResolvedLane[],
 ): Promise<LeftoverSession[] | null> {
-  const worktrees = lanes.map((lane) => laneWorktreeAndBranchFor(lane).path);
+  const worktrees = lanes.map((lane) => lane.worktree);
   try {
     return await findLeftoverAgentSessions(worktrees, agentNames);
   } catch (error) {
@@ -110,7 +110,7 @@ async function stoppedLeftovers(sessions: LeftoverSession[]): Promise<boolean> {
 // Runs after the lanes resolve and before the results print, only once
 // every other check passed, so the sessions of another active run (whose
 // lanes already fail the pre-flight) are never offered for stopping.
-export async function leftoverSessionsCleared(lanes: TitledLane[]): Promise<boolean> {
+export async function leftoverSessionsCleared(lanes: ResolvedLane[]): Promise<boolean> {
   const sessions = await scannedLeftovers(lanes);
   if (sessions === null) return false;
   if (sessions.length === 0) return true;

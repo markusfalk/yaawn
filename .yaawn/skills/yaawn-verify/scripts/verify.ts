@@ -55,7 +55,9 @@ import {
   writeSummary,
 } from '../../../lib/yaawn-verification.js';
 import {
+  type FoundBranch,
   currentToplevel,
+  openIssueBranch,
   uncommittedChanges,
 } from '../../../lib/yaawn-worktrees.js';
 import { saveCriteriaTicks } from './criteria-ticks.js';
@@ -106,11 +108,15 @@ export interface WorktreeSwitch {
     labels: readonly string[],
     title: string,
   ) => WorktreeCheck;
+  // Opens the issue's found branch at its path, from the remote it was found
+  // on; throws when it cannot.
+  open: (found: FoundBranch) => void;
   chdir: (directory: string) => void;
 }
 
 const gitWorktreeSwitch: WorktreeSwitch = {
   check: checkWorktree,
+  open: openIssueBranch,
   chdir: (directory) => process.chdir(directory),
 };
 
@@ -206,23 +212,40 @@ async function printUncommittedChanges(): Promise<void> {
   console.log(changes);
 }
 
+// Opens a found branch without a worktree under the branch's own name, so
+// the verification runs on the issue's work. False when it cannot be opened.
+function openedWorktree(
+  issue: number,
+  check: Extract<WorktreeCheck, { status: 'open' }>,
+  worktreeSwitch: WorktreeSwitch,
+): boolean {
+  try {
+    worktreeSwitch.open({ path: check.path, branch: check.branch, remote: check.remote });
+    return true;
+  } catch (error) {
+    printFailures([
+      `could not open #${issue}'s branch ${check.branch} at ${check.path}: ${firstLine(errorMessage(error))}`,
+    ]);
+    return false;
+  }
+}
+
 // Moves into the issue's worktree, wherever the session runs. Returns false
-// when it cannot be resolved; a warning is printed and passes.
+// when it cannot be resolved or opened; a warning is printed and passes.
 export function worktreeCheckPasses(
   { number, labels, title }: Issue,
   worktreeSwitch: WorktreeSwitch = gitWorktreeSwitch,
 ): boolean {
-  const {
-    status,
-    path: target,
-    message,
-  } = worktreeSwitch.check(number, labels, title);
-  if (status === 'fail' || target === null) {
-    printFailures([message]);
+  const check = worktreeSwitch.check(number, labels, title);
+  if (check.status === 'fail' || check.path === null) {
+    printFailures([check.message]);
     return false;
   }
-  console.log(`${status === 'warn' ? 'WARN' : 'worktree:'} ${message}`);
-  worktreeSwitch.chdir(target);
+  if (check.status === 'open' && !openedWorktree(number, check, worktreeSwitch)) {
+    return false;
+  }
+  console.log(`${check.status === 'warn' ? 'WARN' : 'worktree:'} ${check.message}`);
+  worktreeSwitch.chdir(check.path);
   return true;
 }
 
