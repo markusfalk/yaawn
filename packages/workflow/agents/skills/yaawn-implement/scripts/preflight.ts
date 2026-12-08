@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { createInterface as createPrompt } from 'node:readline/promises';
 import type { AgentName } from '../../../lib/yaawn-agents.js';
 import { succeeds } from '../../../lib/yaawn-gh.js';
@@ -14,7 +13,6 @@ import { isBareLayout } from '../../../lib/yaawn-porcelain.js';
 import { isPrototype } from '../../../lib/yaawn-worktree-names.js';
 import {
   bareLayoutRequired,
-  registeredWorktrees,
   uncommittedChanges,
 } from '../../../lib/yaawn-worktrees.js';
 import { activeRunFailures, otherActiveRuns, output } from './active-runs.js';
@@ -37,10 +35,12 @@ import {
   crossLaneConflicts,
   printCompatibleSuggestion,
 } from './lane-conflicts.js';
-import { printBlocked, printFailures } from './lane-output.js';
+import { printBlocked, printFailures, printLines } from './lane-output.js';
 import {
+  type ResolvedLane,
   type TitledLane,
-  laneWorktreeAndBranchFor,
+  laneRemoteListing,
+  laneWorktree,
   lookup,
   resolveLanes,
 } from './lanes.js';
@@ -50,11 +50,18 @@ import { issueFailures } from './targets.js';
 
 // The pre-flight: every check a launch must pass before a lane starts.
 
-// The lanes that passed every pre-flight check, and the main copy's
-// uncommitted changes (without the plans directory).
+// The lanes that passed every pre-flight check, one `#<n> not launched — …`
+// line per issue skipped for its worktree, and the main copy's uncommitted
+// changes (without the plans directory).
 interface CheckedLaunch {
-  lanes: TitledLane[];
+  lanes: ResolvedLane[];
+  notLaunched: string[];
   changes: string;
+}
+
+interface LaneWorktrees {
+  lanes: ResolvedLane[];
+  notLaunched: string[];
 }
 
 async function toolFailure(
@@ -150,35 +157,40 @@ function mainCopyFailures(check: MainCopyCheck, changes: string): string[] {
     : [];
 }
 
-function worktreeFailures(lane: TitledLane): string[] {
-  const { path: worktree } = laneWorktreeAndBranchFor(lane);
-  return existsSync(worktree) && !registeredWorktrees().has(worktree)
-    ? [
-        `lane #${lane.issue}: ${worktree} exists but is not a git worktree of this repository`,
-      ]
-    : [];
-}
-
 function targetFailures(target: Issue): string[] {
   return [...issueFailures(target), ...filesFailures(target)];
 }
 
 function laneFailures(lane: TitledLane): string[] {
-  return [...lane.targets.flatMap(targetFailures), ...worktreeFailures(lane)];
+  return lane.targets.flatMap(targetFailures);
+}
+
+// An unreachable remote blocks the whole launch; an issue whose worktree
+// cannot be used is skipped alone, and the other issues launch.
+function laneWorktrees(lanes: TitledLane[]): LaneWorktrees | null {
+  const listing = laneRemoteListing(lanes);
+  if (listing.kind === 'fail') {
+    printFailures([`${listing.reason}; ${listing.fix}`]);
+    return null;
+  }
+  const found = lanes.map((lane) => laneWorktree(lane, listing));
+  return {
+    lanes: found.flatMap((entry) => (entry.kind === 'launch' ? [entry.lane] : [])),
+    notLaunched: found.flatMap((entry) => (entry.kind === 'skip' ? [entry.line] : [])),
+  };
 }
 
 // One line per lane; the worktree path and branch print only when something
 // fails, so a clean launch stays at one short line per lane.
-function laneLine(lane: TitledLane, failed: boolean): string {
+function laneLine(lane: ResolvedLane, failed: boolean): string {
   const prototype = isPrototype(lane.labels) ? ' (prototype)' : '';
   if (!failed) return `#${lane.issue} — ${lane.title}${prototype}`;
-  const { path: worktree, branch } = laneWorktreeAndBranchFor(lane);
-  return `#${lane.issue} — ${lane.title}${prototype} — worktree ${worktree}, branch ${branch}`;
+  return `#${lane.issue} — ${lane.title}${prototype} — worktree ${lane.worktree}, branch ${lane.branch}`;
 }
 
 // The launch output is the mode line, one line per lane, and the FAIL lines.
 function printLanes(
-  lanes: TitledLane[],
+  lanes: ResolvedLane[],
   maxParallel: number | null,
   failed: boolean,
 ): void {
@@ -249,7 +261,7 @@ function launchFailures(
 }
 
 async function printPreflight(
-  lanes: TitledLane[],
+  lanes: ResolvedLane[],
   request: LaunchRequest,
   stageAgents: StageAgentsRead,
   failures: string[],
@@ -260,13 +272,34 @@ async function printPreflight(
 }
 
 // Prints the pre-flight and returns the lanes only when every check passes.
+// The skipped issues' lines print here only when nothing launches; otherwise
+// the caller prints them.
 export async function checkedLanes(
   request: LaunchRequest,
   stageAgents: StageAgentsRead,
 ): Promise<CheckedLaunch | null> {
   const checks = await parallelChecks(stageAgents);
-  const lanes = await launchableLanes(request, checks);
-  if (lanes === null) return null;
+  const titled = await launchableLanes(request, checks);
+  if (titled === null) return null;
+  const worktrees = laneWorktrees(titled);
+  if (worktrees === null) return null;
+  const checked =
+    worktrees.lanes.length === 0
+      ? null
+      : await checkedLaneLaunch(worktrees.lanes, request, stageAgents, checks);
+  if (checked === null) {
+    printLines(worktrees.notLaunched);
+    return null;
+  }
+  return { lanes: worktrees.lanes, notLaunched: worktrees.notLaunched, changes: checked.changes };
+}
+
+async function checkedLaneLaunch(
+  lanes: ResolvedLane[],
+  request: LaunchRequest,
+  stageAgents: StageAgentsRead,
+  checks: ParallelChecks,
+): Promise<{ changes: string } | null> {
   const conflicts = crossLaneConflicts(lanes);
   const failures = launchFailures(lanes, checks, conflicts);
   const leftoversCleared =
@@ -278,7 +311,7 @@ export async function checkedLanes(
     if (!groups) printCompatibleSuggestion(lanes, conflicts);
     return null;
   }
-  return leftoversCleared ? { lanes, changes: checks.changes.value } : null;
+  return leftoversCleared ? { changes: checks.changes.value } : null;
 }
 
 // Without a terminal nobody can answer: fail closed so preflight never
@@ -305,5 +338,6 @@ async function confirmedUncommittedChanges(): Promise<boolean> {
 export async function preflightMany(request: LaunchRequest): Promise<boolean> {
   const checked = await checkedLanes(request, readStageAgents());
   if (checked === null) return false;
+  printLines(checked.notLaunched);
   return checked.changes.trim() ? confirmedUncommittedChanges() : true;
 }

@@ -11,6 +11,12 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  type BareLayoutProject,
+  bareLayoutProject,
+  commitFile,
+  publishBranch,
+} from '../../../lib/yaawn-bare-layout.fixture.js';
 import { gh, succeeds } from '../../../lib/yaawn-gh.js';
 import { fakeIssue } from '../../../lib/yaawn-gh.fixture.js';
 import type { Issue } from '../../../lib/yaawn-issues.js';
@@ -24,7 +30,10 @@ import {
   workingTreeFingerprint,
   writeVerifyOvernight,
 } from '../../../lib/yaawn-verification.js';
-import type { WorktreeCheck } from '../../../lib/yaawn-worktree-check.js';
+import {
+  type WorktreeCheck,
+  checkWorktree,
+} from '../../../lib/yaawn-worktree-check.js';
 import {
   type RemovalFacts,
   type WorktreeRemoval,
@@ -150,6 +159,7 @@ const worktreePath =
 
 const switchReturning = (result: WorktreeCheck): WorktreeSwitch => ({
   check: vi.fn(() => result),
+  open: vi.fn(),
   chdir: vi.fn(),
 });
 
@@ -218,6 +228,159 @@ describe('worktreeCheckPasses', () => {
     expect(worktreeCheckPasses(issue, worktreeSwitch)).toBe(false);
     expect(worktreeSwitch.chdir).not.toHaveBeenCalled();
     expect(printed(log)).toContain(`FAIL ${unresolvedMessage}`);
+  });
+});
+
+// Issue #80 was renamed; its branch keeps the old name and has no worktree.
+describe('worktreeCheckPasses with a found branch to open', () => {
+  const oldFolder = '/home/dev/repo/yaawn-80-old-title';
+  const oldBranch = 'yaawn/80-old-title';
+  const openSwitch = (): WorktreeSwitch =>
+    switchReturning({
+      status: 'open',
+      path: oldFolder,
+      branch: oldBranch,
+      remote: 'origin',
+      message: `verifying in the issue's worktree ${oldFolder}, opened from its branch ${oldBranch}`,
+    });
+
+  it('opens the old branch under its own name from the remote it was found on', () => {
+    const worktreeSwitch = openSwitch();
+    worktreeCheckPasses(issue, worktreeSwitch);
+    expect(worktreeSwitch.open).toHaveBeenCalledWith({
+      path: oldFolder,
+      branch: oldBranch,
+      remote: 'origin',
+    });
+  });
+
+  it('verifies in the opened worktree', () => {
+    const worktreeSwitch = openSwitch();
+    worktreeCheckPasses(issue, worktreeSwitch);
+    expect(worktreeSwitch.chdir).toHaveBeenCalledWith(oldFolder);
+  });
+
+  it('names the opened worktree', () => {
+    worktreeCheckPasses(issue, openSwitch());
+    expect(printed(log)).toContain(
+      `worktree: verifying in the issue's worktree ${oldFolder}, opened from its branch ${oldBranch}`,
+    );
+  });
+
+  it('fails without moving when the branch cannot be opened', () => {
+    const worktreeSwitch = openSwitch();
+    vi.mocked(worktreeSwitch.open).mockImplementation(() => {
+      throw new Error('remote unreachable');
+    });
+    expect(worktreeCheckPasses(issue, worktreeSwitch)).toBe(false);
+    expect(worktreeSwitch.chdir).not.toHaveBeenCalled();
+  });
+
+  it('names the branch and the reason when it cannot be opened', () => {
+    const worktreeSwitch = openSwitch();
+    vi.mocked(worktreeSwitch.open).mockImplementation(() => {
+      throw new Error('remote unreachable');
+    });
+    worktreeCheckPasses(issue, worktreeSwitch);
+    expect(printed(log)).toContain(
+      `FAIL could not open #80's branch ${oldBranch} at ${oldFolder}: remote unreachable`,
+    );
+  });
+});
+
+// The real switch — resolver, open, chdir — in a bare-layout project: issue
+// #80 was renamed to "New title", and its branch keeps the old name.
+describe('worktreeCheckPasses in a real bare-layout project', () => {
+  const renamed: Issue = { ...issue, title: 'New title' };
+  const oldBranch = 'yaawn/80-old-title';
+  const newBranch = 'yaawn/80-new-title';
+  let scratch: string;
+  let previousCwd: string;
+  let project: BareLayoutProject;
+
+  const oldFolder = (): string => path.join(project.project, 'yaawn-80-old-title');
+  const newFolder = (): string => path.join(project.project, 'yaawn-80-new-title');
+
+  // A checkout of the project that is not the main copy, on a branch
+  // without an upstream.
+  const sessionCheckout = (): string => {
+    const checkout = path.join(project.project, 'session');
+    gitIn(project.mainCopy, ['worktree', 'add', '-q', '-b', 'session', checkout]);
+    return checkout;
+  };
+
+  // Pushes a commit of its own as `oldBranch` to origin; returns it.
+  const publishOldBranch = (): string => {
+    commitFile(project.publisher, 'old-title.md', 'old title\n');
+    publishBranch(project.publisher, oldBranch);
+    return head(project.publisher);
+  };
+
+  beforeEach(async () => {
+    scratch = realpathSync(mkdtempSync(path.join(tmpdir(), 'yaawn-verify-switch-')));
+    previousCwd = process.cwd();
+    project = bareLayoutProject(scratch);
+    const worktreeCheck = await vi.importActual<
+      typeof import('../../../lib/yaawn-worktree-check.js')
+    >('../../../lib/yaawn-worktree-check.js');
+    vi.mocked(checkWorktree).mockImplementation(worktreeCheck.checkWorktree);
+  });
+
+  afterEach(() => {
+    process.chdir(previousCwd);
+    vi.mocked(checkWorktree).mockImplementation(() => ({
+      status: 'fail',
+      path: null,
+      message: unresolvedMessage,
+    }));
+    rmSync(scratch, { recursive: true, force: true });
+  });
+
+  it('opens the remote-only old branch and verifies there, from a checkout without an upstream', () => {
+    const originCommit = publishOldBranch();
+    process.chdir(sessionCheckout());
+
+    expect(worktreeCheckPasses(renamed)).toBe(true);
+    expect(process.cwd()).toBe(oldFolder());
+    expect(gitIn(oldFolder(), ['branch', '--show-current']).trim()).toBe(oldBranch);
+    expect(gitIn(oldFolder(), ['rev-parse', '--abbrev-ref', '@{upstream}']).trim()).toBe(
+      `origin/${oldBranch}`,
+    );
+    expect(head(oldFolder())).toBe(originCommit);
+  });
+
+  it("opens the old branch from the main copy's upstream, from a checkout tracking another remote", () => {
+    const originCommit = publishOldBranch();
+    const fork = path.join(scratch, 'fork.git');
+    execFileSync('git', ['init', '-q', '--bare', fork], { stdio: 'ignore' });
+    commitFile(project.publisher, 'fork.md', 'fork\n');
+    gitIn(project.publisher, ['push', '-q', fork, 'main', `main:refs/heads/${oldBranch}`]);
+    gitIn(project.mainCopy, ['remote', 'add', 'fork', fork]);
+    const checkout = sessionCheckout();
+    gitIn(checkout, ['config', 'branch.session.remote', 'fork']);
+    gitIn(checkout, ['config', 'branch.session.merge', 'refs/heads/main']);
+    process.chdir(checkout);
+
+    expect(worktreeCheckPasses(renamed)).toBe(true);
+    expect(process.cwd()).toBe(oldFolder());
+    expect(gitIn(oldFolder(), ['rev-parse', '--abbrev-ref', '@{upstream}']).trim()).toBe(
+      `origin/${oldBranch}`,
+    );
+    expect(head(oldFolder())).toBe(originCommit);
+  });
+
+  it('stops on two branches without opening a worktree or moving', () => {
+    gitIn(project.mainCopy, ['branch', oldBranch]);
+    publishBranch(project.publisher, newBranch);
+    process.chdir(project.mainCopy);
+
+    expect(worktreeCheckPasses(renamed)).toBe(false);
+    expect(printed(log)).toContain(
+      `FAIL #80 has more than one branch — ${oldBranch} (local branch, no worktree), ${newBranch} (on origin only); keep one, then rerun`,
+    );
+    expect(existsSync(oldFolder())).toBe(false);
+    expect(existsSync(newFolder())).toBe(false);
+    expect(process.cwd()).toBe(project.mainCopy);
   });
 });
 
@@ -1039,6 +1202,7 @@ describe('finish', () => {
         path: worktreePath,
         message: '',
       })),
+      open: vi.fn(),
       chdir: vi.fn(() => order.push('chdir')),
     };
     const toplevel = vi.fn(() => {
@@ -1772,6 +1936,7 @@ describe('finish: outcome commit and push', () => {
 
   const switchToWorktree = (): WorktreeSwitch => ({
     check: vi.fn(() => ({ status: 'ok' as const, path: worktree, message: '' })),
+    open: vi.fn(),
     chdir: (dir: string) => process.chdir(dir),
   });
 

@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -19,6 +20,7 @@ import {
   type StepContext,
   agentHomes,
   finishStep,
+  issueWorktreeOfStep,
   parseStepCommand,
   runStepUsage,
   startStep,
@@ -39,6 +41,11 @@ import {
   pushedHead,
   warnings,
 } from './temp-git.fixture.js';
+import {
+  type BareLayoutProject,
+  bareLayoutProject,
+  publishBranch,
+} from '../../../lib/yaawn-bare-layout.fixture.js';
 
 // Randomness is a system boundary: one test needs a predictable marker name.
 vi.mock('node:crypto', async (importOriginal) => {
@@ -1454,5 +1461,121 @@ describe('step usage that cannot be assigned', () => {
     await finishStep('verify', 115, context(finishedAt));
 
     expect(markers()).toHaveLength(2);
+  });
+});
+
+describe('step usage after a rename', { timeout: 30_000 }, () => {
+  const oldBranch = 'yaawn/115-old-name';
+  const renamedFacts = async () => ({ title: 'New name', labels: [] });
+  let layout: BareLayoutProject;
+  let oldCheckout: string;
+  let previousCwd: string;
+
+  beforeEach(() => {
+    previousCwd = process.cwd();
+    // Git prints real paths: the scratch folder's must match them.
+    layout = bareLayoutProject(path.join(realpathSync(dir), 'scratch'));
+    oldCheckout = path.join(layout.project, 'yaawn-115-old-name');
+    gitIn(layout.mainCopy, ['worktree', 'add', '-q', '-b', oldBranch, oldCheckout]);
+    process.chdir(layout.mainCopy);
+  });
+
+  afterEach(() => {
+    process.chdir(previousCwd);
+  });
+
+  // The recorder's real lookup, with the issue's title read from a fake.
+  const renamedContext = (now: Date): StepContext => ({
+    ...context(now),
+    mainCopy: layout.mainCopy,
+    issueWorktree: (issue, step) => issueWorktreeOfStep(issue, step, renamedFacts),
+  });
+
+  const runLog = (folder: string): string =>
+    path.join(folder, '.yaawn', 'metrics', 'runs', 'yaawn-115.jsonl');
+
+  const finishWithRecorder = (step: 'design' | 'verify'): Promise<void> =>
+    runStepUsage(['finish', step, '--issue', '115', '--outcome', 'done'], () =>
+      renamedContext(finishedAt),
+    );
+
+  it("records a renamed issue's design step in the old checkout's metrics log", async () => {
+    startInClaude('design', renamedContext(startedAt));
+
+    await finishWithRecorder('design');
+
+    expect([existsSync(runLog(oldCheckout)), existsSync(path.join(layout.project, 'yaawn-115-new-name'))]).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  it("records a renamed issue's verify step in the old checkout's metrics log", async () => {
+    startInClaude('verify', renamedContext(startedAt));
+
+    await finishWithRecorder('verify');
+
+    expect(existsSync(runLog(oldCheckout))).toBe(true);
+  });
+
+  it('prints one line naming both branches and records nothing when the issue has two branches', async () => {
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+    publishBranch(layout.publisher, 'yaawn/115-other-name');
+    startInClaude('verify', renamedContext(startedAt));
+
+    await finishWithRecorder('verify');
+
+    expect([stderr.mock.calls, existsSync(runLog(oldCheckout))]).toEqual([
+      [
+        [
+          `step-usage: not recorded (#115 has more than one branch — ${oldBranch} (worktree ${oldCheckout}), yaawn/115-other-name (on origin only); keep one, then rerun)`,
+        ],
+      ],
+      false,
+    ]);
+    stderr.mockRestore();
+  });
+
+  it('creates no worktree and records nothing for a design step when the issue has two branches', async () => {
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+    publishBranch(layout.publisher, 'yaawn/115-other-name');
+    startInClaude('design', renamedContext(startedAt));
+
+    await finishWithRecorder('design');
+
+    expect([
+      existsSync(runLog(oldCheckout)),
+      gitIn(layout.mainCopy, ['worktree', 'list', '--porcelain']).match(/yaawn-115-/g),
+    ]).toEqual([false, ['yaawn-115-']]);
+    stderr.mockRestore();
+  });
+
+  it('prints one line naming both branches for a design step when the other branch is a prototype branch', async () => {
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+    publishBranch(layout.publisher, 'prototype/yaawn-115-other-name');
+    startInClaude('design', renamedContext(startedAt));
+
+    await finishWithRecorder('design');
+
+    expect(stderr.mock.calls).toEqual([
+      [
+        `step-usage: not recorded (#115 has more than one branch — ${oldBranch} (worktree ${oldCheckout}), prototype/yaawn-115-other-name (on origin only); keep one, then rerun)`,
+      ],
+    ]);
+    stderr.mockRestore();
+  });
+
+  it('creates no worktree and records nothing for a design step when the other branch is a prototype branch', async () => {
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+    publishBranch(layout.publisher, 'prototype/yaawn-115-other-name');
+    startInClaude('design', renamedContext(startedAt));
+
+    await finishWithRecorder('design');
+
+    expect([
+      existsSync(runLog(oldCheckout)),
+      gitIn(layout.mainCopy, ['worktree', 'list', '--porcelain']).match(/yaawn-115-/g),
+    ]).toEqual([false, ['yaawn-115-']]);
+    stderr.mockRestore();
   });
 });

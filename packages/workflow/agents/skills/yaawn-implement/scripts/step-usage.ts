@@ -20,7 +20,7 @@ import {
   appendIssueRunMetric,
   metricsDir,
 } from './metrics.js';
-import { ensureIssueWorktree } from './issue-worktree.js';
+import { type IssueFacts, ensureIssueWorktree, readIssueFacts } from './issue-worktree.js';
 import { commitFailedStepMetrics } from './metrics-commit.js';
 import { commitAndPushStep } from '../../../lib/yaawn-step-push.js';
 import { mainUpdateLine, takeMainUpdateNote } from '../../../lib/yaawn-worktree-update.js';
@@ -60,7 +60,6 @@ import {
   realSubfolders,
   sessionOfStart,
 } from './step-session.js';
-import { anyIssueWorktreeFromPorcelain } from '../../../lib/yaawn-porcelain.js';
 import {
   type TokenCount,
   addTokens,
@@ -70,7 +69,15 @@ import {
   noTokens,
   vibeTokens,
 } from '../../../lib/yaawn-tokens.js';
-import { listPorcelain, mainCopy } from '../../../lib/yaawn-worktrees.js';
+import {
+  type IssueNumberResolution,
+  type RemoteBranchListing,
+  listRemoteIssueBranches,
+  mainCopy,
+  resolveIssueWorktreeByNumber,
+} from '../../../lib/yaawn-worktrees.js';
+import { gitErrorReason } from '../../../lib/yaawn-git.js';
+import { issueBranchQuery } from '../../../lib/yaawn-worktree-names.js';
 
 // Records the token usage of one refine, design, document, or verify step, run
 // interactively in the developer's own agent session. `start` drops a marker
@@ -784,14 +791,47 @@ export function parseStepCommand(args: readonly string[]): StepCommand {
   };
 }
 
+// The recorder knows only the issue number, so it searches both prefixes.
+// Two branches or a failed lookup throw with the reason and the fix, so the
+// step's single `step-usage:` line names them and nothing is recorded.
+function existingCheckout(resolution: IssueNumberResolution): string | null {
+  if (resolution.kind === 'ambiguous' || resolution.kind === 'fail') {
+    throw new Error(`${resolution.reason}; ${resolution.fix}`);
+  }
+  return resolution.kind === 'checkout' ? resolution.path : null;
+}
+
+// Fails closed: a listing that throws is a failed listing, so nothing is
+// created and the step's line names the reason.
+function stepRemoteListing(issue: number, identity: IssueFacts): RemoteBranchListing {
+  try {
+    return listRemoteIssueBranches([issueBranchQuery(issue), issueBranchQuery(issue, identity)]);
+  } catch (error) {
+    return {
+      kind: 'fail',
+      reason: `could not look up the branches of #${issue}: ${gitErrorReason(error)}`,
+      fix: 'fix that git error, then rerun',
+    };
+  }
+}
+
 // Verify works on an issue that was implemented already: it never creates a
-// worktree. Every earlier step creates the issue's worktree on first use.
-async function liveIssueWorktree(
+// worktree. Every earlier step creates the issue's worktree on first use —
+// only after the number-only lookup found no second branch, since the
+// label-based lookup searches one prefix. Both find the issue's branch by
+// number, so a renamed issue's usage lands in its old checkout, and both
+// share one remote listing made for both queries — the label-based one adds
+// a slugless title-derived branch.
+export async function issueWorktreeOfStep(
   issue: number,
   step: RecordedStep,
+  factsOf: (issue: number) => Promise<IssueFacts> = readIssueFacts,
 ): Promise<string | null> {
-  if (step !== 'verify') return ensureIssueWorktree(issue);
-  return anyIssueWorktreeFromPorcelain(listPorcelain(), issue);
+  if (step === 'verify') return existingCheckout(resolveIssueWorktreeByNumber(issue));
+  const identity = await factsOf(issue);
+  const remoteListing = stepRemoteListing(issue, identity);
+  existingCheckout(resolveIssueWorktreeByNumber(issue, { remoteListing }));
+  return ensureIssueWorktree(issue, async () => identity, { remoteListing });
 }
 
 // Where each agent keeps its session logs: the folder its own environment
@@ -809,7 +849,7 @@ export function agentHomes(
 function liveContext(): StepContext {
   return {
     mainCopy: mainCopy(),
-    issueWorktree: liveIssueWorktree,
+    issueWorktree: (issue, step) => issueWorktreeOfStep(issue, step),
     ...agentHomes(process.env, homedir()),
     codexHome: codexHome(),
     antigravityHome: antigravityHome(),

@@ -8,6 +8,7 @@ import {
   commitFile,
   gitIn,
   head,
+  publishBranch,
   publishCommit,
   status,
 } from '../../../lib/yaawn-bare-layout.fixture.js';
@@ -131,6 +132,9 @@ const mergeInProgress = (worktree: string): boolean => {
 
 const runBehind = 'the run brings main in again before verification';
 
+const unreachableLookup =
+  /^FAIL could not list the issue branches on origin — remote unreachable: \S.*; check the network connection and the remote, then rerun$/;
+
 const usage =
   'usage: issue-worktree.ts <issue> [--update --step <design|document|implement> [--unattended]]';
 
@@ -236,6 +240,8 @@ describe('issue-worktree.ts --update (attended)', { timeout: 30_000 }, () => {
     ]);
   });
 
+  // The branch lookup asks the remote before the update, so an unreachable
+  // remote stops the step before anything changes.
   it('fails an unreachable remote and leaves the worktree as it was', async () => {
     const worktree = await ensureIssueWorktree(issue, factsOf);
     publishCommit(layout.publisher, 'news.md');
@@ -248,14 +254,8 @@ describe('issue-worktree.ts --update (attended)', { timeout: 30_000 }, () => {
       activeRunsOf: noActiveRuns,
     });
 
-    expect([exitCode, printed()[0], head(worktree)]).toEqual([
-      1,
-      `worktree: ${worktree}`,
-      before,
-    ]);
-    expect(printed()[1]).toMatch(
-      /^FAIL main not merged — fetch failed: \S.*; worktree left as it was$/,
-    );
+    expect([exitCode, printed().length, head(worktree)]).toEqual([1, 1, before]);
+    expect(printed()[0]).toMatch(unreachableLookup);
   });
 
   it('fails a worktree with a merge in progress, names it, and changes nothing', async () => {
@@ -345,7 +345,9 @@ describe('issue-worktree.ts --update --unattended', { timeout: 30_000 }, () => {
     ]);
   });
 
-  it('goes on with an unreachable remote and says the run brings main in later', async () => {
+  // The lane-start update reports the FAIL line as `main: still behind`,
+  // and the lane starts on its old base.
+  it('fails an unreachable remote before the update and leaves the worktree as it was', async () => {
     const worktree = await ensureIssueWorktree(issue, factsOf);
     publishCommit(layout.publisher, 'news.md');
     makeRemoteUnreachable();
@@ -357,15 +359,8 @@ describe('issue-worktree.ts --update --unattended', { timeout: 30_000 }, () => {
       activeRunsOf: noActiveRuns,
     });
 
-    expect([exitCode, printed()[0], printed().length, head(worktree)]).toEqual([
-      0,
-      `worktree: ${worktree}`,
-      2,
-      before,
-    ]);
-    expect(printed()[1]).toMatch(
-      /^main: still behind origin\/main — fetch failed: \S.*; the run brings main in again before verification$/,
-    );
+    expect([exitCode, printed().length, head(worktree)]).toEqual([1, 1, before]);
+    expect(printed()[0]).toMatch(unreachableLookup);
   });
 
   it('exits 2 on an unsettled clash and leaves the worktree as it was', async () => {
@@ -482,5 +477,67 @@ describe('issue-worktree.ts arguments', () => {
     );
 
     expect([exitCode, errors()]).toEqual([0, []]);
+  });
+});
+
+// The issue was worked on as `Old name`; its title now slugs to
+// `update-the-worktree`.
+const oldBranch = `yaawn/${issue}-old-name`;
+
+const runPathOnly = (): Promise<number> =>
+  runIssueWorktree([String(issue)], {
+    factsOf,
+    settlerOf: idleSettler,
+    activeRunsOf: noActiveRuns,
+  });
+
+describe('issue-worktree.ts after a rename', { timeout: 30_000 }, () => {
+  it("opens the old branch that exists only on the remote under the branch's own name", async () => {
+    publishBranch(layout.publisher, oldBranch);
+
+    await runPathOnly();
+
+    expect(printed()).toEqual([`worktree: ${path.join(layout.project, `yaawn-${issue}-old-name`)}`]);
+  });
+
+  it('checks out the remote-only old branch as a branch that tracks it', async () => {
+    publishBranch(layout.publisher, oldBranch);
+
+    await runPathOnly();
+
+    expect(gitIn(layout.mainCopy, ['rev-parse', '--abbrev-ref', `${oldBranch}@{upstream}`]).trim()).toBe(
+      `origin/${oldBranch}`,
+    );
+  });
+
+  it("opens the old branch that exists only locally under the branch's own name", async () => {
+    gitIn(layout.mainCopy, ['branch', '-q', oldBranch]);
+
+    await runPathOnly();
+
+    expect(printed()).toEqual([`worktree: ${path.join(layout.project, `yaawn-${issue}-old-name`)}`]);
+  });
+
+  it('fails with every branch named when the old branch sits next to a second one', async () => {
+    gitIn(layout.mainCopy, ['branch', '-q', oldBranch]);
+    publishBranch(layout.publisher, `yaawn/${issue}-other-name`);
+
+    const exitCode = await runPathOnly();
+
+    expect([exitCode, printed()]).toEqual([
+      1,
+      [
+        `FAIL #${issue} has more than one branch — ${oldBranch} (local branch, no worktree), yaawn/${issue}-other-name (on origin only); keep one, then rerun`,
+      ],
+    ]);
+  });
+
+  it('creates no worktree when the issue has two branches', async () => {
+    gitIn(layout.mainCopy, ['branch', '-q', oldBranch]);
+    publishBranch(layout.publisher, `yaawn/${issue}-other-name`);
+
+    await runPathOnly();
+
+    expect(gitIn(layout.mainCopy, ['worktree', 'list', '--porcelain'])).not.toContain(`yaawn-${issue}-`);
   });
 });

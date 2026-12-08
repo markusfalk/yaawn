@@ -91,3 +91,9 @@ export const plainClone = (scratch: string): string => {
   isolate(clone, path.join(clone, '.git', 'hooks'));
   return clone;
 };
+
+// Pushes `main` to the shared upstream as `branch`, so the branch exists
+// only on the remote until the project fetches it.
+export const publishBranch = (publisher: string, branch: string): void => {
+  gitIn(publisher, ['push', '-q', 'origin', `main:refs/heads/${branch}`]);
+};

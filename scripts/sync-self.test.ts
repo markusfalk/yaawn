@@ -125,6 +125,29 @@ describe('syncPayload', () => {
     });
   });
 
+  describe('a node_modules/ cache in the payload, which npm never packs', () => {
+    beforeEach(() => {
+      fs.mkdirSync(path.join(source, 'node_modules', '.vite'), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(source, 'node_modules', '.vite', 'results.json'),
+        '{}\n',
+      );
+    });
+
+    it('is no payload entry', () => {
+      expect(payloadEntries(source)).toEqual(['skills', 'yaawn-glossary.md']);
+    });
+
+    it('stays out of the copy', () => {
+      syncPayload(source, target);
+
+      expect(fs.existsSync(path.join(target, 'node_modules'))).toBe(false);
+      expect(findDrift(source, target)).toEqual([]);
+    });
+  });
+
   it('refuses a payload entry that would overwrite team state', () => {
     fs.mkdirSync(path.join(source, 'plans'));
 

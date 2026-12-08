@@ -1,18 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
-  anyIssueWorktreeFromPorcelain,
   branchWorktreeFromPorcelain,
   designatedMainCopyFromPorcelain,
   entriesFromPorcelain,
   isBareLayout,
-  issueWorktreeAndBranchFromPorcelain,
-  issueWorktreeFromPorcelain,
+  issueCheckoutsFromPorcelain,
   mainCopyFromPorcelain,
   projectRootFromPorcelain,
   worktreePathFor,
+  worktreePathForBranch,
   worktreesFromPorcelain,
 } from './yaawn-porcelain.js';
-import { prototypeLabel, worktreeName } from './yaawn-worktree-names.js';
+import { issueBranchQuery, prototypeLabel, worktreeName } from './yaawn-worktree-names.js';
 
 const projectRoot = '/home/dev/repo';
 
@@ -216,7 +215,7 @@ describe('worktreePathFor a prototype', () => {
   });
 });
 
-describe('issueWorktreeFromPorcelain', () => {
+describe('issueCheckoutsFromPorcelain', () => {
   const prototypeWorktree = `${projectRoot}/prototype/yaawn-31-old-title`;
   const prototypePorcelain = [
     porcelain,
@@ -224,165 +223,97 @@ describe('issueWorktreeFromPorcelain', () => {
     `worktree ${prototypeWorktree}`,
     'HEAD 3333333333333333333333333333333333333333',
     'branch refs/heads/prototype/yaawn-31-old-title',
+    'prunable gitdir file points to non-existent location',
     '',
   ].join('\n');
+  const renamed = { title: 'New title', labels: [] };
 
-  it("finds a non-prototype issue's worktree by its exact yaawn/<n>-<slug> branch", () => {
-    expect(issueWorktreeFromPorcelain(prototypePorcelain, 25, [], title)).toBe(ownWorktree);
-  });
-
-  it("finds a non-prototype issue's worktree on a branch from an earlier title", () => {
-    expect(issueWorktreeFromPorcelain(prototypePorcelain, 25, [], 'New title')).toBe(ownWorktree);
-  });
-
-  it('prefers the exact slugged branch over another yaawn/<n>-* branch', () => {
+  it("finds a renamed issue's checkout on the branch from an earlier title", () => {
     expect(
-      issueWorktreeFromPorcelain(porcelainWithRenamedCheckout, 25, [], 'New title'),
-    ).toBe(renamedWorktree);
+      issueCheckoutsFromPorcelain(prototypePorcelain, issueBranchQuery(25, renamed)),
+    ).toEqual([{ path: ownWorktree, branch: ownBranch, locked: false, prunable: false }]);
   });
 
-  it('does not match a yaawn/<n>-* branch of an issue with a longer number', () => {
-    expect(issueWorktreeFromPorcelain(prototypePorcelain, 2, [], 'Other')).toBeNull();
+  it('lists every checkout of the issue without letting the title-derived name win', () => {
+    const found = issueCheckoutsFromPorcelain(
+      porcelainWithRenamedCheckout,
+      issueBranchQuery(25, renamed),
+    );
+    expect(found.map((checkout) => checkout.path)).toEqual([ownWorktree, renamedWorktree]);
   });
 
-  it('does not match an old-style slugless yaawn/<n> branch', () => {
-    const oldStyle = porcelain.replace(`refs/heads/${ownBranch}`, 'refs/heads/yaawn/25');
-    expect(issueWorktreeFromPorcelain(oldStyle, 25, [], title)).toBeNull();
-  });
-
-  it("finds a prototype's worktree on a branch from an earlier title", () => {
+  it('does not match a branch of an issue with a longer number', () => {
     expect(
-      issueWorktreeFromPorcelain(prototypePorcelain, 31, [prototypeLabel], 'New title'),
-    ).toBe(prototypeWorktree);
+      issueCheckoutsFromPorcelain(prototypePorcelain, issueBranchQuery(2, renamed)),
+    ).toEqual([]);
   });
 
-  it('does not match a prototype branch of an issue with a longer number', () => {
-    expect(
-      issueWorktreeFromPorcelain(prototypePorcelain, 3, [prototypeLabel], 'Old title'),
-    ).toBeNull();
+  it('ignores a branch whose slug is not lowercase letters, digits, and dashes', () => {
+    const odd = porcelain.replace(`refs/heads/${ownBranch}`, 'refs/heads/yaawn/25-Old_Title');
+    expect(issueCheckoutsFromPorcelain(odd, issueBranchQuery(25, renamed))).toEqual([]);
   });
 
-  it('ignores a prototype branch when the issue is not a prototype', () => {
-    expect(issueWorktreeFromPorcelain(prototypePorcelain, 31)).toBeNull();
-  });
-});
-
-describe('issueWorktreeAndBranchFromPorcelain', () => {
-  const prototypeWorktree = `${projectRoot}/prototype/yaawn-31-old-title`;
-  const prototypePorcelain = [
-    porcelain,
-    '',
-    `worktree ${prototypeWorktree}`,
-    'HEAD 3333333333333333333333333333333333333333',
-    'branch refs/heads/prototype/yaawn-31-old-title',
-    '',
-  ].join('\n');
-
-  it('returns both path and branch for a non-prototype issue', () => {
-    expect(issueWorktreeAndBranchFromPorcelain(prototypePorcelain, 25, [], title)).toEqual({
-      path: ownWorktree,
-      branch: ownBranch,
-    });
-  });
-
-  it('returns the actual branch for a renamed non-prototype issue', () => {
-    expect(
-      issueWorktreeAndBranchFromPorcelain(prototypePorcelain, 25, [], 'New title'),
-    ).toEqual({ path: ownWorktree, branch: ownBranch });
-  });
-
-  it('prefers the exact slugged branch over an earlier yaawn/<n>-* branch', () => {
-    expect(
-      issueWorktreeAndBranchFromPorcelain(porcelainWithRenamedCheckout, 25, [], 'New title'),
-    ).toEqual({ path: renamedWorktree, branch: 'yaawn/25-new-title' });
-  });
-
-  it('does not match a yaawn/<n>-* branch of an issue with a longer number', () => {
-    expect(issueWorktreeAndBranchFromPorcelain(prototypePorcelain, 2, [], 'Other')).toBeNull();
-  });
-
-  it('returns the actual branch for a renamed prototype', () => {
-    expect(
-      issueWorktreeAndBranchFromPorcelain(
-        prototypePorcelain,
-        31,
-        [prototypeLabel],
-        'New title',
-      ),
-    ).toEqual({
-      path: prototypeWorktree,
-      branch: 'prototype/yaawn-31-old-title',
-    });
-  });
-
-  it('returns null when no worktree matches', () => {
-    expect(issueWorktreeAndBranchFromPorcelain(prototypePorcelain, 99)).toBeNull();
-  });
-
-  it('does not match a prototype branch of an issue with a longer number', () => {
-    expect(
-      issueWorktreeAndBranchFromPorcelain(
-        prototypePorcelain,
-        3,
-        [prototypeLabel],
-        'Old title',
-      ),
-    ).toBeNull();
-  });
-
-  it('ignores a prototype branch when the issue is not a prototype', () => {
-    expect(
-      issueWorktreeAndBranchFromPorcelain(prototypePorcelain, 31),
-    ).toBeNull();
-  });
-});
-
-describe('anyIssueWorktreeFromPorcelain', () => {
-  const prototypeWorktree = `${projectRoot}/prototype/yaawn-31-old-title`;
-  const withPrototype = [
-    porcelain,
-    '',
-    `worktree ${prototypeWorktree}`,
-    'HEAD 3333333333333333333333333333333333333333',
-    'branch refs/heads/prototype/yaawn-31-old-title',
-    '',
-  ].join('\n');
-
-  it("finds an issue's worktree and a prototype's without knowing its labels", () => {
-    expect(anyIssueWorktreeFromPorcelain(withPrototype, 25)).toBe(ownWorktree);
-    expect(anyIssueWorktreeFromPorcelain(withPrototype, 31)).toBe(prototypeWorktree);
-  });
-
-  it('does not match an issue with a longer number', () => {
-    expect(anyIssueWorktreeFromPorcelain(withPrototype, 3)).toBeNull();
-    expect(anyIssueWorktreeFromPorcelain(withPrototype, 2)).toBeNull();
-  });
-
-  it('finds a worktree on the slugless yaawn/<n> branch of a title without a slug', () => {
+  it('ignores a slugless yaawn/<n> the title does not derive', () => {
     const slugless = porcelain.replace(`refs/heads/${ownBranch}`, 'refs/heads/yaawn/25');
-    expect(anyIssueWorktreeFromPorcelain(slugless, 25)).toBe(ownWorktree);
+    expect(issueCheckoutsFromPorcelain(slugless, issueBranchQuery(25, renamed))).toEqual([]);
   });
 
-  it('prefers a slugged branch over a slugless yaawn/<n> branch', () => {
-    const sluglessWorktree = `${projectRoot}/yaawn-25`;
-    const sluglessFirst = [
-      `worktree ${projectRoot}`,
-      'bare',
-      '',
-      `worktree ${sluglessWorktree}`,
-      'HEAD 4444444444444444444444444444444444444444',
-      'branch refs/heads/yaawn/25',
-      '',
-      `worktree ${ownWorktree}`,
-      'HEAD 2222222222222222222222222222222222222222',
-      `branch refs/heads/${ownBranch}`,
-      '',
-    ].join('\n');
-    expect(anyIssueWorktreeFromPorcelain(sluglessFirst, 25)).toBe(ownWorktree);
+  it('finds the slugless yaawn/<n> a title without a slug derives', () => {
+    const slugless = porcelain.replace(`refs/heads/${ownBranch}`, 'refs/heads/yaawn/25');
+    const found = issueCheckoutsFromPorcelain(
+      slugless,
+      issueBranchQuery(25, { title: '', labels: [] }),
+    );
+    expect(found.map((checkout) => checkout.path)).toEqual([ownWorktree]);
   });
 
-  it('does not match a slugless branch of an issue with a longer number', () => {
-    const longer = porcelain.replace(`refs/heads/${ownBranch}`, 'refs/heads/yaawn/25');
-    expect(anyIssueWorktreeFromPorcelain(longer, 2)).toBeNull();
+  it("reports a prototype's stale checkout as prunable", () => {
+    expect(
+      issueCheckoutsFromPorcelain(
+        prototypePorcelain,
+        issueBranchQuery(31, { title: 'New title', labels: [prototypeLabel] }),
+      ),
+    ).toEqual([
+      {
+        path: prototypeWorktree,
+        branch: 'prototype/yaawn-31-old-title',
+        locked: false,
+        prunable: true,
+      },
+    ]);
   });
+
+  it('ignores a prototype branch when the issue is not a prototype', () => {
+    expect(
+      issueCheckoutsFromPorcelain(prototypePorcelain, issueBranchQuery(31, renamed)),
+    ).toEqual([]);
+  });
+
+  it('finds an issue and a prototype checkout by number alone', () => {
+    const found = [25, 31].flatMap((issue) =>
+      issueCheckoutsFromPorcelain(prototypePorcelain, issueBranchQuery(issue)),
+    );
+    expect(found.map((checkout) => checkout.path)).toEqual([ownWorktree, prototypeWorktree]);
+  });
+});
+
+describe('worktreePathForBranch', () => {
+  it('names the folder of an issue branch after the branch', () => {
+    expect(worktreePathForBranch(projectRoot, 'yaawn/25-old-title')).toBe(
+      `${projectRoot}/yaawn-25-old-title`,
+    );
+  });
+
+  it('places the folder of a prototype branch under <project>/prototype', () => {
+    expect(worktreePathForBranch(projectRoot, 'prototype/yaawn-31-old-title')).toBe(
+      `${projectRoot}/prototype/yaawn-31-old-title`,
+    );
+  });
+
+  it.each(['yaawn/25-a/b', 'yaawn/25-..', 'yaawn/../x', 'main', '-yaawn/25-x'])(
+    'refuses the branch %s, which is no issue branch',
+    (branch) => {
+      expect(() => worktreePathForBranch(projectRoot, branch)).toThrow(/refusing/);
+    },
+  );
 });
