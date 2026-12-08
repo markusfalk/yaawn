@@ -13,7 +13,7 @@ import {
   killProcessGroup,
 } from '../../../lib/yaawn-processes.js';
 import { commitAndPushStep } from '../../../lib/yaawn-step-push.js';
-import { ensureWorktree, mainCopy } from '../../../lib/yaawn-worktrees.js';
+import { ensureWorktree, mainCopy, openIssueBranch } from '../../../lib/yaawn-worktrees.js';
 import { type StageAgents, agentTag, readStageAgents, stagesByAgent } from './agent.js';
 import { keepAwakeWhileRunning, printWalkAwayBanner } from './keep-awake.js';
 import { recordRunMetric } from './lane-metric.js';
@@ -24,7 +24,9 @@ import {
   exitCodeTerminated,
   failureLines,
   keepTail,
+  notLaunchedLine,
   printFailures,
+  printLines,
 } from './lane-output.js';
 import {
   combinedResult,
@@ -49,7 +51,7 @@ import {
   updateLane,
   updatedRunOf,
 } from './lane-update.js';
-import { type TitledLane, laneWorktreeAndBranchFor } from './lanes.js';
+import type { ResolvedLane, TitledLane } from './lanes.js';
 import { type LaunchRequest } from './launch-request.js';
 import { checkedLanes } from './preflight.js';
 import {
@@ -95,6 +97,9 @@ export interface LaneRun {
   agents: StageAgents;
   worktree: string;
   branch: string;
+  // Where pre-flight found the lane's branch without a worktree; unset for
+  // a checkout or a new branch.
+  foundBranch?: ResolvedLane['foundBranch'];
   state: LaneState;
   stage: StageLabel;
   // The review turn the lane announced in its current review or fix stage;
@@ -647,11 +652,11 @@ function stillBehindWhy(line: string): string | undefined {
 
 // The lines are laneUpdateLines', already cleaned: the child's raw output is
 // never printed.
-function notLaunchedLine(issue: number, lines: string[]): string {
+function unsettledLine(issue: number, lines: string[]): string {
   const why =
     lines.map(stillBehindWhy).find((reason) => reason !== undefined) ??
     `pre-launch update exited with code ${unsettledExitCode}`;
-  return `#${issue} not launched — ${why}`;
+  return notLaunchedLine(issue, why);
 }
 
 // The not-launched line of a lane whose clash stayed unsettled, or null for a
@@ -665,7 +670,7 @@ async function preLaunchUpdate(
 ): Promise<string | null> {
   const update = await updateSafely(run, children, updateLaneOf);
   const lines = laneUpdateLines(update);
-  if (update.code === unsettledExitCode) return notLaunchedLine(run.lane.issue, lines);
+  if (update.code === unsettledExitCode) return unsettledLine(run.lane.issue, lines);
   if (update.code === 0) addMainLines(run, lines.filter((line) => !isStillBehindLine(line)));
   return null;
 }
@@ -695,6 +700,13 @@ export async function updateBeforeLaunch(
   };
 }
 
+// A branch pre-flight found opens exactly as found, from the main copy's
+// upstream it was found on; a checkout or a new branch is ensured.
+const openLaneWorktree = ({ worktree, branch, foundBranch }: LaneRun): void =>
+  foundBranch === undefined
+    ? ensureWorktree(worktree, branch)
+    : openIssueBranch({ path: worktree, branch, remote: foundBranch.remote });
+
 // A lane that cannot get its worktree fails alone; the other lanes go on.
 export async function runLane(
   run: LaneRun,
@@ -706,7 +718,7 @@ export async function runLane(
   run.startedAt = Date.now();
   setState(run, 'started');
   try {
-    ensureWorktree(run.worktree, run.branch);
+    openLaneWorktree(run);
   } catch (error) {
     run.tail.push(
       `could not create worktree ${run.worktree}: ${errorMessage(error)}`,
@@ -740,13 +752,14 @@ export async function runPool(
   );
 }
 
-function newLaneRun(lane: TitledLane, agents: StageAgents, printer: LanePrinter): LaneRun {
-  const { path: worktree, branch } = laneWorktreeAndBranchFor(lane);
+function newLaneRun(lane: ResolvedLane, agents: StageAgents, printer: LanePrinter): LaneRun {
+  const { worktree, branch, foundBranch, ...titled } = lane;
   return {
-    lane,
+    lane: titled,
     agents,
     worktree,
     branch,
+    foundBranch,
     state: 'started',
     stage: laneStartedLabel,
     printer,
@@ -759,7 +772,10 @@ function newLaneRun(lane: TitledLane, agents: StageAgents, printer: LanePrinter)
 
 // The stage agents are read once here for the pre-flight; the pre-flight
 // prints an incomplete setup as a failure.
-export async function runMany(request: LaunchRequest): Promise<boolean> {
+export async function runMany(
+  request: LaunchRequest,
+  deps: LaneStartDeps = laneStartDeps,
+): Promise<boolean> {
   const stageAgents = readStageAgents();
   const checked = await checkedLanes(request, stageAgents);
   if (checked === null || !stageAgents.ok) return false;
@@ -780,11 +796,14 @@ export async function runMany(request: LaunchRequest): Promise<boolean> {
   stopLanesOnSignal(() => runsToStop, children, shutdown);
   // Before the banner, so settled clashes and dropped lanes show while the
   // user is still there.
-  const { launched: runs, notLaunched } = await updateBeforeLaunch(
+  const { launched: runs, notLaunched: unsettled } = await updateBeforeLaunch(
     lanes.map((lane) => newLaneRun(lane, agents, printer)),
     children,
     shutdown,
+    deps.updateLane,
   );
+  // The issues the pre-flight skipped for their worktree come first.
+  const notLaunched = [...checked.notLaunched, ...unsettled];
   // The stop path awaits the stopped update and exits.
   if (shutdown.stopping) return false;
   printLines(notLaunched);
@@ -795,7 +814,7 @@ export async function runMany(request: LaunchRequest): Promise<boolean> {
   printWalkAwayBanner([...stagesByAgent(agents).keys()]);
   runsToStop = runs;
   await runPool(runs, request.maxParallel ?? runs.length, (run) =>
-    runLane(run, children, shutdown),
+    runLane(run, children, shutdown, deps),
   );
   // The stop path closes the lanes, prints the summary, and exits.
   if (shutdown.stopping) return false;
@@ -806,6 +825,3 @@ export async function runMany(request: LaunchRequest): Promise<boolean> {
   return notLaunched.length === 0 && runs.every(isDone);
 }
 
-function printLines(lines: string[]): void {
-  lines.forEach((line) => console.log(line));
-}

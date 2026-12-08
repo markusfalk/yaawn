@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { errorMessage, firstLine } from '../../../lib/yaawn-errors.js';
 import { gh } from '../../../lib/yaawn-gh.js';
 import {
@@ -11,8 +12,16 @@ import {
   withBlockedBy,
 } from '../../../lib/yaawn-issues.js';
 import { stateLabelFor } from '../../../lib/yaawn-labels.js';
-import { laneWorktreeAndBranch } from '../../../lib/yaawn-worktrees.js';
+import { issueBranchQuery } from '../../../lib/yaawn-worktree-names.js';
+import {
+  type IssueWorktreeResolution,
+  type RemoteBranchListing,
+  listRemoteIssueBranches,
+  registeredWorktrees,
+  resolveIssueWorktree,
+} from '../../../lib/yaawn-worktrees.js';
 import type { Lane } from './groups.js';
+import { notLaunchedLine } from './lane-output.js';
 import { type LaunchRequest, toIssueNumber } from './launch-request.js';
 
 // Resolves the lanes of a launch: one per issue, with its targets and their
@@ -131,13 +140,76 @@ function titledLane(lane: Lane): TitledLane {
   return { ...lane, title: issue.title, labels: issue.labels };
 }
 
-// Both the worktree path and its actual branch come from one porcelain
-// lookup, so a relaunch after a rename reports the branch that is really
-// checked out — never a branch recomputed from the new title.
-export const laneWorktreeAndBranchFor = (
+// A lane with the worktree and branch the resolver found for its issue by
+// number, so a renamed issue keeps the branch it was created with.
+// `foundBranch` is set when the branch exists without a worktree: the lane
+// start opens it exactly as found — `remote` is the main copy's upstream it
+// exists on only, null when it is local.
+export interface ResolvedLane extends TitledLane {
+  worktree: string;
+  branch: string;
+  foundBranch?: { remote: string | null };
+}
+
+export type LaneWorktree =
+  | { kind: 'launch'; lane: ResolvedLane }
+  | { kind: 'skip'; line: string };
+
+// One time-bounded `ls-remote` covers every lane's prefix, so the launch
+// asks the remote once. Fails closed: an error is a failed listing.
+export function laneRemoteListing(lanes: readonly TitledLane[]): RemoteBranchListing {
+  try {
+    return listRemoteIssueBranches(lanes.map((lane) => issueBranchQuery(lane.issue, lane)));
+  } catch (error) {
+    return {
+      kind: 'fail',
+      reason: `could not list the issue branches on the remote: ${firstLine(errorMessage(error))}`,
+      fix: 'check the network connection and the remote, then rerun',
+    };
+  }
+}
+
+// The skip line names what to do and never suggests a relaunch: the
+// resolver's own "then rerun" is dropped.
+const skippedLane = (lane: TitledLane, reason: string, fix: string): LaneWorktree => ({
+  kind: 'skip',
+  line: notLaunchedLine(lane.issue, `${reason}; ${fix.replace(/, then rerun$/, '')}`),
+});
+
+// A folder at the new worktree's place that is not a worktree is never
+// overwritten.
+const isTakenFolder = (folder: string): boolean =>
+  existsSync(folder) && !registeredWorktrees().has(folder);
+
+// Keeps where the resolver found a branch without a worktree, so the lane
+// start never looks for it again from the launcher's folder.
+const foundBranchOf = (
+  found: IssueWorktreeResolution,
+): Pick<ResolvedLane, 'foundBranch'> =>
+  found.kind === 'open' ? { foundBranch: { remote: found.remote } } : {};
+
+// The lane's worktree, or the line of a lane that cannot launch: two
+// branches, a missing checkout, or a taken folder skip only that lane.
+export function laneWorktree(
   lane: TitledLane,
-): { path: string; branch: string } =>
-  laneWorktreeAndBranch(lane.issue, lane.title, lane.labels);
+  remoteListing: RemoteBranchListing,
+): LaneWorktree {
+  const found = resolveIssueWorktree(lane.issue, lane, { remoteListing });
+  if (found.kind === 'ambiguous' || found.kind === 'fail') {
+    return skippedLane(lane, found.reason, found.fix);
+  }
+  if (found.kind === 'none' && isTakenFolder(found.path)) {
+    return skippedLane(
+      lane,
+      `${found.path} exists but is not a git worktree of this repository`,
+      'move the folder away',
+    );
+  }
+  return {
+    kind: 'launch',
+    lane: { ...lane, worktree: found.path, branch: found.branch, ...foundBranchOf(found) },
+  };
+}
 
 export const prototypeNote = (issue: number): string =>
   `prototype: the branch is never merged and no pull request is opened — run /yaawn-extract-learnings ${issue}`;

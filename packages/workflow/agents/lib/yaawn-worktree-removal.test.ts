@@ -97,6 +97,21 @@ describe('classifyRemoval', () => {
     });
   });
 
+  it('removes nothing when the issue has a branch but no worktree', () => {
+    const openCheck = {
+      status: 'open' as const,
+      path: '/home/dev/repo/yaawn-25-old-title',
+      branch: 'yaawn/25-old-title',
+      remote: 'origin',
+      message: '',
+    };
+    const result = classifyRemoval(removalFacts({ check: openCheck, state: null }));
+    expect(result).toEqual({
+      kind: 'stays',
+      reason: "#25's branch yaawn/25-old-title has no worktree — nothing to remove",
+    });
+  });
+
   it('keeps the worktree when the check failed', () => {
     const result = classifyRemoval(
       removalFacts({ check: { status: 'fail', path: null, message: 'is locked' }, state: null }),

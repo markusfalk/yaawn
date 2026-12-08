@@ -90,6 +90,9 @@ export function classifyRemoval(facts: RemovalFacts): RemovalEligibility {
   if (check.status === 'warn') {
     return stays(`#${issue} has no worktree of its own — the main copy ${check.path} stays`);
   }
+  if (check.status === 'open') {
+    return stays(`#${issue}'s branch ${check.branch} has no worktree — nothing to remove`);
+  }
   if (branch === null) {
     return stays(`#${issue}'s worktree ${check.path} has no branch checked out — it stays`);
   }

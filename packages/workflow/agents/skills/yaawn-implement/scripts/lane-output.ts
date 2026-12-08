@@ -13,6 +13,14 @@ export function printFailures(failures: string[]): void {
   failures.forEach((failure) => console.log(`FAIL ${failure}`));
 }
 
+export function printLines(lines: string[]): void {
+  lines.forEach((line) => console.log(line));
+}
+
+// A lane dropped before the walk-away banner; the other lanes still launch.
+export const notLaunchedLine = (issue: number, why: string): string =>
+  `#${issue} not launched — ${why}`;
+
 // A wait instruction, never a failure: the issue keeps its ready label and a
 // later launch picks it up once every blocker is closed.
 export function blockedLine({ issue, openBlockers }: BlockedIssue): string {

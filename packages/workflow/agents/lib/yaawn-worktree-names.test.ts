@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assertBranchName,
   branchName,
+  issueBranchQuery,
+  issueRefPatterns,
+  isIssueBranchName,
   isPrototype,
+  matchesIssueBranch,
   prototypeLabel,
   titleSlug,
   worktreeName,
@@ -114,5 +119,109 @@ describe('isPrototype', () => {
 
   it('ignores look-alike labels', () => {
     expect(isPrototype(['yaawn: prototype', 'Yaawn: Prototype ', 'Prototype'])).toBe(false);
+  });
+});
+
+describe('assertBranchName', () => {
+  it.each(['yaawn/25-old-title', 'prototype/yaawn-31-x', 'yaawn/25'])(
+    'accepts the branch name %s',
+    (branch) => {
+      expect(() => assertBranchName(branch)).not.toThrow();
+    },
+  );
+
+  it.each(['-yaawn/25-x', 'yaawn/../main', 'yaawn/25 x', ''])(
+    'refuses the branch name %j',
+    (branch) => {
+      expect(() => assertBranchName(branch)).toThrow(/refusing the unexpected branch name/);
+    },
+  );
+});
+
+describe('matchesIssueBranch', () => {
+  const titled = issueBranchQuery(25, { title: 'New title', labels: [] });
+
+  it.each(['yaawn/25-old-title', 'yaawn/25-new-title', 'yaawn/25-2nd-try'])(
+    'matches the issue branch %s by number',
+    (branch) => {
+      expect(matchesIssueBranch(titled, branch)).toBe(true);
+    },
+  );
+
+  it.each([
+    'yaawn/251-other',
+    'yaawn/2-other',
+    'yaawn/25-',
+    'yaawn/25-Old_Title',
+    'yaawn/25-a/b',
+    'yaawn/25',
+    'prototype/yaawn-25-old-title',
+  ])('does not match %s', (branch) => {
+    expect(matchesIssueBranch(titled, branch)).toBe(false);
+  });
+
+  it('matches the slugless yaawn/<n> only when the title derives it', () => {
+    const slugless = issueBranchQuery(25, { title: '', labels: [] });
+    expect(matchesIssueBranch(slugless, 'yaawn/25')).toBe(true);
+  });
+
+  it("matches only the prototype prefix for a prototype's labels", () => {
+    const prototype = issueBranchQuery(25, { title: 'X', labels: [prototypeLabel] });
+    expect(matchesIssueBranch(prototype, 'yaawn/25-old-title')).toBe(false);
+  });
+
+  it.each(['yaawn/25-old-title', 'prototype/yaawn-25-old-title'])(
+    'matches %s by number alone',
+    (branch) => {
+      expect(matchesIssueBranch(issueBranchQuery(25), branch)).toBe(true);
+    },
+  );
+
+  it('never matches the slugless yaawn/<n> by number alone', () => {
+    expect(matchesIssueBranch(issueBranchQuery(25), 'yaawn/25')).toBe(false);
+  });
+});
+
+describe('issueRefPatterns', () => {
+  it("lists the issue's prefix for a titled lookup", () => {
+    expect(issueRefPatterns(issueBranchQuery(25, { title: 'New title', labels: [] }))).toEqual([
+      'refs/heads/yaawn/25-*',
+    ]);
+  });
+
+  it('adds the slugless name a title without a slug derives', () => {
+    expect(issueRefPatterns(issueBranchQuery(25, { title: '', labels: [] }))).toEqual([
+      'refs/heads/yaawn/25-*',
+      'refs/heads/yaawn/25',
+    ]);
+  });
+
+  it('lists both prefixes for a number-only lookup', () => {
+    expect(issueRefPatterns(issueBranchQuery(25))).toEqual([
+      'refs/heads/yaawn/25-*',
+      'refs/heads/prototype/yaawn-25-*',
+    ]);
+  });
+});
+
+describe('isIssueBranchName', () => {
+  it('matches an issue branch with a slug', () => {
+    expect(isIssueBranchName('yaawn/55-save-plan')).toBe(true);
+  });
+
+  it('matches a slugless issue branch', () => {
+    expect(isIssueBranchName('yaawn/55')).toBe(true);
+  });
+
+  it('matches a prototype branch', () => {
+    expect(isIssueBranchName('prototype/yaawn-31-try-it')).toBe(true);
+  });
+
+  it('ignores a branch whose slug holds a slash', () => {
+    expect(isIssueBranchName('yaawn/55-a/b')).toBe(false);
+  });
+
+  it('ignores the default branch', () => {
+    expect(isIssueBranchName('main')).toBe(false);
   });
 });

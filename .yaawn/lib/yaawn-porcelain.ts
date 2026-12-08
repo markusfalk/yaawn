@@ -1,9 +1,9 @@
 import path from 'node:path';
 import {
-  branchName,
-  issueBranchPrefix,
+  type IssueBranchQuery,
+  assertBranchName,
   isPrototype,
-  prototypeBranchPrefix,
+  matchesIssueBranch,
   prototypeDir,
   worktreeName,
 } from './yaawn-worktree-names.js';
@@ -113,65 +113,24 @@ const checkedOutBranches = (porcelain: string): WorktreeEntry[] =>
     (entry) => !entry.bare && entry.branch !== null,
   );
 
-const ownBranchPrefix = (issue: number, labels: readonly string[]): string =>
-  isPrototype(labels) ? prototypeBranchPrefix(issue) : issueBranchPrefix(issue);
+export interface IssueCheckout {
+  path: string;
+  branch: string;
+  locked: boolean;
+  prunable: boolean;
+}
 
-// The exact branch wins; otherwise any branch with the issue's prefix counts,
-// so a relaunch resumes the checkout even after the issue was renamed.
-function issueEntryFromPorcelain(
+// Every checkout of one of the issue's branches, in porcelain order. No
+// branch wins by name: the caller decides what one, none, or several mean.
+export function issueCheckoutsFromPorcelain(
   porcelain: string,
-  issue: number,
-  labels: readonly string[],
-  title: string,
-): WorktreeEntry | undefined {
-  const checkouts = checkedOutBranches(porcelain);
-  const exact = branchName(issue, labels, title);
-  const prefix = ownBranchPrefix(issue, labels);
-  return (
-    checkouts.find((entry) => entry.branch === exact) ??
-    checkouts.find((entry) => entry.branch?.startsWith(prefix) === true)
+  query: IssueBranchQuery,
+): IssueCheckout[] {
+  return checkedOutBranches(porcelain).flatMap(({ path: checkout, branch, locked, prunable }) =>
+    branch !== null && matchesIssueBranch(query, branch)
+      ? [{ path: checkout, branch, locked, prunable }]
+      : [],
   );
-}
-
-export function issueWorktreeFromPorcelain(
-  porcelain: string,
-  issue: number,
-  labels: readonly string[] = [],
-  title = '',
-): string | null {
-  return issueEntryFromPorcelain(porcelain, issue, labels, title)?.path ?? null;
-}
-
-// Both the worktree path and its actual branch, so a relaunch after a
-// rename keeps reporting the branch that is really checked out.
-export function issueWorktreeAndBranchFromPorcelain(
-  porcelain: string,
-  issue: number,
-  labels: readonly string[] = [],
-  title = '',
-): { path: string; branch: string } | null {
-  const entry = issueEntryFromPorcelain(porcelain, issue, labels, title);
-  if (entry === undefined || entry.branch === null) return null;
-  return { path: entry.path, branch: entry.branch };
-}
-
-// The issue's checkout on any `yaawn/<issue>-*` or `prototype/yaawn-<issue>-*`
-// branch — found without the issue's labels or title, so a script that knows
-// only the number still finds it. A slugged branch wins; otherwise the
-// slugless `yaawn/<issue>` that `branchName` builds for a title without a slug
-// counts too — by name alone indistinguishable from an old-style branch.
-export function anyIssueWorktreeFromPorcelain(
-  porcelain: string,
-  issue: number,
-): string | null {
-  const checkouts = checkedOutBranches(porcelain);
-  const prefixes = [issueBranchPrefix(issue), prototypeBranchPrefix(issue)];
-  const emptySlugBranch = branchName(issue);
-  const checkout =
-    checkouts.find((entry) =>
-      prefixes.some((prefix) => entry.branch?.startsWith(prefix) === true),
-    ) ?? checkouts.find((entry) => entry.branch === emptySlugBranch);
-  return checkout?.path ?? null;
 }
 
 export function worktreePathFor(
@@ -184,4 +143,24 @@ export function worktreePathFor(
   return isPrototype(labels)
     ? path.join(projectRoot, prototypeDir, name)
     : path.join(projectRoot, name);
+}
+
+const issueFolderPattern = /^yaawn-\d+(-[a-z0-9-]+)?$/;
+
+// The folder a found branch opens in, named after the branch itself, not the
+// current title: `yaawn/<n>-<slug>` beside the main copy as
+// `yaawn-<n>-<slug>`, `prototype/yaawn-<n>-<slug>` under `prototype/`. Only
+// the issue branch shapes pass, so a ref name can never add `/` or `..`.
+export function worktreePathForBranch(projectRoot: string, branch: string): string {
+  assertBranchName(branch);
+  const prototypePrefix = `${prototypeDir}/`;
+  const folder = branch.startsWith(prototypePrefix)
+    ? branch.slice(prototypePrefix.length)
+    : branch.replace(/^yaawn\//, 'yaawn-');
+  if (!issueFolderPattern.test(folder)) {
+    throw new Error(`refusing a worktree folder for the branch ${JSON.stringify(branch)}`);
+  }
+  return branch.startsWith(prototypePrefix)
+    ? path.join(projectRoot, prototypeDir, folder)
+    : path.join(projectRoot, folder);
 }

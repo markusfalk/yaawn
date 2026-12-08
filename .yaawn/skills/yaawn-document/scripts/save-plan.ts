@@ -27,14 +27,16 @@ import {
 } from '../../../lib/yaawn-markdown.js';
 import { plansDir } from '../../../lib/yaawn-paths.js';
 import {
-  anyIssueWorktreeFromPorcelain,
   entriesFromPorcelain,
   mainCopyFromPorcelain,
 } from '../../../lib/yaawn-porcelain.js';
+import { isIssueBranchName } from '../../../lib/yaawn-worktree-names.js';
 import {
+  type IssueNumberResolution,
   currentToplevel,
   defaultBranches,
   listPorcelain,
+  resolveIssueWorktreeByNumber,
 } from '../../../lib/yaawn-worktrees.js';
 import {
   type RecordedOutcome,
@@ -57,7 +59,6 @@ const usage =
 
 const issuePattern = /^[1-9]\d*$/;
 const planFilePattern = /^yaawn-([1-9]\d*)-plan\.md$/;
-const issueBranchPattern = /^(yaawn\/[1-9]\d*(?:-.+)?|prototype\/yaawn-[1-9]\d*-.+)$/;
 
 export type Resolution<T> =
   { ok: true; value: T } | { ok: false; reason: string };
@@ -122,14 +123,28 @@ const uniquePaths = (worktrees: (string | null)[]): string[] => [
 
 // --- plan file resolution
 
+// The issue's checkout as the number-only resolver finds it. A branch
+// without a checkout (`open`) or no branch at all (`none`) leaves nothing to
+// search; two branches or a failed lookup stop — a guess could save the
+// wrong plan.
+export function issueWorktreeOf(
+  resolution: IssueNumberResolution,
+): Resolution<string | null> {
+  if (resolution.kind === 'checkout') return { ok: true, value: resolution.path };
+  if (resolution.kind === 'ambiguous' || resolution.kind === 'fail') {
+    return { ok: false, reason: `${resolution.reason}; ${resolution.fix}` };
+  }
+  return { ok: true, value: null };
+}
+
 // Order matters: the issue's own worktree first — where /yaawn-design
 // writes the plan — then the current worktree, then the main copy.
 export function planCandidates(
-  issue: number,
+  issueWorktree: string | null,
   search: WorktreeSearch,
 ): string[] {
   return uniquePaths([
-    anyIssueWorktreeFromPorcelain(search.porcelain, issue),
+    issueWorktree,
     search.currentToplevel,
     mainCopyFromPorcelain(search.porcelain, search.defaultBranches),
   ]);
@@ -170,7 +185,7 @@ export function resolvePlanDir(
 export function inferenceCandidates(search: WorktreeSearch): string[] {
   const issueWorktrees = entriesFromPorcelain(search.porcelain)
     .filter(
-      (entry) => !entry.bare && issueBranchPattern.test(entry.branch ?? ''),
+      (entry) => !entry.bare && isIssueBranchName(entry.branch ?? ''),
     )
     .map((entry) => entry.path);
   return uniquePaths([
@@ -240,11 +255,13 @@ const unwrap = <T>(resolution: Resolution<T>): T => {
   return resolution.value;
 };
 
-function findPlanFiles(
+export function findPlanFiles(
   issue: number,
-  search: WorktreeSearch | null,
+  search: WorktreeSearch | null = worktreeSearch(),
 ): PlanFiles {
-  const candidates = search ? planCandidates(issue, search) : [process.cwd()];
+  const candidates = search
+    ? planCandidates(unwrap(issueWorktreeOf(resolveIssueWorktreeByNumber(issue))), search)
+    : [process.cwd()];
   const worktree = unwrap(resolvePlanDir(issue, candidates, existsSync));
   return {
     worktree,
