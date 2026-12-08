@@ -83,10 +83,10 @@ describe('run: metrics issue picker', () => {
     expect(outcome.code).toBe(EXIT_OK);
     expect(calls).toHaveLength(3);
     expect(calls[0]?.names).toEqual([
-      `  #106  ${localMinute('2026-11-04T09:30:00.000Z')}  2 done, 1 failed, 1 stopped  8.4k  -`,
-      `  #107  ${localMinute('2026-11-03T08:00:00.000Z')}  1 failed  2.1k  -`,
+      `  #106  ${localMinute('2026-11-04T09:30:00.000Z')}  2 done, 1 failed, 1 stopped  8.4k tokens processed  -`,
+      `  #107  ${localMinute('2026-11-03T08:00:00.000Z')}  1 failed  2.1k tokens processed  -`,
       `  #108  ${localMinute('2026-11-02T12:00:00.000Z')}  1 stopped  no data  -`,
-      `  ${messages.metricsNoIssue}  ${localMinute('2026-11-02T12:00:00.000Z')}  1 stopped  1k  -`,
+      `  ${messages.metricsNoIssue}  ${localMinute('2026-11-02T12:00:00.000Z')}  1 stopped  1k tokens processed  -`,
       messages.metricsQuit,
     ]);
     for (const call of calls) {
@@ -117,8 +117,8 @@ describe('run: metrics issue picker', () => {
     expect(outcome.stderr).toBe('');
     expect(outcome.code).toBe(EXIT_OK);
     expect(calls[0]?.names).toEqual([
-      `  #190  ${localMinute('2026-11-05T08:00:00.000Z')}  3 done  3.5k  -`,
-      `  ${messages.metricsNoIssue}  ${localMinute('2026-11-02T08:00:00.000Z')}  1 done  300  -`,
+      `  #190  ${localMinute('2026-11-05T08:00:00.000Z')}  3 done  3.5k tokens processed  -`,
+      `  ${messages.metricsNoIssue}  ${localMinute('2026-11-02T08:00:00.000Z')}  1 done  300 tokens processed  -`,
       messages.metricsQuit,
     ]);
   });

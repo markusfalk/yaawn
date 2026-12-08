@@ -1,0 +1,1 @@
+Wrote the [security review report](</Users/markusfalk/Projekte/yaawn/yaawn-197-run-results-show-how-much-of-the-context/.yaawn/plans/yaawn-197-review-security-c1-1.md>). It reports no findings and is marked partial because repository instructions exclude review of the generated `.yaawn/` copy.

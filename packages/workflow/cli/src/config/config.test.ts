@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { agentNames, checkedAgentNames } from '../../../agents/lib/yaawn-agents.js';
+import * as payloadContextLimit from '../../../agents/lib/yaawn-context-limit.js';
+import { peakLevel } from '../metrics/report.js';
 import {
   AGENT_ANTIGRAVITY,
   AGENT_CLAUDE,
@@ -1749,6 +1751,43 @@ describe('readContextLimitSetting', () => {
     expect(await fs.readFile(filePath, 'utf8')).toBe(
       '{"agents":{"implement":"claude"}}\n',
     );
+  });
+});
+
+// The payload keeps its own copy of the limit rule, as it cannot import CLI code.
+describe('context limit contract', () => {
+  it("keeps the payload's default limit equal to the cli's", () => {
+    expect(payloadContextLimit.DEFAULT_CONTEXT_LIMIT_TOKENS).toBe(
+      DEFAULT_CONTEXT_LIMIT_TOKENS,
+    );
+  });
+
+  it("keeps the payload's setting key equal to the cli's", () => {
+    expect(payloadContextLimit.SETTING_CONTEXT_LIMIT_TOKENS).toBe(
+      SETTING_CONTEXT_LIMIT_TOKENS,
+    );
+  });
+
+  it("marks the cli's near boundary at the payload's near percent", () => {
+    const boundary = (DEFAULT_CONTEXT_LIMIT_TOKENS * payloadContextLimit.NEAR_LIMIT_PERCENT) / 100;
+
+    expect([
+      peakLevel(boundary - 1, DEFAULT_CONTEXT_LIMIT_TOKENS),
+      peakLevel(boundary, DEFAULT_CONTEXT_LIMIT_TOKENS),
+    ]).toEqual(['ok', 'near']);
+  });
+
+  it.each([
+    [107_999, 120_000],
+    [108_000, 120_000],
+    [120_000, 120_000],
+    [120_001, 120_000],
+    [179_999, 200_000],
+    [180_000, 200_000],
+    [200_000, 200_000],
+    [200_001, 200_000],
+  ])('cli and payload agree on the level of a %i-token peak under a %i limit', (tokens, limit) => {
+    expect(payloadContextLimit.peakLevel(tokens, limit)).toBe(peakLevel(tokens, limit));
   });
 });
 

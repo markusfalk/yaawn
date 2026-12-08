@@ -1,0 +1,1 @@
+Review complete. The [accessibility report](/Users/markusfalk/Projekte/yaawn/yaawn-197-run-results-show-how-much-of-the-context/.yaawn/plans/yaawn-197-review-accessibility-c1-2.md) records one blocking finding: multi-session peak data can make the result tables excessively wide and difficult to read in a terminal.

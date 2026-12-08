@@ -11,7 +11,7 @@ import { CLEAR_SCREEN, runMetrics } from './index.js';
 import { readMetricsLog } from './log-reader.js';
 import { localMinute } from './names.js';
 import type { GhRunner } from './outcomes.js';
-import { formatDuration } from './render.js';
+import { bar, formatDuration } from './render.js';
 
 const realPackageRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const reviewPerspectives = () => loadConfig(realPackageRoot).reviewPerspectives(realPackageRoot);
@@ -164,8 +164,9 @@ function localTimestamp(year: number, month: number, day: number, hour: number, 
   return new Date(year, month - 1, day, hour, minute).toISOString();
 }
 
-const COLUMN_TITLES = /^\S.*\s+(fresh\s+cached\s+output\s+)?total\s+share\s+duration$/;
-const BAR_CELLS = /[█▓░]/g;
+// On a narrow terminal the input and output columns give way and the tokens processed title is cut.
+const COLUMN_TITLES = /^\S.*\s+(input\s+output\s+tokens processed|toke…)\s+share\s+duration$/;
+const BAR_CELLS = /[█░]/g;
 
 /** Runs the metrics report, answering the picker with each answer, then Quit; returns everything on stdout. */
 async function stdoutPicking(
@@ -235,7 +236,7 @@ describe('runMetrics: run statistics', () => {
 
     const stdout = await stdoutPicking([]);
 
-    const statistics = stdout.split('Token trend')[0] ?? '';
+    const statistics = stdout.split('Tokens processed per finished run')[0] ?? '';
     expect(statistics).toMatch(/#130\b.*\s12m$/m);
   });
 
@@ -256,7 +257,7 @@ describe('runMetrics: run statistics', () => {
 
     const stdout = await stdoutPicking([]);
 
-    const statistics = (stdout.split('Token trend')[0] ?? '').split('\n');
+    const statistics = (stdout.split('Tokens processed per finished run')[0] ?? '').split('\n');
     const rows = statistics.filter((line) => /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}\s/.test(line));
     expect(statistics[statistics.indexOf(rows[0] ?? '') - 1]).toBe('Every run, newest first');
     expect(rows.map((row) => row.split(/\s+/).slice(2))).toEqual([
@@ -399,6 +400,17 @@ describe('formatDuration', () => {
     expect(formatDuration(-1)).toBe('-');
     expect(formatDuration(Number.NaN)).toBe('-');
     expect(formatDuration(Number.POSITIVE_INFINITY)).toBe('-');
+  });
+});
+
+describe('bar', () => {
+  it('draws input then output in two parts, the cached tokens counted as input', () => {
+    expect(bar({ fresh: 2, cached: 3, output: 5 }, 10, 10)).toBe('█████░░░░░');
+  });
+
+  it('scales the two parts to the largest tokens and draws no cached part', () => {
+    expect(bar({ fresh: 100, cached: 200, output: 100 }, 800, 8)).toBe('███░');
+    expect(bar({ fresh: 0, cached: 600, output: 0 }, 600, 6)).toBe('██████');
   });
 });
 
@@ -629,8 +641,8 @@ describe('runMetrics: issue picker', () => {
       { settingsPathOf: (root) => path.join(root, '.yaawn', 'yaawn-settings.json'), brandColor: '#000000', reviewPerspectives },
     );
 
-    expect(names.find((name) => name.includes('#150'))).toMatch(/\s3k\s+1h 05m$/);
-    expect(names.find((name) => name.includes('#151'))).toMatch(/\s1k\s+-$/);
+    expect(names.find((name) => name.includes('#150'))).toMatch(/\s3k tokens processed\s+1h 05m$/);
+    expect(names.find((name) => name.includes('#151'))).toMatch(/\s1k tokens processed\s+-$/);
   });
 
   it('prints no clear before the first pick', async () => {
@@ -645,25 +657,25 @@ describe('runMetrics: issue details', () => {
   it('merges a session label across done, failed and stopped runs, main agent and subagents added', async () => {
     const { cells: lines } = await detailsOf('#106');
 
-    expect(lines).toContainEqual(expect.stringMatching(/^\s+plan step 1\s+2\.1k\s+1\.6k\s+300\s+4k\s+80%\s+-$/));
+    expect(lines).toContainEqual(expect.stringMatching(/^\s+plan step 1\s+3\.7k\s+300\s+4k\s+80%\s+-$/));
   });
 
   it('lists the non-empty stages in order with their subtotals and shares', async () => {
     const { cells: lines } = await detailsOf('#106');
 
     expect(lines.filter((line) => /^ {2}\S/.test(line))).toEqual([
-      expect.stringMatching(/^ {2}implement\s+2\.1k\s+1\.6k\s+300\s+4k\s+80%\s+-$/),
+      expect.stringMatching(/^ {2}implement\s+3\.7k\s+300\s+4k\s+80%\s+-$/),
       expect.stringMatching(/^ {2}summarize\s+no data\s+-$/),
-      expect.stringMatching(/^ {2}review\s+450\s+0\s+50\s+500\s+10%\s+-$/),
-      expect.stringMatching(/^ {2}fix\s+450\s+0\s+50\s+500\s+10%\s+-$/),
+      expect.stringMatching(/^ {2}review\s+450\s+50\s+500\s+10%\s+-$/),
+      expect.stringMatching(/^ {2}fix\s+450\s+50\s+500\s+10%\s+-$/),
     ]);
-    expect(lines.at(-1)).toMatch(/^total\s+3k\s+1\.6k\s+400\s+5k\b/);
+    expect(lines.at(-1)).toMatch(/^total\s+4\.6k\s+400\s+5k\b/);
   });
 
   it('marks a label partial when only some runs holding it have usage', async () => {
     const { cells: lines } = await detailsOf('#106');
 
-    expect(lines).toContainEqual(expect.stringMatching(/^\s+review 1\s+partial\s+450\s+0\s+50\s+500\s+10%\s+-$/));
+    expect(lines).toContainEqual(expect.stringMatching(/^\s+review 1\s+partial\s+450\s+50\s+500\s+10%\s+-$/));
   });
 
   it('shows no data for labels without usage in any run and keeps them as rows', async () => {
@@ -678,7 +690,7 @@ describe('runMetrics: issue details', () => {
   it('names the fix session in plain words', async () => {
     const { cells: lines } = await detailsOf('#106');
 
-    expect(lines).toContainEqual(expect.stringMatching(/^\s+fix blocking findings\s+450\s+0\s+50\s+500\s+10%\s+-$/));
+    expect(lines).toContainEqual(expect.stringMatching(/^\s+fix blocking findings\s+450\s+50\s+500\s+10%\s+-$/));
   });
 
   it("shows a codex run's usage, its retried sessions added to the session they retried", async () => {
@@ -701,10 +713,10 @@ describe('runMetrics: issue details', () => {
 
     expect(header).toContain('Agents: codex');
     expect(lines.filter((line) => /^ {2}\S/.test(line))).toEqual([
-      expect.stringMatching(/^ {2}implement\s+1\.6k\s+1\.4k\s+300\s+3\.3k\s+87%\s+-$/),
-      expect.stringMatching(/^ {2}review\s+450\s+0\s+50\s+500\s+13%\s+-$/),
+      expect.stringMatching(/^ {2}implement\s+3k\s+300\s+3\.3k\s+87%\s+-$/),
+      expect.stringMatching(/^ {2}review\s+450\s+50\s+500\s+13%\s+-$/),
     ]);
-    expect(lines).toContainEqual(expect.stringMatching(/^ {4}plan step 1\s+1\.6k\s+1\.4k\s+300\s+3\.3k\s+87%\s+-$/));
+    expect(lines).toContainEqual(expect.stringMatching(/^ {4}plan step 1\s+3k\s+300\s+3\.3k\s+87%\s+-$/));
     expect(lines.join('\n')).not.toContain('retry');
   });
 
@@ -739,13 +751,29 @@ describe('runMetrics: issue details', () => {
       expect.stringMatching(/^refine\s+no data\s+-$/),
       expect.stringMatching(/^design\s+no data\s+-$/),
       expect.stringMatching(/^document\s+no data\s+-$/),
-      expect.stringMatching(/^implement\s+150\s+0\s+50\s+200\s+100%\s+-$/),
-      expect.stringMatching(/^ {2}other\s+150\s+0\s+50\s+200\s+100%\s+-$/),
-      expect.stringMatching(/^ {4}my red label\s+100\s+0\s+0\s+100\s+50%\s+-$/),
-      expect.stringMatching(/^ {4}unnamed\s+50\s+0\s+50\s+100\s+50%\s+-$/),
+      expect.stringMatching(/^implement\s+150\s+50\s+200\s+100%\s+-$/),
+      expect.stringMatching(/^ {2}other\s+150\s+50\s+200\s+100%\s+-$/),
+      expect.stringMatching(/^ {4}my red label\s+100\s+0\s+100\s+50%\s+-$/),
+      expect.stringMatching(/^ {4}unnamed\s+50\s+50\s+100\s+50%\s+-$/),
       expect.stringMatching(/^verify\s+no data\s+-$/),
-      expect.stringMatching(/^total\s+150\s+0\s+50\s+200\b/),
+      expect.stringMatching(/^total\s+150\s+50\s+200\b/),
     ]);
+  });
+
+  it('merges fresh and cached tokens into one input column under input, output, tokens processed, share and duration', async () => {
+    await writeLog([
+      runLine(150, 'done', '2026-11-07T12:00:00.000Z', [session('overnight-session-1', 1000, 600, 200)]),
+    ]);
+
+    const { stdout, cells: lines } = await detailsOf('#150');
+
+    const screen = stdout.split(CLEAR_SCREEN).at(-1)?.split('\n') ?? [];
+    expect(screen).toContainEqual(
+      expect.stringMatching(/^stage \/ session\s+input\s+output\s+tokens processed\s+share\s+duration$/),
+    );
+    expect(screen.join('\n')).not.toMatch(/\b(fresh|cached)\b/);
+    expect(lines).toContainEqual(expect.stringMatching(/^ {4}plan step 1\s+1k\s+200\s+1\.2k\s+100%\s+-$/));
+    expect(lines.at(-1)).toMatch(/^total\s+1k\s+200\s+1\.2k\s+-$/);
   });
 
   it('shows no data totals for an issue without any usage', async () => {
@@ -761,7 +789,7 @@ describe('runMetrics: issue details', () => {
       `Runs from ${localDate('2026-11-01T12:00:00.000Z')} to ${localDate('2026-11-05T12:00:00.000Z')}: 1 done, 1 failed, 1 stopped`,
       `  ${localDate('2026-11-03T12:00:00.000Z')}  -  cause not recorded`,
       'Agents: retired-agent, claude red, unknown',
-      '█ fresh  ▓ cached  ░ output',
+      '█ input  ░ output',
     ]);
   });
 
@@ -773,18 +801,18 @@ describe('runMetrics: issue details', () => {
     }
     expect(lines).toContainEqual(expect.stringMatching(/^ {4}a-v…\s+100\s+0%\s+-$/));
     // The duration column and the session indent narrow the name, so "plan step 1" is cut to "pla…" here.
-    expect(lines).toContainEqual(expect.stringMatching(/^ {4}pla…\s+█+▓+░+\s+1\.3M\s+100%\s+-$/));
+    expect(lines).toContainEqual(expect.stringMatching(/^ {4}pla…\s+█+░+\s+1\.3M\s+100%\s+-$/));
   });
 
-  it('draws a stacked fresh, cached and output bar on every stage and session row with usage, the largest filling the bar', async () => {
+  it('draws a two-part input and output bar on every stage and session row with usage, the largest filling the bar', async () => {
     const { lines } = await detailsOf('#106');
 
     const barOf = (name: string): string => {
       const line = lines.find((row) => row.startsWith(`${name} `)) ?? '';
       return line.match(/[█▓░]+/)?.[0] ?? '';
     };
-    expect(barOf('implement')).toMatch(/^█+▓+░+$/);
-    expect(barOf('  implement')).toMatch(/^█+▓+░+$/);
+    expect(barOf('implement')).toMatch(/^█+░+$/);
+    expect(barOf('  implement')).toMatch(/^█+░+$/);
     expect(barOf('  implement').length).toBeLessThan(barOf('implement').length);
     expect(barOf('    plan step 1')).toBe(barOf('  implement'));
     expect(barOf('  review')).toMatch(/^█+░*$/);
@@ -818,10 +846,10 @@ describe('runMetrics: issue details', () => {
     /** The colour code that opens the row's bar, checked to be closed right after the bar. */
     const barColour = (name: string): string => {
       const row = rowOf(name);
-      const start = row.search(/[█▓░]/);
+      const start = row.search(/[█░]/);
       const code = row.slice(row.lastIndexOf('\u001b[', start), start);
       expect(start).toBeGreaterThan(0);
-      expect(row.slice(start).replace(/^[█▓░]+/, '').startsWith('\u001b[39m')).toBe(true);
+      expect(row.slice(start).replace(/^[█░]+/, '').startsWith('\u001b[39m')).toBe(true);
       return code;
     };
     const brand = '\u001b[38;2;0;0;0m';
@@ -833,7 +861,7 @@ describe('runMetrics: issue details', () => {
     for (const stage of ['implement', 'summarize']) {
       expect(barColour(stage)).toBe(brand);
     }
-    expect(rowOf('fix')).not.toMatch(/[█▓░]/);
+    expect(rowOf('fix')).not.toMatch(/[█░]/);
   });
 
   it('shows the summed duration after share on session, stage subtotal and totals rows, - without any, also when narrow', async () => {
@@ -859,16 +887,16 @@ describe('runMetrics: issue details', () => {
       expect.stringMatching(/^refine\s+no data\s+-$/),
       expect.stringMatching(/^design\s+no data\s+-$/),
       expect.stringMatching(/^document\s+no data\s+-$/),
-      expect.stringMatching(/^implement\s+5k\s+0\s+0\s+5k\s+100%\s+1h 07m$/),
-      expect.stringMatching(/^ {2}implement\s+4k\s+0\s+0\s+4k\s+80%\s+1h 05m$/),
-      expect.stringMatching(/^ {4}plan step 1\s+3k\s+0\s+0\s+3k\s+60%\s+1h 05m$/),
-      expect.stringMatching(/^ {4}plan step 2\s+1k\s+0\s+0\s+1k\s+20%\s+-$/),
+      expect.stringMatching(/^implement\s+5k\s+0\s+5k\s+100%\s+1h 07m$/),
+      expect.stringMatching(/^ {2}implement\s+4k\s+0\s+4k\s+80%\s+1h 05m$/),
+      expect.stringMatching(/^ {4}plan step 1\s+3k\s+0\s+3k\s+60%\s+1h 05m$/),
+      expect.stringMatching(/^ {4}plan step 2\s+1k\s+0\s+1k\s+20%\s+-$/),
       expect.stringMatching(/^ {2}summarize\s+no data\s+42s$/),
       expect.stringMatching(/^ {4}summary\s+no data\s+42s$/),
-      expect.stringMatching(/^ {2}review\s+1k\s+0\s+0\s+1k\s+20%\s+2m$/),
-      expect.stringMatching(/^ {4}review 1\s+1k\s+0\s+0\s+1k\s+20%\s+2m$/),
+      expect.stringMatching(/^ {2}review\s+1k\s+0\s+1k\s+20%\s+2m$/),
+      expect.stringMatching(/^ {4}review 1\s+1k\s+0\s+1k\s+20%\s+2m$/),
       expect.stringMatching(/^verify\s+no data\s+-$/),
-      expect.stringMatching(/^total\s+5k\s+0\s+0\s+5k\s+1h 07m$/),
+      expect.stringMatching(/^total\s+5k\s+0\s+5k\s+1h 07m$/),
     ]);
     const narrow = await detailsOf('#160', 40);
     for (const line of [...narrow.header, ...narrow.lines]) {
@@ -932,16 +960,16 @@ describe('runMetrics: issue details steps', () => {
 
     expect(lines).toEqual([
       expect.stringMatching(/^refine\s+no data\s+-$/),
-      expect.stringMatching(/^design\s+500\s+0\s+0\s+500\s+17%\s+1m$/),
-      expect.stringMatching(runRow('design', '2026-11-02T12:00:00.000Z', '500\\s+0\\s+0\\s+500\\s+17%\\s+1m')),
+      expect.stringMatching(/^design\s+500\s+0\s+500\s+17%\s+1m$/),
+      expect.stringMatching(runRow('design', '2026-11-02T12:00:00.000Z', '500\\s+0\\s+500\\s+17%\\s+1m')),
       expect.stringMatching(/^document\s+no data\s+-$/),
-      expect.stringMatching(/^implement\s+2k\s+0\s+0\s+2k\s+67%\s+20m$/),
-      expect.stringMatching(/^ {2}implement\s+2k\s+0\s+0\s+2k\s+67%\s+20m$/),
-      expect.stringMatching(/^ {4}plan step 1\s+1k\s+0\s+0\s+1k\s+33%\s+10m$/),
-      expect.stringMatching(/^ {4}plan step 2\s+1k\s+0\s+0\s+1k\s+33%\s+10m$/),
-      expect.stringMatching(/^verify\s+400\s+0\s+100\s+500\s+17%\s+2m$/),
-      expect.stringMatching(runRow('verify', '2026-11-05T12:00:00.000Z', '400\\s+0\\s+100\\s+500\\s+17%\\s+2m')),
-      expect.stringMatching(/^total\s+2\.9k\s+0\s+100\s+3k\s+23m$/),
+      expect.stringMatching(/^implement\s+2k\s+0\s+2k\s+67%\s+20m$/),
+      expect.stringMatching(/^ {2}implement\s+2k\s+0\s+2k\s+67%\s+20m$/),
+      expect.stringMatching(/^ {4}plan step 1\s+1k\s+0\s+1k\s+33%\s+10m$/),
+      expect.stringMatching(/^ {4}plan step 2\s+1k\s+0\s+1k\s+33%\s+10m$/),
+      expect.stringMatching(/^verify\s+400\s+100\s+500\s+17%\s+2m$/),
+      expect.stringMatching(runRow('verify', '2026-11-05T12:00:00.000Z', '400\\s+100\\s+500\\s+17%\\s+2m')),
+      expect.stringMatching(/^total\s+2\.9k\s+100\s+3k\s+23m$/),
     ]);
   });
 
@@ -956,9 +984,9 @@ describe('runMetrics: issue details steps', () => {
 
     const design = lines.findIndex((line) => /^design\s/.test(line));
     expect(lines.slice(design, design + 4)).toEqual([
-      expect.stringMatching(/^design\s+400\s+0\s+40\s+440\s+44%\s+3m$/),
-      expect.stringMatching(runRow('design', '2026-11-02T12:00:00.000Z', '100\\s+0\\s+10\\s+110\\s+11%\\s+1m')),
-      expect.stringMatching(runRow('design', '2026-11-03T12:00:00.000Z', '300\\s+0\\s+30\\s+330\\s+33%\\s+2m')),
+      expect.stringMatching(/^design\s+400\s+40\s+440\s+44%\s+3m$/),
+      expect.stringMatching(runRow('design', '2026-11-02T12:00:00.000Z', '100\\s+10\\s+110\\s+11%\\s+1m')),
+      expect.stringMatching(runRow('design', '2026-11-03T12:00:00.000Z', '300\\s+30\\s+330\\s+33%\\s+2m')),
       expect.stringMatching(/^document\s+no data\s+-$/),
     ]);
   });
@@ -974,14 +1002,14 @@ describe('runMetrics: issue details steps', () => {
 
     expect(lines.filter((line) => !/^ {4}/.test(line))).toEqual([
       expect.stringMatching(/^refine\s+no data\s+-$/),
-      expect.stringMatching(/^design\s+500\s+0\s+0\s+500\s+50%\s+1m$/),
-      expect.stringMatching(runRow('design', '2026-11-02T12:00:00.000Z', '500\\s+0\\s+0\\s+500\\s+50%\\s+1m')),
+      expect.stringMatching(/^design\s+500\s+0\s+500\s+50%\s+1m$/),
+      expect.stringMatching(runRow('design', '2026-11-02T12:00:00.000Z', '500\\s+0\\s+500\\s+50%\\s+1m')),
       expect.stringMatching(/^document\s+no data\s+-$/),
-      expect.stringMatching(/^implement\s+500\s+0\s+0\s+500\s+50%\s+-$/),
-      expect.stringMatching(/^ {2}implement\s+500\s+0\s+0\s+500\s+50%\s+-$/),
+      expect.stringMatching(/^implement\s+500\s+0\s+500\s+50%\s+-$/),
+      expect.stringMatching(/^ {2}implement\s+500\s+0\s+500\s+50%\s+-$/),
       expect.stringMatching(/^verify\s+no data\s+1m$/),
       expect.stringMatching(runRow('verify', '2026-11-05T12:00:00.000Z', 'no data\\s+1m')),
-      expect.stringMatching(/^total\s+1k\s+0\s+0\s+1k\s/),
+      expect.stringMatching(/^total\s+1k\s+0\s+1k\s/),
     ]);
   });
 
@@ -1016,9 +1044,9 @@ describe('runMetrics: issue details steps', () => {
       expect.stringMatching(/^refine\s+no data\s+-$/),
       expect.stringMatching(/^design\s+no data\s+-$/),
       expect.stringMatching(/^document\s+no data\s+-$/),
-      expect.stringMatching(/^implement\s+1k\s+0\s+0\s+1k\s+100%\s+-$/),
+      expect.stringMatching(/^implement\s+1k\s+0\s+1k\s+100%\s+-$/),
       expect.stringMatching(/^verify\s+no data\s+-$/),
-      expect.stringMatching(/^total\s+1k\s+0\s+0\s+1k\s+-$/),
+      expect.stringMatching(/^total\s+1k\s+0\s+1k\s+-$/),
     ]);
   });
 
@@ -1036,15 +1064,15 @@ describe('runMetrics: issue details steps', () => {
     const { cells: lines } = await detailsOf('#174');
 
     expect(lines.filter((line) => line.startsWith('  '))).toEqual([
-      expect.stringMatching(/^ {2}implement\s+1k\s+0\s+0\s+1k\s+25%\s+-$/),
-      expect.stringMatching(/^ {4}plan step 1\s+1k\s+0\s+0\s+1k\s+25%\s+-$/),
-      expect.stringMatching(/^ {2}fix\s+500\s+0\s+0\s+500\s+13%\s+-$/),
-      expect.stringMatching(/^ {4}fix blocking findings\s+500\s+0\s+0\s+500\s+13%\s+-$/),
-      expect.stringMatching(/^ {2}verify\s+1\.5k\s+0\s+0\s+1\.5k\s+38%\s+-$/),
-      expect.stringMatching(/^ {4}verification fix 1\s+1k\s+0\s+0\s+1k\s+25%\s+-$/),
-      expect.stringMatching(/^ {4}verification fix 2\s+500\s+0\s+0\s+500\s+13%\s+-$/),
-      expect.stringMatching(/^ {2}other\s+1k\s+0\s+0\s+1k\s+25%\s+-$/),
-      expect.stringMatching(/^ {4}some-other-label\s+1k\s+0\s+0\s+1k\s+25%\s+-$/),
+      expect.stringMatching(/^ {2}implement\s+1k\s+0\s+1k\s+25%\s+-$/),
+      expect.stringMatching(/^ {4}plan step 1\s+1k\s+0\s+1k\s+25%\s+-$/),
+      expect.stringMatching(/^ {2}fix\s+500\s+0\s+500\s+13%\s+-$/),
+      expect.stringMatching(/^ {4}fix blocking findings\s+500\s+0\s+500\s+13%\s+-$/),
+      expect.stringMatching(/^ {2}verify\s+1\.5k\s+0\s+1\.5k\s+38%\s+-$/),
+      expect.stringMatching(/^ {4}verification fix 1\s+1k\s+0\s+1k\s+25%\s+-$/),
+      expect.stringMatching(/^ {4}verification fix 2\s+500\s+0\s+500\s+13%\s+-$/),
+      expect.stringMatching(/^ {2}other\s+1k\s+0\s+1k\s+25%\s+-$/),
+      expect.stringMatching(/^ {4}some-other-label\s+1k\s+0\s+1k\s+25%\s+-$/),
     ]);
   });
 });
@@ -1302,10 +1330,10 @@ describe('runMetrics: aggregated outcomes', () => {
     const { title, rows } = await aggregatedOutcomes();
 
     expect(title).toBe(messages.metricsAggregatesTitleLogged);
-    expect(rows).toContainEqual(['Token cost per resolved issue: 2k (2 resolved issues)']);
+    expect(rows).toContainEqual(['Tokens processed per resolved issue: 2k (2 resolved issues)']);
     const valueRows = rows.slice(rows.findIndex((row) => row[0] === 'value class'));
     expect(valueRows.slice(0, 5)).toEqual([
-      ['value class', 'open', 'backlog', 'tokens', 'effort', 'cycle time (median)'],
+      ['value class', 'open', 'backlog', 'tokens processed', 'effort', 'cycle time (median)'],
       ['Commercial', '1', '33%', '2k', '40%', '48h 00m'],
       ['Efficiency', '0', '0%', '3k', '60%', '12h 00m'],
       ['Market', '1', '33%', '0', '0%', '-'],
@@ -1318,12 +1346,48 @@ describe('runMetrics: aggregated outcomes', () => {
 
     const typeRows = rows.slice(rows.findIndex((row) => row[0] === 'work-item type'));
     expect(typeRows).toEqual([
-      ['work-item type', 'issues', 'merged', 'deployed', 'PR open', 'closed', 'no PR', 'tokens'],
+      ['work-item type', 'issues', 'merged', 'deployed', 'PR open', 'closed', 'no PR', 'tokens processed'],
       ['Story', '2', '1', '0', '1', '0', '0', '2k'],
       ['Bug', '1', '1', '1', '0', '0', '0', '3k'],
       ['Spike', '1', '0', '0', '0', '0', '1', '0'],
       ['no type', '1', '0', '0', '0', '0', '1', '0'],
     ]);
+  });
+
+  /** The work-item table at 80 columns with a recorded pull request of unknown state: its lines as printed. */
+  async function workItemTableAt80WithUnknownState(): Promise<string[]> {
+    await writeLog([
+      ...AGGREGATE_LINES,
+      outcomeLine(208, '2026-11-05T00:00:00.000Z', 'issue', { createdAt: '2026-11-05T00:00:00.000Z', labels: ['Yaawn: Story'] }),
+      stepRun(208, '2026-11-06T00:00:00.000Z', 1_234_567),
+      outcomeLine(208, '2026-11-07T00:00:00.000Z', 'pr', { number: 58 }),
+    ]);
+    const reportLines = ((await stdoutPicking([], 80)).split(CLEAR_SCREEN)[0] ?? '').split('\n');
+    const start = reportLines.findIndex((line) => /\s{2}issues\s{2}.*\s{2}unknown\s{2}/.test(line));
+    expect(start).toBeGreaterThanOrEqual(0);
+    const end = reportLines.findIndex((line, index) => index > start && line.trim() === '');
+    return reportLines.slice(start, end === -1 ? undefined : end);
+  }
+
+  it('shows the unknown column and the full tokens processed title in the work-item table at 80 columns', async () => {
+    const typeTable = await workItemTableAt80WithUnknownState();
+
+    expect(typeTable[0]?.trim().split(/\s{2,}/).slice(1)).toEqual([
+      'issues',
+      'merged',
+      'deployed',
+      'PR open',
+      'closed',
+      'no PR',
+      'unknown',
+      'tokens processed',
+    ]);
+  });
+
+  it('fits every line of the work-item table into 80 columns when a pull request has an unknown state', async () => {
+    const typeTable = await workItemTableAt80WithUnknownState();
+
+    expect(typeTable.filter((line) => Array.from(line).length > 80)).toEqual([]);
   });
 
   it("folds an issue's lines in log order: a reopened issue counts as open, a removed value label as no value class", async () => {
@@ -1340,7 +1404,7 @@ describe('runMetrics: aggregated outcomes', () => {
 
     const valueRows = rows.slice(rows.findIndex((row) => row[0] === 'value class'));
     expect(valueRows.slice(0, 2)).toEqual([
-      ['value class', 'open', 'backlog', 'tokens', 'effort', 'cycle time (median)'],
+      ['value class', 'open', 'backlog', 'tokens processed', 'effort', 'cycle time (median)'],
       ['no value class', '1', '100%', '1k', '100%', '-'],
     ]);
   });
@@ -1362,7 +1426,7 @@ describe('runMetrics: aggregated outcomes', () => {
       merged(214, 64),
     ]);
 
-    expect(rows).toContainEqual(['Token cost per resolved issue: 1k (partial: 1 of 4 resolved issues with complete usage)']);
+    expect(rows).toContainEqual(['Tokens processed per resolved issue: 1k (partial: 1 of 4 resolved issues with complete usage)']);
   });
 
   it('shows no data for the cost when no resolved issue has complete usage', async () => {
@@ -1371,7 +1435,7 @@ describe('runMetrics: aggregated outcomes', () => {
       outcomeLine(215, '2026-11-03T00:00:00.000Z', 'pr', { number: 65, state: 'merged' }),
     ]);
 
-    expect(rows).toContainEqual(['Token cost per resolved issue: no data (none of 1 resolved issues has complete usage)']);
+    expect(rows).toContainEqual(['Tokens processed per resolved issue: no data (none of 1 resolved issues has complete usage)']);
   });
 
   it("takes the open backlog from GitHub's open issues when gh lists them", async () => {

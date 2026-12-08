@@ -1,0 +1,1 @@
+Accessibility review complete: no findings. The report is at [yaawn-197-review-accessibility-c1-1.md](/Users/markusfalk/Projekte/yaawn/yaawn-197-run-results-show-how-much-of-the-context/.yaawn/plans/yaawn-197-review-accessibility-c1-1.md).

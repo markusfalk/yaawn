@@ -130,7 +130,9 @@ const fixSessionWith = (
   };
 };
 
-describe('verifyTarget fix loop', () => {
+// Each test runs the verification commands and up to several repair
+// sessions with real git and shell processes, so it takes seconds.
+describe('verifyTarget fix loop', { timeout: 30_000 }, () => {
   let dir: string;
   let previousCwd: string;
   let tail: string[];

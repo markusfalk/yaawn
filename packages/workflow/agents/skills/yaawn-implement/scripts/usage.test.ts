@@ -15,6 +15,7 @@ import type { TokenCount } from '../../../lib/yaawn-tokens.js';
 import {
   claudeUsage,
   readSessionUsage,
+  usageLine,
   vibeUsage,
   watchResultEvent,
 } from './usage.js';
@@ -63,6 +64,23 @@ const tokens = (
   cachedTokens: number,
   outputTokens: number,
 ): TokenCount => ({ inputTokens, cachedTokens, outputTokens });
+
+describe('usageLine', () => {
+  it('sums the sessions as tokens processed: input and output, no cached part', () => {
+    expect(
+      usageLine([
+        { allAgents: tokens(21_000_000, 20_000_000, 100_000) },
+        null,
+        { mainAgent: tokens(700_000, 500_000, 60_000), subagents: tokens(100_000, 0, 1_200) },
+      ]),
+    ).toBe('21.8M input, 161.2K output');
+  });
+
+  it('reads no usage reported when no session reported usage, and null when none ran', () => {
+    expect(usageLine([null])).toBe('no usage reported');
+    expect(usageLine([])).toBeNull();
+  });
+});
 
 describe('claudeUsage', () => {
   it('takes the main agent from usage and the subagents from the rest of modelUsage', () => {

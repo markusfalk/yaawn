@@ -11,6 +11,7 @@ import {
   agentCli,
   agentToolFailure,
   failedStageFields,
+  readContextLimit,
   readLaneTimeouts,
   readReviewSettings,
   readStageAgents,
@@ -696,6 +697,46 @@ describe('readLaneTimeouts', () => {
       warnings: [
         'sessionTimeoutMinutes in .yaawn/yaawn-settings.json is not a whole number of minutes from 1 to 35791 (got "two hours") — using the default of 120 min',
       ],
+    });
+  });
+});
+
+describe('readContextLimit', () => {
+  afterEach(() => {
+    settings.text = null;
+  });
+
+  it('reads the context limit from the settings', () => {
+    settings.text = JSON.stringify({ contextLimitTokens: 200_000 });
+
+    expect(readContextLimit()).toEqual({ limit: 200_000 });
+  });
+
+  it('uses 120,000 tokens without a warning when the settings set no limit', () => {
+    expect(readContextLimit()).toEqual({ limit: 120_000 });
+  });
+
+  it.each([
+    ['a string', '"abc"', '"abc"'],
+    ['zero', '0', '0'],
+    ['a negative number', '-5', '-5'],
+    ['a fraction', '1.5', '1.5'],
+  ])('falls back to 120,000 tokens with one warning when the limit is %s', (_case, value, shown) => {
+    settings.text = `{"contextLimitTokens": ${value}}`;
+
+    expect(readContextLimit()).toEqual({
+      limit: 120_000,
+      warning: `contextLimitTokens in .yaawn/yaawn-settings.json is not a whole number of tokens from 1 (got ${shown}) — using the default of 120000`,
+    });
+  });
+
+  it('falls back to 120,000 tokens with one warning naming the setting when the settings cannot be read', () => {
+    settings.text = '{not json';
+
+    expect(readContextLimit()).toEqual({
+      limit: 120_000,
+      warning:
+        'contextLimitTokens in .yaawn/yaawn-settings.json could not be read — using the default of 120000',
     });
   });
 });
