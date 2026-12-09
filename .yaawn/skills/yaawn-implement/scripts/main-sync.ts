@@ -19,6 +19,10 @@ import { withoutControlCharacters } from '../../../lib/yaawn-step-push.js';
 import { filesToChange } from './groups.js';
 import { putBack, readSavedFile } from './guarded-repair.js';
 import {
+  InstalledPayloadWatch,
+  recordInstalledChecks,
+} from './installed-changes.js';
+import {
   type RepairSnapshot,
   checkRepair,
   restoreRepairSnapshot,
@@ -71,6 +75,13 @@ export const laneConflictReason =
 interface SavedStageFile {
   file: string;
   content: string | null;
+}
+
+// Taken before a conflict session: the guard's snapshot and the installed
+// yaawn file watch, which also sees ignored installed files.
+interface ConflictSnapshots {
+  snapshot: RepairSnapshot;
+  watch: InstalledPayloadWatch;
 }
 
 // What the run itself writes while a conflict session runs (transcripts,
@@ -243,9 +254,13 @@ export class BehindMainCheck {
       content: readSavedFile(file),
     }));
     const snapshot = takeRepairSnapshot();
+    const watch = InstalledPayloadWatch.start(`${this.stage} conflict`);
     let problem: string | null;
     try {
-      problem = await this.resolveInSession(spec, session, lane, conflict, snapshot);
+      problem = await this.resolveInSession(spec, session, lane, conflict, {
+        snapshot,
+        watch,
+      });
     } catch (error) {
       problem = this.oneLine(errorMessage(error));
     }
@@ -259,7 +274,7 @@ export class BehindMainCheck {
     session: number,
     lane: MainMergeLane,
     conflict: MainMergeConflict,
-    snapshot: RepairSnapshot,
+    { snapshot, watch }: ConflictSnapshots,
   ): Promise<string | null> {
     const code = await runSession(spec, this.tail, this.handle);
     recordExitCode(code, `${spec.label} session`, this.tail);
@@ -272,9 +287,15 @@ export class BehindMainCheck {
     if (guard.undone)
       return `the conflict session was undone: it ${guard.violations.join('; ')}`;
     if (code === null) return 'the conflict session did not complete';
-    return resolutionProblem(
+    // Read while MERGE_HEAD still names main's side; kept only once the
+    // merge is committed, since an undone session leaves nothing changed.
+    const installed = watch.finishConflict('MERGE_HEAD');
+    const problem = resolutionProblem(
       commitResolvedMerge(lane, conflict, this.isRunFile),
     );
+    if (problem === null)
+      recordInstalledChecks(this.handle, this.target, installed);
+    return problem;
   }
 
   // Puts the worktree, the real index (unmerged entries included), and the

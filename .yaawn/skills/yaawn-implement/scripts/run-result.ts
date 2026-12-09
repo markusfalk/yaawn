@@ -10,10 +10,13 @@ import {
 } from './agent.js';
 import { type RecordedCause, UNKNOWN_CAUSE } from './failure-causes.js';
 import { filesToChange } from './groups.js';
+import type { InstalledCheck } from './installed-changes.js';
 import { prototypeNote } from './lanes.js';
+import { isInstalledPayloadPath } from '../../../lib/yaawn-paths.js';
 import type { LaneFailure } from './metrics.js';
 import { plainText } from './result-text.js';
 import {
+  type YaawnDefect,
   maxSessionFileBytes,
   readSessionFile,
   summaryPath,
@@ -40,6 +43,11 @@ export type TargetResultOptions = {
   laneSessions?: StageSession[];
   progress?: StageProgress;
   outOfIssue?: string[];
+  // The defects in installed yaawn files the target's repairs reported.
+  yaawnDefects?: readonly YaawnDefect[];
+  // The installed yaawn files the target's sessions changed, and the
+  // sessions whose check was skipped.
+  installedChanges?: readonly InstalledCheck[];
   // A prototype target ends with the prototype note.
   prototype?: boolean;
   // What blocked a failed target, or skipped it after an outside cause.
@@ -109,21 +117,31 @@ function fileLists(names: string[]): string[] {
   return [...packed, ...long.flatMap(nameParts)];
 }
 
+const namesAnyPath = (text: string, names: string[]): boolean =>
+  names.some((name) => namesPath(plainText(text), name));
+
 // One line per out-of-issue line of the repair's verdict, plus lines naming
 // the files it changed outside the plan's Files to Change that no shown
-// verdict line names — nothing out of scope goes unnamed.
+// verdict line names — nothing out of scope goes unnamed. An installed yaawn
+// file is no repair outside the issue: the result lists it on its own, so a
+// verdict line naming an installed file the repair changed is left out too.
 export function outOfIssueLines(
   { changed, outOfIssue }: RepairChanges,
   allowedFiles: string[],
 ): string[] {
+  const changedInstalledNames = changed
+    .filter(isInstalledPayloadPath)
+    .map(plainText);
   const verdictLines = outOfIssue
     .filter((text) => plainText(text) !== '')
+    .filter((text) => !namesAnyPath(text, changedInstalledNames))
     .map(outOfIssueLine);
   const shownTexts = verdictLines.map((line) =>
     line.slice(outOfIssueLead.length),
   );
   const unnamed = changed
     .filter((file) => !isListed(file, allowedFiles))
+    .filter((file) => !isInstalledPayloadPath(file))
     .map(plainText)
     .filter(
       (name) =>
@@ -152,6 +170,49 @@ function outOfIssueBlock(lines: string[]): string | null {
   const distinct = [...new Set(lines)];
   if (distinct.length === 0) return null;
   return distinct.map((line) => `- ${line}`).join('\n');
+}
+
+// Adds one repair's counted yaawn defects to its target's defects for the
+// result.
+export function recordYaawnDefects(
+  handle: SessionHandle,
+  target: Issue,
+  defects: readonly YaawnDefect[],
+): void {
+  if (defects.length === 0) return;
+  const recorded = handle.yaawnDefects.get(target.number) ?? [];
+  handle.yaawnDefects.set(target.number, [...recorded, ...defects]);
+}
+
+// File and symptom are agent text: plain text keeps a backtick or a line
+// break from breaking out of the code span or the bullet.
+const yaawnDefectBullet = ({ file, symptom }: YaawnDefect): string =>
+  `- \`${plainText(file)}\` — ${plainText(symptom)}`;
+
+// Each distinct defect once, one bullet each — on a done target too, since a
+// non-blocking defect still needs reporting to yaawn.
+function yaawnDefectsBlock(defects: readonly YaawnDefect[]): string | null {
+  const bullets = [...new Set(defects.map(yaawnDefectBullet))];
+  if (bullets.length === 0) return null;
+  return ['**yaawn defects:**', ...bullets].join('\n');
+}
+
+const maxUncheckedReasonLength = 200;
+
+// File and reason are agent or git text: shown as plain text.
+function installedCheckBullet(check: InstalledCheck): string {
+  if (check.kind === 'changed')
+    return `- \`${plainText(check.file)}\` — ${check.stage}`;
+  const reason = plainText(check.reason).slice(0, maxUncheckedReasonLength);
+  return `- ${check.stage} session not checked for installed yaawn file changes: ${reason}`;
+}
+
+// Each file once per stage that changed it, and each skipped check once —
+// on a done target too: the rule block failed to hold in that stage.
+function installedChangesBlock(checks: readonly InstalledCheck[]): string | null {
+  const bullets = [...new Set(checks.map(installedCheckBullet))];
+  if (bullets.length === 0) return null;
+  return ['**Installed yaawn files changed:**', ...bullets].join('\n');
 }
 
 // A done target shows no To-unblock line, so it hands on no cause either.
@@ -190,6 +251,8 @@ export function targetResult(
     laneSessions = sessions,
     progress,
     outOfIssue = [],
+    yaawnDefects = [],
+    installedChanges = [],
     prototype = false,
     blocker,
     contextLimit: { limit, warning } = {
@@ -227,6 +290,10 @@ export function targetResult(
   // Repairs outside the issue go into its branch: each is named once.
   const repairs = outOfIssueBlock(outOfIssue);
   if (repairs) parts.push(`\n${repairs}`);
+  const defects = yaawnDefectsBlock(yaawnDefects);
+  if (defects) parts.push(`\n${defects}`);
+  const installed = installedChangesBlock(installedChanges);
+  if (installed) parts.push(`\n${installed}`);
   if (prototype) parts.push(`\n${prototypeNote(issue)}`);
   // Last: what the Developer must do. A done target shows no repair details.
   const shown = shownBlocker(state, blocker);
@@ -276,6 +343,8 @@ function finalResult(outcome: RunOutcome): string {
       laneSessions,
       progress: outcome.progress.get(issue),
       outOfIssue: outcome.outOfIssue.get(issue),
+      yaawnDefects: outcome.yaawnDefects.get(issue),
+      installedChanges: outcome.installedChanges.get(issue),
       prototype: outcome.prototypes.has(issue),
       blocker: outcome.blockers.get(issue),
       contextLimit,
