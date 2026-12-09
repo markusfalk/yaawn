@@ -384,6 +384,8 @@ describe('run', { timeout: 30_000 }, () => {
     'repair-block.md': 'repair <repair-verdict>',
     'conflict-prompt.md': 'conflict <conflict-files>',
     'repair-review-prompt.md': 'repair-review <repair-review-report> <repair-diffs>',
+    // Empty: the rule block adds nothing to a writing session's stub prompt.
+    'installed-payload-block.md': '',
   };
   // A part report without findings, as a clean review session writes it.
   const cleanPartReport =
@@ -508,6 +510,8 @@ describe('run', { timeout: 30_000 }, () => {
     timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 120 * 60_000 },
     stop: new AbortController(),
     outOfIssue: new Map(),
+    yaawnDefects: new Map(),
+    installedChanges: new Map(),
     blockers: new Map(),
   });
 
@@ -1346,6 +1350,39 @@ describe('run', { timeout: 30_000 }, () => {
       expect(readFileSync(laneResultPath(97), 'utf-8')).toContain(
         'plan step 1 cannot pass — rework the plan',
       );
+    });
+
+    it('fails the target on a yaawn defect a repair reports, without another repair, and still runs the next target', async () => {
+      const defectFile = '.yaawn/skills/yaawn-implement/SKILL.md';
+      const symptom = 'step 3 names a helper script that does not exist';
+      boundary.actOut = stuckUntilRepaired((verdictPath) =>
+        writeFileSync(
+          verdictPath,
+          `outside: yaawn defect\nyaawn-defect: ${defectFile} — ${symptom}\n`,
+        ),
+      );
+      // Target 98's plan step is checked: it needs no repair of its own.
+      writeFileSync('.yaawn/plans/yaawn-98-progress.md', '- [x] Step 1\n');
+
+      const outcome = await runInOrder([target(97), target(98)], laneHandle());
+      reportFinalResult(97, outcome, 'vibe');
+
+      const result = laneResultText();
+      expect({
+        cause: targetCause(outcome.states.get(97) ?? 'pending', outcome.blockers.get(97)),
+        repairs: repairSessions().length,
+        second: outcome.states.get(98),
+        defects: result.includes(`**yaawn defects:**\n- \`${defectFile}\` — ${symptom}`),
+        unblock: lastLineOf(result, 97),
+      }).toEqual({
+        cause: 'yaawn-defect',
+        repairs: 1,
+        second: 'done',
+        defects: true,
+        unblock: expect.stringMatching(
+          /^\*\*To unblock:\*\* .+ — report the yaawn defects listed above to yaawn, update yaawn once fixed, then relaunch the lane$/,
+        ),
+      });
     });
 
     describe('unblock marker', () => {

@@ -1,18 +1,26 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   closeSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
   readFileSync,
+  readlinkSync,
   renameSync,
   rmSync,
   writeFileSync,
+  type Stats,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { outsideInstalledPayload, plansDir } from '../../../lib/yaawn-paths.js';
+import {
+  installedPayloadPaths,
+  outsideInstalledPayload,
+  plansDir,
+} from '../../../lib/yaawn-paths.js';
 import { compareStrings } from '../../../lib/yaawn-sort.js';
 import { suitesPath } from '../../../lib/yaawn-verification.js';
 import {
@@ -81,6 +89,7 @@ const maxGitOutput = 256 * 1024 * 1024;
 const maxShownViolations = 10;
 const maxShownPathLength = 120;
 const gitlinkMode = '160000';
+const symlinkMode = '120000';
 const snapshotArgs = [
   'ls-files',
   '-z',
@@ -409,9 +418,9 @@ function assertWorktreeRoot(): void {
     throw new Error('the repair guard runs only at the worktree root');
 }
 
-function worktreeTree(): string {
-  assertWorktreeRoot();
-  const paths = snapshotPaths();
+// A git tree of <paths>' worktree content, written through a temporary
+// index.
+function treeOf(paths: string[]): string {
   return withTempIndex((tempGit) => {
     tempGit(
       ['update-index', '--add', '--remove', '-z', '--stdin'],
@@ -419,6 +428,11 @@ function worktreeTree(): string {
     );
     return tempGit(['write-tree']).trim();
   });
+}
+
+function worktreeTree(): string {
+  assertWorktreeRoot();
+  return treeOf(snapshotPaths());
 }
 
 const indexEntries = (): string => git(['ls-files', '--stage', '-z']);
@@ -602,6 +616,180 @@ function saveDiff(before: string, after: string, diffPath: string): void {
   saveRepairDiff(diffPath, diff);
 }
 
+const changedPaths = (changes: FileChange[]): string[] =>
+  [...new Set(changes.flatMap(touchedPaths))].sort(compareStrings);
+
+// --- installed yaawn file detection: checks no rule and restores nothing
+
+// The files at <pathspecs>: tracked, untracked, and ignored alike.
+const filesAt = (
+  pathspecs: readonly string[],
+  gitOptions: string[] = [],
+): string[] =>
+  nulSeparated(
+    git([
+      ...gitOptions,
+      'ls-files',
+      '-z',
+      '--cached',
+      '--others',
+      '--',
+      ...pathspecs,
+    ]),
+  );
+
+// "<mode> <type> <object>" per present path, as `ls-tree` shows it. Built
+// without writing to the object database, so an ignored file's content (a
+// credential, say) never lands in the repository.
+export type InstalledPayloadSnapshot = ReadonlyMap<string, string>;
+
+interface EntryContext {
+  blobs: ReadonlyMap<string, string>;
+  trustsExecutableBit: boolean;
+  objectFormat: string;
+}
+
+const trustsExecutableBit = (): boolean =>
+  git([
+    'config',
+    '--type=bool',
+    '--default=true',
+    '--get',
+    'core.fileMode',
+  ]).trim() === 'true';
+
+const objectFormat = (): string =>
+  git(['rev-parse', '--show-object-format']).trim();
+
+// `hash-object --stdin-paths` reads a path back unchanged only when it is
+// one line and not C-quoted.
+const isStdinPath = (file: string): boolean => !/^"|[\r\n]/.test(file);
+
+const hashedInLines = (files: string[]): string[] =>
+  files.length === 0
+    ? []
+    : git(
+        ['hash-object', '--stdin-paths'],
+        files.map((file) => `${file}\n`).join(''),
+      )
+        .split('\n')
+        .filter((line) => line !== '');
+
+// The blob ids `update-index` would store for the regular <files>, with the
+// same clean filters — hashed only: without `-w`, nothing is written.
+function fileBlobs(files: string[]): Map<string, string> {
+  const lined = files.filter(isStdinPath);
+  const unlined = files.filter((file) => !isStdinPath(file));
+  const hashes = [
+    ...hashedInLines(lined),
+    ...unlined.map((file) => git(['hash-object', '--', file]).trim()),
+  ];
+  const ordered = [...lined, ...unlined];
+  return new Map(ordered.map((file, index) => [file, hashes[index]]));
+}
+
+// Git's blob id of a link's target, hashed in memory.
+function symlinkBlob(file: string, format: string): string {
+  const target = readlinkSync(file, { encoding: 'buffer' });
+  return createHash(format)
+    .update(`blob ${target.length}\0`)
+    .update(target)
+    .digest('hex');
+}
+
+// A directory is a nested repository, whose commit the entry leaves out; a
+// special file is never read.
+function snapshotEntry(
+  file: string,
+  stats: Stats,
+  context: EntryContext,
+): string {
+  if (stats.isFile()) {
+    const executable =
+      context.trustsExecutableBit && (stats.mode & 0o100) !== 0;
+    const mode = executable ? '100755' : '100644';
+    return `${mode} blob ${context.blobs.get(file)}`;
+  }
+  if (stats.isSymbolicLink())
+    return `${symlinkMode} blob ${symlinkBlob(file, context.objectFormat)}`;
+  if (stats.isDirectory()) return `${gitlinkMode} commit`;
+  return 'special file';
+}
+
+// A missing path, such as a deleted tracked file, has no entry.
+function snapshotOf(files: string[]): InstalledPayloadSnapshot {
+  const present = [...new Set(files)].flatMap((file) => {
+    const stats = lstatSync(file, { throwIfNoEntry: false });
+    return stats === undefined ? [] : [{ file, stats }];
+  });
+  const context: EntryContext = {
+    blobs: fileBlobs(
+      present.filter(({ stats }) => stats.isFile()).map(({ file }) => file),
+    ),
+    trustsExecutableBit: trustsExecutableBit(),
+    objectFormat: objectFormat(),
+  };
+  return new Map(
+    present.map(({ file, stats }) => [
+      file,
+      snapshotEntry(file, stats, context),
+    ]),
+  );
+}
+
+// A listed path without a wildcard is one link or file the install places;
+// a real directory there (a project's own `.vibe/skills`, say) is the
+// project's, which the linker leaves alone — its content is never hashed.
+const isProjectOwnedDirectory = (pathspec: string): boolean =>
+  !pathspec.includes('*') &&
+  lstatSync(pathspec, { throwIfNoEntry: false })?.isDirectory() === true;
+
+// The installed yaawn payload's worktree content, ignored files included,
+// which the guard's own snapshot leaves out. A link the session swaps for a
+// real directory still shows: its entry is gone afterwards.
+export function installedPayloadSnapshot(): InstalledPayloadSnapshot {
+  assertWorktreeRoot();
+  return snapshotOf(
+    filesAt(
+      installedPayloadPaths.filter(
+        (pathspec) => !isProjectOwnedDirectory(pathspec),
+      ),
+    ),
+  );
+}
+
+// The installed payload paths a session added, removed, or changed since
+// <before>, an installedPayloadSnapshot().
+export function installedChangedSince(
+  before: InstalledPayloadSnapshot,
+): string[] {
+  const after = installedPayloadSnapshot();
+  const paths = new Set([...before.keys(), ...after.keys()]);
+  return [...paths]
+    .filter((file) => before.get(file) !== after.get(file))
+    .sort(compareStrings);
+}
+
+// "<mode> <type> <blob>" per path of <tree> among <paths>.
+function treeEntries(tree: string, paths: string[]): Map<string, string> {
+  const listed = nulSeparated(
+    git(['--literal-pathspecs', 'ls-tree', '-r', '-z', tree, '--', ...paths]),
+  );
+  return new Map(
+    listed.map((entry) => [entryPath(entry), entry.slice(0, entry.indexOf('\t'))]),
+  );
+}
+
+// The <paths> whose worktree content and mode equal <revision>'s, or that
+// neither holds: a conflict session kept that revision's version there.
+export function pathsKeptFrom(paths: string[], revision: string): string[] {
+  if (paths.length === 0) return [];
+  assertWorktreeRoot();
+  const worktree = snapshotOf(filesAt(paths, ['--literal-pathspecs']));
+  const kept = treeEntries(revision, paths);
+  return paths.filter((file) => worktree.get(file) === kept.get(file));
+}
+
 // Checks the session since <snapshot>. On a violation the snapshot is
 // restored; a failing restore throws, so the stage fails closed.
 export function checkRepair(
@@ -610,7 +798,7 @@ export function checkRepair(
 ): RepairGuardResult {
   const after = worktreeTree();
   const changes = treeChanges(snapshot.tree, after);
-  const changed = [...new Set(changes.flatMap(touchedPaths))].sort(compareStrings);
+  const changed = changedPaths(changes);
   const violations = [
     ...changeViolations(changes, allowedFiles),
     ...changes.flatMap(markerViolations),

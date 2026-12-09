@@ -7,6 +7,10 @@ import {
   runGuardedRepair,
   stopOnVerdict,
 } from './guarded-repair.js';
+import {
+  InstalledPayloadWatch,
+  recordInstalledChecks,
+} from './installed-changes.js';
 import { BehindMainCheck, reviewBaseOf } from './main-sync.js';
 import {
   type ImplementChunk,
@@ -223,7 +227,9 @@ class ImplementStage implements RepairStage<StuckStep, ImplementStop> {
       return { chunk, checked, planUnavailable: true };
     }
     const spec = implementSession(this.target, chunk);
+    const watch = InstalledPayloadWatch.start('implement');
     const code = await runSession(spec, this.tail, this.handle);
+    recordInstalledChecks(this.handle, this.target, watch.finish());
     recordExitCode(code, `${spec.agent} chunk ${chunk.index}`, this.tail);
     if (code === null) {
       this.tail.push(

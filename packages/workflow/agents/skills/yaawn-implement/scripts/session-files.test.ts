@@ -544,7 +544,25 @@ describe('readRepairVerdict', () => {
       },
     ],
   ])('reads the status line %j', (content, status) => {
-    expect(readWith(content)).toEqual({ ...status, outOfIssue: [] });
+    expect(readWith(content)).toEqual({ ...status, outOfIssue: [], yaawnDefects: [] });
+  });
+
+  it('reads the status line "outside: Yaawn  Defect" with an installed-file defect line', () => {
+    const parsed = readWith(
+      'outside: Yaawn  Defect\nyaawn-defect: .yaawn/skills/yaawn-implement/SKILL.md — step 3 names a missing script\n',
+    );
+
+    expect(parsed).toEqual({
+      status: 'outside',
+      cause: 'yaawn defect',
+      outOfIssue: [],
+      yaawnDefects: [
+        {
+          file: '.yaawn/skills/yaawn-implement/SKILL.md',
+          symptom: 'step 3 names a missing script',
+        },
+      ],
+    });
   });
 
   it.each([
@@ -557,6 +575,7 @@ describe('readRepairVerdict', () => {
     expect(readWith(`${content}\nout-of-issue: fixed a lint rule`)).toEqual({
       status: 'none',
       outOfIssue: [],
+      yaawnDefects: [],
     });
   });
 
@@ -564,6 +583,10 @@ describe('readRepairVerdict', () => {
     ['outside: expired login', 'agent-login'],
     ['outside: full disk', 'disk-full'],
     ['outside: undeclared tool shellcheck', 'undeclared-tool'],
+    [
+      'outside: yaawn defect\nyaawn-defect: .yaawn/skills/yaawn-implement/SKILL.md — step 3 names a missing script',
+      'yaawn-defect',
+    ],
   ])('hands on the cause id of the outside verdict %j', (content, id) => {
     const blocker = verdictBlocker(readWith(content), { kind: 'plan-step', step: 1 });
 
@@ -574,6 +597,7 @@ describe('readRepairVerdict', () => {
     expect(readRepairVerdict(verdict)).toEqual({
       status: 'none',
       outOfIssue: [],
+      yaawnDefects: [],
     });
   });
 
@@ -585,6 +609,7 @@ describe('readRepairVerdict', () => {
     expect(readRepairVerdict(verdict)).toEqual({
       status: 'none',
       outOfIssue: [],
+      yaawnDefects: [],
     });
   });
 
@@ -592,6 +617,7 @@ describe('readRepairVerdict', () => {
     expect(readWith(`repaired\n${'x'.repeat(16 * 1024)}`)).toEqual({
       status: 'none',
       outOfIssue: [],
+      yaawnDefects: [],
     });
   });
 
@@ -614,6 +640,7 @@ describe('readRepairVerdict', () => {
         'fixed a lint rule',
         'y'.repeat(200),
       ],
+      yaawnDefects: [],
     });
   });
 
@@ -628,11 +655,119 @@ describe('readRepairVerdict', () => {
     ).toHaveLength(20);
   });
 
+  it('collects every yaawn-defect line as a file and a symptom, whatever the status', () => {
+    const parsed = readWith(
+      [
+        'own status the run does not know',
+        'yaawn-defect: .yaawn/skills/yaawn-implement/SKILL.md — step 3 names a missing script',
+        'Yaawn-Defect:   .yaawn/lib/yaawn-paths.ts —   lists\u0007 a\u202e removed path  ',
+        'yaawn-defect: .yaawn/lib/a.ts without a symptom',
+        'yaawn-defect:  — a symptom without a file',
+        'yaawn-defect: .yaawn/lib/b.ts — ',
+        `yaawn-defect: .yaawn/lib/yaawn-c.ts — ${'s'.repeat(300)}`,
+      ].join('\n'),
+    );
+
+    expect(parsed).toEqual({
+      status: 'none',
+      outOfIssue: [],
+      yaawnDefects: [
+        {
+          file: '.yaawn/skills/yaawn-implement/SKILL.md',
+          symptom: 'step 3 names a missing script',
+        },
+        { file: '.yaawn/lib/yaawn-paths.ts', symptom: 'lists a removed path' },
+        {
+          file: '.yaawn/lib/yaawn-c.ts',
+          symptom: 's'.repeat(200 - '.yaawn/lib/yaawn-c.ts — '.length),
+        },
+      ],
+    });
+  });
+
+  it('keeps at most 20 yaawn-defect lines', () => {
+    const lines = Array.from(
+      { length: 25 },
+      (_, index) => `yaawn-defect: .yaawn/lib/yaawn-${index}.ts — broken`,
+    );
+
+    expect(
+      readWith(['outside: yaawn defect', ...lines].join('\n')).yaawnDefects,
+    ).toHaveLength(20);
+  });
+
+  it('counts a yaawn-defect line only when its file is an installed yaawn file', () => {
+    const parsed = readWith(
+      [
+        'outside: yaawn defect',
+        'yaawn-defect: src/app.ts — the project code throws',
+        'yaawn-defect: AGENTS.md — names a missing step',
+        'yaawn-defect: .yaawn/plans/yaawn-7-progress.md — lists a done step',
+        'yaawn-defect: .yaawn/yaawn-verification-commands.md — runs a missing script',
+        'yaawn-defect: .claude/skills/yaawn-implement/SKILL.md — links a removed file',
+      ].join('\n'),
+    );
+
+    expect(parsed.yaawnDefects).toEqual([
+      {
+        file: '.claude/skills/yaawn-implement/SKILL.md',
+        symptom: 'links a removed file',
+      },
+    ]);
+  });
+
+  it('caps the counted yaawn-defect lines, not the dropped ones', () => {
+    const dropped = Array.from(
+      { length: 5 },
+      (_, index) => `yaawn-defect: src/${index}.ts — broken`,
+    );
+    const counted = Array.from(
+      { length: 20 },
+      (_, index) => `yaawn-defect: .yaawn/lib/yaawn-${index}.ts — broken`,
+    );
+
+    expect(
+      readWith(['outside: yaawn defect', ...dropped, ...counted].join('\n'))
+        .yaawnDefects,
+    ).toHaveLength(20);
+  });
+
+  it('falls back to a blocked verdict when an outside yaawn defect names no installed yaawn file', () => {
+    const parsed = readWith(
+      'outside: yaawn defect\nyaawn-defect: src/app.ts — the project code throws\n',
+    );
+
+    expect(parsed).toEqual({
+      status: 'blocked',
+      reason: 'the yaawn defect it reported names no installed yaawn file',
+      outOfIssue: [],
+      yaawnDefects: [],
+    });
+  });
+
+  it('keeps a repaired verdict with its yaawn defects', () => {
+    const parsed = readWith(
+      'repaired\nyaawn-defect: .yaawn/skills/yaawn-implement/SKILL.md — step 3 names a missing script\n',
+    );
+
+    expect(parsed).toEqual({
+      status: 'repaired',
+      outOfIssue: [],
+      yaawnDefects: [
+        {
+          file: '.yaawn/skills/yaawn-implement/SKILL.md',
+          symptom: 'step 3 names a missing script',
+        },
+      ],
+    });
+  });
+
   it('sanitizes a blocked reason to one line, cut to length', () => {
     expect(readWith(`blocked: ${'z'.repeat(300)}\tend`)).toEqual({
       status: 'blocked',
       reason: 'z'.repeat(200),
       outOfIssue: [],
+      yaawnDefects: [],
     });
   });
 });

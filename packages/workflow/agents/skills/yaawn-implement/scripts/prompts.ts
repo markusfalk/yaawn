@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { errorMessage } from '../../../lib/yaawn-errors.js';
 import { fetchIssue } from '../../../lib/yaawn-issues.js';
 import { sectionWithHeading } from '../../../lib/yaawn-markdown.js';
+import { installedPayloadPaths } from '../../../lib/yaawn-paths.js';
 import { llmPlanPath } from './session-files.js';
 import {
   type ReadOnlyRerun,
@@ -125,13 +126,39 @@ const retrySection = (rerunOf: ReadOnlyRerun, reason: string): string =>
     'Review again and write the report exactly as the prompt above asks.',
   ].join('\n');
 
-// What the run appends to the stage prompt: the repair block for a repair
-// session, the failure reason for a read-only session's rerun.
-function appendix(spec: SessionSpec): string | null {
-  if (spec.repair) return repairBlock(spec.target.number, spec.repair);
+// The rule block that keeps a writing session off the installed yaawn
+// files, with the list filled in as code-span bullets. The list is fixed
+// text from the run. A missing block fails the session's start: it never
+// runs without the rule.
+function installedPayloadBlock(target: number, blockPath: string): string {
+  return fillPlaceholders(readFileSync(blockPath, 'utf-8'), target, {
+    '<installed-paths>': installedPayloadPaths.map((entry) => `- \`${entry}\``).join('\n'),
+  });
+}
+
+// The failure reason a read-only session's rerun is told, if any.
+function retryAppendix(spec: SessionSpec): string | null {
   return spec.retryReason === undefined
     ? null
     : retrySection(spec.rerunOf ?? 'chunk', spec.retryReason);
+}
+
+// What the run appends to the stage prompt, in this order: the
+// installed-payload rule block for a writing session, then the repair block
+// for a repair session or the failure reason for a read-only session's
+// rerun. The repair block stays last: it ends with the verdict to write.
+function appendices(spec: SessionSpec): string[] {
+  const rules =
+    spec.installedPayloadRules === undefined
+      ? null
+      : installedPayloadBlock(spec.target.number, spec.installedPayloadRules);
+  const last = spec.repair
+    ? repairBlock(spec.target.number, spec.repair)
+    : retryAppendix(spec);
+  return [rules, last]
+    .filter((section): section is string => section !== null)
+    .map((section) => section.trimEnd())
+    .filter((section) => section !== '');
 }
 
 export function buildPrompt(spec: SessionSpec): string {
@@ -140,6 +167,8 @@ export function buildPrompt(spec: SessionSpec): string {
     spec.target.number,
     spec.placeholders,
   );
-  const extra = appendix(spec);
-  return extra === null ? prompt : `${prompt.trimEnd()}\n\n${extra}`;
+  const extras = appendices(spec);
+  return extras.length === 0
+    ? prompt
+    : `${[prompt.trimEnd(), ...extras].join('\n\n')}\n`;
 }

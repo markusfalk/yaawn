@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempSync,
@@ -8,7 +9,9 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { installedPayloadPaths, settingsPath } from '../../../lib/yaawn-paths.js';
 import { reviewPerspectives } from '../../../lib/yaawn-review-perspectives.js';
+import { sessionKinds } from './agent.js';
 import {
   buildPrompt,
   fillPlaceholders,
@@ -18,8 +21,19 @@ import type { DiffFile, ReviewChunk } from './review-diff.js';
 import { type ReviewTurn, readRepairVerdict } from './session-files.js';
 import {
   type SessionSpec,
+  conflictSession,
+  fixRepairSession,
+  fixSession,
+  implementRepairSession,
+  implementSession,
+  mainUpdateConflictSession,
   repairBlockPath,
   repairContext,
+  repairReviewSession,
+  reviewSession,
+  reviewWholeSession,
+  summarizeSession,
+  verifyFixSession,
   fixPlaceholders,
   jsonStringLine,
   repairReviewPlaceholders,
@@ -263,6 +277,8 @@ describe('conflict file lines', () => {
 describe('buildPrompt', () => {
   const stagePromptPath =
     '.yaawn/skills/yaawn-implement/assets/stage-prompt.md';
+  const installedPayloadBlockPath =
+    '.yaawn/skills/yaawn-implement/assets/installed-payload-block.md';
   let dir: string;
   let previousCwd: string;
 
@@ -287,6 +303,10 @@ describe('buildPrompt', () => {
     writeFileSync(
       repairBlockPath,
       '## Repair\n\nFailure: <repair-failure>\nVerdict: <repair-verdict>\n',
+    );
+    writeFileSync(
+      installedPayloadBlockPath,
+      readFileSync(new URL('../assets/installed-payload-block.md', import.meta.url), 'utf-8'),
     );
   });
 
@@ -349,8 +369,14 @@ describe('buildPrompt', () => {
           .replace('<one-line reason>', 'the plan names a missing API'),
     );
 
+    // The defect line format the block offers, filled with an installed
+    // yaawn file: without one, "outside: yaawn defect" is blocked.
+    const defectLine = (prompt.match(/^yaawn-defect: <file> — <symptom>$/m)?.[0] ?? '')
+      .replace('<file>', '.yaawn/skills/yaawn-implement/SKILL.md')
+      .replace('<symptom>', 'the orchestrator stops on a valid plan');
+
     const causes = offered.map((wording) => {
-      writeFileSync('verdict.md', `${wording}\n`);
+      writeFileSync('verdict.md', `${wording}\n${defectLine}\n`);
       const blocker = verdictBlocker(readRepairVerdict('verdict.md'), {
         kind: 'plan-step',
         step: 1,
@@ -362,8 +388,86 @@ describe('buildPrompt', () => {
       ['outside: expired login', 'agent-login'],
       ['outside: undeclared tool shellcheck', 'undeclared-tool'],
       ['outside: full disk', 'disk-full'],
+      ['outside: yaawn defect', 'yaawn-defect'],
       ['blocked: the plan names a missing API', 'blocked-step'],
     ]);
+  });
+
+  describe('installed yaawn files', () => {
+    const target = { number: 96, title: 't', body: '', labels: [], blockedBy: [] };
+    const chunk = { index: 2, step: 'Step 2 — <one-line note when done>' };
+    const turn = { perspective: reviewPerspectives()[0], cycle: 1 };
+    const fixTurn = { ...turn, numbers: [1], blockingNumbers: [1], fixLinesBefore: [0] };
+    const reviewChunk: ReviewChunk = { index: 1, count: 1, files: [file('a.ts', 10)] };
+    const change = { chunks: [reviewChunk], base: 'HEAD' };
+    const repair = { repair: 1, retry: 1, undone: [] };
+    const verifyFix = (): SessionSpec =>
+      verifyFixSession(target, { index: 1, step: 2, command: 'npm test', log: 'log' });
+
+    // The session builders read each stage's agent from the main copy's
+    // settings: the temp dir becomes that main copy, with every stage on one agent.
+    beforeEach(() => {
+      execFileSync('git', ['init', '-q', '-b', 'main'], { stdio: 'ignore' });
+      writeFileSync(
+        settingsPath,
+        JSON.stringify({
+          agents: Object.fromEntries(sessionKinds.map((kind) => [kind, 'claude'])),
+        }),
+      );
+    });
+
+    const writingSessions: Record<string, () => SessionSpec> = {
+      implement: () => implementSession(target, chunk),
+      'implement repair': () => implementRepairSession(target, chunk, repair),
+      fix: () => fixSession(target, fixTurn, 'blocking'),
+      'fix repair': () =>
+        fixRepairSession(target, fixTurn, 'non-blocking', { ...repair, step: '- [ ] fix 1' }),
+      'verify fix': verifyFix,
+      conflict: () => conflictSession(target, 'implement', 1, ['a.ts'], 'Main moved on.'),
+      'main update conflict': () =>
+        mainUpdateConflictSession(target, ['a.ts'], '.yaawn/plans/report.md'),
+    };
+
+    const readOnlySessions: Record<string, () => SessionSpec> = {
+      summarize: () => summarizeSession(target, 'HEAD'),
+      review: () => reviewSession(target, turn, reviewChunk, change),
+      'whole-change pass': () => reviewWholeSession(target, turn, change),
+      'repair review': () => repairReviewSession(target, 'verify', ['repair.diff']),
+    };
+
+    // The stage's own prompt is a stub; the block is the real asset.
+    const promptOf = (build: () => SessionSpec): string =>
+      buildPrompt({ ...build(), promptPath: stagePromptPath });
+
+    it.each(Object.entries(writingSessions))(
+      'appends the rule block with every installed path as a code-span bullet to the %s session',
+      (_name, build) => {
+        const prompt = promptOf(build);
+
+        expect(prompt).toContain('## Installed yaawn files');
+        expect(prompt).not.toContain('<installed-paths>');
+        installedPayloadPaths.forEach((installedPath) =>
+          expect(prompt).toContain(`\n- \`${installedPath}\`\n`),
+        );
+      },
+    );
+
+    it.each(Object.entries(readOnlySessions))(
+      'gives the %s session no rule block',
+      (_name, build) => {
+        expect(promptOf(build)).not.toContain('## Installed yaawn files');
+      },
+    );
+
+    it('places the rule block before the repair block, so the verdict path stays last', () => {
+      const prompt = promptOf(verifyFix);
+
+      expect(prompt.indexOf('## Installed yaawn files')).toBeGreaterThan(-1);
+      expect(prompt.indexOf('## Repair')).toBeGreaterThan(
+        prompt.indexOf('## Installed yaawn files'),
+      );
+      expect(prompt.trimEnd().endsWith('Verdict: .yaawn/plans/yaawn-96-verify-repair-1-verdict.md')).toBe(true);
+    });
   });
 });
 

@@ -6,6 +6,10 @@ import {
   runGuardedRepair,
   stopOnVerdict,
 } from './guarded-repair.js';
+import {
+  InstalledPayloadWatch,
+  recordInstalledChecks,
+} from './installed-changes.js';
 import { BehindMainCheck, reviewBaseOf } from './main-sync.js';
 import {
   type FixStepCounts,
@@ -678,11 +682,13 @@ class FixStage implements RepairStage<OpenFixSteps, FixStop> {
   private async runPassOnce(pass: FixPass): Promise<void> {
     if (this.passNumbers(pass).length === 0 || this.passesRun.has(pass)) return;
     this.passesRun.add(pass);
+    const watch = InstalledPayloadWatch.start('fix');
     const code = await runSession(
       fixSession(this.target, this.turn, pass),
       this.tail,
       this.handle,
     );
+    recordInstalledChecks(this.handle, this.target, watch.finish());
     recordExitCode(code, `${pass} fix session`, this.tail);
     if (code !== null && !this.handle.outsideCause) {
       this.unfinished.delete(pass);

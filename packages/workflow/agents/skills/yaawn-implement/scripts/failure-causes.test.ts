@@ -25,11 +25,12 @@ const sampleCalls: readonly UnblockCall[] = [
   { cause: 'agent-not-ready', params: { stage: 'review', agent: 'claude' } },
   { cause: 'unlistable-files', params: { files: 'app/my file.ts' } },
   { cause: 'review-listing-failed', params: { message: 'git diff failed' } },
+  { cause: 'yaawn-defect', params: { point: 'plan step 1' } },
   { cause: 'unknown', params: { where: 'stage-failed', stage: 'implement' } },
 ];
 
 describe('FAILURE_CAUSES', () => {
-  it('lists the thirteen cause ids in their fixed order', () => {
+  it('lists the fourteen cause ids in their fixed order', () => {
     expect(FAILURE_CAUSES).toEqual([
       'agent-login',
       'gh-login',
@@ -44,6 +45,7 @@ describe('FAILURE_CAUSES', () => {
       'agent-not-ready',
       'unlistable-files',
       'review-listing-failed',
+      'yaawn-defect',
     ]);
   });
 });
@@ -63,6 +65,7 @@ describe('unblockText', () => {
     'agent-not-ready',
     'unlistable-files',
     'review-listing-failed',
+    'yaawn-defect',
     'unknown',
   ])('gives %s a To-unblock text', (cause) => {
     const call = sampleCalls.find((sample) => sample.cause === cause);
@@ -144,6 +147,14 @@ describe('unblockText for a change the review could not list', () => {
       }),
     ).toBe(
       'the review could not list the change: git diff exited with code 128 — fix the cause, then relaunch the lane',
+    );
+  });
+});
+
+describe('unblockText for a yaawn defect', () => {
+  it('names where the stage stuck and asks to report the listed defects to yaawn', () => {
+    expect(unblockText({ cause: 'yaawn-defect', params: { point: 'plan step 2' } })).toBe(
+      'plan step 2 is blocked by a defect in an installed yaawn file — report the yaawn defects listed above to yaawn, update yaawn once fixed, then relaunch the lane',
     );
   });
 });

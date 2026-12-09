@@ -27,9 +27,13 @@ import { filesToChange } from './groups.js';
 import { BehindMainCheck } from './main-sync.js';
 import { countLogProblems, readLogTail } from './problem-count.js';
 import { appendVerificationFixFiles } from './progress-log.js';
+import {
+  InstalledPayloadWatch,
+  recordInstalledChecks,
+} from './installed-changes.js';
 import { checkRepair, takeRepairSnapshot } from './repair-guard.js';
 import { prepareRepairReview, reviewStageRepairs } from './repair-review.js';
-import { recordOutOfIssue } from './run-result.js';
+import { recordOutOfIssue, recordYaawnDefects } from './run-result.js';
 import {
   type GiveUpReason,
   type RepairBudget,
@@ -220,6 +224,7 @@ async function runFixSession(
   rmSync(verdictPath, { force: true });
   announceStep(handle, 'verify', failure.step, fixSessionStepText(fix));
   const snapshot = takeRepairSnapshot();
+  const watch = InstalledPayloadWatch.start('verify');
   const spec = verifyFixSession(target, { index: fix, ...failure, undone });
   const code = await runSession(spec, tail, handle);
   recordExitCode(code, `${label} session`, tail);
@@ -229,6 +234,8 @@ async function runFixSession(
     repair: fix,
     allowedFiles: filesToChange(target).files,
   });
+  // After an undo too: the guard leaves ignored installed files as they are.
+  recordInstalledChecks(handle, target, watch.finish());
   appendVerificationFixFiles(
     target.number,
     fix,
@@ -248,6 +255,7 @@ async function runFixSession(
     changed: guard.changed,
     outOfIssue: verdict.outOfIssue,
   });
+  recordYaawnDefects(handle, target, verdict.yaawnDefects);
   const outside = stoppedByOutsideCause(handle);
   if (outside !== null) return outside;
   const stop = stopOnVerdict(verdict, failure, fix, tail);

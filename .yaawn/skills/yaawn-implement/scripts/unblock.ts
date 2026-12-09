@@ -44,7 +44,11 @@ export type ReviewStuckPart =
   | { readonly index: number; readonly count: number }
   | typeof wholeChangePass;
 
-type OutsideVerdict = Extract<RepairStatus, { status: 'outside' }>;
+// A yaawn defect is no outside verdict: it fails only its own target.
+type OutsideVerdict = Exclude<
+  Extract<RepairStatus, { status: 'outside' }>,
+  { cause: 'yaawn defect' }
+>;
 
 export type Blocker =
   | { readonly kind: 'outside'; readonly cause: OutsideCause; readonly subject?: string }
@@ -68,6 +72,9 @@ export type Blocker =
   | { readonly kind: 'review-listing-failed'; readonly message: string }
   | { readonly kind: 'blocked'; readonly at: StuckPoint }
   | { readonly kind: 'gave-up'; readonly at: StuckPoint }
+  // A repair found the cause in an installed yaawn file, which the project
+  // cannot repair; the result lists the defects the handle recorded.
+  | { readonly kind: 'yaawn-defect'; readonly at: StuckPoint }
   | { readonly kind: 'agent-not-ready'; readonly stage: Stage; readonly agent: string }
   | { readonly kind: 'stage-failed'; readonly stage: Stage }
   | { readonly kind: 'lane-ended'; readonly stage: StageLabel }
@@ -178,6 +185,8 @@ function blockerCall(blocker: Blocker): UnblockCall {
         cause: 'gave-up',
         params: { point: stuckPointName(blocker.at), wording: gaveUpWording(blocker.at) },
       };
+    case 'yaawn-defect':
+      return { cause: 'yaawn-defect', params: { point: stuckPointName(blocker.at) } };
     case 'agent-not-ready':
       return {
         cause: 'agent-not-ready',
@@ -206,7 +215,8 @@ export const unblockLine = (blocker: Blocker): string =>
   `${unblockLead}${unblockText(blockerCall(blocker))}`;
 
 // A cause outside the project: the lane's remaining targets would meet it
-// too, so they are not run.
+// too, so they are not run. A yaawn defect is tied to its target's path, so
+// the remaining targets still run.
 export const isOutsideBlocker = (blocker: Blocker): boolean =>
   blocker.kind === 'outside' || blocker.kind === 'outside-verdict';
 
@@ -216,6 +226,8 @@ export function verdictBlocker(
   at: StuckPoint,
 ): Blocker | null {
   if (verdict.status === 'blocked') return { kind: 'blocked', at };
+  if (verdict.status === 'outside' && verdict.cause === 'yaawn defect')
+    return { kind: 'yaawn-defect', at };
   if (verdict.status === 'outside') return { kind: 'outside-verdict', verdict };
   return null;
 }

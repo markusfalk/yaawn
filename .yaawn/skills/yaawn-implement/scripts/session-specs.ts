@@ -52,7 +52,9 @@ import {
   verifyFixSessionLabel,
   verifyFixTranscriptPath,
   wholeChangePass,
+  type YaawnDefect,
 } from './session-files.js';
+import type { InstalledCheck } from './installed-changes.js';
 import type { Stage } from './stages.js';
 import type { Blocker } from './unblock.js';
 
@@ -86,6 +88,12 @@ export interface SessionHandle {
   // Per target, the result's "Also repaired outside this issue" lines, one
   // or more per repair session that left changes behind.
   readonly outOfIssue: Map<number, string[]>;
+  // Per target, the defects in installed yaawn files its repair sessions
+  // reported, whether or not they stopped the target.
+  readonly yaawnDefects: Map<number, YaawnDefect[]>;
+  // Per target, the installed yaawn files its sessions changed, with the
+  // stage that changed each, and the sessions whose check was skipped.
+  readonly installedChanges: Map<number, InstalledCheck[]>;
   // Per target, what stopped it: the first failure a stage recorded.
   readonly blockers: Map<number, Blocker>;
 }
@@ -108,6 +116,9 @@ export interface SessionSpec {
   retryReason?: string;
   // What reruns, named in the appended section's heading.
   rerunOf?: ReadOnlyRerun;
+  // Set on every session that writes code: the path of the rule block that
+  // keeps it off the installed yaawn files, appended to its prompt.
+  installedPayloadRules?: string;
 }
 
 // The read-only sessions a failed report reruns.
@@ -137,6 +148,13 @@ const conflictPromptPath =
   '.yaawn/skills/yaawn-implement/assets/conflict-prompt.md';
 const mainUpdateConflictPromptPath = fileURLToPath(
   new URL('../assets/conflict-prompt.md', import.meta.url),
+);
+const installedPayloadBlockPath =
+  '.yaawn/skills/yaawn-implement/assets/installed-payload-block.md';
+// The main update's conflict session reads it next to this script, like its
+// prompt.
+const mainUpdateInstalledPayloadBlockPath = fileURLToPath(
+  new URL('../assets/installed-payload-block.md', import.meta.url),
 );
 const repairReviewPromptPath =
   '.yaawn/skills/yaawn-implement/assets/repair-review-prompt.md';
@@ -174,6 +192,7 @@ export function implementSession(
     transcriptPath: implementTranscriptPath(target.number, chunk.index, agent),
     usagePath: usageReportPath(target.number, implementSessionLabel(chunk.index)),
     placeholders: { [chunkStepPlaceholder]: chunk.step },
+    installedPayloadRules: installedPayloadBlockPath,
   };
 }
 
@@ -495,6 +514,7 @@ export function fixSession(target: Issue, turn: FixTurn, pass: FixPass): Session
     transcriptPath: fixTranscriptPath(target.number, turn, pass, agent),
     usagePath: usageReportPath(target.number, label),
     placeholders: fixPlaceholders(turn, pass),
+    installedPayloadRules: installedPayloadBlockPath,
   };
 }
 
@@ -578,6 +598,7 @@ export function verifyFixSession(target: Issue, fix: VerifyFix): SessionSpec {
       fix.index,
       `verification command ${fix.step} fails: ${fix.command}${undoneNote(fix.undone ?? [])}`,
     ),
+    installedPayloadRules: installedPayloadBlockPath,
   };
 }
 
@@ -618,7 +639,8 @@ const conflictPlaceholders = (
 // Conflict session <index> of <stage>: resolves the conflicts a merge of the
 // remote default branch stopped with, in <files> only; <reason> says why the
 // merge ran. It runs on the stage's own agent and gets no repair block nor a
-// report section: the run checks and commits the merge itself.
+// report section: the run checks and commits the merge itself. Like every
+// writing session it gets the installed-payload rule block.
 export function conflictSession(
   target: Issue,
   stage: ConflictStage,
@@ -637,6 +659,7 @@ export function conflictSession(
     transcriptPath: conflictTranscriptPath(target.number, stage, index, agent),
     usagePath: usageReportPath(target.number, label),
     placeholders: conflictPlaceholders(files, reason, ''),
+    installedPayloadRules: installedPayloadBlockPath,
   };
 }
 
@@ -663,9 +686,9 @@ const conflictReportSection = (reportPath: string): string =>
 // The main update's conflict session: resolves the clash a merge of the
 // remote default branch stopped with, in <files> only, and writes one line
 // per file to <reportPath>. It runs on the fix stage's agent, model, and
-// effort. Its prompt is read next to this script — the copy the running
-// code ships — never from the worktree, whose copy may be old or itself
-// clashing mid-merge.
+// effort. Its prompt and its installed-payload rule block are read next to
+// this script — the copy the running code ships — never from the worktree,
+// whose copy may be old or itself clashing mid-merge.
 export function mainUpdateConflictSession(
   target: Issue,
   files: string[],
@@ -685,6 +708,7 @@ export function mainUpdateConflictSession(
       mainUpdateConflictReason,
       conflictReportSection(reportPath),
     ),
+    installedPayloadRules: mainUpdateInstalledPayloadBlockPath,
   };
 }
 

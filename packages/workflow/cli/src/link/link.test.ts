@@ -34,7 +34,8 @@ import {
   removeLinks,
   UnmanagedLinkError,
 } from './index.js';
-import { layoutAgents, Linker } from './linker.js';
+import { isInstalledPayloadPath } from '../../../agents/lib/yaawn-paths.js';
+import { layoutAgents, Linker, linkPaths } from './linker.js';
 import { isSafeName } from './names.js';
 
 const PREFIX = 'yaawn-';
@@ -1193,6 +1194,19 @@ describe('link layout', () => {
     await expect(linker.link('unlisted')).rejects.toBeInstanceOf(
       MissingLinkLayoutError,
     );
+  });
+
+  it('places links only on the installed payload list, AGENTS.md aside', () => {
+    // AGENTS.md is the project's own file wherever one exists, so runs may
+    // edit it; an edit through yaawn's link lands in the listed
+    // .yaawn/instructions/ target instead.
+    const concrete = linkPaths(PREFIX).map((linkPath) =>
+      linkPath.replace('*', 'example'),
+    );
+
+    expect(
+      concrete.filter((linkPath) => !isInstalledPayloadPath(linkPath)),
+    ).toEqual(['AGENTS.md']);
   });
 
   it('never takes a layout from the object prototype', async () => {

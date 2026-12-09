@@ -56,7 +56,7 @@ After each subagent returns, mark its fix-steps done:
 - Applied: `- [x] Fix N — <finding title> — <one-line note on what changed> <fix-turn-tag>`
 - Wrong after checking, or out of scope: `- [x] Fix N — <finding title> — not applied — <reason> <fix-turn-tag>`
 
-If a subagent reports a blocker, keep working the fix-step — retry with a different approach or split it — until it is done. Never leave a <fix-pass> fix-step of this turn unchecked and never stop early: every <fix-pass> fix-step of <fix-numbers> ends `- [x]`. Leave the <other-fix-pass> fix-steps and every fix-step of an earlier turn — every line without this turn's tag — untouched.
+If a subagent reports a blocker, keep working the fix-step — retry with a different approach or split it — until it is done. Never leave a <fix-pass> fix-step of this turn unchecked and never stop early: every <fix-pass> fix-step of <fix-numbers> ends `- [x]`. The one exception is a cause in an installed yaawn file — the section "Installed yaawn files" below says how to leave the fix-step unchecked and report it. Leave the <other-fix-pass> fix-steps and every fix-step of an earlier turn — every line without this turn's tag — untouched.
 
 ## 3. Annotate the review report
 

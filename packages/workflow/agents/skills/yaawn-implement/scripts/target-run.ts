@@ -62,7 +62,8 @@ import {
   runReviewCycles,
 } from './review-turns.js';
 import { reportFinalResult } from './run-result.js';
-import type { ReviewTurn } from './session-files.js';
+import type { InstalledCheck } from './installed-changes.js';
+import type { ReviewTurn, YaawnDefect } from './session-files.js';
 import type { FixTurn, ReviewedTurn, SessionHandle } from './session-specs.js';
 import { noteReviewAtLaunch, noteReviewStored } from './session-usage.js';
 import {
@@ -100,6 +101,8 @@ export interface RunOutcome {
   usage: Map<number, LaneSession[]>;
   progress: Map<number, StageProgress>;
   outOfIssue: Map<number, string[]>;
+  yaawnDefects: Map<number, YaawnDefect[]>;
+  installedChanges: Map<number, InstalledCheck[]>;
   // Per failed target, and per target skipped after an outside cause or a
   // stage that could not start: what the Developer must unblock.
   blockers: Map<number, Blocker>;
@@ -519,6 +522,8 @@ class TargetRuns {
       usage: this.handle.usage,
       progress,
       outOfIssue: this.handle.outOfIssue,
+      yaawnDefects: this.handle.yaawnDefects,
+      installedChanges: this.handle.installedChanges,
       blockers: this.blockers,
       prototypes: this.prototypes,
       lastStages,
@@ -663,6 +668,8 @@ export async function run(parent: number): Promise<boolean> {
     timeouts,
     stop: new AbortController(),
     outOfIssue: new Map(),
+    yaawnDefects: new Map(),
+    installedChanges: new Map(),
     blockers: new Map(),
   };
   const releaseShutdownWatch = stopSessionOnShutdown(handle);

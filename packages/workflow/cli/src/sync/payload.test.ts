@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { installedPayloadPaths } from '../../../agents/lib/yaawn-paths.js';
 
 /*
  * Release checks on the payload as it lands in .yaawn/ of a project:
@@ -13,8 +14,17 @@ import { describe, expect, it } from 'vitest';
 const packageRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const agentsRoot = path.join(packageRoot, 'agents');
 const ALWAYS_ON = ['**', '**/*'];
-/** The only .agents/ path the payload may name: the project's own instructions. */
-const PROJECT_INSTRUCTIONS = '.agents/instructions/*.instructions.md';
+/**
+ * The only .agents/ paths the payload may name: the project's own
+ * instructions, and the links yaawn's linker places there, which the list of
+ * installed paths names as pathspecs.
+ */
+const NAMEABLE_AGENTS_PATHS: readonly string[] = [
+  '.agents/instructions/*.instructions.md',
+  ...installedPayloadPaths.filter((pathspec) =>
+    pathspec.startsWith('.agents/'),
+  ),
+];
 /** Where a project-relative path the payload links to lives in the package. */
 const PACKAGE_DIRS: Readonly<Record<string, string>> = {
   '.yaawn': 'agents',
@@ -90,12 +100,12 @@ const textFiles = filesBelow(agentsRoot).filter(
 
 describe('payload paths', () => {
   it.each(textFiles.map((file) => [path.relative(agentsRoot, file), file]))(
-    "%s names no .agents/ path but the project's instructions",
+    "%s names no .agents/ path but the project's instructions and yaawn's links",
     (_name, file) => {
       const named =
         readFileSync(file, 'utf8').match(/\.agents\/[^\s`'")\]]*/g) ?? [];
       expect(
-        named.filter((reference) => reference !== PROJECT_INSTRUCTIONS),
+        named.filter((reference) => !NAMEABLE_AGENTS_PATHS.includes(reference)),
       ).toEqual([]);
     },
   );

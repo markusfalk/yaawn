@@ -85,6 +85,8 @@ function standaloneHandle(issue: number, agent: AgentName): SessionHandle {
     timeouts: readLaneTimeouts().timeouts,
     stop: new AbortController(),
     outOfIssue: new Map(),
+    yaawnDefects: new Map(),
+    installedChanges: new Map(),
     blockers: new Map(),
   };
 }

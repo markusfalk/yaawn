@@ -1,7 +1,11 @@
 import { rmSync } from 'node:fs';
 import { filesToChange } from './groups.js';
+import {
+  InstalledPayloadWatch,
+  recordInstalledChecks,
+} from './installed-changes.js';
 import { checkRepair, takeRepairSnapshot } from './repair-guard.js';
-import { recordOutOfIssue } from './run-result.js';
+import { recordOutOfIssue, recordYaawnDefects } from './run-result.js';
 import {
   type RepairVerdict,
   maxSessionFileBytes,
@@ -62,6 +66,7 @@ export async function runGuardedRepair(
     content: readSavedFile(path),
   }));
   const snapshot = takeRepairSnapshot();
+  const watch = InstalledPayloadWatch.start(stage);
   const code = await runSession(spec, tail, handle);
   recordExitCode(code, `${spec.label} session`, tail);
   const guard = checkRepair(snapshot, {
@@ -70,12 +75,15 @@ export async function runGuardedRepair(
     repair,
     allowedFiles: filesToChange(spec.target).files,
   });
+  // After an undo too: the guard leaves ignored installed files as they are.
+  recordInstalledChecks(handle, spec.target, watch.finish());
   if (!guard.undone) {
     const verdict = readRepairVerdict(verdictPath);
     recordOutOfIssue(handle, spec.target, {
       changed: guard.changed,
       outOfIssue: verdict.outOfIssue,
     });
+    recordYaawnDefects(handle, spec.target, verdict.yaawnDefects);
     return { undone: false, verdict };
   }
   saved.forEach(({ path, content }) => putBack(path, content));

@@ -29,6 +29,7 @@ Appended by `/yaawn-implement` when a lane ends (`done`, `failed`, or `stopped`)
   | `disk-full` | full disk | outside | no |
   | `agent-outage` | agent service outage | outside | yes |
   | `github-outage` | GitHub outage | outside | no |
+  | `yaawn-defect` | yaawn defect | outside | no |
   | `agent-not-ready` | agent not ready | outside | yes |
   | `main-conflict` | unresolvable conflict with main | inside | yes |
   | `weakened-test` | weakened test | inside | yes |
