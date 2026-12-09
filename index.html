@@ -260,9 +260,10 @@
                   issue or several in parallel, each in its own worktree and
                   branch — and a lane that ends green commits and pushes its
                   branch, never merges. Live progress shows every stage as it
-                  runs; the morning summary accounts for agent, time, and tokens
-                  per stage and review perspective, and the metrics report shows
-                  why a lane failed.
+                  runs; the morning summary accounts for agent, time, tokens,
+                  and peak context against the context limit per stage and
+                  review perspective, and the metrics report shows why a lane
+                  failed.
                 </p>
               </article>
               <article class="hero-feature" id="feature-4" hidden>
@@ -1046,7 +1047,9 @@
             <p>
               One issue or several in parallel, each in its own
               <code>yaawn-&lt;issue&gt;-&lt;slug&gt;</code> worktree — stages:
-              implement, summarize, review, fix, verify.
+              implement, summarize, review, fix, verify. yaawn's installed files
+              stay untouched: the next update would overwrite a change, so a
+              cause in one is reported as a yaawn defect instead.
             </p>
           </li>
           <li class="flow-step">
@@ -2007,17 +2010,21 @@
                 worktree per issue inside the project folder — never next to it.
                 Every file a step writes for an issue — plans, metrics, glossary
                 terms, and ADRs — goes to that issue's worktree, never the main
-                copy, so it arrives with the pull request. Pre-flight refuses to
-                launch until the project uses this layout. Every workflow step
-                starts from the latest shared main: it first fast-forwards the
-                main copy, silently, and stops with a clear reason — before any
-                work — when that is not safe (uncommitted changes, a diverged or
-                off-branch main copy, no upstream, or an unreachable remote). A
-                second step waits up to 3 minutes for a running update. Every
-                step that ends green commits all changes in the issue's worktree
-                and pushes its branch, setting the upstream on the first push; a
-                failed step commits and pushes only its metrics. The main copy
-                is never committed or pushed automatically.
+                copy, so it arrives with the pull request. Every step finds an
+                issue's branch by its number, locally or on the remote, so a
+                renamed issue keeps its branch and folder; an issue with two or
+                more branches stops the step until you keep one. Pre-flight
+                refuses to launch until the project uses this layout. Every
+                workflow step starts from the latest shared main: it first
+                fast-forwards the main copy, silently, and stops with a clear
+                reason — before any work — when that is not safe (uncommitted
+                changes, a diverged or off-branch main copy, no upstream, or an
+                unreachable remote). A second step waits up to 3 minutes for a
+                running update. Every step that ends green commits all changes
+                in the issue's worktree and pushes its branch, setting the
+                upstream on the first push; a failed step commits and pushes
+                only its metrics. The main copy is never committed or pushed
+                automatically.
               </p>
               <span class="where">Overnight</span>
             </article>
@@ -2781,21 +2788,29 @@
           </div>
 
           <div class="changelog-list">
-            <article class="changelog-entry reveal" id="changelog-v1-0-1">
+            <article class="changelog-entry reveal" id="changelog-v1-0-2">
               <header class="changelog-header">
-                <h3 class="changelog-version">v1.0.1</h3>
-                <span class="changelog-date">2026-12-02</span>
+                <h3 class="changelog-version">v1.0.2</h3>
+                <span class="changelog-date">2026-12-09</span>
                 <span class="changelog-package">@yaawn/workflow</span>
               </header>
               <div class="changelog-group">
                 <h4 class="changelog-group-title">Features</h4>
                 <ul class="changelog-items">
                   <li>
-                    Pull requests opened by the pipeline are titled like
-                    conventional commits — a type prefix mapped from the
-                    issue's type, a scope naming the changed domains, and the
-                    issue's title as the subject — and carry the issue's type
-                    label, so the pull request list reads like a changelog.
+                    The overnight run's morning summary shows each stage's peak
+                    context against the context limit — e.g.
+                    <code>highest: overnight-session-1 98K (82% of limit)</code>
+                    — and marks sessions near or over it. Token counts in the
+                    summary and in <code>npx @yaawn/workflow metrics</code> now
+                    read "tokens processed".
+                  </li>
+                  <li>
+                    yaawn runs on Windows 11 inside WSL2, with a
+                    <a href="#windows">setup guide</a>; overnight runs keep
+                    Windows awake through a <code>pwsh.exe</code> or
+                    <code>powershell.exe</code> holder. Native Windows is not
+                    supported.
                   </li>
                 </ul>
               </div>
@@ -2803,17 +2818,20 @@
                 <h4 class="changelog-group-title">Bug fixes</h4>
                 <ul class="changelog-items">
                   <li>
-                    The setup wizard now suggests Codex's own default model for
-                    Codex overnight stages instead of a Claude model.
+                    The overnight review stage no longer fails with "the review
+                    wrote no valid report" when the change touches folders with
+                    parentheses in their name.
                   </li>
                   <li>
-                    The verify stage no longer fails with "no record written"
-                    when the <code>.yaawn/plans</code> directory is gitignored.
+                    Workflow steps find an issue's branch by its number, locally
+                    or on the remote, so a renamed issue keeps its worktree; an
+                    issue with two or more branches stops with a message naming
+                    each.
                   </li>
                   <li>
-                    <code>/yaawn-implement</code> posts the overnight run's
-                    start message while the run is in progress, not bundled
-                    with the final result after it has ended.
+                    Overnight sessions no longer change yaawn's installed files,
+                    which the next update overwrites; a cause in one is reported
+                    as a yaawn defect in the run result and the metrics report.
                   </li>
                 </ul>
               </div>
@@ -2821,6 +2839,44 @@
 
             <details class="changelog-older">
               <summary class="changelog-toggle">Show older releases</summary>
+
+              <article class="changelog-entry reveal" id="changelog-v1-0-1">
+                <header class="changelog-header">
+                  <h3 class="changelog-version">v1.0.1</h3>
+                  <span class="changelog-date">2026-12-02</span>
+                  <span class="changelog-package">@yaawn/workflow</span>
+                </header>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Features</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      Pull requests opened by the pipeline are titled like
+                      conventional commits — a type prefix mapped from the
+                      issue's type, a scope naming the changed domains, and the
+                      issue's title as the subject — and carry the issue's type
+                      label, so the pull request list reads like a changelog.
+                    </li>
+                  </ul>
+                </div>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Bug fixes</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      The setup wizard now suggests Codex's own default model for
+                      Codex overnight stages instead of a Claude model.
+                    </li>
+                    <li>
+                      The verify stage no longer fails with "no record written"
+                      when the <code>.yaawn/plans</code> directory is gitignored.
+                    </li>
+                    <li>
+                      <code>/yaawn-implement</code> posts the overnight run's
+                      start message while the run is in progress, not bundled
+                      with the final result after it has ended.
+                    </li>
+                  </ul>
+                </div>
+              </article>
 
               <article class="changelog-entry reveal" id="changelog-v1-0-0">
                 <header class="changelog-header">
