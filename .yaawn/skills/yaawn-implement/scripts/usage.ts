@@ -192,15 +192,18 @@ function allAgentsTokens(usage: Usage): TokenCount {
     : addTokens(usage.mainAgent, usage.subagents);
 }
 
+// A count in the compact form of the token cells, e.g. 98000 → "98K".
+export const compactCount = (count: number): string => compactNumber.format(count);
+
+// Tokens processed: input (cached tokens included) and output, without a
+// cached part.
 function formatTokens(tokens: TokenCount): string {
-  const format = (count: number): string => compactNumber.format(count);
-  return `${format(tokens.inputTokens)} input (${format(tokens.cachedTokens)} cached), ${format(tokens.outputTokens)} output`;
+  return `${compactCount(tokens.inputTokens)} input, ${compactCount(tokens.outputTokens)} output`;
 }
 
-// One line with the tokens of every session that reported usage summed,
-// e.g. "3.2K input (1.5K cached), 35 output"; "no usage reported" when none
-// did. null when no session ran. The lane result shows this summed form in
-// its tables' Tokens cells only — never a per-session list.
+// One line with the tokens processed by every session that reported usage
+// summed, e.g. "21.8M input, 161.2K output"; "no usage reported" when none
+// did. null when no session ran.
 export function usageLine(sessions: SessionUsage[]): string | null {
   if (sessions.length === 0) return null;
   const reported = sessions.filter((usage): usage is Usage => usage !== null);

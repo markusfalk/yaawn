@@ -1,3 +1,8 @@
+import {
+  DEFAULT_CONTEXT_LIMIT_TOKENS,
+  type PeakLevel,
+  peakLevel,
+} from '../../../lib/yaawn-context-limit.js';
 import { alignTable } from '../../../lib/yaawn-markdown.js';
 import { reviewPerspectives } from '../../../lib/yaawn-review-perspectives.js';
 import {
@@ -32,7 +37,7 @@ import {
 import type { StageProgress, StageStatus } from './stage-progress.js';
 import { STAGES, type Stage } from './stages.js';
 import type { RunState } from './target-run.js';
-import { usageLine } from './usage.js';
+import { compactCount, usageLine } from './usage.js';
 
 // The stage overview: one row per run stage with that stage's final state,
 // appended to each per-issue result block.
@@ -44,12 +49,17 @@ export interface Unreported {
   sessions: number;
 }
 
-// The agent, time, and tokens cells of a Stages table row; a missing cell
-// shows a dash. unreported is set when the tokens cell is partial.
+// The agent, time, tokens, and peak context cells of a Stages table row; a
+// missing cell shows a dash. unreported is set when the tokens cell is
+// partial. sessionPeaks holds the peak entry of each session the row lists,
+// which go on lines of their own under the table, so the peak cell stays one
+// entry wide.
 export interface UsageCells {
   agent: string;
   time: string;
   tokens: string;
+  peak?: string;
+  sessionPeaks?: string[];
   unreported?: Unreported;
 }
 
@@ -58,8 +68,8 @@ export interface StageRow extends Partial<UsageCells> {
   state: string;
 }
 
-// One session's usage record as the lane logged it, without its peak.
-export type StageSession = Omit<LaneSession, 'peakContext'>;
+// One session's usage record as the lane logged it.
+export type StageSession = LaneSession;
 
 const stageStates: Record<RunState, string> = {
   pending: 'not run',
@@ -254,13 +264,16 @@ export function tableCell(text: string): string {
 
 const noData = '—';
 const laneTotalLabel = 'lane total';
-const usageHeader = ['Agent', 'Time', 'Tokens'];
+const usageHeader = ['Agent', 'Time', 'Tokens processed'];
 
 const rowCells = (
   stage: string,
   state: string,
-  { agent = noData, time = noData, tokens = noData }: Partial<UsageCells>,
-): string[] => [stage, state, agent, time, tokens].map(tableCell);
+  { agent = noData, time = noData, tokens = noData, peak = noData }: Partial<UsageCells>,
+): string[] => [stage, state, agent, time, tokens, peak].map(tableCell);
+
+// The peak context column's header names the limit the shares refer to.
+const peakHeader = (limit: number): string => `Peak context (limit ${compactCount(limit)})`;
 
 interface LabeledUsage {
   label: string;
@@ -285,12 +298,30 @@ function partialTokensNote(rows: LabeledUsage[]): string | null {
 const noteLines = (note: string | null): string[] =>
   note === null ? [] : ['', note];
 
+interface LabeledPeaks {
+  label: string;
+  sessionPeaks?: string[];
+}
+
+// One plain-text line per session, labelled with its row, in row order, so
+// every session's peak stays readable without widening the table; none when
+// no row lists a session. It goes under its table and its partial tokens
+// note, and each label and entry passes tableCell like the cells.
+function sessionPeakLines(rows: LabeledPeaks[]): string[] {
+  const lines = rows.flatMap(({ label, sessionPeaks = [] }) =>
+    sessionPeaks.map((entry) => `- ${tableCell(label)}: ${tableCell(entry)}`),
+  );
+  return lines.length === 0 ? [] : ['', 'Peak context per session:', ...lines];
+}
+
 // One row per stage plus the lane-total row; every cell passes tableCell.
 // Cells are padded to their column's width, so the table source itself is
 // aligned in a raw file or a terminal wide enough for it; renderers still
-// see a normal GFM table.
-export function stageTable(rows: StageRow[], total?: UsageCells): string {
-  const header = ['Stage', 'State', ...usageHeader];
+// see a normal GFM table. limit is the context limit the peak shares refer to.
+// Each stage row's session peaks follow the table; the lane total's are not
+// repeated there.
+export function stageTable(rows: StageRow[], limit: number, total?: UsageCells): string {
+  const header = ['Stage', 'State', ...usageHeader, peakHeader(limit)];
   const body = [
     ...rows.map(({ stage, state, ...cells }) => rowCells(stage, state, cells)),
     rowCells(laneTotalLabel, noData, total ?? {}),
@@ -299,7 +330,16 @@ export function stageTable(rows: StageRow[], total?: UsageCells): string {
     ...rows.map(({ stage, unreported }) => ({ label: stage, unreported })),
     { label: laneTotalLabel, unreported: total?.unreported },
   ]);
-  return ['## Stages', '', ...alignTable(header, body), ...noteLines(note)].join('\n');
+  const peakLines = sessionPeakLines(
+    rows.map(({ stage, sessionPeaks }) => ({ label: stage, sessionPeaks })),
+  );
+  return [
+    '## Stages',
+    '',
+    ...alignTable(header, body),
+    ...noteLines(note),
+    ...peakLines,
+  ].join('\n');
 }
 
 // Compact wall-clock time, e.g. "45s", "2m 5s", "1h 2m".
@@ -389,6 +429,96 @@ function tokensCells(sessions: StageSession[]): Pick<UsageCells, 'tokens' | 'unr
   };
 }
 
+// The mark a peak's level adds; an ok peak adds none.
+const levelMarks: Record<PeakLevel, string[]> = {
+  ok: [],
+  near: ['near limit'],
+  over: ['over limit'],
+};
+
+type PeakedSession = StageSession & {
+  peakContext: NonNullable<StageSession['peakContext']>;
+};
+
+const hasPeak = (session: StageSession): session is PeakedSession =>
+  session.peakContext !== null;
+
+// One session's peak with its share of the limit and its marks, e.g.
+// "fix-correctness-c1-blocking 110K (92% of limit) · near limit". The share
+// is rounded; the marks follow the exact rule, so 89.6 % reads "90% of
+// limit" without a near mark.
+function peakEntry(
+  { session, peakContext }: PeakedSession,
+  limit: number,
+): string {
+  const share = Math.round((peakContext.tokens * 100) / limit);
+  const marks = [
+    ...levelMarks[peakLevel(peakContext.tokens, limit)],
+    ...(peakContext.kind === 'lastTurn' ? ['last turn'] : []),
+  ];
+  const entry = `${session} ${compactCount(peakContext.tokens)} (${share}% of limit)`;
+  return [entry, ...marks].join(' · ');
+}
+
+// Every session's peak, highest first, then the sessions without a peak as
+// "<label> not recorded" in run order — whether they reported usage or not.
+function peakEntries(sessions: StageSession[], limit: number): string[] {
+  const peaked = sessions
+    .filter(hasPeak)
+    .sort((a, b) => b.peakContext.tokens - a.peakContext.tokens);
+  const unrecorded = sessions.filter((session) => !hasPeak(session));
+  return [
+    ...peaked.map((session) => peakEntry(session, limit)),
+    ...unrecorded.map(({ session }) => `${session} not recorded`),
+  ];
+}
+
+const perPerspective = 'per perspective below';
+
+// tabled: the perspectives whose turn sessions the Review perspectives table
+// lists.
+const isTabled = (
+  { session }: StageSession,
+  tabled: ReadonlySet<string>,
+): boolean => tabled.has(perspectiveOfSession(session) ?? '');
+
+// The one highest peak of the sessions — a stage's own, a perspective's, or
+// every session of the lane, perspective turns included; the first in run
+// order wins a tie. A dash stands for no sessions.
+function highestPeakText(sessions: StageSession[], limit: number): string {
+  if (sessions.length === 0) return noData;
+  const highest = sessions
+    .filter(hasPeak)
+    .reduce<PeakedSession | null>(
+      (top, session) =>
+        top === null || session.peakContext.tokens > top.peakContext.tokens ? session : top,
+      null,
+    );
+  return highest === null ? 'not recorded' : `highest: ${peakEntry(highest, limit)}`;
+}
+
+// own: the stage's sessions the Review perspectives table does not list. A
+// row whose sessions all sit there points to it.
+function stagePeakText(own: StageSession[], all: StageSession[], limit: number): string {
+  if (own.length === all.length) return highestPeakText(own, limit);
+  if (own.length === 0) return perPerspective;
+  return `${highestPeakText(own, limit)}; others ${perPerspective}`;
+}
+
+// A stage row lists only its sessions the Review perspectives table does
+// not, so every session is listed once.
+function stagePeakCells(
+  sessions: StageSession[],
+  limit: number,
+  tabled: ReadonlySet<string>,
+): Pick<UsageCells, 'peak' | 'sessionPeaks'> {
+  const own = sessions.filter((session) => !isTabled(session, tabled));
+  return {
+    peak: stagePeakText(own, sessions, limit),
+    sessionPeaks: peakEntries(own, limit),
+  };
+}
+
 function usageCells(sessions: StageSession[]): UsageCells {
   return {
     agent: agentText(sessions),
@@ -417,6 +547,12 @@ export interface StageOverviewOptions {
   // the lane's run-tokens line when the lane ran several targets; the
   // target's sessions when left out.
   laneSessions?: StageSession[];
+  // The context limit the peak shares refer to.
+  contextLimit?: number;
+  // The perspectives whose turn sessions the Review perspectives table
+  // lists (reviewPerspectivesOverview); those sessions leave the stage rows.
+  // None when left out, so every session stays in its stage row.
+  tabledPerspectives?: ReadonlySet<string>;
 }
 
 export function stageOverview(
@@ -426,19 +562,25 @@ export function stageOverview(
     progress,
     sessions = [],
     laneSessions = sessions,
+    contextLimit = DEFAULT_CONTEXT_LIMIT_TOKENS,
+    tabledPerspectives = new Set<string>(),
   }: StageOverviewOptions = {},
 ): string {
-  const rows = stageRows(issue, state, progress).map((row) =>
-    stageRan(row.stage, state, progress)
-      ? {
-          ...row,
-          ...usageCells(
-            sessions.filter(({ session }) => stageOfSession(session) === row.stage),
-          ),
-        }
-      : row,
-  );
-  return stageTable(rows, usageCells(laneSessions));
+  const rows = stageRows(issue, state, progress).map((row) => {
+    if (!stageRan(row.stage, state, progress)) return row;
+    const stageSessions = sessions.filter(
+      ({ session }) => stageOfSession(session) === row.stage,
+    );
+    return {
+      ...row,
+      ...usageCells(stageSessions),
+      ...stagePeakCells(stageSessions, contextLimit, tabledPerspectives),
+    };
+  });
+  return stageTable(rows, contextLimit, {
+    ...usageCells(laneSessions),
+    peak: highestPeakText(laneSessions, contextLimit),
+  });
 }
 
 // --- the review perspectives section (Design Decision 52)
@@ -479,10 +621,12 @@ function endLine({ end, cycle, cycles }: ReviewState): string {
     : `Review ended: ${endingText(end.ending)} (${end.cyclesRun} of ${cycles} cycle(s) run)`;
 }
 
-// The table's body rows and the note naming its partial tokens cells.
+// The table's body rows, the note naming its partial tokens cells, and the
+// session peak lines that follow it.
 interface PerspectivesBody {
   rows: string[][];
   note: string | null;
+  peakLines: string[];
 }
 
 // One row per perspective of the list, one column per cycle that ran. A
@@ -496,17 +640,24 @@ class PerspectivesTable {
   constructor(
     private readonly state: ReviewState,
     private readonly sessions: StageSession[],
+    private readonly contextLimit: number,
   ) {}
+
+  // Every perspective with a row, whose turn sessions the table lists.
+  perspectiveIds(): ReadonlySet<string> {
+    return new Set(this.perspectives.map(({ id }) => id));
+  }
 
   section(): string {
     const cycles = this.cyclesRun();
-    const { rows, note } = this.body(cycles);
+    const { rows, note, peakLines } = this.body(cycles);
     const parts = this.partsLine();
     return [
       perspectivesHeading,
       '',
       ...alignTable(this.header(cycles), rows),
       ...noteLines(note),
+      ...peakLines,
       '',
       endLine(this.state),
       ...(parts === null ? [] : [parts]),
@@ -518,6 +669,7 @@ class PerspectivesTable {
       'Perspective',
       ...cycles.map((cycle) => `Cycle ${cycle}`),
       ...usageHeader,
+      peakHeader(this.contextLimit),
     ];
   }
 
@@ -528,13 +680,14 @@ class PerspectivesTable {
       usage: this.usageCellsOf(id),
     }));
     const rows = perspectives.map(
-      ({ id, name, usage: { agent, time, tokens } }) =>
+      ({ id, name, usage: { agent, time, tokens, peak = noData } }) =>
         [
           name,
           ...cycles.map((cycle) => this.cell(id, cycle)),
           agent,
           time,
           tokens,
+          peak,
         ].map(tableCell),
     );
     const note = partialTokensNote(
@@ -543,7 +696,13 @@ class PerspectivesTable {
         unreported: usage.unreported,
       })),
     );
-    return { rows, note };
+    const peakLines = sessionPeakLines(
+      perspectives.map(({ name, usage }) => ({
+        label: name,
+        sessionPeaks: usage.sessionPeaks,
+      })),
+    );
+    return { rows, note, peakLines };
   }
 
   private cyclesRun(): number[] {
@@ -560,12 +719,18 @@ class PerspectivesTable {
     return this.isSwitchedOff(id) ? 'switched off' : 'not run';
   }
 
-  // The agent, time, and tokens of the perspective's review and fix turn
-  // sessions; dashes when none ran.
+  // The agent, time, tokens, and highest peak context of the perspective's
+  // review and fix turn sessions, and each session's peak; dashes when none
+  // ran.
   private usageCellsOf(id: string): UsageCells {
-    return usageCells(
-      this.sessions.filter(({ session }) => perspectiveOfSession(session) === id),
+    const sessions = this.sessions.filter(
+      ({ session }) => perspectiveOfSession(session) === id,
     );
+    return {
+      ...usageCells(sessions),
+      peak: highestPeakText(sessions, this.contextLimit),
+      sessionPeaks: peakEntries(sessions, this.contextLimit),
+    };
   }
 
   private isSwitchedOff(id: string): boolean {
@@ -588,23 +753,44 @@ class PerspectivesTable {
   }
 }
 
-// The section after ## Stages, read from the stored review position through
-// its strict reader. A review without a turn shows only its ending when
-// there was nothing to review (Design Decision 49); otherwise — no
-// position, or every perspective switched off — there is no section, since
-// the stage rows already say why.
+// The section after ## Stages and the perspectives its table lists, from
+// one read of the stored review position through its strict reader.
+export interface ReviewPerspectivesOverview {
+  section: string | null;
+  // Empty unless the section holds the table, so no stage row points to a
+  // table that is not there.
+  tabledPerspectives: ReadonlySet<string>;
+}
+
+const withoutTable = (section: string | null): ReviewPerspectivesOverview => ({
+  section,
+  tabledPerspectives: new Set(),
+});
+
+// A review without a turn shows only its ending when there was nothing to
+// review (Design Decision 49); otherwise — no position, or every
+// perspective switched off — there is no section, since the stage rows
+// already say why.
 // sessions: the lane's per-session usage records in run order; each
-// perspective row sums its own review and fix turn sessions.
-export function reviewPerspectivesSection(
+// perspective row sums its own review and fix turn sessions, and their peaks
+// against contextLimit follow the table.
+export function reviewPerspectivesOverview(
   issue: number,
   sessions: StageSession[] = [],
-): string | null {
+  contextLimit: number = DEFAULT_CONTEXT_LIMIT_TOKENS,
+): ReviewPerspectivesOverview {
   const stored = readReviewState(issue);
-  if (stored.kind === 'missing') return null;
-  if (stored.kind === 'invalid') return [perspectivesHeading, '', unreadablePosition].join('\n');
+  if (stored.kind === 'missing') return withoutTable(null);
+  if (stored.kind === 'invalid')
+    return withoutTable([perspectivesHeading, '', unreadablePosition].join('\n'));
   const { state } = stored;
-  if (state.turns.length > 0) return new PerspectivesTable(state, sessions).section();
-  return state.end?.ending.kind === 'nothing to review'
-    ? [perspectivesHeading, '', endLine(state)].join('\n')
-    : null;
+  if (state.turns.length > 0) {
+    const table = new PerspectivesTable(state, sessions, contextLimit);
+    return { section: table.section(), tabledPerspectives: table.perspectiveIds() };
+  }
+  return withoutTable(
+    state.end?.ending.kind === 'nothing to review'
+      ? [perspectivesHeading, '', endLine(state)].join('\n')
+      : null,
+  );
 }
