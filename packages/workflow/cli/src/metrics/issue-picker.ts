@@ -53,7 +53,7 @@ const MARK_GAP = ' ';
 
 /**
  * The picker option of an issue: its limit mark, then its name, latest run's local date and time, runs by state,
- * total tokens and total duration of its runs ("-" when no run has one). The mark is a red dot when a session of
+ * tokens processed and total duration of its runs ("-" when no run has one). The mark is a red dot when a session of
  * any run has a recorded peak over the limit, an orange dot when one is near it (the worse wins), a blank
  * otherwise; without colours it is "!" or "~".
  */
@@ -109,5 +109,5 @@ function totalOf(runs: readonly LoggedRun[], messages: Messages): string {
     return messages.metricsNoTokens;
   }
   const split = sumSessionSplits(sessions);
-  return compactCount(split.fresh + split.cached + split.output);
+  return fill(messages.metricsPickerTokens, { total: compactCount(split.fresh + split.cached + split.output) });
 }

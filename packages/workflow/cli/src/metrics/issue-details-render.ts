@@ -51,11 +51,16 @@ const SESSION_INDENT = '    ';
 const MARKER_GAP = ' ';
 const AGENT_SEPARATOR = ', ';
 
-// The fresh, cached and output columns come first and give way when they would squeeze the name or the bar.
-const SPLIT_COLUMNS = 3;
+// The input and output columns come first and give way when they would squeeze the name or the bar.
+const SPLIT_COLUMNS = 2;
+
+// The tokens processed column has the widest title; when it still squeezes the name or the bar, it narrows to its
+// numbers and its title is cut, but never below this width.
+const TOTAL_COLUMN = 2;
+const MIN_CUT_TITLE_WIDTH = 5;
 
 // The duration column comes last, after share, and shows on every row, also on rows without usage.
-const DURATION_COLUMN = 5;
+const DURATION_COLUMN = 4;
 
 // A name column narrower than this makes the split columns give way.
 const MIN_NAME_WIDTH = 12;
@@ -102,8 +107,8 @@ interface DetailsLayout {
  * runs are indented, each named by its step and local date and time. Each row with usage gets a stacked bar scaled
  * to the largest of them; session and run bars are coloured by their highest recorded peak context against the
  * context limit (levelPaint), step and stage bars and rows without a recorded peak keep the brand colour. Laid out like the all-runs report: name, bar, numbers.
- * Every line fits style.width where possible; when the numbers would leave too little room, the fresh, cached
- * and output columns give way to the bar. Widths are measured on the plain text and colours are added last.
+ * Every line fits style.width where possible; when the numbers would leave too little room, the input and output
+ * columns give way to the bar, then the tokens processed column narrows to its numbers. Widths are measured on the plain text and colours are added last.
  * Below the table come the lifecycle timeline (timelinePanel) and the linked pull request (prPanel), or, without
  * one, the outcome its absence stands for (absentPrLine); now is the report time an open pull request's waiting
  * time runs to. A review perspective's sessions are named by the perspective's name from perspectives.
@@ -126,8 +131,7 @@ export function renderIssueDetails(
   const timeline = timelinePanel(details.timeline, messages, style);
   const rows = [...details.steps.flatMap((step) => stepRows(step, messages, perspectives)), totalRow(details, messages)];
   const titles = [
-    messages.metricsColumnFresh,
-    messages.metricsColumnCached,
+    messages.metricsColumnInput,
     messages.metricsColumnOutput,
     messages.metricsColumnTotal,
     messages.metricsColumnShare,
@@ -445,14 +449,22 @@ function tokenCells(tokens: RowTokens | undefined, messages: Messages): string[]
   ];
 }
 
+/** The input cell (fresh and cached tokens together) and the output cell. */
 function splitCells(split: TokenSplit): string[] {
-  return [compactCount(split.fresh), compactCount(split.cached), compactCount(split.output)];
+  return [compactCount(split.fresh + split.cached), compactCount(split.output)];
+}
+
+/** The shown number columns and the width of each, indexed like the cells. */
+interface NumberColumns {
+  readonly columns: readonly number[];
+  readonly numberWidths: readonly number[];
 }
 
 /**
  * Number columns as wide as their title or widest value; the name column as wide as needed, at most half the
- * width; the bar takes the rest. When all number columns leave the name column under MIN_NAME_WIDTH beside a
- * readable bar, only total, share and duration stay.
+ * width; the bar takes the rest. The columns give way in steps until the name column reaches MIN_NAME_WIDTH
+ * beside a readable bar: first input and output go, leaving tokens processed, share and duration; then the
+ * tokens processed column narrows to its numbers (at least MIN_CUT_TITLE_WIDTH) and its title is cut.
  */
 function detailsLayout(
   rows: readonly DetailsRow[],
@@ -461,25 +473,33 @@ function detailsLayout(
   marker: string,
   width: number,
 ): DetailsLayout {
-  const numberWidths = titles.map((title, column) =>
-    Math.max(title.length, ...rows.map((row) => cellOf(row, column)?.length ?? 0)),
+  const valueWidths = titles.map((_title, column) =>
+    Math.max(0, ...rows.map((row) => cellOf(row, column)?.length ?? 0)),
+  );
+  const titledWidths = titles.map((title, column) => Math.max(title.length, valueWidths[column] ?? 0));
+  const cutWidths = titledWidths.map((titled, column) =>
+    column === TOTAL_COLUMN ? Math.min(titled, Math.max(valueWidths[column] ?? 0, MIN_CUT_TITLE_WIDTH)) : titled,
   );
   const neededWidth = Math.max(
     Array.from(nameTitle).length,
     ...rows.map((row) => Array.from(fullName(row, marker)).length),
   );
-  const nameWidthBeside = (columns: readonly number[]): number =>
+  const nameWidthBeside = ({ columns, numberWidths }: NumberColumns): number =>
     Math.min(
       neededWidth,
       maxLabelWidthOf(width),
       width - numbersWidthOf(columns, numberWidths) - COLUMN_GAP.length - MIN_READABLE_BAR_WIDTH,
     );
   const allColumns = titles.map((_title, column) => column);
-  const columns =
-    nameWidthBeside(allColumns) >= Math.min(neededWidth, MIN_NAME_WIDTH)
-      ? allColumns
-      : allColumns.slice(SPLIT_COLUMNS);
-  const nameWidth = Math.max(1, nameWidthBeside(columns));
+  const withoutSplit = allColumns.slice(SPLIT_COLUMNS);
+  const narrowest: NumberColumns = { columns: withoutSplit, numberWidths: cutWidths };
+  const steps: readonly NumberColumns[] = [
+    { columns: allColumns, numberWidths: titledWidths },
+    { columns: withoutSplit, numberWidths: titledWidths },
+  ];
+  const { columns, numberWidths } =
+    steps.find((step) => nameWidthBeside(step) >= Math.min(neededWidth, MIN_NAME_WIDTH)) ?? narrowest;
+  const nameWidth = Math.max(1, nameWidthBeside({ columns, numberWidths }));
   const barWidth = Math.max(
     MIN_BAR_WIDTH,
     width - nameWidth - COLUMN_GAP.length - numbersWidthOf(columns, numberWidths),
@@ -505,7 +525,10 @@ function titleRow(nameTitle: string, titles: readonly string[], layout: DetailsL
   return [
     padText(shorten(nameTitle, layout.nameWidth), layout.nameWidth),
     ' '.repeat(layout.barWidth),
-    ...layout.columns.map((column) => (titles[column] ?? '').padStart(layout.numberWidths[column] ?? 0)),
+    ...layout.columns.map((column) => {
+      const columnWidth = layout.numberWidths[column] ?? 0;
+      return shorten(titles[column] ?? '', columnWidth).padStart(columnWidth);
+    }),
   ]
     .join(COLUMN_GAP)
     .trimEnd();

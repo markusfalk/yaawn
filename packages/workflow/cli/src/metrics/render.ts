@@ -17,8 +17,7 @@ import {
   type Verdict,
 } from './report.js';
 
-const BAR_FRESH = '█';
-const BAR_CACHED = '▓';
+const BAR_INPUT = '█';
 const BAR_OUTPUT = '░';
 const BAR_PEAK = '█';
 const BAR_EMPTY = ' ';
@@ -412,20 +411,15 @@ function rowLabel(row: TrendRow, maxWidth: number): string {
   return shorten(oneLine(`${row.date} #${row.issue ?? '?'}`), maxWidth);
 }
 
-/** A stacked bar of fresh, cached and output tokens, scaled so largest fills width. */
+/** A bar of input tokens (fresh and cached together) then output tokens, scaled so largest fills width. */
 export function bar(split: TokenSplit, largest: number, width: number): string {
   if (largest === 0) {
     return '';
   }
   const columns = (tokens: number): number => Math.round((tokens / largest) * width);
-  const freshEnd = columns(split.fresh);
-  const cachedEnd = columns(split.fresh + split.cached);
+  const inputEnd = columns(split.fresh + split.cached);
   const outputEnd = columns(split.fresh + split.cached + split.output);
-  return (
-    BAR_FRESH.repeat(freshEnd) +
-    BAR_CACHED.repeat(cachedEnd - freshEnd) +
-    BAR_OUTPUT.repeat(outputEnd - cachedEnd)
-  );
+  return BAR_INPUT.repeat(inputEnd) + BAR_OUTPUT.repeat(outputEnd - inputEnd);
 }
 
 function verdictText(verdict: Verdict, messages: Messages): string {

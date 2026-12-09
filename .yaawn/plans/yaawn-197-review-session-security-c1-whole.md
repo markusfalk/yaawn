@@ -1,0 +1,1 @@
+The security and privacy whole-change review found no additional issues across the two parts. The report is written at [yaawn-197-review-security-c1-whole.md](/Users/markusfalk/Projekte/yaawn/yaawn-197-run-results-show-how-much-of-the-context/.yaawn/plans/yaawn-197-review-security-c1-whole.md).

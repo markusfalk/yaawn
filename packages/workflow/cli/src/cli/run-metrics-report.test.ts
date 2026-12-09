@@ -170,13 +170,30 @@ describe('run: metrics statistics and trend', () => {
 
     const row = reportSection(outcome.stdout, 'Total per run:')[1] ?? '';
     expect(row).toContain('#601');
-    expect(row).toMatch(/█+▓+░+/);
+    expect(row).toMatch(/\s█+░+\s/);
     expect(row).toContain('3k');
     expect(row).toContain('partial, 2 of 3 sessions without usage');
     expect(row.length).toBeLessThanOrEqual(80);
     const stepRow = reportSection(outcome.stdout, 'Total per plan step:')[1] ?? '';
     expect(stepRow).toContain('1.5k');
     expect(stepRow).toContain('partial, 2 of 3 sessions without usage');
+  });
+
+  it('draws each trend bar in two parts, input with its cached tokens then output, under the legend █ input  ░ output', async () => {
+    await harness.writeProjectFile(
+      METRICS_LOG,
+      `${runLine({ issue: 602, sessions: [usageSession('overnight-session-1', 2000, 1500, 1000)] })}\n`,
+    );
+
+    const outcome = await harness.run(['metrics'], { prompts: quittingPicker });
+
+    const row = reportSection(outcome.stdout, 'Total per run:')[1] ?? '';
+    const input = row.match(/█+/)?.[0].length ?? 0;
+    const output = row.match(/░+/)?.[0].length ?? 0;
+    expect(outcome.stdout.split('\n')).toContain('█ input  ░ output');
+    expect(outcome.stdout).not.toContain('▓');
+    expect(row).toMatch(/\s█+░+\s/);
+    expect(Math.abs(input - 2 * output)).toBeLessThanOrEqual(1);
   });
 
   it('merges a resumed run into one row of its issue dated by the latest run', async () => {
@@ -845,29 +862,29 @@ describe('run: metrics review perspectives', () => {
     const outcome = await harness.run(['metrics'], { prompts: quittingPicker, columns: 120 });
 
     const section = reportSection(outcome.stdout, 'Review perspectives');
-    const order = ['Run statistics', 'Review perspectives', 'Token trend of finished runs'].map((title) =>
+    const order = ['Run statistics', 'Review perspectives', 'Tokens processed per finished run'].map((title) =>
       outcome.stdout.indexOf(title),
     );
     expect({ section, order: order.every((at, index) => at >= 0 && at > (order[index - 1] ?? -1)) }).toEqual({
       section: [
         'Review perspectives (runs with review numbers: 2)',
         '  Correctness & robustness',
-        '    review 1.8k tokens, 1m · fix 800 (partial) tokens, 40s',
+        '    review 1.8k tokens processed, 1m · fix 800 (partial) tokens processed, 40s',
         '    raised 2 blocking, 4 non-blocking · applied 5 · rejected 1',
         '  Security & privacy',
-        '    review - tokens, 2m · fix - tokens, -',
+        '    review - tokens processed, 2m · fix - tokens processed, -',
         '    raised 0 blocking, 0 non-blocking · applied 0 · rejected 0',
         '  API & contract design',
-        '    review 300 tokens, 6s · fix - tokens, -',
+        '    review 300 tokens processed, 6s · fix - tokens processed, -',
         '    raised 0 blocking, 2 non-blocking · applied 1 · rejected 1 · nothing to judge in 1 of 2 turns',
         '  Performance & scalability',
-        '    review - tokens, - · fix - tokens, -',
+        '    review - tokens processed, - · fix - tokens processed, -',
         '    raised 0 blocking, 0 non-blocking · applied 0 · rejected 0 · nothing to judge in 0 of 0 turns',
         '  Accessibility',
-        '    review - tokens, - · fix - tokens, -',
+        '    review - tokens processed, - · fix - tokens processed, -',
         '    raised 0 blocking, 0 non-blocking · applied 0 · rejected 0 · nothing to judge in 0 of 0 turns',
         '  Maintainability & clean code',
-        '    review - tokens, - · fix - tokens, -',
+        '    review - tokens processed, - · fix - tokens processed, -',
         '    raised 0 blocking, 0 non-blocking · applied 0 · rejected 0',
         '  Findings raised per cycle',
         '    cycle 1: 2 blocking, 5 non-blocking',
@@ -888,11 +905,11 @@ describe('run: metrics review perspectives', () => {
     expect(reportSection(outcome.stdout, 'Review perspectives').slice(0, 5)).toEqual([
       'Review perspectives (runs with review numbers: 0)',
       '  Correctness & robustness',
-      '    review - tokens, - · fix - tokens, -',
+      '    review - tokens processed, - · fix - tokens processed, -',
       '    raised 0 blocking, 0 non-blocking · applied 0 · rejected 0',
       '  Security & privacy',
     ]);
-    expect(lineWith(outcome.stdout, 'review 1.2k tokens')).toBe('    review 1.2k tokens, 1m · fix - tokens, -');
+    expect(lineWith(outcome.stdout, 'review 1.2k tokens processed')).toBe('    review 1.2k tokens processed, 1m · fix - tokens processed, -');
   });
 
   it("says in one line that no run has perspective numbers when no line carries a review object or a perspective's session", async () => {

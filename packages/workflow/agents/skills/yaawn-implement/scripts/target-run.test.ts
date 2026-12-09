@@ -2033,8 +2033,10 @@ describe('run', { timeout: 30_000 }, () => {
   });
 
   // Conflict sessions run under the repair guard — before the first try and
-  // again after a failed one — so these lanes take longer than most.
-  describe('behind main', { timeout: 20_000 }, () => {
+  // again after a failed one — so these lanes take longer than most: each
+  // test runs some 500 git processes against a cloned remote, as long as the
+  // other git-heavy blocks here.
+  describe('behind main', { timeout: 60_000 }, () => {
     const branch = 'yaawn/97-behind-main';
     const identity = [
       '-c',
@@ -2924,14 +2926,14 @@ describe('laneResult without a lane result file', () => {
         '',
         '## Stages',
         '',
-        '| Stage      | State                           | Agent | Time | Tokens |',
-        '| ---------- | ------------------------------- | ----- | ---- | ------ |',
-        '| implement  | passed                          | —     | —    | —      |',
-        '| summarize  | passed                          | —     | —    | —      |',
-        '| review     | unresolved                      | —     | —    | —      |',
-        '| fix        | not run — lane failed in review | —     | —    | —      |',
-        '| verify     | not run — lane failed in review | —     | —    | —      |',
-        '| lane total | —                               | —     | —    | —      |',
+        '| Stage      | State                           | Agent | Time | Tokens processed | Peak context (limit 120K) |',
+        '| ---------- | ------------------------------- | ----- | ---- | ---------------- | ------------------------- |',
+        '| implement  | passed                          | —     | —    | —                | —                         |',
+        '| summarize  | passed                          | —     | —    | —                | —                         |',
+        '| review     | unresolved                      | —     | —    | —                | —                         |',
+        '| fix        | not run — lane failed in review | —     | —    | —                | —                         |',
+        '| verify     | not run — lane failed in review | —     | —    | —                | —                         |',
+        '| lane total | —                               | —     | —    | —                | —                         |',
         '',
         '**To unblock:** the lane ended without a result in the review stage — relaunch the lane',
       ].join('\n'),
