@@ -200,6 +200,21 @@ export function layoutAgents(): Agent[] {
 }
 
 /**
+ * Every project-relative path the linker may place a link at, for the
+ * entries a prefix names: a folder or file link's own path, and
+ * `<folder>/<prefix>*` for a folder of entry links. Read-only and without
+ * a production caller: tests check it against the installed payload list.
+ */
+export function linkPaths(prefix: string): readonly string[] {
+  const paths = layoutAgents()
+    .flatMap((agent) => groupsOf(agent))
+    .map((group) =>
+      linksEntries(group) ? `${group.path}/${prefix}*` : group.path,
+    );
+  return [...new Set(paths)];
+}
+
+/**
  * The link groups of agent. An agent without a layout entry throws
  * instead of failing on a missing entry; own keys only, so a name such
  * as "constructor" never reaches the prototype.

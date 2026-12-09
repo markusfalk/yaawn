@@ -406,6 +406,7 @@
     "metricsCauseDiskFull": "full disk",
     "metricsCauseAgentOutage": "agent service outage",
     "metricsCauseGithubOutage": "GitHub outage",
+    "metricsCauseYaawnDefect": "yaawn defect",
     "metricsCauseAgentNotReady": "agent not ready",
     "metricsCauseMainConflict": "unresolvable conflict with main",
     "metricsCauseWeakenedTest": "weakened test",

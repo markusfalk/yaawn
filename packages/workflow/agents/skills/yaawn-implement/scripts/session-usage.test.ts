@@ -88,6 +88,8 @@ describe('recordUsage', () => {
     timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 120 * 60_000 },
     stop: new AbortController(),
     outOfIssue: new Map(),
+    yaawnDefects: new Map(),
+    installedChanges: new Map(),
     blockers: new Map(),
   });
 
@@ -227,6 +229,8 @@ describe('reportLaneMetric', () => {
     usage: new Map(),
     progress: new Map(),
     outOfIssue: new Map(),
+    yaawnDefects: new Map(),
+    installedChanges: new Map(),
     blockers: new Map(),
     prototypes: new Set(),
     lastStages: new Map(),
@@ -350,6 +354,8 @@ describe("the lane's review in its metrics file", () => {
     usage: new Map(),
     progress: new Map(),
     outOfIssue: new Map(),
+    yaawnDefects: new Map(),
+    installedChanges: new Map(),
     blockers: new Map(),
     prototypes: new Set(),
     lastStages: new Map(),
@@ -364,6 +370,8 @@ describe("the lane's review in its metrics file", () => {
     timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 120 * 60_000 },
     stop: new AbortController(),
     outOfIssue: new Map(),
+    yaawnDefects: new Map(),
+    installedChanges: new Map(),
     blockers: new Map(),
   });
 

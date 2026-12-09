@@ -474,6 +474,8 @@ describe('token reporting in the result', () => {
     usage: new Map([[96, sessions]]),
     progress: new Map(),
     outOfIssue: new Map(),
+    yaawnDefects: new Map(),
+    installedChanges: new Map(),
     blockers: new Map(),
     prototypes: new Set(),
     lastStages: new Map(),
@@ -666,6 +668,8 @@ describe('context limit from the settings', () => {
     usage: new Map([[96, [implementSession]]]),
     progress: new Map([[96, progressOf()]]),
     outOfIssue: new Map(),
+    yaawnDefects: new Map(),
+    installedChanges: new Map(),
     blockers: new Map(),
     prototypes: new Set(),
     lastStages: new Map(),
@@ -764,6 +768,41 @@ describe('out-of-issue lines', () => {
       ),
     ).toEqual([
       'Also repaired outside this issue: fixed a test that depended on the system language in src/clock.test.ts',
+    ]);
+  });
+
+  it('leaves out the installed yaawn files a repair changed: the result lists them on their own', () => {
+    expect(lines(['.yaawn/skills/yaawn-a/SKILL.md', 'lib/a.ts'])).toEqual([
+      'Also repaired outside this issue: lib/a.ts',
+    ]);
+  });
+
+  it('leaves out a verdict line about an installed yaawn file the repair changed', () => {
+    expect(
+      lines(
+        ['.yaawn/skills/yaawn-a/SKILL.md'],
+        ['fixed a typo in .yaawn/skills/yaawn-a/SKILL.md'],
+      ),
+    ).toEqual([]);
+  });
+
+  it('still names an out-of-scope file that only a left-out verdict line named', () => {
+    expect(
+      lines(
+        ['.yaawn/skills/yaawn-a/SKILL.md', 'lib/a.ts'],
+        ['restored .yaawn/skills/yaawn-a/SKILL.md and lib/a.ts'],
+      ),
+    ).toEqual(['Also repaired outside this issue: lib/a.ts']);
+  });
+
+  it('keeps a verdict line that mentions an installed yaawn file the repair did not change', () => {
+    expect(
+      lines(
+        ['lib/a.ts'],
+        ['restored lib/a.ts after .yaawn/skills/yaawn-a/SKILL.md broke it'],
+      ),
+    ).toEqual([
+      'Also repaired outside this issue: restored lib/a.ts after .yaawn/skills/yaawn-a/SKILL.md broke it',
     ]);
   });
 
@@ -916,6 +955,118 @@ describe('out-of-issue lines in the result', () => {
   });
 });
 
+describe('yaawn defects in the result', () => {
+  let dir: string;
+  let previousCwd: string;
+
+  beforeEach(() => {
+    previousCwd = process.cwd();
+    dir = mkdtempSync(path.join(tmpdir(), 'yaawn-result-'));
+    process.chdir(dir);
+  });
+
+  afterEach(() => {
+    process.chdir(previousCwd);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('lists each distinct defect once, also on a done target', () => {
+    const yaawnDefects = [
+      { file: '.yaawn/lib/yaawn-a.ts', symptom: 'throws' },
+      { file: '.yaawn/lib/yaawn-b.ts', symptom: 'hangs' },
+      { file: '.yaawn/lib/yaawn-a.ts', symptom: 'throws' },
+    ];
+
+    expect(targetResult(96, 'done', { yaawnDefects })).toBe(
+      [
+        '#96 done',
+        '',
+        ...allPassedTable,
+        '',
+        '**yaawn defects:**',
+        '- `.yaawn/lib/yaawn-a.ts` — throws',
+        '- `.yaawn/lib/yaawn-b.ts` — hangs',
+      ].join('\n'),
+    );
+  });
+
+  it('escapes file and symptom: no backticks, no line breaks', () => {
+    const yaawnDefects = [
+      { file: '.yaawn/lib/yaawn-`a`.ts', symptom: 'breaks\n# the `layout`' },
+    ];
+
+    expect(targetResult(96, 'done', { yaawnDefects }).split('\n').at(-1)).toBe(
+      '- `.yaawn/lib/yaawn-a.ts` — breaks # the layout',
+    );
+  });
+});
+
+describe('installed yaawn files changed in the result', () => {
+  let dir: string;
+  let previousCwd: string;
+  const skill = '.yaawn/skills/yaawn-a/SKILL.md';
+
+  beforeEach(() => {
+    previousCwd = process.cwd();
+    dir = mkdtempSync(path.join(tmpdir(), 'yaawn-result-'));
+    process.chdir(dir);
+  });
+
+  afterEach(() => {
+    process.chdir(previousCwd);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('lists each changed file once per stage, after the yaawn defects', () => {
+    const result = targetResult(96, 'done', {
+      yaawnDefects: [{ file: '.yaawn/lib/yaawn-a.ts', symptom: 'throws' }],
+      installedChanges: [
+        { kind: 'changed', file: skill, stage: 'implement' },
+        { kind: 'changed', file: skill, stage: 'implement' },
+        { kind: 'changed', file: skill, stage: 'fix' },
+      ],
+    });
+
+    expect(result).toBe(
+      [
+        '#96 done',
+        '',
+        ...allPassedTable,
+        '',
+        '**yaawn defects:**',
+        '- `.yaawn/lib/yaawn-a.ts` — throws',
+        '',
+        '**Installed yaawn files changed:**',
+        `- \`${skill}\` — implement`,
+        `- \`${skill}\` — fix`,
+      ].join('\n'),
+    );
+  });
+
+  it('notes a session whose check was skipped', () => {
+    const result = targetResult(96, 'done', {
+      installedChanges: [
+        { kind: 'unchecked', stage: 'fix', reason: 'git failed\nbadly' },
+      ],
+    });
+
+    expect(result.split('\n').slice(-2)).toEqual([
+      '**Installed yaawn files changed:**',
+      '- fix session not checked for installed yaawn file changes: git failed badly',
+    ]);
+  });
+
+  it('escapes the file name: no backticks, no line breaks', () => {
+    const result = targetResult(96, 'done', {
+      installedChanges: [
+        { kind: 'changed', file: '.yaawn/a`b\nc.md', stage: 'verify' },
+      ],
+    });
+
+    expect(result.split('\n').at(-1)).toBe('- `.yaawn/ab c.md` — verify');
+  });
+});
+
 describe('the failure the lane records in its metric', () => {
   let previousCwd: string;
   let scratch: string;
@@ -938,6 +1089,8 @@ describe('the failure the lane records in its metric', () => {
     usage: new Map(),
     progress: new Map(),
     outOfIssue: new Map(),
+    yaawnDefects: new Map(),
+    installedChanges: new Map(),
     blockers: new Map(),
     prototypes: new Set(),
     lastStages: new Map(),

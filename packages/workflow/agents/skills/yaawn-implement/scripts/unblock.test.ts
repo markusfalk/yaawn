@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { type Blocker, blockerCause, unblockLine, unblockLineNote } from './unblock.js';
+import {
+  type Blocker,
+  blockerCause,
+  isOutsideBlocker,
+  unblockLine,
+  unblockLineNote,
+  verdictBlocker,
+} from './unblock.js';
 
 describe('unblockLine for an outside cause', () => {
   it('names the expired agent login and its login command', () => {
@@ -233,6 +240,36 @@ describe('unblockLine for a failure inside the issue', () => {
   });
 });
 
+describe('a yaawn defect a repair verdict names', () => {
+  const defects = [
+    { file: '.yaawn/skills/yaawn-implement/SKILL.md', symptom: 'step 3 names a missing script' },
+  ];
+  const blocker = verdictBlocker(
+    { status: 'outside', cause: 'yaawn defect', outOfIssue: [], yaawnDefects: defects },
+    { kind: 'plan-step', step: 3 },
+  );
+
+  it('fails the target with the yaawn-defect cause', () => {
+    expect({
+      blocker,
+      cause: blocker === null ? null : blockerCause(blocker),
+    }).toEqual({
+      blocker: { kind: 'yaawn-defect', at: { kind: 'plan-step', step: 3 } },
+      cause: 'yaawn-defect',
+    });
+  });
+
+  it('is no outside blocker, so the lane still runs its next targets', () => {
+    expect(blocker === null ? null : isOutsideBlocker(blocker)).toBe(false);
+  });
+
+  it('asks to report the listed defects to yaawn', () => {
+    expect(blocker === null ? null : unblockLine(blocker)).toBe(
+      '**To unblock:** plan step 3 is blocked by a defect in an installed yaawn file — report the yaawn defects listed above to yaawn, update yaawn once fixed, then relaunch the lane',
+    );
+  });
+});
+
 describe('unblockLine for a stage that gave up', () => {
   const gaveUp = (at: Extract<Blocker, { kind: 'gave-up' }>['at']): string =>
     unblockLine({ kind: 'gave-up', at });
@@ -388,6 +425,7 @@ describe('blockerCause', () => {
     ['a change listing that failed', { kind: 'review-listing-failed', message: 'git failed' }, 'review-listing-failed'],
     ['a blocked plan step', { kind: 'blocked', at: { kind: 'plan-step', step: 2 } }, 'blocked-step'],
     ['a stage that gave up', { kind: 'gave-up', at: { kind: 'review-chunk', perspective: 'Correctness & robustness', cycle: 1, part: { index: 1, count: 2 } } }, 'gave-up'],
+    ['a yaawn defect', { kind: 'yaawn-defect', at: { kind: 'plan-step', step: 2 } }, 'yaawn-defect'],
     ['an agent that is not ready', { kind: 'agent-not-ready', stage: 'review', agent: 'claude' }, 'agent-not-ready'],
     ['a stage failure without a named cause', { kind: 'stage-failed', stage: 'implement' }, 'unknown'],
     ['a lane that ended without a result', { kind: 'lane-ended', stage: 'review' }, 'unknown'],

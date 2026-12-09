@@ -20,6 +20,7 @@ export const FAILURE_CAUSES = [
   'agent-not-ready',
   'unlistable-files',
   'review-listing-failed',
+  'yaawn-defect',
 ] as const;
 
 export type FailureCause = (typeof FAILURE_CAUSES)[number];
@@ -68,6 +69,9 @@ export interface UnblockParams {
   readonly 'unlistable-files': { readonly files: string };
   // <message> is the listing error's message, already cut to length.
   readonly 'review-listing-failed': { readonly message: string };
+  // <point> is where the stage stuck on the defect; the result lists the
+  // defects themselves.
+  readonly 'yaawn-defect': { readonly point: string };
   readonly unknown: UnknownWhere;
 }
 
@@ -186,6 +190,11 @@ export const unblockTemplates: {
     ),
   'review-listing-failed': ({ message }) =>
     note(`the review could not list the change: ${message}`, `fix the cause, ${relaunchLane}`),
+  'yaawn-defect': ({ point }) =>
+    note(
+      `${point} is blocked by a defect in an installed yaawn file`,
+      `report the yaawn defects listed above to yaawn, update yaawn once fixed, ${relaunchLane}`,
+    ),
   unknown: unknownNote,
 };
 

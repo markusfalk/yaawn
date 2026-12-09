@@ -43,6 +43,9 @@ const target: Issue = {
 const conflictPrompt = fileURLToPath(
   new URL('../assets/conflict-prompt.md', import.meta.url),
 );
+const installedPayloadBlock = fileURLToPath(
+  new URL('../assets/installed-payload-block.md', import.meta.url),
+);
 
 let scratch: string;
 let previousCwd: string;
@@ -103,6 +106,7 @@ describe('the conflict prompt', () => {
     buildPrompt({
       ...conflictSession(target, 'fix', 1, ['README.md'], laneConflictReason),
       promptPath: conflictPrompt,
+      installedPayloadRules: installedPayloadBlock,
     });
 
   it('lists each clashing file as one JSON string line', () => {

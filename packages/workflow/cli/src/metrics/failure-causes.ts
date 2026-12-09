@@ -18,6 +18,7 @@ export const FAILURE_CAUSES = {
   'disk-full': { messageKey: 'metricsCauseDiskFull', side: 'outside', agentTied: false },
   'agent-outage': { messageKey: 'metricsCauseAgentOutage', side: 'outside', agentTied: true },
   'github-outage': { messageKey: 'metricsCauseGithubOutage', side: 'outside', agentTied: false },
+  'yaawn-defect': { messageKey: 'metricsCauseYaawnDefect', side: 'outside', agentTied: false },
   'agent-not-ready': { messageKey: 'metricsCauseAgentNotReady', side: 'outside', agentTied: true },
   'main-conflict': { messageKey: 'metricsCauseMainConflict', side: 'inside', agentTied: false },
   'weakened-test': { messageKey: 'metricsCauseWeakenedTest', side: 'inside', agentTied: false },

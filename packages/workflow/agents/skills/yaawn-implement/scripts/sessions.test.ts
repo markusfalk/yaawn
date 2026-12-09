@@ -154,6 +154,8 @@ describe('runSession', () => {
     timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 120 * 60_000 },
     stop: new AbortController(),
     outOfIssue: new Map(),
+    yaawnDefects: new Map(),
+    installedChanges: new Map(),
     blockers: new Map(),
     ...overrides,
   });
@@ -862,6 +864,8 @@ const laneHandle = (): SessionHandle => ({
   timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 120 * 60_000 },
   stop: new AbortController(),
   outOfIssue: new Map(),
+  yaawnDefects: new Map(),
+  installedChanges: new Map(),
   blockers: new Map(),
 });
 

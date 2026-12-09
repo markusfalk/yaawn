@@ -23,4 +23,13 @@ describe('metrics: failure cause contract', () => {
     expect(Object.hasOwn(FAILURE_CAUSES, id)).toBe(true);
     expect(FAILURE_CAUSES[id as keyof typeof FAILURE_CAUSES]).toEqual({ messageKey, side: 'inside', agentTied: false });
   });
+
+  it('counts a yaawn defect as outside the project and tied to no agent', () => {
+    expect(Object.hasOwn(FAILURE_CAUSES, 'yaawn-defect')).toBe(true);
+    expect(FAILURE_CAUSES['yaawn-defect' as keyof typeof FAILURE_CAUSES]).toEqual({
+      messageKey: 'metricsCauseYaawnDefect',
+      side: 'outside',
+      agentTied: false,
+    });
+  });
 });

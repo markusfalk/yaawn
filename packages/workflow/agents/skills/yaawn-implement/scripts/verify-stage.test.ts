@@ -98,6 +98,9 @@ const verifyFixPromptPath =
 const verifyFixPrompt = 'verify-fix <verify-step>';
 const repairBlockPath = '.yaawn/skills/yaawn-implement/assets/repair-block.md';
 const repairBlock = '<repair-failure>\n<repair-verdict>';
+// Empty: the rule block adds nothing to the verify-fix stub prompt.
+const installedPayloadBlockPath =
+  '.yaawn/skills/yaawn-implement/assets/installed-payload-block.md';
 const repairReviewPromptPath =
   '.yaawn/skills/yaawn-implement/assets/repair-review-prompt.md';
 const repairReviewPrompt = 'repair-review <repair-review-report>\n<repair-diffs>';
@@ -168,6 +171,7 @@ describe('verifyTarget fix loop', { timeout: 30_000 }, () => {
     mkdirSync(path.dirname(verifyFixPromptPath), { recursive: true });
     writeFileSync(verifyFixPromptPath, verifyFixPrompt);
     writeFileSync(repairBlockPath, repairBlock);
+    writeFileSync(installedPayloadBlockPath, '');
     writeFileSync(repairReviewPromptPath, repairReviewPrompt);
     mkdirSync('.yaawn/plans', { recursive: true });
     writeFileSync(settingsPath, JSON.stringify({ agents: { verify: 'claude' } }));
@@ -182,6 +186,8 @@ describe('verifyTarget fix loop', { timeout: 30_000 }, () => {
       timeouts: { verifyCommandMs: 60 * 60_000, sessionMs: 120 * 60_000 },
       stop: new AbortController(),
       outOfIssue: new Map(),
+      yaawnDefects: new Map(),
+      installedChanges: new Map(),
       blockers: new Map(),
     };
     agent.sessions = [];
@@ -547,6 +553,25 @@ describe('verifyTarget fix loop', { timeout: 30_000 }, () => {
     expect(handle.outOfIssue.get(issue)).toEqual([
       'Also repaired outside this issue: created the marker file fixed',
     ]);
+  });
+
+  it("records a repaired verdict's yaawn defects for the result and passes", async () => {
+    fixSessionWith(
+      'repaired\nyaawn-defect: .yaawn/skills/yaawn-implement/SKILL.md — step 3 names a missing script\nyaawn-defect: src/app.ts — the project code throws\n',
+      () => writeFileSync('fixed', ''),
+    );
+
+    const passed = await verify();
+
+    expect({ passed, defects: handle.yaawnDefects.get(issue) }).toEqual({
+      passed: true,
+      defects: [
+        {
+          file: '.yaawn/skills/yaawn-implement/SKILL.md',
+          symptom: 'step 3 names a missing script',
+        },
+      ],
+    });
   });
 
   it('names the files a repair changed outside Files to Change when its verdict names none', async () => {

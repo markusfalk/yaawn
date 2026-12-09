@@ -16,7 +16,7 @@ import { basename } from 'node:path';
 import type { AgentName } from '../../../lib/yaawn-agents.js';
 import { errorMessage } from '../../../lib/yaawn-errors.js';
 import type { ReviewPerspective } from '../../../lib/yaawn-review-perspectives.js';
-import { plansDir } from '../../../lib/yaawn-paths.js';
+import { isInstalledPayloadPath, plansDir } from '../../../lib/yaawn-paths.js';
 import { transcriptExtension } from './agent.js';
 import type { Stage } from './stages.js';
 
@@ -470,13 +470,16 @@ export function writeReportFile(path: string, report: string): void {
   writeFileSync(path, report, { flag: 'wx' });
 }
 
-// A verdict is one status line plus a few out-of-issue lines; anything a
-// --yolo session left at its path is read only up to this cap.
+// A verdict is one status line plus a few out-of-issue and yaawn-defect
+// lines; anything a --yolo session left at its path is read only up to this
+// cap, and at most maxVerdictListLines lines of each kind count.
 const maxVerdictBytes = 16 * 1024;
 const maxVerdictTextLength = 200;
-const maxOutOfIssueLines = 20;
+const maxVerdictListLines = 20;
 const toolNamePattern = /^[A-Za-z0-9._+@/-]{1,64}$/;
 const outOfIssuePrefix = 'out-of-issue:';
+const yaawnDefectPrefix = 'yaawn-defect:';
+const yaawnDefectSeparator = ' — ';
 const noVerdict = { status: 'none' } as const;
 
 // What a repair session says about its own work. The run reads it as data:
@@ -485,10 +488,22 @@ export type RepairStatus =
   | { status: 'repaired' }
   | { status: 'outside'; cause: 'expired login' | 'full disk' }
   | { status: 'outside'; cause: 'undeclared tool'; tool: string }
+  // A cause in an installed yaawn file: the project cannot repair it.
+  | { status: 'outside'; cause: 'yaawn defect' }
   | { status: 'blocked'; reason: string }
   | { status: 'none' };
 
-export type RepairVerdict = RepairStatus & { outOfIssue: string[] };
+// One installed yaawn file a repair session names as the cause, and what
+// goes wrong in it.
+export interface YaawnDefect {
+  file: string;
+  symptom: string;
+}
+
+export type RepairVerdict = RepairStatus & {
+  outOfIssue: string[];
+  yaawnDefects: YaawnDefect[];
+};
 
 export function isControlCharacter(character: string): boolean {
   const code = character.codePointAt(0) ?? 0;
@@ -513,7 +528,11 @@ const afterPrefix = (line: string, prefix: string): string | null =>
 function outsideStatus(cause: string): RepairStatus {
   const normalized = cause.trim().replace(/\s+/g, ' ');
   const lowerCause = normalized.toLowerCase();
-  if (lowerCause === 'expired login' || lowerCause === 'full disk')
+  if (
+    lowerCause === 'expired login' ||
+    lowerCause === 'full disk' ||
+    lowerCause === 'yaawn defect'
+  )
     return { status: 'outside', cause: lowerCause };
   const tool = afterPrefix(normalized, 'undeclared tool ');
   return tool !== null && toolNamePattern.test(tool)
@@ -534,14 +553,36 @@ function parseStatus(line: string): RepairStatus {
   return blocked === null ? noVerdict : blockedStatus(blocked);
 }
 
-function outOfIssueLines(lines: string[]): string[] {
+// The sanitized text of every line that starts with the prefix; empty ones
+// are dropped.
+function prefixedTexts(lines: string[], prefix: string): string[] {
   return lines
-    .map((line) => afterPrefix(line, outOfIssuePrefix))
+    .map((line) => afterPrefix(line, prefix))
     .filter((text): text is string => text !== null)
     .map(verdictText)
-    .filter((text) => text !== '')
-    .slice(0, maxOutOfIssueLines);
+    .filter((text) => text !== '');
 }
+
+const outOfIssueLines = (lines: string[]): string[] =>
+  prefixedTexts(lines, outOfIssuePrefix).slice(0, maxVerdictListLines);
+
+// "<file> — <symptom>"; a text that lacks either part names no defect, and
+// a file off the installed payload list names none either: a session cannot
+// blame yaawn for a project problem.
+function yaawnDefect(text: string): YaawnDefect[] {
+  const separator = text.indexOf(yaawnDefectSeparator);
+  if (separator < 0) return [];
+  const file = text.slice(0, separator).trim();
+  const symptom = text.slice(separator + yaawnDefectSeparator.length).trim();
+  return file === '' || symptom === '' || !isInstalledPayloadPath(file)
+    ? []
+    : [{ file, symptom }];
+}
+
+const yaawnDefectLines = (lines: string[]): YaawnDefect[] =>
+  prefixedTexts(lines, yaawnDefectPrefix)
+    .flatMap(yaawnDefect)
+    .slice(0, maxVerdictListLines);
 
 // Null when the file is missing, a symlink, oversized, or unreadable.
 function readVerdictLines(path: string): string[] | null {
@@ -555,6 +596,23 @@ function readVerdictLines(path: string): string[] | null {
   }
 }
 
+const unnamedYaawnDefect: RepairStatus = {
+  status: 'blocked',
+  reason: 'the yaawn defect it reported names no installed yaawn file',
+};
+
+// "outside: yaawn defect" stands only with a counted defect line; without
+// one the step is blocked like any step the session could not do.
+const gatedStatus = (
+  status: RepairStatus,
+  yaawnDefects: YaawnDefect[],
+): RepairStatus =>
+  status.status === 'outside' &&
+  status.cause === 'yaawn defect' &&
+  yaawnDefects.length === 0
+    ? unnamedYaawnDefect
+    : status;
+
 // The outside cause a verdict names, as one line for the tail.
 export function outsideCauseText(
   status: Extract<RepairStatus, { status: 'outside' }>,
@@ -567,10 +625,15 @@ export function outsideCauseText(
 // The status is the first non-empty line; every later out-of-issue: line
 // names one repair outside the issue. A file that cannot be read or has an
 // invalid status line yields "none" with no out-of-issue lines — never throws.
+// Every yaawn-defect: line names one defect, whatever the status; a line
+// that does not parse or names a file off the installed payload list is
+// dropped.
 export function readRepairVerdict(path: string): RepairVerdict {
-  const [statusLine = '', ...rest] = readVerdictLines(path) ?? [];
-  const status = parseStatus(statusLine);
+  const lines = readVerdictLines(path) ?? [];
+  const [statusLine = '', ...rest] = lines;
+  const yaawnDefects = yaawnDefectLines(lines);
+  const status = gatedStatus(parseStatus(statusLine), yaawnDefects);
   return status.status === 'none'
-    ? { ...status, outOfIssue: [] }
-    : { ...status, outOfIssue: outOfIssueLines(rest) };
+    ? { ...status, outOfIssue: [], yaawnDefects }
+    : { ...status, outOfIssue: outOfIssueLines(rest), yaawnDefects };
 }

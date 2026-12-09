@@ -226,6 +226,7 @@ const MESSAGE_KEYS = [
   'metricsCauseDiskFull',
   'metricsCauseAgentOutage',
   'metricsCauseGithubOutage',
+  'metricsCauseYaawnDefect',
   'metricsCauseAgentNotReady',
   'metricsCauseMainConflict',
   'metricsCauseWeakenedTest',

@@ -12,6 +12,7 @@ Read each line as a JSON string literal: drop the surrounding double quotes and 
 
 - Edit **only** the files listed above. Never create, delete, rename, or change any other file.
 - Resolve every conflict in them. Keep the intent of both sides: the issue branch's own work and the change that arrived from the default branch. When the two sides change the same lines, combine them so both changes still do what they were made for; drop one side only when it already holds the other.
+- A conflicted file on the installed yaawn files list below is yaawn's own: keep the default branch's version of it whole, and drop the issue branch's side.
 - Remove every conflict marker — the `<<<<<<<`, `=======`, `>>>>>>>`, and `|||||||` lines — from each listed file.
 - Leave the files in the working tree. The run owns git: it checks that no marker remains and no other file changed, then stages the files and commits the merge itself — or aborts the merge.<conflict-report>
 

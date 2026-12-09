@@ -1,0 +1,1 @@
+Review complete. The [part 1 report](/Users/markusfalk/Projekte/yaawn/yaawn-207-overnight-runs-change-installed-yaawn-fi/.yaawn/plans/yaawn-207-review-security-c1-1.md) contains one blocking privacy finding: the installed-file watcher can retain ignored sensitive files in Git’s object database.
