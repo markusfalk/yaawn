@@ -1,13 +1,8 @@
 import { writeFileSync } from 'node:fs';
 import type { AgentName } from '../../../lib/yaawn-agents.js';
-import { DEFAULT_CONTEXT_LIMIT_TOKENS } from '../../../lib/yaawn-context-limit.js';
 import { errorMessage } from '../../../lib/yaawn-errors.js';
 import { type Issue, issueRefs } from '../../../lib/yaawn-issues.js';
-import {
-  type ContextLimitRead,
-  failedStageFields,
-  readContextLimit,
-} from './agent.js';
+import { failedStageFields } from './agent.js';
 import { type RecordedCause, UNKNOWN_CAUSE } from './failure-causes.js';
 import { filesToChange } from './groups.js';
 import type { InstalledCheck } from './installed-changes.js';
@@ -52,9 +47,6 @@ export type TargetResultOptions = {
   prototype?: boolean;
   // What blocked a failed target, or skipped it after an outside cause.
   blocker?: Blocker;
-  // The limit the Peak context cells measure against, and the note an
-  // invalid or unreadable setting adds; the default limit when left out.
-  contextLimit?: ContextLimitRead;
 };
 
 // --- out-of-issue lines
@@ -255,9 +247,6 @@ export function targetResult(
     installedChanges = [],
     prototype = false,
     blocker,
-    contextLimit: { limit, warning } = {
-      limit: DEFAULT_CONTEXT_LIMIT_TOKENS,
-    },
   } = options;
   const parts = [`#${issue} ${state}`];
   // The console prints the summary file verbatim: console and file stay the
@@ -269,24 +258,14 @@ export function targetResult(
       parts.push(`could not read the summary: ${errorMessage(error)}`);
     }
   }
-  // Per perspective and cycle what the review did, with each perspective's
-  // agent, time, and tokens; none when no turn ran. Read first, so the
-  // stage rows leave out only the turn sessions its table lists.
-  const perspectives = reviewPerspectivesOverview(issue, sessions, limit);
   // The blank line keeps the table a markdown block of its own. The stage
   // rows carry the review and verification results and each stage's agent,
   // time, and tokens; the lane-total row sums every session of the lane.
-  const stages = stageOverview(issue, state, {
-    progress,
-    sessions,
-    laneSessions,
-    contextLimit: limit,
-    tabledPerspectives: perspectives.tabledPerspectives,
-  });
-  parts.push(`\n${stages}`);
-  if (perspectives.section) parts.push(`\n${perspectives.section}`);
-  // Right under the last table: why its limit is the default.
-  if (warning) parts.push(`\n${plainText(warning)}`);
+  parts.push(`\n${stageOverview(issue, state, { progress, sessions, laneSessions })}`);
+  // Per perspective and cycle what the review did, with each perspective's
+  // agent, time, and tokens; none when no turn ran.
+  const perspectives = reviewPerspectivesOverview(issue, sessions);
+  if (perspectives) parts.push(`\n${perspectives}`);
   // Repairs outside the issue go into its branch: each is named once.
   const repairs = outOfIssueBlock(outOfIssue);
   if (repairs) parts.push(`\n${repairs}`);
@@ -335,8 +314,6 @@ export function runLines(outcome: RunOutcome): string {
 
 function finalResult(outcome: RunOutcome): string {
   const laneSessions = laneSessionsOf(outcome);
-  // Read once, so every target measures against the same limit.
-  const contextLimit = readContextLimit();
   const targets = [...outcome.states].map(([issue, state]) =>
     targetResult(issue, state, {
       sessions: outcome.usage.get(issue),
@@ -347,7 +324,6 @@ function finalResult(outcome: RunOutcome): string {
       installedChanges: outcome.installedChanges.get(issue),
       prototype: outcome.prototypes.has(issue),
       blocker: outcome.blockers.get(issue),
-      contextLimit,
     }),
   );
   return ['--- summary', ...targets, runLines(outcome)].join('\n\n');

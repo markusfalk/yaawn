@@ -9,10 +9,6 @@ import {
   agentBinary,
   agentNames,
 } from '../../../lib/yaawn-agents.js';
-import {
-  DEFAULT_CONTEXT_LIMIT_TOKENS,
-  SETTING_CONTEXT_LIMIT_TOKENS,
-} from '../../../lib/yaawn-context-limit.js';
 import { errorMessage } from '../../../lib/yaawn-errors.js';
 import { succeeds } from '../../../lib/yaawn-gh.js';
 import { settingsPath } from '../../../lib/yaawn-paths.js';
@@ -848,40 +844,6 @@ export function readLaneTimeouts(): LaneTimeoutsRead {
     warning === undefined ? [] : [warning],
   );
   return { timeouts, warnings };
-}
-
-export interface ContextLimitRead {
-  limit: number;
-  // Why the default stands in for an invalid or unreadable setting.
-  warning?: string;
-}
-
-const isContextLimit = (value: unknown): value is number =>
-  Number.isSafeInteger(value) && (value as number) >= 1;
-
-const contextLimitFallback =
-  `using the default of ${DEFAULT_CONTEXT_LIMIT_TOKENS}`;
-
-// The context limit the run result measures each session's peak against.
-// A display setting never fails a run: a missing setting gives the default
-// silently, an invalid one or an unreadable settings file the default with
-// one warning naming the setting. The warning lands in the run result, so it
-// never carries the read error, which may name an absolute local path.
-export function readContextLimit(): ContextLimitRead {
-  const read = readSettings();
-  const key = SETTING_CONTEXT_LIMIT_TOKENS;
-  if (!read.ok)
-    return {
-      limit: DEFAULT_CONTEXT_LIMIT_TOKENS,
-      warning: `${key} in ${settingsPath} could not be read — ${contextLimitFallback}`,
-    };
-  const value = ownValue(read.settings, key);
-  if (value === undefined) return { limit: DEFAULT_CONTEXT_LIMIT_TOKENS };
-  if (isContextLimit(value)) return { limit: value };
-  return {
-    limit: DEFAULT_CONTEXT_LIMIT_TOKENS,
-    warning: `${key} in ${settingsPath} is not a whole number of tokens from 1 (got ${shownSetting(value)}) — ${contextLimitFallback}`,
-  };
 }
 
 export interface ReviewSettingsRead {

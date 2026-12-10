@@ -13,12 +13,10 @@ import path from 'node:path';
 import { errorMessage } from '../../../lib/yaawn-errors.js';
 import { plansDir } from '../../../lib/yaawn-paths.js';
 import { isPrototype } from '../../../lib/yaawn-worktree-names.js';
-import { readContextLimit } from './agent.js';
 import type { RecordedCause } from './failure-causes.js';
 import { prototypeNote } from './lanes.js';
 import { realDirBelow } from './metrics.js';
 import type { LaneRun } from './parallel.js';
-import { plainText } from './result-text.js';
 import { type StageRow, stageTable } from './stage-overview.js';
 import { laneFailedIn, notRunReasons } from './stage-progress.js';
 import {
@@ -103,21 +101,17 @@ const failsAfterAllDone = (run: LaneRun, worktreeResult: string): boolean =>
 
 // Blank lines keep the table a markdown block of its own. The To-unblock
 // line comes last, after the prototype note. The parent holds no session
-// data for a lane without a result, so the table keeps the Agent, Time,
-// Tokens processed, and Peak context columns and the lane-total row of every Stages
-// table, all dashes, under the context limit of the main copy's settings.
-// Right under the table, like a target's result: one note naming the setting
-// when an invalid or unreadable one falls back to the default limit.
+// data for a lane without a result, so the table keeps the Agent, Time, and
+// Tokens processed columns and the lane-total row of every Stages table, all
+// dashes.
 function failedLaneResult(run: LaneRun): string {
   const rows: StageRow[] = STAGES.map((stage) => ({
     stage,
     state: failedLaneState(stage, run.stage),
   }));
-  const { limit, warning } = readContextLimit();
   return [
     `#${run.lane.issue} ${run.state}`,
-    stageTable(rows, limit),
-    ...(warning ? [plainText(warning)] : []),
+    stageTable(rows),
     ...prototypeNotes(run),
     ...mainBlock(run),
     unblockLine(laneEnded(run)),

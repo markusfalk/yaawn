@@ -1055,70 +1055,19 @@ describe('finishLane: the run line of a lane that died', () => {
     );
   });
 
-  // The parent holds no session data for the lane, so every Peak context
-  // cell is a dash — under the limit the main copy's settings name.
-  it("dashes the Peak context column of a lane without a result, under the settings' context limit", () => {
-    writeFileSync(
-      path.join(process.cwd(), settingsPath),
-      JSON.stringify({ agents: everyStage('codex'), contextLimitTokens: 200_000 }),
-    );
+  it('leaves peak context out of the Stages table of a lane without a result', () => {
     const run = laneRun(171, worktree, { state: 'started', stage: 'fix' });
 
     finishLane(run, 1);
 
-    const tableRows = run.result.split('\n').filter((line) => line.startsWith('| '));
-    const header = tableRows[0].split('|').map((cell) => cell.trim());
-    const peakColumn = header.indexOf('Peak context (limit 200K)');
-    expect(peakColumn).toBeGreaterThan(0);
-    const peakCells = tableRows.slice(2).map((line) => line.split('|')[peakColumn].trim());
-    expect(peakCells).toEqual(['—', '—', '—', '—', '—', '—']);
+    expect(run.result).not.toMatch(/peak/i);
   });
 
-  // The lines right under the lane-total row of a lane without a result.
-  const linesUnderTable = (run: LaneRun): string[] => {
-    const lines = run.result.split('\n');
-    const laneTotal = lines.findIndex((line) => line.startsWith('| lane total '));
-    return lines.slice(laneTotal + 1, laneTotal + 3);
-  };
-
-  const peakHeaderCell = (run: LaneRun): string | undefined =>
-    run.result
-      .split('\n')
-      .find((line) => line.startsWith('| Stage '))
-      ?.split('|')
-      .map((cell) => cell.trim())
-      .find((cell) => cell.startsWith('Peak context'));
-
-  it('puts one note line naming an invalid context limit setting right under the table of a lane without a result', () => {
+  it('names no context limit setting in a lane without a result, even an invalid one', () => {
     writeFileSync(
       path.join(process.cwd(), settingsPath),
       JSON.stringify({ agents: everyStage('codex'), contextLimitTokens: 'big' }),
     );
-    const run = laneRun(171, worktree, { state: 'started', stage: 'fix' });
-
-    finishLane(run, 1);
-
-    expect(peakHeaderCell(run)).toBe('Peak context (limit 120K)');
-    expect(linesUnderTable(run)).toEqual([
-      '',
-      'contextLimitTokens in .yaawn/yaawn-settings.json is not a whole number of tokens from 1 (got "big") — using the default of 120000',
-    ]);
-  });
-
-  it('puts one note line naming the context limit setting right under the table of a lane without a result when the settings cannot be read', () => {
-    writeFileSync(path.join(process.cwd(), settingsPath), '{ not json');
-    const run = laneRun(171, worktree, { state: 'started', stage: 'fix' });
-
-    finishLane(run, 1);
-
-    expect(peakHeaderCell(run)).toBe('Peak context (limit 120K)');
-    expect(linesUnderTable(run)).toEqual([
-      '',
-      'contextLimitTokens in .yaawn/yaawn-settings.json could not be read — using the default of 120000',
-    ]);
-  });
-
-  it('adds no context limit note to a lane without a result when the settings set no context limit', () => {
     const run = laneRun(171, worktree, { state: 'started', stage: 'fix' });
 
     finishLane(run, 1);

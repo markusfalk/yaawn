@@ -49,14 +49,14 @@ const progressOf = (
 const allPassedTable = [
   '## Stages',
   '',
-  '| Stage      | State  | Agent | Time | Tokens processed | Peak context (limit 120K) |',
-  '| ---------- | ------ | ----- | ---- | ---------------- | ------------------------- |',
-  '| implement  | passed | —     | —    | —                | —                         |',
-  '| summarize  | passed | —     | —    | —                | —                         |',
-  '| review     | passed | —     | —    | —                | —                         |',
-  '| fix        | passed | —     | —    | —                | —                         |',
-  '| verify     | passed | —     | —    | —                | —                         |',
-  '| lane total | —      | —     | —    | —                | —                         |',
+  '| Stage      | State  | Agent | Time | Tokens processed |',
+  '| ---------- | ------ | ----- | ---- | ---------------- |',
+  '| implement  | passed | —     | —    | —                |',
+  '| summarize  | passed | —     | —    | —                |',
+  '| review     | passed | —     | —    | —                |',
+  '| fix        | passed | —     | —    | —                |',
+  '| verify     | passed | —     | —    | —                |',
+  '| lane total | —      | —     | —    | —                |',
 ];
 
 describe('stage overview in the result', () => {
@@ -147,14 +147,14 @@ describe('stage overview in the result', () => {
         '',
         '## Stages',
         '',
-        '| Stage      | State                                                                                                          | Agent | Time | Tokens processed | Peak context (limit 120K) |',
-        '| ---------- | -------------------------------------------------------------------------------------------------------------- | ----- | ---- | ---------------- | ------------------------- |',
-        '| implement  | passed                                                                                                         | —     | —    | —                | —                         |',
-        '| summarize  | passed                                                                                                         | —     | —    | —                | —                         |',
-        '| review     | failed — 3 finding(s), 1 blocking; unresolved: Missing guard (not applied — out of scope); Comment (not fixed) | —     | —    | —                | —                         |',
-        '| fix        | failed — 2 unresolved                                                                                          | —     | —    | —                | —                         |',
-        '| verify     | passed — 3/3 commands passed                                                                                   | —     | —    | —                | —                         |',
-        '| lane total | —                                                                                                              | —     | —    | —                | —                         |',
+        '| Stage      | State                                                                                                          | Agent | Time | Tokens processed |',
+        '| ---------- | -------------------------------------------------------------------------------------------------------------- | ----- | ---- | ---------------- |',
+        '| implement  | passed                                                                                                         | —     | —    | —                |',
+        '| summarize  | passed                                                                                                         | —     | —    | —                |',
+        '| review     | failed — 3 finding(s), 1 blocking; unresolved: Missing guard (not applied — out of scope); Comment (not fixed) | —     | —    | —                |',
+        '| fix        | failed — 2 unresolved                                                                                          | —     | —    | —                |',
+        '| verify     | passed — 3/3 commands passed                                                                                   | —     | —    | —                |',
+        '| lane total | —                                                                                                              | —     | —    | —                |',
       ].join('\n'),
     );
   });
@@ -205,14 +205,14 @@ describe('stage overview in the result', () => {
       '',
       '## Review perspectives',
       '',
-      '| Perspective                  | Cycle 1      | Agent | Time | Tokens processed | Peak context (limit 120K) |',
-      '| ---------------------------- | ------------ | ----- | ---- | ---------------- | ------------------------- |',
-      '| Correctness & robustness     | no findings  | —     | —    | —                | —                         |',
-      '| Security & privacy           | switched off | —     | —    | —                | —                         |',
-      '| API & contract design        | switched off | —     | —    | —                | —                         |',
-      '| Performance & scalability    | switched off | —     | —    | —                | —                         |',
-      '| Accessibility                | switched off | —     | —    | —                | —                         |',
-      '| Maintainability & clean code | switched off | —     | —    | —                | —                         |',
+      '| Perspective                  | Cycle 1      | Agent | Time | Tokens processed |',
+      '| ---------------------------- | ------------ | ----- | ---- | ---------------- |',
+      '| Correctness & robustness     | no findings  | —     | —    | —                |',
+      '| Security & privacy           | switched off | —     | —    | —                |',
+      '| API & contract design        | switched off | —     | —    | —                |',
+      '| Performance & scalability    | switched off | —     | —    | —                |',
+      '| Accessibility                | switched off | —     | —    | —                |',
+      '| Maintainability & clean code | switched off | —     | —    | —                |',
       '',
       'Review ended: clean (1 of 1 cycle(s) run)',
     ]);
@@ -235,14 +235,14 @@ describe('stage overview in the result', () => {
         '',
         '## Stages',
         '',
-        '| Stage      | State                                             | Agent | Time | Tokens processed | Peak context (limit 120K) |',
-        '| ---------- | ------------------------------------------------- | ----- | ---- | ---------------- | ------------------------- |',
-        '| implement  | passed                                            | —     | —    | —                | —                         |',
-        '| summarize  | unreadable — summary file missing or malformed    | —     | —    | —                | —                         |',
-        '| review     | not run — prototypes skip review, fix, and verify | —     | —    | —                | —                         |',
-        '| fix        | not run — prototypes skip review, fix, and verify | —     | —    | —                | —                         |',
-        '| verify     | not run — prototypes skip review, fix, and verify | —     | —    | —                | —                         |',
-        '| lane total | —                                                 | —     | —    | —                | —                         |',
+        '| Stage      | State                                             | Agent | Time | Tokens processed |',
+        '| ---------- | ------------------------------------------------- | ----- | ---- | ---------------- |',
+        '| implement  | passed                                            | —     | —    | —                |',
+        '| summarize  | unreadable — summary file missing or malformed    | —     | —    | —                |',
+        '| review     | not run — prototypes skip review, fix, and verify | —     | —    | —                |',
+        '| fix        | not run — prototypes skip review, fix, and verify | —     | —    | —                |',
+        '| verify     | not run — prototypes skip review, fix, and verify | —     | —    | —                |',
+        '| lane total | —                                                 | —     | —    | —                |',
       ].join('\n'),
     );
   });
@@ -273,14 +273,14 @@ describe('result layout', () => {
   const failedInImplementTable = [
     '## Stages',
     '',
-    '| Stage      | State                              | Agent | Time | Tokens processed | Peak context (limit 120K) |',
-    '| ---------- | ---------------------------------- | ----- | ---- | ---------------- | ------------------------- |',
-    '| implement  | failed                             | —     | —    | —                | —                         |',
-    '| summarize  | not run — lane failed in implement | —     | —    | —                | —                         |',
-    '| review     | not run — lane failed in implement | —     | —    | —                | —                         |',
-    '| fix        | not run — lane failed in implement | —     | —    | —                | —                         |',
-    '| verify     | not run — lane failed in implement | —     | —    | —                | —                         |',
-    '| lane total | —                                  | —     | —    | —                | —                         |',
+    '| Stage      | State                              | Agent | Time | Tokens processed |',
+    '| ---------- | ---------------------------------- | ----- | ---- | ---------------- |',
+    '| implement  | failed                             | —     | —    | —                |',
+    '| summarize  | not run — lane failed in implement | —     | —    | —                |',
+    '| review     | not run — lane failed in implement | —     | —    | —                |',
+    '| fix        | not run — lane failed in implement | —     | —    | —                |',
+    '| verify     | not run — lane failed in implement | —     | —    | —                |',
+    '| lane total | —                                  | —     | —    | —                |',
   ];
 
   const skippedProgress = (reason: string): StageProgress =>
@@ -492,7 +492,7 @@ describe('token reporting in the result', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('always reports the agent, time, and tokens of every stage that ran, with only the session peaks after the table, no per-session token list', () => {
+  it('always reports the agent, time, and tokens of every stage that ran, with no per-session token list', () => {
     const result = targetResult(96, 'done', { sessions });
 
     expect(result).toBe(
@@ -501,41 +501,17 @@ describe('token reporting in the result', () => {
         '',
         '## Stages',
         '',
-        '| Stage      | State  | Agent  | Time                                 | Tokens processed      | Peak context (limit 120K) |',
-        '| ---------- | ------ | ------ | ------------------------------------ | --------------------- | ------------------------- |',
-        '| implement  | passed | claude | 02:14:05 → 03:01:47 (47m 42s summed) | 59K input, 160 output | not recorded              |',
-        '| summarize  | passed | —      | —                                    | —                     | —                         |',
-        '| review     | passed | —      | —                                    | —                     | —                         |',
-        '| fix        | passed | —      | —                                    | —                     | —                         |',
-        '| verify     | passed | —      | —                                    | —                     | —                         |',
-        '| lane total | —      | claude | 02:14:05 → 03:01:47 (47m 42s summed) | 59K input, 160 output | not recorded              |',
-        '',
-        'Peak context per session:',
-        '- implement: overnight-session-1 not recorded',
+        '| Stage      | State  | Agent  | Time                                 | Tokens processed      |',
+        '| ---------- | ------ | ------ | ------------------------------------ | --------------------- |',
+        '| implement  | passed | claude | 02:14:05 → 03:01:47 (47m 42s summed) | 59K input, 160 output |',
+        '| summarize  | passed | —      | —                                    | —                     |',
+        '| review     | passed | —      | —                                    | —                     |',
+        '| fix        | passed | —      | —                                    | —                     |',
+        '| verify     | passed | —      | —                                    | —                     |',
+        '| lane total | —      | claude | 02:14:05 → 03:01:47 (47m 42s summed) | 59K input, 160 output |',
       ].join('\n'),
     );
     expect(result).not.toContain('tokens:');
-  });
-
-  const peakedLines = (): string[] =>
-    targetResult(96, 'done', {
-      sessions: [{ ...sessions[0], peakContext: { tokens: 98_000, kind: 'peak' } }],
-    }).split('\n');
-
-  it('names the context limit in the Peak context header of the Stages table', () => {
-    const header = peakedLines().find((line) => line.startsWith('| Stage '));
-
-    expect(header).toMatch(/\| Peak context \(limit 120K\) +\|$/);
-  });
-
-  it("shows the implement stage's highest peak context and its share of the limit in the Stages row", () => {
-    const implement = peakedLines().find((line) => line.startsWith('| implement '));
-
-    expect(implement).toMatch(/\| highest: overnight-session-1 98K \(82% of limit\) +\|$/);
-  });
-
-  it("lists an implement session's peak context and its share of the limit on its own line under the Stages table", () => {
-    expect(peakedLines()).toContain('- implement: overnight-session-1 98K (82% of limit)');
   });
 
   it('puts the summary right under the state line and the out-of-issue lines after the tables, with no token list', () => {
@@ -616,7 +592,6 @@ describe('token reporting in the result', () => {
         'claude, codex',
         '02:14:05 → 03:20:18 (1h 3m summed)',
         '60K input, 200 output',
-        'not recorded',
       ];
 
       expect(rowCells('lane total')).toEqual([laneTotal, laneTotal]);
@@ -630,7 +605,6 @@ describe('token reporting in the result', () => {
           'claude',
           '02:14:05 → 03:01:47 (47m 42s summed)',
           '59K input, 160 output',
-          'not recorded',
         ],
         [
           'implement',
@@ -638,14 +612,15 @@ describe('token reporting in the result', () => {
           'codex',
           '03:05:00 → 03:20:18 (15m 18s summed)',
           '1K input, 40 output',
-          'not recorded',
         ],
       ]);
     });
   });
 });
 
-describe('context limit from the settings', () => {
+// Peak context and its limit stay in the metrics log; the developer's result
+// shows neither.
+describe('peak context in the lane result', () => {
   let previousCwd: string;
   let scratch: string;
   let mainCopy: string;
@@ -688,18 +663,9 @@ describe('context limit from the settings', () => {
     return readFileSync(laneResultPath(96), 'utf-8').split('\n');
   };
 
-  const cellsOf = (line: string | undefined): string[] =>
-    (line ?? '').split('|').slice(1, -1).map((cell) => cell.trim());
-
-  const lastCell = (lines: string[], first: string): string | undefined =>
-    cellsOf(lines.find((line) => line.startsWith(`| ${first} `))).at(-1);
-
-  const implementSessionLine = (lines: string[]): string | undefined =>
-    lines.find((line) => line.startsWith('- implement: '));
-
   beforeEach(() => {
     previousCwd = process.cwd();
-    scratch = mkdtempSync(path.join(tmpdir(), 'yaawn-context-limit-'));
+    scratch = mkdtempSync(path.join(tmpdir(), 'yaawn-result-peak-'));
     const project = stageAgentsProject(scratch, 'codex');
     mainCopy = project.mainCopy;
     process.chdir(project.laneWorktree);
@@ -713,41 +679,14 @@ describe('context limit from the settings', () => {
     rmSync(scratch, { recursive: true, force: true });
   });
 
-  it("names the settings' context limit in the Peak context header", () => {
-    writeSettings({ contextLimitTokens: 200_000 });
-
-    expect(lastCell(resultLines(), 'Stage')).toBe('Peak context (limit 200K)');
-  });
-
-  it("measures each session's share and marks against the settings' context limit", () => {
-    writeSettings({ contextLimitTokens: 200_000 });
-
-    expect(implementSessionLine(resultLines())).toBe(
-      '- implement: overnight-session-1 190K (95% of limit) · near limit',
-    );
-  });
-
-  it('measures against 120K when the context limit setting is invalid', () => {
-    writeSettings({ contextLimitTokens: 'abc' });
-
-    expect(implementSessionLine(resultLines())).toBe(
-      '- implement: overnight-session-1 190K (158% of limit) · over limit',
-    );
-  });
-
-  it('puts one note line naming the invalid setting right under the last table and its session lines', () => {
-    writeSettings({ contextLimitTokens: 'abc' });
-    const lines = resultLines();
-    const lastSessionLine = lines.findIndex((line) => line.startsWith('- implement: '));
-
-    expect(lines.slice(lastSessionLine + 1, lastSessionLine + 3)).toEqual([
-      '',
-      'contextLimitTokens in .yaawn/yaawn-settings.json is not a whole number of tokens from 1 (got "abc") — using the default of 120000',
-    ]);
-  });
-
-  it('adds no note when the settings set no context limit', () => {
+  it("leaves a session's recorded peak context out of the result", () => {
     writeSettings({});
+
+    expect(resultLines().join('\n')).not.toMatch(/peak|of limit/i);
+  });
+
+  it('names no context limit setting in the result, even an invalid one', () => {
+    writeSettings({ contextLimitTokens: 'abc' });
 
     expect(resultLines().join('\n')).not.toContain('contextLimitTokens');
   });
