@@ -3,55 +3,35 @@
 #45 done
 # Summary: #45 — Accessibility instructions for HTML, CSS, and JavaScript
 
-## What happened, in plain words
+Agents that install this starter kit now get a rulebook for each web language — HTML, CSS, and JavaScript — so they build web pages everyone can use, following the A11Y Project checklist (a public list of accessibility rules); this run added the last four missing rules, so the three rulebooks together cover the whole checklist.
 
-Think of the starter kit as a toolbox with rulebooks inside. Tonight it got three new rulebooks about accessibility. Accessibility means building websites that everyone can use, including people who use a keyboard only, a screen reader, or a phone.
+## Stages
 
-- **HTML rulebook** (`yaawn-accessibility.html.instructions.md`): rules for markup. Examples: describe images with alternative text, use exactly one top-level heading, give every form field a label.
-- **CSS rulebook** (`yaawn-accessibility.css.instructions.md`): rules for looks. Examples: enough color contrast, a visible focus outline, calmer pages for people who turn on "reduce motion", and buttons big enough to tap.
-- **JavaScript rulebook** (`yaawn-accessibility.javascript.instructions.md`): rules for behavior. Examples: custom controls that work with a keyboard, moving focus into a dialog and back, no auto-playing video. It also tells agents to show user text safely (with `textContent`, never `innerHTML`) so nobody can sneak code into the page.
+| Stage      | State                                        | Agent        | Time                                 | Tokens processed          |
+| ---------- | -------------------------------------------- | ------------ | ------------------------------------ | ------------------------- |
+| implement  | passed                                       | claude       | 10:22:37 → 10:27:30 (4m 46s summed)  | 4M input, 27.3K output    |
+| summarize  | passed                                       | vibe         | 10:27:34 → 10:28:37 (1m 3s summed)   | 135K input, 4.4K output   |
+| review     | passed — 2 finding(s), 0 blocking; all fixed | claude       | 10:28:42 → 10:31:44 (2m 12s summed)  | 1.5M input, 12.4K output  |
+| fix        | passed — all fixed                           | claude       | 10:30:22 → 10:31:10 (48s summed)     | 475.4K input, 5.4K output |
+| verify     | passed — 5/5 commands passed                 | claude       | 10:37:05 → 10:47:37 (5m 32s summed)  | 685.9K input, 3.9K output |
+| lane total | —                                            | claude, vibe | 10:22:37 → 10:47:37 (14m 21s summed) | 6.8M input, 53.4K output  |
 
-Each rulebook follows the sections of the A11Y Project checklist and links to it. Together they cover all 16 checklist sections. Each file lives in two places that must match: `.agents/instructions/` and `packages/agent-skills/agents/instructions/`. They match byte for byte.
+## Review perspectives
 
-## The installer fix
+| Perspective                  | Cycle 1                                        | Agent  | Time                                | Tokens processed          |
+| ---------------------------- | ---------------------------------------------- | ------ | ----------------------------------- | ------------------------- |
+| Correctness & robustness     | no findings                                    | claude | 10:28:42 → 10:29:17 (35s summed)    | 351.8K input, 3.6K output |
+| Security & privacy           | no findings                                    | claude | 10:29:17 → 10:29:28 (11s summed)    | 194.7K input, 1.1K output |
+| API & contract design        | nothing to judge                               | claude | 10:29:29 → 10:29:39 (10s summed)    | 131K input, 917 output    |
+| Performance & scalability    | nothing to judge                               | claude | 10:29:39 → 10:29:48 (10s summed)    | 130.5K input, 854 output  |
+| Accessibility                | 2 findings (0 blocking); 2 applied, 0 rejected | claude | 10:29:49 → 10:31:10 (1m 21s summed) | 753.9K input, 9K output   |
+| Maintainability & clean code | no findings                                    | claude | 10:31:11 → 10:31:44 (33s summed)    | 421.9K input, 2.5K output |
 
-The installer is the program that copies the kit into a project. It only copies a language's rulebook when that language is picked. Before, picking TypeScript skipped the JavaScript rulebooks. That was wrong: TypeScript is JavaScript plus types, so it needs those rules too.
+Review ended: at the configured number (1 of 1 cycle(s) run)
 
-- `packages/agent-skills/config/settings.json` got a new `languageImplications` key. It says: picking `ts` or `typescript` also brings `js` and `javascript` files. It works one way only.
-- `settings.go` checks the new key. A broken value stops loading with a clear error instead of guessing.
-- `plan.go` and `languages.go` add the extra languages when the install is planned.
-- New tests in `sync_test.go` and `config_test.go` prove it. They were written but **not run** tonight.
-- `packages/agent-skills/README.md` now documents the new key.
-
-## Small extras
-
-- `index.html`: three new cards, and the intro now says "ten instructions" instead of "seven". `styles.css` did not need a change.
-- Both glossaries gained the term "Language-tagged instruction".
-- `.yaawn/yaawn-verification-commands.md` now also runs `cd packages/agent-skills/cli && go test ./...`.
-
-## Manual checks for you
-
-- Manual UI test (Definition of Done): look at the "Instructions & output styles" grid in `index.html` and check the three new cards.
-- Run `cd packages/agent-skills/cli && go test ./...`. The new tests have never run.
-- Read the three new rulebooks. Check that the rules are right and the tone fits.
-- Run `diff -r .agents/instructions packages/agent-skills/agents/instructions` and the other sync checks from `AGENTS.md`.
-- Try the installer. Pick only TypeScript: `yaawn-accessibility.javascript.instructions.md` should be installed. Pick only JavaScript: no TypeScript files should be installed.
-### Review
-
-# Review: #45
-
-## Verdict
-
-blocking: 0
-
-The working-tree changes outside `.yaawn/plans/` implement the plan and design decisions for #45, including mirrored accessibility instruction files, TypeScript→JavaScript language implications in installer planning, tests, and the documented website/glossary/verification updates. I reviewed the full tracked diff and all untracked files in scope and found no blocking or non-blocking issues to report.
-
-## Findings
-
-No findings.
+- Also repaired outside this issue: installed-changes.test.ts removed symlinks with fs.rmSync, which throws "Path is a directory" on Node 24; switched to unlinkSync (pre-existing, unrelated to #45)
+- Also repaired outside this issue: packages/workflow/agents/skills/yaawn-implement/scripts/installed-changes.test.ts
 
 run result: all 1 targets done
 
-worktree: /Users/markusfalk/Projekte/yaawn/yaawn-45-accessibility-instructions-for-html-css
-
-branch: yaawn/45
+step-push: pushed implement for #45 to yaawn/45-accessibility-instructions-for-html-css

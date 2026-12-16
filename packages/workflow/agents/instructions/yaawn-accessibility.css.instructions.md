@@ -48,6 +48,7 @@ Style content so everyone can perceive and operate it. These rules cover the sty
 - Give large text (24px, or 18.66px bold) at least 3:1
 - Give icons, input borders (text inputs, checkboxes, radio buttons), and focus indicators at least 3:1
 - Keep text over images or video legible — add a solid or semi-opaque backdrop behind it
+- Keep custom `::selection` colors at least 4.5:1 against the selected text
 - Respect forced-colors mode: do not convey state only through `background-color` or `box-shadow`, which forced colors remove
 
 ### Mobile and touch

@@ -11,6 +11,7 @@ Write markup that assistive technology can read, understand, and operate. These 
 
 ### Content
 
+- Use plain language — avoid figures of speech, idioms, and complicated metaphors
 - Give every `<a>`, `<button>`, and `<label>` text that is unique on the page and describes its destination or action — never "click here" or "read more" alone
 - Write instructions that name the element or section, not only its position, shape, color, or sound ("use the Search button", not "the button on the right")
 
@@ -24,6 +25,7 @@ Write markup that assistive technology can read, understand, and operate. These 
 - Keep DOM order equal to visual order so content flows linearly
 - Use `tabindex` only with `0` or `-1` — never a positive value; do not add it to natively focusable elements
 - Do not use the `autofocus` attribute
+- Do not use the `title` attribute for tooltips — keyboard and touch users cannot reach it; put the information in visible text. Keep `title` on `<iframe>`, where it names the frame for screen readers
 
 ### Keyboard
 
@@ -79,6 +81,7 @@ Write markup that assistive technology can read, understand, and operate. These 
 ### Video
 
 - Provide captions for every video with speech or meaningful sound via `<track kind="captions" srclang="…" label="…">`
+- Do not embed video or animated images (GIF, APNG, animated WebP) that flash more than three times per second
 
 ### Audio
 
