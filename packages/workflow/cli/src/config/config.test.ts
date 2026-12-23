@@ -2038,6 +2038,18 @@ describe('Config effort', () => {
     });
   });
 
+  it("reads vibe's default effort per stage from the package", () => {
+    const defaults = loadConfig(packageRoot).effortDefaults(packageRoot);
+
+    expect(defaults.vibe).toEqual({
+      implement: 'high',
+      summarize: 'medium',
+      review: 'max',
+      fix: 'high',
+      verify: 'max',
+    });
+  });
+
   it("reads antigravity's default model and effort per stage from the package, each effort the one its model slug names", () => {
     const config = loadConfig(packageRoot);
     const models = config.modelDefaults(packageRoot);
@@ -2079,12 +2091,11 @@ describe('Config effort', () => {
     ['unparsable', '{claude:'],
     ['missing agent', JSON.stringify({ claude: allStages('high') })],
     [
-      'unsupported agent',
+      'missing vibe',
       JSON.stringify({
         claude: allStages('high'),
         codex: allStages('high'),
         antigravity: allStages('high'),
-        vibe: allStages('high'),
       }),
     ],
     [
@@ -2092,6 +2103,7 @@ describe('Config effort', () => {
       JSON.stringify({
         'retired-agent': allStages('medium'),
         claude: allStages('high'),
+        vibe: allStages('high'),
         codex: allStages('high'),
         antigravity: allStages('high'),
       }),
@@ -2100,6 +2112,7 @@ describe('Config effort', () => {
       'missing stage',
       JSON.stringify({
         claude: { implement: 'a', summarize: 'a', review: 'a', fix: 'a' },
+        vibe: allStages('high'),
         codex: allStages('high'),
         antigravity: allStages('high'),
       }),
@@ -2108,6 +2121,7 @@ describe('Config effort', () => {
       'empty effort',
       JSON.stringify({
         claude: { ...allStages('high'), review: '' },
+        vibe: allStages('high'),
         codex: allStages('high'),
         antigravity: allStages('high'),
       }),

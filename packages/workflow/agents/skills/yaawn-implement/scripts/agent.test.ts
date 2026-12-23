@@ -9,6 +9,7 @@ import {
   type AgentCommand,
   type AgentSession,
   agentCli,
+  agentTag,
   agentToolFailure,
   failedStageFields,
   readLaneTimeouts,
@@ -195,18 +196,62 @@ describe('agentCli', () => {
     expect(valueAfter(args, '--effort')).toBe('xhigh');
   });
 
-  it('starts vibe unchanged by configured efforts', () => {
-    const unconfigured = agentCli('vibe', session);
+  it("passes vibe the effort its defaults file names for the session's stage", () => {
+    const { args } = agentCli('vibe', { ...session, kind: 'review' });
+
+    expect(valueAfter(args, '--thinking')).toBe('max');
+  });
+
+  it("passes vibe the effort configured for the session's model before the stage's effort", () => {
     settings.text = JSON.stringify({
       effort: {
-        implement: { default: 'max', models: { 'mistral-large-latest': 'max' } },
+        implement: { default: 'low', models: { 'mistral-large-latest': 'max' } },
       },
     });
 
-    const configured = agentCli('vibe', session);
+    const { args } = agentCli('vibe', session);
 
-    expect(configured).toEqual(unconfigured);
-    expect(configured.args).not.toContain('--effort');
+    expect(valueAfter(args, '--thinking')).toBe('max');
+    expect(args).not.toContain('--effort');
+  });
+
+  it("falls back to the stage's effort for vibe when only another model has one", () => {
+    settings.text = JSON.stringify({
+      effort: { implement: { default: 'low', models: { 'devstral-2': 'max' } } },
+    });
+
+    const { args } = agentCli('vibe', session);
+
+    expect(valueAfter(args, '--thinking')).toBe('low');
+  });
+
+  it("falls back to vibe's defaults file when only another stage has an effort", () => {
+    settings.text = JSON.stringify({ effort: { review: { default: 'low' } } });
+
+    const { args } = agentCli('vibe', { ...session, kind: 'summarize' });
+
+    expect(valueAfter(args, '--thinking')).toBe('medium');
+  });
+
+  it.each([
+    ['a flag', '--trust'],
+    ['a flag with a value', '--agent=auto-approve'],
+    ['more than one word', 'high\n--trust'],
+  ])('refuses a vibe effort that is %s, so a setting can never become another flag', (_, effort) => {
+    settings.text = JSON.stringify({ effort: { implement: { default: effort } } });
+
+    expect(() => agentCli('vibe', session)).toThrow(/vibe effort must be a plain word/);
+  });
+
+  it('gives a changed vibe effort only to sessions started afterwards', () => {
+    settings.text = JSON.stringify({ effort: { implement: { default: 'low' } } });
+    const running = agentCli('vibe', session);
+
+    settings.text = JSON.stringify({ effort: { implement: { default: 'max' } } });
+    const started = agentCli('vibe', session);
+
+    expect(valueAfter(running.args, '--thinking')).toBe('low');
+    expect(valueAfter(started.args, '--thinking')).toBe('max');
   });
 
   it('gives a changed effort only to sessions started afterwards', () => {
@@ -407,6 +452,24 @@ describe('agentCli: antigravity', () => {
     expect(() => agentCli('antigravity', session)).toThrow(
       new RegExp(`^antigravity ${setting} must be a plain word`),
     );
+  });
+});
+
+describe('agentTag: vibe', () => {
+  afterEach(() => {
+    settings.text = null;
+  });
+
+  it("names the effort vibe's defaults file gives the stage", () => {
+    expect(agentTag('vibe', 'review')).toBe('[vibe / mistral-large-latest / max]');
+  });
+
+  it("names the effort saved for the vibe session's model", () => {
+    settings.text = JSON.stringify({
+      effort: { fix: { default: 'low', models: { 'mistral-large-latest': 'medium' } } },
+    });
+
+    expect(agentTag('vibe', 'fix')).toBe('[vibe / mistral-large-latest / medium]');
   });
 });
 

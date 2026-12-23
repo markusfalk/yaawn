@@ -277,28 +277,34 @@ describe('run: effort choice', () => {
     );
   });
 
-  it('skips the effort questions and keeps the saved efforts for vibe', async () => {
+  it("asks each stage's effort for vibe, shows the saved effort, and keeps it", async () => {
     await harness.writeProjectFile(
       SETTINGS_PATH,
       `{"agents":${everyStageJson('vibe')},"effort":{"review":{"default":"low"}}}`,
     );
-    const messages: string[] = [];
+    const shown: [string, string | undefined][] = [];
 
     const outcome = await harness.run([], {
       mode: MODE_INSTALL,
       prompts: {
         ...acceptingPrompts,
-        input: async (config: { message: string }) => {
-          messages.push(config.message);
+        input: async (config: { message: string; default?: string }) => {
+          if (config.message.includes('thinking effort')) {
+            shown.push([config.message, config.default]);
+          }
           return '';
         },
       },
     });
 
     expect(outcome.code).toBe(EXIT_OK);
-    expect(messages.filter((message) => message.includes('effort'))).toEqual(
-      [],
-    );
+    expect(shown).toEqual([
+      ['implement thinking effort', 'high'],
+      ['summarize thinking effort', 'medium'],
+      ['review thinking effort', 'low'],
+      ['fix thinking effort', 'high'],
+      ['verify thinking effort', 'max'],
+    ]);
     expect(await harness.savedSettingsText()).toBe(
       `{"agents":${everyStageJson('vibe')},"verificationOpensPullRequest":true,"effort":{"review":{"default":"low"}},${REVIEW_DEFAULTS_JSON}}\n`,
     );
