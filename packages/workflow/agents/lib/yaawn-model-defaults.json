@@ -7,11 +7,11 @@
     "verify": "opus"
   },
   "vibe": {
-    "implement": "mistral-large-latest",
-    "summarize": "mistral-large-latest",
-    "review": "mistral-large-latest",
-    "fix": "mistral-large-latest",
-    "verify": "mistral-large-latest"
+    "implement": "mistral-5-0-flash",
+    "summarize": "mistral-5-0-flash",
+    "review": "mistral-5-0-flash",
+    "fix": "mistral-5-0-flash",
+    "verify": "mistral-5-0-flash"
   },
   "codex": {
     "implement": "gpt-6.1-sol",

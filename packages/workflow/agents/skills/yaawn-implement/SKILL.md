@@ -190,13 +190,13 @@ Each stage runs with the coding agent chosen for it during setup, saved per stag
 
 Each session runs on the model for its agent and stage (see the table). The default comes from `.yaawn/lib/yaawn-model-defaults.json`, overridable per stage via `models` in `.yaawn/yaawn-settings.json` — set by the setup wizard or by hand, e.g. `{"agents":{"review":"codex"},"models":{"review":"gpt-5.3-codex"}}`. The five stage keys are `implement`, `summarize`, `review`, `fix` (review fix passes), and `verify` (verification fix sessions); a missing key or a non-string value falls back to the default. The model is read when each session starts, so a changed setting reaches only new sessions; running sessions keep their model. Model names are not checked: an unsupported name reaches the agent CLI, and the session fails at startup with the CLI's own error. Unparsable settings, or a stage without a default, fail closed. Claude gets the model as `--model <name>`, Codex as `-m <name>`, Antigravity (experimental) as `--model <name>`, Vibe as the environment variable `VIBE_ACTIVE_MODEL` — always as a separate argument or variable, never through a shell.
 
-| Stage       | Claude default | Vibe default           | Codex default   | Antigravity default (experimental) |
-| ----------- | -------------- | ---------------------- | --------------- | ---------------------------------- |
-| `implement` | `opus`         | `mistral-large-latest` | `gpt-6.1-sol`   | `gemini-4-neon-high`               |
-| `summarize` | `haiku`        | `mistral-large-latest` | `gpt-6-luna`    | `gemini-3.8-flash-medium`          |
-| `review`    | `sonnet`       | `mistral-large-latest` | `gpt-6.1-terra` | `gemini-4-neon-high`               |
-| `fix`       | `opus`         | `mistral-large-latest` | `gpt-6.1-sol`   | `gemini-4-neon-high`               |
-| `verify`    | `opus`         | `mistral-large-latest` | `gpt-6.1-sol`   | `gemini-4-neon-high`               |
+| Stage       | Claude default | Vibe default        | Codex default   | Antigravity default (experimental) |
+| ----------- | -------------- | ------------------- | --------------- | ---------------------------------- |
+| `implement` | `opus`         | `mistral-5-0-flash` | `gpt-6.1-sol`   | `gemini-4-neon-high`               |
+| `summarize` | `haiku`        | `mistral-5-0-flash` | `gpt-6-luna`    | `gemini-3.8-flash-medium`          |
+| `review`    | `sonnet`       | `mistral-5-0-flash` | `gpt-6.1-terra` | `gemini-4-neon-high`               |
+| `fix`       | `opus`         | `mistral-5-0-flash` | `gpt-6.1-sol`   | `gemini-4-neon-high`               |
+| `verify`    | `opus`         | `mistral-5-0-flash` | `gpt-6.1-sol`   | `gemini-4-neon-high`               |
 
 The defaults give Claude and Codex a review model that differs from the implementer, so the review is independent, and a small model for the summary, which only reads the progress log and writes a few lines; Vibe's defaults use one model for every stage. An Antigravity model slug names its thinking effort as its last part (`-high`, `-medium`), so its default effort per stage is the effort its default slug names; `agy models` lists the slugs your account can use.
 

@@ -190,7 +190,7 @@ describe('agentCli', () => {
   it("passes vibe the stage's effort, ignoring a leftover per-model effort for its model", () => {
     settings.text = JSON.stringify({
       effort: {
-        implement: { default: 'low', models: { 'mistral-large-latest': 'max' } },
+        implement: { default: 'low', models: { 'mistral-5-0-flash': 'max' } },
       },
     });
 
@@ -443,15 +443,15 @@ describe('agentTag: vibe', () => {
   });
 
   it("names the effort vibe's defaults file gives the stage", () => {
-    expect(agentTag('vibe', 'review')).toBe('[vibe / mistral-large-latest / max]');
+    expect(agentTag('vibe', 'review')).toBe('[vibe / mistral-5-0-flash / max]');
   });
 
   it("names the effort saved for the vibe session's stage, ignoring a leftover per-model effort for its model", () => {
     settings.text = JSON.stringify({
-      effort: { fix: { default: 'medium', models: { 'mistral-large-latest': 'max' } } },
+      effort: { fix: { default: 'medium', models: { 'mistral-5-0-flash': 'max' } } },
     });
 
-    expect(agentTag('vibe', 'fix')).toBe('[vibe / mistral-large-latest / medium]');
+    expect(agentTag('vibe', 'fix')).toBe('[vibe / mistral-5-0-flash / medium]');
   });
 });
 
