@@ -59,15 +59,15 @@ flowchart LR
 
 #### How the effort is resolved
 
-The effort a Vibe session gets is resolved in a fixed order: a per-model setting wins first, then the stage's default, then the built-in defaults from the data file. The resolved value is checked to be a plain word before it goes on the command line, so a settings value can never be read as another flag. An older Vibe that does not know the flag fails with its own error at session start — the effort is never silently dropped.
+Users save their preference in one place: the setup wizard asks one thinking effort per stage. At session start the session uses that saved effort when one exists, and otherwise the built-in default from the defaults file. The resolved value is checked to be a plain word before it goes on the command line, so a settings value can never be read as another flag. An older Vibe that does not know the flag fails with its own error at session start — the effort is never silently dropped.
+
+One legacy detail: settings files written by an older wizard may still carry a per-model effort entry. Resolution honors that entry first and the wizard keeps it for other models, but the wizard no longer asks for one — new preferences are always saved as the stage's single effort.
 
 ```mermaid
 flowchart TD
-    A["Session starts for a Vibe stage"] --> B{"Per-model effort<br/>setting saved?"}
-    B -- yes --> E["Use that effort"]
-    B -- no --> C{"Stage default<br/>saved?"}
-    C -- yes --> E
-    C -- no --> D["Use defaults file:<br/>implement high, summarize medium,<br/>review max, fix high, verify max"]
+    A["Session starts for a Vibe stage"] --> B{"Effort saved for the stage?"}
+    B -- yes --> E["Use the saved effort"]
+    B -- no --> D["Use the built-in default:<br/>implement high, summarize medium,<br/>review max, fix high, verify max"]
     D --> E
     E --> F{"Plain word?"}
     F -- yes --> G["Launch: vibe --thinking <effort>"]
