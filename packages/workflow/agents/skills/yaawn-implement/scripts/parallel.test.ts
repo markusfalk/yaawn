@@ -363,15 +363,15 @@ describe("watchStages: the agent tag on a lane's stage lines", () => {
     ]);
   });
 
-  it("leaves the effort out of a vibe stage's tag", async () => {
+  it('tags a vibe stage with its agent, model, and effort', async () => {
     const agents = everyStage('vibe');
     saveSettings(
-      JSON.stringify({ agents, models: { implement: 'devstral-2' }, effort: { implement: { default: 'high' } } }),
+      JSON.stringify({ agents, models: { implement: 'devstral-2' }, effort: { implement: { default: 'low' } } }),
     );
 
     await laneOutput(taggedLane(agents), ['yaawn-stage: 51 implement']);
 
-    expect(log).toHaveBeenLastCalledWith('#51 implement [vibe / devstral-2]');
+    expect(log).toHaveBeenLastCalledWith('#51 implement [vibe / devstral-2 / low]');
   });
 
   it('names the effort an antigravity model slug carries', async () => {

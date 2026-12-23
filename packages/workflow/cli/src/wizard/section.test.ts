@@ -431,6 +431,7 @@ describe('Section models', () => {
 
 const EFFORT_DEFAULTS: EffortDefaults = {
   claude: { implement: 'high', summarize: 'high', review: 'high', fix: 'high', verify: 'high' },
+  vibe: { implement: 'high', summarize: 'medium', review: 'max', fix: 'high', verify: 'max' },
   codex: { implement: 'high', summarize: 'medium', review: 'medium', fix: 'high', verify: 'medium' },
   antigravity: { implement: 'high', summarize: 'medium', review: 'low', fix: 'high', verify: 'high' },
 };
@@ -463,11 +464,36 @@ describe('Section effort', () => {
     expect(section.currentEffort('review')).toBe('low');
   });
 
-  it('does not ask the effort of a stage whose agent takes none', () => {
+  it('asks the effort of a stage run by vibe', () => {
     const section = effortSection();
     section.setStageAgent('fix', AGENT_VIBE);
 
-    expect(section.asksEffort('fix')).toBe(false);
+    expect(section.asksEffort('fix')).toBe(true);
+  });
+
+  it("shows vibe's default effort for its stage", () => {
+    const section = effortSection();
+    section.setStageAgent('review', AGENT_VIBE);
+
+    expect(section.currentEffort('review')).toBe('max');
+  });
+
+  it("saves an effort typed for a vibe stage that differs from vibe's default as the stage's effort", () => {
+    const section = effortSection();
+    section.setStageAgent('review', AGENT_VIBE);
+
+    section.setEffort('review', 'low');
+
+    expect(section.chosenEffort()).toEqual({ review: { default: 'low' } });
+  });
+
+  it("saves nothing for a vibe stage that keeps vibe's default effort", () => {
+    const section = effortSection();
+    section.setStageAgent('review', AGENT_VIBE);
+
+    section.setEffort('review', 'max');
+
+    expect(section.chosenEffort()).toEqual({});
   });
 
   it("shows the stage agent's default effort", () => {
@@ -476,8 +502,6 @@ describe('Section effort', () => {
     expect(section.currentEffort('review')).toBe('medium');
     section.setStageAgent('review', AGENT_CLAUDE);
     expect(section.currentEffort('review')).toBe('high');
-    section.setStageAgent('review', AGENT_VIBE);
-    expect(section.defaultEffort('review')).toBe('');
   });
 
   it('shows the effort a session runs with: saved for the current model, else saved for the stage', () => {
