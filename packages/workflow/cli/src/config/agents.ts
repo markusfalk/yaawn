@@ -170,10 +170,9 @@ export type AgentsSetting = Partial<Record<ModelStage, Agent>>;
 /** The model chosen per stage; a stage is absent when the agent's default model applies. */
 export type ModelsSetting = Partial<Record<ModelStage, string>>;
 
-/** The thinking effort of one stage: for the whole stage, and per model name within it. */
+/** The thinking effort of one stage. */
 export interface StageEffort {
   readonly default?: string;
-  readonly models?: Readonly<Record<string, string>>;
 }
 
 /** The thinking effort chosen per stage; a stage is absent when the defaults file applies. */
@@ -414,37 +413,7 @@ function allowListedStageEffort(value: unknown): StageEffort | undefined {
     return undefined;
   }
   const stageDefault = ownValue(value, 'default');
-  const models = allowListedModelEfforts(ownValue(value, 'models'));
-  if (!isEffort(stageDefault) && models === undefined) {
-    return undefined;
-  }
-  return {
-    ...(isEffort(stageDefault) ? { default: stageDefault } : {}),
-    ...(models === undefined ? {} : { models }),
-  };
-}
-
-/**
- * The entries of value with a non-empty model name and effort, or
- * undefined when none is left. The record has no prototype, so a model
- * named __proto__ stays a plain entry.
- */
-function allowListedModelEfforts(
-  value: unknown,
-): Readonly<Record<string, string>> | undefined {
-  if (!isRecord(value)) {
-    return undefined;
-  }
-  const models: Record<string, string> = Object.create(null) as Record<
-    string,
-    string
-  >;
-  for (const [model, effort] of Object.entries(value)) {
-    if (model !== '' && isEffort(effort)) {
-      models[model] = effort;
-    }
-  }
-  return Object.keys(models).length === 0 ? undefined : models;
+  return isEffort(stageDefault) ? { default: stageDefault } : undefined;
 }
 
 function isEffort(value: unknown): value is string {
@@ -659,18 +628,6 @@ function assertStageEffortShape(stageEffort: unknown, at: string): void {
   const stageDefault = ownValue(stageEffort, 'default');
   if (stageDefault !== undefined && typeof stageDefault !== 'string') {
     throw new TypeError(`${at}.default must be a string`);
-  }
-  const models = ownValue(stageEffort, 'models');
-  if (models === undefined) {
-    return;
-  }
-  if (!isRecord(models)) {
-    throw new TypeError(`${at}.models must be an object`);
-  }
-  for (const [model, modelEffort] of Object.entries(models)) {
-    if (typeof modelEffort !== 'string') {
-      throw new TypeError(`${at}.models.${model} must be a string`);
-    }
   }
 }
 
