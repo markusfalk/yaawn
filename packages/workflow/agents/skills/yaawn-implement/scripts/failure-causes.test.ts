@@ -75,9 +75,17 @@ describe('unblockText', () => {
 });
 
 describe('unblockText for an expired login of a registry agent', () => {
-  it.each(agentNames)('names the login command of %s', (agent) => {
+  it.each(agentNames)('names how to sign in to %s again', (agent) => {
     expect(unblockText({ cause: 'agent-login', params: { agent } })).toContain(
-      're-authentication needed: run `',
+      're-authentication needed: ',
+    );
+  });
+});
+
+describe('unblockText for an expired vibe login', () => {
+  it('asks to sign in to Vibe with any sign-in method', () => {
+    expect(unblockText({ cause: 'agent-login', params: { agent: 'vibe' } })).toBe(
+      'vibe login expired — re-authentication needed: sign in to Vibe with any sign-in method on this machine, then relaunch the run',
     );
   });
 });

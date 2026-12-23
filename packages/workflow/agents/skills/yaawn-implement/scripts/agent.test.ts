@@ -17,6 +17,7 @@ import {
   readStageAgents,
   transcriptExtension,
 } from './agent.js';
+import { isKeychainLookup, lookedUpService } from './fake-keychain.fixture.js';
 import {
   type SessionSpec,
   fixSession,
@@ -1113,9 +1114,11 @@ describe('agentToolFailure: claude and vibe sign-in', () => {
     expect(await agentToolFailure('claude')).toBeNull();
   });
 
-  it('fails a signed-out vibe naming where it looked and how to sign in', async () => {
+  it('fails a signed-out vibe naming every signal it checked and a remedy for any sign-in method', async () => {
+    const vibeHome = path.join(home, '.vibe');
+
     expect(await agentToolFailure('vibe')).toBe(
-      `vibe not signed in: no MISTRAL_API_KEY, no readable ${path.join(home, '.vibe', '.env')} and no keychain key (run vibe --setup)`,
+      `vibe not signed in: no MISTRAL_API_KEY or key variable named in ${path.join(vibeHome, 'config.toml')}, no readable ${path.join(vibeHome, '.env')}, no subscription login (${path.join(vibeHome, 'auth_mechanism.json')} naming oidc), and no ai.mistral.vibe.oidc, ai.mistral.vibe, or vibe keychain item (sign in to Vibe with any sign-in method, then rerun)`,
     );
   });
 
@@ -1124,6 +1127,48 @@ describe('agentToolFailure: claude and vibe sign-in', () => {
     vi.stubEnv('OTHER_PROVIDER_KEY', 'test-key');
 
     expect(await agentToolFailure('vibe')).toBeNull();
+  });
+
+  // A keychain lookup that finds only this service.
+  const keychainHolds = (service: string) => (command: string, args: string[]) =>
+    isKeychainLookup(command) && lookedUpService(args) === service ? 0 : 1;
+
+  const hasKeychainLookup = process.platform === 'darwin' || process.platform === 'linux';
+
+  it.skipIf(!hasKeychainLookup)('passes vibe with only the subscription login in the keychain', async () => {
+    probesExit(keychainHolds('ai.mistral.vibe.oidc'));
+
+    expect(await agentToolFailure('vibe')).toBeNull();
+    expect(spawnMock.mock.calls.map(([command, args]) => [command, args])).toContainEqual(
+      process.platform === 'darwin'
+        ? ['/usr/bin/security', ['find-generic-password', '-s', 'ai.mistral.vibe.oidc']]
+        : ['secret-tool', ['lookup', 'service', 'ai.mistral.vibe.oidc']],
+    );
+  });
+
+  it('passes vibe with only the subscription file naming the oidc mechanism', async () => {
+    writeHomeFile('.vibe/auth_mechanism.json', '{"mechanism": "oidc"}\n');
+
+    expect(await agentToolFailure('vibe')).toBeNull();
+  });
+
+  it('reads the subscription file from VIBE_HOME when it is set', async () => {
+    writeHomeFile('vibe-home/auth_mechanism.json', '{"mechanism": "oidc"}\n');
+    writeHomeFile('.vibe/auth_mechanism.json', '{"mechanism": "api_key"}\n');
+    vi.stubEnv('VIBE_HOME', path.join(home, 'vibe-home'));
+
+    expect(await agentToolFailure('vibe')).toBeNull();
+  });
+
+  it.each([
+    ['names another mechanism', '{"mechanism": "api_key"}'],
+    ['is malformed', '{"mechanism": "oidc"'],
+    ['is not an object', '"oidc"'],
+    ['is null', 'null'],
+  ])('fails vibe with no keychain entry when the subscription file %s', async (_, text) => {
+    writeHomeFile('.vibe/auth_mechanism.json', text);
+
+    expect(await agentToolFailure('vibe')).toMatch(/^vibe not signed in: /);
   });
 
   it('discards the output of every sign-in probe, so no credential reaches the run', async () => {

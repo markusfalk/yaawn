@@ -59,14 +59,20 @@ const keepAwake = vi.hoisted(() => ({
   holderStderr: '',
 }));
 
+// The keyring services the fake keychain lookups find.
+const fakeKeyring = vi.hoisted(() => ({
+  services: new Set<string>(),
+}));
+
 // git runs for real against the temporary repository; ps and lsof read the
 // fake process table; agy is the fake above; `which` and the PowerShell wake
-// holders are the keep-awake fakes above; any other command fails, so no test
-// reaches the system.
+// holders are the keep-awake fakes above; the keychain lookups ask the fake
+// keyring above; any other command fails, so no test reaches the system.
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();
   const { promisify } = await import('node:util');
   const { EventEmitter } = await import('node:events');
+  const { fakeKeychainLookup, isKeychainLookup } = await import('./fake-keychain.fixture.js');
 
   const fakeStdout = (command: string, args: readonly string[]): string => {
     if (command === 'agy' && args.join(' ') === '--version' && fakeAgy.versionOutput !== null) {
@@ -125,6 +131,7 @@ vi.mock('node:child_process', async (importOriginal) => {
 
   const spawn = ((command: string, ...rest: unknown[]) => {
     if (command === 'pwsh.exe' || command === 'powershell.exe') return wakeHolderExitingUnconfirmed();
+    if (isKeychainLookup(command)) return fakeKeychainLookup(rest[0] as string[], fakeKeyring.services);
     if (command !== 'agy') return (actual.spawn as (...all: unknown[]) => unknown)(command, ...rest);
     const smoke = new EventEmitter();
     queueMicrotask(() => smoke.emit('close', fakeAgy.modelsExitCode));
@@ -276,6 +283,7 @@ beforeEach(() => {
   keepAwake.kernelRelease = macosRelease;
   keepAwake.installed = ['caffeinate'];
   keepAwake.holderStderr = '';
+  fakeKeyring.services = new Set<string>();
   fakeRepository.labels = new Set<string>();
   // An agent session of another project: running, but outside every lane worktree.
   processTable.processes = [
@@ -727,6 +735,32 @@ describe('pre-flight with codex', () => {
 
     expect(laneIssues(checked)).toEqual([5]);
     expect(printed.join('\n')).not.toMatch(/WARN|FAIL/);
+  });
+});
+
+describe('pre-flight with vibe signed in through the subscription login', () => {
+  let vibeHome: string;
+
+  beforeEach(() => {
+    vibeHome = mkdtempSync(path.join(tmpdir(), 'yaawn-vibe-home-'));
+    vi.stubEnv('VIBE_HOME', vibeHome);
+    vi.stubEnv('MISTRAL_API_KEY', '');
+    fakeRepository.issues = new Map<number, FakeIssue>([
+      [5, { ready: true, state: 'OPEN', blockedBy: [], assignee: 'me' }],
+    ]);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(vibeHome, { recursive: true, force: true });
+  });
+
+  it('launches with no API-key signal when the sign-in file names the oidc mechanism', async () => {
+    writeFileSync(path.join(vibeHome, 'auth_mechanism.json'), JSON.stringify({ mechanism: 'oidc' }));
+
+    await checkedLanes(readyLaunch, agent);
+
+    expect(printed.join('\n')).not.toMatch(/FAIL/);
   });
 });
 

@@ -84,10 +84,14 @@ export type UnblockCall<C extends RecordedCause = RecordedCause> = {
 const relaunchLane = 'then relaunch the lane';
 const relaunchRun = 'then relaunch the run';
 
+// Vibe offers several sign-in methods and accepts any of them, so its remedy
+// names none; the pre-flight sign-in check ends with the same words.
+export const vibeSignInRemedy = 'sign in to Vibe with any sign-in method';
+
 const loginCommands: Readonly<Record<AgentName | 'gh', string>> = {
   claude: 'run `claude auth login`',
   codex: 'run `codex login`',
-  vibe: 'run `vibe --setup`',
+  vibe: vibeSignInRemedy,
   antigravity: 'run `agy` and sign in again',
   gh: 'run `gh auth login`',
 };
