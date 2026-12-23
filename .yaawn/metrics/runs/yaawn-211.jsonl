@@ -1,0 +1,1 @@
+{"timestamp":"2026-12-23T13:24:06.159Z","issue":211,"step":"refine","state":"done","agent":"vibe","durationMs":838897,"sessions":[{"session":"refine","usage":{"allAgents":{"inputTokens":1846138,"cachedTokens":1812480,"outputTokens":37722}},"peakContext":{"tokens":107929,"kind":"peak"},"durationMs":838897}]}
