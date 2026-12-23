@@ -102,6 +102,7 @@ Tests pin the new behavior at every layer: the launch command carries `--thinkin
 | 10  | Payload edit rule     | Edit only in `packages/workflow/agents/`; sync once the change is complete                            | Settled by ADR yaawn-0001-agent-payload-is-maintained-in-two-copies (from ADR); in a pipeline run the sync happens only at the end of /yaawn-verify                 |
 | 11  | Strict decoding       | The JSON `vibe` key and `EFFORT_AGENTS` change in lockstep                                            | The decoder rejects unknown keys and requires every effort agent x stage; settled by ADR yaawn-0002-installer-config-is-json-read-at-runtime (from ADR)            |
 | 12  | Expected behavior     | Launch command carries the resolved effort with the same defaults as other agents; stage reporting shows that effort | (from issue)                                                                                                                                                       |
+| 13  | Value type            | Efficiency                                                                                            | Product owner decision, supplied after the document save                                                                                          |
 
 ### Files to Change
 
