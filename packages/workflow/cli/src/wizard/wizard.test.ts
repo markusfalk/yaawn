@@ -35,6 +35,7 @@ import {
   planFileChanges,
   writeFileChanges,
 } from '../sync/index.js';
+import { leftoverEffort } from './effort.test-harness.js';
 import {
   type BuildInput,
   type BuildOutput,
@@ -1525,7 +1526,7 @@ describe('runWizard', () => {
     });
   });
 
-  it("shows the effort saved for the stage's model as current and saves it as the stage's on enter", async () => {
+  it("shows the stage's saved effort as current and drops a leftover per-model effort on enter", async () => {
     const prompts = new ScriptedPrompts({ repoAgents: [AGENT_CODEX] });
 
     const result = await runWizard(
@@ -1536,13 +1537,13 @@ describe('runWizard', () => {
         },
         {
           defaults: bundledEffortDefaults,
-          previous: {
+          previous: leftoverEffort({
             review: {
               default: 'low',
               models: { 'saved-review': 'xhigh', other: 'max' },
             },
             fix: { default: 'low' },
-          },
+          }),
         },
         { review: AGENT_CODEX, fix: AGENT_CODEX },
       ),
@@ -1564,16 +1565,14 @@ describe('runWizard', () => {
         },
         {
           message: fill(config.wizard.messages.effortPrompt, { stage }),
-          default: stage === 'review'
-              ? 'xhigh'
-              : stage === 'fix'
-                ? 'low'
-                : bundledEffortDefaults.codex[stage],
+          default: stage === 'review' || stage === 'fix'
+              ? 'low'
+              : bundledEffortDefaults.codex[stage],
         },
       ]),
     );
     expect(result.effort).toEqual({
-      review: { default: 'xhigh', models: { other: 'max' } },
+      review: { default: 'low' },
       fix: { default: 'low' },
     });
   });

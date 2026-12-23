@@ -169,10 +169,10 @@ describe('antigravityEffortWarnings', () => {
     ]);
   });
 
-  it("warns about a differing effort saved for the stage's model", () => {
+  it("warns about the stage's differing effort, ignoring a leftover per-model effort for its model", () => {
     settings.text = JSON.stringify({
       models: { fix: 'gemini-3.8-flash-medium' },
-      effort: { fix: { default: 'medium', models: { 'gemini-3.8-flash-medium': 'max' } } },
+      effort: { fix: { default: 'max', models: { 'gemini-3.8-flash-medium': 'medium' } } },
     });
 
     expect(antigravityEffortWarnings(['fix'])).toEqual([

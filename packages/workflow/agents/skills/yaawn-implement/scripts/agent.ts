@@ -482,35 +482,29 @@ export function sessionModel(agent: AgentName, kind: SessionKind): string {
 
 function configuredEffortIn(
   settings: unknown,
-  model: string,
   kind: SessionKind,
 ): string | undefined {
   const stageEffort = ownValue(ownValue(settings, 'effort'), kind);
-  return (
-    stringOrAbsent(ownValue(ownValue(stageEffort, 'models'), model)) ??
-    stringOrAbsent(ownValue(stageEffort, 'default'))
-  );
+  return stringOrAbsent(ownValue(stageEffort, 'default'));
 }
 
-// The effort saved in the settings for the model at this stage, if any. A
-// non-string entry reads as absent, so only a well-formed effort string ever
-// reaches the agent CLI.
-export function configuredEffort(model: string, kind: SessionKind): string | undefined {
-  return configuredEffortIn(settingsOrThrow(), model, kind);
+// The effort saved in the settings for this stage, if any. A non-string entry
+// reads as absent, so only a well-formed effort string ever reaches the agent
+// CLI.
+export function configuredEffort(kind: SessionKind): string | undefined {
+  return configuredEffortIn(settingsOrThrow(), kind);
 }
 
-// Model-specific effort, else the stage's effort, else the defaults file —
-// for already-read settings; the defaults are read only when the settings
-// name no effort.
+// The stage's effort, else the defaults file — for already-read settings; the
+// defaults are read only when the settings name no effort.
 function effortFrom(
   settings: unknown,
   effortDefaults: () => unknown,
   agent: AgentName,
   kind: SessionKind,
-  model: string,
 ): string {
   return (
-    configuredEffortIn(settings, model, kind) ??
+    configuredEffortIn(settings, kind) ??
     defaultIn(effortDefaults(), 'effort', agent, kind)
   );
 }
@@ -518,13 +512,11 @@ function effortFrom(
 // Read at every session start like sessionModel. The value is never
 // validated: an unsupported effort fails with the agent CLI's own error.
 export function sessionEffort(agent: AgentName, kind: SessionKind): string {
-  const settings = settingsOrThrow();
   return effortFrom(
-    settings,
+    settingsOrThrow(),
     () => readDefaults(effortDefaultsUrl, 'effort'),
     agent,
     kind,
-    modelFrom(settings, agent, kind),
   );
 }
 
@@ -546,7 +538,7 @@ function tagEffort(
   const effortDefaults = readDefaults(effortDefaultsUrl, 'effort');
   if (!takesEffort(effortDefaults, agent)) return [];
   const slug = agent === 'antigravity' ? slugEffort(model) : undefined;
-  return [slug ?? effortFrom(settings, () => effortDefaults, agent, kind, model)];
+  return [slug ?? effortFrom(settings, () => effortDefaults, agent, kind)];
 }
 
 // Printable ASCII without spaces, bounded: a settings value that would carry

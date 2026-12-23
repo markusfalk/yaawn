@@ -163,16 +163,6 @@ export interface SectionEffort {
   readonly previous?: EffortSetting | undefined;
 }
 
-/** The value of key in record, ignoring inherited keys, so a model named like an Object member stays plain data. */
-function ownEntry(
-  record: Readonly<Record<string, string>> | undefined,
-  key: string,
-): string | undefined {
-  return record !== undefined && Object.hasOwn(record, key)
-    ? record[key]
-    : undefined;
-}
-
 /** The non-empty value of stage in values, ignoring inherited keys. */
 function ownStageValue(
   values: Partial<Record<ModelStage, string>>,
@@ -446,18 +436,11 @@ export class Section {
 
   /**
    * The effort shown as current for stage: typed in this run, else the one
-   * a session of the stage runs with — saved for the stage's current model,
-   * else saved for the stage and its current agent — else the default.
+   * saved for the stage and its current agent, else the default.
    */
   currentEffort(stage: ModelStage): string {
     return (
       ownStageValue(this.typedEfforts, stage) ??
-      nonEmpty(
-        ownEntry(
-          this.savedStageEffort(stage)?.models,
-          this.currentModel(stage),
-        ),
-      ) ??
       this.savedEffort(stage) ??
       this.defaultEffort(stage)
     );
@@ -479,46 +462,18 @@ export class Section {
 
   /**
    * The efforts to save: per stage the current effort when it differs from
-   * the default of the stage's agent. A saved effort of the stage's current
-   * model is dropped, as the stage's effort now stands for it; saved
-   * efforts of other models are kept, as they apply once a stage uses that
-   * model again.
+   * the default of the stage's agent. Only the stage's effort is saved, so
+   * a leftover per-model effort of an older settings file is dropped.
    */
   chosenEffort(): EffortSetting {
     const chosen: EffortSetting = {};
     for (const stage of MODEL_STAGES) {
-      const stageEffort = this.chosenStageEffort(stage);
-      if (stageEffort !== undefined) {
-        chosen[stage] = stageEffort;
+      const effort = this.currentEffort(stage);
+      if (effort !== this.defaultEffort(stage)) {
+        chosen[stage] = { default: effort };
       }
     }
     return chosen;
-  }
-
-  private chosenStageEffort(stage: ModelStage): StageEffort | undefined {
-    const effort = this.currentEffort(stage);
-    const models = this.otherModelEfforts(stage);
-    const stageEffort: StageEffort = {
-      ...(effort === this.defaultEffort(stage) ? {} : { default: effort }),
-      ...(models === undefined ? {} : { models }),
-    };
-    return Object.keys(stageEffort).length === 0 ? undefined : stageEffort;
-  }
-
-  /** The saved efforts of the models other than the stage's current one. */
-  private otherModelEfforts(
-    stage: ModelStage,
-  ): Record<string, string> | undefined {
-    const models = Object.create(null) as Record<string, string>;
-    for (const [model, effort] of Object.entries(
-      this.savedStageEffort(stage)?.models ?? {},
-    )) {
-      if (model !== '' && effort !== '') {
-        models[model] = effort;
-      }
-    }
-    delete models[this.currentModel(stage)];
-    return Object.keys(models).length === 0 ? undefined : models;
   }
 
   private savedStageEffort(stage: ModelStage): StageEffort | undefined {

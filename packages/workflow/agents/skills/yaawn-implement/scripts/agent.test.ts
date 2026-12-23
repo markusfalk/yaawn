@@ -114,21 +114,10 @@ describe('agentCli', () => {
     expect(valueAfter(args, '--model')).toBe('my-review-model');
   });
 
-  it("passes the effort configured for the session's model to claude", () => {
+  it("ignores a leftover per-model effort for the session's model and passes the stage's effort", () => {
     settings.text = JSON.stringify({
       models: { review: 'my-review-model' },
       effort: { review: { default: 'low', models: { 'my-review-model': 'xhigh' } } },
-    });
-
-    const { args } = agentCli('claude', { ...session, kind: 'review' });
-
-    expect(valueAfter(args, '--effort')).toBe('xhigh');
-  });
-
-  it("falls back to the stage's effort when the session's model has none", () => {
-    settings.text = JSON.stringify({
-      models: { review: 'my-review-model' },
-      effort: { review: { default: 'low', models: { 'other-model': 'xhigh' } } },
     });
 
     const { args } = agentCli('claude', { ...session, kind: 'review' });
@@ -143,13 +132,11 @@ describe('agentCli', () => {
   });
 
   it('treats a non-string effort entry as absent', () => {
-    settings.text = JSON.stringify({
-      effort: { implement: { default: 'low', models: { opus: 7 } } },
-    });
+    settings.text = JSON.stringify({ effort: { implement: { default: 7 } } });
 
     const { args } = agentCli('claude', session);
 
-    expect(valueAfter(args, '--effort')).toBe('low');
+    expect(valueAfter(args, '--effort')).toBe('high');
   });
 
   it('treats an empty model name as absent and runs on the default model', () => {
@@ -161,13 +148,11 @@ describe('agentCli', () => {
   });
 
   it('treats an empty effort entry as absent', () => {
-    settings.text = JSON.stringify({
-      effort: { implement: { default: 'low', models: { opus: '' } } },
-    });
+    settings.text = JSON.stringify({ effort: { implement: { default: '' } } });
 
     const { args } = agentCli('claude', session);
 
-    expect(valueAfter(args, '--effort')).toBe('low');
+    expect(valueAfter(args, '--effort')).toBe('high');
   });
 
   it('passes an unsupported effort through unchanged', () => {
@@ -186,15 +171,14 @@ describe('agentCli', () => {
     expect(valueAfter(args, '--effort')).toBe('max');
   });
 
-  it('keys the per-model effort by the model resolved for the session', () => {
+  it('falls back to the defaults file for a stage that holds only per-model efforts', () => {
     settings.text = JSON.stringify({
-      effort: { review: { default: 'low', models: { sonnet: 'xhigh', opus: 'max' } } },
+      effort: { review: { models: { sonnet: 'xhigh', opus: 'max' } } },
     });
 
     const { args } = agentCli('claude', { ...session, kind: 'review' });
 
-    expect(valueAfter(args, '--model')).toBe('sonnet');
-    expect(valueAfter(args, '--effort')).toBe('xhigh');
+    expect(valueAfter(args, '--effort')).toBe('high');
   });
 
   it("passes vibe the effort its defaults file names for the session's stage", () => {
@@ -203,7 +187,7 @@ describe('agentCli', () => {
     expect(valueAfter(args, '--thinking')).toBe('max');
   });
 
-  it("passes vibe the effort configured for the session's model before the stage's effort", () => {
+  it("passes vibe the stage's effort, ignoring a leftover per-model effort for its model", () => {
     settings.text = JSON.stringify({
       effort: {
         implement: { default: 'low', models: { 'mistral-large-latest': 'max' } },
@@ -212,18 +196,15 @@ describe('agentCli', () => {
 
     const { args } = agentCli('vibe', session);
 
-    expect(valueAfter(args, '--thinking')).toBe('max');
-    expect(args).not.toContain('--effort');
+    expect(valueAfter(args, '--thinking')).toBe('low');
   });
 
-  it("falls back to the stage's effort for vibe when only another model has one", () => {
-    settings.text = JSON.stringify({
-      effort: { implement: { default: 'low', models: { 'devstral-2': 'max' } } },
-    });
+  it('never passes vibe its effort as --effort', () => {
+    settings.text = JSON.stringify({ effort: { implement: { default: 'low' } } });
 
     const { args } = agentCli('vibe', session);
 
-    expect(valueAfter(args, '--thinking')).toBe('low');
+    expect(args).not.toContain('--effort');
   });
 
   it("falls back to vibe's defaults file when only another stage has an effort", () => {
@@ -330,7 +311,7 @@ describe('agentCli: codex', () => {
   it('passes codex the model and effort configured for its stage', () => {
     settings.text = JSON.stringify({
       models: { fix: 'my-codex-model' },
-      effort: { fix: { default: 'low', models: { 'my-codex-model': 'xhigh' } } },
+      effort: { fix: { default: 'xhigh' } },
     });
 
     const { args } = agentCli('codex', { ...session, kind: 'fix' });
@@ -393,7 +374,7 @@ describe('agentCli: antigravity', () => {
   it('passes the configured effort for a model slug that names none', () => {
     settings.text = JSON.stringify({
       models: { fix: 'gemini-pro-orchestrator' },
-      effort: { fix: { default: 'low', models: { 'gemini-pro-orchestrator': 'xhigh' } } },
+      effort: { fix: { default: 'xhigh' } },
     });
 
     const { args } = agentCli('antigravity', { ...session, kind: 'fix' });
@@ -465,9 +446,9 @@ describe('agentTag: vibe', () => {
     expect(agentTag('vibe', 'review')).toBe('[vibe / mistral-large-latest / max]');
   });
 
-  it("names the effort saved for the vibe session's model", () => {
+  it("names the effort saved for the vibe session's stage, ignoring a leftover per-model effort for its model", () => {
     settings.text = JSON.stringify({
-      effort: { fix: { default: 'low', models: { 'mistral-large-latest': 'medium' } } },
+      effort: { fix: { default: 'medium', models: { 'mistral-large-latest': 'max' } } },
     });
 
     expect(agentTag('vibe', 'fix')).toBe('[vibe / mistral-large-latest / medium]');

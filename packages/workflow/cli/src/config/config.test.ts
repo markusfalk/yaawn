@@ -1503,17 +1503,38 @@ describe('effort setting', () => {
     await fs.writeFile(filePath, content);
   }
 
-  it('round-trips a stage effort and a per-model effort', async () => {
+  const leftoverPerModelEffort =
+    '{"effort":{"review":{"default":"high","models":{"gpt-5.3-codex":"xhigh"}}}}';
+
+  it('round-trips a stage effort', async () => {
     const effort = {
       implement: { default: 'low' },
-      review: { default: 'high', models: { 'gpt-5.3-codex': 'xhigh' } },
+      review: { default: 'high' },
     };
 
     writeEffortSetting(filePath, effort);
 
     expect(readEffortSetting(filePath)).toEqual(effort);
     expect(await readSettingsFile()).toBe(
-      '{"effort":{"implement":{"default":"low"},"review":{"default":"high","models":{"gpt-5.3-codex":"xhigh"}}}}\n',
+      '{"effort":{"implement":{"default":"low"},"review":{"default":"high"}}}\n',
+    );
+  });
+
+  it('ignores a leftover per-model effort on read', async () => {
+    await writeSettingsFile(leftoverPerModelEffort);
+
+    expect(readEffortSetting(filePath)).toEqual({
+      review: { default: 'high' },
+    });
+  });
+
+  it('drops a leftover per-model effort on the next save', async () => {
+    await writeSettingsFile(leftoverPerModelEffort);
+
+    writeAgentsSetting(filePath, { review: AGENT_CLAUDE });
+
+    expect(await readSettingsFile()).toBe(
+      '{"agents":{"review":"claude"},"effort":{"review":{"default":"high"}}}\n',
     );
   });
 
@@ -1528,13 +1549,11 @@ describe('effort setting', () => {
   it('keeps the other choices when the effort is written, and the effort when another choice is', async () => {
     writeModelsSetting(filePath, { review: 'my-review-model' });
 
-    writeEffortSetting(filePath, {
-      review: { models: { 'my-review-model': 'low' } },
-    });
+    writeEffortSetting(filePath, { review: { default: 'low' } });
     writeAgentsSetting(filePath, { review: AGENT_CLAUDE });
 
     expect(await readSettingsFile()).toBe(
-      '{"agents":{"review":"claude"},"models":{"review":"my-review-model"},"effort":{"review":{"models":{"my-review-model":"low"}}}}\n',
+      '{"agents":{"review":"claude"},"models":{"review":"my-review-model"},"effort":{"review":{"default":"low"}}}\n',
     );
   });
 
@@ -1546,27 +1565,22 @@ describe('effort setting', () => {
     expect(await readSettingsFile()).toBe('{}\n');
   });
 
-  it('drops unknown stages, unknown keys and empty values on write', async () => {
+  it('drops unknown stages, unknown keys, per-model efforts and empty values on write', async () => {
     writeEffortSetting(filePath, {
       plan: { default: 'high' },
-      review: {
-        default: '',
-        models: { '': 'low', 'my-model': '', other: 'medium' },
-        extra: 'x',
-      },
-      fix: { models: {} },
+      review: { default: '', extra: 'x' },
+      fix: { default: 'low', models: { 'my-model': 'medium' } },
+      verify: { models: ['high'] },
     } as never);
 
     expect(await readSettingsFile()).toBe(
-      '{"effort":{"review":{"models":{"other":"medium"}}}}\n',
+      '{"effort":{"fix":{"default":"low"}}}\n',
     );
   });
 
   it.each([
     ['a non-object stage', { review: 'high' }],
     ['a non-string default', { review: { default: 1 } }],
-    ['a non-object models record', { review: { models: ['high'] } }],
-    ['a non-string model effort', { review: { models: { 'my-model': 1 } } }],
   ])('rejects %s without writing', async (_name, effort) => {
     expect(() => writeEffortSetting(filePath, effort as never)).toThrow(
       TypeError,
@@ -1583,6 +1597,10 @@ describe('effort setting', () => {
       'only unknown or invalid stages',
       '{"effort":{"plan":{"default":"x"},"fix":"high","review":{"default":1,"models":{"m":2}},"verify":{"default":""}}}',
     ],
+    [
+      'only per-model efforts',
+      '{"effort":{"review":{"models":{"my-model":"low"}}}}',
+    ],
     ['inherited key', '{"__proto__":{"effort":{"review":{"default":"x"}}}}'],
   ])('reads no effort from a %s file', async (_name, content) => {
     await writeSettingsFile(content);
@@ -1596,19 +1614,8 @@ describe('effort setting', () => {
     );
 
     expect(readEffortSetting(filePath)).toEqual({
-      review: { default: 'high', models: { a: 'low' } },
+      review: { default: 'high' },
     });
-  });
-
-  it('keeps a model named __proto__ as a plain entry', async () => {
-    await writeSettingsFile(
-      '{"effort":{"review":{"models":{"__proto__":"low"}}}}',
-    );
-
-    const effort = readEffortSetting(filePath);
-
-    expect(Object.keys(effort?.review?.models ?? {})).toEqual(['__proto__']);
-    expect(effort?.review?.models?.['__proto__']).toBe('low');
   });
 });
 
@@ -1999,18 +2006,16 @@ describe('Config effort', () => {
       review: { default: 'high' },
       fix: { default: 'low' },
     });
-    config.saveEffort(project, {
-      review: { models: { 'my-model': 'xhigh' } },
-    });
+    config.saveEffort(project, { review: { default: 'xhigh' } });
 
     expect(
       await fs.readFile(
         path.join(project, PROJECT_DIR, 'yaawn-settings.json'),
         'utf8',
       ),
-    ).toBe('{"effort":{"review":{"models":{"my-model":"xhigh"}}}}\n');
+    ).toBe('{"effort":{"review":{"default":"xhigh"}}}\n');
     expect(config.previousEffort(project)).toEqual({
-      review: { models: { 'my-model': 'xhigh' } },
+      review: { default: 'xhigh' },
     });
   });
 

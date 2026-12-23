@@ -18,6 +18,7 @@ import {
   type Section as SectionSpec,
   type SectionKind,
 } from '../config/index.js';
+import { leftoverEffort } from './effort.test-harness.js';
 import {
   ChecklistFormat,
   CommandFormat,
@@ -504,16 +505,25 @@ describe('Section effort', () => {
     expect(section.currentEffort('review')).toBe('high');
   });
 
-  it('shows the effort a session runs with: saved for the current model, else saved for the stage', () => {
-    const section = effortSection({
-      review: { default: 'low', models: { 'c-review': 'xhigh', other: 'high' } },
-      fix: { default: 'low', models: { other: 'high' } },
-    });
+  it("shows the stage's saved effort and ignores a leftover per-model effort", () => {
+    const section = effortSection(
+      leftoverEffort({
+        review: { default: 'low', models: { 'c-review': 'xhigh', other: 'high' } },
+      }),
+    );
 
-    expect(section.currentEffort('review')).toBe('xhigh');
-    expect(section.currentEffort('fix')).toBe('low');
-    section.setModel('fix', 'other');
-    expect(section.currentEffort('fix')).toBe('high');
+    expect(section.currentEffort('review')).toBe('low');
+  });
+
+  it("keeps the stage's saved effort after switching to a model with a leftover per-model effort", () => {
+    const section = effortSection(
+      leftoverEffort({
+        review: { default: 'low', models: { 'c-review': 'xhigh', other: 'high' } },
+      }),
+    );
+    section.setModel('review', 'other');
+
+    expect(section.currentEffort('review')).toBe('low');
   });
 
   describe('after switching away from the agent a stage effort was saved for', () => {
@@ -521,7 +531,7 @@ describe('Section effort', () => {
       const section = new Section(spec(KIND_STAGE_CHOICES), {
         options: STAGE_AGENT_OPTIONS,
         models: { defaults: MODEL_DEFAULTS },
-        effort: { defaults: EFFORT_DEFAULTS, previous: { review: { default: 'low', models: { other: 'high' } } } },
+        effort: { defaults: EFFORT_DEFAULTS, previous: { review: { default: 'low' } } },
         previousAgents: { review: AGENT_CLAUDE },
       });
       section.setStageAgent('review', AGENT_CODEX);
@@ -532,16 +542,9 @@ describe('Section effort', () => {
       expect(switchedAwaySection().currentEffort('review')).toBe('medium');
     });
 
-    it("drops the stale stage effort but keeps other models' saved efforts", () => {
-      expect(switchedAwaySection().chosenEffort()).toEqual({ review: { models: { other: 'high' } } });
+    it('drops the stale stage effort', () => {
+      expect(switchedAwaySection().chosenEffort()).toEqual({});
     });
-  });
-
-  it('ignores a saved model effort for a model named like an Object member', () => {
-    const section = effortSection();
-    section.setModel('review', 'toString');
-
-    expect(section.currentEffort('review')).toBe('medium');
   });
 
   it('keeps the current effort on an empty answer and takes any other level unchecked', () => {
@@ -554,21 +557,33 @@ describe('Section effort', () => {
     expect(section.currentEffort('fix')).toBe('no-such-level');
   });
 
-  it("saves a kept model effort as the stage's effort, as it stands for the current model", () => {
-    const section = effortSection({
-      review: { models: { 'c-review': 'xhigh' } },
-    });
+  it('shows the default effort for a stage with only per-model efforts', () => {
+    const section = effortSection(
+      leftoverEffort({
+        review: { models: { 'c-review': 'xhigh' } },
+      }),
+    );
 
-    expect(section.chosenEffort()).toEqual({
-      review: { default: 'xhigh' },
-    });
+    expect(section.currentEffort('review')).toBe('medium');
   });
 
-  it("chooses only the efforts that differ from the defaults and keeps other models' saved efforts", () => {
-    const section = effortSection({
-      review: { models: { 'c-review': 'low', other: 'high' } },
-      fix: { default: 'low', models: { 'c-fix': 'xhigh' } },
-    });
+  it('saves nothing for a stage with only per-model efforts', () => {
+    const section = effortSection(
+      leftoverEffort({
+        review: { models: { 'c-review': 'xhigh' } },
+      }),
+    );
+
+    expect(section.chosenEffort()).toEqual({});
+  });
+
+  it('chooses only the efforts that differ from the defaults and drops leftover per-model efforts', () => {
+    const section = effortSection(
+      leftoverEffort({
+        review: { models: { 'c-review': 'low', other: 'high' } },
+        fix: { default: 'low', models: { 'c-fix': 'xhigh' } },
+      }),
+    );
 
     section.setEffort('implement', 'high');
     section.setEffort('summarize', 'xhigh');
@@ -577,7 +592,6 @@ describe('Section effort', () => {
 
     expect(section.chosenEffort()).toEqual({
       summarize: { default: 'xhigh' },
-      review: { models: { other: 'high' } },
     });
   });
 });
