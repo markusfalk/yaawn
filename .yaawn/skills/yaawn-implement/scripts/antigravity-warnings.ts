@@ -91,7 +91,7 @@ function slugEffortOverride(
 function antigravityEffortWarning(kind: SessionKind): string | null {
   try {
     const model = agyValue('model', sessionModel('antigravity', kind));
-    const effort = configuredEffort(model, kind);
+    const effort = configuredEffort(kind);
     return effort === undefined
       ? null
       : slugEffortOverride(model, kind, agyValue('effort', effort));
