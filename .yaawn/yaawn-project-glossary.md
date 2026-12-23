@@ -48,6 +48,7 @@ The project's own settled terms. Technical grilling (`/yaawn-grill-design`) adds
 - **State label** — the one `Yaawn: To Be <Step>` label on an open issue that names the yaawn pipeline step the issue is waiting for; it moves with the issue, back as well as forward, and is removed once no step is left
 - **Step-end push** — the automatic commit and push of an issue worktree's changes to its branch on the remote at the end of a workflow step that finished without errors; a failed step pushes only its metrics line.
 - **Stopped lane** — a lane whose run was ended from outside (Ctrl+C, terminal closed, killed) before it reached done or failed.
+- **Thinking effort** — how hard a coding agent thinks before answering, set per session on the agent CLI; the project settings save one effort per stage, every other session takes the shipped default for its agent and stage.
 - **Timeline** — the series of events during a scrum sprint.
 - **To-unblock line** — the last line of a failed lane's result summary, starting with "To unblock:", naming exactly what the Developer must do to unblock the lane.
 - **Tokens processed** — the input and output tokens of a session's model calls summed over all its calls, cached input included; it measures effort, not how much of the context limit a session used.
