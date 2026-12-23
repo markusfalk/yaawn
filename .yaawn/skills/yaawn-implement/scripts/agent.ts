@@ -62,7 +62,6 @@ const modelDefaultsUrl = new URL(
 );
 
 // Per agent and stage defaults; the settings file's `effort` overrides them.
-// Vibe has no entry: it takes no thinking effort per session.
 const effortDefaultsUrl = new URL(
   '../../../lib/yaawn-effort-defaults.json',
   import.meta.url,
@@ -485,7 +484,7 @@ export function sessionEffort(agent: AgentName, kind: SessionKind): string {
 }
 
 // Agents with an entry in the effort defaults take a thinking effort per
-// session; vibe has none, so its tag names no effort.
+// session, so their tag names it.
 function takesEffort(effortDefaults: unknown, agent: AgentName): boolean {
   return ownValue(effortDefaults, agent) !== undefined;
 }
@@ -651,7 +650,38 @@ function vibeArgs(session: AgentSession): string[] {
     'streaming',
     '--output-dir',
     session.usagePath,
+    '--thinking',
+    vibeEffort(session.kind),
   ];
+}
+
+// Fails closed: a settings value the agent's pattern rejects throws before it
+// can reach the argv. `allowed` describes the pattern in the error.
+function plainWordOrThrow(
+  label: string,
+  value: string,
+  pattern: RegExp,
+  allowed: string,
+): string {
+  if (!pattern.test(value))
+    throw new Error(
+      `${label} must be a plain word (${allowed}), got ${shownValue(value)}`,
+    );
+  return value;
+}
+
+// Vibe takes its effort as a separate argument: only a plain word that does
+// not start with "-" may become it, so a settings value can never be read as
+// another flag.
+const vibeEffortPattern = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+
+function vibeEffort(kind: SessionKind): string {
+  return plainWordOrThrow(
+    'vibe effort',
+    sessionEffort('vibe', kind),
+    vibeEffortPattern,
+    'letters, digits, - or _, not starting with -',
+  );
 }
 
 // Codex parses a -c value as TOML: only a plain word may become the effort,
@@ -659,12 +689,12 @@ function vibeArgs(session: AgentSession): string[] {
 const plainWordPattern = /^[A-Za-z0-9_-]+$/;
 
 function codexEffort(kind: SessionKind): string {
-  const effort = sessionEffort('codex', kind);
-  if (!plainWordPattern.test(effort))
-    throw new Error(
-      `codex effort must be a plain word (letters, digits, - or _), got ${shownValue(effort)}`,
-    );
-  return effort;
+  return plainWordOrThrow(
+    'codex effort',
+    sessionEffort('codex', kind),
+    plainWordPattern,
+    'letters, digits, - or _',
+  );
 }
 
 // The flags override any config.toml, a cloned repo's own included, so the
@@ -693,11 +723,12 @@ function codexArgs(session: AgentSession): string[] {
 const agyValuePattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export function agyValue(setting: 'model' | 'effort', value: string): string {
-  if (!agyValuePattern.test(value))
-    throw new Error(
-      `antigravity ${setting} must be a plain word (letters, digits, ., - or _, not starting with -), got ${shownValue(value)}`,
-    );
-  return value;
+  return plainWordOrThrow(
+    `antigravity ${setting}`,
+    value,
+    agyValuePattern,
+    'letters, digits, ., - or _, not starting with -',
+  );
 }
 
 // An agy model slug such as gemini-4-neon-high already names its effort, and

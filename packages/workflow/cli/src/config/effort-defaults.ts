@@ -2,6 +2,7 @@ import {
   AGENT_ANTIGRAVITY,
   AGENT_CLAUDE,
   AGENT_CODEX,
+  AGENT_VIBE,
   MODEL_STAGES,
   type ModelStage,
 } from './agents.js';
@@ -15,9 +16,10 @@ import {
 /** Name of the per-agent, per-stage default thinking effort file the agent payload ships in its lib/ folder. */
 export const EFFORT_DEFAULTS_FILE = 'yaawn-effort-defaults.json';
 
-/** The coding agents that take a thinking effort per session; Vibe has no per-session mechanism yet. */
+/** The coding agents that take a thinking effort per session. */
 export const EFFORT_AGENTS = [
   AGENT_CLAUDE,
+  AGENT_VIBE,
   AGENT_CODEX,
   AGENT_ANTIGRAVITY,
 ] as const;

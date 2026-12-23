@@ -1670,8 +1670,41 @@ describe('runWizard', () => {
     expect(result.effort).toEqual({});
   });
 
-  it('skips the effort questions when the stage agent takes no effort', async () => {
+  it("asks each stage's model and effort with vibe's defaults when vibe runs every stage", async () => {
     const prompts = new ScriptedPrompts({ repoAgents: [AGENT_VIBE] });
+
+    await runWizard(
+      wizardWithAllSections(
+        { defaults: bundledModelDefaults },
+        { defaults: bundledEffortDefaults },
+      ),
+      {
+        messages: config.wizard.messages,
+        fallback,
+        prompts,
+        context: { output: discardingOutput() },
+      },
+    );
+
+    expect(modelEffortPrompts(prompts)).toEqual(
+      MODEL_STAGES.flatMap((stage): { message: string; default: string }[] => [
+        {
+          message: fill(config.wizard.messages.modelPrompt, { stage }),
+          default: bundledModelDefaults.vibe[stage],
+        },
+        {
+          message: fill(config.wizard.messages.effortPrompt, { stage }),
+          default: bundledEffortDefaults.vibe[stage],
+        },
+      ]),
+    );
+  });
+
+  it("saves an effort typed for a vibe stage that differs from vibe's default as the stage's effort", async () => {
+    const prompts = new ScriptedPrompts({
+      repoAgents: [AGENT_VIBE],
+      inputs: [...EMPTY_TEAM_LISTS, '', '', '', '', '', 'low', '', '', '', ''],
+    });
 
     const result = await runWizard(
       wizardWithAllSections(
@@ -1686,19 +1719,7 @@ describe('runWizard', () => {
       },
     );
 
-    expect(result.agents).toEqual(everyStage(AGENT_VIBE));
-    expect(
-      prompts.inputPrompts.filter((prompt) =>
-        prompt.message.includes('effort'),
-      ),
-    ).toEqual([]);
-    expect(modelEffortPrompts(prompts)).toEqual(
-      MODEL_STAGES.map((stage) => ({
-        message: fill(config.wizard.messages.modelPrompt, { stage }),
-        default: bundledModelDefaults.vibe[stage],
-      })),
-    );
-    expect(result.effort).toEqual({});
+    expect(result.effort).toEqual({ review: { default: 'low' } });
   });
 
   /** The agent selects and the model and effort prompts in the order asked. */
@@ -1711,7 +1732,7 @@ describe('runWizard', () => {
     );
   }
 
-  it("asks per stage in order its agent, then that agent's model, then its effort unless the agent takes none", async () => {
+  it("asks per stage in order its agent, then that agent's model, then its effort, for a vibe stage too", async () => {
     const prompts = new ScriptedPrompts({
       repoAgents: [AGENT_VIBE, AGENT_CODEX],
       stageAgents: [
@@ -1743,11 +1764,13 @@ describe('runWizard', () => {
       'implement thinking effort',
       agentSelect,
       'summarize model',
+      'summarize thinking effort',
       agentSelect,
       'review model',
       'review thinking effort',
       agentSelect,
       'fix model',
+      'fix thinking effort',
       agentSelect,
       'verify model',
       'verify thinking effort',

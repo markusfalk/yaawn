@@ -343,6 +343,17 @@ describe('ScreenPrompts', () => {
     );
   });
 
+  it("shows vibe's default effort on the thinking effort prompt of a stage run by vibe", async () => {
+    const onScreen = wizardOnScreen(stageChoicesWizard());
+    const keepClaudeStage = [ENTER, ENTER, ENTER];
+
+    await pressed(onScreen, [...keepClaudeStage, ...keepClaudeStage, DOWN, ENTER, ENTER]);
+    const frame = await lastFrame(onScreen.terminal);
+    await cancelAndLeave(onScreen);
+
+    expect(frame).toMatch(inOrder(['review thinking effort', '› max']));
+  });
+
   it('marks the groups before the current one as done in the breadcrumb', async () => {
     const frame = await stepFrame(realWizard(), 'review-cycles');
 

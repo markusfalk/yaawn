@@ -1,0 +1,62 @@
+{
+  "session_id": "5b3b41bc-85e2-9548-3d62-5ebc7214dd2d",
+  "parent_session_id": null,
+  "start_time": "2026-12-23T08:14:09.499000+00:00",
+  "end_time": "2026-12-23T08:14:41.514000+00:00",
+  "git_commit": null,
+  "git_branch": null,
+  "environment": {
+    "working_directory": "/Users/markusfalk/projects/yaawn/yaawn-209-vibe-sessions-ignore-the-configured-thin"
+  },
+  "origin_directory": "/Users/markusfalk/projects/yaawn/yaawn-209-vibe-sessions-ignore-the-configured-thin",
+  "username": "markusfalk",
+  "child_sessions": [],
+  "loops": [],
+  "title": null,
+  "title_source": "auto",
+  "bumped_at": "2026-12-23T08:14:09.773991+00:00",
+  "pinned_at": null,
+  "archived_at": null,
+  "unseen_at": "2026-12-23T08:14:41.526303+00:00",
+  "seen_at": null,
+  "experiments": null,
+  "config": {
+    "active_model": "mistral-5-0-flash",
+    "model_name": "mistral-5-0-flash"
+  },
+  "runtime_path": "session_api",
+  "context_tokens": 26910,
+  "context_tokens_position": 33,
+  "runtime": "local",
+  "first_prompt_preview": null,
+  "import_provenance": null,
+  "created_worktree": null,
+  "project": null,
+  "artifacts": [],
+  "dismissed_artifacts": [],
+  "worktrees": [],
+  "owed_replies": [],
+  "retried_turn_ids": [],
+  "awaiting_answer_from": null,
+  "spawned_by_session_id": null,
+  "started_by_session_id": null,
+  "earlier_session_ids": [],
+  "cleared_into": null,
+  "started_session_ids": [],
+  "pending_context_notes": [],
+  "repository_root": "/Users/markusfalk/projects/yaawn",
+  "checkout_root": "/Users/markusfalk/projects/yaawn/yaawn-209-vibe-sessions-ignore-the-configured-thin",
+  "skill_pins": [],
+  "token_usage": {
+    "input_tokens": 159197,
+    "output_tokens": 5172,
+    "total_tokens": 164369,
+    "cached_input_tokens": 134656
+  },
+  "context_usage": {
+    "input_tokens": 26910,
+    "output_tokens": 0,
+    "total_tokens": 26910,
+    "cached_input_tokens": 0
+  }
+}

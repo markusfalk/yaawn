@@ -6,6 +6,13 @@
     "fix": "high",
     "verify": "high"
   },
+  "vibe": {
+    "implement": "high",
+    "summarize": "medium",
+    "review": "max",
+    "fix": "high",
+    "verify": "max"
+  },
   "codex": {
     "implement": "high",
     "summarize": "medium",

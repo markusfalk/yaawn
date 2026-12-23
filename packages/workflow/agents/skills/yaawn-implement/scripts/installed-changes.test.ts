@@ -4,6 +4,7 @@ import {
   readFileSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -70,7 +71,7 @@ describe('installed yaawn file detection against a temp git repo', () => {
 
   it('flags a link the session replaced with a file', () => {
     const checks = watched(() => {
-      rmSync(skillLink);
+      unlinkSync(skillLink);
       writeFileSync(skillLink, 'replaced\n');
     });
 
@@ -114,7 +115,7 @@ describe('installed yaawn file detection against a temp git repo', () => {
     symlinkSync('../.yaawn/skills', '.vibe/skills');
 
     const checks = watched(() => {
-      rmSync('.vibe/skills');
+      unlinkSync('.vibe/skills');
       mkdirSync('.vibe/skills/yaawn-a', { recursive: true });
       writeFileSync('.vibe/skills/yaawn-a/SKILL.md', '# replaced\n');
     });
@@ -151,7 +152,7 @@ describe('installed yaawn file detection against a temp git repo', () => {
 
     it('flags an ignored installed link the session replaced with a file', () => {
       const checks = watched(() => {
-        rmSync(ignoredLink);
+        unlinkSync(ignoredLink);
         writeFileSync(ignoredLink, 'replaced\n');
       });
 

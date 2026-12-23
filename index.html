@@ -977,7 +977,7 @@
               <code>implement</code>, <code>summarize</code>,
               <code>review</code>, <code>fix</code>, <code>verify</code> — which
               of the checked agents runs the stage, the model it runs on, and
-              its thinking effort when the agent takes one. Saved per stage as
+              its thinking effort. Saved per stage as
               <code>agents</code>, <code>models</code> and
               <code>effort</code> in <code>.yaawn/yaawn-settings.json</code>.
               The default models per stage:
@@ -996,8 +996,11 @@
                 <span class="flow-label">Vibe</span>
                 <p>
                   Every stage runs on <code>mistral-large-latest</code>, set per
-                  session through <code>VIBE_ACTIVE_MODEL</code>; Vibe takes no
-                  thinking effort.
+                  session through <code>VIBE_ACTIVE_MODEL</code>. The setup asks
+                  a Vibe stage's thinking effort too, passed as
+                  <code>--thinking</code> — by default <code>high</code> for
+                  implement and fix, <code>medium</code> for summaries,
+                  <code>max</code> for review and verify.
                 </p>
               </li>
               <li>
