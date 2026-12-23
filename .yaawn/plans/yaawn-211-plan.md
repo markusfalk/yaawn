@@ -8,7 +8,7 @@
 | 4   | Does the fix need to cover the sign-in check that runs at each stage start, not only the launch pre-flight?                                      | /yaawn-grill-design | Yes — covered automatically: both checks share `vibeSignInFailure` in `agent.ts`; a stage-start regression test is planned                                 |
 | 5   | Must the check recognize the subscription credential on operating systems other than macOS?                                                     | /yaawn-grill-design | Yes — the keychain service is looked up via the existing cross-platform `keyringHas` (macOS, Linux); the `auth_mechanism.json` file signal works on all OSes |
 | 6   | What should the website's Vibe sign-in instructions say about the subscription login?                                                            | /yaawn-grill-design | Method-agnostic: state only that the user must be logged in to Vibe; yaawn accepts any sign-in method                                                      |
-| 7   | What did the Vibe update change the subscription credential storage from (its previous location)?                                                | developer           |                                                                                                                                                           |
+| 7   | What did the Vibe update change the subscription credential storage from (its previous location)?                                                | developer           | Don't know — the previous location is unknown; the fix accepts the current signals regardless |
 
 ### Design Decisions
 
