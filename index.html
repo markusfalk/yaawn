@@ -260,10 +260,10 @@
                   issue or several in parallel, each in its own worktree and
                   branch — and a lane that ends green commits and pushes its
                   branch, never merges. Live progress shows every stage as it
-                  runs; the morning summary accounts for agent, time, tokens,
-                  and peak context against the context limit per stage and
-                  review perspective, and the metrics report shows why a lane
-                  failed.
+                  runs; the morning summary accounts for agent, time, and
+                  tokens per stage and review perspective, and the metrics
+                  report checks each session's peak context against the
+                  context limit and shows why a lane failed.
                 </p>
               </article>
               <article class="hero-feature" id="feature-4" hidden>
@@ -2765,29 +2765,21 @@
           </div>
 
           <div class="changelog-list">
-            <article class="changelog-entry reveal" id="changelog-v1-0-2">
+            <article class="changelog-entry reveal" id="changelog-v1-0-3">
               <header class="changelog-header">
-                <h3 class="changelog-version">v1.0.2</h3>
-                <span class="changelog-date">2026-12-09</span>
+                <h3 class="changelog-version">v1.0.3</h3>
+                <span class="changelog-date">2026-12-23</span>
                 <span class="changelog-package">@yaawn/workflow</span>
               </header>
               <div class="changelog-group">
                 <h4 class="changelog-group-title">Features</h4>
                 <ul class="changelog-items">
                   <li>
-                    The overnight run's morning summary shows each stage's peak
-                    context against the context limit — e.g.
-                    <code>highest: overnight-session-1 98K (82% of limit)</code>
-                    — and marks sessions near or over it. Token counts in the
-                    summary and in <code>npx @yaawn/workflow metrics</code> now
-                    read "tokens processed".
-                  </li>
-                  <li>
-                    yaawn runs on Windows 11 inside WSL2, with a
-                    <a href="#windows">setup guide</a>; overnight runs keep
-                    Windows awake through a <code>pwsh.exe</code> or
-                    <code>powershell.exe</code> holder. Native Windows is not
-                    supported.
+                    The morning summary no longer shows each session's peak
+                    context against the context limit — peak context stays in
+                    the metrics log, and
+                    <code>npx @yaawn/workflow metrics</code> still checks it
+                    against the context limit.
                   </li>
                 </ul>
               </div>
@@ -2795,20 +2787,30 @@
                 <h4 class="changelog-group-title">Bug fixes</h4>
                 <ul class="changelog-items">
                   <li>
-                    The overnight review stage no longer fails with "the review
-                    wrote no valid report" when the change touches folders with
-                    parentheses in their name.
+                    Vibe overnight sessions run with the stage's configured
+                    thinking effort, passed as <code>--thinking</code> — the
+                    setting was ignored before.
                   </li>
                   <li>
-                    Workflow steps find an issue's branch by its number, locally
-                    or on the remote, so a renamed issue keeps its worktree; an
-                    issue with two or more branches stops with a message naming
-                    each.
+                    The overnight pre-flight no longer reports Vibe as not
+                    signed in on a machine where Vibe works.
                   </li>
                   <li>
-                    Overnight sessions no longer change yaawn's installed files,
-                    which the next update overwrites; a cause in one is reported
-                    as a yaawn defect in the run result and the metrics report.
+                    Vibe stages default to Mistral 5 Flash
+                    (<code>mistral-5-0-flash</code>) instead of
+                    <code>mistral-large-latest</code> — in the setup wizard's
+                    model suggestion and the overnight run's fallback.
+                  </li>
+                </ul>
+              </div>
+              <div class="changelog-group">
+                <h4 class="changelog-group-title">Other changes</h4>
+                <ul class="changelog-items">
+                  <li>
+                    A stage's thinking effort is a single value now; the legacy
+                    per-model effort settings are removed from
+                    <code>.yaawn/yaawn-settings.json</code>. Vibe stages take a
+                    thinking effort too, with their own defaults.
                   </li>
                 </ul>
               </div>
@@ -2816,6 +2818,55 @@
 
             <details class="changelog-older">
               <summary class="changelog-toggle">Show older releases</summary>
+
+              <article class="changelog-entry reveal" id="changelog-v1-0-2">
+                <header class="changelog-header">
+                  <h3 class="changelog-version">v1.0.2</h3>
+                  <span class="changelog-date">2026-12-09</span>
+                  <span class="changelog-package">@yaawn/workflow</span>
+                </header>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Features</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      The overnight run's morning summary shows each stage's peak
+                      context against the context limit — e.g.
+                      <code>highest: overnight-session-1 98K (82% of limit)</code>
+                      — and marks sessions near or over it. Token counts in the
+                      summary and in <code>npx @yaawn/workflow metrics</code> now
+                      read "tokens processed".
+                    </li>
+                    <li>
+                      yaawn runs on Windows 11 inside WSL2, with a
+                      <a href="#windows">setup guide</a>; overnight runs keep
+                      Windows awake through a <code>pwsh.exe</code> or
+                      <code>powershell.exe</code> holder. Native Windows is not
+                      supported.
+                    </li>
+                  </ul>
+                </div>
+                <div class="changelog-group">
+                  <h4 class="changelog-group-title">Bug fixes</h4>
+                  <ul class="changelog-items">
+                    <li>
+                      The overnight review stage no longer fails with "the review
+                      wrote no valid report" when the change touches folders with
+                      parentheses in their name.
+                    </li>
+                    <li>
+                      Workflow steps find an issue's branch by its number, locally
+                      or on the remote, so a renamed issue keeps its worktree; an
+                      issue with two or more branches stops with a message naming
+                      each.
+                    </li>
+                    <li>
+                      Overnight sessions no longer change yaawn's installed files,
+                      which the next update overwrites; a cause in one is reported
+                      as a yaawn defect in the run result and the metrics report.
+                    </li>
+                  </ul>
+                </div>
+              </article>
 
               <article class="changelog-entry reveal" id="changelog-v1-0-1">
                 <header class="changelog-header">
