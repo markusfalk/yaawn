@@ -53,6 +53,8 @@ const boundary = vi.hoisted(() => {
     agentPrompts: [] as string[],
     // The agent binaries `which` finds.
     installed: ['vibe'] as string[],
+    // The keyring services the fake keychain lookups find.
+    keyringServices: new Set<string>(),
     // gh's stderr for every issue fetch after the run's first one (the LLM
     // plan fetches), or null when they succeed.
     planFetchError: null as string | null,
@@ -65,6 +67,9 @@ vi.mock('node:child_process', async (importOriginal) => {
   const { EventEmitter } = await import('node:events');
   const { PassThrough } = await import('node:stream');
   const { promisify } = await import('node:util');
+  const { fakeKeychainLookup, isKeychainLookup } = await import(
+    './fake-keychain.fixture.js'
+  );
 
   const startedProcess = () =>
     Object.assign(new EventEmitter(), {
@@ -159,6 +164,13 @@ vi.mock('node:child_process', async (importOriginal) => {
     execFileSync,
     spawn: (command: string, ...rest: unknown[]): ChildProcess => {
       if (command === 'caffeinate') return keepAwakeProcess();
+      if (isKeychainLookup(command)) {
+        const args = rest[0] as string[];
+        return fakeKeychainLookup(
+          args,
+          boundary.keyringServices,
+        ) as unknown as ChildProcess;
+      }
       if (!agentBinaries.includes(command)) {
         return Reflect.apply(actual.spawn, undefined, [command, ...rest]);
       }
@@ -532,6 +544,7 @@ describe('run', { timeout: 30_000 }, () => {
     boundary.actOut = actLikeAgent;
     boundary.exitDelayMs = () => 0;
     boundary.installed = ['vibe'];
+    boundary.keyringServices = new Set<string>();
     boundary.planFetchError = null;
     boundary.issueViews = 0;
     boundary.listingFailure = () => null;
@@ -1152,6 +1165,35 @@ describe('run', { timeout: 30_000 }, () => {
     expect(await handedOnCause()).toEqual({
       id: 'agent-not-ready',
       line: "**To unblock:** the review stage's agent claude is not ready — install it or log in to it again, then relaunch the lane",
+    });
+  });
+
+  describe('a vibe signed in only through its subscription login', () => {
+    let vibeHome: string;
+
+    beforeEach(() => {
+      vibeHome = mkdtempSync(path.join(tmpdir(), 'yaawn-vibe-home-'));
+      vi.stubEnv('VIBE_HOME', vibeHome);
+      // hasEnvValue treats an empty value as unset: no API-key signal.
+      vi.stubEnv('MISTRAL_API_KEY', '');
+    });
+
+    afterEach(() => {
+      rmSync(vibeHome, { recursive: true, force: true });
+    });
+
+    it('starts every stage when the sign-in file names the oidc mechanism', async () => {
+      writeFileSync(
+        path.join(vibeHome, 'auth_mechanism.json'),
+        JSON.stringify({ mechanism: 'oidc' }),
+      );
+
+      const succeeded = await run(97);
+
+      expect({
+        succeeded,
+        failures: printedLines().filter((line) => line.startsWith('FAIL ')),
+      }).toEqual({ succeeded: true, failures: [] });
     });
   });
 

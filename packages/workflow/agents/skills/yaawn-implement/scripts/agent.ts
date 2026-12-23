@@ -18,6 +18,7 @@ import {
 } from '../../../lib/yaawn-review-perspectives.js';
 import { mainCopy } from '../../../lib/yaawn-worktrees.js';
 import { antigravityHome, conversationIdPattern } from './antigravity-resume.js';
+import { vibeSignInRemedy } from './failure-causes.js';
 import type { LaneFailure } from './metrics.js';
 import { firstVersion, isVersionBelow } from './versions.js';
 
@@ -259,10 +260,31 @@ const vibeKeyEnvNamePattern =
 
 // config.toml only names the variables a provider's key is read from; it
 // holds no key.
-async function hasConfiguredVibeKeyEnv(vibeHome: string): Promise<boolean> {
+async function hasConfiguredVibeKeyEnv(configPath: string): Promise<boolean> {
   try {
-    const config = await readFile(path.join(vibeHome, 'config.toml'), 'utf-8');
+    const config = await readFile(configPath, 'utf-8');
     return hasEnvValue([...config.matchAll(vibeKeyEnvNamePattern)].map(([, name]) => name));
+  } catch {
+    return false;
+  }
+}
+
+const vibeSubscriptionMechanism = 'oidc';
+const vibeSubscriptionKeyringService = 'ai.mistral.vibe.oidc';
+const vibeKeyringServices = [vibeSubscriptionKeyringService, 'ai.mistral.vibe', 'vibe'];
+
+// The subscription login writes auth_mechanism.json with only the name of the
+// sign-in method; its credential stays in the keychain. An unreadable or
+// malformed file counts as no signal.
+async function hasVibeSubscriptionLogin(authMechanismPath: string): Promise<boolean> {
+  try {
+    const authMechanism: unknown = JSON.parse(await readFile(authMechanismPath, 'utf-8'));
+    return (
+      typeof authMechanism === 'object' &&
+      authMechanism !== null &&
+      'mechanism' in authMechanism &&
+      authMechanism.mechanism === vibeSubscriptionMechanism
+    );
   } catch {
     return false;
   }
@@ -271,16 +293,39 @@ async function hasConfiguredVibeKeyEnv(vibeHome: string): Promise<boolean> {
 async function vibeSignInFailure(): Promise<string | null> {
   if (hasEnvValue([vibeDefaultKeyEnvName])) return null;
   const vibeHome = process.env.VIBE_HOME || path.join(homedir(), '.vibe');
+  const configPath = path.join(vibeHome, 'config.toml');
   const envFilePath = path.join(vibeHome, '.env');
+  const authMechanismPath = path.join(vibeHome, 'auth_mechanism.json');
   const signedIn = await anySignal([
-    hasConfiguredVibeKeyEnv(vibeHome),
+    hasConfiguredVibeKeyEnv(configPath),
     isReadableFileOrPipe(envFilePath),
-    keyringHas('ai.mistral.vibe'),
-    keyringHas('vibe'),
+    hasVibeSubscriptionLogin(authMechanismPath),
+    ...vibeKeyringServices.map(keyringHas),
   ]);
-  return signedIn
-    ? null
-    : `vibe not signed in: no ${vibeDefaultKeyEnvName}, no readable ${envFilePath} and no keychain key (run vibe --setup)`;
+  return signedIn ? null : vibeNotSignedInMessage({ configPath, envFilePath, authMechanismPath });
+}
+
+type VibeSignInPaths = {
+  readonly configPath: string;
+  readonly envFilePath: string;
+  readonly authMechanismPath: string;
+};
+
+function vibeNotSignedInMessage({
+  configPath,
+  envFilePath,
+  authMechanismPath,
+}: VibeSignInPaths): string {
+  const keyringServiceList = new Intl.ListFormat('en', { type: 'disjunction' }).format(
+    vibeKeyringServices,
+  );
+  const missingSignals = new Intl.ListFormat('en', { type: 'conjunction' }).format([
+    `no ${vibeDefaultKeyEnvName} or key variable named in ${configPath}`,
+    `no readable ${envFilePath}`,
+    `no subscription login (${authMechanismPath} naming ${vibeSubscriptionMechanism})`,
+    `no ${keyringServiceList} keychain item`,
+  ]);
+  return `vibe not signed in: ${missingSignals} (${vibeSignInRemedy}, then rerun)`;
 }
 
 // authSmoke adds a sign-in check that calls the agent's service; without it
